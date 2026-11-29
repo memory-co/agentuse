@@ -4,42 +4,41 @@
 
 ## 同一个对象，两种视图
 
-每个 Conversation 都对应一个 Issue，包括 Agent 委派产生的子会话。两种视图共用 `conversation_id`、标题、所有者和访问权限。从 Conversation 或 Issue 入口创建，都会得到同一个对象的两种视图。
+每个 Issue 持有一个完整、独立的顶层协作会话（`mode=collaborative`）。从业务会话或 Issue 入口创建，都同时创建这对视图。两种视图共用 `conversation_id`、标题、所有者和访问权限。
 
 两个视图可在同一个页面切换。Conversation 视图展示完整消息。Issue 视图展示问题说明、是否关闭和已发表的回复。对话中的新消息进入聊天记录，由用户选择哪些内容值得放到 Issue 里。
 
 ## 子 Issue 与执行子会话
 
-子 Issue 用来把一个问题拆成独立跟踪的事项。从 Issue A 创建子 Issue B 时，为 B 新建一个顶层的协作模式 Conversation（`mode=collaborative`），并用 `parent_issue_id` 把 B 挂在 A 下。A 和 B 各自维护消息、运行和 Issue 状态。B 可以在自己的 Conversation 里让 Agent 分工。
+从 Issue A 创建子 Issue B 时，B 的 `parent_issue_id` 指向 A。A、B 各自持有一个协作会话，两个协作会话的 `parent_conversation_id` 都为空。每个会话独立维护消息、轮次、运行和执行回报。
 
-执行子会话由协调 Agent 在所属 Conversation 中发起。它用 `parent_conversation_id` 记录委派来源，并按原有规则向该 Conversation 回报。执行子会话也有自己的 Issue 视图，其 `parent_issue_id` 默认为空。
+协调 Agent 可以在自己的协作会话里创建执行子会话。执行子会话用 `parent_conversation_id` 记录委派来源，属于该协作会话的执行过程，结果回报给委派方。Issue 记录绑定的是每棵协作会话树的根。
 
 ```mermaid
 flowchart TB
-    subgraph Issues["Issue 视图"]
+    subgraph Issues["Issue 树"]
         IA["Issue A"]
         IB["Issue B"]
-        IA1["Issue A1"]
-        IB1["Issue B1"]
         IA -->|"子 Issue · parent_issue_id"| IB
     end
 
-    subgraph Conversations["Conversation 视图"]
-        CA["Conversation A · collaborative"]
-        CB["Conversation B · collaborative"]
-        CA1["Conversation A1 · single"]
-        CB1["Conversation B1 · single"]
-        CA -->|"Agent 委派 · parent_conversation_id"| CA1
-        CB -->|"Agent 委派 · parent_conversation_id"| CB1
+    subgraph TreeA["A 的协作会话树"]
+        CA["协作会话 A · collaborative"]
+        CA1["执行子会话 A1 · single"]
+        CA -->|"Agent 委派"| CA1
     end
 
-    IA -.-|"同一 ID"| CA
-    IB -.-|"同一 ID"| CB
-    IA1 -.-|"同一 ID"| CA1
-    IB1 -.-|"同一 ID"| CB1
+    subgraph TreeB["B 的协作会话树"]
+        CB["协作会话 B · collaborative"]
+        CB1["执行子会话 B1 · single"]
+        CB -->|"Agent 委派"| CB1
+    end
+
+    IA -.-|"持有"| CA
+    IB -.-|"持有"| CB
 ```
 
-图中 A 按业务拆出子 Issue B。A、B 的 Agent 分别委派 A1、B1，执行结果各自回报给 A、B 的 Conversation。Issue 树只沿 `parent_issue_id` 展开，因此 A 的子 Issue 列表里显示 B。
+图中 B 是 A 的子 Issue。A1、B1 分别向会话 A、会话 B 回报。打开 Issue B 时，进入的是会话 B 的完整协作记录。
 
 ## 一条 Issue 回复可以引用多条消息
 
@@ -74,7 +73,7 @@ Issue 使用显式的 `open` / `closed`，由用户判断问题是否已经处�
 | `conversation_issue_replies` | 回复 ID、`conversation_id`、作者、可选说明正文及发表顺序 |
 | `conversation_issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
-新建 Conversation 时在同一事务初始化 Issue 记录。迁移时为已有 Conversation 补齐记录，初始为 `open`，`parent_issue_id` 为空。创建子 Issue 时检查父 Issue 的操作权限，新建协作会话的 `parent_conversation_id` 为空。
+新建业务会话时在同一事务初始化 Issue 记录。创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 `open` 状态的 Issue。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
 
 发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入其所属协作会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。删除会话时，一并清理它的 Issue、回复及引用。若该 Issue 有直接子 Issue，建议清除父链接，让子 Issue 作为顶层 Issue 保留其独立 Conversation。
 
