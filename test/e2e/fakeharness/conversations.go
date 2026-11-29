@@ -43,3 +43,40 @@ func contextConversationReviewNotification(instructions string) ([]byte, error) 
 	}
 	return body, nil
 }
+
+func contextIssueProof(revise bool) (string, error) {
+	data, err := contextCommand("issue", "messages")
+	if err != nil {
+		return "", err
+	}
+	var messages []agentuse.IssueUpdateSource
+	if json.Unmarshal(data, &messages) != nil || len(messages) == 0 {
+		return "", fmt.Errorf("missing issue source messages")
+	}
+	source := messages[0].MessageID
+	if revise {
+		prior, err := contextCommand("issue", "read", "--version", "1")
+		if err != nil {
+			return "", err
+		}
+		var body agentuse.IssueVersion
+		if json.Unmarshal(prior, &body) != nil || body.Version != 1 {
+			return "", fmt.Errorf("missing initial body snapshot")
+		}
+		data, err = contextCommand("issue", "updates")
+		if err != nil {
+			return "", err
+		}
+		var page agentuse.IssueUpdatePage
+		if json.Unmarshal(data, &page) != nil || len(page.Items) != 1 {
+			return "", fmt.Errorf("missing initial Update")
+		}
+		_, err = contextCommand("issue", "publish", "--messages", source, "--update", page.Items[0].ID, "Updated verification")
+		return "Issue Update revised", err
+	}
+	if _, err = contextCommand("issue", "edit-body", "--base-version", "1", "--messages", source, "Confirmed acceptance"); err != nil {
+		return "", err
+	}
+	_, err = contextCommand("issue", "publish", "--messages", source, "Initial verification")
+	return "Issue Update published", err
+}

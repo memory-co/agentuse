@@ -1,6 +1,6 @@
 # Issue 与协作会话
 
-> 讨论稿。现有 Conversation、消息和执行协议以 [conversationService 设计](server-conversation.md) 为准。
+> 使用入口和协调 Agent 命令见 [Issue 和协作会话](../../docs/server/issues.md)。Conversation、消息和执行协议见 [conversationService 设计](server-conversation.md)。
 
 ## 一对一与生命周期
 
@@ -94,7 +94,7 @@ Issue 是业务状态的唯一来源。绑定的顶层协作会话从 Issue 读�
 | `open` | `open` |
 | `closed` | `closed` |
 
-绑定会话的 `idle`、`pending`、`running` 和 `waiting` 作为执行进度单独展示，由 `conversationService` 根据实际运行更新。Issue 的开关状态只通过显式的关闭、重开操作写入。关闭沿用顶层会话的验收前置校验，等该会话的执行进度回到 `idle` 后可关闭。关闭后可补充备注及记录在途回报。向绑定会话派发新的 Agent 工作前需先重开 Issue。
+Conversation API 使用 `issue_status` 表达绑定会话的开关状态。`status` 继续供依赖执行状态的客户端使用。绑定会话的 `idle`、`pending`、`running` 和 `waiting` 作为执行进度单独展示，由 `conversationService` 根据实际运行更新。Issue 的开关状态只通过显式的关闭、重开操作写入。关闭沿用顶层会话的验收前置校验，等该会话的执行进度回到 `idle` 后可关闭。关闭后可补充备注及记录在途回报，回报保存在会话里供用户查看。向绑定会话派发新的 Agent 工作前需先重开 Issue。
 
 执行子会话由发起委派的协调 Agent 审核各自的最新回报，再单独标记完成或继续派发。每个子 Issue 各自拥有开关状态，并控制它自己的顶层协作会话。
 
@@ -106,7 +106,7 @@ Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service
 
 ## 存储
 
-以下是 `issueService` 的逻辑结构，实际字段和 API 留到实现设计时确定。
+以下是 `issueService` 的存储结构。DTO 定义见 [Go SDK](../../sdk/golang/issues.go)。
 
 | 数据 | 保存内容 |
 | --- | --- |
@@ -116,7 +116,7 @@ Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service
 | `issue_updates` | `update_id`、`issue_id`、摘要、发布者和最近修改者、首次发布时间及最近更新时间 |
 | `issue_update_messages` | `update_id`、源 `message_id` 和展示顺序，每条 Update 至少一条 |
 
-创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 Issue 及其 `v1`，并用迁移时的会话完成标记初始化 Issue 状态。迁移完成后由 Issue 决定绑定会话的开关状态。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
+创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 Issue 及其 `v1`，并用迁移时的会话完成标记初始化 Issue 状态。迁移完成后由 Issue 决定绑定会话的开关状态。历史单体会话沿用自己的状态和消息入口。
 
 发布或修改 Update 时，`issueService` 根据活动 run 核对调用者是该 Issue 所绑定顶层会话中的协调 Agent，并在同一事务校验 Update 归属和每条源消息，再保存摘要和引用。子会话的回报一旦写入其所属协作会话，也可以作为 Update 的源消息。
 

@@ -113,6 +113,8 @@ type Conversation struct {
 	ParentAgentID        string `json:"parent_agent_id,omitempty"`
 	Title                string `json:"title"`
 	Status               string `json:"status" enum:"idle,pending,running,waiting,resolved"`
+	IssueID              int64  `json:"issue_id,omitempty"`
+	IssueStatus          string `json:"issue_status,omitempty" enum:"open,closed"`
 	CreatedAt            int64  `json:"created_at"`
 	UpdatedAt            int64  `json:"updated_at"`
 }

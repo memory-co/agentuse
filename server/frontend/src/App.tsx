@@ -1,8 +1,10 @@
+import { Issues, IssueLabel } from '@/pages/Issues';
+import { useIssue } from '@/services/issues';
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ArrowUpCircle, Bot, Boxes, Check, ChevronRight, Languages, LogOut, Menu, MonitorSmartphone, Plus, Users as UsersIcon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConversationRename } from '@/components/ConversationRename';
-import { Loading, StatusBadge } from '@/components/Shared';
+import { ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
@@ -36,8 +38,9 @@ export function App() {
   return <ShellProvider><Shell me={me.data} /></ShellProvider>;
 }
 
-type PageKey = 'skills' | 'agents' | 'devices' | 'harnesses' | 'users' | 'upgrades';
+type PageKey = 'issues' | 'skills' | 'agents' | 'devices' | 'harnesses' | 'users' | 'upgrades';
 const PAGES: { key: PageKey; label: `nav.${PageKey}`; icon: ComponentType; Page: ComponentType<{ me: User }>; admin?: boolean }[] = [
+  { key: 'issues', label: 'nav.issues', icon: Boxes, Page: Issues },
   { key: 'agents', label: 'nav.agents', icon: Bot, Page: Agents },
   { key: 'skills', label: 'nav.skills', icon: Boxes, Page: Skills },
   { key: 'devices', label: 'nav.devices', icon: MonitorSmartphone, Page: Devices },
@@ -47,9 +50,11 @@ const PAGES: { key: PageKey; label: `nav.${PageKey}`; icon: ComponentType; Page:
 ];
 
 // 路由放在 hash 里:#/ 新会话,#/conversations/<id> 某个会话,#/agents 等是管理页;
-type Route = { page: 'new' } | { page: 'conversation'; id: string } | { page: PageKey };
+type Route = { page: 'new' } | { page: 'conversation'; id: string } | { page: 'issue'; id: number } | { page: PageKey };
 function parse(): Route {
   const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  const issue = /^issues\/([1-9]\d{7})(?:\?|$)/.exec(h);
+  if (issue) return { page: 'issue', id: Number(issue[1]) };
   if (h.startsWith('conversations/')) return { page: 'conversation', id: h.slice('conversations/'.length).split('?')[0] };
   const p = PAGES.find(p => p.key === h);
   return p ? { page: p.key } : { page: 'new' };
@@ -57,6 +62,7 @@ function parse(): Route {
 function href(r: Route) {
   switch (r.page) {
     case 'new': return '/';
+    case 'issue': return `/issues/${r.id}`;
     case 'conversation': return `/conversations/${encodeURIComponent(r.id)}`;
     default: return `/${r.page}`;
   }
@@ -105,23 +111,36 @@ function Shell({ me }: { me: User }) {
   const pages = PAGES.filter(p => !p.admin || admin);
   const conversations = useConversations();
   const { isMobile } = useSidebar();
-  const roundParam = new URLSearchParams(location.hash.split('?')[1]).get('round');
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  const activeIssue = useIssue(route.page === 'issue' ? route.id : 0);
+  const conversationId = route.page === 'conversation' ? route.id : route.page === 'issue' ? activeIssue.data?.issue.conversation_id : undefined;
+  const roundParam = params.get('round');
   const round = roundParam === null ? undefined : Number(roundParam);
-  const summary = useConversation(route.page === 'conversation' ? route.id : '', round);
-  const current = route.page === 'conversation' ? summary.data?.conversation : undefined;
+  const summary = useConversation(conversationId ?? '', round);
+  const current = summary.data?.conversation;
   const page = pages.find(p => p.key === route.page);
   const title = route.page === 'new' ? t('nav.new') : route.page === 'conversation' ? current?.title || route.id
-    : page ? t(page.label) : '';
+    : route.page === 'issue' ? activeIssue.data?.issue.title || `#${route.id}` : page ? t(page.label) : '';
   const heading = <>
     {current?.parent_conversation_id && <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-muted-foreground">
       <a href={`#${href({ page: 'conversation', id: current.parent_conversation_id })}`} aria-label={t('nest.parent')} title={t('nest.parent')}><ArrowLeft /><span className="hidden sm:inline">{t('nest.parent')}</span></a>
     </Button>}
     <span className="min-w-0 truncate text-base font-semibold tracking-tight sm:text-lg" title={title}>{title}</span>
     {current && round === undefined && <ConversationRename key={`${effective.id}:${current.id}`} conversation={current} />}
+    {route.page === 'issue' && activeIssue.data && <IssueLabel issue={activeIssue.data.issue} />}
+    {route.page === 'conversation' && current?.issue_status && <StatusBadge tone={current.issue_status === 'closed' ? 'muted' : 'ok'}>
+      {t(current.issue_status === 'closed' ? 'issue.closed' : 'issue.open')}
+    </StatusBadge>}
     {current && current.status !== 'idle' && <span className="shrink-0 whitespace-nowrap"><StatusBadge tone={STATUS_TONE[current.status]}>{statusLabel(current.status)}</StatusBadge></span>}
     {admin && actAs && <span className="ml-auto shrink-0 truncate text-xs text-muted-foreground">{t('actAs.acting', { id: actAs })}</span>}
   </>;
-  const content = route.page === 'conversation' ? <ConversationView key={route.id} id={route.id} selectedRound={round} onDeleted={() => go(current?.parent_conversation_id ? { page: 'conversation', id: current.parent_conversation_id } : { page: 'new' })} />
+  const content = route.page === 'issue'
+    ? activeIssue.isPending ? <Loading /> : activeIssue.isError ? <ErrorState error={activeIssue.error} />
+      : <ConversationView key={`issue-${route.id}`} id={activeIssue.data.issue.conversation_id} issueId={route.id}
+        selectedUpdate={params.get('update') ?? undefined} onDeleted={() => go({ page: 'issues' })} />
+    : route.page === 'conversation' ? <ConversationView key={route.id} id={route.id} selectedRound={round}
+      selectedMessage={params.get('message') ?? undefined}
+      onDeleted={() => go(current?.parent_conversation_id ? { page: 'conversation', id: current.parent_conversation_id } : { page: 'new' })} />
     : page ? <div className="min-w-0 flex-1 bg-panel">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8"><page.Page me={effective} /></div>
     </div>

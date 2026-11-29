@@ -16,6 +16,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service"
 	conversationservice "github.com/memory-co/agentuse/server/internal/service/conversation"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
+	issueservice "github.com/memory-co/agentuse/server/internal/service/issue"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
@@ -147,7 +148,7 @@ func (s *Server) serviceErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "不存在")
 		return
 	}
-	if errors.Is(err, skillservice.ErrConflict) || errors.Is(err, conversationservice.ErrConversationBusy) || errors.Is(err, runservice.ErrQuestionClosed) || errors.Is(err, conversationservice.ErrConversationState) || errors.Is(err, runservice.ErrRunState) || errors.Is(err, conversationservice.ErrAttachmentReferenced) || errors.Is(err, conversationservice.ErrAttachmentPathConflict) || errors.Is(err, fileservice.ErrExists) {
+	if errors.Is(err, issueservice.ErrConflict) || errors.Is(err, skillservice.ErrConflict) || errors.Is(err, conversationservice.ErrConversationBusy) || errors.Is(err, runservice.ErrQuestionClosed) || errors.Is(err, conversationservice.ErrConversationState) || errors.Is(err, runservice.ErrRunState) || errors.Is(err, conversationservice.ErrAttachmentReferenced) || errors.Is(err, conversationservice.ErrAttachmentPathConflict) || errors.Is(err, fileservice.ErrExists) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}

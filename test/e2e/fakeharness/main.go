@@ -143,6 +143,15 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 			out = "Reviewed child round: " + string(b)
 		}
 
+		if prompt == "issue:publish" || prompt == "issue:revise" {
+			var err error
+			out, err = contextIssueProof(prompt == "issue:revise")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 2
+			}
+		}
+
 		if prompt == "wait-steer" {
 			time.Sleep(1500 * time.Millisecond)
 		}

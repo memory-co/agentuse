@@ -1,0 +1,134 @@
+package agentuse
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+)
+
+type Issue struct {
+	ID             int64  `json:"issue_id"`
+	ConversationID string `json:"conversation_id"`
+	ParentID       int64  `json:"parent_issue_id,omitempty"`
+	Title          string `json:"title"`
+	Status         string `json:"status" enum:"open,closed"`
+	Version        int64  `json:"version"`
+	CreatedAt      int64  `json:"created_at"`
+	UpdatedAt      int64  `json:"updated_at"`
+}
+
+type IssuePage struct {
+	Items      []Issue `json:"items" nullable:"false"`
+	NextCursor int64   `json:"next_cursor,omitempty"`
+}
+
+type IssueDetail struct {
+	Issue Issue        `json:"issue"`
+	Body  IssueVersion `json:"body"`
+}
+
+type IssueVersion struct {
+	Version       int64    `json:"version"`
+	Body          string   `json:"body"`
+	AuthorUserID  string   `json:"author_user_id,omitempty"`
+	AuthorAgentID string   `json:"author_agent_id,omitempty"`
+	CreatedAt     int64    `json:"created_at"`
+	MessageIDs    []string `json:"message_ids" nullable:"false"`
+}
+
+type IssueVersionSummary struct {
+	Version       int64  `json:"version"`
+	AuthorUserID  string `json:"author_user_id,omitempty"`
+	AuthorAgentID string `json:"author_agent_id,omitempty"`
+	CreatedAt     int64  `json:"created_at"`
+}
+
+type IssueVersionPage struct {
+	Items      []IssueVersionSummary `json:"items" nullable:"false"`
+	NextCursor int64                 `json:"next_cursor,omitempty"`
+}
+
+type CreateIssueRequest struct {
+	Title    string `json:"title"`
+	Body     string `json:"body,omitempty"`
+	ParentID int64  `json:"parent_issue_id,omitempty"`
+}
+
+type IssueBodyRequest struct {
+	BaseVersion int64    `json:"base_version"`
+	Body        string   `json:"body"`
+	MessageIDs  []string `json:"message_ids,omitempty"`
+}
+
+type IssueUpdateRequest struct {
+	Summary    string   `json:"summary"`
+	MessageIDs []string `json:"message_ids"`
+}
+
+type IssueUpdateSource struct {
+	MessageID  string `json:"message_id"`
+	AuthorName string `json:"author_name,omitempty"`
+	Preview    string `json:"preview,omitempty"`
+}
+
+type IssueUpdate struct {
+	ID          string              `json:"update_id"`
+	Seq         int64               `json:"seq"`
+	Summary     string              `json:"summary"`
+	PublishedBy string              `json:"published_by"`
+	UpdatedBy   string              `json:"updated_by"`
+	PublishedAt int64               `json:"published_at"`
+	UpdatedAt   int64               `json:"updated_at"`
+	Sources     []IssueUpdateSource `json:"sources" nullable:"false"`
+}
+
+type IssueUpdatePage struct {
+	Items      []IssueUpdate `json:"items" nullable:"false"`
+	NextCursor int64         `json:"next_cursor,omitempty"`
+}
+
+func (c *Client) GetIssue(ctx context.Context, id int64) (out IssueDetail, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d", id), nil, &out)
+	return
+}
+
+func (c *Client) GetIssueVersion(ctx context.Context, id, version int64) (out IssueVersion, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/versions/%d", id, version), nil, &out)
+	return
+}
+
+func (c *Client) ListIssueVersions(ctx context.Context, id, before int64) (out IssueVersionPage, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/versions?before=%d", id, before), nil, &out)
+	return
+}
+
+func (c *Client) EditIssueBody(ctx context.Context, id int64, input IssueBodyRequest) (out IssueVersion, err error) {
+	err = c.do(ctx, "", "PATCH", fmt.Sprintf("/api/issues/%d/body", id), input, &out)
+	return
+}
+
+func (c *Client) ListIssueUpdates(ctx context.Context, id, before int64) (out IssueUpdatePage, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/updates?before=%d", id, before), nil, &out)
+	return
+}
+
+func (c *Client) PublishIssueUpdate(ctx context.Context, id int64, updateID string, input IssueUpdateRequest) (out IssueUpdate, err error) {
+	path := fmt.Sprintf("/api/issues/%d/updates", id)
+	method := "POST"
+	if updateID != "" {
+		path += "/" + url.PathEscape(updateID)
+		method = "PATCH"
+	}
+	err = c.do(ctx, "", method, path, input, &out)
+	return
+}
+
+func (c *Client) GetConversationIssue(ctx context.Context, id string) (out IssueDetail, err error) {
+	err = c.do(ctx, "", "GET", "/api/conversations/"+url.PathEscape(id)+"/issue", nil, &out)
+	return
+}
+
+func (c *Client) ListIssueMessages(ctx context.Context, id int64) (out []IssueUpdateSource, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/messages", id), nil, &out)
+	return
+}

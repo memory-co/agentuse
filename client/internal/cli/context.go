@@ -20,6 +20,7 @@ const contextUsage = `context —— 执行身份、状态、文件与对话协�
   context attachment list [--conversation ID|parent] 列出附件
   context attachment download PATH  下载到 workspace 内的对应相对路径
   context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
+  context issue help                查看 Issue 正文版本和 Update 操作
   context conversation help         查看当前对话可用的协作命令
   context --help                    查看可用能力
 `
@@ -60,7 +61,7 @@ func contextCommand(args []string, bound bool) error {
 	flags, rest := []string{}, []string{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if arg == "conversation" || arg == "attachment" {
+		if arg == "conversation" || arg == "attachment" || arg == "issue" {
 			rest = append(rest, args[i:]...)
 			break
 		}
@@ -92,6 +93,11 @@ func contextCommand(args []string, bound bool) error {
 		if run == "" {
 			run = os.Getenv("AGENTUSE_RUN")
 		}
+	}
+	if len(rest) > 0 && rest[0] == "issue" {
+		ctx, stop := command.SignalContext()
+		defer stop()
+		return runContextIssue(ctx, path, run, rest[1:])
 	}
 	if len(rest) > 0 && rest[0] == "conversation" {
 		ctx, stop := command.SignalContext()

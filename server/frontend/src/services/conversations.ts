@@ -9,7 +9,7 @@ const keys = {
   summary: (id: string) => ['conversations', 'summary', id] as const,
 };
 
-export type ConversationScope = Pick<Conversation, 'id' | 'parent_conversation_id'>;
+export type ConversationScope = Pick<Conversation, 'id' | 'parent_conversation_id' | 'issue_id'>;
 
 export function isInvalidConversationRound(round?: number) {
   return round !== undefined && (!Number.isSafeInteger(round) || round <= 0);
@@ -49,6 +49,10 @@ export function conversationChangeQueries(id?: string, parent?: string): QueryFi
 }
 
 export function invalidateConversation(conversation: ConversationScope) {
+  if (conversation.issue_id) {
+    void queryClient.invalidateQueries({ queryKey: ['issues', 'list'] });
+    void queryClient.invalidateQueries({ queryKey: ['issues', 'detail', conversation.issue_id] });
+  }
   for (const filter of conversationChangeQueries(conversation.id, conversation.parent_conversation_id)) {
     void queryClient.invalidateQueries(filter);
   }

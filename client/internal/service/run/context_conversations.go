@@ -28,30 +28,56 @@ func (c *ExecutionContext) ConversationInfo(ctx context.Context) (*sdk.Conversat
 // ConversationClient waits only for the read-only source check. Mutation requests
 // are never retried blindly when their outcome is unknown.
 func (c *ExecutionContext) ConversationClient(ctx context.Context) (*sdk.Client, error) {
+	client, err := c.executionSourceClient()
+	if err != nil {
+		return nil, err
+	}
+	_, err = waitForExecutionRead(ctx, func() (*sdk.ConversationDetail, error) {
+		return client.GetConversation(ctx, "", c.ConversationID)
+	})
+	return client, err
+}
+
+func (c *ExecutionContext) IssueClient(ctx context.Context) (*sdk.Client, sdk.IssueDetail, error) {
+	client, err := c.executionSourceClient()
+	if err != nil {
+		return nil, sdk.IssueDetail{}, err
+	}
+	detail, err := waitForExecutionRead(ctx, func() (sdk.IssueDetail, error) {
+		return client.GetConversationIssue(ctx, c.ConversationID)
+	})
+	return client, detail, err
+}
+
+func (c *ExecutionContext) executionSourceClient() (*sdk.Client, error) {
 	if c.EndpointID == endpoint.LocalID {
 		return nil, fmt.Errorf("本地调试没有 Server，无法协调 conversation")
 	}
 	if c.RunID == "" {
-		return nil, fmt.Errorf("conversation 命令需要实际执行的 run")
+		return nil, fmt.Errorf("协作命令需要实际执行的 run")
 	}
 	client, err := c.client()
 	if err != nil {
 		return nil, err
 	}
 	client.Source = &sdk.ConversationSource{ConversationID: c.ConversationID, AgentID: c.AgentID, SessionID: c.SessionID, RunID: c.RunID}
+	return client, nil
+}
+
+func waitForExecutionRead[T any](ctx context.Context, read func() (T, error)) (T, error) {
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		_, err = client.GetConversation(ctx, "", c.ConversationID)
+		result, err := read()
 		if err == nil {
-			return client, nil
+			return result, nil
 		}
 		var apiErr *sdk.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != 403 || time.Now().After(deadline) {
-			return nil, err
+			return result, err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return result, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

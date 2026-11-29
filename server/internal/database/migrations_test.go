@@ -309,3 +309,44 @@ func TestSecurityMigrationUpgradesPublishedBaselineWithoutMintingAccess(t *testi
 		}
 	}
 }
+
+func TestIssueMigrationBackfillsOnlyCollaborativeRoots(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = db.db.Exec("DELETE FROM schema_migrations WHERE id=?", IssueMigration).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []Conversation{
+		{ID: "known-coordination", Mode: "collaborative", UserID: "owner", CreatedBy: "owner", Title: "Existing work", Status: "resolved", CreatedAt: 1, UpdatedAt: 2},
+		{ID: "legacy-single", Mode: "single", UserID: "owner", CreatedBy: "owner", Title: "Standalone", Status: "idle", CreatedAt: 1, UpdatedAt: 2},
+	} {
+		if err = db.db.Create(&v).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = migrate(db.db); err != nil {
+		t.Fatal(err)
+	}
+	root, err := ScanConversation(Row(context.Background(), db.db, ConversationCols+" WHERE id=?", "known-coordination"))
+	if err != nil || root.IssueID < 10000000 || root.IssueID > 99999999 || root.IssueStatus != "closed" || root.Status != "idle" {
+		t.Fatal(root, err)
+	}
+	version := IssueVersion{}
+	if err = db.db.Take(&version, "issue_id=? AND version=1", root.IssueID).Error; err != nil || version.AuthorUserID != "owner" || version.MessageIDs != "[]" {
+		t.Fatal(version, err)
+	}
+	legacy, err := ScanConversation(Row(context.Background(), db.db, ConversationCols+" WHERE id=?", "legacy-single"))
+	if err != nil || legacy.IssueID != 0 {
+		t.Fatal(legacy, err)
+	}
+	if err = migrate(db.db); err != nil {
+		t.Fatal(err)
+	}
+	var allocated int64
+	if err = db.db.Model(&IssueNumber{}).Count(&allocated).Error; err != nil || allocated != 1 {
+		t.Fatal(allocated, err)
+	}
+}

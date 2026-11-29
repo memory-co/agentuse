@@ -16,6 +16,8 @@
 
 [Client 使用文档](../client/README.md) 说明执行设备如何注册、启动及查看本机执行记录。开发和协议资料位于 [Server 设计](../../designs/v3/server-main.md)。
 
+[Issue 和协作会话](issues.md)说明消息入口、Update、正文版本和关闭规则。
+
 [对话协作](conversations.md#模式与嵌套) 说明单体/协作模式、子会话及结果回传。
 
 文件交互采用两个方向：用户在 Server 上传输入供 AI 读取，AI 通过 `context attachment upload` 上传输出供用户在 Server 查看和下载。

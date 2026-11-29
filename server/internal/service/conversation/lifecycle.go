@@ -56,6 +56,12 @@ func (s *Service) ReopenConversation(ctx context.Context, u agentuse.User, id st
 }
 
 func (s *Service) setResolved(ctx context.Context, u agentuse.User, id string, resolved bool, source *run.AgentSource, round int64) (agentuse.Conversation, error) {
+	if source == nil && s.IssueLifecycle != nil {
+		v, handled, err := s.IssueLifecycle.SetConversationClosed(ctx, u, id, resolved)
+		if handled || err != nil {
+			return v, err
+		}
+	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Conversation{}, err

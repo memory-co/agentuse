@@ -10,6 +10,7 @@ type Change struct {
 	Resource             string `json:"resource"`
 	ID                   string `json:"id,omitempty"`
 	ParentConversationID string `json:"parent_conversation_id,omitempty"`
+	IssueID              int64  `json:"issue_id,omitempty"`
 	DetailOnly           bool   `json:"detail_only,omitempty"`
 }
 

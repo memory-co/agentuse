@@ -28,6 +28,7 @@ type Service struct {
 	Log            *log.Logger
 	Changes        *notification.Broker
 	Notifier       interface{ KickAll() }
+	IssueLifecycle issueLifecycle
 	RunService     runService
 	DeviceService  interface {
 		CheckRuntime(context.Context, *gorm.DB, string, string) error
@@ -51,4 +52,10 @@ type runService interface {
 	RunsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.Run, error)
 	RunSummariesIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.Run, error)
 	RunIn(ctx context.Context, q *gorm.DB, conversation, id string) (agentuse.Run, error)
+}
+
+type issueLifecycle interface {
+	CreateRoot(context.Context, agentuse.User, agentuse.CreateConversationRequest) (agentuse.Conversation, *agentuse.Reply, error)
+	DeleteConversation(context.Context, agentuse.User, string, bool) error
+	SetConversationClosed(context.Context, agentuse.User, string, bool) (agentuse.Conversation, bool, error)
 }

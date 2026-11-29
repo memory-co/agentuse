@@ -173,7 +173,11 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		if err = database.Row(ctx, tx, `SELECT COALESCE(MAX(seq),0)+1 FROM messages WHERE conversation_id=?`, parent.ID).Scan(&messageSeq); err != nil {
 			return err
 		}
-		targets, _ := json.Marshal([]string{child.ParentAgentID})
+		recipients := []string{child.ParentAgentID}
+		if parent.IssueStatus == "closed" {
+			recipients = []string{}
+		}
+		targets, _ := json.Marshal(recipients)
 		id := uuid.NewString()
 		text := fmt.Sprintf("Child conversation %q finished round %d. Review the results, questions, and failures against the child's original objective. Mark the child resolved if the objective is met. Send any follow-up for that same objective, and create a new child for an independent objective.", child.Title, r.Seq)
 		_, err = database.Exec(ctx, tx, `INSERT INTO messages(id,seq,conversation_id,author_role,author_conversation_id,author_round_seq,to_agent_ids,content,created_at) VALUES(?,?,?,'child_conversation',?,?,?,?,?)`, id, messageSeq, parent.ID, childID, seq, string(targets), text, s.Now().Unix())
@@ -221,11 +225,13 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		if limit > 0 {
 			ctx = access.WithLimit(ctx, limit)
 		}
-		if err = s.setMessageTargets(ctx, tx, parent, id, []string{child.ParentAgentID}); err != nil {
+		if err = s.setMessageTargets(ctx, tx, parent, id, recipients); err != nil {
 			return err
 		}
-		if _, err = s.startRound(ctx, tx, parent.ID, messageSeq); err != nil {
-			return err
+		if len(recipients) > 0 {
+			if _, err = s.startRound(ctx, tx, parent.ID, messageSeq); err != nil {
+				return err
+			}
 		}
 		if err = s.ProjectStatus(ctx, tx, parent.ID, s.Now().Unix()); err != nil {
 			return err

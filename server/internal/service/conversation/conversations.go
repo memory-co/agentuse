@@ -92,72 +92,87 @@ func (s *Service) DeleteTree(ctx context.Context, u sdk.User, id string) error {
 	return s.deleteConversation(ctx, u, id, true)
 }
 func (s *Service) deleteConversation(ctx context.Context, u sdk.User, id string, recursive bool) error {
+	if s.IssueLifecycle != nil {
+		return s.IssueLifecycle.DeleteConversation(ctx, u, id, recursive)
+	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	root, err := s.LookupConversation(ctx, tx, u, id)
+	nodes, err := s.DeleteConversationIn(ctx, tx, u, id, recursive)
 	if err != nil {
 		return err
+	}
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
+	s.FinishDelete(ctx, nodes)
+	return nil
+}
+
+func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.User, id string, recursive bool) ([]sdk.Conversation, error) {
+	root, err := s.LookupConversation(ctx, tx, u, id)
+	if err != nil {
+		return nil, err
 	}
 	children := []sdk.Conversation{}
 	rows, err := database.Rows(ctx, tx, database.ConversationCols+` WHERE parent_conversation_id=?`, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for rows.Next() {
 		v, e := s.scanConversation(rows)
 		if e != nil {
 			rows.Close()
-			return e
+			return nil, e
 		}
 		children = append(children, v)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(children) > 0 && !recursive {
-		return ErrConversationChildren
+		return nil, ErrConversationChildren
 	}
 	nodes := append(children, root)
 	for _, v := range nodes {
 		if _, err = s.LookupConversation(ctx, tx, u, v.ID); err != nil {
-			return err
+			return nil, err
 		}
 		if v.Status == sdk.ConversationRunning || v.Status == sdk.ConversationWaiting || v.Status == sdk.ConversationPending {
-			return ErrConversationBusy
+			return nil, ErrConversationBusy
 		}
 		if v.ParentConversationID != "" && v.ParentConversationID != root.ID {
 			var pending bool
 			if err = database.Row(ctx, tx, `
 				SELECT EXISTS(SELECT 1 FROM conversation_rounds r JOIN conversations c ON c.id=r.conversation_id
 					WHERE r.conversation_id=? AND `+s.pendingParentRound()+`)`, v.ID).Scan(&pending); err != nil {
-				return err
+				return nil, err
 			}
 			if pending {
-				return ErrConversationBusy
+				return nil, ErrConversationBusy
 			}
 		}
 	}
 	for _, v := range nodes {
 		if err = s.deleteConversationContents(ctx, tx, v.ID); err != nil {
-			return err
+			return nil, err
 		}
 		if _, err = database.Exec(ctx, tx, database.DeleteConversationDelete, v.ID); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if err = tx.Commit().Error; err != nil {
-		return err
-	}
+	return nodes, nil
+}
+
+func (s *Service) FinishDelete(ctx context.Context, nodes []sdk.Conversation) {
 	for _, v := range nodes {
 		s.PublishConversationChange(v, "conversations")
 		s.CleanupFiles(ctx, v.ID)
 	}
-	return nil
 }
 
 func (s *Service) Messages(ctx context.Context, conversationID string) ([]sdk.Message, error) {
@@ -202,6 +217,15 @@ func (s *Service) createConversation(ctx context.Context, u sdk.User, parent, ti
 		return sdk.Conversation{}, nil, err
 	}
 	defer tx.Rollback()
+	v, reply, err := s.CreateConversationIn(ctx, tx, u, parent, title, input, toAgentIDs, toUserIDs, mode, source)
+	if err != nil {
+		return v, reply, err
+	}
+	return v, reply, tx.Commit().Error
+}
+
+func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.User, parent, title, input string, toAgentIDs, toUserIDs []string, mode string, source *runservice.AgentSource) (sdk.Conversation, *sdk.Reply, error) {
+	var err error
 	if mode == "" {
 		mode = sdk.ConversationModeSingle
 	}
@@ -252,7 +276,7 @@ func (s *Service) createConversation(ctx context.Context, u sdk.User, parent, ti
 			return v, nil, e
 		}
 	}
-	return v, reply, tx.Commit().Error
+	return v, reply, nil
 }
 
 // CheckAgentAccess confines a verified execution to its own metadata and direct children.
@@ -355,6 +379,9 @@ func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	toAgentIDs, err := recipientIDs(toAgentIDs)
 	if err != nil {
 		return sdk.Reply{}, err
+	}
+	if len(toAgentIDs) > 0 && ss.IssueStatus == "closed" {
+		return sdk.Reply{}, fmt.Errorf("%w: 请先重开 Issue 再派发工作", ErrConversationState)
 	}
 	toUserIDs, err = recipientIDs(toUserIDs)
 	if err != nil {

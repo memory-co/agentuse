@@ -13,7 +13,7 @@ func (s *Service) PublishConversationChange(conversation agentuse.Conversation, 
 }
 
 func (s *Service) publishConversationChange(conversation agentuse.Conversation, resource string, detailOnly bool) {
-	s.Changes.Publish(notification.Change{Resource: resource, ID: conversation.ID, ParentConversationID: conversation.ParentConversationID, DetailOnly: detailOnly}, conversation.UserID, conversation.CreatedBy)
+	s.Changes.Publish(notification.Change{Resource: resource, ID: conversation.ID, ParentConversationID: conversation.ParentConversationID, IssueID: conversation.IssueID, DetailOnly: detailOnly}, conversation.UserID, conversation.CreatedBy)
 }
 
 func (s *Service) NotifyConversation(ctx context.Context, id string) {

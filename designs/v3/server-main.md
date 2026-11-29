@@ -62,7 +62,7 @@ Server 分爲三層：
 | [agentService](server-agent.md) | Agent 身份、不可變配置版本，以及具體 Skill 版本的固定關聯 | `agents`、`agent_versions`、`agent_version_skills` |
 | [skillService](server-skill.md) | 共享 Skill 身份、ZIP 版本發佈與校驗、權限和下載；複用 fileService | `skills`、`skill_versions` |
 | [conversationService](server-conversation.md) | 創建父子對話、保存消息和共享歷史；調用 runService 分配消息，消費執行事實保存回覆；支撐 嵌套對話視圖 | `conversations`、`messages`、`conversation_rounds`、`attachments` |
-| [issueService（設計稿）](server-issue.md) | 管理 Issue 編號、父子關係、開關狀態、正文版本、Update 及消息引用，編排共同生命週期並向業務會話提供開關狀態 | `issue_numbers`、`issues`、`issue_versions`、`issue_updates`、`issue_update_messages` |
+| [issueService](server-issue.md) | 管理 Issue 編號、父子關係、開關狀態、正文版本、Update 及消息引用，編排共同生命週期並向業務會話提供開關狀態 | `issue_numbers`、`issues`、`issue_versions`、`issue_updates`、`issue_update_messages` |
 | [runService](server-run.md) | 分配消息輸入、接收實際 run、原樣保存公共事件、轉發回答和取消 | `run_inputs`、`runs`、`run_events`、問題及控制投影 |
 | [fileService](server-file.md) | 按業務命名空間封裝本地/S3；conversation 文件與 agent skill 包分目錄 | 本地目錄或 S3 對象前綴，無數據庫表 |
 

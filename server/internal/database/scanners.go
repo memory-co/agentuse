@@ -67,7 +67,7 @@ func ScanRun(row Scanner) (agentuse.Run, error) {
 
 func ScanConversation(row Scanner) (agentuse.Conversation, error) {
 	var ss agentuse.Conversation
-	err := row.Scan(&ss.ID, &ss.UserID, &ss.CreatedBy, &ss.ParentConversationID, &ss.ParentAgentID, &ss.Mode, &ss.Title, &ss.Status, &ss.CreatedAt, &ss.UpdatedAt)
+	err := row.Scan(&ss.ID, &ss.UserID, &ss.CreatedBy, &ss.ParentConversationID, &ss.ParentAgentID, &ss.Mode, &ss.Title, &ss.Status, &ss.CreatedAt, &ss.UpdatedAt, &ss.IssueID, &ss.IssueStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Conversation{}, ErrNotFound
 	}

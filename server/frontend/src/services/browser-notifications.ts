@@ -9,16 +9,20 @@ import { skillChangeQueries } from '@/services/skills';
 import { upgradeChangeQuery } from '@/services/upgrades';
 import { userChangeQuery } from '@/services/users';
 
-type Change = { resource: string; id?: string; parent_conversation_id?: string; detail_only?: boolean };
+type Change = { resource: string; id?: string; parent_conversation_id?: string; issue_id?: number; detail_only?: boolean };
 
 export type BrowserNotice = { type: string; changes?: Change[] };
 
 function queriesForChange(change: Change): QueryFilters[] {
-  const { resource, id, parent_conversation_id: parent, detail_only: detailOnly } = change;
+  const { resource, id, issue_id: issueId, parent_conversation_id: parent, detail_only: detailOnly } = change;
   switch (resource) {
     case 'conversations': {
       const runs = id ? [runChangeQueries(id, !!detailOnly)] : [];
-      return detailOnly ? runs : [...conversationChangeQueries(id, parent), ...runs];
+      if (detailOnly) return runs;
+      return [
+        ...conversationChangeQueries(id, parent), ...runs,
+        ...(issueId ? [{ queryKey: ['issues', 'list'] }, { queryKey: ['issues', 'detail', issueId] }] : []),
+      ];
     }
     case 'attachments': return id ? [attachmentListQuery(id)] : [];
     case 'agents': return agentChangeQueries(id);

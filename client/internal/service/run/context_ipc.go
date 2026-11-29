@@ -133,9 +133,11 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "execution access unavailable", 403)
 		return
 	}
-	// The context CLI exposes only conversation operations; no arbitrary resource,
-	// identity, certificate or administrative proxying.
-	if !(strings.HasPrefix(r.URL.Path, "/api/conversations/") || r.URL.Path == "/api/conversations" || r.Method == "GET" && r.URL.Path == "/api/agents") || r.Method != "GET" && r.Method != "POST" && r.Method != "PUT" {
+	// Issue operations still use the same run credential, whose Server scope is
+	// checked against the Issue's bound Conversation.
+	conversationPath := strings.HasPrefix(r.URL.Path, "/api/conversations/") || r.URL.Path == "/api/conversations" || r.Method == "GET" && r.URL.Path == "/api/agents"
+	conversationMethod := r.Method == "GET" || r.Method == "POST" || r.Method == "PUT"
+	if !(conversationPath && conversationMethod) && !issueContextRequest(r.Method, r.URL.Path) {
 		http.Error(w, "unsupported context operation", 403)
 		return
 	}
@@ -172,6 +174,39 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(response.StatusCode)
 	_, _ = io.Copy(w, response.Body)
+}
+
+func issueContextRequest(method, path string) bool {
+	tail, ok := strings.CutPrefix(path, "/api/issues/")
+	if !ok {
+		return false
+	}
+	parts := strings.Split(tail, "/")
+	if len(parts[0]) != 8 {
+		return false
+	}
+	for _, c := range parts[0] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	if len(parts) == 1 {
+		return method == "GET"
+	}
+	if len(parts) == 2 {
+		switch parts[1] {
+		case "body":
+			return method == "PATCH"
+		case "versions", "messages":
+			return method == "GET"
+		case "updates":
+			return method == "GET" || method == "POST"
+		}
+	}
+	if len(parts) == 3 && parts[2] != "" {
+		return parts[1] == "versions" && method == "GET" || parts[1] == "updates" && (method == "GET" || method == "PATCH")
+	}
+	return false
 }
 
 type contextTransport struct {

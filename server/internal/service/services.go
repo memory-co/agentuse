@@ -20,6 +20,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/device"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/issue"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/skill"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
@@ -39,6 +40,7 @@ type Service struct {
 	AgentService        *agent.Service
 	ConversationService *conversation.Service
 	RunService          *run.Service
+	IssueService        *issue.Service
 	UpgradeService      *upgrade.Service
 	Files               *file.Service
 	Skills              *skill.Service
@@ -52,6 +54,8 @@ func New(db *database.DB) *Service {
 	s.AgentService = &agent.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.ConversationService = &conversation.Service{DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.RunService = &run.Service{DB: s.DB, Database: db, Now: now}
+	s.IssueService = &issue.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Kick: func() { s.notifier.KickAll() }}
+	s.ConversationService.IssueLifecycle = s.IssueService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
 	s.AgentService.DeviceService, s.AgentService.ConversationService = s.DeviceService, s.ConversationService

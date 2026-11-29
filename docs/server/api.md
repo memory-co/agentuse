@@ -2,7 +2,7 @@
 
 管理员自升级入口为 `/api/upgrades`，包括查询版本、异步开始、进度及历史，见[自升级 API](upgrades.md#异步-api)。
 
-Server 提供用户、设备、Agent、Skill、conversation 和文件接口。网站后端可通过 [SDK](../../sdk/README.md) 调用；接口权限由请求身份和资源归属共同决定。
+Server 提供用户、设备、Agent、Skill、Issue、Conversation 和文件接口。网站后端可通过 SDK 调用，接口权限由请求身份和资源归属共同决定。[SDK](../../sdk/README.md)
 
 ## 在线接口文档
 
@@ -23,6 +23,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 每条接口使用的请求体、响应体、参数及状态码 | [openapi.go](../../server/internal/controller/openapi.go) |
 | 登录、设备创建、重命名会话、回复 run 等 HTTP 请求体 | [api_types.go](../../server/internal/controller/api_types.go) |
 | 会话、消息、用户、设备和 Agent 请求及响应 | [sdk/golang/types.go](../../sdk/golang/types.go) |
+| Issue、正文版本、Update 及原消息引用 | [sdk/golang/issues.go](../../sdk/golang/issues.go) |
 | Run 明细、事件分页、Token 用量 | [runs.go](../../sdk/golang/runs.go)、[usage.go](../../sdk/golang/usage.go) |
 | 附件和分页、Skill 和 Agent 版本、Server 升级 | [attachments.go](../../sdk/golang/attachments.go)、[resources.go](../../sdk/golang/resources.go)、[upgrades.go](../../sdk/golang/upgrades.go) |
 | 前端完整接口类型，按 HTTP 方法和路径或 `operationId` 查找 | [api/schema.ts](../../server/frontend/src/api/schema.ts) |
@@ -108,6 +109,8 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 上传使用 multipart 的 `file` 字段，发布下一版本另带 `base_version_id`。包根需有 `SKILL.md`，每包一个技能。详细约束见 [Skill 设计](../../designs/v3/server-skill.md)。
 
 ## Conversation、执行与文件
+
+[Issue 和协作会话](issues.md)说明两个视图的使用方式。Issue 的生命周期、正文版本和 Updates 通过 `/api/issues` 及其子路径操作。两个视图发送消息都使用 `POST /api/conversations/{id}/messages`。
 
 [Conversation 接口](conversations.md) 集中说明创建与列表、消息收件人、共享历史、轮次读取、取消、原生请求回复，以及嵌套协作。多 Agent 的请求示例见 [共享消息示例](conversations.md#多-agent-共享消息示例)。
 
