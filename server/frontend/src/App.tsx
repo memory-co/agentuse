@@ -1,4 +1,4 @@
-import { Issues, IssueLabel } from '@/pages/Issues';
+import { Issues } from '@/pages/Issues';
 import { useIssue } from '@/services/issues';
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ArrowUpCircle, Bot, Boxes, Check, ChevronRight, Languages, LogOut, Menu, MonitorSmartphone, Plus, Users as UsersIcon, X } from 'lucide-react';
@@ -127,16 +127,15 @@ function Shell({ me }: { me: User }) {
     </Button>}
     <span className="min-w-0 truncate text-base font-semibold tracking-tight sm:text-lg" title={title}>{title}</span>
     {current && round === undefined && <ConversationRename key={`${effective.id}:${current.id}`} conversation={current} />}
-    {route.page === 'issue' && activeIssue.data && <IssueLabel issue={activeIssue.data.issue} />}
     {route.page === 'conversation' && current?.issue_status && <StatusBadge tone={current.issue_status === 'closed' ? 'muted' : 'ok'}>
       {t(current.issue_status === 'closed' ? 'issue.closed' : 'issue.open')}
     </StatusBadge>}
-    {current && current.status !== 'idle' && <span className="shrink-0 whitespace-nowrap"><StatusBadge tone={STATUS_TONE[current.status]}>{statusLabel(current.status)}</StatusBadge></span>}
+    {route.page === 'conversation' && current && current.status !== 'idle' && <span className="shrink-0 whitespace-nowrap"><StatusBadge tone={STATUS_TONE[current.status]}>{statusLabel(current.status)}</StatusBadge></span>}
     {admin && actAs && <span className="ml-auto shrink-0 truncate text-xs text-muted-foreground">{t('actAs.acting', { id: actAs })}</span>}
   </>;
   const content = route.page === 'issue'
     ? activeIssue.isPending ? <Loading /> : activeIssue.isError ? <ErrorState error={activeIssue.error} />
-      : <ConversationView key={`issue-${route.id}`} id={activeIssue.data.issue.conversation_id} issueId={route.id}
+      : <ConversationView key={`issue-${route.id}`} id={activeIssue.data.issue.conversation_id} issueDetail={activeIssue.data}
         selectedUpdate={params.get('update') ?? undefined} onDeleted={() => go({ page: 'issues' })} />
     : route.page === 'conversation' ? <ConversationView key={route.id} id={route.id} selectedRound={round}
       selectedMessage={params.get('message') ?? undefined}

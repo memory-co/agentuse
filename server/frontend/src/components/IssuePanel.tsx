@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ChevronDown, GitBranch, ListChecks } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Markdown } from '@/components/Markdown';
 import { CreateIssueForm, IssueLabel, IssueLinks } from '@/pages/Issues';
-import { useEditIssueBody, useIssue, useIssues, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, type IssueUpdate } from '@/services/issues';
-import { fmtTime } from '@/lib/utils';
+import { useEditIssueBody, useIssues, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
+import { cn, fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
 function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueId: number; conversation: string }) {
@@ -26,36 +28,63 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
   </article>;
 }
 
-export function IssuePanel({ id, selectedUpdate }: { id: number; selectedUpdate?: string }) {
+export function IssueViewSwitch({ issueId, conversationId, issueView }: {
+  issueId: number; conversationId: string; issueView: boolean;
+}) {
   const t = useT();
-  const detail = useIssue(id);
-  const updates = useIssueUpdates(id, !selectedUpdate);
-  const update = useIssueUpdate(id, selectedUpdate);
+  const views = [
+    { href: `#/issues/${issueId}`, label: t('issue.detailsView'), current: issueView },
+    { href: `#/conversations/${conversationId}`, label: t('issue.conversationView'), current: !issueView },
+  ];
+  return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg border bg-muted p-0.5">
+    {views.map(({ href, label, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined}
+      className={cn('rounded-md px-3 py-1.5 text-sm font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        current ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+      {label}
+    </a>)}
+  </nav>;
+}
+
+type IssuePropertiesProps = {
+  issue: Issue;
+  mode: string;
+  statusAction: ReactNode;
+  executionStatus?: ReactNode;
+};
+
+export function IssueProperties({ issue, mode, statusAction, executionStatus }: IssuePropertiesProps) {
+  const t = useT();
+  return <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 text-sm [&>dt]:text-muted-foreground">
+    <dt>{t('issue.number')}</dt>
+    <dd className="tabular-nums">#{issue.issue_id}</dd>
+    <dt>{t('issue.status')}</dt>
+    <dd className="flex flex-wrap items-center gap-1.5"><IssueLabel issue={issue} />{statusAction}</dd>
+    {executionStatus && <><dt>{t('issue.execution')}</dt><dd>{executionStatus}</dd></>}
+    <dt>{t('nest.mode')}</dt>
+    <dd>{mode}</dd>
+    <dt>{t('issue.bodyVersion')}</dt>
+    <dd className="tabular-nums">v{issue.version}</dd>
+    <dt>{t('issue.createdAt')}</dt>
+    <dd><time dateTime={new Date(issue.created_at * 1000).toISOString()}>{fmtTime(issue.created_at)}</time></dd>
+    <dt>{t('issue.updatedAt')}</dt>
+    <dd><time dateTime={new Date(issue.updated_at * 1000).toISOString()}>{fmtTime(issue.updated_at)}</time></dd>
+  </dl>;
+}
+
+export function IssuePanel({ detail, selectedUpdate }: { detail: IssueDetail; selectedUpdate?: string }) {
+  const t = useT();
+  const { issue, body } = detail;
+  const id = issue.issue_id;
   const [editing, setEditing] = useState<{ body: string; base: number } | null>(null);
   const [showVersions, setShowVersions] = useState(false);
   const [pickedVersion, setPickedVersion] = useState<number>();
-  const [addingChild, setAddingChild] = useState(false);
   const versions = useIssueVersions(id, showVersions);
   const historicalBody = useIssueVersion(id, showVersions ? pickedVersion : undefined);
-  const children = useIssues(id);
   const edit = useEditIssueBody(id);
-
-  if (detail.isPending) return <Loading />;
-  if (detail.isError) return <ErrorState error={detail.error} />;
-  const { issue, body } = detail.data;
   const history = versions.data?.pages.flatMap(p => p.items) ?? [];
   const selected = historicalBody.data;
-  const childIssues = children.data?.pages.flatMap(p => p.items) ?? [];
-  const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items) ?? [];
-  const timelineQuery = selectedUpdate ? update : updates;
-  return <div className="grid min-w-0 gap-6">
-    <section className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <a href="#/issues" className="underline">{t('nav.issues')}</a>
-        {issue.parent_issue_id && <a href={`#/issues/${issue.parent_issue_id}`} className="underline">{t('issue.parent')} #{issue.parent_issue_id}</a>}
-        <span className="tabular-nums text-muted-foreground">#{id}</span>
-        <IssueLabel issue={issue} />
-      </div>
+  return <div className="grid min-w-0 gap-8">
+    <section className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-sm font-semibold">{t('issue.body')} · v{body.version}</h2>
         <Button size="sm" variant="outline" onClick={() => { edit.reset(); setEditing({ body: body.body, base: body.version }); }}>{t('issue.editBody')}</Button>
@@ -85,25 +114,72 @@ export function IssuePanel({ id, selectedUpdate }: { id: number; selectedUpdate?
         </div>}
       </div>}
     </section>
+    <Tabs key={selectedUpdate ?? 'all'} defaultValue="updates" className="min-w-0">
+      <TabsList className="h-auto w-full justify-start gap-3 rounded-none border-b bg-transparent p-0 text-left">
+        <TabsTrigger value="updates" className="gap-1.5 rounded-none border-b-2 border-transparent px-2 py-2.5 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+          <ListChecks className="size-4" />{t('issue.updates')}
+        </TabsTrigger>
+        <TabsTrigger value="related" className="gap-1.5 rounded-none border-b-2 border-transparent px-2 py-2.5 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+          <GitBranch className="size-4" />{t('issue.related')}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="updates">
+        <IssueUpdates issue={issue} selectedUpdate={selectedUpdate} />
+      </TabsContent>
+      <TabsContent value="related">
+        <RelatedIssues issue={issue} />
+      </TabsContent>
+    </Tabs>
+  </div>;
+}
+
+function RelatedIssues({ issue }: { issue: Issue }) {
+  const t = useT();
+  const children = useIssues(issue.issue_id);
+  const [addingChild, setAddingChild] = useState(false);
+  const childIssues = children.data?.pages.flatMap(p => p.items) ?? [];
+  return <div className="grid min-w-0 gap-5">
+    {issue.parent_issue_id && <section className="grid gap-2">
+      <h3 className="text-sm font-semibold">{t('issue.parent')}</h3>
+      <a href={`#/issues/${issue.parent_issue_id}`} className="w-fit rounded-md border px-3 py-2 text-sm tabular-nums text-primary hover:bg-accent/60">#{issue.parent_issue_id}</a>
+    </section>}
     <section className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t('issue.children')}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{t('issue.children')}</h3>
         <Button size="sm" variant="outline" onClick={() => setAddingChild(true)}>{t('issue.createChild')}</Button>
       </div>
-      {addingChild && <CreateIssueForm parent={id} onClose={() => setAddingChild(false)} />}
-      {!!childIssues.length && <IssueLinks issues={childIssues} />}
-      {children.isError && <ErrorState error={children.error} />}
+      {addingChild && <CreateIssueForm parent={issue.issue_id} onClose={() => setAddingChild(false)} />}
+      {children.isPending ? <Loading /> : children.isError ? <ErrorState error={children.error} /> : childIssues.length
+        ? <IssueLinks issues={childIssues} />
+        : <p className="text-sm text-muted-foreground">{t('issue.noChildren')}</p>}
       {children.hasNextPage && <Button className="justify-self-center" size="sm" variant="ghost" disabled={children.isFetchingNextPage} onClick={() => void children.fetchNextPage()}>{t('issue.more')}</Button>}
     </section>
-    <section className="grid min-w-0 gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{t('issue.updates')}</h2>
-        {selectedUpdate && <a className="text-xs underline" href={`#/issues/${id}`}>{t('issue.allUpdates')}</a>}
-      </div>
-      {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
-        ? timeline.map(item => <UpdateItem key={item.update_id} item={item} issueId={id} conversation={issue.conversation_id} />)
-        : <p className="text-sm text-muted-foreground">{t('issue.noUpdates')}</p>}
-      {!selectedUpdate && updates.hasNextPage && <Button variant="outline" size="sm" className="justify-self-center" disabled={updates.isFetchingNextPage} onClick={() => void updates.fetchNextPage()}>{t('issue.more')}</Button>}
-    </section>
   </div>;
+}
+
+function IssueUpdates({ issue, selectedUpdate }: { issue: Issue; selectedUpdate?: string }) {
+  const t = useT();
+  const updates = useIssueUpdates(issue.issue_id, !selectedUpdate);
+  const update = useIssueUpdate(issue.issue_id, selectedUpdate);
+  const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items) ?? [];
+  const timelineQuery = selectedUpdate ? update : updates;
+  return <div className="grid min-w-0 gap-3">
+    {selectedUpdate && <a className="justify-self-end text-xs text-primary underline" href={`#/issues/${issue.issue_id}`}>{t('issue.allUpdates')}</a>}
+    {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
+      ? timeline.map(item => <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
+      : <p className="text-sm text-muted-foreground">{t('issue.noUpdates')}</p>}
+    {!selectedUpdate && updates.hasNextPage && <Button variant="outline" size="sm" className="justify-self-center" disabled={updates.isFetchingNextPage} onClick={() => void updates.fetchNextPage()}>{t('issue.more')}</Button>}
+  </div>;
+}
+
+export function CompactIssueProperties(props: IssuePropertiesProps) {
+  const t = useT();
+  return <details className="group rounded-lg border bg-panel lg:hidden">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
+      {t('issue.properties')}
+      <span className="ml-auto group-open:invisible"><IssueLabel issue={props.issue} /></span>
+      <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+    </summary>
+    <div className="border-t px-3 py-4"><IssueProperties {...props} /></div>
+  </details>;
 }

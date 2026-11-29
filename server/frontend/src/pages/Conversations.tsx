@@ -1,4 +1,4 @@
-import { IssuePanel } from '@/components/IssuePanel';
+import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } from '@/components/IssuePanel';
 import { Markdown } from '@/components/Markdown';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -19,6 +19,7 @@ import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useChildren, useConversation,
   useDeleteConversation, useSetConversationResolved, type ConversationScope,
 } from '@/services/conversations';
+import type { IssueDetail } from '@/services/issues';
 import { useAnswerRunRequest, useCancelRun, useRunDetails } from '@/services/runs';
 import { useActiveUserId } from '@/services/session';
 import type { Message, Question, Conversation, ConversationStatus, ConversationRound, Run, Attachment } from '@/lib/types';
@@ -72,8 +73,8 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
 }
 
 /** Conversation messages, nested conversations and files. */
-export function ConversationView({ id, selectedRound, selectedMessage, issueId, selectedUpdate, onDeleted }: {
-  id: string; selectedRound?: number; selectedMessage?: string; issueId?: number; selectedUpdate?: string; onDeleted: () => void;
+export function ConversationView({ id, selectedRound, selectedMessage, issueDetail, selectedUpdate, onDeleted }: {
+  id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; onDeleted: () => void;
 }) {
   const t = useT();
   const sender = useActiveUserId();
@@ -96,7 +97,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueId, 
   };
 
   const q = useConversation(id, selectedRound);
-  const children=useChildren(id,q.data?.conversation.mode==='collaborative');
+  const children = useChildren(id, !issueDetail && q.data?.conversation.mode === 'collaborative');
   const reply = useMutation({
     mutationFn: async ({ conversation, prompt, targets, users }: {
       conversation: ConversationScope; prompt: string; targets: string[]; users: string[];
@@ -110,13 +111,14 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueId, 
   const resolve = useSetConversationResolved(id);
   const bottom = useRef<HTMLDivElement>(null);
   const count = q.data?.messages.length ?? 0;
+  const issueView = !!issueDetail;
   useEffect(() => {
-    if (!issueId && selectedMessage) {
+    if (!issueView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
-    } else if (!issueId && selectedRound === undefined) {
+    } else if (!issueView && selectedRound === undefined) {
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [count, issueId, selectedMessage, selectedRound]);
+  }, [count, issueView, selectedMessage, selectedRound]);
   if (isInvalidConversationRound(selectedRound)) return <ErrorState error={t('nest.invalidRound')} />;
   if (q.isPending) return <div className="px-6"><Loading /></div>;
   if (q.isError) return <div className="px-6 py-6"><ErrorState error={q.error} /></div>;
@@ -129,44 +131,64 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueId, 
   const meta = t(`nest.${x.mode}`);
   const settled = x.status === 'idle' || x.status === 'resolved';
   const closed = x.issue_id ? x.issue_status === 'closed' : x.status === 'resolved';
+  const statusAction = selectedRound === undefined && (settled || closed) && (
+    <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
+      {closed ? <><RotateCcw />{t(x.issue_id ? 'issue.reopen' : 'conversation.reopen')}</> : <><CircleCheck />{t(x.issue_id ? 'issue.close' : 'conversation.resolve')}</>}
+    </Button>
+  );
+  const issueProperties = issueDetail && {
+    issue: issueDetail.issue,
+    mode: meta,
+    statusAction,
+    executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
+  };
+  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b", x.issue_id ? "shrink-0 px-4 py-2.5 sm:px-6 xl:px-8" : "pb-3")}>
+    {x.issue_id
+      ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} />
+      : <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
+    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+      <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
+        <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
+      </Button>
+      {!issueView && x.mode === 'collaborative' && <Button variant="ghost" size="sm" className="gap-1.5 px-2 xl:hidden" aria-label={t('nest.children')} aria-haspopup="dialog" onClick={() => setChildrenOpen(true)}>
+        <MessagesSquare /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('nest.children')}</span>
+        <span className="text-muted-foreground">{children.data?.length ?? 0}</span>
+      </Button>}
+      {!issueView && statusAction}
+      {selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={t(x.mode==='collaborative'?'nest.deleteTree':'conversation.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(x, { onSuccess: onDeleted })}>
+        <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('conversation.delete')}><Trash2 /></Button>
+      </Confirm>}
+    </div>
+  </div>;
   return <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    {x.issue_id ? toolbar : null}
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="conversation-column grid grid-cols-1 gap-7 py-5 sm:gap-8 sm:py-7">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b pb-3">
-          <p className="text-xs font-medium text-muted-foreground">{meta}</p>
-          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-            <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}><FolderOpen />{t('attachment.files')}</Button>
-            {x.mode === 'collaborative' && <Button variant="ghost" size="sm" className="gap-1.5 px-2 xl:hidden" aria-label={t('nest.children')} aria-haspopup="dialog" onClick={() => setChildrenOpen(true)}><MessagesSquare />{t('nest.children')}<span className="text-muted-foreground">{children.data?.length ?? 0}</span></Button>}
-            {x.issue_id && <Button asChild variant="ghost" size="sm">
-              <a href={issueId ? `#/conversations/${id}` : `#/issues/${x.issue_id}`}>{issueId ? t('issue.conversationView') : t('issue.openView', { id: x.issue_id })}</a>
-            </Button>}
-            {selectedRound === undefined && (settled || closed) && <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
-              {closed ? <><RotateCcw />{t(x.issue_id ? 'issue.reopen' : 'conversation.reopen')}</> : <><CircleCheck />{t(x.issue_id ? 'issue.close' : 'conversation.resolve')}</>}
-            </Button>}
-            {selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={t(x.mode==='collaborative'?'nest.deleteTree':'conversation.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(x, { onSuccess: onDeleted })}>
-              <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('conversation.delete')}><Trash2 /></Button>
-            </Confirm>}
-          </div>
-        </div>
+      <div className={cn("conversation-column grid grid-cols-1 gap-7 py-5 sm:gap-8 sm:py-7", issueView && "max-w-5xl")}>
+        {!x.issue_id && toolbar}
 
         {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={`#/conversations/${id}`}>{t('nest.fullConversation')}</a></div>}
         {(del.isError||resolve.isError) && <ErrorState error={del.error||resolve.error}/>}
 
-        {issueId ? <IssuePanel id={issueId} selectedUpdate={selectedUpdate} /> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles}/>
+        {issueProperties && <CompactIssueProperties {...issueProperties} />}
+        {issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate} /> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles}/>
         {q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
         </div>)}
         <div ref={bottom} />
       </div>
     </div>
-    {selectedRound === undefined && <div ref={composer} className="conversation-column pb-4 pt-2 sm:pb-6">
+    {selectedRound === undefined && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", issueView && "max-w-5xl")}>
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
-      {issueId && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
+      {issueView && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status ?? ''}`} initialTargets={x.issue_status === 'closed' ? [] : initialTargets} agents={x.issue_status === 'closed' ? [] : agents.data ?? []} users={[...new Set([x.user_id, x.created_by, ...messages.flatMap(m => [m.author_user_id, ...m.to_user_ids])].filter((value): value is string => !!value))]} placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')} busy={reply.isPending} onSend={(prompt,targets,users)=>reply.mutateAsync({conversation:x,prompt,targets,users})}/>
 
     </div>}
    </div>
-   {x.mode === 'collaborative' && <>
+   {issueProperties && <aside className="hidden min-h-0 w-64 shrink-0 overflow-y-auto border-l bg-panel/40 px-5 py-6 lg:block xl:w-72 2xl:w-80" aria-label={t('issue.properties')}>
+     <h2 className="mb-5 text-sm font-semibold">{t('issue.properties')}</h2>
+     <IssueProperties {...issueProperties} />
+   </aside>}
+   {!issueView && x.mode === 'collaborative' && <>
      <aside className="hidden w-[19rem] shrink-0 flex-col border-l xl:flex 2xl:w-[21rem]" aria-label={t('nest.children')} data-conversation-children={id}>
        <ChildConversations conversations={children.data ?? []} pending={children.isPending} error={children.error} />
      </aside>

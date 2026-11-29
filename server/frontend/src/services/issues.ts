@@ -5,6 +5,7 @@ import type { components } from '@/api/schema';
 import { invalidateConversation } from '@/services/conversations';
 
 export type Issue = components['schemas']['Issue'];
+export type IssueDetail = components['schemas']['IssueDetail'];
 export type IssueUpdate = components['schemas']['IssueUpdate'];
 const key = (id: number) => ['issues', 'detail', id] as const;
 const issuePath = (id: number) => ({ issue_id: String(id) });
@@ -84,7 +85,7 @@ export function useEditIssueBody(id: number) {
   return useMutation({
     mutationFn: (body: components['schemas']['IssueBodyRequest']) => apiData(api.PATCH('/api/issues/{issue_id}/body', { params: { path: issuePath(id) }, body })),
     onSuccess: body => {
-      queryClient.setQueryData<components['schemas']['IssueDetail']>(key(id), previous => previous && ({
+      queryClient.setQueryData<IssueDetail>(key(id), previous => previous && ({
         issue: { ...previous.issue, version: body.version },
         body,
       }));
