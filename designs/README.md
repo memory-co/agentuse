@@ -14,7 +14,7 @@ v1/v2 是历史存档，其中旧接口和类型不代表当前支持的入口�
 | [Server 数据库](v3/server-database.md) | GORM、gormigrate、三种数据库、事务与无 CGO 构建 |
 | [Client 设计](v3/client-main.md) | 本机配置、endpoint、session、run 和 harness 的设计 |
 | [嵌套对话设计](v3/server-conversation-nest.md) | context CLI、子对话派发、按轮次通知及澄清后续轮次；表结构规范由 conversation 稿维护 |
-| [Issue 与协作会话（讨论稿）](v3/server-issue.md) | 一对一的生命周期、子 Issue 与执行子会话、关联会话原文的里程碑 |
+| [Issue 与协作会话（讨论稿）](v3/server-issue.md) | 一对一的生命周期、统一的消息入口和关联会话原文的 Issue Update |
 | [Conversation 文件树](v3/conversation-files.md) | 独立路径空间、消息附件快照与目录操作 TODO |
 | [Client 执行上下文](v3/client-context.md) | AI 的 context 工具、run 归属、附件快照和人类入口 |
 | [Client ↔ Server 协议](v3/protocol.md) | `agentuse-client/3` 报文、受理、控制及恢复规则 |
