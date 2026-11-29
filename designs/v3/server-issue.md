@@ -11,6 +11,14 @@
 
 两个视图可在同一个页面切换。Conversation 视图展示完整消息。Issue 视图展示问题说明、是否关闭和已发表的回复。对话中的新消息进入聊天记录，由用户选择哪些内容值得放到 Issue 里。
 
+## Issue 编号
+
+Issue 使用固定 8 位纯数字编号 `issue_id`，例如 `58271643`。界面显示为 `#58271643`，Issue 链接和查询使用这 8 位数字。会话关联继续使用 `conversation_id`。
+
+Server 从 `10000000` 到 `99999999` 均匀随机取号，数据库在整个 Server 内保证编号唯一。遇到冲突就重新取号，分配和 Issue、会话的创建一起提交。删除后保留编号的占用记录，避免旧链接指向后来创建的 Issue。
+
+随机编号本身不透露创建顺序或累计数量。按编号查询时，Server 校验关联会话的访问权限。
+
 ## 子 Issue 与执行子会话
 
 从 Issue A 创建子 Issue B 时，B 的 `parent_issue_id` 指向 A。A、B 各自持有一个协作会话，两个协作会话的 `parent_conversation_id` 都为空。每个会话独立维护消息、轮次、运行和执行回报。
@@ -72,7 +80,7 @@ Issue 使用显式的 `open` / `closed`，由用户判断问题是否已经处�
 
 | 数据 | 保存内容 |
 | --- | --- |
-| `conversation_issues` | 以 `conversation_id` 为主键，保存问题说明、Issue 状态、时间和可空的 `parent_issue_id`，该字段引用父 Issue 的 `conversation_id` |
+| `conversation_issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、问题说明、Issue 状态和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
 | `conversation_issue_replies` | 回复 ID、`conversation_id`、作者、可选说明正文及发表顺序 |
 | `conversation_issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
