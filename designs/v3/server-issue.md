@@ -1,10 +1,13 @@
-# Conversation 的 Issue 视图
+# Issue 与协作会话
 
 > 讨论稿。现有 Conversation、消息和执行协议以 [conversationService 设计](server-conversation.md) 为准。
 
-## 同一个对象，两种视图
+## 一对一与生命周期
 
-每个 Issue 持有一个完整、独立的顶层协作会话（`mode=collaborative`）。从业务会话或 Issue 入口创建，都同时创建这对视图。两种视图共用 `conversation_id`、标题、所有者和访问权限。
+每个 Issue 固定关联一个顶层协作会话（`mode=collaborative`），每个业务协作会话也恰好对应一个 Issue。两者共用 `conversation_id`、标题、所有者和访问权限。
+
+- **创建**。从 Issue 或业务会话入口创建时，在同一事务保存 Issue 与协作会话。任一步失败就回滚整对记录。
+- **删除**。从任一视图删除时，进入同一个删除流程，沿用会话删除的校验，并在同一事务清理这对业务记录、Issue 回复及引用。有直接子 Issue 时，建议解除它们的 Issue 父链接，保留各自的 Issue 和独立会话。
 
 两个视图可在同一个页面切换。Conversation 视图展示完整消息。Issue 视图展示问题说明、是否关闭和已发表的回复。对话中的新消息进入聊天记录，由用户选择哪些内容值得放到 Issue 里。
 
@@ -73,9 +76,9 @@ Issue 使用显式的 `open` / `closed`，由用户判断问题是否已经处�
 | `conversation_issue_replies` | 回复 ID、`conversation_id`、作者、可选说明正文及发表顺序 |
 | `conversation_issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
-新建业务会话时在同一事务初始化 Issue 记录。创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 `open` 状态的 Issue。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
+创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 `open` 状态的 Issue。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
 
-发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入其所属协作会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。删除会话时，一并清理它的 Issue、回复及引用。若该 Issue 有直接子 Issue，建议清除父链接，让子 Issue 作为顶层 Issue 保留其独立 Conversation。
+发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入其所属协作会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。
 
 Issue 列表、引用预览、消息定位和附件访问都校验源会话的访问权限。源消息不可读或已移除时，引用显示不可用，保留其余回复内容。未来若需要把 Issue 公开给无权查看会话的人，需要单独定义哪些内容可以对外发布。
 

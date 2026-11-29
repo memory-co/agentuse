@@ -8,7 +8,7 @@
 
 Conversation 是原共享對話概念的新名稱，不新增另一層 conversationService；原有消息、任務和文件歸屬隨之統一改名。session 是 client 本地的原生執行會話，見 [client-session.md](client-session.md)。
 
-Conversation 的 Issue 視圖與多消息引用見 [Issue 視圖討論稿](server-conversation-issue.md)。
+Issue 與協作會話的一對一關係、生命週期及多消息引用見 [Issue 設計討論稿](server-issue.md)。
 
 conversationService 管理 conversation、message 和共享歷史，並編排消息分配。一個 conversation 包含若干 message 和若干 run；message 與 run 的任務輸入關係是 **N:M**，由 Client accepted 寫入的 run_inputs 連接。
 
