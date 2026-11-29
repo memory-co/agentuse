@@ -4,11 +4,42 @@
 
 ## 同一个对象，两种视图
 
-Conversation 用来讨论、给 Agent 发消息和查看执行进度。Issue 用来整理同一个问题的背景、进展、结论和证据。一个 Conversation 可以按需启用一个 Issue，两边共用 `conversation_id`、标题、所有者和访问权限。可以从已有会话启用 Issue，也可以从 Issue 入口创建一个带 Issue 视图的会话。
-
-Issue 列表采用单层结构，所有 Issue 平级。会话的父子关系用于协作和回报。子会话如果需要独立跟踪，可以显式启用 Issue，并作为独立条目进入同一个列表。
+每个 Conversation 都对应一个 Issue，包括 Agent 委派产生的子会话。两种视图共用 `conversation_id`、标题、所有者和访问权限。从 Conversation 或 Issue 入口创建，都会得到同一个对象的两种视图。
 
 两个视图可在同一个页面切换。Conversation 视图展示完整消息。Issue 视图展示问题说明、是否关闭和已发表的回复。对话中的新消息进入聊天记录，由用户选择哪些内容值得放到 Issue 里。
+
+## 子 Issue 与执行子会话
+
+子 Issue 用来把一个问题拆成独立跟踪的事项。从 Issue A 创建子 Issue B 时，为 B 新建一个顶层的协作模式 Conversation（`mode=collaborative`），并用 `parent_issue_id` 把 B 挂在 A 下。A 和 B 各自维护消息、运行和 Issue 状态。B 可以在自己的 Conversation 里让 Agent 分工。
+
+执行子会话由协调 Agent 在所属 Conversation 中发起。它用 `parent_conversation_id` 记录委派来源，并按原有规则向该 Conversation 回报。执行子会话也有自己的 Issue 视图，其 `parent_issue_id` 默认为空。
+
+```mermaid
+flowchart TB
+    subgraph Issues["Issue 视图"]
+        IA["Issue A"]
+        IB["Issue B"]
+        IA1["Issue A1"]
+        IB1["Issue B1"]
+        IA -->|"子 Issue · parent_issue_id"| IB
+    end
+
+    subgraph Conversations["Conversation 视图"]
+        CA["Conversation A · collaborative"]
+        CB["Conversation B · collaborative"]
+        CA1["Conversation A1 · single"]
+        CB1["Conversation B1 · single"]
+        CA -->|"Agent 委派 · parent_conversation_id"| CA1
+        CB -->|"Agent 委派 · parent_conversation_id"| CB1
+    end
+
+    IA -.-|"同一 ID"| CA
+    IB -.-|"同一 ID"| CB
+    IA1 -.-|"同一 ID"| CA1
+    IB1 -.-|"同一 ID"| CB1
+```
+
+图中 A 按业务拆出子 Issue B。A、B 的 Agent 分别委派 A1、B1，执行结果各自回报给 A、B 的 Conversation。Issue 树只沿 `parent_issue_id` 展开，因此 A 的子 Issue 列表里显示 B。
 
 ## 一条 Issue 回复可以引用多条消息
 
@@ -39,11 +70,13 @@ Issue 使用显式的 `open` / `closed`，由用户判断问题是否已经处�
 
 | 数据 | 保存内容 |
 | --- | --- |
-| `conversation_issues` | 以 `conversation_id` 为主键，保存问题说明、Issue 状态和时间 |
+| `conversation_issues` | 以 `conversation_id` 为主键，保存问题说明、Issue 状态、时间和可空的 `parent_issue_id`，该字段引用父 Issue 的 `conversation_id` |
 | `conversation_issue_replies` | 回复 ID、`conversation_id`、作者、可选说明正文及发表顺序 |
 | `conversation_issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
-发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入父会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。删除会话时，一并清理它的 Issue、回复及引用。
+新建 Conversation 时在同一事务初始化 Issue 记录。迁移时为已有 Conversation 补齐记录，初始为 `open`，`parent_issue_id` 为空。创建子 Issue 时检查父 Issue 的操作权限，新建协作会话的 `parent_conversation_id` 为空。
+
+发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入其所属协作会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。删除会话时，一并清理它的 Issue、回复及引用。若该 Issue 有直接子 Issue，建议清除父链接，让子 Issue 作为顶层 Issue 保留其独立 Conversation。
 
 Issue 列表、引用预览、消息定位和附件访问都校验源会话的访问权限。源消息不可读或已移除时，引用显示不可用，保留其余回复内容。未来若需要把 Issue 公开给无权查看会话的人，需要单独定义哪些内容可以对外发布。
 
