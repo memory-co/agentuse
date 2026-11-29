@@ -86,22 +86,22 @@ Issue 回复可以是说明文字、消息引用，或两者都有。引用保�
 
 ## Issue 与顶层会话的状态联动
 
-Issue 的开关状态以它自己的顶层协作会话为准。Issue 列表和详情都按同一规则读取该会话的状态。
+Issue 是业务状态的唯一来源。绑定的顶层协作会话从 Issue 读取开关状态，两个视图的关闭、重开操作统一交给 `issueService`。
 
-| 顶层 Conversation 状态 | Issue 状态 |
+| Issue 状态 | 绑定的顶层 Conversation 状态 |
 | --- | --- |
-| `idle`、`pending`、`running`、`waiting` | `open` |
-| `resolved` | `closed` |
+| `open` | `open` |
+| `closed` | `closed` |
 
-用户在 Issue 视图关闭时，调用对应会话的完成操作。会话处于 `idle` 时可标记为 `resolved`。在会话视图标记完成也会让 Issue 显示为 `closed`。从任一视图重开时，会话回到 `idle`，Issue 显示为 `open`。给已完成的会话再次派发 Agent 工作时，Issue 随会话的待处理或运行状态显示为 `open`。用户可在 Agent 跑完、会话回到空闲后验收并关闭。
+绑定会话的 `idle`、`pending`、`running` 和 `waiting` 作为执行进度单独展示，由 `conversationService` 根据实际运行更新。Issue 的开关状态只通过显式的关闭、重开操作写入。关闭沿用顶层会话的验收前置校验，等该会话的执行进度回到 `idle` 后可关闭。关闭后可补充备注及记录在途回报。向绑定会话派发新的 Agent 工作前需先重开 Issue。
 
-执行子会话由发起委派的协调 Agent 审核各自的最新回报，再单独标记完成或继续派发。顶层会话的完成和重开仅作用于当前 Issue 对应的会话。每个子 Issue 则根据自己持有的顶层协作会话计算开关状态。
+执行子会话由发起委派的协调 Agent 审核各自的最新回报，再单独标记完成或继续派发。每个子 Issue 各自拥有开关状态，并控制它自己的顶层协作会话。
 
 ## issueService 的职责
 
-Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service/issue/`。它负责编号分配、Issue 树、开关状态的展示、正文版本、回复及消息引用，并维护 Issue 的全部存储。会话及其状态、消息、轮次和执行委派由 `conversationService` 管理。
+Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service/issue/`。它负责编号分配、Issue 树、开关状态、正文版本、回复及消息引用，并维护 Issue 的全部存储。会话、执行进度、执行子会话状态、消息、轮次和委派由 `conversationService` 管理。
 
-业务会话和 Issue 的创建、删除入口统一交给 `issueService` 编排。`issueService` 持有事务，通过 `conversationService` 创建或删除会话，再负责写入或清理 Issue 数据。Issue 关闭、重开使用 `conversationService` 的对应操作。会话状态变更提交后，两种视图通过会话变更通知刷新状态。读取 Issue、预览引用和发表回复时，通过 `conversationService` 校验关联会话权限和消息归属。执行子会话的创建及回报直接走 `conversationService`。
+业务会话和 Issue 的创建、删除入口统一交给 `issueService` 编排。`issueService` 持有事务，通过 `conversationService` 创建或删除会话，再负责写入或清理 Issue 数据。关闭、重开由 `issueService` 更新 Issue 状态，提交后通知两个视图刷新。读取 Issue、预览引用和发表回复时，通过 `conversationService` 校验关联会话权限和消息归属。执行子会话的创建及回报直接走 `conversationService`。
 
 ## 存储
 
@@ -110,12 +110,12 @@ Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service
 | 数据 | 保存内容 |
 | --- | --- |
 | `issue_numbers` | 已占用的数字编号，供取号时检查唯一性 |
-| `issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、当前正文版本和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
+| `issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、开关状态、当前正文版本和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
 | `issue_versions` | 以 `(issue_id, version)` 为主键，保存正文快照、修改者、时间及可选的消息引用 |
 | `issue_replies` | 回复 ID、`issue_id`、作者、可选说明正文及发表顺序 |
 | `issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
-创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 Issue 及其 `v1`，开关状态按关联会话读取。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
+创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 Issue 及其 `v1`，并用迁移时的会话完成标记初始化 Issue 状态。迁移完成后由 Issue 决定绑定会话的开关状态。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
 
 发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入其所属协作会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。
 
