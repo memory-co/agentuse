@@ -74,15 +74,22 @@ Issue 使用显式的 `open` / `closed`，由用户判断问题是否已经处�
 
 第一版可以把普通回复限定为授权用户发表。自动整理进度或由 Agent 提议关闭 Issue，等人工流程明确后再讨论。
 
-## 归属和存储
+## issueService 的职责
 
-建议由现有 conversationService 维护。以下是逻辑结构，实际字段和 API 留到实现设计时确定。
+Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service/issue/`。它负责编号分配、Issue 树、开关状态、回复及消息引用，并维护 Issue 的全部存储。会话、消息、轮次和执行委派由 `conversationService` 管理。
+
+业务会话和 Issue 的创建、删除入口统一交给 `issueService` 编排。`issueService` 持有事务，通过 `conversationService` 创建或删除会话，再负责写入或清理 Issue 数据。读取 Issue、预览引用和发表回复时，通过 `conversationService` 校验关联会话权限和消息归属。执行子会话的创建及回报直接走 `conversationService`。
+
+## 存储
+
+以下是 `issueService` 的逻辑结构，实际字段和 API 留到实现设计时确定。
 
 | 数据 | 保存内容 |
 | --- | --- |
-| `conversation_issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、问题说明、Issue 状态和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
-| `conversation_issue_replies` | 回复 ID、`conversation_id`、作者、可选说明正文及发表顺序 |
-| `conversation_issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
+| `issue_numbers` | 已占用的数字编号，供取号时检查唯一性 |
+| `issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、问题说明、Issue 状态和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
+| `issue_replies` | 回复 ID、`issue_id`、作者、可选说明正文及发表顺序 |
+| `issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
 创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 `open` 状态的 Issue。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
 
