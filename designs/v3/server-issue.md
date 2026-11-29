@@ -55,7 +55,7 @@ flowchart TB
 
 阶段进展、尝试、阻塞、下一步和验证过程都记录在 Conversation。协调 Agent 在新一轮工作开始时读当前 Issue，用已确认的目标和验收标准校准方向。讨论确认了新的目标、范围、约束或验收标准时，由协调 Agent 更新对应的正文。随着目标逐渐明确，版本更新应自然变少，即使会话仍在持续执行。
 
-Issue 正文从 `v1` 开始，目标、范围、约束和验收标准随正文一起版本化。正文实际变化时版本加一，同一次保存生成一版。正文相同的写入直接返回当前版本。标题、开关状态、父 Issue 和回复各自保存，正文版本号保持原值。
+Issue 正文从 `v1` 开始，目标、范围、约束和验收标准随正文一起版本化。正文实际变化时版本加一，同一次保存生成一版。正文相同的写入直接返回当前版本。改标题、关闭或重开、调整父 Issue 和发表回复时，正文版本号保持原值。
 
 `issueService` 保存正文时，在同一事务检查调用方读到的正文版本、追加只读正文快照并推进当前正文版本。快照记录当时的正文、修改人或 Agent、时间及可选的会话消息引用。正文发生并发修改时，调用方先读最新版本，再决定是否继续提交。
 
@@ -78,19 +78,30 @@ Issue 回复可以是说明文字、消息引用，或两者都有。引用保�
 | `messages.reply_to_message_id` | 某条聊天消息直接回复哪一条消息 |
 | Issue 回复 → 多个 `message_id` | 某条 Issue 回复引用哪些聊天消息作为上下文或证据 |
 
-## 发表回复和关闭 Issue
+## 发表回复
 
 建议让 Issue 回复独立发表，用于记录需要长期保留的决定和验收依据。需要让 Agent 继续工作时，从 Issue 发起「在会话中跟进」，进入现有聊天发送流程并选择收件人。也可以在 Conversation 里选择已保存的消息，通过「引用到 Issue」预填引用，再发表回复。
 
-Issue 使用显式的 `open` / `closed`，由用户判断问题是否已经处理。现有 Conversation 把 `resolved` 和运行进度放在同一个状态字段里，复查期间可能重新显示运行中。独立的 Issue 状态可以记录验收结论。比如，Agent 已跑完但修复仍待人工验收，Issue 可以保持打开。关闭后也可以在 Issue 补一条验证记录。
+第一版可以把普通回复限定为授权用户发表。关闭后也可以补充验收依据。
 
-第一版可以把普通回复限定为授权用户发表。由 Agent 提议关闭 Issue 的机制留到人工流程明确后再讨论。
+## Issue 与顶层会话的状态联动
+
+Issue 的开关状态以它自己的顶层协作会话为准。Issue 列表和详情都按同一规则读取该会话的状态。
+
+| 顶层 Conversation 状态 | Issue 状态 |
+| --- | --- |
+| `idle`、`pending`、`running`、`waiting` | `open` |
+| `resolved` | `closed` |
+
+用户在 Issue 视图关闭时，调用对应会话的完成操作。会话处于 `idle` 时可标记为 `resolved`。在会话视图标记完成也会让 Issue 显示为 `closed`。从任一视图重开时，会话回到 `idle`，Issue 显示为 `open`。给已完成的会话再次派发 Agent 工作时，Issue 随会话的待处理或运行状态显示为 `open`。用户可在 Agent 跑完、会话回到空闲后验收并关闭。
+
+执行子会话由发起委派的协调 Agent 审核各自的最新回报，再单独标记完成或继续派发。顶层会话的完成和重开仅作用于当前 Issue 对应的会话。每个子 Issue 则根据自己持有的顶层协作会话计算开关状态。
 
 ## issueService 的职责
 
-Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service/issue/`。它负责编号分配、Issue 树、状态、版本、回复及消息引用，并维护 Issue 的全部存储。会话、消息、轮次和执行委派由 `conversationService` 管理。
+Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service/issue/`。它负责编号分配、Issue 树、开关状态的展示、正文版本、回复及消息引用，并维护 Issue 的全部存储。会话及其状态、消息、轮次和执行委派由 `conversationService` 管理。
 
-业务会话和 Issue 的创建、删除入口统一交给 `issueService` 编排。`issueService` 持有事务，通过 `conversationService` 创建或删除会话，再负责写入或清理 Issue 数据。读取 Issue、预览引用和发表回复时，通过 `conversationService` 校验关联会话权限和消息归属。执行子会话的创建及回报直接走 `conversationService`。
+业务会话和 Issue 的创建、删除入口统一交给 `issueService` 编排。`issueService` 持有事务，通过 `conversationService` 创建或删除会话，再负责写入或清理 Issue 数据。Issue 关闭、重开使用 `conversationService` 的对应操作。会话状态变更提交后，两种视图通过会话变更通知刷新状态。读取 Issue、预览引用和发表回复时，通过 `conversationService` 校验关联会话权限和消息归属。执行子会话的创建及回报直接走 `conversationService`。
 
 ## 存储
 
@@ -99,12 +110,12 @@ Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service
 | 数据 | 保存内容 |
 | --- | --- |
 | `issue_numbers` | 已占用的数字编号，供取号时检查唯一性 |
-| `issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、当前正文版本、Issue 状态和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
+| `issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、当前正文版本和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
 | `issue_versions` | 以 `(issue_id, version)` 为主键，保存正文快照、修改者、时间及可选的消息引用 |
 | `issue_replies` | 回复 ID、`issue_id`、作者、可选说明正文及发表顺序 |
 | `issue_reply_messages` | 回复 ID、源 `message_id` 和展示顺序 |
 
-创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 `open` 状态的 Issue 及其 `v1`。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
+创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 Issue 及其 `v1`，开关状态按关联会话读取。历史单体顶层会话如何迁入这一模型，留待实现设计确定。
 
 发表时在同一事务校验会话访问权限、Issue 归属和每个消息 ID。只有说明文字或至少一个有效引用时才能发表。第一版仅引用同一个 Conversation 的消息。子会话的回报一旦写入其所属协作会话，就可以由该会话的 Issue 回复引用。查看子会话里的原始消息时，沿用子会话入口和权限。
 
@@ -113,5 +124,4 @@ Issue 列表、引用预览、消息定位和附件访问都校验源会话的�
 ## 讨论点
 
 - **同步到会话。** 如果用户常在 Issue 里直接提出跟进要求，可以让发表者勾选「同时发送到会话」并选择 Agent。
-- **同时完成会话并关闭 Issue。** 如果人工验收通常在同一步做出两个判断，可以提供一个明确的合并操作。
 - **跨会话引用。** 如果经常需要直接引用其他会话的原始消息，再讨论逐目标鉴权、跨会话定位和删除后的展示。
