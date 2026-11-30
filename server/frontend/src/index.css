@@ -15,10 +15,10 @@
     --destructive: 0 64% 45%; --destructive-foreground: 0 0% 100%;
     --border: 100 10% 87%; --input: 106 8% 81%; --ring: var(--primary);
     --radius: 0.625rem;
-    --sidebar-background: 43 22% 93%; --sidebar-foreground: 156 10% 23%;
+    --sidebar-background: 43 13% 95%; --sidebar-foreground: 156 10% 23%;
     --sidebar-primary: var(--primary); --sidebar-primary-foreground: var(--primary-foreground);
     --sidebar-accent: var(--accent); --sidebar-accent-foreground: var(--accent-foreground);
-    --sidebar-border: 45 12% 84%; --sidebar-ring: var(--ring);
+    --sidebar-border: 45 8% 89%; --sidebar-ring: var(--ring);
   }
   .dark {
     --background: 156 9% 10%; --foreground: 60 10% 93%;
@@ -34,27 +34,44 @@
     --sidebar-border: 48 7% 25%;
   }
   * { @apply border-border; }
-  body { @apply bg-background text-foreground; }
+  body {
+    @apply bg-background text-foreground;
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
   svg { flex-shrink: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 @layer components {
-  .workspace-header { @apply flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:h-16 sm:gap-3 sm:px-6; }
+  .workspace-header { @apply flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4 sm:px-6 xl:px-8; }
   [data-sidebar="menu-button"][data-active="true"],
   [data-sidebar="menu-sub-button"][data-active="true"] {
     box-shadow: inset 2px 0 hsl(var(--sidebar-primary));
   }
   .conversation-column { @apply mx-auto w-full min-w-0 max-w-[50rem] px-4 sm:px-6 xl:px-8; }
 
+  .markdown {
+    --prose-spacing: 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.7;
+  }
+  .markdown[data-density="compact"] {
+    --prose-spacing: 0.625rem;
+    font-size: 0.875rem;
+    line-height: 1.65;
+  }
+  .markdown:lang(zh) { line-height: 1.75; }
   .markdown > :first-child { margin-top: 0; }
   .markdown > :last-child { margin-bottom: 0; }
-  .markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre, .markdown .markdown-table { @apply my-4; }
-  .markdown h1 { @apply mb-3 mt-8 text-[1.6rem] font-semibold leading-tight; }
-  .markdown h2 { @apply mb-2 mt-7 text-xl font-semibold leading-snug; }
-  .markdown h3 { @apply mb-2 mt-6 text-lg font-semibold leading-snug; }
+  .markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre, .markdown .markdown-table { margin-block: var(--prose-spacing); }
+  .markdown h1 { @apply mb-2 mt-6 text-2xl font-semibold leading-tight; }
+  .markdown h2 { @apply mb-2 mt-6 text-xl font-semibold leading-snug; }
+  .markdown h3 { @apply mb-2 mt-5 text-lg font-semibold leading-snug; }
   .markdown h4, .markdown h5, .markdown h6 { @apply mb-2 mt-5 font-semibold; }
+  .markdown[data-density="compact"] h1 { @apply text-xl; }
+  .markdown[data-density="compact"] h2 { @apply text-lg; }
+  .markdown[data-density="compact"] h3 { @apply text-base; }
   .markdown ul { @apply list-disc space-y-1 pl-6; }
   .markdown ol { @apply list-decimal space-y-1 pl-6; }
   .markdown li > p { @apply my-1; }

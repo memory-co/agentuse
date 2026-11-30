@@ -19,7 +19,7 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
       {item.updated_at !== item.published_at && <span>{t('issue.updatedAt')} {fmtTime(item.updated_at)}</span>}
       <a href={`#/issues/${issueId}?update=${encodeURIComponent(item.update_id)}`} className="ml-auto underline">{t('issue.updateLink')}</a>
     </div>
-    <Markdown>{item.summary}</Markdown>
+    <Markdown density="compact">{item.summary}</Markdown>
     <ul className="grid gap-1 text-xs">{item.sources.map(source => <li key={source.message_id}>
       <a className="block truncate text-primary hover:underline" href={`#/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`}>
         {source.author_name ? `${source.author_name} · ` : ''}{source.preview || t('issue.sourceMessage')}
@@ -71,7 +71,7 @@ export function IssueProperties({ issue, mode, statusAction, executionStatus }: 
   </dl>;
 }
 
-export function IssuePanel({ detail, selectedUpdate }: { detail: IssueDetail; selectedUpdate?: string }) {
+export function IssuePanel({ detail, selectedUpdate, children }: { detail: IssueDetail; selectedUpdate?: string; children?: ReactNode }) {
   const t = useT();
   const { issue, body } = detail;
   const id = issue.issue_id;
@@ -85,11 +85,14 @@ export function IssuePanel({ detail, selectedUpdate }: { detail: IssueDetail; se
   const selected = historicalBody.data;
   return <div className="grid min-w-0 gap-8">
     <section className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-sm font-semibold">{t('issue.body')} · v{body.version}</h2>
-        <Button size="sm" variant="outline" onClick={() => { edit.reset(); setEditing({ body: body.body, base: body.version }); }}>{t('issue.editBody')}</Button>
-        <Button size="sm" variant="ghost" aria-expanded={showVersions} onClick={() => setShowVersions(v => !v)}>{t('issue.versions')}</Button>
-      </div>
+      <header className="flex flex-wrap items-start gap-x-4 gap-y-1">
+        <h1 className="min-w-0 flex-1 basis-64 text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{issue.title || `#${id}`}</h1>
+        <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
+          {!editing && <Button size="sm" variant="ghost" onClick={() => { edit.reset(); setEditing({ body: body.body, base: body.version }); }}>{t('issue.editBody')}</Button>}
+          <Button size="sm" variant="ghost" aria-expanded={showVersions} onClick={() => setShowVersions(v => !v)}>{t('issue.versions')}</Button>
+        </div>
+      </header>
+      {children}
       {editing ? <form className="grid gap-2" onSubmit={event => {
         event.preventDefault();
         edit.mutate({ body: editing.body, base_version: editing.base }, { onSuccess: () => setEditing(null) });

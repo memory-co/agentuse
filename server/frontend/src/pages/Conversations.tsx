@@ -3,7 +3,7 @@ import { Markdown } from '@/components/Markdown';
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useMutation } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleCheck, FolderOpen, LoaderCircle, MessagesSquare, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
+import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, LoaderCircle, MessagesSquare, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -142,7 +142,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
     statusAction,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
-  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b", x.issue_id ? "shrink-0 px-4 py-2.5 sm:px-6 xl:px-8" : "pb-3")}>
+  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b", x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-3")}>
     {x.issue_id
       ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} />
       : <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
@@ -164,14 +164,15 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {x.issue_id ? toolbar : null}
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn("conversation-column grid grid-cols-1 gap-7 py-5 sm:gap-8 sm:py-7", issueView && "max-w-5xl")}>
+      <div className={cn("conversation-column grid grid-cols-1 gap-5 py-5 sm:py-6", issueView && "max-w-5xl")}>
         {!x.issue_id && toolbar}
 
         {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={`#/conversations/${id}`}>{t('nest.fullConversation')}</a></div>}
         {(del.isError||resolve.isError) && <ErrorState error={del.error||resolve.error}/>}
 
-        {issueProperties && <CompactIssueProperties {...issueProperties} />}
-        {issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate} /> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles}/>
+        {issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
+          {issueProperties && <CompactIssueProperties {...issueProperties} />}
+        </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles}/>
         {q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
         </div>)}
         <div ref={bottom} />
@@ -212,7 +213,7 @@ function ChildConversations({ conversations, pending, error, onClose }: {
 }) {
   const t = useT();
   return <section className="flex h-full min-h-0 flex-col bg-panel">
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b px-5">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-5">
       <MessagesSquare className="size-4 text-muted-foreground" />
       <h2 className="text-sm font-semibold tracking-tight">{t('nest.children')}</h2>
       <span className="text-xs tabular-nums text-muted-foreground">{conversations.length}</span>
@@ -243,12 +244,12 @@ function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachm
  const t=useT();
  const targetLabel = (m.author_role === 'user' || m.to_agent_ids.length > 0 || m.to_user_ids.length > 0) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground" data-message-targets={m.id}>
    {m.to_agent_ids.map(agent => <span key={`agent:${agent}`} className="break-all font-medium">@{agent}</span>)}
-   {m.to_user_ids.map(user => <span key={`user:${user}`} className="inline-flex items-center gap-1 break-all font-medium"><UserRound className="size-3 shrink-0" />{user}</span>)}
+   {m.to_user_ids.map(user => <span key={`user:${user}`} className="inline-flex min-w-0 max-w-[20ch] items-center gap-1"><UserRound className="size-3 shrink-0" /><span className="truncate" title={user}>{user}</span></span>)}
    {m.author_role==='user' && !m.to_agent_ids.length && !m.to_user_ids.length && <span>{t('mention.noteOnly')}</span>}
  </div>;
  if(m.author_role==='child_conversation') {
-  return <details className="group min-w-0 rounded-lg border bg-panel" data-child-notification={m.id}>
-   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+  return <details className="group min-w-0 rounded-md border bg-panel/50" data-child-notification={m.id}>
+   <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-xs text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
     <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
     <MessagesSquare className="size-3.5 shrink-0" />
     <span className="min-w-0 flex-1 truncate" title={m.author_name || t('nest.deletedChild')}>{t('nest.childAuthor')} · {m.author_name || t('nest.deletedChild')}</span>
@@ -262,19 +263,20 @@ function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachm
   </details>;
  }
  if(m.author_role==='user') {
-  return <div className="ml-auto grid min-w-0 max-w-[90%] grid-cols-1 gap-1.5 rounded-2xl rounded-br-md border bg-muted px-4 py-3 text-sm leading-6 sm:max-w-[85%]" title={fmtTime(m.created_at)} data-message-id={m.id}>
+  return <div className="ml-auto grid min-w-0 max-w-[90%] grid-cols-1 gap-1.5 rounded-xl rounded-br-md bg-muted px-4 py-2.5 text-sm leading-6 sm:max-w-[85%]" title={fmtTime(m.created_at)} data-message-id={m.id}>
     {targetLabel}<div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</div>
     <MessageFiles files={m.attachments} onOpen={onOpenFile} /><MessageErrors message={m}/>
   </div>;
  }
- return <div className="grid min-w-0 grid-cols-1 gap-3" title={fmtTime(m.created_at)} data-message-id={m.id}>
+ return <div className="grid min-w-0 grid-cols-1 gap-2" title={fmtTime(m.created_at)} data-message-id={m.id}>
   {m.author_agent_id && <div className="flex min-w-0 items-center gap-2.5 text-sm">
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-4" aria-hidden="true" /></span>
+    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-3.5" aria-hidden="true" /></span>
     <span className="min-w-0 break-words [overflow-wrap:anywhere]"><span className="font-semibold">@{m.author_agent_id}</span>{m.author_name && <span className="ml-2 text-xs text-muted-foreground">{m.author_name}</span>}</span>
   </div>}
+  <Markdown density="compact">{m.content}</Markdown>
+  <MessageFiles files={m.attachments} onOpen={onOpenFile} />
   {targetLabel}
-
-  <Markdown>{m.content}</Markdown><MessageFiles files={m.attachments} onOpen={onOpenFile}/><MessageErrors message={m}/>
+  <MessageErrors message={m} />
  </div>;
 }
 
@@ -317,23 +319,35 @@ function QuestionView({ q, conversation }: { q: Question; conversation: Conversa
 
 type RunViewProps = { run: Run; messages: Message[]; round?: number; conversation: ConversationScope; onOpenFile: (file: Attachment) => void };
 
+const runSummaryStyles = {
+  running: { Icon: LoaderCircle, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
+  waiting: { Icon: CircleHelp, className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300' },
+  completed: { Icon: CircleCheck, className: 'text-muted-foreground' },
+  failed: { Icon: CircleAlert, className: 'bg-destructive/10 text-destructive' },
+  cancelled: { Icon: CircleMinus, className: 'text-muted-foreground' },
+} satisfies Record<Run['status'], { Icon: typeof CircleCheck; className: string }>;
+
 function RunView({run,messages,round,conversation,onOpenFile}:RunViewProps){
- const t=useT();
- const [open,setOpen]=useState(false);
- const active=['running','waiting'].includes(run.status);
+ const t = useT();
+ const [open, setOpen] = useState(false);
+ const { Icon, className } = runSummaryStyles[run.status];
+ const status = t(`run.status.${run.status}`);
  return <section data-run-id={run.id} aria-label={`${t('run.label')} @${run.agent_id}`}><Dialog.Root open={open} onOpenChange={setOpen}>
-  <Dialog.Trigger asChild><button className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-panel px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-run-summary>
-   <span className="inline-flex shrink-0 items-center gap-2">{active&&<LoaderCircle className="size-3.5 animate-spin"/>}<span>{t('run.label')} · @{run.agent_id}</span><span>{t(`run.status.${run.status}`)}</span><ChevronRight className="size-3.5"/></span>
-   <span className="inline-flex min-w-0 max-w-full flex-wrap gap-x-3 gap-y-1">
-    <span>{t('run.harness')} <span className="font-medium text-foreground/80" data-run-summary-harness>{run.harness}</span></span>
-    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{t('run.model')} <span className="font-medium text-foreground/80" data-run-summary-model>{run.model ?? t('run.modelUnknown')}</span></span>
-   </span>
-   <RunTokenUsage usage={run.usage} compact />
-  </button></Dialog.Trigger>
+  <Dialog.Trigger asChild>
+   <button type="button" title={t('run.details')} data-run-summary className={cn(
+    'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    className,
+   )}>
+    <Icon className={cn('size-3.5', run.status === 'running' && 'animate-spin')} aria-hidden="true" />
+    <span className="shrink-0">{status}</span>
+    <span className="min-w-0 truncate">@{run.agent_id}</span>
+    <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
+   </button>
+  </Dialog.Trigger>
   <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/50"/><Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-x-hidden overflow-y-auto rounded-xl border bg-background p-4 shadow-lg [overflow-wrap:anywhere]" data-run-detail={run.id}>
-   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><Dialog.Title className="font-semibold">@{run.agent_id} · {t('run.details')}</Dialog.Title><Dialog.Description className="mt-1 text-xs text-muted-foreground">{t(`run.status.${run.status}`)} · {run.harness} · {run.harness_revision}</Dialog.Description></div><Dialog.Close asChild><Button size="icon" variant="ghost" className="shrink-0" aria-label={t('common.close')}><X className="size-4"/></Button></Dialog.Close></div>
+   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><Dialog.Title className="font-semibold">@{run.agent_id} · {t('run.details')}</Dialog.Title><Dialog.Description className="mt-1 text-xs text-muted-foreground">{status}</Dialog.Description></div><Dialog.Close asChild><Button size="icon" variant="ghost" className="shrink-0" aria-label={t('common.close')}><X className="size-4"/></Button></Dialog.Close></div>
    <RunTokenUsage usage={run.usage} />
-   <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs"><dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd><dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd><dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd><dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd></dl>
+   <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs"><dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd><dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd><dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd><dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd><dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd></dl>
    {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
   </Dialog.Content></Dialog.Portal>
  </Dialog.Root></section>;

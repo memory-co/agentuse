@@ -125,7 +125,7 @@ function Shell({ me }: { me: User }) {
     {current?.parent_conversation_id && <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-muted-foreground">
       <a href={`#${href({ page: 'conversation', id: current.parent_conversation_id })}`} aria-label={t('nest.parent')} title={t('nest.parent')}><ArrowLeft /><span className="hidden sm:inline">{t('nest.parent')}</span></a>
     </Button>}
-    <span className="min-w-0 truncate text-base font-semibold tracking-tight sm:text-lg" title={title}>{title}</span>
+    <span className="min-w-0 truncate text-sm font-semibold" title={title}>{title}</span>
     {current && round === undefined && <ConversationRename key={`${effective.id}:${current.id}`} conversation={current} />}
     {route.page === 'conversation' && current?.issue_status && <StatusBadge tone={current.issue_status === 'closed' ? 'muted' : 'ok'}>
       {t(current.issue_status === 'closed' ? 'issue.closed' : 'issue.open')}
@@ -152,7 +152,7 @@ function Shell({ me }: { me: User }) {
     <SidebarInset className="h-svh min-h-0 overflow-hidden">
       <header className="workspace-header">
         <SidebarTrigger className="-ml-1" />
-        <Separator orientation="vertical" className="h-5" />
+        <Separator orientation="vertical" className="h-4" />
         {heading}
       </header>
       <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-auto outline-none">{content}</main>
