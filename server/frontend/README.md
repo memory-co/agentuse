@@ -1,6 +1,6 @@
 # agentuse 网页
 
-React、TypeScript、Vite、Tailwind CSS、TanStack Query，UI 使用 shadcn/ui、Radix、Lucide、Sonner。构建产物 `dist/` 由 `embed.go` 嵌进 agentuse-server，在 `/` 托管。
+React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/ui base-nova、Base UI、Lucide 和 Sonner。构建产物 `dist/` 由 `embed.go` 嵌进 agentuse-server，在 `/` 托管。
 
 ## 页面
 

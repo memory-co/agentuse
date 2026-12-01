@@ -1,37 +1,77 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
 
 @layer base {
   :root {
-    --background: 0 0% 100%; --foreground: 160 12% 14%;
-    --panel: 95 11% 96%;
+    --background: hsl(0 0% 100%); --foreground: hsl(160 12% 14%);
+    --panel: hsl(95 11% 96%);
     --card: var(--background); --card-foreground: var(--foreground);
     --popover: var(--background); --popover-foreground: var(--foreground);
-    --primary: 163 44% 28%; --primary-foreground: 0 0% 100%;
-    --secondary: 50 14% 93%; --secondary-foreground: var(--foreground);
-    --muted: 48 18% 95%; --muted-foreground: 153 7% 37%;
-    --accent: 155 22% 91%; --accent-foreground: 163 42% 22%;
-    --destructive: 0 64% 45%; --destructive-foreground: 0 0% 100%;
-    --border: 100 10% 87%; --input: 106 8% 81%; --ring: var(--primary);
+    --primary: hsl(163 44% 28%); --primary-foreground: hsl(0 0% 100%);
+    --secondary: hsl(50 14% 93%); --secondary-foreground: var(--foreground);
+    --muted: hsl(48 18% 95%); --muted-foreground: hsl(153 7% 37%);
+    --accent: hsl(155 22% 91%); --accent-foreground: hsl(163 42% 22%);
+    --destructive: hsl(0 64% 45%); --destructive-foreground: hsl(0 0% 100%);
+    --border: hsl(100 10% 87%); --input: hsl(106 8% 81%); --ring: var(--primary);
     --radius: 0.625rem;
-    --sidebar-background: 43 13% 95%; --sidebar-foreground: 156 10% 23%;
+    --floating-shadow: 0 12px 36px rgb(20 30 25 / 14%), 0 2px 8px rgb(20 30 25 / 7%);
+    --sidebar-background: hsl(43 13% 95%); --sidebar-foreground: hsl(156 10% 23%);
     --sidebar-primary: var(--primary); --sidebar-primary-foreground: var(--primary-foreground);
     --sidebar-accent: var(--accent); --sidebar-accent-foreground: var(--accent-foreground);
-    --sidebar-border: 45 8% 89%; --sidebar-ring: var(--ring);
+    --sidebar-border: hsl(45 8% 89%); --sidebar-ring: var(--ring);
   }
   .dark {
-    --background: 156 9% 10%; --foreground: 60 10% 93%;
-    --panel: 150 8% 13%;
-    --popover: 150 8% 15%;
-    --primary: 156 37% 66%; --primary-foreground: 163 29% 12%;
-    --secondary: 150 7% 19%;
-    --muted: 144 6% 17%; --muted-foreground: 150 8% 69%;
-    --accent: 158 18% 22%; --accent-foreground: 151 32% 82%;
-    --destructive: 0 80% 73%; --destructive-foreground: 0 45% 15%;
-    --border: 148 7% 23%; --input: 146 8% 32%;
-    --sidebar-background: 44 9% 14%; --sidebar-foreground: var(--foreground);
-    --sidebar-border: 48 7% 25%;
+    --floating-shadow: 0 16px 40px rgb(0 0 0 / 45%), 0 3px 10px rgb(0 0 0 / 25%);
+    --background: hsl(156 9% 10%); --foreground: hsl(60 10% 93%);
+    --panel: hsl(150 8% 13%);
+    --popover: hsl(150 8% 15%);
+    --primary: hsl(156 37% 66%); --primary-foreground: hsl(163 29% 12%);
+    --secondary: hsl(150 7% 19%);
+    --muted: hsl(144 6% 17%); --muted-foreground: hsl(150 8% 69%);
+    --accent: hsl(158 18% 22%); --accent-foreground: hsl(151 32% 82%);
+    --destructive: hsl(0 80% 73%); --destructive-foreground: hsl(0 45% 15%);
+    --border: hsl(148 7% 23%); --input: hsl(146 8% 32%);
+    --sidebar-background: hsl(44 9% 14%); --sidebar-foreground: var(--foreground);
+    --sidebar-border: hsl(48 7% 25%);
   }
   * { @apply border-border; }
   body {
@@ -47,7 +87,7 @@
   .workspace-header { @apply flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4 sm:px-6 xl:px-8; }
   [data-sidebar="menu-button"][data-active="true"],
   [data-sidebar="menu-sub-button"][data-active="true"] {
-    box-shadow: inset 2px 0 hsl(var(--sidebar-primary));
+    box-shadow: inset 2px 0 var(--sidebar-primary);
   }
   .conversation-column { @apply mx-auto w-full min-w-0 max-w-[50rem] px-4 sm:px-6 xl:px-8; }
 

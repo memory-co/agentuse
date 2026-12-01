@@ -122,8 +122,9 @@ function Shell({ me }: { me: User }) {
   const title = route.page === 'new' ? t('nav.new') : route.page === 'conversation' ? current?.title || route.id
     : route.page === 'issue' ? activeIssue.data?.issue.title || `#${route.id}` : page ? t(page.label) : '';
   const heading = <>
-    {current?.parent_conversation_id && <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-muted-foreground">
-      <a href={`#${href({ page: 'conversation', id: current.parent_conversation_id })}`} aria-label={t('nest.parent')} title={t('nest.parent')}><ArrowLeft /><span className="hidden sm:inline">{t('nest.parent')}</span></a>
+    {current?.parent_conversation_id && <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" nativeButton={false}
+      render={<a href={`#${href({ page: 'conversation', id: current.parent_conversation_id })}`} aria-label={t('nest.parent')} title={t('nest.parent')} />}>
+      <ArrowLeft /><span className="hidden sm:inline">{t('nest.parent')}</span>
     </Button>}
     <span className="min-w-0 truncate text-sm font-semibold" title={title}>{title}</span>
     {current && round === undefined && <ConversationRename key={`${effective.id}:${current.id}`} conversation={current} />}
@@ -148,8 +149,8 @@ function Shell({ me }: { me: User }) {
     <SidebarBody me={me} pages={pages} route={route} parentId={current?.parent_conversation_id} conversations={conversations} onNavigate={onNavigate} onClose={onClose} />;
   if (isMobile) return <MobileShell route={route} body={body} heading={heading} page={content} />;
   return <>
-    <Sidebar collapsible="icon">{body(() => undefined)}<SidebarRail /></Sidebar>
-    <SidebarInset className="h-svh min-h-0 overflow-hidden">
+    <Sidebar collapsible="icon" variant="inset">{body(() => undefined)}<SidebarRail /></Sidebar>
+    <SidebarInset className="h-[calc(100svh-1rem)] min-h-0 min-w-0 overflow-hidden ring-1 ring-border/60">
       <header className="workspace-header">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="h-4" />
@@ -256,7 +257,7 @@ function ConversationTreeItem({conversation: x, route, parentId, nav}: {conversa
         {children.isPending && <li className="px-2 py-1 text-xs text-muted-foreground">{t('common.loading')}</li>}
         {children.isError && <li className="px-2 py-1 text-xs text-destructive">{t('nav.sessionsFailed')}</li>}
         {children.data?.length===0 && <li className="px-2 py-1 text-xs text-muted-foreground">{t('nest.noChildren')}</li>}
-        {children.data?.map(child=><SidebarMenuSubItem key={child.id}><SidebarMenuSubButton isActive={route.page==='conversation' && route.id===child.id} onClick={()=>nav({page:'conversation',id:child.id})} className="cursor-pointer"><span className="truncate">{child.title||child.id}</span>{child.status!=='idle'&&<span className="ml-auto text-[10px] text-muted-foreground">{statusLabel(child.status)}</span>}</SidebarMenuSubButton></SidebarMenuSubItem>)}
+        {children.data?.map(child=><SidebarMenuSubItem key={child.id}><SidebarMenuSubButton render={<button type="button" />} isActive={route.page==='conversation' && route.id===child.id} onClick={()=>nav({page:'conversation',id:child.id})} className="w-full cursor-pointer text-left"><span className="truncate">{child.title||child.id}</span>{child.status!=='idle'&&<span className="ml-auto text-[10px] text-muted-foreground">{statusLabel(child.status)}</span>}</SidebarMenuSubButton></SidebarMenuSubItem>)}
       </SidebarMenuSub>}
     </>}
   </SidebarMenuItem>;
@@ -306,8 +307,8 @@ function ActAsPicker({ me, value }: { me: User; value: string }) {
     <div className="flex h-8 items-center gap-1 px-2">
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={value || me.id}>{name}</span>
       {admin && <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground" title={t('actAs.switch')} aria-label={t('actAs.switch')}><ArrowLeftRight /></Button>
+        <PopoverTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" title={t('actAs.switch')} aria-label={t('actAs.switch')} />}>
+          <ArrowLeftRight />
         </PopoverTrigger>
         <PopoverContent align="start" side="bottom" className="w-64 p-0">
           <Command>

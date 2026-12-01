@@ -22,9 +22,9 @@ export function Users(_: { me: User }) {
         <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); add.mutate(form, { onSuccess: () => setForm(current => ({ ...current, id: '', name: '' })) }); }}>
           <Input className="min-w-64 flex-1" placeholder={t('users.idPlaceholder')} value={form.id} onChange={e => setForm({ ...form, id: e.target.value })} />
           <Input className="w-40" placeholder={t('users.namePlaceholder')} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-          <Select value={form.role} onValueChange={v => setForm({ ...form, role: v as Role })}>
+          <Select value={form.role} items={{ user: t('common.normalUser'), admin: t('common.admin') }} onValueChange={role => { if (role) setForm({ ...form, role }); }}>
             <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="user">{t('common.normalUser')}</SelectItem><SelectItem value="admin">{t('common.admin')}</SelectItem></SelectContent>
+            <SelectContent alignItemWithTrigger={false}><SelectItem value="user">{t('common.normalUser')}</SelectItem><SelectItem value="admin">{t('common.admin')}</SelectItem></SelectContent>
           </Select>
           <Button type="submit" disabled={add.isPending}>{t('common.create')}</Button>
         </form>

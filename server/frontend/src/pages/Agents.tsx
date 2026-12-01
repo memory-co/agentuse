@@ -34,9 +34,10 @@ function RuntimeSelect({ value, onChange, devices, userId, className }: { value:
     const rt = parseRt(value);
     return { key: value, label: `${devices.find(d => d.id === rt.device_id)?.name ?? rt.device_id} · ${rt.harness}${t('agents.unavailable')}` };
   })() : null;
-  return <Select value={value} onValueChange={onChange}>
-    <SelectTrigger className={cn(className, stale && 'text-destructive')} title={stale ? t('agents.unavailableHint') : undefined}><SelectValue placeholder={t('agents.pickRuntime')} /></SelectTrigger>
-    <SelectContent>
+  const items = [...(stale ? [stale] : []), ...options].map(option => ({ value: option.key, label: option.label }));
+  return <Select value={value || null} items={items} onValueChange={next => onChange(next ?? '')}>
+    <SelectTrigger className={cn("w-full", className, stale && 'text-destructive')} title={stale ? t('agents.unavailableHint') : undefined}><SelectValue placeholder={t('agents.pickRuntime')} /></SelectTrigger>
+    <SelectContent alignItemWithTrigger={false}>
       {stale && <SelectItem value={stale.key} disabled>{stale.label}</SelectItem>}
       {options.map(o => <SelectItem key={o.key} value={o.key}>{o.label}</SelectItem>)}
       {!options.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('agents.noRuntimes')}</p>}
@@ -76,11 +77,11 @@ export function Agents({ me }: { me: User }) {
    <Input aria-label={t('common.description')} placeholder={t('common.description')} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/>
    <Input aria-label="Model" placeholder={label('Model（可选）','Model (optional)')} value={form.model} onChange={e=>setForm({...form,model:e.target.value})}/>
    <Textarea aria-label="AGENTS.md" placeholder="AGENTS.md" rows={6} value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})}/>
-   <Popover><PopoverTrigger asChild><Button type="button" variant="outline" className="w-fit justify-start">Skills · {form.skills.length}</Button></PopoverTrigger><PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]"><Command><CommandInput placeholder={label('搜索 skill 和版本','Search skills and versions')}/><CommandList><CommandEmpty>{label('没有可用 skill','No skills available')}</CommandEmpty>{versions.data?.filter(v=>skills.data?.find(s=>s.id===v.skill_id)?.user_id===(editing?.user_id??me.id)).map(v=><CommandItem key={v.id} value={`${v.name} v${v.version} ${v.id}`} onSelect={()=>setForm(f=>({...f,skills:f.skills.includes(v.id)?f.skills.filter(id=>id!==v.id):[...f.skills.filter(id=>versions.data?.find(x=>x.id===id)?.skill_id!==v.skill_id),v.id]}))}><span className="mr-2">{form.skills.includes(v.id)?'✓':'○'}</span>{v.name} · v{v.version} <span className="ml-2 text-xs text-muted-foreground">{v.skill_id.slice(0,8)}</span></CommandItem>)}</CommandList></Command></PopoverContent></Popover>
+   <Popover><PopoverTrigger render={<Button type="button" variant="outline" className="w-fit justify-start" />}>Skills · {form.skills.length}</PopoverTrigger><PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]"><Command><CommandInput placeholder={label('搜索 skill 和版本','Search skills and versions')}/><CommandList><CommandEmpty>{label('没有可用 skill','No skills available')}</CommandEmpty>{versions.data?.filter(v=>skills.data?.find(s=>s.id===v.skill_id)?.user_id===(editing?.user_id??me.id)).map(v=><CommandItem key={v.id} value={`${v.name} v${v.version} ${v.id}`} onSelect={()=>setForm(f=>({...f,skills:f.skills.includes(v.id)?f.skills.filter(id=>id!==v.id):[...f.skills.filter(id=>versions.data?.find(x=>x.id===id)?.skill_id!==v.skill_id),v.id]}))}><span className="mr-2">{form.skills.includes(v.id)?'✓':'○'}</span>{v.name} · v{v.version} <span className="ml-2 text-xs text-muted-foreground">{v.skill_id.slice(0,8)}</span></CommandItem>)}</CommandList></Command></PopoverContent></Popover>
    {form.skills.map(id=><div key={id} className="text-sm">{versions.data?.find(v=>v.id===id)?.name??id} · v{versions.data?.find(v=>v.id===id)?.version??'?'} <Button variant="ghost" type="button" onClick={()=>setForm({...form,skills:form.skills.filter(x=>x!==id)})}>×</Button></div>)}
    {versions.isError&&<ErrorState error={versions.error}/>}
    {save.isError&&<ErrorState error={save.error}/>}
-   <div className="flex gap-2"><Button disabled={!form.runtime||save.isPending||versions.isPending}>{editing?label('发布新版本','Publish version'):t('common.create')}</Button>{editing&&<Button type="button" variant="outline" onClick={()=>{setEditing(null);setForm(empty);}}>{t('common.cancel')}</Button>}</div>
+   <div className="flex gap-2"><Button type="submit" disabled={!form.runtime||save.isPending||versions.isPending}>{editing?label('发布新版本','Publish version'):t('common.create')}</Button>{editing&&<Button type="button" variant="outline" onClick={()=>{setEditing(null);setForm(empty);}}>{t('common.cancel')}</Button>}</div>
   </form></CardContent></Card>
   <Card><CardHeader><CardTitle>{t('agents.listTitle')}</CardTitle></CardHeader><CardContent>
    {del.isError&&<ErrorState error={del.error}/>}

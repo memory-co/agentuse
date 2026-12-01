@@ -1,7 +1,7 @@
 import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } from '@/components/IssuePanel';
 import { Markdown } from '@/components/Markdown';
 import { useEffect, useRef, useState } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation } from '@tanstack/react-query';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, LoaderCircle, MessagesSquare, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
@@ -194,7 +194,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
        <ChildConversations conversations={children.data ?? []} pending={children.isPending} error={children.error} />
      </aside>
      <Sheet open={childrenOpen} onOpenChange={setChildrenOpen}>
-       <SheetContent className="w-[90vw] p-0 sm:max-w-sm [&>button]:hidden">
+       <SheetContent showCloseButton={false} className="p-0 data-[side=right]:w-[90vw]">
          <SheetTitle className="sr-only">{t('nest.children')}</SheetTitle>
          <SheetDescription className="sr-only">{t('nest.childrenDescription')}</SheetDescription>
          <ChildConversations conversations={children.data ?? []} pending={children.isPending} error={children.error} onClose={() => setChildrenOpen(false)} />
@@ -203,7 +203,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
    </>}
    <FileManager open={filesOpen} onOpenChange={setFilesOpen} conversation={id}
      selected={selectedFile} onSelect={setSelectedFile} onAttach={attachFile} busy={reply.isPending} readOnly={selectedRound !== undefined}
-     onRestoreFocus={() => { if (fileReturnFocus.current?.isConnected) fileReturnFocus.current.focus({ preventScroll: true }); }}
+     getReturnFocus={() => fileReturnFocus.current?.isConnected ? fileReturnFocus.current : false}
      referenced={new Set(messages.flatMap(message => message.attachments.map(file => file.id)))} />
   </div>;
 }
@@ -332,9 +332,8 @@ function RunView({run,messages,round,conversation,onOpenFile}:RunViewProps){
  const [open, setOpen] = useState(false);
  const { Icon, className } = runSummaryStyles[run.status];
  const status = t(`run.status.${run.status}`);
- return <section data-run-id={run.id} aria-label={`${t('run.label')} @${run.agent_id}`}><Dialog.Root open={open} onOpenChange={setOpen}>
-  <Dialog.Trigger asChild>
-   <button type="button" title={t('run.details')} data-run-summary className={cn(
+ return <section data-run-id={run.id} aria-label={`${t('run.label')} @${run.agent_id}`}><Dialog open={open} onOpenChange={setOpen}>
+  <DialogTrigger type="button" title={t('run.details')} data-run-summary className={cn(
     'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
     className,
    )}>
@@ -342,15 +341,26 @@ function RunView({run,messages,round,conversation,onOpenFile}:RunViewProps){
     <span className="shrink-0">{status}</span>
     <span className="min-w-0 truncate">@{run.agent_id}</span>
     <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
-   </button>
-  </Dialog.Trigger>
-  <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-black/50"/><Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-x-hidden overflow-y-auto rounded-xl border bg-background p-4 shadow-lg [overflow-wrap:anywhere]" data-run-detail={run.id}>
-   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><Dialog.Title className="font-semibold">@{run.agent_id} · {t('run.details')}</Dialog.Title><Dialog.Description className="mt-1 text-xs text-muted-foreground">{status}</Dialog.Description></div><Dialog.Close asChild><Button size="icon" variant="ghost" className="shrink-0" aria-label={t('common.close')}><X className="size-4"/></Button></Dialog.Close></div>
+  </DialogTrigger>
+  <DialogContent showCloseButton={false} className="block max-h-[85dvh] overflow-x-hidden [overflow-wrap:anywhere] sm:max-w-2xl" data-run-detail={run.id}>
+   <div className="flex items-start justify-between gap-3">
+    <div className="min-w-0">
+     <DialogTitle className="font-semibold">@{run.agent_id} · {t('run.details')}</DialogTitle>
+     <DialogDescription className="mt-1 text-xs text-muted-foreground">{status}</DialogDescription>
+    </div>
+    <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
+   </div>
    <RunTokenUsage usage={run.usage} />
-   <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs"><dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd><dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd><dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd><dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd><dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd></dl>
+   <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs">
+    <dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd>
+    <dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd>
+    <dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd>
+    <dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd>
+    <dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd>
+   </dl>
    {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
-  </Dialog.Content></Dialog.Portal>
- </Dialog.Root></section>;
+  </DialogContent>
+ </Dialog></section>;
 }
 
 function RunDetails({run,messages,round,conversation,onOpenFile}:RunViewProps){

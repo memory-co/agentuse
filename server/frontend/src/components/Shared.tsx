@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { Check, Copy, LoaderCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -72,14 +72,14 @@ export function CopyBlock({ text, copyLabel }: { text: string; copyLabel?: strin
 
 // 破坏性操作的确认框。
 export function Confirm({ title, description, action, onConfirm, children }: {
-  title: string; description?: string; action?: string; onConfirm: () => void; children: ReactNode;
+  title: string; description?: string; action?: string; onConfirm: () => void; children: ReactElement;
 }) {
   const t = useT();
   return <AlertDialog>
-    <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+    <AlertDialogTrigger render={children} />
     <AlertDialogContent>
       <AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle>{description && <AlertDialogDescription>{description}</AlertDialogDescription>}</AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel><AlertDialogAction onClick={onConfirm}>{action ?? t('common.ok')}</AlertDialogAction></AlertDialogFooter>
+      <AlertDialogFooter><AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel><AlertDialogAction variant={action === t('common.delete') ? 'destructive' : 'default'} onClick={onConfirm}>{action ?? t('common.ok')}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>;
 }

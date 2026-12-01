@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ChevronDown, ChevronRight, Download, Folder, FolderOpen, Search, Trash2, X, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,31 +56,29 @@ interface FileManagerProps {
   onSelect: (file: Attachment | null) => void; onAttach: (file: Attachment) => void; busy?: boolean; readOnly?: boolean; referenced: Set<string>;
 }
 
-export function FileManager({ open, onOpenChange, onRestoreFocus, ...props }: FileManagerProps & {
-  open: boolean; onOpenChange: (open: boolean) => void; onRestoreFocus: () => void;
+export function FileManager({ open, onOpenChange, getReturnFocus, ...props }: FileManagerProps & {
+  open: boolean; onOpenChange: (open: boolean) => void; getReturnFocus: () => HTMLElement | false;
 }) {
   const t = useT();
   const attachments = useAttachments(props.conversation, open);
   const files = attachments.data ?? [];
-  return <Dialog.Root open={open} onOpenChange={onOpenChange}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm" />
-      <Dialog.Content
-        className="fixed left-1/2 top-1/2 z-50 flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-background shadow-2xl sm:h-[85dvh] sm:w-[calc(100%-3rem)]"
-        data-conversation-files={props.conversation}
-        onCloseAutoFocus={event => { event.preventDefault(); onRestoreFocus(); }}
-      >
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-          <FolderOpen className="size-4 text-muted-foreground" />
-          <Dialog.Title className="text-sm font-semibold">{t('attachment.manager')}</Dialog.Title>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{files.length}</span>
-          <Dialog.Description className="sr-only">{t('attachment.managerDescription')}</Dialog.Description>
-          <Dialog.Close asChild><Button variant="ghost" size="icon" className="ml-auto size-8" aria-label={t('attachment.close')}><X /></Button></Dialog.Close>
-        </header>
-        <FileBrowser {...props} files={files} pending={attachments.isPending} error={attachments.error} />
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent
+      showCloseButton={false}
+      className="flex h-[calc(100dvh-1rem)] max-h-none w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[85dvh] sm:w-[calc(100%-3rem)] sm:max-w-6xl"
+      data-conversation-files={props.conversation}
+      finalFocus={getReturnFocus}
+    >
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        <FolderOpen className="size-4 text-muted-foreground" />
+        <DialogTitle className="text-sm font-semibold">{t('attachment.manager')}</DialogTitle>
+        <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{files.length}</span>
+        <DialogDescription className="sr-only">{t('attachment.managerDescription')}</DialogDescription>
+        <DialogClose render={<Button variant="ghost" size="icon" className="ml-auto" aria-label={t('attachment.close')} />}><X /></DialogClose>
+      </header>
+      <FileBrowser {...props} files={files} pending={attachments.isPending} error={attachments.error} />
+    </DialogContent>
+  </Dialog>;
 }
 
 function FileBrowser({ conversation, files, pending, error, selected, onSelect, onAttach, busy, readOnly, referenced }: FileManagerProps & {

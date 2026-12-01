@@ -63,16 +63,14 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     setQuery(null);
     void onSend(text, targets, userTargets).then(() => setText(''), () => undefined);
   };
-  return <form className="relative min-w-0 rounded-2xl border border-input bg-card p-2.5 shadow-sm transition-colors focus-within:border-primary/60 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
+  return <form className="relative min-w-0 rounded-xl bg-card ring-1 ring-border p-2.5 shadow-xs transition-shadow focus-within:ring-primary/45 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
     {showAgentPicker && <div className="mb-2 border-b px-2 pb-3">
       <Popover onOpenChange={() => setPickerQuery('')}>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="outline" disabled={busy} className="w-full justify-between gap-2" aria-label={t('mention.multi')}>
+        <PopoverTrigger render={<Button type="button" variant="outline" disabled={busy} className="w-full justify-between gap-2" aria-label={t('mention.multi')} />}>
             <span className="min-w-0 truncate">{targets.length ? t('mention.targets', { n: targets.length }) : t('mention.multi')}</span>
             <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-          </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)] p-2" onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}>
+        <PopoverContent align="start" className="w-(--anchor-width) max-w-[calc(100vw-2rem)] p-2" onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}>
           <Input aria-label={t('mention.search')} placeholder={t('mention.search')} value={pickerQuery} onChange={e => setPickerQuery(e.target.value)} />
           <div className="mt-2 max-h-60 overflow-y-auto" role="group" aria-label={t('mention.multi')}>
             {agents.filter(agent => `${agent.id} ${agent.name}`.toLowerCase().includes(pickerQuery.toLowerCase())).map(agent => {
@@ -101,7 +99,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     </div>
     <DraftFiles files={files} busy={busy} onRemove={onRemoveFile ?? (() => undefined)} />
     <Textarea ref={textarea} value={text} disabled={busy} placeholder={placeholder} enterKeyHint="send"
-      className="max-h-60 min-h-[44px] resize-none border-0 p-2 text-base leading-6 shadow-none focus-visible:ring-0 md:text-base"
+      className="max-h-60 min-h-[44px] field-sizing-fixed resize-none border-0 bg-transparent p-2 text-base leading-6 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
       onPaste={event => {
         if (busy || !onFiles) return;
         const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
@@ -149,13 +147,13 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     <div className="flex flex-wrap items-center gap-2">
       {onFiles && <><Button type="button" variant="ghost" size="icon" className="size-8" disabled={busy || files.length >= 64} aria-label={t('attachment.upload')} title={t('attachment.uploadHint')} onClick={() => fileInput.current?.click()}><Paperclip className="size-4" /></Button><input ref={fileInput} type="file" multiple className="hidden" disabled={busy} aria-label={t('attachment.upload')} onChange={event => { const next=Array.from(event.target.files ?? []); event.target.value=''; onFiles(next); }} /></>}
 
-      {!showAgentPicker && <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" disabled={busy || targets.length >= 8} aria-label={t('mention.choose')}
+      {!showAgentPicker && <Button type="button" variant="ghost" size="sm" disabled={busy || targets.length >= 8} aria-label={t('mention.choose')}
         onClick={() => {
           if (query !== null) { setQuery(null); return; }
           mention.current = null; setQuery(''); setCursor(0); requestAnimationFrame(() => search.current?.focus());
         }}><AtSign className="size-4" />{t('mention.choose')}</Button>}
       <Popover onOpenChange={() => setUserQuery('')}>
-        <PopoverTrigger asChild><Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" disabled={busy}><UserRound className="size-4" />{t('mention.users')}</Button></PopoverTrigger>
+        <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" disabled={busy} />}><UserRound />{t('mention.users')}</PopoverTrigger>
         <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-3">
           <div className="flex gap-2">
             <Input aria-label={t('mention.userId')} placeholder={t('mention.userId')} value={userQuery} onChange={e => setUserQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); pickUser(userQuery); } }} />

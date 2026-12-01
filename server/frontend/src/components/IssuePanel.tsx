@@ -118,11 +118,11 @@ export function IssuePanel({ detail, selectedUpdate, children }: { detail: Issue
       </div>}
     </section>
     <Tabs key={selectedUpdate ?? 'all'} defaultValue="updates" className="min-w-0">
-      <TabsList className="h-auto w-full justify-start gap-3 rounded-none border-b bg-transparent p-0 text-left">
-        <TabsTrigger value="updates" className="gap-1.5 rounded-none border-b-2 border-transparent px-2 py-2.5 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+      <TabsList variant="line" activateOnFocus className="w-full justify-start gap-3 border-b px-0">
+        <TabsTrigger value="updates" className="flex-none px-2 after:bg-primary data-active:text-primary">
           <ListChecks className="size-4" />{t('issue.updates')}
         </TabsTrigger>
-        <TabsTrigger value="related" className="gap-1.5 rounded-none border-b-2 border-transparent px-2 py-2.5 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+        <TabsTrigger value="related" className="flex-none px-2 after:bg-primary data-active:text-primary">
           <GitBranch className="size-4" />{t('issue.related')}
         </TabsTrigger>
       </TabsList>
