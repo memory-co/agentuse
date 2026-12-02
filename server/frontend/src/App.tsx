@@ -1,6 +1,6 @@
 import { Issues } from '@/pages/Issues';
 import { useIssue } from '@/services/issues';
-import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, ArrowUpCircle, Bot, Boxes, Check, ChevronRight, Languages, LogOut, Menu, MonitorSmartphone, Plus, Users as UsersIcon, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConversationRename } from '@/components/ConversationRename';
@@ -97,7 +97,7 @@ function ShellProvider({ children }: { children: ReactNode }) {
     if (!large) { setTabletOpen(next); return; }
     setDesktopOpen(next); try { localStorage.setItem(SIDEBAR_KEY, next ? 'expanded' : 'collapsed'); } catch { /* 无痕模式 */ }
   };
-  return <SidebarProvider open={large ? desktopOpen : tabletOpen} onOpenChange={onOpenChange}>{children}</SidebarProvider>;
+  return <SidebarProvider style={{ '--sidebar-width': '15rem' } as CSSProperties} open={large ? desktopOpen : tabletOpen} onOpenChange={onOpenChange}>{children}</SidebarProvider>;
 }
 
 function Shell({ me }: { me: User }) {
@@ -150,7 +150,7 @@ function Shell({ me }: { me: User }) {
   if (isMobile) return <MobileShell route={route} body={body} heading={heading} page={content} />;
   return <>
     <Sidebar collapsible="icon" variant="inset">{body(() => undefined)}<SidebarRail /></Sidebar>
-    <SidebarInset className="h-[calc(100svh-1rem)] min-h-0 min-w-0 overflow-hidden ring-1 ring-border/60">
+    <SidebarInset className="h-[calc(100svh-1rem)] min-h-0 min-w-0 overflow-hidden ring-1 ring-border shadow-xs">
       <header className="workspace-header">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="h-4" />
@@ -172,12 +172,12 @@ function SidebarBody({ me, pages, route, parentId, conversations, onNavigate, on
   const nav = (r: Route) => { go(r); onNavigate(); };
   const logout = useLogout();
   return <>
-    <SidebarHeader className="pb-3 pt-3">
+    <SidebarHeader className="px-3 pt-3 pb-2">
       <SidebarMenu>
         <SidebarMenuItem className="flex items-center gap-1">
           <SidebarMenuButton size="lg" onClick={() => nav({ page: 'new' })} tooltip="agentuse">
-            <img src="/agentuse-mark.png" alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg" />
-            <span className="truncate text-base font-semibold tracking-tight">agentuse</span>
+            <img src="/agentuse-mark.png" alt="" width={32} height={32} className="size-7 shrink-0 rounded-lg grayscale" />
+            <span className="truncate text-sm font-semibold tracking-tight">agentuse</span>
           </SidebarMenuButton>
           {onClose && <Button variant="ghost" size="icon" className="size-8 shrink-0" onClick={onClose} aria-label={t('nav.closeNav')}><X /></Button>}
         </SidebarMenuItem>

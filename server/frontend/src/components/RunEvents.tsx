@@ -64,7 +64,7 @@ function EventRow({ event, conversationId, runId }: { event: RunEventPreview; co
   const tone = level === 'error' || (event.kind === 'result' && status === 'failed')
     ? 'text-destructive'
     : level === 'warning' ? 'text-amber-600 dark:text-amber-400'
-    : event.kind === 'result' && status === 'completed' ? 'text-emerald-600 dark:text-emerald-400'
+    : event.kind === 'result' && status === 'completed' ? 'text-foreground'
     : 'text-muted-foreground';
 
   return <li className="relative min-w-0">

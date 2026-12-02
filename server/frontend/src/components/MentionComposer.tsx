@@ -63,7 +63,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     setQuery(null);
     void onSend(text, targets, userTargets).then(() => setText(''), () => undefined);
   };
-  return <form className="relative min-w-0 rounded-xl bg-card ring-1 ring-border p-2.5 shadow-xs transition-shadow focus-within:ring-primary/45 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
+  return <form className="relative min-w-0 rounded-xl bg-card p-2.5 shadow-xs ring-1 ring-input/75 transition-shadow focus-within:ring-ring/60 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
     {showAgentPicker && <div className="mb-2 border-b px-2 pb-3">
       <Popover onOpenChange={() => setPickerQuery('')}>
         <PopoverTrigger render={<Button type="button" variant="outline" disabled={busy} className="w-full justify-between gap-2" aria-label={t('mention.multi')} />}>

@@ -12,7 +12,7 @@ import { useT } from '@/lib/i18n';
 
 function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueId: number; conversation: string }) {
   const t = useT();
-  return <article className="grid min-w-0 gap-2 rounded-lg border px-4 py-3">
+  return <article className="grid min-w-0 gap-2 rounded-lg border bg-card px-4 py-3">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span>{item.published_by}</span>
       <time>{fmtTime(item.published_at)}</time>
@@ -21,7 +21,7 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
     </div>
     <Markdown density="compact">{item.summary}</Markdown>
     <ul className="grid gap-1 text-xs">{item.sources.map(source => <li key={source.message_id}>
-      <a className="block truncate text-primary hover:underline" href={`#/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`}>
+      <a className="block truncate text-link hover:underline" href={`#/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`}>
         {source.author_name ? `${source.author_name} · ` : ''}{source.preview || t('issue.sourceMessage')}
       </a>
     </li>)}</ul>
@@ -36,10 +36,10 @@ export function IssueViewSwitch({ issueId, conversationId, issueView }: {
     { href: `#/issues/${issueId}`, label: t('issue.detailsView'), current: issueView },
     { href: `#/conversations/${conversationId}`, label: t('issue.conversationView'), current: !issueView },
   ];
-  return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg border bg-muted p-0.5">
+  return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
     {views.map(({ href, label, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined}
       className={cn('rounded-md px-3 py-1.5 text-sm font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-        current ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+        current ? 'bg-card text-foreground ring-1 ring-border shadow-xs' : 'text-muted-foreground hover:text-foreground')}>
       {label}
     </a>)}
   </nav>;
@@ -54,7 +54,7 @@ type IssuePropertiesProps = {
 
 export function IssueProperties({ issue, mode, statusAction, executionStatus }: IssuePropertiesProps) {
   const t = useT();
-  return <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 text-sm [&>dt]:text-muted-foreground">
+  return <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-baseline gap-x-3 gap-y-3.5 text-[0.8125rem] leading-5 [&>dd]:min-w-0 [&>dd]:wrap-break-word [&>dt]:text-muted-foreground">
     <dt>{t('issue.number')}</dt>
     <dd className="tabular-nums">#{issue.issue_id}</dd>
     <dt>{t('issue.status')}</dt>
@@ -144,7 +144,7 @@ function RelatedIssues({ issue }: { issue: Issue }) {
   return <div className="grid min-w-0 gap-5">
     {issue.parent_issue_id && <section className="grid gap-2">
       <h3 className="text-sm font-semibold">{t('issue.parent')}</h3>
-      <a href={`#/issues/${issue.parent_issue_id}`} className="w-fit rounded-md border px-3 py-2 text-sm tabular-nums text-primary hover:bg-accent/60">#{issue.parent_issue_id}</a>
+      <a href={`#/issues/${issue.parent_issue_id}`} className="w-fit rounded-md border px-3 py-2 text-sm tabular-nums text-link hover:bg-accent/60">#{issue.parent_issue_id}</a>
     </section>}
     <section className="grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -167,7 +167,7 @@ function IssueUpdates({ issue, selectedUpdate }: { issue: Issue; selectedUpdate?
   const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items) ?? [];
   const timelineQuery = selectedUpdate ? update : updates;
   return <div className="grid min-w-0 gap-3">
-    {selectedUpdate && <a className="justify-self-end text-xs text-primary underline" href={`#/issues/${issue.issue_id}`}>{t('issue.allUpdates')}</a>}
+    {selectedUpdate && <a className="justify-self-end text-xs text-link underline" href={`#/issues/${issue.issue_id}`}>{t('issue.allUpdates')}</a>}
     {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
       ? timeline.map(item => <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
       : <p className="text-sm text-muted-foreground">{t('issue.noUpdates')}</p>}

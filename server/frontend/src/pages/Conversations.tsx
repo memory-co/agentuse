@@ -185,7 +185,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
 
     </div>}
    </div>
-   {issueProperties && <aside className="hidden min-h-0 w-64 shrink-0 overflow-y-auto border-l bg-panel/40 px-5 py-6 lg:block xl:w-72 2xl:w-80" aria-label={t('issue.properties')}>
+   {issueProperties && <aside className="hidden min-h-0 w-64 shrink-0 overflow-y-auto border-l bg-panel/70 px-5 py-5 lg:block xl:w-72 2xl:w-80" aria-label={t('issue.properties')}>
      <h2 className="mb-5 text-sm font-semibold">{t('issue.properties')}</h2>
      <IssueProperties {...issueProperties} />
    </aside>}
@@ -257,7 +257,7 @@ function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachm
    </summary>
    <div className="grid gap-3 border-t px-3 py-3">
     <p className="text-sm text-muted-foreground">{t('nest.roundNotice',{n:m.author_round_seq ?? 0})}</p>
-    <a className="w-fit text-xs font-medium text-primary underline underline-offset-4" href={`#/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`}>{t('nest.readRound')}</a>
+    <a className="w-fit text-xs font-medium text-link underline underline-offset-4" href={`#/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`}>{t('nest.readRound')}</a>
     {targetLabel}<MessageErrors message={m}/>
    </div>
   </details>;
