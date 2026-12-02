@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service"
@@ -96,7 +97,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "device key is unknown, revoked or failed verification"})
 			return
 		}
-		_ = channel.Write(ctx, securews.AuthResult{Type: "enrolled", DeviceID: d.ID, Name: d.Name, UserID: d.UserID, Certificate: cert})
+		_ = channel.Write(ctx, securews.AuthResult{Type: "enrolled", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, Certificate: cert})
 		return
 	}
 	peer, err := securews.VerifyProof(h.service.Security.Identity.CA, policy, auth, h.service.Now())
@@ -111,7 +112,12 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "device credential is revoked or expired"})
 		return
 	}
-	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", DeviceID: d.ID, Name: d.Name, UserID: d.UserID}); err != nil {
+	if !auth.WorkspaceEndpoints && d.WorkspaceID != workspace.DefaultID {
+		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "client does not support workspace endpoints"})
+		return
+	}
+	ctx = workspace.WithID(ctx, d.WorkspaceID)
+	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID}); err != nil {
 		return
 	}
 	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)
@@ -153,7 +159,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		if h.conns[d.ID] == c {
 			delete(h.conns, d.ID)
-			_ = h.service.DeviceService.DeviceDisconnected(context.Background(), d.ID)
+			_ = h.service.DeviceService.DeviceDisconnected(workspace.WithID(context.Background(), d.WorkspaceID), d.ID)
 		}
 		h.mu.Unlock()
 		ws.Close(websocket.StatusNormalClosure, "")

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -48,7 +49,7 @@ func (s *Service) startRound(ctx context.Context, tx *gorm.DB, conversation stri
 	if err = database.Row(ctx, tx, `SELECT COALESCE(MAX(seq),0)+1 FROM conversation_rounds WHERE conversation_id=?`, conversation).Scan(&r.Seq); err != nil {
 		return nil, err
 	}
-	_, err = database.Exec(ctx, tx, `INSERT INTO conversation_rounds(conversation_id,seq,start_message_seq,created_at) VALUES(?,?,?,?)`, conversation, r.Seq, messageSeq, r.CreatedAt)
+	_, err = database.Exec(ctx, tx, `INSERT INTO conversation_rounds(workspace_id,conversation_id,seq,start_message_seq,created_at) VALUES(?,?,?,?,?)`, workspace.ID(ctx), conversation, r.Seq, messageSeq, r.CreatedAt)
 	return &r, err
 }
 func (s *Service) finishRound(ctx context.Context, tx *gorm.DB, conversation string, now int64) error {
@@ -180,7 +181,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		targets, _ := json.Marshal(recipients)
 		id := uuid.NewString()
 		text := fmt.Sprintf("Child conversation %q finished round %d. Review the results, questions, and failures against the child's original objective. Mark the child resolved if the objective is met. Send any follow-up for that same objective, and create a new child for an independent objective.", child.Title, r.Seq)
-		_, err = database.Exec(ctx, tx, `INSERT INTO messages(id,seq,conversation_id,author_role,author_conversation_id,author_round_seq,to_agent_ids,content,created_at) VALUES(?,?,?,'child_conversation',?,?,?,?,?)`, id, messageSeq, parent.ID, childID, seq, string(targets), text, s.Now().Unix())
+		_, err = database.Exec(ctx, tx, `INSERT INTO messages(workspace_id,id,seq,conversation_id,author_role,author_conversation_id,author_round_seq,to_agent_ids,content,created_at) VALUES(?,?,?,?,'child_conversation',?,?,?,?,?)`, workspace.ID(ctx), id, messageSeq, parent.ID, childID, seq, string(targets), text, s.Now().Unix())
 		if err != nil {
 			return err
 		}
@@ -250,7 +251,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 // The unique author/round key is the delivery receipt for a delegated round.
 func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 	rows, err := database.Rows(ctx, s.DB, `
-		SELECT r.conversation_id,r.seq FROM conversation_rounds r
+		SELECT r.conversation_id,r.seq,r.workspace_id FROM conversation_rounds r
 		JOIN conversations c ON c.id=r.conversation_id
 		JOIN agents a ON a.id=c.parent_agent_id AND a.deleted_at IS NULL
 		WHERE `+s.pendingParentRound()+` ORDER BY r.finished_at,r.conversation_id,r.seq`)
@@ -258,13 +259,14 @@ func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 		return err
 	}
 	type ref struct {
-		id  string
-		seq int64
+		id    string
+		seq   int64
+		scope string
 	}
 	var pending []ref
 	for rows.Next() {
 		var v ref
-		if err = rows.Scan(&v.id, &v.seq); err != nil {
+		if err = rows.Scan(&v.id, &v.seq, &v.scope); err != nil {
 			rows.Close()
 			return err
 		}
@@ -281,7 +283,7 @@ func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 		if blocked[v.id] {
 			continue
 		}
-		if err = s.notifyFinishedRound(ctx, v.id, v.seq); err != nil {
+		if err = s.notifyFinishedRound(workspace.WithID(ctx, v.scope), v.id, v.seq); err != nil {
 			// Preserve round order for this child while allowing other children
 			// to notify their coordinators independently.
 			blocked[v.id] = true

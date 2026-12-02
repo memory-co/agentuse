@@ -26,6 +26,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/version"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
@@ -144,7 +145,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		return err
 	}
 	defer channel.Close()
-	if d.cfg.DeviceID != "" && result.DeviceID != d.cfg.DeviceID {
+	if (d.cfg.DeviceID != "" && result.DeviceID != d.cfg.DeviceID) || workspace.OrDefault(result.WorkspaceID) != workspace.OrDefault(d.cfg.WorkspaceID) {
 		return errEndpointCredential
 	}
 	conn := channel.WS
@@ -507,7 +508,7 @@ func (d *endpointConnection) receiveMessage(ctx context.Context, p protocol.Conv
 		return nil
 	}
 	request.preparePrompt = func(metadata session.Session) (string, error) {
-		client := agentuse.New(d.cfg.Server, d.ticket(p.Key()))
+		client := agentuse.New(d.cfg.Server, d.ticket(p.Key())).WithWorkspace(d.cfg.WorkspaceID)
 		client.HTTPClient = &http.Client{Timeout: time.Minute, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 		view, err := client.GetMessageContext(ctx, p.ConversationID, p.MessageID, p.AgentID, metadata.ID)
 		if err != nil {

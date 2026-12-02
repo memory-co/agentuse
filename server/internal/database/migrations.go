@@ -42,7 +42,7 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.Exec("CREATE INDEX run_events_run_page ON run_events (conversation_id, run_id, id)").Error
 		},
-	}, issueMigration())
+	}, issueMigration(), workspaceMigration())
 }
 
 func clientVersionMigration() *gormigrate.Migration {

@@ -22,6 +22,7 @@ var ErrTicket = errors.New("invalid execution access ticket")
 const Prefix = "at1."
 
 type Claims struct {
+	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ServerID       string `json:"server_id"`
 	DeviceID       string `json:"device_id"`
 	Generation     int64  `json:"credential_generation"`

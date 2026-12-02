@@ -16,7 +16,7 @@ func TestAttachmentPublicationSharesConversationNamespaceAndProtectsReferences(t
 	f := attachmentEnv(t, 4096, 16384)
 	ctx := context.Background()
 	path := "user_input/report.txt"
-	if err := f.e.st.Files.Put(ctx, "conversations", f.conversation.ID+"/"+path, strings.NewReader("raw file"), true); err != nil {
+	if err := f.e.st.Files.Put(ctx, "workspaces", "default/conversations/"+f.conversation.ID+"/"+path, strings.NewReader("raw file"), true); err != nil {
 		t.Fatal(err)
 	}
 	client := sdk.New(f.e.ts.URL, f.token)
@@ -30,7 +30,7 @@ func TestAttachmentPublicationSharesConversationNamespaceAndProtectsReferences(t
 	if code := f.e.code(f.token, "PUT", "/api/conversations/"+f.conversation.ID+"/files/"+metadata.RelativePath, "replace"); code != 409 {
 		t.Fatal("raw file API overwrote a message attachment", code)
 	}
-	stream, _, err := f.e.st.Files.Get(ctx, "conversations", f.conversation.ID+"/"+metadata.RelativePath)
+	stream, _, err := f.e.st.Files.Get(ctx, "workspaces", "default/conversations/"+f.conversation.ID+"/"+metadata.RelativePath)
 	if err != nil {
 		t.Fatal(err)
 	}

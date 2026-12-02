@@ -1,6 +1,5 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useQueryClient, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
-import { queryClient } from '@/lib/query';
 import type { components } from '@/api/schema';
 import { invalidateConversation } from '@/services/conversations';
 
@@ -72,16 +71,18 @@ export function useIssueVersion(id: number, version?: number) {
 }
 
 export function useCreateIssue() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: components['schemas']['CreateIssueRequest']) => apiData(api.POST('/api/issues', { body })),
     onSuccess: ({ issue }) => {
-      invalidateConversation({ id: issue.conversation_id });
+      invalidateConversation(queryClient, { id: issue.conversation_id });
       void queryClient.invalidateQueries({ queryKey: ['issues', 'list'] });
     },
   });
 }
 
 export function useEditIssueBody(id: number) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: components['schemas']['IssueBodyRequest']) => apiData(api.PATCH('/api/issues/{issue_id}/body', { params: { path: issuePath(id) }, body })),
     onSuccess: body => {

@@ -144,11 +144,12 @@ type usageResponse struct {
 	Scope string                 `json:"scope" enum:"retained_session_runs"`
 }
 type endpointView struct {
-	ID        string `json:"endpoint_id"`
-	Name      string `json:"name"`
-	ServerURL string `json:"server_url"`
-	Enabled   bool   `json:"enabled"`
-	Mode      string `json:"mode" enum:"local,server"`
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	ID          string `json:"endpoint_id"`
+	Name        string `json:"name"`
+	ServerURL   string `json:"server_url"`
+	Enabled     bool   `json:"enabled"`
+	Mode        string `json:"mode" enum:"local,server"`
 }
 type endpointList struct {
 	Items []endpointView `json:"items"`

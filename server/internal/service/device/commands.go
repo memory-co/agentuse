@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"github.com/memory-co/agentuse/internal/workspace"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/notification"
@@ -18,7 +19,7 @@ func (s *Service) DeleteDevice(ctx context.Context, u agentuse.User, id string) 
 	s.Notifier.Disconnect(id)
 	s.ConversationService.NotifyDeviceConversations(ctx, id)
 	s.Notifier.KickUser(d.UserID)
-	s.Changes.Publish(notification.Change{Resource: "devices", ID: id}, d.UserID)
+	s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "devices", ID: id}, d.UserID)
 	return nil
 }
 
@@ -27,7 +28,7 @@ func (s *Service) ResetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err == nil {
 		s.Notifier.Disconnect(d.ID)
 		s.ConversationService.NotifyDeviceConversations(ctx, d.ID)
-		s.Changes.Publish(notification.Change{Resource: "devices", ID: d.ID}, d.UserID)
+		s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "devices", ID: d.ID}, d.UserID)
 	}
 	return d, err
 }
@@ -40,7 +41,7 @@ func (s *Service) SetDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 	if err != nil {
 		return err
 	}
-	s.Changes.Publish(notification.Change{Resource: "devices", ID: id}, d.UserID)
+	s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "devices", ID: id}, d.UserID)
 	if enabled {
 		s.Notifier.KickUser(d.UserID)
 	}

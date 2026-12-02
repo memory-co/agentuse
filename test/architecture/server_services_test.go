@@ -184,7 +184,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"user": {}, "device": {}, "agent": {"skill": true},
 		"conversation": {"run": true, "file": true, "device": true}, "run": {"skill": true}, "issue": {"conversation": true, "run": true},
-		"skill": {"file": true}, "file": {}, "upgrade": {},
+		"skill": {"file": true}, "file": {}, "upgrade": {}, "workspace": {},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

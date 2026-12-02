@@ -1,6 +1,6 @@
-import { useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
-import { queryClient } from '@/lib/query';
 import type { Agent, AgentVersion, SkillVersion } from '@/lib/types';
 
 const listKey = ['agents'] as const;
@@ -10,7 +10,7 @@ export function agentChangeQueries(id?: string): QueryFilters[] {
   return id ? [list, { queryKey: versionsKey(id), exact: true }] : [list];
 }
 
-function invalidateAgent(id: string) {
+function invalidateAgent(queryClient: QueryClient, id: string) {
   for (const filter of agentChangeQueries(id)) void queryClient.invalidateQueries(filter);
 }
 
@@ -42,6 +42,7 @@ type AgentDraft = {
 };
 
 export function useSaveAgent() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ draft, editing, versions }: { draft: AgentDraft; editing: Agent | null; versions?: SkillVersion[] }) => {
       const { id, skillVersionIds, ...fields } = draft;
@@ -62,13 +63,14 @@ export function useSaveAgent() {
       const created = await apiData(api.POST('/api/agents', { body: { ...body, id: id.trim() } }));
       return created.id;
     },
-    onSuccess: invalidateAgent,
+    onSuccess: id => invalidateAgent(queryClient, id),
   });
 }
 
 export function useDeleteAgent() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiData(api.DELETE('/api/agents/{id}', { params: { path: { id } } })),
-    onSuccess: (_, id) => invalidateAgent(id),
+    onSuccess: (_, id) => invalidateAgent(queryClient, id),
   });
 }

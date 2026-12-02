@@ -1,5 +1,4 @@
-import type { QueryFilters } from '@tanstack/react-query';
-import { queryClient } from '@/lib/query';
+import type { QueryClient, QueryFilters } from '@tanstack/react-query';
 import { agentChangeQueries } from '@/services/agents';
 import { attachmentListQuery } from '@/services/attachments';
 import { conversationChangeQueries } from '@/services/conversations';
@@ -34,7 +33,7 @@ function queriesForChange(change: Change): QueryFilters[] {
   }
 }
 
-export function createBrowserQueryRefresh(stillCurrent: () => boolean) {
+export function createBrowserQueryRefresh(queryClient: QueryClient, stillCurrent: () => boolean) {
   const waiting = new Set<string>();
   const cache = queryClient.getQueryCache();
   return (changes: Change[]) => {

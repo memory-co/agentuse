@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
 	"net/http"
 	"net/url"
@@ -22,16 +23,24 @@ const UserHeader = "X-Agentuse-User"
 // 除了用户管理，每个方法 ctx 之后的参数 user 是网站的 user id,请求带 X-Agentuse-User
 // 按那个用户的身份执行;传 "" 就是 admin 本身。
 type Client struct {
-	Source     *ConversationSource
-	RunID      string
-	BaseURL    string
-	Token      string
-	HTTPClient *http.Client // 为空时用 http.DefaultClient
+	WorkspaceID string
+	Source      *ConversationSource
+	RunID       string
+	BaseURL     string
+	Token       string
+	HTTPClient  *http.Client // 为空时用 http.DefaultClient
 }
 
 // New 返回一个以 token 身份调用 baseURL 的客户端。
 func New(baseURL, token string) *Client {
 	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), Token: token}
+}
+
+// WithWorkspace returns a copy that uses explicit workspace routes for business resources.
+func (c *Client) WithWorkspace(id string) *Client {
+	scoped := *c
+	scoped.WorkspaceID = id
+	return &scoped
 }
 
 // Error 是非 2xx 响应。
@@ -57,7 +66,7 @@ func (c *Client) do(ctx context.Context, user, method, path string, body, out an
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+workspace.APIPath(c.WorkspaceID, path), rd)
 	if err != nil {
 		return err
 	}

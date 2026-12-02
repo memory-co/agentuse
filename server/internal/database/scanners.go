@@ -6,13 +6,14 @@ import (
 	"errors"
 
 	"github.com/memory-co/agentuse/internal/attachment"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
 func ScanAgent(row Scanner) (agentuse.Agent, error) {
 	var a agentuse.Agent
 	var device, desc sql.NullString
-	err := row.Scan(&a.ID, &a.UserID, &a.Name, &device, &a.Harness, &desc, &a.CreatedAt, &a.UpdatedAt, &a.CurrentVersionID, &a.Version, &a.Model, &a.Instructions)
+	err := row.Scan(&a.ID, &a.UserID, &a.Name, &device, &a.Harness, &desc, &a.CreatedAt, &a.UpdatedAt, &a.CurrentVersionID, &a.Version, &a.Model, &a.Instructions, &a.WorkspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Agent{}, ErrNotFound
 	}
@@ -22,18 +23,18 @@ func ScanAgent(row Scanner) (agentuse.Agent, error) {
 
 func ScanAttachment(row Scanner) (attachment.Attachment, error) {
 	var a attachment.Attachment
-	err := row.Scan(&a.ID, &a.ConversationID, &a.Filename, &a.ContentType, &a.SizeBytes, &a.SHA256, &a.CreatedBy, &a.Source, &a.DeviceID, &a.CreatedAt, &a.CreatedByRunID, &a.CreatedByAgentID, &a.RelativePath)
+	err := row.Scan(&a.ID, &a.ConversationID, &a.Filename, &a.ContentType, &a.SizeBytes, &a.SHA256, &a.CreatedBy, &a.Source, &a.DeviceID, &a.CreatedAt, &a.CreatedByRunID, &a.CreatedByAgentID, &a.RelativePath, &a.WorkspaceID, &a.LegacyStorage)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
-	a.DownloadPath = "/api/conversations/" + a.ConversationID + "/attachments/" + a.ID + "/content"
+	a.DownloadPath = workspace.PublicPath(a.WorkspaceID, "/api/conversations/"+a.ConversationID+"/attachments/"+a.ID+"/content")
 	return a, err
 }
 
 func ScanDevice(row Scanner) (agentuse.Device, error) {
 	var d agentuse.Device
 	var seen sql.NullInt64
-	err := row.Scan(&d.ID, &d.UserID, &d.Name, &d.Status, &seen, &d.CreatedAt, &d.ClientVersion)
+	err := row.Scan(&d.ID, &d.UserID, &d.Name, &d.Status, &seen, &d.CreatedAt, &d.ClientVersion, &d.WorkspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Device{}, ErrNotFound
 	}
@@ -46,7 +47,7 @@ func ScanDevice(row Scanner) (agentuse.Device, error) {
 func ScanRun(row Scanner) (agentuse.Run, error) {
 	var r agentuse.Run
 	var result sql.NullString
-	err := row.Scan(&r.ID, &r.ConversationID, &r.FirstMessageID, &r.AgentID, &r.AgentVersionID, &r.DeviceID, &r.SessionID, &r.Harness, &r.HarnessRevision, &r.Status, &r.ResultMessageID, &r.Output, &r.Error, &result, &r.CreatedAt, &r.UpdatedAt)
+	err := row.Scan(&r.ID, &r.ConversationID, &r.FirstMessageID, &r.AgentID, &r.AgentVersionID, &r.DeviceID, &r.SessionID, &r.Harness, &r.HarnessRevision, &r.Status, &r.ResultMessageID, &r.Output, &r.Error, &result, &r.CreatedAt, &r.UpdatedAt, &r.WorkspaceID)
 	if err == sql.ErrNoRows {
 		err = ErrNotFound
 	}
@@ -67,7 +68,7 @@ func ScanRun(row Scanner) (agentuse.Run, error) {
 
 func ScanConversation(row Scanner) (agentuse.Conversation, error) {
 	var ss agentuse.Conversation
-	err := row.Scan(&ss.ID, &ss.UserID, &ss.CreatedBy, &ss.ParentConversationID, &ss.ParentAgentID, &ss.Mode, &ss.Title, &ss.Status, &ss.CreatedAt, &ss.UpdatedAt, &ss.IssueID, &ss.IssueStatus)
+	err := row.Scan(&ss.ID, &ss.UserID, &ss.CreatedBy, &ss.ParentConversationID, &ss.ParentAgentID, &ss.Mode, &ss.Title, &ss.Status, &ss.CreatedAt, &ss.UpdatedAt, &ss.IssueID, &ss.IssueStatus, &ss.WorkspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Conversation{}, ErrNotFound
 	}
@@ -77,7 +78,7 @@ func ScanConversation(row Scanner) (agentuse.Conversation, error) {
 func ScanMessage(row Scanner) (agentuse.Message, error) {
 	var m agentuse.Message
 	var content, agents, users, attachments, targets string
-	err := row.Scan(&m.ID, &m.ConversationID, &m.AuthorRole, &content, &m.CreatedAt, &m.AuthorAgentID, &m.AuthorName, &agents, &users, &m.AuthorUserID, &m.ReplyToMessageID, &m.AuthorAgentVersionID, &m.Seq, &attachments, &m.AuthorConversationID, &m.AuthorRoundSeq, &targets)
+	err := row.Scan(&m.ID, &m.ConversationID, &m.AuthorRole, &content, &m.CreatedAt, &m.AuthorAgentID, &m.AuthorName, &agents, &users, &m.AuthorUserID, &m.ReplyToMessageID, &m.AuthorAgentVersionID, &m.Seq, &attachments, &m.AuthorConversationID, &m.AuthorRoundSeq, &targets, &m.WorkspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Message{}, ErrNotFound
 	}

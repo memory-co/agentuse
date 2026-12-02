@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
 	"net"
 	"net/http"
@@ -69,13 +70,15 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	worker := s.workers[endpointID]
+	var d *endpointConnection
+	if worker := s.workers[endpointID]; worker != nil {
+		d = worker.run
+	}
 	s.mu.Unlock()
-	if worker == nil {
+	if d == nil {
 		http.Error(w, "endpoint offline", 503)
 		return
 	}
-	d := worker.run
 	path, known := s.contextAdapters.Load(endpointID + "/" + conversation + "/" + sessionID)
 	if !known {
 		adapter, e := s.Harness.Resolve(metadata.Harness)
@@ -146,7 +149,7 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "endpoint unavailable", 503)
 		return
 	}
-	upstream, err := http.NewRequestWithContext(ctx, r.Method, strings.TrimRight(ep.ServerURL, "/")+r.URL.RequestURI(), r.Body)
+	upstream, err := http.NewRequestWithContext(ctx, r.Method, strings.TrimRight(ep.ServerURL, "/")+workspace.APIPath(ep.WorkspaceID, r.URL.RequestURI()), r.Body)
 	if err != nil {
 		http.Error(w, "invalid request", 400)
 		return

@@ -25,6 +25,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/skill"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
+	"github.com/memory-co/agentuse/server/internal/service/workspace"
 )
 
 type Service struct {
@@ -36,6 +37,7 @@ type Service struct {
 	BrowserChanges      *notification.Broker
 	notifier            notification.Client
 	UserService         *user.Service
+	WorkspaceService    *workspace.Service
 	DeviceService       *device.Service
 	AgentService        *agent.Service
 	ConversationService *conversation.Service
@@ -49,6 +51,7 @@ type Service struct {
 func New(db *database.DB) *Service {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
+	s.WorkspaceService = &workspace.Service{DB: s.DB, Now: now}
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.DeviceService = &device.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.AgentService = &agent.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
@@ -62,8 +65,8 @@ func New(db *database.DB) *Service {
 	s.ConversationService.RunService = s.RunService
 	s.ConversationService.DeviceService = s.DeviceService
 	s.RunService.ConversationService, s.RunService.AgentService = s.ConversationService, s.AgentService
-	s.Skills = &skill.Service{DB: s.DB, Now: now, OnChange: func(id, owner string) {
-		s.BrowserChanges.Publish(notification.Change{Resource: "skills", ID: id}, owner)
+	s.Skills = &skill.Service{DB: s.DB, Now: now, OnChange: func(workspaceID, id, owner string) {
+		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceID, Resource: "skills", ID: id}, owner)
 	}}
 	s.AgentService.Skills, s.RunService.Skills = s.Skills, s.Skills
 	s.SetNotifier(notification.DiscardClient{})

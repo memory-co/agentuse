@@ -20,7 +20,7 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 		return Request{}, fileutil.ErrInvalid
 	}
 	path := filepath.Join(root, p.AgentVersionID+".json")
-	client := agentuse.New(d.cfg.Server, d.ticket(p.Key()))
+	client := agentuse.New(d.cfg.Server, d.ticket(p.Key())).WithWorkspace(d.cfg.WorkspaceID)
 	client.HTTPClient = &http.Client{Timeout: time.Minute, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	var version agentuse.AgentVersion
 	raw, err := os.ReadFile(path)

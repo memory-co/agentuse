@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"strings"
 	"unicode/utf8"
 
@@ -22,11 +23,11 @@ func (s *Service) insertMessage(ctx context.Context, tx *gorm.DB, conversationID
 		return sdk.Message{}, err
 	}
 	id := uuid.NewString()
-	_, err := database.Exec(ctx, tx, database.InsertMessageInsert, id, seq, conversationID, role, content, now)
+	_, err := database.Exec(ctx, tx, database.InsertMessageInsert, workspace.ID(ctx), id, seq, conversationID, role, content, now)
 	if err != nil {
 		return sdk.Message{}, err
 	}
-	return sdk.Message{ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: content, CreatedAt: now, ToAgentIDs: []string{}, ToUserIDs: []string{}, Attachments: []sdk.Attachment{}}, nil
+	return sdk.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: content, CreatedAt: now, ToAgentIDs: []string{}, ToUserIDs: []string{}, Attachments: []sdk.Attachment{}}, nil
 }
 
 func (s *Service) scanConversation(row database.Scanner) (sdk.Conversation, error) {
@@ -34,8 +35,8 @@ func (s *Service) scanConversation(row database.Scanner) (sdk.Conversation, erro
 }
 
 func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string) (sdk.Conversation, error) {
-	query := database.ConversationCols + database.GetConversationClause
-	args := []any{id}
+	query := database.ConversationCols + database.GetConversationClause + " AND workspace_id=?"
+	args := []any{id, workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		query += database.GetConversationClause2
 		args = append(args, u.ID, u.ID)
@@ -49,8 +50,8 @@ func (s *Service) GetConversation(ctx context.Context, u sdk.User, id string) (s
 
 // ListConversations lists visible top-level conversations.
 func (s *Service) ListConversations(ctx context.Context, u sdk.User, limit int) ([]sdk.Conversation, error) {
-	q := database.ConversationCols + database.ListConversationsClause
-	var args []any
+	q := database.ConversationCols + database.ListConversationsClause + " AND workspace_id=?"
+	args := []any{workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		q += database.ListConversationsClause2
 		args = append(args, u.ID, u.ID)
@@ -63,7 +64,7 @@ func (s *Service) ListChildren(ctx context.Context, u sdk.User, parent string, l
 	if _, err := s.GetConversation(ctx, u, parent); err != nil {
 		return nil, err
 	}
-	return s.listConversations(ctx, database.ConversationCols+` WHERE parent_conversation_id=?`, limit, parent)
+	return s.listConversations(ctx, database.ConversationCols+` WHERE parent_conversation_id=? AND workspace_id=?`, limit, parent, workspace.ID(ctx))
 }
 
 func (s *Service) listConversations(ctx context.Context, q string, limit int, args ...any) ([]sdk.Conversation, error) {
@@ -232,7 +233,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	if mode != sdk.ConversationModeSingle && mode != sdk.ConversationModeCollaborative {
 		return sdk.Conversation{}, nil, fmt.Errorf("mode must be single or collaborative")
 	}
-	v := sdk.Conversation{Mode: mode, ID: uuid.NewString(), UserID: u.ID, CreatedBy: u.ID, Title: title, Status: sdk.ConversationIdle, CreatedAt: s.Now().Unix(), UpdatedAt: s.Now().Unix()}
+	v := sdk.Conversation{WorkspaceID: workspace.ID(ctx), Mode: mode, ID: uuid.NewString(), UserID: u.ID, CreatedBy: u.ID, Title: title, Status: sdk.ConversationIdle, CreatedAt: s.Now().Unix(), UpdatedAt: s.Now().Unix()}
 	if source != nil {
 		if err := s.checkExecutionCredential(ctx, tx); err != nil {
 			return v, nil, err
@@ -253,7 +254,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	} else if parent != "" {
 		return v, nil, ErrConversationScope
 	}
-	if _, err = database.Exec(ctx, tx, database.InsertConversationInsert, v.ID, v.UserID, v.CreatedBy, database.NullIfEmpty(v.ParentConversationID), database.NullIfEmpty(v.ParentAgentID), mode, title, v.CreatedAt, v.UpdatedAt); err != nil {
+	if _, err = database.Exec(ctx, tx, database.InsertConversationInsert, workspace.ID(ctx), v.ID, v.UserID, v.CreatedBy, database.NullIfEmpty(v.ParentConversationID), database.NullIfEmpty(v.ParentAgentID), mode, title, v.CreatedAt, v.UpdatedAt); err != nil {
 		return v, nil, err
 	}
 	if input == "" && (len(toAgentIDs) > 0 || len(toUserIDs) > 0) {
@@ -388,7 +389,7 @@ func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		return sdk.Reply{}, err
 	}
 	for _, id := range toUserIDs {
-		recipient, err := database.ScanUser(database.Row(ctx, tx, database.GetUserSelect, id))
+		recipient, err := database.ScanUser(database.Row(ctx, tx, `SELECT u.id,u.name,m.role,u.created_at FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND m.workspace_id=?`, id, workspace.ID(ctx)))
 		if err != nil {
 			return sdk.Reply{}, err
 		}

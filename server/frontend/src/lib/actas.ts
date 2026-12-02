@@ -1,22 +1,29 @@
 import { useSyncExternalStore } from 'react';
-import { currentUserKey, queryClient, usersKey } from '@/lib/query';
+import { workspaceFromHash } from '@/lib/workspace';
 
-// 管理员「代为某个用户」:选中后除了 /api/me、/api/users 和登录登出，所有请求都带 X-Agentuse-User(见 designs/v3/server-user.md)。
-// 记在 localStorage 里，刷新不丢;空串表示管理员自己。
-const KEY = 'agentuse.actAs';
+// Acting as a member applies only to the workspace in which the choice was made.
 const listeners = new Set<() => void>();
-let current = (() => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } })();
+const selected = new Map<string, string>();
 
-export const getActAs = () => current;
+export const getActAs = () => selected.get(workspaceFromHash()) ?? '';
 export function setActAs(id: string) {
-  if (id === current) return;
-  current = id;
-  try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch { /* 无痕模式 */ }
-  listeners.forEach(l => l());
-  // 换了身份，除了 me / users 之外的数据都要重新拿。
-  queryClient.removeQueries({ predicate: q => q.queryKey[0] !== currentUserKey[0] && q.queryKey[0] !== usersKey[0] });
+  if (id === getActAs()) return;
+  selected.set(workspaceFromHash(), id);
+  listeners.forEach(listener => listener());
 }
-export const useActAs = () => useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l); }, getActAs);
 
-const SELF = /^\/api\/(me|users|upgrades|login|logout)(\/|$)/;
-export const actAsHeaders = (path: string): Record<string, string> => (current && !SELF.test(path) ? { 'X-Agentuse-User': current } : {});
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  addEventListener('hashchange', listener);
+  return () => { listeners.delete(listener); removeEventListener('hashchange', listener); };
+}
+
+export function clearActAs() {
+  selected.clear();
+  listeners.forEach(listener => listener());
+}
+
+export const useActAs = () => useSyncExternalStore(subscribe, getActAs);
+const AS_MEMBER = /^\/api\/workspaces\/[^/]+\/(agents|browser|conversations|devices|harnesses|issues|skills)(?=[/?]|$)/;
+export const actAsHeaders = (path: string, user = getActAs()): Record<string, string> =>
+  user && AS_MEMBER.test(path) ? { 'X-Agentuse-User': user } : {};

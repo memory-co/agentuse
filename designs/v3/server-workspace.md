@@ -71,7 +71,7 @@ flowchart LR
 
 工作区业务 API 统一使用 `/api/workspaces/{workspace_id}/...`，沿用现有资源路径，例如 `/api/workspaces/{workspace_id}/issues/{issue_id}`。账号登录和实例运维继续走各自入口。资源 DTO 包含所属 Workspace ID，创建请求从路径取得范围，后端校验互相引用的记录。Huma 定义是 OpenAPI、Go SDK 和前端生成类型的共同来源。旧的用户业务路径在兼容期固定作用于 `default`，且同样校验成员身份。既有 Issue、会话和附件链接可据此继续访问迁移后的记录。
 
-浏览器通知连接绑定一个已授权的 Workspace。事件合并和分发的范围包含 Workspace、资源与资源 ID；通知后的详情请求再次校验访问权。切换工作区时建立新连接，丢弃旧连接的迟到消息。TanStack Query 的工作区业务键包含 `workspace_id` 和实际访问身份，页面草稿、上传和请求回调留在发起它们的范围。发送给用户的深链接也携带所属 Workspace。
+浏览器通知连接绑定一个已授权的 Workspace。事件合并和分发的范围包含 Workspace、资源与资源 ID；通知后的详情请求再次校验访问权。切换工作区时建立新连接，丢弃旧连接的迟到消息。TanStack Query 按 `workspace_id` 和实际访问身份创建独立缓存，页面草稿、上传和请求回调留在发起它们的范围。发送给用户的深链接也携带所属 Workspace。
 
 ## 一台 Client 接入多个 Workspace
 

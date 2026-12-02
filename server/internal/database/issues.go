@@ -8,16 +8,19 @@ import (
 	"math/big"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"gorm.io/gorm"
 )
 
 const IssueMigration = "0007_issues"
 
 type IssueNumber struct {
-	IssueID int64 `gorm:"primaryKey;autoIncrement:false"`
+	WorkspaceID string `gorm:"-:migration;default:default"`
+	IssueID     int64  `gorm:"primaryKey;autoIncrement:false"`
 }
 
 type Issue struct {
+	WorkspaceID    string `gorm:"-:migration;default:default"`
 	ConversationID string `gorm:"primaryKey;size:128"`
 	IssueID        int64  `gorm:"not null;uniqueIndex"`
 	ParentIssueID  *int64 `gorm:"index"`
@@ -28,6 +31,7 @@ type Issue struct {
 }
 
 type IssueVersion struct {
+	WorkspaceID   string `gorm:"-:migration;default:default"`
 	IssueID       int64  `gorm:"primaryKey;autoIncrement:false"`
 	Version       int64  `gorm:"primaryKey;autoIncrement:false"`
 	Body          Text   `gorm:"not null"`
@@ -38,6 +42,7 @@ type IssueVersion struct {
 }
 
 type IssueUpdate struct {
+	WorkspaceID string `gorm:"-:migration;default:default"`
 	UpdateID    string `gorm:"primaryKey;size:128"`
 	IssueID     int64  `gorm:"not null;uniqueIndex:issue_update_order,priority:1"`
 	Seq         int64  `gorm:"not null;uniqueIndex:issue_update_order,priority:2"`
@@ -49,13 +54,18 @@ type IssueUpdate struct {
 }
 
 type IssueUpdateMessage struct {
-	UpdateID  string `gorm:"primaryKey;size:128"`
-	MessageID string `gorm:"primaryKey;size:128"`
-	Position  int    `gorm:"not null"`
+	WorkspaceID string `gorm:"-:migration;default:default"`
+	UpdateID    string `gorm:"primaryKey;size:128"`
+	MessageID   string `gorm:"primaryKey;size:128"`
+	Position    int    `gorm:"not null"`
 }
 
 // ReserveIssueNumber runs under the serialized metadata transaction or migration lock.
 func ReserveIssueNumber(ctx context.Context, db *gorm.DB) (int64, error) {
+	return reserveIssueNumber(ctx, db, false)
+}
+
+func reserveIssueNumber(ctx context.Context, db *gorm.DB, legacy bool) (int64, error) {
 	for attempt := 0; attempt < 64; attempt++ {
 		choice, err := rand.Int(rand.Reader, big.NewInt(90000000))
 		if err != nil {
@@ -70,7 +80,11 @@ func ReserveIssueNumber(ctx context.Context, db *gorm.DB) (int64, error) {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return 0, err
 		}
-		return id, db.WithContext(ctx).Create(&IssueNumber{IssueID: id}).Error
+		query := db.WithContext(ctx)
+		if legacy {
+			query = query.Omit("WorkspaceID")
+		}
+		return id, query.Create(&IssueNumber{WorkspaceID: workspace.ID(ctx), IssueID: id}).Error
 	}
 	return 0, fmt.Errorf("无法分配 Issue 编号")
 }
@@ -95,7 +109,7 @@ func issueMigration() *gormigrate.Migration {
 				return err
 			}
 			for _, root := range roots {
-				id, err := ReserveIssueNumber(tx.Statement.Context, tx)
+				id, err := reserveIssueNumber(tx.Statement.Context, tx, true)
 				if err != nil {
 					return err
 				}
@@ -103,10 +117,10 @@ func issueMigration() *gormigrate.Migration {
 				if root.Status == "resolved" {
 					status = "closed"
 				}
-				if err := tx.Create(&Issue{IssueID: id, ConversationID: root.ID, Status: status, Version: 1, CreatedAt: root.CreatedAt, UpdatedAt: root.UpdatedAt}).Error; err != nil {
+				if err := tx.Omit("WorkspaceID").Create(&Issue{IssueID: id, ConversationID: root.ID, Status: status, Version: 1, CreatedAt: root.CreatedAt, UpdatedAt: root.UpdatedAt}).Error; err != nil {
 					return err
 				}
-				if err := tx.Create(&IssueVersion{IssueID: id, Version: 1, AuthorUserID: root.CreatedBy, MessageIDs: "[]", CreatedAt: root.CreatedAt}).Error; err != nil {
+				if err := tx.Omit("WorkspaceID").Create(&IssueVersion{IssueID: id, Version: 1, AuthorUserID: root.CreatedBy, MessageIDs: "[]", CreatedAt: root.CreatedAt}).Error; err != nil {
 					return err
 				}
 				if root.Status == "resolved" {

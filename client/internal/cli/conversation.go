@@ -33,6 +33,7 @@ func runConversation(args []string) error {
 	action := args[0]
 	fs := command.NewFlags("agentuse conversation " + action)
 	server := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "服务地址")
+	workspaceID := fs.String("workspace", "", "工作区 ID")
 	token := fs.String("token", os.Getenv("AGENTUSE_TOKEN"), "API 令牌")
 	config := fs.String("config", command.EnvOr("AGENTUSE_CONFIG", endpointservice.DefaultPath()), "daemon 配置")
 	conversation := fs.String("conversation", os.Getenv("AGENTUSE_CONVERSATION"), "Server conversation ID")
@@ -80,13 +81,16 @@ func runConversation(args []string) error {
 		}
 		if *server == "" {
 			*server = cfg.Server
+			if *workspaceID == "" {
+				*workspaceID = cfg.WorkspaceID
+			}
 		}
 
 	}
 	if *server == "" || *token == "" {
 		return errors.New("缺少服务地址或用户 token；Agent 执行中请使用 context conversation")
 	}
-	c := &agentuse.Client{BaseURL: strings.TrimRight(*server, "/"), Token: *token}
+	c := &agentuse.Client{BaseURL: strings.TrimRight(*server, "/"), Token: *token, WorkspaceID: *workspaceID}
 
 	need := 0
 	if action == "send" || action == "cancel" {

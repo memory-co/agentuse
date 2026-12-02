@@ -7,6 +7,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
@@ -38,11 +39,22 @@ func (s *Server) serveBrowserWS(w http.ResponseWriter, r *http.Request) {
 	defer ws.Close(websocket.StatusNormalClosure, "")
 	ctx := ws.CloseRead(r.Context())
 	actor := currentUser(r)
-	sub, unsubscribe := s.service.BrowserChanges.Subscribe(actor.ID, actor.IsAdmin())
+	sub, unsubscribe := s.service.BrowserChanges.SubscribeWorkspace(workspace.ID(ctx), actor.ID, actor.IsAdmin())
 	defer unsubscribe()
 	valid := func() bool {
 		u, e := s.service.UserService.UserByToken(ctx, token)
-		return e == nil && u.ID == principal.ID && u.Role == principal.Role
+		if e != nil || u.ID != principal.ID || u.Role != principal.Role {
+			return false
+		}
+		role, e := s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), actor.ID)
+		if e != nil || role != actor.Role {
+			return false
+		}
+		if actor.ID != principal.ID {
+			role, e = s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), principal.ID)
+			return e == nil && role == "admin"
+		}
+		return true
 	}
 	write := func(notice browserNotice) error {
 		sendCtx, cancel := context.WithTimeout(ctx, 5*time.Second)

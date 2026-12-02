@@ -1,5 +1,6 @@
 import createClient, { type ClientPathsWithMethod, type FetchOptions, type FetchResponse, type MaybeOptionalInit } from 'openapi-fetch';
 import { clearCurrentUser } from '@/lib/query';
+import { workspaceAPIPath } from '@/lib/workspace';
 import { actAsHeaders } from '@/lib/actas';
 import type { paths } from '@/api/schema';
 
@@ -16,7 +17,19 @@ async function checkResponse(response: Response, path: string) {
   throw new ApiError(response.status, message);
 }
 
-const transport = createClient<paths>({ baseUrl: location.origin });
+// Scope the URL before Request construction so uploads and JSON bodies retain their normal transport.
+class WorkspaceRequest extends Request {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    if (typeof input === 'string') {
+      const url = new URL(input, location.origin);
+      url.pathname = workspaceAPIPath(url.pathname);
+      input = url;
+    }
+    super(input, init);
+  }
+}
+
+const transport = createClient<paths>({ baseUrl: location.origin, Request: WorkspaceRequest });
 transport.use({
   onRequest({ request }) {
     for (const [key, value] of Object.entries(actAsHeaders(new URL(request.url).pathname))) {
@@ -60,7 +73,8 @@ export function multipartBody(fields: Record<string, string | Blob | undefined>)
 }
 
 export async function fetchFile(path: string, signal?: AbortSignal) {
-  const response = await fetch(path, { headers: actAsHeaders(path), signal });
+  const scoped = workspaceAPIPath(path);
+  const response = await fetch(scoped, { headers: actAsHeaders(scoped), signal });
   await checkResponse(response, path);
   return response;
 }

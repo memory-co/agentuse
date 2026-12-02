@@ -1,8 +1,9 @@
+import { workspaceHref } from '@/lib/workspace';
 import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } from '@/components/IssuePanel';
 import { Markdown } from '@/components/Markdown';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, LoaderCircle, MessagesSquare, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
@@ -34,6 +35,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
   const t = useT();
   const agents = useAgents();
   const sender = useActiveUserId();
+  const queryClient = useQueryClient();
 
   const [mode,setMode]=useState<Conversation['mode']>('single');
   const fileDraft = useMessageFiles();
@@ -42,11 +44,12 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
   const add = useMutation({
     mutationFn: async ({prompt, targets, users}: {prompt:string;targets:string[];users:string[]}) => {
       if (!draft.current) {
-        draft.current = await createConversation(mode);
+        draft.current = await createConversation(queryClient, mode);
         setDraftId(draft.current.id);
       }
       const attachmentIds = await fileDraft.upload(draft.current.id);
-      await sendConversationMessage(draft.current, { prompt, targets, users, attachmentIds });
+      fileDraft.ensureActive();
+      await sendConversationMessage(queryClient, draft.current, { prompt, targets, users, attachmentIds });
       return draft.current.id;
     },
     onSuccess: onCreated,
@@ -66,7 +69,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
       </div>
     </fieldset>
     <MentionComposer showAgentPicker agents={agents.data??[]} users={sender ? [sender] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
-    {draftId && <div className="grid gap-1 text-center text-xs"><p>{t('attachment.created')}</p><a className="underline" href={`#/conversations/${draftId}`}>{t('attachment.open')}</a></div>}
+    {draftId && <div className="grid gap-1 text-center text-xs"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
     {agents.isError && <ErrorState error={agents.error} />}
   </div>;
@@ -78,6 +81,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
 }) {
   const t = useT();
   const sender = useActiveUserId();
+  const queryClient = useQueryClient();
   const agents = useAgents();
   const fileDraft = useMessageFiles();
   const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
@@ -103,7 +107,8 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
       conversation: ConversationScope; prompt: string; targets: string[]; users: string[];
     }) => {
       const attachmentIds = await fileDraft.upload(conversation.id);
-      await sendConversationMessage(conversation, { prompt, targets, users, attachmentIds });
+      fileDraft.ensureActive();
+      await sendConversationMessage(queryClient, conversation, { prompt, targets, users, attachmentIds });
     },
     onSuccess: fileDraft.clear,
   });
@@ -167,7 +172,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
       <div className={cn("conversation-column grid grid-cols-1 gap-5 py-5 sm:py-6", issueView && "max-w-5xl")}>
         {!x.issue_id && toolbar}
 
-        {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={`#/conversations/${id}`}>{t('nest.fullConversation')}</a></div>}
+        {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(del.isError||resolve.isError) && <ErrorState error={del.error||resolve.error}/>}
 
         {issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
@@ -221,7 +226,7 @@ function ChildConversations({ conversations, pending, error, onClose }: {
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto px-4">
       {pending ? <Loading /> : error ? <ErrorState error={error} /> : conversations.length ? <div className="divide-y">
-        {conversations.map(child => <a key={child.id} className="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-1 py-3 transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" href={`#/conversations/${child.id}`} onClick={onClose}>
+        {conversations.map(child => <a key={child.id} className="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-1 py-3 transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" href={workspaceHref(`/conversations/${child.id}`)} onClick={onClose}>
           <span className="line-clamp-3 break-words text-sm font-medium leading-5">{child.title || child.id}</span>
           <StatusBadge tone={STATUS_TONE[child.status]}>{statusLabel(child.status)}</StatusBadge>
           <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -234,7 +239,7 @@ function ChildConversations({ conversations, pending, error, onClose }: {
 function RoundStatus({round}:{round:ConversationRound}) {
  const t=useT();
  return <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-3 text-xs text-muted-foreground" data-conversation-round={round.seq}>
-  <a className="font-medium hover:underline" href={`#/conversations/${round.conversation_id}?round=${round.seq}`}>{t('nest.round',{n:round.seq})}</a>
+  <a className="font-medium hover:underline" href={workspaceHref(`/conversations/${round.conversation_id}?round=${round.seq}`)}>{t('nest.round',{n:round.seq})}</a>
   <span>{t(round.finished_at === undefined ? 'nest.roundActive' : 'nest.roundEnded')}</span>
   {round.parent_delivery && <span className={cn(round.parent_delivery==='failed'&&'text-destructive')} title={round.parent_delivery_error}>{t(`nest.delivery.${round.parent_delivery}`)}{round.parent_delivery_error&&` · ${round.parent_delivery_error}`}</span>}
  </div>;
@@ -257,7 +262,7 @@ function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachm
    </summary>
    <div className="grid gap-3 border-t px-3 py-3">
     <p className="text-sm text-muted-foreground">{t('nest.roundNotice',{n:m.author_round_seq ?? 0})}</p>
-    <a className="w-fit text-xs font-medium text-link underline underline-offset-4" href={`#/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`}>{t('nest.readRound')}</a>
+    <a className="w-fit text-xs font-medium text-link underline underline-offset-4" href={workspaceHref(`/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`)}>{t('nest.readRound')}</a>
     {targetLabel}<MessageErrors message={m}/>
    </div>
   </details>;

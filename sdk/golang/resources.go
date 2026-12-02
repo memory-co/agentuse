@@ -5,6 +5,7 @@ type SkillRef struct {
 	SkillVersionID string `json:"skill_version_id"`
 }
 type SkillVersion struct {
+	WorkspaceID  string `json:"workspace_id,omitempty"`
 	ID           string `json:"id"`
 	SkillID      string `json:"skill_id"`
 	Version      int    `json:"version"`
@@ -17,6 +18,7 @@ type SkillVersion struct {
 	CreatedAt    int64  `json:"created_at"`
 }
 type Skill struct {
+	WorkspaceID      string       `json:"workspace_id,omitempty"`
 	ID               string       `json:"id"`
 	UserID           string       `json:"user_id"`
 	CurrentVersionID string       `json:"current_version_id"`
@@ -35,9 +37,10 @@ type AgentConfig struct {
 	Skills       []SkillRef `json:"skills"`
 }
 type AgentVersion struct {
-	ID      string `json:"id"`
-	AgentID string `json:"agent_id"`
-	Version int    `json:"version"`
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	ID          string `json:"id"`
+	AgentID     string `json:"agent_id"`
+	Version     int    `json:"version"`
 	AgentConfig
 	CreatedAt int64 `json:"created_at"`
 }

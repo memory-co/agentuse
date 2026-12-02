@@ -11,6 +11,7 @@ import (
 
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/hub"
@@ -51,12 +52,29 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, 401, "令牌无效")
 			return
 		}
-		if as := strings.TrimSpace(r.Header.Get(actAsHeader)); as != "" && as != u.ID {
-			if !u.IsAdmin() {
-				writeErr(w, 403, "只有管理员可代为用户")
+		principal := u
+		ctx := r.Context()
+		if workspace.Bound(ctx) {
+			role, err := s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), u.ID)
+			if err != nil {
+				s.serviceErr(w, err)
 				return
 			}
-			u, err = s.actAs(r.Context(), as)
+			u.Role = role
+		}
+		if as := strings.TrimSpace(r.Header.Get(actAsHeader)); as != "" && as != u.ID {
+			if !u.IsAdmin() || (!workspace.Bound(ctx) && r.URL.Path != "/api/me") {
+				writeErr(w, 403, "只有工作区管理员可代为用户")
+				return
+			}
+			if r.PathValue("workspace_id") == "" && principal.IsAdmin() {
+				u, err = s.actAs(ctx, as)
+			} else {
+				u, err = s.service.UserService.GetUser(ctx, as)
+			}
+			if err == nil && workspace.Bound(ctx) {
+				u.Role, err = s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), as)
+			}
 			if err != nil {
 				s.serviceErr(w, err)
 				return
@@ -150,7 +168,13 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	if req.Role == "" {
 		req.Role = agentuse.RoleUser
 	}
-	u, token, err := s.service.UserService.CreateUser(r.Context(), req.ID, req.Name, req.Role)
+	ctx := r.Context()
+	if r.PathValue("workspace_id") == "" {
+		if principal, err := s.service.UserService.UserByToken(ctx, requestToken(r)); err == nil && principal.IsAdmin() {
+			ctx = workspace.WithID(ctx, "")
+		}
+	}
+	u, token, err := s.service.UserService.CreateUser(ctx, req.ID, req.Name, req.Role)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -159,6 +183,15 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleResetUserToken(w http.ResponseWriter, r *http.Request) {
+	principal, err := s.service.UserService.UserByToken(r.Context(), requestToken(r))
+	if err != nil || !principal.IsAdmin() {
+		writeErr(w, 403, "requires instance administrator")
+		return
+	}
+	if _, err := s.service.WorkspaceService.Role(r.Context(), workspace.ID(r.Context()), r.PathValue("id")); err != nil {
+		s.serviceErr(w, err)
+		return
+	}
 	u, token, err := s.service.UserService.ResetUserToken(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
@@ -232,7 +265,7 @@ type deviceView = agentuse.Device
 
 func (s *Server) writeDeviceSetup(w http.ResponseWriter, status int, device agentuse.Device) {
 	device.SetupServerPin = securews.ServerID(s.service.Security.Identity.CA)
-	device.SetupCommand = deviceSetupCommand(s.cfg.PublicURL, device.SetupServerPin, device.SetupToken)
+	device.SetupCommand = deviceSetupCommand(s.cfg.PublicURL, device.SetupServerPin, device.SetupToken, device.WorkspaceID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, status, device)
 }

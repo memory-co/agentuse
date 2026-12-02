@@ -176,7 +176,7 @@ func TestAttachmentsLifecycle(t *testing.T) {
 	if e.code(f.token, "DELETE", f.path()+"/"+first.ID, nil) != 204 || e.code(f.token, "GET", first.DownloadPath, nil) != 404 {
 		t.Fatal("delete")
 	}
-	if stream, _, err := e.st.Files.Get(context.Background(), "conversations", first.ConversationID+"/"+first.RelativePath); !os.IsNotExist(err) {
+	if stream, _, err := e.st.Files.Get(context.Background(), "workspaces", "default/conversations/"+first.ConversationID+"/"+first.RelativePath); !os.IsNotExist(err) {
 		if stream != nil {
 			stream.Close()
 		}
@@ -214,7 +214,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 		t.Fatal(code)
 	}
 	ctx := context.Background()
-	stream, _, err := f.e.st.Files.Get(ctx, "conversations", f.conversation.ID+"/"+a.RelativePath)
+	stream, _, err := f.e.st.Files.Get(ctx, "workspaces", "default/conversations/"+f.conversation.ID+"/"+a.RelativePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 	if err = f.e.st.Files.Put(ctx, "skills", "retained/version/skill.zip", strings.NewReader("keep"), true); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.e.st.Files.Put(ctx, "conversations", f.conversation.ID+"/extra/report.txt", strings.NewReader("raw"), true); err != nil {
+	if err = f.e.st.Files.Put(ctx, "workspaces", "default/conversations/"+f.conversation.ID+"/extra/report.txt", strings.NewReader("raw"), true); err != nil {
 		t.Fatal(err)
 	}
 	if code := f.e.code(f.token, "DELETE", "/api/conversations/"+f.conversation.ID, nil); code != 204 {

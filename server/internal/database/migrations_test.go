@@ -275,6 +275,12 @@ func TestSecurityMigrationUpgradesPublishedBaselineWithoutMintingAccess(t *testi
 	if db.db.Migrator().HasColumn(&Run{}, "AccessTokenHash") || db.db.Migrator().HasColumn(&Device{}, "CredentialGeneration") {
 		t.Fatal("published baseline changed")
 	}
+	if err = db.db.Create(&User{ID: "user", Name: "migration owner", Role: "admin", TokenHash: strings.Repeat("0", 64), CreatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err = db.db.Create(&Attachment{ID: "at_retained", ConversationID: "conversation", RelativePath: "input.txt", PathHash: strings.Repeat("1", 64), Filename: "input.txt", ContentType: "text/plain", SizeBytes: 5, SHA256: strings.Repeat("2", 64), CreatedBy: "user", Source: "user", CreatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
 	key, setup := "old-hash", "st_old"
 	if err = db.db.Create(&initialDevice{ID: "device", UserID: "user", Name: "retained", KeyHash: &key, SetupToken: &setup, Status: "offline", CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
@@ -298,6 +304,17 @@ func TestSecurityMigrationUpgradesPublishedBaselineWithoutMintingAccess(t *testi
 
 	if err = db.db.Where("id=?", "run").Take(&r).Error; err != nil || r.AccessTokenHash != nil || r.AccessExpiresAt != nil || r.Status != "running" {
 		t.Fatal("migration fabricated authorization", r, err)
+	}
+	if d.WorkspaceID != "default" || r.WorkspaceID != "default" {
+		t.Fatal("legacy device or run lost ownership", d.WorkspaceID, r.WorkspaceID)
+	}
+	var membership WorkspaceMember
+	if err = db.db.Take(&membership, "workspace_id=? AND user_id=?", "default", "user").Error; err != nil || membership.Role != "admin" {
+		t.Fatal(membership, err)
+	}
+	file, err := ScanAttachment(Row(context.Background(), db.db, AttachmentCols+GetAttachmentClause, "default", "conversation", "at_retained"))
+	if err != nil || file.WorkspaceID != "default" || !file.LegacyStorage || file.RelativePath != "input.txt" {
+		t.Fatal(file, err)
 	}
 	tables, err = db.db.Migrator().GetTables()
 	if err != nil {

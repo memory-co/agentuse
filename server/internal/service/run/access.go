@@ -12,6 +12,7 @@ import (
 
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
 
@@ -30,7 +31,7 @@ type AccessPrincipal struct {
 
 func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent string) (MessageTarget, error) {
 	var raw string
-	if err := database.Row(ctx, q, `SELECT agent_targets FROM messages WHERE id=?`, message).Scan(&raw); err != nil {
+	if err := database.Row(ctx, q, `SELECT agent_targets FROM messages WHERE id=? AND workspace_id=?`, message, workspace.ID(ctx)).Scan(&raw); err != nil {
 		return MessageTarget{}, err
 	}
 	targets := map[string]MessageTarget{}
@@ -56,9 +57,16 @@ func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token stri
 	if err != nil || *t.AccessClaims != c || t.DeviceID != c.DeviceID || t.AgentVersionID != c.AgentVersionID || t.Dispatch.ConversationID != c.ConversationID {
 		return c, t, "", ErrAccess
 	}
+	workspaceID := c.WorkspaceID
+	if workspaceID == "" {
+		workspaceID = workspace.DefaultID
+	}
+	if workspaceID != workspace.ID(ctx) {
+		return c, t, "", ErrAccess
+	}
 	var generation int64
 	var user string
-	if err = database.Row(ctx, q, `SELECT credential_generation,user_id FROM devices WHERE id=?`, c.DeviceID).Scan(&generation, &user); err != nil || generation != c.Generation {
+	if err = database.Row(ctx, q, `SELECT credential_generation,user_id FROM devices WHERE id=? AND workspace_id=?`, c.DeviceID, workspaceID).Scan(&generation, &user); err != nil || generation != c.Generation {
 		return c, t, "", ErrAccess
 	}
 	return c, t, user, nil
@@ -90,7 +98,7 @@ func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token stri
 	if err != nil {
 		return p, err
 	}
-	if r.AccessTokenHash == nil || r.AccessExpiresAt == nil || !access.EqualHash(token, *r.AccessTokenHash) || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" || r.DeviceID != c.DeviceID || r.ConversationID != c.ConversationID || r.AgentVersionID != c.AgentVersionID {
+	if r.WorkspaceID != workspace.ID(ctx) || r.AccessTokenHash == nil || r.AccessExpiresAt == nil || !access.EqualHash(token, *r.AccessTokenHash) || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" || r.DeviceID != c.DeviceID || r.ConversationID != c.ConversationID || r.AgentVersionID != c.AgentVersionID {
 		return p, ErrAccess
 	}
 	p.RunID = r.ID
@@ -146,7 +154,7 @@ func (s *Service) RecoverAccess(ctx context.Context, device, runID string) (*pro
 	if err := s.DB.WithContext(ctx).Where("id=? AND device_id=?", runID, device).Take(&r).Error; err != nil {
 		return nil, ErrAccess
 	}
-	if r.AccessTokenHash == nil || r.AccessExpiresAt == nil || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" {
+	if r.WorkspaceID != workspace.ID(ctx) || r.AccessTokenHash == nil || r.AccessExpiresAt == nil || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" {
 		return nil, ErrAccess
 	}
 	t, err := s.accessTarget(ctx, s.DB, r.FirstMessageID, r.AgentID)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"time"
 
 	"gorm.io/gorm"
@@ -24,7 +25,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, conversati
 
 	targets := map[string]run.MessageTarget{}
 	for _, id := range agents {
-		a, err := database.ScanAgent(database.Row(ctx, tx, database.AgentCols+` WHERE id=?`, id))
+		a, err := database.ScanAgent(database.Row(ctx, tx, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
 		if err != nil {
 			return err
 		}
@@ -41,7 +42,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, conversati
 
 func (s *Service) messageTargets(ctx context.Context, tx *gorm.DB, message string) (map[string]run.MessageTarget, error) {
 	var raw string
-	if err := database.Row(ctx, tx, `SELECT agent_targets FROM messages WHERE id=?`, message).Scan(&raw); err != nil {
+	if err := database.Row(ctx, tx, `SELECT agent_targets FROM messages WHERE workspace_id=? AND id=?`, workspace.ID(ctx), message).Scan(&raw); err != nil {
 		return nil, err
 	}
 	targets := map[string]run.MessageTarget{}
@@ -73,7 +74,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 	}
 	if s.AccessSigner != nil {
 		var generation int64
-		if err = database.Row(ctx, tx, `SELECT credential_generation FROM devices WHERE id=?`, target.DeviceID).Scan(&generation); err != nil {
+		if err = database.Row(ctx, tx, `SELECT credential_generation FROM devices WHERE id=? AND workspace_id=?`, target.DeviceID, workspace.ID(ctx)).Scan(&generation); err != nil {
 			return err
 		}
 		prepare := s.PrepareTimeout
@@ -89,7 +90,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 		if limit == 0 {
 			limit = now + int64((prepare+window)/time.Second)
 		}
-		claims, e := s.AccessSigner.Prepare(access.Claims{DeviceID: target.DeviceID, Generation: generation, ConversationID: dispatch.ConversationID, MessageID: message, AgentID: agent, AgentVersionID: target.AgentVersionID, BindBefore: min(now+int64(prepare/time.Second), limit), AccessLimit: limit})
+		claims, e := s.AccessSigner.Prepare(access.Claims{WorkspaceID: workspace.ID(ctx), DeviceID: target.DeviceID, Generation: generation, ConversationID: dispatch.ConversationID, MessageID: message, AgentID: agent, AgentVersionID: target.AgentVersionID, BindBefore: min(now+int64(prepare/time.Second), limit), AccessLimit: limit})
 		if e != nil {
 			return e
 		}

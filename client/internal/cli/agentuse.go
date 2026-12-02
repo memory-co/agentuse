@@ -56,6 +56,7 @@ func runRegister(args []string) error {
 	cfgPath := fs.String("config", endpointservice.DefaultPath(), "配置文件")
 	server := fs.String("server", "", "agentuse 服务地址")
 	pin := fs.String("server-pin", "", "Server CA 指纹（HTTP 地址必填）")
+	workspaceID := fs.String("workspace", "", "预期的 Server 工作区 ID")
 	token := fs.String("token", "", "Ed25519 私钥正文，默认安全读取标准输入")
 	if err := command.Parse(fs, args); err != nil {
 		return err
@@ -85,7 +86,7 @@ func runRegister(args []string) error {
 		}
 		*token = string(raw)
 	}
-	cfg, err := services.Register(context.Background(), *server, *pin, *token, *cfgPath)
+	cfg, err := services.Register(context.Background(), *server, *pin, *token, *cfgPath, *workspaceID)
 
 	if err != nil {
 		return fmt.Errorf("注册失败: %w", err)
@@ -196,22 +197,28 @@ func serveClient(args []string, allowLocal bool, restart func(*clientUpgrade)) e
 func runStatus(args []string) error {
 	fs := command.NewFlags("agentuse status")
 	cfgPath := fs.String("config", endpointservice.DefaultPath(), "配置文件")
+	endpointID := fs.String("endpoint", "", "本机页面显示的 endpoint ID")
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}
 	cfg, err := loadDaemonConfig(*cfgPath)
+	if *endpointID != "" {
+		cfg, err = services.LoadConfigForServer(*cfgPath, *endpointID)
+	}
 	if err != nil {
 		return err
 	}
 	conn := "正常(证书有效)"
 	if cfg.CredentialsFile == "" {
 		conn = "未注册"
-	} else if _, err := endpointservice.CheckKey(context.Background(), endpointservice.Endpoint{ServerURL: cfg.Server, CredentialsFile: cfg.CredentialsFile}); err != nil {
+	} else if _, err := endpointservice.CheckKey(context.Background(), endpointservice.Endpoint{ServerURL: cfg.Server, WorkspaceID: cfg.WorkspaceID, DeviceID: cfg.DeviceID, CredentialsFile: cfg.CredentialsFile}); err != nil {
 		conn = "失败: " + err.Error()
 	}
 	command.PrintTable(os.Stdout, [][]string{
 		{"服务", cfg.Server},
 		{"device", cfg.DeviceID},
+		{"工作区", cfg.WorkspaceID},
+		{"endpoint", cfg.EndpointID},
 		{"配置", *cfgPath},
 		{"服务连通", conn},
 		{"后台服务", ServiceStatus()},

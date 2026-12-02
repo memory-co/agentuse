@@ -90,6 +90,14 @@ helm upgrade --install agentuse ./deploy/helm/agentuse
 
 在这台 device 下打开要用的 harness 开关(默认都关)。之后在「Agent」页建一个 agent(起个名字，选它跑在哪台 device 的哪个 harness 上，以后能切换),再在「会话」页选 agent、写 prompt 开一个会话，会派到 agent 绑定的那台 device 上,进度和回复实时显示，可以接着回复，也可以在执行中给相同 agent 插话。
 
+### Workspace
+
+首次启动会创建 `default` 工作区，升级时已有数据也会归入这个工作区。实例管理员可以从顶栏创建其他工作区，工作区管理员可在「用户」页管理成员及角色。加入多个工作区的账号可以从顶栏切换。
+
+一台电脑可以接入同一个 Server 的多个工作区。分别切换到目标工作区，在「连接设备」创建设备并复制注册命令，依次在这台电脑运行。Client 会分别保存设备注册和凭据，并由同一个后台进程连接。
+
+[Workspace 设计与兼容说明](designs/v3/server-workspace.md)
+
 ## 命令
 
 ```
@@ -101,7 +109,7 @@ agentuse-server user list [-json]
 agentuse-server user token 用户id                       # 重置登录令牌
 
 # 用户电脑
-agentuse register -server URL [-server-pin 指纹]       # 在提示符粘贴设备私钥
+agentuse register -server URL [-server-pin 指纹] [-workspace ID]       # 在提示符粘贴设备私钥
 agentuse start                                          # 前台启动 Client，也支持本地调试
 agentuse ui --open                                      # 打开本机页面
 agentuse daemon                                         # setup.sh 安装的后台服务入口

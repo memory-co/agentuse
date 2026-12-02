@@ -2,6 +2,7 @@ package controller
 
 import (
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,9 +10,13 @@ import (
 	"strings"
 )
 
-func deviceSetupCommand(server, pin, key string) string {
-	return fmt.Sprintf("curl -fsSL %s | TOKEN=%s SERVER_PIN=%s bash -s -- --register",
-		shellArg(server+"/setup.sh"), shellArg(key), shellArg(pin))
+func deviceSetupCommand(server, pin, key, id string) string {
+	scope := ""
+	if workspace.OrDefault(id) != workspace.DefaultID {
+		scope = " WORKSPACE_ID=" + shellArg(id)
+	}
+	return fmt.Sprintf("curl -fsSL %s | TOKEN=%s SERVER_PIN=%s%s bash -s -- --register",
+		shellArg(server+"/setup.sh"), shellArg(key), shellArg(pin), scope)
 }
 
 func shellArg(value string) string {
@@ -75,7 +80,13 @@ case "${1:-}" in
   --register)
     [ -n "$device_key" ] || die "缺少 TOKEN，请从设备页面复制完整的注册命令"
     if [ ! -x "$BIN" ]; then install_client; fi
-    printf '%s\n' "$device_key" | "$BIN" register --server "$SERVER" --server-pin "${SERVER_PIN:-}"
+    register_args=(--server "$SERVER" --server-pin "${SERVER_PIN:-}")
+    if [ -n "${WORKSPACE_ID:-}" ]; then
+      if ! "$BIN" register --help 2>&1 | grep -q -- '-workspace'; then install_client; fi
+      "$BIN" register --help 2>&1 | grep -q -- '-workspace' || die "此版本的 Client 不支持工作区注册"
+      register_args+=(--workspace "$WORKSPACE_ID")
+    fi
+    printf '%s\n' "$device_key" | "$BIN" register "${register_args[@]}"
     unset device_key
     ;;
   --service)

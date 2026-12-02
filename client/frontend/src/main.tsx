@@ -60,6 +60,7 @@ import "./style.css";
 
 type Endpoint = {
   endpoint_id: string;
+  workspace_id?: string;
   server_url: string;
   name: string;
   enabled: boolean;
@@ -310,7 +311,7 @@ function App() {
                   <div className="truncate text-xs font-normal text-muted-foreground">
                     {local
                       ? "无需注册 · 调试本机 Harness"
-                      : current?.server_url || "尚未注册平台"}
+                      : current ? `${current.server_url} · ${current.workspace_id || "default"}` : "尚未注册平台"}
                   </div>
                 </div>
                 <ArrowLeftRight className="size-4 shrink-0" />
@@ -325,7 +326,7 @@ function App() {
                     {items.map((e) => (
                       <CommandItem
                         key={e.endpoint_id}
-                        value={e.name + " " + e.server_url}
+                        value={e.endpoint_id + " " + e.name + " " + e.server_url}
                         onSelect={() => changeEndpoint(e.endpoint_id)}
                       >
                         <Monitor className="mr-2 size-4" />
@@ -337,7 +338,7 @@ function App() {
                           <div className="truncate text-xs text-muted-foreground">
                             {e.endpoint_id === "local"
                               ? "无需注册 · 调试本机 Harness"
-                              : e.server_url}
+                              : `${e.server_url} · ${e.workspace_id || "default"}`}
                           </div>
                         </div>
                         {endpoint === e.endpoint_id && (

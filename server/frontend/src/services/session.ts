@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { setActAs, useActAs } from '@/lib/actas';
+import { clearActAs, useActAs } from '@/lib/actas';
 import { api, ApiError, apiData } from '@/api/client';
 import { clearCurrentUser, currentUserKey, queryClient } from '@/lib/query';
 
@@ -17,7 +17,7 @@ export function useCurrentUser() {
     queryKey: currentUserKey,
     queryFn: ({ signal }) => readCurrentUser(signal),
     staleTime: Infinity,
-  });
+  }, queryClient);
 }
 
 export function useActiveUserId() {
@@ -45,7 +45,7 @@ export function useLogout() {
       await queryClient.cancelQueries();
       // Keep the query observed by App so it sees the signed-out state.
       clearCurrentUser();
-      setActAs('');
+      clearActAs();
       queryClient.removeQueries({ predicate: query => query.queryKey[0] !== currentUserKey[0] });
       queryClient.getMutationCache().clear();
     },

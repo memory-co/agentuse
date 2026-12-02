@@ -84,9 +84,12 @@ func (s *Service) Snapshot() any {
 	s.localMu.Unlock()
 	eps = append(eps, map[string]any{"endpoint_id": endpoint.LocalID, "state": endpoint.LocalID, "active_sessions": localCount})
 	for id, w := range s.workers {
-		w.run.mu.Lock()
-		online := w.run.conn != nil
-		w.run.mu.Unlock()
+		online := false
+		if w.run != nil {
+			w.run.mu.Lock()
+			online = w.run.conn != nil
+			w.run.mu.Unlock()
+		}
 		n := 0
 		s.localMu.Lock()
 		for _, active := range s.localRuns {
@@ -138,23 +141,23 @@ func (s *Service) Run(ctx context.Context) error {
 			continue
 		}
 		id := ep.ID()
-		credentials, err := ep.Credentials()
-		if err != nil {
-			s.mu.Unlock()
-			return err
-		}
-		cfg := Config{Credentials: credentials, CredentialsFile: ep.CredentialsFile, ConfigPath: s.Path, Server: ep.ServerURL, DeviceID: ep.DeviceID, EndpointID: id, Enabled: true, Settings: settings, RunService: s, Slots: s.slots, Sessions: s.Sessions, Harness: s.Harness}
-		connection, err := newConnection(cfg, nil)
-		if err != nil {
-			s.mu.Unlock()
-			return err
-		}
 		wctx, cancel := context.WithCancel(ctx)
-		worker := &endpointWorker{run: connection, cancel: cancel, done: make(chan struct{})}
+		worker := &endpointWorker{cancel: cancel, done: make(chan struct{})}
 		s.workers[id] = worker
 		go func() {
 			defer close(worker.done)
-			err := connection.Run(wctx)
+			credentials, err := ep.Credentials()
+			if err == nil {
+				cfg := Config{Credentials: credentials, CredentialsFile: ep.CredentialsFile, ConfigPath: s.Path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, EndpointID: id, Enabled: true, Settings: settings, RunService: s, Slots: s.slots, Sessions: s.Sessions, Harness: s.Harness}
+				var connection *endpointConnection
+				connection, err = newConnection(cfg, nil)
+				if err == nil {
+					s.mu.Lock()
+					worker.run = connection
+					s.mu.Unlock()
+					err = connection.Run(wctx)
+				}
+			}
 			if err != nil && !errors.Is(err, context.Canceled) {
 				s.mu.Lock()
 				worker.err = err

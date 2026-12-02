@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"time"
 )
 
@@ -31,5 +32,8 @@ func CheckKey(ctx context.Context, cfg Endpoint) (protocol.MeResponse, error) {
 		return protocol.MeResponse{}, err
 	}
 	defer channel.Close()
+	if (cfg.DeviceID != "" && cfg.DeviceID != result.DeviceID) || workspace.OrDefault(result.WorkspaceID) != workspace.OrDefault(cfg.WorkspaceID) {
+		return protocol.MeResponse{}, ErrUnauthorized
+	}
 	return protocol.MeResponse{DeviceID: result.DeviceID, UserID: result.UserID, Name: result.Name}, nil
 }

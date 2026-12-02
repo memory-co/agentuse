@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
 	"mime"
 	"net/http"
@@ -258,7 +259,8 @@ func (s *Server) handleUploadAttachment(w http.ResponseWriter, r *http.Request) 
 		s.attachmentErr(w, err)
 		return
 	}
-	v.DownloadPath = "/api/conversations/" + v.ConversationID + "/attachments/" + v.ID + "/content"
+	v.WorkspaceID = workspace.ID(r.Context())
+	v.DownloadPath = workspace.PublicPath(v.WorkspaceID, "/api/conversations/"+v.ConversationID+"/attachments/"+v.ID+"/content")
 	w.Header().Set("Location", strings.TrimSuffix(v.DownloadPath, "/content"))
 	writeJSON(w, 201, v)
 }

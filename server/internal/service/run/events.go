@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"strings"
 
 	"gorm.io/gorm"
@@ -131,7 +132,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err != nil {
 				return err
 			}
-			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&database.Run{AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: database.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&database.Run{WorkspaceID: workspace.ID(ctx), AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: database.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 				return err
 			}
 			r, err := database.ScanRun(database.Row(ctx, tx, nativeRunCols+` WHERE id=?`, event.RunID))
@@ -141,7 +142,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if r.DeviceID != device || r.SessionID != envelope.SessionID || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || (previousRun == "" && (r.Status == "completed" || r.Status == "failed" || r.Status == "cancelled")) {
 				return fmt.Errorf("accepted run ownership or lifecycle conflict")
 			}
-			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&database.RunInput{RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
+			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&database.RunInput{WorkspaceID: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
 				return err
 			}
 			if err = s.ConversationService.SaveMessageError(ctx, tx, prompt.MessageID, prompt.AgentID, nil); err != nil {
@@ -167,7 +168,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				if ownerErr == nil && (ownerRun != r.ID || ownerDevice != device) {
 					return fmt.Errorf("request identity belongs to another run")
 				}
-				request := database.RunRequest{RequestID: event.RequestID, ConversationID: r.ConversationID, RunID: r.ID, SessionID: r.SessionID, DeviceID: device, Payload: database.Text(envelope.Event), State: event.State, CreatedAt: now, UpdatedAt: now}
+				request := database.RunRequest{WorkspaceID: workspace.ID(ctx), RequestID: event.RequestID, ConversationID: r.ConversationID, RunID: r.ID, SessionID: r.SessionID, DeviceID: device, Payload: database.Text(envelope.Event), State: event.State, CreatedAt: now, UpdatedAt: now}
 				if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_id"}}, DoUpdates: clause.AssignmentColumns([]string{"payload", "state", "updated_at"})}).Create(&request).Error; err != nil {
 					return err
 				}
@@ -226,7 +227,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				completed = &r
 			}
 		}
-		if _, err = database.Exec(ctx, tx, `INSERT INTO run_events(conversation_id,session_id,run_id,agent_id,agent_version_id,device_id,event_seq,message_id,kind,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, envelope.ConversationID, envelope.SessionID, event.RunID, envelope.AgentID, envelope.AgentVersionID, device, envelope.Seq, envelope.MessageID, event.Type, string(envelope.Event), now); err != nil {
+		if _, err = database.Exec(ctx, tx, `INSERT INTO run_events(workspace_id,conversation_id,session_id,run_id,agent_id,agent_version_id,device_id,event_seq,message_id,kind,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, workspace.ID(ctx), envelope.ConversationID, envelope.SessionID, event.RunID, envelope.AgentID, envelope.AgentVersionID, device, envelope.Seq, envelope.MessageID, event.Type, string(envelope.Event), now); err != nil {
 			return err
 		}
 		if err := consumer.Applied(ctx, tx, envelope, event, completed); err != nil {

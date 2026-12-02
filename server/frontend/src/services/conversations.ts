@@ -1,6 +1,6 @@
-import { useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
-import { queryClient } from '@/lib/query';
 import type { Conversation } from '@/lib/types';
 
 const keys = {
@@ -48,7 +48,7 @@ export function conversationChangeQueries(id?: string, parent?: string): QueryFi
   return id ? [{ queryKey: keys.summary(id) }, list] : [list];
 }
 
-export function invalidateConversation(conversation: ConversationScope) {
+export function invalidateConversation(queryClient: QueryClient, conversation: ConversationScope) {
   if (conversation.issue_id) {
     void queryClient.invalidateQueries({ queryKey: ['issues', 'list'] });
     void queryClient.invalidateQueries({ queryKey: ['issues', 'detail', conversation.issue_id] });
@@ -58,13 +58,13 @@ export function invalidateConversation(conversation: ConversationScope) {
   }
 }
 
-export async function createConversation(mode: Conversation['mode']) {
+export async function createConversation(queryClient: QueryClient, mode: Conversation['mode']) {
   const { conversation } = await apiData(api.POST('/api/conversations', { body: { mode } }));
-  invalidateConversation(conversation);
+  invalidateConversation(queryClient, conversation);
   return conversation;
 }
 
-export async function sendConversationMessage(conversation: ConversationScope, input: {
+export async function sendConversationMessage(queryClient: QueryClient, conversation: ConversationScope, input: {
   prompt: string;
   targets: string[];
   users: string[];
@@ -74,31 +74,34 @@ export async function sendConversationMessage(conversation: ConversationScope, i
     params: { path: { id: conversation.id } },
     body: { prompt: input.prompt, to_agent_ids: input.targets, to_user_ids: input.users, attachment_ids: input.attachmentIds },
   }));
-  invalidateConversation(conversation);
+  invalidateConversation(queryClient, conversation);
 }
 
 export function useRenameConversation(id: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (title: string) => apiData(api.PATCH('/api/conversations/{id}', { params: { path: { id } }, body: { title } })),
-    onSuccess: invalidateConversation,
+    onSuccess: conversation => invalidateConversation(queryClient, conversation),
   });
 }
 
 export function useSetConversationResolved(id: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (resolved: boolean) => apiData(api.POST(resolved ? '/api/conversations/{id}/resolve' : '/api/conversations/{id}/reopen', {
       params: { path: { id } },
     })),
-    onSuccess: invalidateConversation,
+    onSuccess: conversation => invalidateConversation(queryClient, conversation),
   });
 }
 
 export function useDeleteConversation() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (conversation: ConversationScope & Pick<Conversation, 'mode'>) =>
       apiData(api.DELETE('/api/conversations/{id}', {
         params: { path: { id: conversation.id }, query: conversation.mode === 'collaborative' ? { recursive: true } : undefined },
       })),
-    onSuccess: (_, conversation) => invalidateConversation(conversation),
+    onSuccess: (_, conversation) => invalidateConversation(queryClient, conversation),
   });
 }

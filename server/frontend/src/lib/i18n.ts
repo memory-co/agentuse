@@ -6,6 +6,15 @@ export type Locale = 'zh' | 'en';
 export const locales: { value: Locale; label: string }[] = [{ value: 'zh', label: '中文' }, { value: 'en', label: 'English' }];
 
 const zh = {
+  'workspace.switch': '切换工作区',
+  'workspace.rename': '重命名工作区',
+  'workspace.members': '工作区成员',
+  'workspace.accountID': '现有账号 ID',
+  'workspace.addMember': '添加成员',
+  'workspace.removeMember': '移除成员',
+  'workspace.create': '创建工作区',
+  'workspace.name': '工作区名称',
+  'workspace.unavailable': '当前工作区不可访问',
   'nav.issues': "Issue",
   'issue.title': "标题",
   'issue.open': "已打开",
@@ -187,6 +196,15 @@ const zh = {
 type Key = keyof typeof zh;
 
 const en: Record<Key, string> = {
+  'workspace.switch': 'Switch workspace',
+  'workspace.rename': 'Rename workspace',
+  'workspace.members': 'Workspace members',
+  'workspace.accountID': 'Existing account ID',
+  'workspace.addMember': 'Add member',
+  'workspace.removeMember': 'Remove member',
+  'workspace.create': 'Create workspace',
+  'workspace.name': 'Workspace name',
+  'workspace.unavailable': 'This workspace is unavailable',
   'nav.issues': "Issues",
   'issue.title': "Title",
   'issue.open': "Open",

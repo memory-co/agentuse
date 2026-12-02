@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/internal/securews"
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 // Register imports a device private key and proves possession inside the trusted channel.
-func (s Service) Register(ctx context.Context, server, pin, token string) (Endpoint, error) {
-	server, id, err := NormalizeEndpoint(server)
+func (s Service) Register(ctx context.Context, server, pin, token string, expectedWorkspace ...string) (Endpoint, error) {
+	server, _, err := NormalizeEndpoint(server)
 	if err != nil {
 		return Endpoint{}, err
 	}
@@ -50,14 +51,19 @@ func (s Service) Register(ctx context.Context, server, pin, token string) (Endpo
 		return Endpoint{}, fmt.Errorf("registered device identity mismatch")
 	}
 
-	path, err := filepath.Abs(filepath.Join(filepath.Dir(s.Path), "credentials", id, "device.json"))
+	id := workspace.OrDefault(reply.WorkspaceID)
+	if len(expectedWorkspace) != 0 && expectedWorkspace[0] != "" && expectedWorkspace[0] != id {
+		return Endpoint{}, fmt.Errorf("registered workspace identity mismatch")
+	}
+	ep := Endpoint{Name: server, ServerURL: server, WorkspaceID: reply.WorkspaceID, Enabled: true, DeviceID: reply.DeviceID, Mode: ModeServer}
+	path, err := filepath.Abs(filepath.Join(filepath.Dir(s.Path), "credentials", ep.ID(), "device.json"))
 	if err != nil {
 		return Endpoint{}, err
 	}
 	if err = credentials.Save(path); err != nil {
 		return Endpoint{}, err
 	}
-	ep := Endpoint{Name: server, ServerURL: server, Enabled: true, DeviceID: reply.DeviceID, CredentialsFile: path, Mode: ModeServer}
+	ep.CredentialsFile = path
 	if err = s.Save(ep); err != nil {
 		return Endpoint{}, err
 	}

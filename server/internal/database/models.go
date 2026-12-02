@@ -41,6 +41,7 @@ type User struct {
 }
 
 type Device struct {
+	WorkspaceID          string  `gorm:"-:migration;default:default"`
 	ClientVersion        string  `gorm:"size:128;not null;default:''"`
 	PublicKeyHash        *string `gorm:"size:64;uniqueIndex:devices_public_key"`
 	CredentialGeneration int64   `gorm:"not null;default:1"`
@@ -55,6 +56,7 @@ type Device struct {
 }
 
 type DeviceHarness struct {
+	WorkspaceID     string  `gorm:"-:migration;default:default"`
 	DeviceID        string  `gorm:"size:128;primaryKey"`
 	Harness         string  `gorm:"size:128;primaryKey;index:device_harnesses_user_harness,priority:2"`
 	UserID          string  `gorm:"size:128;not null;index:device_harnesses_user_harness,priority:1"`
@@ -67,8 +69,9 @@ type DeviceHarness struct {
 }
 
 type DeviceCapability struct {
-	DeviceID   string `gorm:"size:128;primaryKey"`
-	Capability string `gorm:"size:128;primaryKey"`
+	WorkspaceID string `gorm:"-:migration;default:default"`
+	DeviceID    string `gorm:"size:128;primaryKey"`
+	Capability  string `gorm:"size:128;primaryKey"`
 }
 
 type Conversation struct {
@@ -182,6 +185,7 @@ type Attachment struct {
 }
 
 type Run struct {
+	WorkspaceID     string  `gorm:"-:migration;default:default"`
 	AccessTokenHash *string `gorm:"size:64;uniqueIndex:runs_access_token"`
 	AccessExpiresAt *int64
 	ID              string  `gorm:"size:128;primaryKey;index:runs_conversation,priority:3"`
@@ -203,10 +207,11 @@ type Run struct {
 }
 
 type RunInput struct {
-	RunID     string `gorm:"size:128;primaryKey;uniqueIndex:run_inputs_message,priority:1"`
-	InputID   string `gorm:"size:128;primaryKey"`
-	MessageID string `gorm:"size:128;not null;uniqueIndex:run_inputs_message,priority:2;index:run_inputs_source"`
-	CreatedAt int64  `gorm:"autoCreateTime:false;not null"`
+	WorkspaceID string `gorm:"-:migration;default:default"`
+	RunID       string `gorm:"size:128;primaryKey;uniqueIndex:run_inputs_message,priority:1"`
+	InputID     string `gorm:"size:128;primaryKey"`
+	MessageID   string `gorm:"size:128;not null;uniqueIndex:run_inputs_message,priority:2;index:run_inputs_source"`
+	CreatedAt   int64  `gorm:"autoCreateTime:false;not null"`
 }
 
 type RunEvent struct {
@@ -225,6 +230,7 @@ type RunEvent struct {
 }
 
 type RunRequest struct {
+	WorkspaceID    string `gorm:"-:migration;default:default"`
 	RequestID      string `gorm:"size:128;primaryKey"`
 	ConversationID string `gorm:"size:128;not null"`
 	RunID          string `gorm:"size:128;not null"`

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"strings"
 
 	"github.com/memory-co/agentuse/internal/identity"
@@ -24,18 +25,19 @@ func (s *Service) CreateDevice(ctx context.Context, userID, name string) (agentu
 		return agentuse.Device{}, err
 	}
 	d := agentuse.Device{
-		ID:         identity.NewID("dev_"),
-		UserID:     userID,
-		Name:       strings.TrimSpace(name),
-		SetupToken: token,
-		Status:     agentuse.DevicePending,
-		CreatedAt:  s.Now().Unix(),
+		WorkspaceID: workspace.ID(ctx),
+		ID:          identity.NewID("dev_"),
+		UserID:      userID,
+		Name:        strings.TrimSpace(name),
+		SetupToken:  token,
+		Status:      agentuse.DevicePending,
+		CreatedAt:   s.Now().Unix(),
 	}
 	_, err = database.Exec(ctx, s.DB,
 		database.CreateDeviceInsert,
-		d.ID, d.UserID, d.Name, keyHash, d.Status, d.CreatedAt)
+		workspace.ID(ctx), d.ID, d.UserID, d.Name, keyHash, d.Status, d.CreatedAt)
 	if err == nil {
-		s.Changes.Publish(notification.Change{Resource: "devices", ID: d.ID}, d.UserID)
+		s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "devices", ID: d.ID}, d.UserID)
 	}
 	return d, err
 }
@@ -47,8 +49,8 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	query := database.ResetDeviceSetupSelect
-	args := []any{id}
+	query := database.ResetDeviceSetupSelect + " AND workspace_id=?"
+	args := []any{id, workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		query += database.ResetDeviceSetupClause
 		args = append(args, u.ID)
@@ -88,8 +90,8 @@ func (s *Service) scanDevice(row database.Scanner) (agentuse.Device, error) {
 
 // GetDevice 取一台 device 及其 harness 列表;非 admin 只能看自己的。
 func (s *Service) GetDevice(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
-	q := database.DeviceCols + database.GetDeviceClause
-	args := []any{id}
+	q := database.DeviceCols + database.GetDeviceClause + " AND workspace_id=?"
+	args := []any{id, workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		q += database.GetDeviceClause2
 		args = append(args, u.ID)
@@ -108,10 +110,10 @@ func (s *Service) GetDevice(ctx context.Context, u agentuse.User, id string) (ag
 
 // ListDevices 列出用户的 device;admin 看所有人的。
 func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.Device, error) {
-	q := database.DeviceCols
-	var args []any
+	q := database.DeviceCols + " WHERE workspace_id=?"
+	args := []any{workspace.ID(ctx)}
 	if !u.IsAdmin() {
-		q += database.ListDevicesClause
+		q += database.GetDeviceClause2
 		args = append(args, u.ID)
 	}
 	rows, err := database.Rows(ctx, s.DB, q+database.ListDevicesClause2, args...)
@@ -133,9 +135,10 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	where, aargs := "", []any{}
+	where, aargs := "WHERE workspace_id=?", []any{workspace.ID(ctx)}
 	if !u.IsAdmin() {
-		where, aargs = database.ListDevicesClause3, []any{u.ID}
+		where += " AND user_id=?"
+		aargs = append(aargs, u.ID)
 	}
 	harnesses, err := s.deviceHarnesses(ctx, where, aargs...)
 	if err != nil {
@@ -187,8 +190,8 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, id string) 
 		return err
 	}
 	defer tx.Rollback()
-	q := database.DeleteDeviceDelete
-	args := []any{id}
+	q := database.DeleteDeviceDelete + " AND workspace_id=?"
+	args := []any{id, workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		q += database.DeleteDeviceClause
 		args = append(args, u.ID)
@@ -235,7 +238,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 	if len(caps) > 0 {
 		for _, c := range caps[0] {
-			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&database.DeviceCapability{DeviceID: d.ID, Capability: c}).Error; err != nil {
+			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&database.DeviceCapability{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
 				return nil, err
 			}
 		}
@@ -256,14 +259,14 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 			return nil, err
 		}
 		encoded, _ := json.Marshal(capabilities)
-		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "device_id"}, {Name: "harness"}}, DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"})}).Create(&database.DeviceHarness{DeviceID: d.ID, UserID: d.UserID, Harness: a.Name, Version: &a.Version, HarnessRevision: database.Text(a.Revision), Capabilities: database.JSON(encoded), Available: 1, UpdatedAt: now}).Error; err != nil {
+		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "device_id"}, {Name: "harness"}}, DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"})}).Create(&database.DeviceHarness{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, UserID: d.UserID, Harness: a.Name, Version: &a.Version, HarnessRevision: database.Text(a.Revision), Capabilities: database.JSON(encoded), Available: 1, UpdatedAt: now}).Error; err != nil {
 			return nil, err
 		}
 	}
 
 	err = tx.Commit().Error
 	if err == nil {
-		s.Changes.Publish(notification.Change{Resource: "devices", ID: d.ID}, d.UserID)
+		s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "devices", ID: d.ID}, d.UserID)
 	}
 	return ignored, err
 }
@@ -273,7 +276,7 @@ func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
 		agentuse.DeviceOffline, s.Now().Unix(), id, agentuse.DeviceOnline)
 	if err == nil {
 		if d, e := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, id); e == nil {
-			s.Changes.Publish(notification.Change{Resource: "devices", ID: id}, d.UserID)
+			s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "devices", ID: id}, d.UserID)
 		}
 	}
 	return err
@@ -298,8 +301,8 @@ func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 		return err
 	}
 	defer tx.Rollback()
-	q := database.SetDeviceHarnessEnabledUpdate
-	args := []any{enabled, s.Now().Unix(), deviceID, harness}
+	q := database.SetDeviceHarnessEnabledUpdate + " AND workspace_id=?"
+	args := []any{enabled, s.Now().Unix(), deviceID, harness, workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		q += database.SetDeviceHarnessEnabledClause
 		args = append(args, u.ID)

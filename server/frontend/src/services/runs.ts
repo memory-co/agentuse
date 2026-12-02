@@ -1,6 +1,6 @@
-import { useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData, saveDownload } from '@/api/client';
-import { queryClient } from '@/lib/query';
 import { invalidateConversation, type ConversationScope } from '@/services/conversations';
 
 const runKey = (conversationId: string) => ['runs', conversationId] as const;
@@ -36,26 +36,28 @@ export function useRunEvents(conversationId: string, runId: string, cursor: stri
   });
 }
 
-function invalidateRun(conversation: ConversationScope, runId: string) {
+function invalidateRun(queryClient: QueryClient, conversation: ConversationScope, runId: string) {
   void queryClient.invalidateQueries({ queryKey: keys.detail(conversation.id, runId), exact: true });
-  invalidateConversation(conversation);
+  invalidateConversation(queryClient, conversation);
 }
 
 export function useCancelRun(conversation: ConversationScope, runId: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => apiData(api.POST('/api/conversations/{id}/runs/{run_id}/cancel', {
       params: { path: { id: conversation.id, run_id: runId } },
     })),
-    onSuccess: () => invalidateRun(conversation, runId),
+    onSuccess: () => invalidateRun(queryClient, conversation, runId),
   });
 }
 
 export function useAnswerRunRequest(conversation: ConversationScope, runId: string, requestId: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (answer: unknown) => apiData(api.POST('/api/conversations/{id}/runs/{run_id}/requests/{request_id}/reply', {
       params: { path: { id: conversation.id, run_id: runId, request_id: requestId } }, body: { answer },
     })),
-    onSuccess: () => invalidateRun(conversation, runId),
+    onSuccess: () => invalidateRun(queryClient, conversation, runId),
   });
 }
 

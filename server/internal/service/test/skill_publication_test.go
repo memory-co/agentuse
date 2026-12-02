@@ -87,7 +87,7 @@ func TestConcurrentSkillPublicationHasOneWinner(t *testing.T) {
 	if wins != 1 || conflicts != 1 {
 		t.Fatal(wins, conflicts)
 	}
-	rows, e := files.List(ctx, "skills", first.ID)
+	rows, e := files.List(ctx, "workspaces", "default/skills/"+first.ID)
 	if e != nil || len(rows) != 2 {
 		t.Fatal("losing upload leaked", rows, e)
 	}

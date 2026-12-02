@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/identity"
+	"github.com/memory-co/agentuse/internal/workspace"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -38,10 +39,20 @@ func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentu
 	}
 	u := agentuse.User{ID: id, Name: name, Role: role, CreatedAt: s.Now().Unix()}
 	token := identity.NewToken("ut_")
-	err := s.DB.WithContext(ctx).Create(&database.User{ID: u.ID, Name: u.Name, Role: u.Role, TokenHash: identity.HashSecret(token), CreatedAt: u.CreatedAt}).Error
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return agentuse.User{}, "", err
+	}
+	defer tx.Rollback()
+	instanceRole := role
+	if workspace.Bound(ctx) {
+		instanceRole = agentuse.RoleUser
+	}
+	err = tx.Table("users").Create(map[string]any{"id": u.ID, "name": u.Name, "role": instanceRole, "token_hash": identity.HashSecret(token), "created_at": u.CreatedAt, "workspace_id": workspace.ID(ctx)}).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			var existing int64
+			tx.Rollback()
 			if s.DB.WithContext(ctx).Model(&database.User{}).Where("id=?", id).Count(&existing).Error == nil && existing > 0 {
 				return agentuse.User{}, "", fmt.Errorf("用户 id %q 已存在", id)
 			}
@@ -49,7 +60,13 @@ func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentu
 		}
 		return agentuse.User{}, "", err
 	}
-	s.Changes.Publish(notification.Change{Resource: "users", ID: u.ID})
+	if err := tx.Create(&database.WorkspaceMember{WorkspaceID: workspace.ID(ctx), UserID: u.ID, Role: role}).Error; err != nil {
+		return agentuse.User{}, "", err
+	}
+	if err := tx.Commit().Error; err != nil {
+		return agentuse.User{}, "", err
+	}
+	s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "users", ID: u.ID})
 	return u, token, nil
 }
 
@@ -111,7 +128,8 @@ func (s *Service) CountUsers(ctx context.Context) (int, error) {
 }
 
 func (s *Service) ListUsers(ctx context.Context) ([]agentuse.User, error) {
-	rows, err := database.Rows(ctx, s.DB, database.ListUsersSelect)
+	rows, err := database.Rows(ctx, s.DB, `SELECT u.id,u.name,m.role,u.created_at FROM users u
+ JOIN workspace_members m ON m.user_id=u.id WHERE m.workspace_id=? ORDER BY u.created_at,u.name`, workspace.ID(ctx))
 	if err != nil {
 		return nil, err
 	}

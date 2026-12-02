@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/memory-co/agentuse/internal/workspace"
 
 	"github.com/memory-co/agentuse/internal/identity"
 
@@ -33,7 +34,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 
 	if a.DeviceID == "" {
 		var authID, role string
-		if err := database.Row(ctx, q, database.AttachmentConversationSelect3, identity.HashSecret(a.Token)).Scan(&authID, &role); err != nil {
+		if err := database.Row(ctx, q, database.AttachmentConversationSelect3, identity.HashSecret(a.Token), workspace.ID(ctx)).Scan(&authID, &role); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return agentuse.Conversation{}, ErrAttachmentUnauthorized
 			}
@@ -44,6 +45,8 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 		}
 		if authID == u.ID {
 			u.Role = role
+		} else if err := database.Row(ctx, q, "SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?", workspace.ID(ctx), u.ID).Scan(&u.Role); err != nil {
+			return agentuse.Conversation{}, ErrAttachmentUnauthorized
 		}
 	}
 	ss, err := s.LookupConversation(ctx, q, u, id)
@@ -120,7 +123,7 @@ func (s *Service) CommitAttachment(ctx context.Context, a AttachmentAccess, v *a
 		return err
 	}
 	pathHash := sha256.Sum256([]byte(v.RelativePath))
-	_, err = database.Exec(ctx, tx, database.CommitAttachmentInsert, v.ID, v.ConversationID, v.Filename, v.ContentType, v.SizeBytes, v.SHA256, v.CreatedBy, v.Source, database.NullIfEmpty(v.DeviceID), v.CreatedAt, database.NullIfEmpty(v.CreatedByRunID), v.RelativePath, hex.EncodeToString(pathHash[:]))
+	_, err = database.Exec(ctx, tx, database.CommitAttachmentInsert, workspace.ID(ctx), v.ID, v.ConversationID, v.Filename, v.ContentType, v.SizeBytes, v.SHA256, v.CreatedBy, v.Source, database.NullIfEmpty(v.DeviceID), v.CreatedAt, database.NullIfEmpty(v.CreatedByRunID), v.RelativePath, hex.EncodeToString(pathHash[:]))
 	if err != nil {
 		return err
 	}
@@ -136,7 +139,7 @@ func (s *Service) CommitAttachment(ctx context.Context, a AttachmentAccess, v *a
 func (s *Service) NewAttachmentID() string { return identity.NewID("at_") }
 
 func (s *Service) GetAttachment(ctx context.Context, conversation, id string) (attachment.Attachment, error) {
-	return database.ScanAttachment(database.Row(ctx, s.DB, database.AttachmentCols+database.GetAttachmentClause, conversation, id))
+	return database.ScanAttachment(database.Row(ctx, s.DB, database.AttachmentCols+database.GetAttachmentClause, workspace.ID(ctx), conversation, id))
 }
 
 func (s *Service) ListAttachments(ctx context.Context, conversation, cursor string, limit int, run string) (attachment.Page, error) {
@@ -153,7 +156,7 @@ func (s *Service) ListAttachments(ctx context.Context, conversation, cursor stri
 			return out, ErrAttachmentCursor
 		}
 	}
-	rows, err := database.Rows(ctx, s.DB, database.AttachmentCols+database.ListAttachmentsClause, conversation, run, run, after.Time, after.Time, after.ID, limit+1)
+	rows, err := database.Rows(ctx, s.DB, database.AttachmentCols+database.ListAttachmentsClause, workspace.ID(ctx), conversation, run, run, after.Time, after.Time, after.ID, limit+1)
 	if err != nil {
 		return out, err
 	}
@@ -200,7 +203,7 @@ func (s *Service) deleteAttachment(ctx context.Context, a AttachmentAccess, conv
 		return ErrAttachmentReferenced
 	}
 
-	r, err := database.Exec(ctx, tx, database.DeleteAttachmentDelete, conversation, id)
+	r, err := database.Exec(ctx, tx, database.DeleteAttachmentDelete, workspace.ID(ctx), conversation, id)
 	if err != nil {
 		return err
 	}
@@ -218,7 +221,7 @@ func (s *Service) deleteAttachment(ctx context.Context, a AttachmentAccess, conv
 
 func (s *Service) AttachmentExists(ctx context.Context, conversation, id string) (bool, error) {
 	var n int
-	err := database.Row(ctx, s.DB, database.AttachmentExistsSelect, conversation, id).Scan(&n)
+	err := database.Row(ctx, s.DB, database.AttachmentExistsSelect, workspace.ID(ctx), conversation, id).Scan(&n)
 	return n > 0, err
 }
 
@@ -228,7 +231,7 @@ func (s *Service) AttachmentRun(ctx context.Context, a AttachmentAccess, convers
 }
 func (s *Service) attachmentRun(ctx context.Context, q *gorm.DB, a AttachmentAccess, conversation, run string, active bool) error {
 	var count int
-	err := database.Row(ctx, q, `SELECT count(*) FROM runs WHERE id=? AND conversation_id=? AND (?='' OR device_id=?) AND (?=0 OR status IN ('running','waiting'))`, run, conversation, a.DeviceID, a.DeviceID, active).Scan(&count)
+	err := database.Row(ctx, q, `SELECT count(*) FROM runs WHERE workspace_id=? AND id=? AND conversation_id=? AND (?='' OR device_id=?) AND (?=0 OR status IN ('running','waiting'))`, workspace.ID(ctx), run, conversation, a.DeviceID, a.DeviceID, active).Scan(&count)
 	if err != nil {
 		return err
 	}

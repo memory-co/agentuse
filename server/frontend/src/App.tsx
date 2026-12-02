@@ -1,3 +1,8 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { WorkspacePicker } from '@/components/WorkspacePicker';
+import { useWorkspaces, type Workspace } from '@/services/workspaces';
+import { createQueryClient } from '@/lib/query';
+import { defaultWorkspace, lastWorkspace, rememberWorkspace, useWorkspaceID, workspaceHref, workspaceRoute, workspaceFromHash } from '@/lib/workspace';
 import { Issues } from '@/pages/Issues';
 import { useIssue } from '@/services/issues';
 import { useCallback, useEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
@@ -35,7 +40,49 @@ export function App() {
   const me = useCurrentUser();
   if (me.isPending) return <div className="flex min-h-dvh items-center justify-center"><Loading /></div>;
   if (!me.data) return <Login />;
-  return <ShellProvider><Shell me={me.data} /></ShellProvider>;
+  return <WorkspaceGate key={me.data.id} me={me.data} />;
+}
+
+function WorkspaceGate({ me }: { me: User }) {
+  const t = useT();
+  const workspaces = useWorkspaces();
+  const workspaceID = useWorkspaceID();
+  const actingAs = useActAs();
+  const atRoot = location.hash === '' || location.hash === '#/';
+  const remembered = atRoot ? workspaces.data?.find(item => item.workspace_id === lastWorkspace()) : undefined;
+  const active = workspaces.data?.find(item => item.workspace_id === workspaceID);
+  const fallback = remembered ?? (atRoot && !active ? workspaces.data?.[0] : undefined);
+  useEffect(() => {
+    if (fallback && fallback.workspace_id !== workspaceID) {
+      location.replace(workspaceHref('/', fallback.workspace_id));
+    } else if (active) {
+      rememberWorkspace(active.workspace_id);
+      if (active.role !== 'admin' && actingAs) setActAs('');
+    }
+  }, [active, actingAs, fallback, workspaceID]);
+  if (workspaces.isPending || (fallback && fallback.workspace_id !== workspaceID)) {
+    return <div className="grid min-h-dvh place-items-center"><Loading /></div>;
+  }
+  if (workspaces.isError) return <div className="grid min-h-dvh place-items-center"><ErrorState error={workspaces.error} /></div>;
+  if (!active) return <div className="grid min-h-dvh place-items-center">
+    <div className="grid justify-items-center gap-3">
+      <p className="text-sm text-muted-foreground">{t('workspace.unavailable')}</p>
+      <WorkspacePicker workspaces={workspaces.data} canCreate={me.role === 'admin'} />
+    </div>
+  </div>;
+  if (active.role !== 'admin' && actingAs) return null;
+  const picker = <WorkspacePicker active={active} workspaces={workspaces.data} canCreate={me.role === 'admin'} />;
+  return <ShellProvider>
+    <WorkspaceScope key={JSON.stringify([active.workspace_id, me.id, actingAs])}>
+      <Shell me={{ ...me, role: active.role }} instanceAdmin={me.role === 'admin'} workspace={active} picker={picker} />
+    </WorkspaceScope>
+  </ShellProvider>;
+}
+
+function WorkspaceScope({ children }: { children: ReactNode }) {
+  const [client] = useState(createQueryClient);
+  useEffect(() => () => { void client.cancelQueries(); }, [client]);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
 type PageKey = 'issues' | 'skills' | 'agents' | 'devices' | 'harnesses' | 'users' | 'upgrades';
@@ -52,7 +99,7 @@ const PAGES: { key: PageKey; label: `nav.${PageKey}`; icon: ComponentType; Page:
 // 路由放在 hash 里:#/ 新会话,#/conversations/<id> 某个会话,#/agents 等是管理页;
 type Route = { page: 'new' } | { page: 'conversation'; id: string } | { page: 'issue'; id: number } | { page: PageKey };
 function parse(): Route {
-  const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  const h = decodeURIComponent(workspaceRoute());
   const issue = /^issues\/([1-9]\d{7})(?:\?|$)/.exec(h);
   if (issue) return { page: 'issue', id: Number(issue[1]) };
   if (h.startsWith('conversations/')) return { page: 'conversation', id: h.slice('conversations/'.length).split('?')[0] };
@@ -67,7 +114,7 @@ function href(r: Route) {
     default: return `/${r.page}`;
   }
 }
-const go = (r: Route) => { location.hash = href(r); };
+const go = (r: Route) => { location.hash = workspaceHref(href(r)); };
 function useRoute() {
   const [route, setRoute] = useState(parse);
   useEffect(() => { const on = () => setRoute(parse()); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
@@ -100,15 +147,15 @@ function ShellProvider({ children }: { children: ReactNode }) {
   return <SidebarProvider style={{ '--sidebar-width': '15rem' } as CSSProperties} open={large ? desktopOpen : tabletOpen} onOpenChange={onOpenChange}>{children}</SidebarProvider>;
 }
 
-function Shell({ me }: { me: User }) {
-  useBrowserNotifications(me.id);
+function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdmin: boolean; workspace: Workspace; picker: ReactNode }) {
+  useBrowserNotifications(me.id, workspace.workspace_id);
   const t = useT();
   const route = useRoute();
   const actAs = useActAs();
   const admin = me.role === 'admin';
   // 代为别人时，页面按那个用户的身份看(普通用户权限)。
   const effective: User = admin && actAs ? { id: actAs, name: actAs, role: 'user', created_at: 0 } : me;
-  const pages = PAGES.filter(p => !p.admin || admin);
+  const pages = PAGES.filter(p => p.key === 'upgrades' ? instanceAdmin : !p.admin || admin);
   const conversations = useConversations();
   const { isMobile } = useSidebar();
   const params = new URLSearchParams(location.hash.split('?')[1]);
@@ -122,8 +169,9 @@ function Shell({ me }: { me: User }) {
   const title = route.page === 'new' ? t('nav.new') : route.page === 'conversation' ? current?.title || route.id
     : route.page === 'issue' ? activeIssue.data?.issue.title || `#${route.id}` : page ? t(page.label) : '';
   const heading = <>
+    {picker}
     {current?.parent_conversation_id && <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" nativeButton={false}
-      render={<a href={`#${href({ page: 'conversation', id: current.parent_conversation_id })}`} aria-label={t('nest.parent')} title={t('nest.parent')} />}>
+      render={<a href={workspaceHref(href({ page: 'conversation', id: current.parent_conversation_id }))} aria-label={t('nest.parent')} title={t('nest.parent')} />}>
       <ArrowLeft /><span className="hidden sm:inline">{t('nest.parent')}</span>
     </Button>}
     <span className="min-w-0 truncate text-sm font-semibold" title={title}>{title}</span>
@@ -144,7 +192,7 @@ function Shell({ me }: { me: User }) {
     : page ? <div className="min-w-0 flex-1 bg-panel">
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8"><page.Page me={effective} /></div>
     </div>
-    : <NewConversation onCreated={id => go({ page: 'conversation', id })} />;
+    : <NewConversation onCreated={id => { if (workspace.workspace_id === workspaceFromHash()) go({ page: 'conversation', id }); }} />;
   const body = (onNavigate: () => void, onClose?: () => void) =>
     <SidebarBody me={me} pages={pages} route={route} parentId={current?.parent_conversation_id} conversations={conversations} onNavigate={onNavigate} onClose={onClose} />;
   if (isMobile) return <MobileShell route={route} body={body} heading={heading} page={content} />;

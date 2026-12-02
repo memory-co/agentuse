@@ -1,6 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
-import { queryClient } from '@/lib/query';
 
 export const upgradeChangeQuery = { queryKey: ['upgrades'] as const };
 
@@ -17,6 +16,7 @@ export function useCheckServerRelease() {
 }
 
 export function useStartServerUpgrade() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => apiData(api.POST('/api/upgrades')),
     onSuccess: () => { void queryClient.invalidateQueries(upgradeChangeQuery); },

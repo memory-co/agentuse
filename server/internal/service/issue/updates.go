@@ -3,6 +3,7 @@ package issue
 import (
 	"context"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"strings"
 	"unicode/utf8"
 
@@ -41,7 +42,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	now := s.Now().Unix()
 	var record database.IssueUpdate
 	if updateID == "" {
-		record = database.IssueUpdate{UpdateID: uuid.NewString(), IssueID: id, Summary: database.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
+		record = database.IssueUpdate{WorkspaceID: workspace.ID(ctx), UpdateID: uuid.NewString(), IssueID: id, Summary: database.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
 		if err := database.Row(ctx, tx, "SELECT COALESCE(MAX(seq),0)+1 FROM issue_updates WHERE issue_id=?", id).Scan(&record.Seq); err != nil {
 			return sdk.IssueUpdate{}, err
 		}
@@ -62,7 +63,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	}
 	refs := make([]database.IssueUpdateMessage, 0, len(ids))
 	for i, msg := range ids {
-		refs = append(refs, database.IssueUpdateMessage{UpdateID: record.UpdateID, MessageID: msg, Position: i})
+		refs = append(refs, database.IssueUpdateMessage{WorkspaceID: workspace.ID(ctx), UpdateID: record.UpdateID, MessageID: msg, Position: i})
 	}
 	if err := tx.Create(&refs).Error; err != nil {
 		return sdk.IssueUpdate{}, err
@@ -79,7 +80,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 }
 
 func updateView(row database.IssueUpdate) sdk.IssueUpdate {
-	return sdk.IssueUpdate{ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
+	return sdk.IssueUpdate{WorkspaceID: row.WorkspaceID, ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
 }
 
 func (s *Service) ListUpdates(ctx context.Context, u sdk.User, source *run.AgentSource, id, before int64) (sdk.IssueUpdatePage, error) {

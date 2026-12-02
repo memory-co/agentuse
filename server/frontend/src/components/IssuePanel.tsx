@@ -1,3 +1,4 @@
+import { workspaceHref } from '@/lib/workspace';
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, GitBranch, ListChecks } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,11 +18,11 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
       <span>{item.published_by}</span>
       <time>{fmtTime(item.published_at)}</time>
       {item.updated_at !== item.published_at && <span>{t('issue.updatedAt')} {fmtTime(item.updated_at)}</span>}
-      <a href={`#/issues/${issueId}?update=${encodeURIComponent(item.update_id)}`} className="ml-auto underline">{t('issue.updateLink')}</a>
+      <a href={workspaceHref(`/issues/${issueId}?update=${encodeURIComponent(item.update_id)}`)} className="ml-auto underline">{t('issue.updateLink')}</a>
     </div>
     <Markdown density="compact">{item.summary}</Markdown>
     <ul className="grid gap-1 text-xs">{item.sources.map(source => <li key={source.message_id}>
-      <a className="block truncate text-link hover:underline" href={`#/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`}>
+      <a className="block truncate text-link hover:underline" href={workspaceHref(`/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`)}>
         {source.author_name ? `${source.author_name} · ` : ''}{source.preview || t('issue.sourceMessage')}
       </a>
     </li>)}</ul>
@@ -144,7 +145,7 @@ function RelatedIssues({ issue }: { issue: Issue }) {
   return <div className="grid min-w-0 gap-5">
     {issue.parent_issue_id && <section className="grid gap-2">
       <h3 className="text-sm font-semibold">{t('issue.parent')}</h3>
-      <a href={`#/issues/${issue.parent_issue_id}`} className="w-fit rounded-md border px-3 py-2 text-sm tabular-nums text-link hover:bg-accent/60">#{issue.parent_issue_id}</a>
+      <a href={workspaceHref(`/issues/${issue.parent_issue_id}`)} className="w-fit rounded-md border px-3 py-2 text-sm tabular-nums text-link hover:bg-accent/60">#{issue.parent_issue_id}</a>
     </section>}
     <section className="grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -167,7 +168,7 @@ function IssueUpdates({ issue, selectedUpdate }: { issue: Issue; selectedUpdate?
   const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items) ?? [];
   const timelineQuery = selectedUpdate ? update : updates;
   return <div className="grid min-w-0 gap-3">
-    {selectedUpdate && <a className="justify-self-end text-xs text-link underline" href={`#/issues/${issue.issue_id}`}>{t('issue.allUpdates')}</a>}
+    {selectedUpdate && <a className="justify-self-end text-xs text-link underline" href={workspaceHref(`/issues/${issue.issue_id}`)}>{t('issue.allUpdates')}</a>}
     {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
       ? timeline.map(item => <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
       : <p className="text-sm text-muted-foreground">{t('issue.noUpdates')}</p>}

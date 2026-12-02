@@ -126,13 +126,15 @@ type SignedPolicy struct {
 	Signature   []byte `json:"signature"`
 }
 type Authentication struct {
-	Type        string `json:"type"`
-	Certificate []byte `json:"certificate,omitempty"`
-	Signature   []byte `json:"signature,omitempty"`
-	CSR         []byte `json:"csr,omitempty"`
-	Hostname    string `json:"hostname,omitempty"`
+	WorkspaceEndpoints bool   `json:"workspace_endpoints,omitempty"`
+	Type               string `json:"type"`
+	Certificate        []byte `json:"certificate,omitempty"`
+	Signature          []byte `json:"signature,omitempty"`
+	CSR                []byte `json:"csr,omitempty"`
+	Hostname           string `json:"hostname,omitempty"`
 }
 type AuthResult struct {
+	WorkspaceID string `json:"workspace_id,omitempty"`
 	Type        string `json:"type"`
 	DeviceID    string `json:"device_id,omitempty"`
 	Name        string `json:"name,omitempty"`
@@ -389,7 +391,7 @@ func Authenticate(ctx context.Context, server string, credentials *Credentials) 
 	if err != nil {
 		return nil, AuthResult{}, err
 	}
-	if err = c.Write(authCtx, Authentication{Type: "authenticate", Certificate: credentials.Certificate, Signature: sig}); err != nil {
+	if err = c.Write(authCtx, Authentication{Type: "authenticate", WorkspaceEndpoints: true, Certificate: credentials.Certificate, Signature: sig}); err != nil {
 		return nil, AuthResult{}, err
 	}
 	var result AuthResult

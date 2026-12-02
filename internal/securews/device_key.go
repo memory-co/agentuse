@@ -91,7 +91,7 @@ func (c *Credentials) EnrollmentProof(policy Policy, hostname string) (Authentic
 	if err != nil {
 		return Authentication{}, err
 	}
-	return Authentication{Type: "enroll", CSR: csr, Signature: signature, Hostname: hostname}, nil
+	return Authentication{Type: "enroll", WorkspaceEndpoints: true, CSR: csr, Signature: signature, Hostname: hostname}, nil
 }
 
 func VerifyEnrollment(policy Policy, auth Authentication) (string, error) {

@@ -7,6 +7,7 @@ import (
 )
 
 type Issue struct {
+	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ID             int64  `json:"issue_id"`
 	ConversationID string `json:"conversation_id"`
 	ParentID       int64  `json:"parent_issue_id,omitempty"`
@@ -28,6 +29,7 @@ type IssueDetail struct {
 }
 
 type IssueVersion struct {
+	WorkspaceID   string   `json:"workspace_id,omitempty"`
 	Version       int64    `json:"version"`
 	Body          string   `json:"body"`
 	AuthorUserID  string   `json:"author_user_id,omitempty"`
@@ -72,6 +74,7 @@ type IssueUpdateSource struct {
 }
 
 type IssueUpdate struct {
+	WorkspaceID string              `json:"workspace_id,omitempty"`
 	ID          string              `json:"update_id"`
 	Seq         int64               `json:"seq"`
 	Summary     string              `json:"summary"`

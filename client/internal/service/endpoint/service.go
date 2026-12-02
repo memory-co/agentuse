@@ -2,10 +2,13 @@ package endpoint
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
@@ -17,6 +20,7 @@ const ModeLocal = "local"
 const ModeServer = "server"
 
 type Endpoint struct {
+	WorkspaceID     string `yaml:"workspace_id,omitempty" json:"workspace_id,omitempty"`
 	CredentialsFile string `yaml:"credentials_file,omitempty" json:"-"`
 	Mode            string `yaml:"-" json:"mode"`
 	Name            string `yaml:"name" json:"name"`
@@ -30,8 +34,11 @@ func (e Endpoint) ID() string {
 	if e.IsLocal() {
 		return LocalID
 	}
-	_, id, _ := NormalizeEndpoint(e.ServerURL)
-	return id
+	server, id, _ := NormalizeEndpoint(e.ServerURL)
+	if workspace.OrDefault(e.WorkspaceID) == workspace.DefaultID {
+		return id
+	}
+	return fmt.Sprintf("ws-%x", sha256.Sum256([]byte(server+"\x00"+e.WorkspaceID)))
 }
 func (e Endpoint) IsLocal() bool { return e.Mode == ModeLocal }
 func Local() Endpoint            { return Endpoint{Name: "本地调试", Enabled: true, Mode: ModeLocal} }
@@ -41,11 +48,12 @@ func DefaultPath() string {
 }
 
 type View struct {
-	ID        string `json:"endpoint_id"`
-	Name      string `json:"name"`
-	ServerURL string `json:"server_url"`
-	Enabled   bool   `json:"enabled"`
-	Mode      string `json:"mode"`
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	ID          string `json:"endpoint_id"`
+	Name        string `json:"name"`
+	ServerURL   string `json:"server_url"`
+	Enabled     bool   `json:"enabled"`
+	Mode        string `json:"mode"`
 }
 
 func (s Service) Views() ([]View, error) {
@@ -55,7 +63,7 @@ func (s Service) Views() ([]View, error) {
 	}
 	out := make([]View, 0, len(items))
 	for _, ep := range items {
-		out = append(out, View{ep.ID(), ep.Name, ep.ServerURL, ep.Enabled, ep.Mode})
+		out = append(out, View{WorkspaceID: ep.WorkspaceID, ID: ep.ID(), Name: ep.Name, ServerURL: ep.ServerURL, Enabled: ep.Enabled, Mode: ep.Mode})
 	}
 	return out, nil
 }
@@ -118,10 +126,11 @@ func (s Service) registrations(allowLegacy bool) ([]Endpoint, error) {
 	}
 	seen := map[string]bool{}
 	for i, v := range file.Endpoints {
-		url, id, e := NormalizeEndpoint(v.ServerURL)
+		url, _, e := NormalizeEndpoint(v.ServerURL)
 		if e != nil {
 			return nil, e
 		}
+		id := v.ID()
 		if seen[id] || v.DeviceID == "" || (!allowLegacy && v.DeviceKey != "") || (v.CredentialsFile == "" && !(allowLegacy && v.DeviceKey != "")) {
 			return nil, fmt.Errorf("duplicate or legacy endpoint; reset the device and register again using its installation code")
 		}
@@ -142,11 +151,12 @@ func (s Service) Save(v Endpoint) error {
 		return err
 	}
 	defer unlock()
-	u, id, e := NormalizeEndpoint(v.ServerURL)
+	u, _, e := NormalizeEndpoint(v.ServerURL)
 	if e != nil {
 		return e
 	}
 	v.ServerURL = u
+	id := v.ID()
 	if v.DeviceID == "" || v.CredentialsFile == "" || v.DeviceKey != "" {
 		return fmt.Errorf("device identity required")
 	}
@@ -173,7 +183,7 @@ func (s Service) Get(server string) (Endpoint, error) {
 	if server == LocalID {
 		return Local(), nil
 	}
-	_, id, e := NormalizeEndpoint(server)
+	id, e := registrationID(server)
 	if e != nil {
 		return Endpoint{}, e
 	}
@@ -199,7 +209,7 @@ func (s Service) Remove(server string) error {
 		return e
 	}
 	defer unlock()
-	_, id, e := NormalizeEndpoint(server)
+	id, e := registrationID(server)
 	if e != nil {
 		return e
 	}
@@ -216,4 +226,15 @@ func (s Service) Remove(server string) error {
 	return fileutil.WriteYAML(s.Path, struct {
 		Endpoints []Endpoint `yaml:"endpoints"`
 	}{out})
+}
+
+func registrationID(server string) (string, error) {
+	if strings.HasPrefix(server, "ws-") && len(server) == 67 {
+		return server, nil
+	}
+	if strings.HasPrefix(server, "http---") || strings.HasPrefix(server, "https---") {
+		return server, nil
+	}
+	_, id, err := NormalizeEndpoint(server)
+	return id, err
 }

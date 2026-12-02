@@ -3,8 +3,11 @@ package conversation
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -14,6 +17,18 @@ import (
 )
 
 const conversationFileNamespace = "conversations"
+const workspaceFileNamespace = "workspaces"
+
+func conversationFilePrefix(ctx context.Context, conversation string) string {
+	return workspace.ID(ctx) + "/conversations/" + conversation
+}
+
+func attachmentFileKey(ctx context.Context, metadata attachment.Attachment) (string, string) {
+	if metadata.LegacyStorage {
+		return conversationFileNamespace, metadata.ConversationID + "/" + metadata.RelativePath
+	}
+	return workspaceFileNamespace, conversationFilePrefix(ctx, metadata.ConversationID) + "/" + metadata.RelativePath
+}
 
 // OpenConversationFile applies conversation access rules before opening bytes.
 // Storage backends only receive the namespace and relative storage key.
@@ -29,7 +44,11 @@ func (s *Service) OpenConversationFile(ctx context.Context, access AttachmentAcc
 	if s.Files == nil {
 		return nil, 0, fmt.Errorf("file storage unavailable")
 	}
-	return s.Files.Get(ctx, conversationFileNamespace, conversation+"/"+path)
+	stream, size, err := s.Files.Get(ctx, workspaceFileNamespace, conversationFilePrefix(ctx, conversation)+"/"+path)
+	if workspace.ID(ctx) == workspace.DefaultID && errors.Is(err, os.ErrNotExist) {
+		return s.Files.Get(ctx, conversationFileNamespace, conversation+"/"+path)
+	}
+	return stream, size, err
 }
 
 // Raw conversation files share the same backend and serialization as attachments.
@@ -58,7 +77,7 @@ func (s *Service) PutConversationFile(ctx context.Context, access AttachmentAcce
 		if registered != 0 {
 			return ErrAttachmentReferenced
 		}
-		return s.Files.Put(ctx, conversationFileNamespace, conversation+"/"+path, source, false)
+		return s.Files.Put(ctx, workspaceFileNamespace, conversationFilePrefix(ctx, conversation)+"/"+path, source, false)
 	})
 }
 
@@ -68,8 +87,13 @@ func (s *Service) CleanupFiles(ctx context.Context, id string) {
 	s.conversationFilesMu.Lock()
 	defer s.conversationFilesMu.Unlock()
 	if s.Files != nil {
-		if err := s.Files.DeletePrefix(ctx, conversationFileNamespace, id); err != nil {
+		if err := s.Files.DeletePrefix(ctx, workspaceFileNamespace, conversationFilePrefix(ctx, id)); err != nil {
 			s.Log.Printf("conversation %s file cleanup: %v", id, err)
+		}
+		if workspace.ID(ctx) == workspace.DefaultID {
+			if err := s.Files.DeletePrefix(ctx, conversationFileNamespace, id); err != nil {
+				s.Log.Printf("conversation %s legacy file cleanup: %v", id, err)
+			}
 		}
 	}
 }

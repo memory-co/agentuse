@@ -11,12 +11,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
 
 const runColumns = `SELECT id,conversation_id,first_message_id,agent_id,agent_version_id,device_id,session_id,harness,harness_revision,status,result_message_id,`
-const runTable = `,created_at,updated_at FROM runs`
+const runTable = `,created_at,updated_at,workspace_id FROM runs`
 const nativeRunCols = runColumns + `output,error,result` + runTable
 
 func (s *Service) GetRun(ctx context.Context, u agentuse.User, conversation, id string) (agentuse.Run, error) {
@@ -27,7 +28,7 @@ func (s *Service) GetRun(ctx context.Context, u agentuse.User, conversation, id 
 }
 
 func (s *Service) RunIn(ctx context.Context, q *gorm.DB, conversation, id string) (agentuse.Run, error) {
-	return database.ScanRun(database.Row(ctx, q, nativeRunCols+` WHERE conversation_id=? AND id=?`, conversation, id))
+	return database.ScanRun(database.Row(ctx, q, nativeRunCols+` WHERE workspace_id=? AND conversation_id=? AND id=?`, workspace.ID(ctx), conversation, id))
 }
 
 // ExecutionSource verifies Client identity against actual accepted execution facts.
@@ -38,7 +39,7 @@ func (s *Service) ExecutionSource(ctx context.Context, device, conversation, age
 	if uuid.Validate(run) != nil || conversation == "" || agent == "" || session == "" {
 		return out, ErrExecutionSource
 	}
-	r, err := database.ScanRun(database.Row(ctx, s.DB, nativeRunCols+` WHERE id=? AND device_id=? AND conversation_id=? AND agent_id=? AND session_id=?`, run, device, conversation, agent, session))
+	r, err := database.ScanRun(database.Row(ctx, s.DB, nativeRunCols+` WHERE workspace_id=? AND id=? AND device_id=? AND conversation_id=? AND agent_id=? AND session_id=?`, workspace.ID(ctx), run, device, conversation, agent, session))
 	if err != nil {
 		return out, err
 	}
@@ -61,7 +62,7 @@ func (s *Service) readRuns(ctx context.Context, q *gorm.DB, conversation string,
 	if summary {
 		cols = runColumns + `'','',` + database.RunResultSummary(q) + runTable
 	}
-	rows, err := database.Rows(ctx, q, cols+` WHERE conversation_id=? ORDER BY created_at,id`, conversation)
+	rows, err := database.Rows(ctx, q, cols+` WHERE workspace_id=? AND conversation_id=? ORDER BY created_at,id`, workspace.ID(ctx), conversation)
 	if err != nil {
 		return nil, err
 	}

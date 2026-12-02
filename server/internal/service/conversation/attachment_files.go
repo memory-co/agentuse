@@ -30,7 +30,8 @@ func (s *Service) OpenAttachmentFile(ctx context.Context, conversation, id strin
 	if s.Files == nil {
 		return nil, fmt.Errorf("file storage unavailable")
 	}
-	stream, size, err := s.Files.Get(ctx, conversationFileNamespace, conversation+"/"+metadata.RelativePath)
+	namespace, key := attachmentFileKey(ctx, metadata)
+	stream, size, err := s.Files.Get(ctx, namespace, key)
 	if err != nil {
 		return nil, err
 	}
@@ -57,14 +58,14 @@ func (s *Service) PublishAttachment(ctx context.Context, a AttachmentAccess, v *
 			return err
 		}
 		defer source.Close()
-		if err = s.Files.Put(ctx, conversationFileNamespace, v.ConversationID+"/"+v.RelativePath, source, true); err != nil {
+		if err = s.Files.Put(ctx, workspaceFileNamespace, conversationFilePrefix(ctx, v.ConversationID)+"/"+v.RelativePath, source, true); err != nil {
 			return err
 		}
 		published = true
 		return nil
 	})
 	if err != nil && published {
-		if cleanup := s.Files.Delete(ctx, conversationFileNamespace, v.ConversationID+"/"+v.RelativePath); cleanup != nil {
+		if cleanup := s.Files.Delete(context.WithoutCancel(ctx), workspaceFileNamespace, conversationFilePrefix(ctx, v.ConversationID)+"/"+v.RelativePath); cleanup != nil {
 			s.Log.Printf("attachment publish cleanup: %v", cleanup)
 		}
 	}
@@ -82,7 +83,8 @@ func (s *Service) DeleteAttachment(ctx context.Context, a AttachmentAccess, conv
 		return err
 	}
 	if s.Files != nil {
-		if err = s.Files.Delete(ctx, conversationFileNamespace, conversation+"/"+metadata.RelativePath); err != nil {
+		namespace, key := attachmentFileKey(ctx, metadata)
+		if err = s.Files.Delete(ctx, namespace, key); err != nil {
 			s.Log.Printf("attachment cleanup: %v", err)
 		}
 	}

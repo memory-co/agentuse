@@ -35,6 +35,7 @@ type Harness struct {
 }
 
 type Agent struct {
+	WorkspaceID      string     `json:"workspace_id,omitempty"`
 	CurrentVersionID string     `json:"current_version_id"`
 	Version          int        `json:"version"`
 	Model            string     `json:"model,omitempty"`
@@ -62,6 +63,7 @@ type CreateAgentRequest struct {
 }
 
 type Device struct {
+	WorkspaceID    string          `json:"workspace_id,omitempty"`
 	ClientVersion  string          `json:"client_version,omitempty"`
 	ClientUpgrade  *ClientUpgrade  `json:"client_upgrade,omitempty"`
 	Capabilities   []string        `json:"capabilities"`
@@ -105,6 +107,7 @@ const (
 )
 
 type Conversation struct {
+	WorkspaceID          string `json:"workspace_id,omitempty"`
 	Mode                 string `json:"mode" enum:"single,collaborative"`
 	ID                   string `json:"id"`
 	UserID               string `json:"user_id"`    // 会话创建者
@@ -120,6 +123,7 @@ type Conversation struct {
 }
 
 type Message struct {
+	WorkspaceID          string                  `json:"workspace_id,omitempty"`
 	AgentErrors          map[string]MessageError `json:"agent_errors,omitempty"`
 	AuthorConversationID string                  `json:"author_conversation_id,omitempty"`
 	AuthorRoundSeq       int64                   `json:"author_round_seq,omitempty"`

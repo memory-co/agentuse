@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/attachment"
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 // Assign a unique path without replacing bytes already referenced by a message.
@@ -24,16 +25,22 @@ func (s *Service) assignAttachmentPath(ctx context.Context, tx *gorm.DB, file *a
 	candidate := requested
 	extension := path.Ext(requested)
 	stem := strings.TrimSuffix(path.Base(requested), extension)
-	stored, err := s.Files.List(ctx, conversationFileNamespace, file.ConversationID)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
 	var occupiedPaths []string
 	if err = tx.WithContext(ctx).Model(&database.Attachment{}).Where("conversation_id=?", file.ConversationID).Pluck("relative_path", &occupiedPaths).Error; err != nil {
 		return err
 	}
-	for _, entry := range stored {
-		occupiedPaths = append(occupiedPaths, strings.TrimPrefix(entry.Path, file.ConversationID+"/"))
+	paths := map[string]string{workspaceFileNamespace: conversationFilePrefix(ctx, file.ConversationID)}
+	if workspace.ID(ctx) == workspace.DefaultID {
+		paths[conversationFileNamespace] = file.ConversationID
+	}
+	for namespace, prefix := range paths {
+		stored, err := s.Files.List(ctx, namespace, prefix)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		for _, entry := range stored {
+			occupiedPaths = append(occupiedPaths, strings.TrimPrefix(entry.Path, prefix+"/"))
+		}
 	}
 	for version := 2; version < 10000; version++ {
 		if _, err = attachment.RelativePath(candidate); err != nil {

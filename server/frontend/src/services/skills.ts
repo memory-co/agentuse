@@ -1,6 +1,6 @@
-import { queryOptions, useMutation, useQueries, useQuery, type QueryFilters, type UseQueryResult } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueries, useQueryClient, useQuery, type QueryFilters, type UseQueryResult } from '@tanstack/react-query';
 import { api, apiData, downloadFile, multipartBody } from '@/api/client';
-import { queryClient } from '@/lib/query';
 import type { Skill, SkillVersion } from '@/lib/types';
 
 const listKey = ['skills'] as const;
@@ -10,7 +10,7 @@ export function skillChangeQueries(id?: string): QueryFilters[] {
   return id ? [list, { queryKey: versionsKey(id), exact: true }] : [list];
 }
 
-function invalidateSkill(id: string) {
+function invalidateSkill(queryClient: QueryClient, id: string) {
   for (const filter of skillChangeQueries(id)) void queryClient.invalidateQueries(filter);
 }
 
@@ -47,20 +47,22 @@ export function useSkillCatalogVersions(skills: Skill[] | undefined) {
 }
 
 export function useUploadSkill() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ file, selected }: { file: File; selected: Skill | null }) => selected
       ? apiData(api.POST('/api/skills/{id}/versions', {
         params: { path: { id: selected.id } }, body: { file, base_version_id: selected.current_version_id }, bodySerializer: multipartBody,
       }))
       : apiData(api.POST('/api/skills', { body: { file }, bodySerializer: multipartBody })),
-    onSuccess: skill => invalidateSkill(skill.id),
+    onSuccess: skill => invalidateSkill(queryClient, skill.id),
   });
 }
 
 export function useDeleteSkill() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiData(api.DELETE('/api/skills/{id}', { params: { path: { id } } })),
-    onSuccess: (_, id) => invalidateSkill(id),
+    onSuccess: (_, id) => invalidateSkill(queryClient, id),
   });
 }
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 
 	"github.com/google/uuid"
 
@@ -25,13 +26,13 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 		return protocol.ConversationMessage{}, err
 	}
 	defer tx.Rollback()
-	query := tq.Columns() + ` WHERE ` + tq.Device + `=? AND ` + tq.Pending + ` AND NOT (` + tq.Dispatched + `)
+	query := tq.Columns() + ` WHERE m.workspace_id=? AND ` + tq.Device + `=? AND ` + tq.Pending + ` AND NOT (` + tq.Dispatched + `)
       AND EXISTS(SELECT 1 FROM device_harnesses h WHERE h.device_id=` + tq.Device + ` AND h.harness=` + tq.Harness + ` AND h.available=1 AND h.enabled=1)
       AND NOT EXISTS(SELECT 1 FROM ` + wq.From + ` WHERE waiting.conversation_id=m.conversation_id AND ` + wq.Key + `=` + tq.Key + `
         AND ` + wq.Device + `=` + tq.Device + ` AND ` + wq.Version + `=` + tq.Version + `
         AND ` + wq.DispatchType + `='object' AND (` + wq.ErrorType + ` IS NULL OR ` + wq.Uncertain + `=1)
         AND NOT EXISTS(SELECT 1 FROM run_inputs i JOIN runs r ON r.id=i.run_id WHERE i.message_id=waiting.id AND r.agent_id=` + wq.Key + `))`
-	args := []any{d.ID}
+	args := []any{workspace.ID(ctx), d.ID}
 	if len(capacity) > 0 && capacity[0].FreeSessions <= 0 {
 		if len(capacity[0].ActiveStreams) == 0 {
 			return protocol.ConversationMessage{}, database.ErrNotFound
@@ -73,7 +74,7 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 func (s *Service) PendingMessages(ctx context.Context, device string) ([]protocol.ConversationMessage, error) {
 	tq := database.MessageTargets(s.DB, "m", "t")
 
-	rows, err := database.Rows(ctx, s.DB, `SELECT `+tq.Dispatch+` FROM `+tq.From+` WHERE `+tq.Device+`=? AND `+tq.Pending+` AND `+tq.Dispatched+` ORDER BY m.created_at,m.seq,`+tq.Key+``, device)
+	rows, err := database.Rows(ctx, s.DB, `SELECT `+tq.Dispatch+` FROM `+tq.From+` WHERE m.workspace_id=? AND `+tq.Device+`=? AND `+tq.Pending+` AND `+tq.Dispatched+` ORDER BY m.created_at,m.seq,`+tq.Key+``, workspace.ID(ctx), device)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +169,7 @@ func (s *Service) queueControl(ctx context.Context, r agentuse.Run, kind, reques
 	}
 	out := protocol.SessionControl{ID: prefix + uuid.NewString(), ConversationID: r.ConversationID, SessionID: r.SessionID, RunID: r.ID, RequestID: request, Answer: answer}
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		res, err := database.Exec(ctx, tx, `INSERT INTO run_controls(id,conversation_id,session_id,run_id,device_id,kind,request_id,answer,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM run_controls WHERE run_id=? AND kind=? AND request_id=? AND state IN ('pending','unknown','delivered'))`, out.ID, r.ConversationID, r.SessionID, r.ID, r.DeviceID, kind, request, database.NullIfEmpty(string(answer)), s.Now().Unix(), s.Now().Unix(), r.ID, kind, request)
+		res, err := database.Exec(ctx, tx, `INSERT INTO run_controls(workspace_id,id,conversation_id,session_id,run_id,device_id,kind,request_id,answer,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM run_controls WHERE run_id=? AND kind=? AND request_id=? AND state IN ('pending','unknown','delivered'))`, workspace.ID(ctx), out.ID, r.ConversationID, r.SessionID, r.ID, r.DeviceID, kind, request, database.NullIfEmpty(string(answer)), s.Now().Unix(), s.Now().Unix(), r.ID, kind, request)
 		if err != nil {
 			return err
 		}

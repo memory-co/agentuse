@@ -100,6 +100,12 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	attachment := apiAccess{wrap: s.attachmentAuth, security: resource.security, description: "设备密钥只能访问已授权的会话文件。设备上传必须通过 X-Agentuse-Run 指定本设备在该会话的活动 run。"}
 	attachmentDelete := apiAccess{wrap: s.attachmentAuth, security: user.security, description: "仅用户可删除附件，设备密钥不能删除。"}
 
+	type workspaceOperation struct {
+		operation *huma.Operation
+		path      string
+		handler   http.HandlerFunc
+	}
+	var scopedOperations []workspaceOperation
 	bind := func(method, path, id, summary, tag string, access apiAccess, input, output any, status int, handler http.HandlerFunc, params ...*huma.Param) *huma.Operation {
 		op := &huma.Operation{Method: method, Path: strings.ReplaceAll(path, "...}", "}"), OperationID: id, Summary: summary, Description: access.description, Tags: []string{tag}, Security: access.security, Parameters: append([]*huma.Param{}, params...), Responses: map[string]*huma.Response{}}
 		for _, part := range strings.Split(op.Path, "/") {
@@ -141,6 +147,13 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: schema(input)}}}
 		}
 		api.OpenAPI().AddOperation(op)
+		switch tag {
+		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "issue":
+			if !strings.HasPrefix(path, "/api/client/") {
+				scopedOperations = append(scopedOperations, workspaceOperation{op, path, handler})
+				handler = workspaceRoute(handler)
+			}
+		}
 		// OpenAPI uses {path}; ServeMux needs {path...} to capture nested files.
 		route := *op
 		route.Path = path
@@ -280,5 +293,24 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	for _, code := range []int{400, 401, 403, 426} {
 		ws.Responses[strconv.Itoa(code)] = &huma.Response{Description: http.StatusText(code), Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: "string"}}}}
 	}
+	for _, item := range scopedOperations {
+		op := *item.operation
+		op.Path = "/api/workspaces/{workspace_id}" + strings.TrimPrefix(op.Path, "/api")
+		op.OperationID = "workspace-" + op.OperationID
+		op.Parameters = append(append([]*huma.Param{}, op.Parameters...), &huma.Param{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string"}})
+		api.OpenAPI().AddOperation(&op)
+		route := op
+		route.Path = "/api/workspaces/{workspace_id}" + strings.TrimPrefix(item.path, "/api")
+		handler := workspaceRoute(item.handler)
+		api.Adapter().Handle(&route, func(ctx huma.Context) {
+			r, w := humago.Unwrap(ctx)
+			handler(w, r)
+		})
+	}
+	bind("GET", "/api/workspaces", "list-workspaces", "列出账号加入的工作区", "workspace", user, nil, []agentuse.Workspace{}, 200, s.handleListWorkspaces)
+	bind("POST", "/api/workspaces", "create-workspace", "创建工作区", "workspace", admin, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 201, s.handleCreateWorkspace)
+	bind("PATCH", "/api/workspaces/{workspace_id}", "rename-workspace", "重命名工作区", "workspace", apiAccess{security: config.Security}, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleRenameWorkspace)))
+	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
+	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	return api.OpenAPI()
 }

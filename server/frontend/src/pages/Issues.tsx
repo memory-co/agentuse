@@ -1,3 +1,4 @@
+import { workspaceHref } from '@/lib/workspace';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +15,7 @@ export function IssueLabel({ issue }: { issue: Issue }) {
 export function IssueLinks({ issues }: { issues: Issue[] }) {
   return <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-border">
     {issues.map(issue => <li key={issue.issue_id}>
-      <a href={`#/issues/${issue.issue_id}`} className="flex min-h-12 flex-wrap items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+      <a href={workspaceHref(`/issues/${issue.issue_id}`)} className="flex min-h-12 flex-wrap items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">#{issue.issue_id}</span>
         <span className="min-w-0 flex-1 break-words text-sm font-medium">{issue.title || `#${issue.issue_id}`}</span>
         <IssueLabel issue={issue} />
@@ -32,7 +33,7 @@ export function CreateIssueForm({ parent, onClose }: { parent?: number; onClose:
     event.preventDefault();
     create.mutate({ title, body, parent_issue_id: parent }, { onSuccess: ({ issue }) => {
       onClose();
-      location.hash = `/issues/${issue.issue_id}`;
+      location.hash = workspaceHref(`/issues/${issue.issue_id}`);
     } });
   }
   return <form onSubmit={submit} className="grid gap-3 rounded-lg border p-4">

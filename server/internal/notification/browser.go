@@ -2,11 +2,13 @@
 package notification
 
 import (
+	"github.com/memory-co/agentuse/internal/workspace"
 	"sync"
 )
 
 // Change invalidates a resource; it never contains message content or credentials.
 type Change struct {
+	WorkspaceID          string `json:"workspace_id,omitempty"`
 	Resource             string `json:"resource"`
 	ID                   string `json:"id,omitempty"`
 	ParentConversationID string `json:"parent_conversation_id,omitempty"`
@@ -15,11 +17,12 @@ type Change struct {
 }
 
 type Subscription struct {
-	Wake    chan struct{}
-	mu      sync.Mutex
-	pending map[string]Change
-	userID  string
-	admin   bool
+	Wake        chan struct{}
+	mu          sync.Mutex
+	pending     map[string]Change
+	userID      string
+	workspaceID string
+	admin       bool
 }
 
 type Broker struct {
@@ -28,7 +31,11 @@ type Broker struct {
 }
 
 func (b *Broker) Subscribe(userID string, admin bool) (*Subscription, func()) {
-	sub := &Subscription{Wake: make(chan struct{}, 1), pending: map[string]Change{}, userID: userID, admin: admin}
+	return b.SubscribeWorkspace(workspace.DefaultID, userID, admin)
+}
+
+func (b *Broker) SubscribeWorkspace(id, userID string, admin bool) (*Subscription, func()) {
+	sub := &Subscription{workspaceID: id, Wake: make(chan struct{}, 1), pending: map[string]Change{}, userID: userID, admin: admin}
 	b.mu.Lock()
 	if b.subscribers == nil {
 		b.subscribers = map[*Subscription]struct{}{}
@@ -64,7 +71,13 @@ func (b *Broker) Publish(change Change, owners ...string) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if change.WorkspaceID == "" {
+		change.WorkspaceID = workspace.DefaultID
+	}
 	for sub := range b.subscribers {
+		if sub.workspaceID != change.WorkspaceID {
+			continue
+		}
 		allowed := sub.admin
 		for _, owner := range owners {
 			if owner == sub.userID {

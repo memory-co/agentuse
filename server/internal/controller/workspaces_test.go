@@ -1,0 +1,219 @@
+package controller
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/securews"
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
+)
+
+func TestWorkspaceIsolation(t *testing.T) {
+	e := newEnv(t, Config{FilesDir: t.TempDir()})
+	admin, token := e.user("workspace-owner", agentuse.RoleAdmin)
+	alice, aliceToken := e.user("workspace-member", agentuse.RoleUser)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	sdk := agentuse.New(e.ts.URL, token)
+	team, err := sdk.CreateWorkspace(ctx, agentuse.CreateWorkspaceRequest{Name: "Team"})
+	if err != nil || team.ID == "" || team.ID == "default" {
+		t.Fatal(team, err)
+	}
+	items, err := sdk.ListWorkspaces(ctx)
+	if err != nil || len(items) != 2 || items[0].ID != "default" || items[1].ID != team.ID {
+		t.Fatal(items, err)
+	}
+	root := "/api/workspaces/" + team.ID
+	scoped := sdk.WithWorkspace(team.ID)
+	base, err := sdk.CreateConversation(ctx, "", agentuse.CreateConversationRequest{Title: "Default conversation"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsURL := "ws" + strings.TrimPrefix(e.ts.URL, "http")
+	openBrowser := func(path string) *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.Dial(ctx, wsURL+path, &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {cookieName + "=" + token}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		var ready browserNotice
+		if err := wsjson.Read(ctx, conn, &ready); err != nil || ready.Type != "ready" {
+			t.Fatal(ready, err)
+		}
+		return conn
+	}
+	defaultBrowser := openBrowser("/api/browser/ws")
+	teamBrowser := openBrowser(root + "/browser/ws")
+	conv, err := scoped.CreateConversation(ctx, "", agentuse.CreateConversationRequest{Title: "Team conversation"})
+	if err != nil || conv.Conversation.WorkspaceID != team.ID {
+		t.Fatal(conv, err)
+	}
+	var changed browserNotice
+	if err := wsjson.Read(ctx, teamBrowser, &changed); err != nil || len(changed.Changes) == 0 || changed.Changes[0].WorkspaceID != team.ID || changed.Changes[0].ID != conv.Conversation.ID {
+		t.Fatal(changed, err)
+	}
+	quiet, stop := context.WithTimeout(ctx, 350*time.Millisecond)
+	defer stop()
+	if err := wsjson.Read(quiet, defaultBrowser, &changed); err == nil {
+		t.Fatal("non-default notification reached a default connection")
+	}
+
+	var issue agentuse.IssueDetail
+	if err = scoped.Request(ctx, "", "POST", "/api/issues", agentuse.CreateIssueRequest{Title: "Scoped issue"}, &issue); err != nil {
+		t.Fatal(err)
+	}
+	issuePath := "/api/issues/" + strconv.FormatInt(issue.Issue.ID, 10)
+	if err = scoped.Request(ctx, "", "GET", issuePath, nil, &issue); err != nil || issue.Issue.WorkspaceID != team.ID {
+		t.Fatal(issue, err)
+	}
+	if err = sdk.Request(ctx, "", "GET", issuePath, nil, nil); !agentuse.IsStatus(err, 404) {
+		t.Fatal(err)
+	}
+
+	if _, err = scoped.GetConversation(ctx, "", base.Conversation.ID); !agentuse.IsStatus(err, 404) {
+		t.Fatal(err)
+	}
+	if _, err = sdk.GetConversation(ctx, "", conv.Conversation.ID); !agentuse.IsStatus(err, 404) {
+		t.Fatal(err)
+	}
+	if status := e.code(aliceToken, "GET", root+"/conversations", nil); status != 404 {
+		t.Fatal(status)
+	}
+	if status := e.req(token, "GET", root+"/conversations", nil, nil, actAsHeader, alice.ID).StatusCode; status != 404 {
+		t.Fatal(status)
+	}
+
+	file, err := scoped.UploadAttachment(ctx, "", conv.Conversation.ID, "scope.txt", strings.NewReader("team contents"))
+	if err != nil || !strings.HasPrefix(file.DownloadPath, root) || file.WorkspaceID != team.ID {
+		t.Fatal(file, err)
+	}
+	if status := e.code(token, "GET", "/api"+strings.TrimPrefix(file.DownloadPath, root), nil); status != 404 {
+		t.Fatal(status)
+	}
+	if status := e.code(token, "GET", file.DownloadPath, nil); status != 200 {
+		t.Fatal(status)
+	}
+	stored, _, err := e.st.Files.Get(ctx, "workspaces", team.ID+"/conversations/"+conv.Conversation.ID+"/"+file.RelativePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stored.Close()
+	if body, err := io.ReadAll(stored); err != nil || !bytes.Equal(body, []byte("team contents")) {
+		t.Fatal(string(body), err)
+	}
+	if _, err = sdk.SendMessage(ctx, "", base.Conversation.ID, agentuse.MessageRequest{Prompt: "cross attachment", AttachmentIDs: []string{file.ID}}); !agentuse.IsStatus(err, 400) && !agentuse.IsStatus(err, 404) {
+		t.Fatal(err)
+	}
+
+	members := root + "/members/"
+	if status := e.code(token, "DELETE", members+admin.ID, nil); status != 400 {
+		t.Fatal(status)
+	}
+	if status := e.code(token, "PUT", members+alice.ID, map[string]string{"role": "admin"}); status != 204 {
+		t.Fatal(status)
+	}
+	if status := e.code(aliceToken, "PATCH", root, map[string]string{"name": "Renamed"}); status != 200 {
+		t.Fatal(status)
+	}
+	if status := e.code(aliceToken, "POST", "/api/workspaces", map[string]string{"name": "Not allowed"}); status != 403 {
+		t.Fatal(status)
+	}
+	if status := e.code(token, "DELETE", members+alice.ID, nil); status != 204 {
+		t.Fatal(status)
+	}
+	if status := e.code(aliceToken, "GET", root+"/conversations", nil); status != 404 {
+		t.Fatal(status)
+	}
+
+	device, err := scoped.CreateDevice(ctx, "", "team worker")
+	if err != nil || device.WorkspaceID != team.ID || !strings.Contains(device.SetupCommand, "WORKSPACE_ID=") {
+		t.Fatal("scoped provisioning failed", err)
+	}
+	credentials, err := securews.ImportDeviceKey(device.SetupToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel, policy, err := securews.ConnectForEnrollment(ctx, e.ts.URL, device.SetupServerPin, credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := credentials.EnrollmentProof(policy, "team-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof.WorkspaceEndpoints = false
+	var result securews.AuthResult
+	if err = channel.Write(ctx, proof); err != nil {
+		t.Fatal(err)
+	}
+	if err = channel.Read(ctx, &result); err != nil || result.Type != "rejected" {
+		t.Fatal("legacy client accepted for another workspace", err)
+	}
+	channel.Close()
+	channel, policy, err = securews.ConnectForEnrollment(ctx, e.ts.URL, device.SetupServerPin, credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err = credentials.EnrollmentProof(policy, "team-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = channel.Write(ctx, proof); err != nil {
+		t.Fatal(err)
+	}
+	if err = channel.Read(ctx, &result); err != nil || result.Type != "enrolled" || result.WorkspaceID != team.ID {
+		t.Fatal("scoped enrollment failed", err)
+	}
+	channel.Close()
+	if _, err = credentials.SetCertificate(result.Certificate, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	channel, result, err = securews.Authenticate(ctx, e.ts.URL, credentials)
+	if err != nil || result.WorkspaceID != team.ID {
+		t.Fatal("scoped authentication failed", err)
+	}
+	defer channel.Close()
+	if err = channel.Write(ctx, protocol.Message{Type: protocol.TypeHeartbeat, ID: "first", FreeSessions: 1, Harnesses: []protocol.Harness{{Name: "claude"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var ack protocol.Message
+	if err = channel.Read(ctx, &ack); err != nil || ack.Status != protocol.AckOK {
+		t.Fatal(ack, err)
+	}
+	if _, err = scoped.SetDeviceHarness(ctx, "", device.ID, "claude", true); err != nil {
+		t.Fatal(err)
+	}
+	agent, err := scoped.CreateAgent(ctx, "", agentuse.CreateAgentRequest{Name: "workspace runner", Harness: "claude", DeviceID: device.ID})
+	if err != nil || agent.WorkspaceID != team.ID {
+		t.Fatal(agent, err)
+	}
+	if _, err = sdk.CreateAgent(ctx, "", agentuse.CreateAgentRequest{Name: "wrong workspace", Harness: "claude", DeviceID: device.ID}); err == nil {
+		t.Fatal("cross-workspace device accepted")
+	}
+	if _, err = scoped.SendMessage(ctx, "", conv.Conversation.ID, agentuse.MessageRequest{Prompt: "test", ToAgentIDs: []string{agent.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	var delivery protocol.Message
+	if err = channel.Read(ctx, &delivery); err != nil || delivery.Delivery == nil || delivery.Delivery.Access == nil {
+		t.Fatal(delivery.Type, err)
+	}
+	accessClient := agentuse.New(e.ts.URL, delivery.Delivery.Access.Token)
+	if _, err := accessClient.WithWorkspace(team.ID).GetConversation(ctx, "", conv.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := accessClient.GetConversation(ctx, "", conv.Conversation.ID); !agentuse.IsStatus(err, 403) {
+		t.Fatal(err)
+	}
+}

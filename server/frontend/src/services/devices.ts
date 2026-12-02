@@ -1,12 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
+import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
-import { queryClient } from '@/lib/query';
 import type { Device } from '@/lib/types';
 
 const listKey = ['devices'] as const;
 export const deviceChangeQuery = { queryKey: listKey, exact: true };
-const refresh = () => queryClient.invalidateQueries(deviceChangeQuery);
+const refresh = (queryClient: QueryClient) => queryClient.invalidateQueries(deviceChangeQuery);
 
 export const canUpgradeDevice = (device: Device) => device.status === 'online' && device.capabilities.includes('client-upgrade-v1');
 export const isDeviceUpgrading = (device: Device) => device.client_upgrade?.status === 'downloading' || device.client_upgrade?.status === 'restarting';
@@ -45,7 +45,7 @@ function deviceInfo(dto: DeviceDTO): Device {
   return { ...device, capabilities: device.capabilities ?? [], harnesses: device.harnesses ?? [] };
 }
 
-async function publishDeviceSetup(device: DeviceDTO, receiveCommand: ReceiveSetupCommand) {
+async function publishDeviceSetup(queryClient: QueryClient, device: DeviceDTO, receiveCommand: ReceiveSetupCommand) {
   const command = device.setup_command;
   const listed = deviceInfo(device);
   // Store the pending device first, then hand the command to its page.
@@ -58,43 +58,48 @@ async function publishDeviceSetup(device: DeviceDTO, receiveCommand: ReceiveSetu
 }
 
 export function useCreateDevice(receiveCommand: ReceiveSetupCommand) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (name: string) => {
       const device = await apiData(api.POST('/api/devices', { body: { name: name.trim() } }));
-      await publishDeviceSetup(device, receiveCommand);
+      await publishDeviceSetup(queryClient, device, receiveCommand);
     },
-    onSuccess: () => { void refresh(); },
+    onSuccess: () => { void refresh(queryClient); },
   });
 }
 
 export function useResetDevice(id: string, receiveCommand: ReceiveSetupCommand) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const device = await apiData(api.POST('/api/devices/{id}/reset', { params: { path: { id } } }));
-      await publishDeviceSetup(device, receiveCommand);
+      await publishDeviceSetup(queryClient, device, receiveCommand);
     },
-    onSuccess: refresh,
+    onSuccess: () => refresh(queryClient),
   });
 }
 
 export function useDeleteDevice(id: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => apiData(api.DELETE('/api/devices/{id}', { params: { path: { id } } })),
-    onSuccess: () => { void refresh(); },
+    onSuccess: () => { void refresh(queryClient); },
   });
 }
 
 export function useUpgradeDevice(id: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => apiData(api.POST('/api/devices/{id}/upgrade', { params: { path: { id } } })),
-    onSuccess: refresh,
+    onSuccess: () => refresh(queryClient),
   });
 }
 
 export function useSetDeviceHarness(id: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ harness, enabled }: { harness: string; enabled: boolean }) =>
       apiData(api.PUT('/api/devices/{id}/harnesses/{harness}', { params: { path: { id, harness } }, body: { enabled } })),
-    onSuccess: () => { void refresh(); },
+    onSuccess: () => { void refresh(queryClient); },
   });
 }

@@ -29,7 +29,7 @@ func LoadConfigs(path string) ([]run.Config, error) {
 	}
 	out := []run.Config{}
 	for _, ep := range registered {
-		out = append(out, run.Config{ConfigPath: path, Server: ep.ServerURL, DeviceID: ep.DeviceID, CredentialsFile: ep.CredentialsFile, EndpointID: ep.ID(), Enabled: ep.Enabled, Settings: settings.Get()})
+		out = append(out, run.Config{ConfigPath: path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, CredentialsFile: ep.CredentialsFile, EndpointID: ep.ID(), Enabled: ep.Enabled, Settings: settings.Get()})
 	}
 	return out, nil
 }
@@ -57,23 +57,23 @@ func LoadConfigForServer(path, server string) (run.Config, error) {
 	if e != nil {
 		return run.Config{}, e
 	}
-	normalized, _, e := endpoint.NormalizeEndpoint(server)
+	ep, e := (endpoint.Service{Path: path}).Get(server)
 	if e != nil {
 		return run.Config{}, e
 	}
 	for _, c := range all {
-		if c.Server == normalized {
+		if c.EndpointID == ep.ID() {
 			return c, nil
 		}
 	}
 	return run.Config{}, fmt.Errorf("server is not registered: %s", server)
 }
-func Register(ctx context.Context, server, pin, token, path string) (run.Config, error) {
-	ep, e := (endpoint.Service{Path: path}).Register(ctx, server, pin, token)
+func Register(ctx context.Context, server, pin, token, path string, expectedWorkspace ...string) (run.Config, error) {
+	ep, e := (endpoint.Service{Path: path}).Register(ctx, server, pin, token, expectedWorkspace...)
 	if e != nil {
 		return run.Config{}, e
 	}
-	return LoadConfigForServer(path, ep.ServerURL)
+	return LoadConfigForServer(path, ep.ID())
 }
 
 func New(path string, sessions *session.Service) (*run.Service, error) {

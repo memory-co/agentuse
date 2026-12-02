@@ -8,6 +8,7 @@ import (
 
 // Run is one client-reported harnessctl interaction; its ID is adapter-owned.
 type Run struct {
+	WorkspaceID     string          `json:"workspace_id,omitempty"`
 	AgentVersionID  string          `json:"agent_version_id"`
 	ID              string          `json:"id"`
 	ConversationID  string          `json:"conversation_id"`

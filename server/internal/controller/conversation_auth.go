@@ -6,6 +6,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -71,7 +72,7 @@ func (s *Server) conversationAuth(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		p := currentExecution(r)
-		if p.Preparing && (r.Method != http.MethodGet || r.PathValue("id") != p.Claims.ConversationID || r.URL.RawQuery != "" || r.URL.Path != "/api/conversations/"+p.Claims.ConversationID) {
+		if p.Preparing && (r.Method != http.MethodGet || r.PathValue("id") != p.Claims.ConversationID || r.URL.RawQuery != "" || !strings.HasSuffix(r.URL.Path, "/conversations/"+p.Claims.ConversationID)) {
 			writeErr(w, 403, "preparation access is limited to source conversation metadata")
 			return
 		}

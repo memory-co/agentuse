@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -73,11 +74,12 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, u, source := r.Context(), currentUser(r), currentSource(r)
 	var out any
-	switch r.Pattern {
+	pattern := strings.Replace(r.Pattern, " /api/workspaces/{workspace_id}/", " /api/", 1)
+	switch pattern {
 	case "GET /api/issues/{issue_id}":
 		out, err = s.service.IssueService.Get(ctx, u, source, id)
 	case "POST /api/issues/{issue_id}/close", "POST /api/issues/{issue_id}/reopen":
-		out, err = s.service.IssueService.SetClosed(ctx, u, id, r.Pattern == "POST /api/issues/{issue_id}/close")
+		out, err = s.service.IssueService.SetClosed(ctx, u, id, pattern == "POST /api/issues/{issue_id}/close")
 	case "DELETE /api/issues/{issue_id}":
 		recursive := r.URL.Query().Get("recursive")
 		if recursive != "" && recursive != "false" && recursive != "true" {
@@ -131,7 +133,7 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusOK
-	if r.Pattern == "POST /api/issues/{issue_id}/updates" {
+	if pattern == "POST /api/issues/{issue_id}/updates" {
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, out)

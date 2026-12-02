@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
 	"net/http"
 	"os"
@@ -134,7 +135,12 @@ func (s *Service) cachedSkill(ctx context.Context, m session.Session, resource p
 		return nil, fmt.Errorf("invalid skill package descriptor")
 	}
 	expected := "/api/skills/" + resource.SkillID + "/versions/" + resource.SkillVersionID + "/package"
-	if resource.DownloadPath != expected {
+	ep, err := s.Endpoints.GetByID(m.EndpointID)
+	if err != nil {
+		return nil, err
+	}
+	requestPath := workspace.APIPath(ep.WorkspaceID, expected)
+	if resource.DownloadPath != expected && resource.DownloadPath != requestPath {
 		return nil, fmt.Errorf("skill download must use this endpoint's version API")
 	}
 	path, err := fileutil.SafePath(s.Sessions.Root, m.EndpointID, m.ConversationID, ".server", "skills", resource.SkillVersionID+".zip")
@@ -154,11 +160,7 @@ func (s *Service) cachedSkill(ctx context.Context, m session.Session, resource p
 	} else if !os.IsNotExist(e) {
 		return nil, e
 	}
-	ep, err := s.Endpoints.GetByID(m.EndpointID)
-	if err != nil {
-		return nil, err
-	}
-	request, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(ep.ServerURL, "/")+expected, nil)
+	request, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(ep.ServerURL, "/")+requestPath, nil)
 	if err != nil {
 		return nil, err
 	}

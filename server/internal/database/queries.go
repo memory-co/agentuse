@@ -1,35 +1,35 @@
 // SQL used by the server metadata services. Native execution facts are client-owned.
 package database
 
-const CheckRuntimeSelect = `SELECT 1 FROM device_harnesses WHERE device_id = ? AND harness = ? AND user_id = ?`
+const CheckRuntimeSelect = `SELECT 1 FROM device_harnesses WHERE device_id = ? AND harness = ? AND user_id = ? AND workspace_id = ?`
 
 const RuntimeErrSelect = `SELECT available, enabled FROM device_harnesses WHERE device_id = ? AND harness = ?`
 
-const AgentCols = `SELECT id,user_id,name,device_id,harness,description,created_at,updated_at,current_version_id,version,COALESCE(model,''),instructions FROM (SELECT a.id,a.user_id,v.name,v.device_id AS device_id,v.harness,v.description,a.created_at,a.updated_at,a.current_version_id,v.version,v.model,v.instructions FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.deleted_at IS NULL) AS agent_snapshot`
+const AgentCols = `SELECT id,user_id,name,device_id,harness,description,created_at,updated_at,current_version_id,version,COALESCE(model,''),instructions,workspace_id FROM (SELECT a.workspace_id,a.id,a.user_id,v.name,v.device_id AS device_id,v.harness,v.description,a.created_at,a.updated_at,a.current_version_id,v.version,v.model,v.instructions FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.deleted_at IS NULL) AS agent_snapshot`
 const GetAgentClause = ` WHERE id = ?`
 const GetAgentClause2 = ` AND user_id = ?`
 const ListAgentsClause = ` WHERE user_id = ?`
 const ListAgentsClause2 = ` ORDER BY name, id`
 
-const AttachmentConversationSelect3 = `SELECT id,role FROM users WHERE token_hash=?`
+const AttachmentConversationSelect3 = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.token_hash=? AND m.workspace_id=?`
 
 const CommitAttachmentSelect = `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE conversation_id=?`
 
-const CommitAttachmentInsert = `INSERT INTO attachments(id,conversation_id,filename,content_type,size_bytes,sha256,created_by,source,device_id,created_at,created_by_run_id,relative_path,path_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`
+const CommitAttachmentInsert = `INSERT INTO attachments(workspace_id,id,conversation_id,filename,content_type,size_bytes,sha256,created_by,source,device_id,created_at,created_by_run_id,relative_path,path_hash,legacy_storage) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`
 
-const AttachmentCols = `SELECT id,conversation_id,filename,content_type,size_bytes,sha256,created_by,source,COALESCE(device_id,''),created_at,COALESCE(created_by_run_id,''),COALESCE((SELECT agent_id FROM runs r WHERE r.id=attachments.created_by_run_id),''),relative_path FROM attachments`
+const AttachmentCols = `SELECT id,conversation_id,filename,content_type,size_bytes,sha256,created_by,source,COALESCE(device_id,''),created_at,COALESCE(created_by_run_id,''),COALESCE((SELECT agent_id FROM runs r WHERE r.id=attachments.created_by_run_id),''),relative_path,workspace_id,legacy_storage FROM attachments`
 
-const GetAttachmentClause = ` WHERE conversation_id=? AND id=?`
+const GetAttachmentClause = ` WHERE workspace_id=? AND conversation_id=? AND id=?`
 
-const ListAttachmentsClause = ` WHERE conversation_id=? AND (?='' OR created_by_run_id=?) AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT ?`
+const ListAttachmentsClause = ` WHERE workspace_id=? AND conversation_id=? AND (?='' OR created_by_run_id=?) AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT ?`
 
-const DeleteAttachmentDelete = `DELETE FROM attachments WHERE conversation_id=? AND id=?`
+const DeleteAttachmentDelete = `DELETE FROM attachments WHERE workspace_id=? AND conversation_id=? AND id=?`
 
-const AttachmentExistsSelect = `SELECT COUNT(*) FROM attachments WHERE conversation_id=? AND id=?`
+const AttachmentExistsSelect = `SELECT COUNT(*) FROM attachments WHERE workspace_id=? AND conversation_id=? AND id=?`
 
 const DeviceCapabilitiesSelect = `SELECT capability FROM device_capabilities WHERE device_id=? ORDER BY capability`
 
-const CreateDeviceInsert = `INSERT INTO devices (id, user_id, name, public_key_hash, status, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+const CreateDeviceInsert = `INSERT INTO devices (workspace_id,id, user_id, name, public_key_hash, status, created_at) VALUES (?,?, ?, ?, ?, ?, ?)`
 
 const ResetDeviceSetupSelect = `SELECT 1 FROM devices WHERE id=?`
 
@@ -37,7 +37,7 @@ const ResetDeviceSetupClause = ` AND user_id=?`
 
 const ResetDeviceSetupUpdate = `UPDATE devices SET public_key_hash=?,setup_token=NULL,key_hash=NULL,status=?,client_version='' WHERE id=?`
 
-const DeviceCols = `SELECT id, user_id, name, status, last_seen_at, created_at, client_version FROM devices`
+const DeviceCols = `SELECT id, user_id, name, status, last_seen_at, created_at, client_version, workspace_id FROM devices`
 
 const GetDeviceClause = ` WHERE id = ?`
 
@@ -79,13 +79,13 @@ const SetDeviceHarnessEnabledUpdate = `UPDATE device_harnesses SET enabled = ?, 
 
 const SetDeviceHarnessEnabledClause = ` AND user_id = ?`
 
-const InsertConversationInsert = `INSERT INTO conversations(id,user_id,created_by,parent_conversation_id,parent_agent_id,mode,title,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'idle',?,?)`
+const InsertConversationInsert = `INSERT INTO conversations(workspace_id,id,user_id,created_by,parent_conversation_id,parent_agent_id,mode,title,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'idle',?,?)`
 
-const InsertMessageInsert = `INSERT INTO messages (id,seq,conversation_id,author_role,content,created_at) VALUES (?,?,?,?,?,?)`
+const InsertMessageInsert = `INSERT INTO messages (workspace_id,id,seq,conversation_id,author_role,content,created_at) VALUES (?,?,?,?,?,?,?)`
 
-const ConversationCols = `SELECT id,user_id,created_by,COALESCE(parent_conversation_id,''),COALESCE(parent_agent_id,''),mode,title,status,created_at,updated_at, COALESCE((SELECT issue_id FROM issues WHERE conversation_id=conversations.id),0),COALESCE((SELECT status FROM issues WHERE conversation_id=conversations.id),'') FROM conversations`
+const ConversationCols = `SELECT id,user_id,created_by,COALESCE(parent_conversation_id,''),COALESCE(parent_agent_id,''),mode,title,status,created_at,updated_at, COALESCE((SELECT issue_id FROM issues WHERE conversation_id=conversations.id),0),COALESCE((SELECT status FROM issues WHERE conversation_id=conversations.id),'') ,workspace_id FROM conversations`
 
-const MessageCols = `SELECT id,conversation_id,author_role,content,created_at,COALESCE(author_agent_id,''),CASE WHEN author_role='agent' THEN COALESCE((SELECT name FROM agent_versions WHERE id=messages.author_agent_version_id),'') WHEN author_role='child_conversation' THEN COALESCE((SELECT title FROM conversations WHERE id=messages.author_conversation_id),'') ELSE COALESCE((SELECT name FROM users WHERE id=messages.author_user_id),'') END,to_agent_ids,to_user_ids,COALESCE(author_user_id,''),COALESCE(reply_to_message_id,''),COALESCE(author_agent_version_id,''),seq,attachments,COALESCE(author_conversation_id,''),COALESCE(author_round_seq,0),agent_targets FROM messages`
+const MessageCols = `SELECT id,conversation_id,author_role,content,created_at,COALESCE(author_agent_id,''),CASE WHEN author_role='agent' THEN COALESCE((SELECT name FROM agent_versions WHERE id=messages.author_agent_version_id),'') WHEN author_role='child_conversation' THEN COALESCE((SELECT title FROM conversations WHERE id=messages.author_conversation_id),'') ELSE COALESCE((SELECT name FROM users WHERE id=messages.author_user_id),'') END,to_agent_ids,to_user_ids,COALESCE(author_user_id,''),COALESCE(reply_to_message_id,''),COALESCE(author_agent_version_id,''),seq,attachments,COALESCE(author_conversation_id,''),COALESCE(author_round_seq,0),agent_targets,workspace_id FROM messages`
 
 const GetConversationClause = ` WHERE id = ?`
 
