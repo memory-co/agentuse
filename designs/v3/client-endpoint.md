@@ -1,5 +1,7 @@
 # Client endpointService：啓動時固定的輸入來源
 
+同一个 Server URL 下按 Workspace 分别登记 endpoint 的提案见 [Workspace 设计草案](server-workspace.md#一台-client-接入多个-workspace)。
+
 > 设备私钥、证书、私钥导入及默认开启的 WS 内层加密已实现，见[安全通道与执行期授权](client-server-security.md)。
 
 endpointService 管理 endpoints.yaml，向 client 提供已註冊來源的身份。它不創建連接、不領取任務、不選擇 native run_id，也不維護在線狀態或執行嘗試。

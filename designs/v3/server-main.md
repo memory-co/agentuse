@@ -1,5 +1,7 @@
 # Server 設計
 
+顶层工作区、默认数据归属和一台 Client 连接多个 Workspace 的提案见 [Workspace 设计草案](server-workspace.md)。
+
 Server/client WebSocket 報文、字段和恢復規則見 [protocol.md](protocol.md)。GORM、gormigrate、三庫約束和無 CGO 驅動見 [數據庫設計](server-database.md)。
 
 Client–Server WS 加密开关、设备证书及基于 HMAC 票据与 run 记录的 HTTP 访问授权，见[安全通道与执行期授权](client-server-security.md)。已实现；浏览器和用户 API 保持原有用户认证。
