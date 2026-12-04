@@ -27,7 +27,17 @@
     .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 14rem minmax(0, 1fr) 15rem; }
     .app-shell > div { min-width: 0; overflow-wrap: anywhere; }
     .global-rail, .section-sidebar { border-inline-end: 1px solid var(--line); }
-    .global-rail { position: relative; z-index: 1; background: var(--rail); }
+    .global-rail {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-self: start;
+      height: 100vh;
+      height: 100dvh;
+      background: var(--rail);
+    }
     .section-sidebar, .context-sidebar { background: var(--sidebar); }
     .context-sidebar { border-inline-start: 1px solid var(--line); }
     .panel-bar {
@@ -66,6 +76,32 @@
     .rail-item { display: grid; justify-items: center; gap: .0625rem; width: 3.25rem; padding: .375rem 0; border-radius: .5rem; color: var(--muted); font-size: .625rem; }
     .rail-icon { font: 1.125rem/1.2 system-ui, sans-serif; }
     .rail-settings .rail-icon { filter: grayscale(1); }
+    .rail-footer { display: grid; justify-items: center; gap: .375rem; margin-block-start: auto; padding: .625rem .25rem; }
+    .rail-account { position: relative; }
+    .rail-account summary { cursor: pointer; list-style: none; }
+    .rail-account summary::-webkit-details-marker { display: none; }
+    .rail-avatar {
+      display: grid;
+      place-items: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 50%;
+      background: #e1e6f2;
+      color: #29344e;
+      font-size: .8125rem;
+      font-weight: 650;
+    }
+    .account-panel {
+      position: absolute;
+      inset: auto auto 0 calc(100% + .5rem);
+      width: 12rem;
+      padding: .75rem .875rem;
+      border: 1px solid var(--line);
+      border-radius: .625rem;
+      background: #fff;
+      box-shadow: 0 .25rem .875rem #27344e12;
+    }
+    .account-panel strong { display: block; margin-block-end: .25rem; }
     .rail-item[aria-current="page"], .sidebar-list [aria-current="page"], .workspace-switcher [aria-current="page"] {
       background: var(--active);
       color: var(--accent);
@@ -208,10 +244,13 @@
     }
     @media (max-width: 38rem) {
       .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: minmax(0, 1fr); }
-      .global-rail { display: flex; align-items: center; padding-inline: .875rem; }
+      .global-rail { flex-direction: row; align-items: center; align-self: stretch; height: auto; padding-inline: .875rem; }
       .global-rail, .section-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
       .workspace-switcher { border-block-end: 0; }
-      .global-destinations { display: flex; padding: 0 .75rem; }
+      .global-destinations { display: flex; gap: .25rem; padding: 0 .5rem; }
+      .global-rail .rail-item { width: 2.75rem; }
+      .rail-footer { display: flex; gap: .25rem; margin-block-start: 0; margin-inline-start: auto; padding: 0; }
+      .account-panel { inset: calc(100% + .5rem) 0 auto auto; }
       .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
       .sidebar-content { padding-block: .625rem; }
       .section-actions { margin-block-end: .625rem; }
@@ -236,7 +275,19 @@
       <div class="global-destinations">
         <div class="rail-item" aria-current="page"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">☷</span><span>Issues</span></div>
+      </div>
+      <div class="rail-footer" role="group" aria-label="设置与个人信息">
         <div class="rail-item rail-settings"><span class="rail-icon" aria-hidden="true">⚙︎</span><span>Settings</span></div>
+        <details class="rail-account">
+          <summary class="rail-item">
+            <span class="rail-avatar" aria-hidden="true">我</span>
+            <span>个人信息</span>
+          </summary>
+          <div class="account-panel">
+            <strong>我的账号</strong>
+            <span class="muted">当前 Workspace · Default</span>
+          </div>
+        </details>
       </div>
     </div>
 
