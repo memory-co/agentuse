@@ -186,20 +186,64 @@
     .status[data-tone="closed"], .status[data-tone="idle"] { background: #eef0f4; color: var(--muted); }
     .status[data-tone="running"] { background: #e4f3ef; color: #225e51; }
     .status[data-tone="waiting"] { background: #fff2da; color: #775221; }
-    .ledger-scroll { overflow-x: auto; }
-    .issue-table { width: 100%; min-width: 39rem; border-collapse: collapse; font-size: .8125rem; }
-    caption { text-align: left; }
-    th, td { padding: .625rem .75rem; text-align: left; border-bottom: 1px solid var(--line); }
-    th { background: var(--sidebar); color: var(--muted); font-weight: 650; white-space: nowrap; }
-    tbody tr:hover { background: var(--sidebar); }
-    .issue-title { width: 48%; font-weight: 620; }
-    .issue-id { margin-right: .375rem; color: var(--muted); font-weight: 400; text-wrap: nowrap; }
+    .main-pane { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 100vh; height: 100dvh; }
+    .issue-browser { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .issue-browser[data-detail-open] { grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); }
+    .issue-results, .issue-panel { min-width: 0; min-height: 0; overflow: auto; }
+    .issue-list { list-style: none; margin: 0; padding: .375rem 0; }
+    .issue-list li + li { border-top: 1px solid var(--line); }
+    .issue-item {
+      display: grid;
+      width: 100%;
+      min-height: 4.5rem;
+      align-content: center;
+      gap: .375rem;
+      padding: .625rem 1rem;
+      border: 0;
+      border-inline-start: .1875rem solid transparent;
+      background: #fff;
+      color: inherit;
+      text-align: start;
+    }
+    .issue-item:hover { background: var(--sidebar); }
+    .issue-item[aria-pressed="true"] { border-inline-start-color: var(--accent); background: var(--active); }
+    .issue-item:focus-visible, .board-card:focus-visible { outline-offset: -2px; }
+    .item-top { display: flex; justify-content: space-between; align-items: baseline; gap: .375rem .75rem; }
+    .item-top time { flex: none; color: var(--muted); font-size: .75rem; }
+    .issue-title { min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
+    .item-meta, .issue-panel-head, .issue-panel-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+    .item-meta { color: var(--muted); font-size: .8125rem; }
+    .issue-panel { border-inline-start: 1px solid var(--line); background: #fff; }
+    .issue-panel-inner { max-width: 56rem; margin-inline: auto; padding: 1.25rem clamp(.875rem, 2vw, 1.75rem) 2rem; }
+    .issue-panel-head { justify-content: space-between; gap: .75rem; }
+    .close-issue { min-height: 1.875rem; padding-inline: .625rem; margin-inline-start: auto; }
+    .issue-panel-title { margin: .375rem 0 .875rem; font-size: clamp(1.25rem, 2vw, 1.625rem); line-height: 1.3; scroll-margin-top: 4.5rem; }
+    .issue-views { width: fit-content; margin-bottom: 1rem; }
+    .issue-properties { display: flex; flex-wrap: wrap; gap: .625rem 1.25rem; padding: .75rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--sidebar); }
+    .issue-properties dt { color: var(--muted); font-size: .75rem; }
+    .issue-properties dd { margin: .125rem 0 0; font-size: .875rem; }
+    .detail-content { font-size: .875rem; }
+    .detail-content h2 { margin: 0 0 .5rem; font-size: .9375rem; }
+    .detail-content h3 { margin: 0 0 .375rem; font-size: .875rem; }
+    .detail-content p { margin: 0 0 .625rem; }
+    .detail-content p:last-child { margin-bottom: 0; }
+    .detail-content > div + div { margin-top: 1.25rem; }
+    .detail-content ol, .detail-content ul { padding-inline-start: 1.25rem; }
+    .detail-content summary { cursor: pointer; }
+    .detail-content details > p { margin-top: .375rem; }
+    .issue-update { padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--sidebar); }
+    .issue-update ul { margin-bottom: 0; }
+    .message { padding: .625rem 0; border-bottom: 1px solid var(--line); }
+    .message-composer { display: grid; gap: .5rem; margin-top: 1.25rem; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; font-size: .8125rem; }
+    .message-composer textarea { width: 100%; padding: .5rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--sidebar); color: inherit; font: inherit; resize: vertical; }
+    .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+    .composer-actions button { margin-inline-start: auto; }
     .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 1rem; }
+    .issue-browser[data-detail-open] .board { grid-template-columns: minmax(0, 1fr); gap: .625rem; padding: .625rem; }
     .board-column { padding: .75rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); }
     .board-column h2 { margin: 0 0 .625rem; font-size: .875rem; }
-    .board-card { margin-bottom: .5rem; padding: .625rem; border: 1px solid var(--line); border-radius: .5rem; background: white; }
-    .board-card p { margin: 0 0 .375rem; }
-    .board-card p:last-child { margin: 0; }
+    .board-card { display: grid; gap: .375rem; justify-items: start; width: 100%; margin-bottom: .5rem; padding: .625rem; border: 1px solid var(--line); border-radius: .5rem; background: white; color: inherit; text-align: start; }
+    .board-card[aria-pressed="true"] { border-color: var(--accent); background: var(--active); }
     .empty-state { margin: 1.5rem 1rem; color: var(--muted); }
     .save-dialog { width: min(24rem, calc(100vw - 2rem)); padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; color: var(--ink); }
     .save-dialog::backdrop { background: #29344e44; }
@@ -207,11 +251,15 @@
     .dialog-actions { display: flex; justify-content: flex-end; gap: .375rem; margin-top: .75rem; }
     .primary { border-color: var(--accent); background: var(--accent); color: white; }
     .primary:hover:not(:disabled) { background: #293d70; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     [hidden] { display: none !important; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 64rem) {
       .app-shell { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
+    }
+    @media (max-width: 56rem) {
+      .issue-browser[data-detail-open] { grid-template-columns: minmax(0, 1fr); }
+      .issue-browser[data-detail-open] .issue-results { display: none; }
+      .issue-panel { border-inline-start: 0; }
     }
     @media (max-width: 38rem) {
       .app-shell { grid-template-columns: minmax(0, 1fr); }
@@ -226,6 +274,8 @@
       .sidebar-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
       .view-group + .view-group { margin: 0; padding-top: 0; border-top: 0; }
       .toolbar { padding-inline: .75rem; }
+      .main-pane { height: auto; grid-template-rows: auto auto auto; }
+      .item-top { flex-wrap: wrap; }
       .board { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 23rem) {
@@ -339,95 +389,175 @@
         </div>
       </div>
 
-      <div class="ledger-scroll" id="list-layout" tabindex="0" role="region" aria-label="Issues 列表">
-        <table class="issue-table">
-          <caption class="sr-only">当前视图中的 Issues</caption>
-          <thead>
-            <tr><th scope="col">标题</th><th scope="col">Issue 状态</th><th scope="col">执行进度</th><th scope="col">协调 Agent</th><th scope="col">创建时间</th></tr>
-          </thead>
-          <tbody id="issue-rows">
-            <tr data-id="58271643" data-owner="mine" data-participating="true">
-              <td class="issue-title"><span class="issue-id">#58271643</span><span>让 Agent 在两个 Workspace 独立执行</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="running">运行中</span></td>
-              <td>@coordinator</td>
-              <td><time datetime="2026-12-04">2026-12-04</time></td>
-            </tr>
-            <tr data-id="71943206" data-owner="mine" data-participating="true">
-              <td class="issue-title"><span class="issue-id">#71943206</span><span>复查重置设备后的连接状态</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="running">运行中</span></td>
-              <td>@reviewer</td>
-              <td><time datetime="2026-12-04">2026-12-04</time></td>
-            </tr>
-            <tr data-id="45196038" data-owner="mine" data-participating="true">
-              <td class="issue-title"><span class="issue-id">#45196038</span><span>确认新版的发布范围</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="waiting">等待回复</span></td>
-              <td>@coordinator</td>
-              <td><time datetime="2026-12-03">2026-12-03</time></td>
-            </tr>
-            <tr data-id="60742715" data-owner="other" data-participating="true" hidden>
-              <td class="issue-title"><span class="issue-id">#60742715</span><span>补齐 Client 升级验收条件</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="waiting">等待回复</span></td>
-              <td>@reviewer</td>
-              <td><time datetime="2026-12-03">2026-12-03</time></td>
-            </tr>
-            <tr data-id="82051739" data-owner="mine">
-              <td class="issue-title"><span class="issue-id">#82051739</span><span>验证安装镜像的下载回退</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="pending">待执行</span></td>
-              <td>@builder</td>
-              <td><time datetime="2026-12-03">2026-12-03</time></td>
-            </tr>
-            <tr data-id="24918307" data-owner="mine">
-              <td class="issue-title"><span class="issue-id">#24918307</span><span>整理执行器的版本展示</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="idle">空闲</span></td>
-              <td>@reviewer</td>
-              <td><time datetime="2026-12-02">2026-12-02</time></td>
-            </tr>
-            <tr data-id="37068219" data-owner="other" hidden>
-              <td class="issue-title"><span class="issue-id">#37068219</span><span>检查会话附件的访问范围</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="running">运行中</span></td>
-              <td>@builder</td>
-              <td><time datetime="2026-12-02">2026-12-02</time></td>
-            </tr>
-            <tr data-id="60539172" data-owner="mine">
-              <td class="issue-title"><span class="issue-id">#60539172</span><span>更新多工作区的部署示例</span></td>
-              <td><span class="status" data-tone="open">开放</span></td>
-              <td><span class="status" data-tone="pending">待执行</span></td>
-              <td>@coordinator</td>
-              <td><time datetime="2026-12-01">2026-12-01</time></td>
-            </tr>
-            <tr data-id="94622751" data-owner="mine" data-participating="true">
-              <td class="issue-title"><span class="issue-id">#94622751</span><span>补充设备注册说明</span></td>
-              <td><span class="status" data-tone="closed">已关闭</span></td>
-              <td><span class="status" data-tone="idle">空闲</span></td>
-              <td>@builder</td>
-              <td><time datetime="2026-11-30">2026-11-30</time></td>
-            </tr>
-            <tr data-id="31278645" data-owner="other" hidden>
-              <td class="issue-title"><span class="issue-id">#31278645</span><span>核对运行详情的日志分页</span></td>
-              <td><span class="status" data-tone="closed">已关闭</span></td>
-              <td><span class="status" data-tone="idle">空闲</span></td>
-              <td>@reviewer</td>
-              <td><time datetime="2026-11-29">2026-11-29</time></td>
-            </tr>
-            <tr data-id="75304129" data-owner="mine">
-              <td class="issue-title"><span class="issue-id">#75304129</span><span>确认旧会话链接可继续访问</span></td>
-              <td><span class="status" data-tone="closed">已关闭</span></td>
-              <td><span class="status" data-tone="idle">空闲</span></td>
-              <td>@coordinator</td>
-              <td><time datetime="2026-11-27">2026-11-27</time></td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="issue-browser" id="issue-browser">
+        <div class="issue-results">
+          <ul class="issue-list" id="list-layout" aria-label="Issues 列表">
+            <li data-id="58271643" data-owner="mine" data-participating="true" data-goal="确认一台 Client 接入两个 Workspace 后，两边仍能独立运行。">
+              <button class="issue-item" type="button" data-issue-open="58271643" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">让 Agent 在两个 Workspace 独立执行</strong><time datetime="2026-12-04">2026-12-04</time></span>
+                <span class="item-meta"><span class="issue-id">#58271643</span><span class="issue-agent">@coordinator</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="running">运行中</span></span>
+              </button>
+            </li>
+            <li data-id="71943206" data-owner="mine" data-participating="true" data-goal="重置一个设备登记后，复查另一个 Workspace 的连接和执行状态。">
+              <button class="issue-item" type="button" data-issue-open="71943206" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">复查重置设备后的连接状态</strong><time datetime="2026-12-04">2026-12-04</time></span>
+                <span class="item-meta"><span class="issue-id">#71943206</span><span class="issue-agent">@reviewer</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="running">运行中</span></span>
+              </button>
+            </li>
+            <li data-id="45196038" data-owner="mine" data-participating="true" data-goal="明确新版包含的功能，以及 Client 升级是否随本次发布一同交付。">
+              <button class="issue-item" type="button" data-issue-open="45196038" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">确认新版的发布范围</strong><time datetime="2026-12-03">2026-12-03</time></span>
+                <span class="item-meta"><span class="issue-id">#45196038</span><span class="issue-agent">@coordinator</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="waiting">等待回复</span></span>
+              </button>
+            </li>
+            <li data-id="60742715" data-owner="other" data-participating="true" hidden data-goal="补齐设备版本、升级成功、失败和重连的验收条件。">
+              <button class="issue-item" type="button" data-issue-open="60742715" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">补齐 Client 升级验收条件</strong><time datetime="2026-12-03">2026-12-03</time></span>
+                <span class="item-meta"><span class="issue-id">#60742715</span><span class="issue-agent">@reviewer</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="waiting">等待回复</span></span>
+              </button>
+            </li>
+            <li data-id="82051739" data-owner="mine" data-goal="模拟首选下载源不可用，验证安装能切换到可用镜像。">
+              <button class="issue-item" type="button" data-issue-open="82051739" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">验证安装镜像的下载回退</strong><time datetime="2026-12-03">2026-12-03</time></span>
+                <span class="item-meta"><span class="issue-id">#82051739</span><span class="issue-agent">@builder</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="pending">待执行</span></span>
+              </button>
+            </li>
+            <li data-id="24918307" data-owner="mine" data-goal="明确设备页如何同时展示 Client 和执行器版本。">
+              <button class="issue-item" type="button" data-issue-open="24918307" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">整理执行器的版本展示</strong><time datetime="2026-12-02">2026-12-02</time></span>
+                <span class="item-meta"><span class="issue-id">#24918307</span><span class="issue-agent">@reviewer</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="idle">空闲</span></span>
+              </button>
+            </li>
+            <li data-id="37068219" data-owner="other" hidden data-goal="验证会话附件只对具备相应 Workspace 及会话权限的用户开放。">
+              <button class="issue-item" type="button" data-issue-open="37068219" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">检查会话附件的访问范围</strong><time datetime="2026-12-02">2026-12-02</time></span>
+                <span class="item-meta"><span class="issue-id">#37068219</span><span class="issue-agent">@builder</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="running">运行中</span></span>
+              </button>
+            </li>
+            <li data-id="60539172" data-owner="mine" data-goal="补齐同一台 Client 接入多个 Workspace 的部署和验证示例。">
+              <button class="issue-item" type="button" data-issue-open="60539172" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">更新多工作区的部署示例</strong><time datetime="2026-12-01">2026-12-01</time></span>
+                <span class="item-meta"><span class="issue-id">#60539172</span><span class="issue-agent">@coordinator</span><span class="status" data-tone="open">开放</span><span class="status" data-tone="pending">待执行</span></span>
+              </button>
+            </li>
+            <li data-id="94622751" data-owner="mine" data-participating="true" data-goal="整理通过一条终端命令安装并注册 Client 的使用说明。">
+              <button class="issue-item" type="button" data-issue-open="94622751" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">补充设备注册说明</strong><time datetime="2026-11-30">2026-11-30</time></span>
+                <span class="item-meta"><span class="issue-id">#94622751</span><span class="issue-agent">@builder</span><span class="status" data-tone="closed">已关闭</span><span class="status" data-tone="idle">空闲</span></span>
+              </button>
+            </li>
+            <li data-id="31278645" data-owner="other" hidden data-goal="确认打开运行详情时才加载日志，并按页读取。">
+              <button class="issue-item" type="button" data-issue-open="31278645" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">核对运行详情的日志分页</strong><time datetime="2026-11-29">2026-11-29</time></span>
+                <span class="item-meta"><span class="issue-id">#31278645</span><span class="issue-agent">@reviewer</span><span class="status" data-tone="closed">已关闭</span><span class="status" data-tone="idle">空闲</span></span>
+              </button>
+            </li>
+            <li data-id="75304129" data-owner="mine" data-goal="验证升级后旧会话链接仍能打开默认 Workspace 中的会话。">
+              <button class="issue-item" type="button" data-issue-open="75304129" aria-pressed="false" aria-controls="issue-panel">
+                <span class="item-top"><strong class="issue-title">确认旧会话链接可继续访问</strong><time datetime="2026-11-27">2026-11-27</time></span>
+                <span class="item-meta"><span class="issue-id">#75304129</span><span class="issue-agent">@coordinator</span><span class="status" data-tone="closed">已关闭</span><span class="status" data-tone="idle">空闲</span></span>
+              </button>
+            </li>
+          </ul>
+          <div class="board" id="board-layout" hidden></div>
+          <p class="empty-state" id="empty-state" hidden>没有符合条件的 Issue。</p>
+        </div>
+        <aside class="issue-panel" id="issue-panel" aria-labelledby="selected-issue-title" hidden>
+          <div class="issue-panel-inner">
+            <div class="issue-panel-head">
+              <div class="issue-panel-meta">
+                <span class="muted" id="selected-issue-id"></span>
+                <span class="status" id="selected-issue-status"></span>
+              </div>
+              <button class="control close-issue" type="button" id="close-issue" aria-label="关闭详情">×</button>
+            </div>
+            <h2 class="issue-panel-title" id="selected-issue-title" tabindex="-1"></h2>
+            <div class="display-mode issue-views" role="group" aria-label="协作记录视图">
+              <button class="control" type="button" data-detail-view="issue" aria-pressed="true">Issue</button>
+              <button class="control" type="button" data-detail-view="conversation" aria-pressed="false">Conversation</button>
+            </div>
+            <dl class="issue-properties">
+              <div><dt>协调 Agent</dt><dd id="selected-issue-agent"></dd></div>
+              <div><dt>执行进度</dt><dd id="selected-issue-execution"></dd></div>
+              <div><dt>创建时间</dt><dd><time id="selected-issue-date"></time></dd></div>
+            </dl>
+            <div class="detail-content" id="issue-panel-content"></div>
+            <div class="message-composer">
+              <label for="detail-message">继续对话</label>
+              <textarea id="detail-message" rows="3" placeholder="补充要求或继续讨论"></textarea>
+              <div class="composer-actions">
+                <label for="detail-recipient">收件人</label>
+                <select class="field" id="detail-recipient"><option></option></select>
+                <button class="control" type="button" disabled>发送</button>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
-      <div class="board" id="board-layout" hidden></div>
-      <p class="empty-state" id="empty-state" hidden>没有符合条件的 Issue。</p>
+
+      <template id="registration-issue">
+        <div class="issue-body">
+          <h2>目标与验收</h2>
+          <p>同一台电脑接到两个 Workspace 的任务时，每个 Workspace 都能独立执行和验收。</p>
+          <ol>
+            <li>在两个 Workspace 分别注册这台电脑，两个设备都能上线。</li>
+            <li>重置其中一个设备时，另一个设备继续在线。</li>
+          </ol>
+          <details>
+            <summary>正文版本 · v1</summary>
+            <p>v1 · 确认设备注册和独立连接的验收条件。</p>
+          </details>
+        </div>
+        <div class="issue-updates">
+          <h2>Updates</h2>
+          <div class="issue-update" id="update-registration">
+            <h3>双工作区注册验证通过</h3>
+            <p>协调 Agent 已确认同一台电脑的两份注册可以同时上线。设备重置仍待复查。</p>
+            <ul>
+              <li>
+                <details>
+                  <summary>原文 · 用户确认验收条件</summary>
+                  <p>先让两个 Workspace 都跑起来，再重置一边，确认另一边继续在线。</p>
+                </details>
+              </li>
+              <li>
+                <details>
+                  <summary>原文 · 两份注册都已上线</summary>
+                  <p>两份注册都已上线。我已把这一步的结论写入 Issue，接下来验证设备重置。</p>
+                </details>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <details>
+          <summary>关联 Issue</summary>
+          <p class="muted">暂无子 Issue。</p>
+          <!-- 子 Issue 有自己的 Issue / Conversation 视图。 -->
+        </details>
+      </template>
+      <template id="registration-conversation">
+        <div class="conversation-messages">
+          <h2>讨论与执行</h2>
+          <p class="muted">执行进度 · 运行中</p>
+          <div class="message" id="message-request">
+            <h3>用户</h3>
+            <p>先让两个 Workspace 都跑起来，再重置一边，确认另一边继续在线。</p>
+          </div>
+          <div class="message" id="message-registration">
+            <h3>@coordinator</h3>
+            <p>两份注册都已上线。我已把这一步的结论写入 Issue，接下来验证设备重置。</p>
+            <p class="muted">对应 Update · 双工作区注册验证通过</p>
+          </div>
+        </div>
+        <div class="execution-branches">
+          <h2>执行子会话</h2>
+          <details>
+            <summary>验证设备重置 · 运行中</summary>
+            <p>@coordinator 委派 @tester 复查重置后另一条连接的状态。</p>
+          </details>
+          <!-- 执行子会话是本 Conversation 的委派记录，回报给本会话的协调 Agent。 -->
+        </div>
+      </template>
 
       <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-title">
         <form class="save-form" id="save-form">
@@ -451,12 +581,17 @@
   <script>
     // The list markup is also the sample data for the board.
     const byId = id => document.getElementById(id);
-    const issues = Array.from(byId("issue-rows").rows, row => {
-      const [title, status, execution, agent] = row.cells;
+    const issues = Array.from(byId("list-layout").children, row => {
+      const [status, execution] = row.querySelectorAll(".status");
       return {
-        row, ...row.dataset, title: title.lastElementChild.textContent, agent: agent.textContent,
-        status: status.firstElementChild.dataset.tone,
-        execution: execution.firstElementChild.dataset.tone, executionLabel: execution.textContent,
+        row, ...row.dataset,
+        title: row.querySelector(".issue-title").textContent,
+        agent: row.querySelector(".issue-agent").textContent,
+        created: row.querySelector("time").dateTime,
+        status: status.dataset.tone,
+        statusLabel: status.textContent,
+        execution: execution.dataset.tone,
+        executionLabel: execution.textContent,
       };
     });
 
@@ -472,6 +607,11 @@
     const fields = { status: byId("issue-status"), execution: byId("execution"), agent: byId("agent") };
     const fieldLabels = { status: "状态", execution: "执行", agent: "协调 Agent" };
     const board = byId("board-layout");
+    const issueBrowser = byId("issue-browser");
+    const issuePanel = byId("issue-panel");
+    const detailContent = byId("issue-panel-content");
+    const detailTitle = byId("selected-issue-title");
+    const detailTabs = issuePanel.querySelectorAll("[data-detail-view]");
     const saveDialog = byId("save-dialog");
     const saveForm = byId("save-form");
     const nameField = byId("save-name");
@@ -498,6 +638,8 @@
     }
     let selected = "mine";
     let state = { ...defaults, ...presets.mine.state };
+    let currentIssue = null;
+    let detailView = "issue";
 
     function node(tag, text, className) {
       const item = document.createElement(tag);
@@ -522,14 +664,67 @@
       );
     }
 
+    function syncIssueSelection() {
+      for (const button of issueBrowser.querySelectorAll("[data-issue-open]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.issueOpen === currentIssue?.id));
+      }
+    }
+
+    function renderIssueContent() {
+      for (const button of detailTabs) {
+        button.setAttribute("aria-pressed", String(button.dataset.detailView === detailView));
+      }
+      if (currentIssue.id === "58271643") {
+        detailContent.replaceChildren(byId("registration-" + detailView).content.cloneNode(true));
+        return;
+      }
+      if (detailView === "conversation") {
+        detailContent.replaceChildren(node("h2", "讨论与执行"), node("p", "暂无会话消息。", "muted"));
+        return;
+      }
+      const goal = node("div");
+      goal.append(node("h2", "目标与验收"), node("p", currentIssue.goal));
+      const updates = node("div");
+      updates.append(node("h2", "Updates"), node("p", "暂无已发布的 Update。", "muted"));
+      detailContent.replaceChildren(goal, updates);
+    }
+
+    function showIssue(issue) {
+      currentIssue = issue;
+      issuePanel.hidden = !issue;
+      issueBrowser.toggleAttribute("data-detail-open", Boolean(issue));
+      syncIssueSelection();
+      if (!issue) return;
+
+      detailView = "issue";
+      detailTitle.textContent = issue.title;
+      byId("selected-issue-id").textContent = "#" + issue.id;
+      const badge = byId("selected-issue-status");
+      badge.textContent = issue.statusLabel;
+      badge.dataset.tone = issue.status;
+      byId("selected-issue-agent").textContent = issue.agent;
+      byId("selected-issue-execution").replaceChildren(statusBadge(issue.executionLabel, issue.execution));
+      const created = byId("selected-issue-date");
+      created.textContent = issue.created;
+      created.dateTime = issue.created;
+      byId("detail-message").value = "";
+      const recipient = byId("detail-recipient").options[0];
+      recipient.textContent = issue.agent;
+      renderIssueContent();
+      issuePanel.scrollTop = 0;
+    }
+
     function drawBoard(rows) {
       board.replaceChildren(...[["open", "开放"], ["closed", "已关闭"]].map(([status, label]) => {
         const matching = rows.filter(issue => issue.status === status);
         const column = node("section", "", "board-column");
         column.append(node("h2", label + " · " + matching.length));
         for (const issue of matching) {
-          const card = node("div", "", "board-card");
-          card.append(node("p", "#" + issue.id + " · " + issue.agent, "muted"), node("p", issue.title),
+          const card = node("button", "", "board-card");
+          card.type = "button";
+          card.dataset.issueOpen = issue.id;
+          card.setAttribute("aria-controls", "issue-panel");
+          card.append(node("span", "#" + issue.id + " · " + issue.agent, "muted"), node("strong", issue.title),
             statusBadge(issue.executionLabel, issue.execution));
           column.append(card);
         }
@@ -556,6 +751,8 @@
         drawBoard(rows);
       }
       for (const [layout, region] of Object.entries(layouts)) region.hidden = layout !== state.layout || rows.length === 0;
+      if (currentIssue && !rows.includes(currentIssue)) showIssue(null);
+      else syncIssueSelection();
       for (const button of document.querySelectorAll("[data-layout]")) {
         button.setAttribute("aria-pressed", String(button.dataset.layout === state.layout));
       }
@@ -591,6 +788,24 @@
     }
 
     for (const view of savedViews) addSavedView(view);
+    issueBrowser.addEventListener("click", event => {
+      const button = event.target.closest("[data-issue-open]");
+      if (!button) return;
+      const issue = issues.find(item => item.id === button.dataset.issueOpen);
+      if (currentIssue !== issue) showIssue(issue);
+      detailTitle.focus();
+    });
+    byId("close-issue").addEventListener("click", () => {
+      const issue = currentIssue;
+      showIssue(null);
+      layouts[state.layout].querySelector(`[data-issue-open="${issue.id}"]`)?.focus();
+    });
+    for (const button of detailTabs) {
+      button.addEventListener("click", () => {
+        detailView = button.dataset.detailView;
+        renderIssueContent();
+      });
+    }
     document.querySelector(".sidebar-content").addEventListener("click", event => {
       const button = event.target.closest("[data-view]");
       if (button) selectView(button.dataset.view);
