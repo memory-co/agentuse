@@ -69,7 +69,7 @@
       font-weight: 650;
     }
     .sidebar-content { padding: .875rem .625rem; }
-    .workspace-switcher ul, .view-items, .issue-tree { margin: 0; list-style: none; }
+    .workspace-switcher ul, .view-items { margin: 0; list-style: none; }
     .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
     .view-items { padding: 0; }
     .view-items li + li { margin-top: 2px; }
@@ -158,9 +158,6 @@
     tbody tr:hover { background: var(--sidebar); }
     .issue-title { width: 48%; font-weight: 620; }
     .issue-id { margin-right: .375rem; color: var(--muted); font-weight: 400; text-wrap: nowrap; }
-    .issue-tree { padding: .5rem 1rem; }
-    .issue-tree .issue-tree { margin-left: .5rem; padding: 0 0 0 .875rem; border-left: 1px solid var(--line); }
-    .tree-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .625rem; padding: .625rem 0; border-bottom: 1px solid var(--line); }
     .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 1rem; }
     .board-column { padding: .75rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); }
     .board-column h2 { margin: 0 0 .625rem; font-size: .875rem; }
@@ -274,7 +271,6 @@
           </details>
           <div class="display-mode" role="group" aria-label="呈现方式">
             <button class="control" type="button" data-layout="list" aria-pressed="true">列表</button>
-            <button class="control" type="button" data-layout="tree" aria-pressed="false">树形</button>
             <button class="control" type="button" data-layout="board" aria-pressed="false">看板</button>
           </div>
           <button class="control primary" type="button" data-save-scope="personal">保存视图</button>
@@ -301,7 +297,7 @@
               <td>@coordinator</td>
               <td><time datetime="2026-12-04">2026-12-04</time></td>
             </tr>
-            <tr data-id="71943206" data-owner="mine" data-participating="true" data-parent="58271643">
+            <tr data-id="71943206" data-owner="mine" data-participating="true">
               <td class="issue-title"><span class="issue-id">#71943206</span><span>复查重置设备后的连接状态</span></td>
               <td><span class="status" data-tone="open">开放</span></td>
               <td><span class="status" data-tone="running">运行中</span></td>
@@ -315,7 +311,7 @@
               <td>@coordinator</td>
               <td><time datetime="2026-12-03">2026-12-03</time></td>
             </tr>
-            <tr data-id="60742715" data-owner="other" data-participating="true" data-parent="45196038" hidden>
+            <tr data-id="60742715" data-owner="other" data-participating="true" hidden>
               <td class="issue-title"><span class="issue-id">#60742715</span><span>补齐 Client 升级验收条件</span></td>
               <td><span class="status" data-tone="open">开放</span></td>
               <td><span class="status" data-tone="waiting">等待回复</span></td>
@@ -374,7 +370,6 @@
           </tbody>
         </table>
       </div>
-      <div id="tree-layout" hidden></div>
       <div class="board" id="board-layout" hidden></div>
       <p class="empty-state" id="empty-state" hidden>没有符合条件的 Issue。</p>
 
@@ -398,13 +393,13 @@
     </div>
   </div>
   <script>
-    // The list markup is also the sample data for the tree and board.
+    // The list markup is also the sample data for the board.
     const byId = id => document.getElementById(id);
     const issues = Array.from(byId("issue-rows").rows, row => {
       const [title, status, execution, agent] = row.cells;
       return {
         row, ...row.dataset, title: title.lastElementChild.textContent, agent: agent.textContent,
-        status: status.firstElementChild.dataset.tone, statusLabel: status.textContent,
+        status: status.firstElementChild.dataset.tone,
         execution: execution.firstElementChild.dataset.tone, executionLabel: execution.textContent,
       };
     });
@@ -422,13 +417,11 @@
     const fieldLabels = { status: "状态", execution: "执行", agent: "协调 Agent" };
     const search = byId("search");
     const board = byId("board-layout");
-    const tree = byId("tree-layout");
     const saveDialog = byId("save-dialog");
     const saveForm = byId("save-form");
     const nameField = byId("save-name");
     const layouts = {
       list: byId("list-layout"),
-      tree,
       board,
     };
 
@@ -438,7 +431,11 @@
       const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
       if (Array.isArray(stored)) {
         savedViews = stored.filter(view => view && typeof view.id === "string" && typeof view.name === "string" &&
-          (view.scope === "public" || view.scope === "personal") && Object.hasOwn(layouts, view.state?.layout));
+          (view.scope === "public" || view.scope === "personal") &&
+          (Object.hasOwn(layouts, view.state?.layout) || view.state?.layout === "tree"))
+          .map(view => view.state.layout === "tree"
+            ? { ...view, state: { ...view.state, layout: defaults.layout } }
+            : view);
       }
     } catch {
       // A standalone preview may have no storage. Views still work for the current page.
@@ -469,31 +466,6 @@
         (!view.agent || issue.agent === view.agent) &&
         (!query || issue.id.includes(query) || issue.title.toLowerCase().includes(query))
       );
-    }
-
-    function drawTree(rows) {
-      const visible = new Set(rows.map(issue => issue.id));
-      const byParent = new Map();
-      for (const issue of rows) {
-        const parent = visible.has(issue.parent) ? issue.parent : "";
-        if (!byParent.has(parent)) byParent.set(parent, []);
-        byParent.get(parent).push(issue);
-      }
-      function branch(parent) {
-        const list = node("ul", "", "issue-tree");
-        for (const issue of byParent.get(parent) || []) {
-          const item = node("li");
-          const header = node("div", "", "tree-row");
-          header.append(node("span", "#" + issue.id, "muted"), node("strong", issue.title),
-            statusBadge(issue.statusLabel, issue.status), statusBadge(issue.executionLabel, issue.execution));
-          if (!parent && issue.parent) header.append(node("span", "父 Issue #" + issue.parent, "muted"));
-          item.append(header);
-          if (byParent.has(issue.id)) item.append(branch(issue.id));
-          list.append(item);
-        }
-        return list;
-      }
-      tree.replaceChildren(branch(""));
     }
 
     function drawBoard(rows) {
@@ -527,8 +499,6 @@
       if (state.layout === "list") {
         const matches = new Set(rows);
         for (const issue of issues) issue.row.hidden = !matches.has(issue);
-      } else if (state.layout === "tree") {
-        drawTree(rows);
       } else {
         drawBoard(rows);
       }
