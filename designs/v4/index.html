@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AgentUse 协作探索平台的个人首页">
   <title>Home · Default · AgentUse v4</title>
   <style>
     :root {
@@ -140,6 +141,11 @@
     .attention-list li:last-child { padding-block-end: 0; }
     .attention-list p { margin: 0; }
     .section-caption { margin: 0 0 .375rem .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+    .inbox-item { padding: .5rem; }
+    .inbox-item + .inbox-item { border-block-start: 1px solid var(--line); }
+    .inbox-item strong { display: block; font-size: .875rem; font-weight: 620; }
+    .inbox-item p { margin: .25rem 0; }
+    .inbox-item > .status { display: inline-block; padding: .0625rem .5rem; }
     .context-content > div + div { margin-block-start: 1.375rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
     .context-content dl, .settings-section dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
     dt { color: var(--muted); }
@@ -239,14 +245,24 @@
       <div class="sidebar-content">
         <div class="section-actions segmented" role="group" aria-label="Home 视图">
           <input class="choice-input" type="radio" id="home-start" name="home-view" checked>
-          <label for="home-start">开始工作</label>
+          <label for="home-start">开始探索</label>
           <input class="choice-input" type="radio" id="home-overview" name="home-view">
           <label for="home-overview">概况</label>
         </div>
-        <div class="recent-conversations">
-          <h3 class="section-caption">最近会话</h3>
-          <ul class="sidebar-list"><li><span>让 Agent 在两个 Workspace 独立执行</span></li></ul>
-        </div>
+        <section class="inbox" aria-labelledby="inbox-title">
+          <h3 class="section-caption" id="inbox-title">收件箱</h3>
+          <ul class="sidebar-list">
+            <li class="inbox-item">
+              <strong>确认新版的发布范围</strong>
+              <p class="muted">@coordinator 问你这次是否包含 Client 升级。</p>
+              <span class="status">待回复</span>
+            </li>
+            <li class="inbox-item">
+              <strong>让 Agent 在两个 Workspace 独立执行</strong>
+              <p class="muted">@reviewer 向你同步了设备连接的验证进展。</p>
+            </li>
+          </ul>
+        </section>
       </div>
     </div>
 
@@ -254,22 +270,22 @@
       <div class="panel-bar">Home</div>
       <div class="main-content start-view">
         <div class="page-header">
-          <h1>今天要做什么？</h1>
+          <h1>今天想探索什么？</h1>
         </div>
         <div class="new-work" id="start-work">
           <div class="message-composer">
-            <label for="first-message">交给 Agent 的工作</label>
-            <div><textarea id="first-message" rows="3" placeholder="描述要完成的事、约束和验收标准"></textarea></div>
+            <label for="first-message">和 Agent 一起探索</label>
+            <div><textarea id="first-message" rows="3" placeholder="从一个问题、一个想法，或一件想验证的事开始"></textarea></div>
             <div class="composer-actions">
               <label for="coordinator">协调 Agent</label>
               <select id="coordinator"><option>@coordinator</option></select>
-              <button type="button" disabled>发送并开始</button>
+              <button type="button" disabled>发送</button>
             </div>
           </div>
-          <p class="muted">首次发送后，打开新工作的 Conversation。同一项工作会同时出现在最近会话和 Issues 中。</p>
+          <p class="muted">发送后开启协作会话。可以从 Issues 查看探索的目标和阶段结论。</p>
         </div>
         <div class="continue-work">
-          <h2>继续工作</h2>
+          <h2>继续探索</h2>
           <div class="work-item">
             <h3>让 Agent 在两个 Workspace 独立执行</h3>
             <p class="muted">#58271643 <span class="status">开放</span></p>
@@ -280,15 +296,15 @@
 
       <div class="main-content overview-view">
         <div class="page-header">
-          <h1 class="overview-heading">会话概况</h1>
-          <p class="muted">Default Workspace · 示例数据</p>
+          <h1 class="overview-heading">我的会话概况</h1>
+          <p class="muted">Default Workspace · 我创建或参与的会话 · 示例数据</p>
         </div>
 
-        <dl class="overview-summary" aria-label="会话统计">
-          <div><dt>全部会话</dt><dd>128</dd></div>
-          <div><dt>运行中</dt><dd>5</dd></div>
-          <div><dt>等待回复</dt><dd>3</dd></div>
-          <div><dt>近 30 天新建</dt><dd>28</dd></div>
+        <dl class="overview-summary" aria-label="我的会话统计">
+          <div><dt>我的会话</dt><dd>24</dd></div>
+          <div><dt>运行中</dt><dd>2</dd></div>
+          <div><dt>待我回复</dt><dd>1</dd></div>
+          <div><dt>近 30 天创建</dt><dd>7</dd></div>
         </dl>
 
         <div class="activity-card">
@@ -303,7 +319,7 @@
               <label for="activity-total">累计用量</label>
             </div>
           </div>
-          <p class="activity-note muted">最近 26 周 · 按会话汇总已报告的输入和输出 Token</p>
+          <p class="activity-note muted">最近 26 周 · 汇总我的会话中已报告的输入和输出 Token</p>
 
           <figure class="activity-chart daily-view">
             <div class="activity-grid" role="img" aria-label="6 月至 11 月每日 Token 用量热力图。9 月开始活跃，11 月用量最高。">
@@ -437,11 +453,11 @@
         </div>
 
         <div class="attention-card">
-          <h2>需要关注</h2>
+          <h2>需要我关注</h2>
           <ul class="attention-list">
             <li>
-              <div><strong>确认新版的发布范围</strong><p class="muted">等待确认是否包含 Client 升级</p></div>
-              <span class="status">等待回复</span>
+              <div><strong>确认新版的发布范围</strong><p class="muted">等我确认是否包含 Client 升级</p></div>
+              <span class="status">待我回复</span>
             </li>
             <li>
               <div><strong>让 Agent 在两个 Workspace 独立执行</strong><p class="muted">正在验证重置一侧设备后的连接状态</p></div>
