@@ -23,7 +23,6 @@
       grid-template-columns: 4rem 14rem minmax(0, 1fr);
       min-height: 100vh;
     }
-    .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 14rem minmax(0, 1fr) 15rem; }
     .app-shell > div { min-width: 0; overflow-wrap: anywhere; }
     .global-rail, .section-sidebar { border-inline-end: 1px solid var(--line); }
     .global-rail {
@@ -37,8 +36,7 @@
       height: 100dvh;
       background: var(--rail);
     }
-    .section-sidebar, .context-sidebar { background: var(--sidebar); }
-    .context-sidebar { border-inline-start: 1px solid var(--line); }
+    .section-sidebar { background: var(--sidebar); }
     .panel-bar {
       display: flex;
       align-items: center;
@@ -101,24 +99,29 @@
       box-shadow: 0 .25rem .875rem #27344e12;
     }
     .account-panel strong { display: block; margin-block-end: .25rem; }
-    .rail-item[aria-current="page"], .sidebar-list [aria-current="page"], .workspace-switcher [aria-current="page"] {
+    .rail-item[aria-current="page"], .workspace-switcher [aria-current="page"], .settings-nav input:checked + label {
       background: var(--active);
       color: var(--accent);
       font-weight: 650;
     }
-    .sidebar-content, .context-content { padding: 1.125rem .875rem; }
-    .sidebar-content ul, .workspace-switcher ul { margin: 0; list-style: none; }
-    .sidebar-content ul { padding: 0; }
-    .sidebar-content li + li { margin-block-start: .25rem; }
-    .sidebar-content li > span, .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
-    .section-actions > span { display: block; width: fit-content; margin-block-end: 1.25rem; padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; font-weight: 600; }
-    .section-caption { margin: 0 0 .375rem .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
-    .context-content > div + div { margin-block-start: 1.375rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
-    .context-content dl, .settings-section dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
+    .workspace-switcher ul { margin: 0; list-style: none; }
+    .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
+    .settings-nav { display: grid; gap: 1rem; padding: .875rem .625rem; }
+    .nav-group h2 { margin: 0 0 .25rem; padding-inline: .625rem; color: var(--muted); font-size: .75rem; }
+    .settings-nav label { display: block; padding: .375rem .625rem; border-radius: .375rem; cursor: pointer; }
+    .settings-nav label:hover { background: var(--rail); }
+    .settings-nav input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .settings-nav input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .settings-panel { display: none; }
+    .app-shell:has(#nav-account:checked) #account,
+    .app-shell:has(#nav-workspace:checked) #workspace,
+    .app-shell:has(#nav-members:checked) #members,
+    .app-shell:has(#nav-devices:checked) #devices,
+    .app-shell:has(#nav-server:checked) #server { display: block; }
+    .settings-panel dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
     dt { color: var(--muted); }
     dd { margin: 0; }
-    .main-content { width: 100%; max-width: 58rem; margin-inline: auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 3rem; }
-    .main-content > div + div { margin-block-start: 1.5rem; }
+    .main-content { width: 100%; max-width: 58rem; margin-inline: auto; padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 3rem; }
     h1, h2, h3 { margin: 0 0 .625rem; line-height: 1.3; letter-spacing: -.015em; }
     h1 { font-size: clamp(1.5rem, 2.4vw, 2.125rem); font-weight: 680; }
     h2 { font-size: 1rem; font-weight: 650; }
@@ -126,55 +129,34 @@
     p { margin: 0 0 .625rem; }
     p:last-child { margin-block-end: 0; }
     .muted { color: var(--muted); font-size: .8125rem; }
-    .new-work, .continue-work { max-width: 42rem; }
-    .message-composer, .work-item, .issue-update {
-      padding: 1rem;
-      border: 1px solid var(--line);
-      border-radius: .75rem;
-      background: #fff;
-    }
-    .message-composer label { font-size: .8125rem; font-weight: 600; }
-    .new-work > .muted { margin-block-start: .75rem; }
-    textarea {
-      display: block;
-      width: 100%;
-      min-height: 5.5rem;
-      margin: .375rem 0 .625rem;
-      padding: .625rem .75rem;
-      border: 1px solid var(--line);
-      border-radius: .5rem;
-      background: var(--sidebar);
-      color: inherit;
-      font: inherit;
-      resize: vertical;
-    }
-    select, button { max-width: 100%; min-height: 2rem; padding: .25rem .5rem; border: 1px solid var(--line); border-radius: .375rem; background: white; color: inherit; font: inherit; font-size: .8125rem; }
-    button:disabled { background: var(--rail); color: var(--muted); }
-    .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
-    .composer-actions button { margin-inline-start: auto; }
-    .work-item, .issue-update { background: var(--sidebar); }
-    .work-item-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-block-start: .625rem; color: var(--accent); font-size: .8125rem; font-weight: 600; }
-    .record-header { padding-block-end: 1rem; border-block-end: 1px solid var(--line); }
-    .record-views { display: flex; width: fit-content; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); font-size: .8125rem; }
-    .record-views > span { padding: .25rem .625rem; border-radius: .375rem; color: var(--muted); }
-    .record-views [aria-current="page"] { background: var(--active); color: var(--accent); font-weight: 650; }
+    .settings-panel > :not(:first-child) { margin-block-start: 1rem; }
+    .settings-card { padding: 1rem; border: 1px solid var(--line); border-radius: .625rem; }
+    .settings-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+    .settings-form label { display: grid; flex: 1 1 12rem; min-width: 0; gap: .25rem; font-size: .8125rem; }
+    .field, .control { min-width: 0; min-height: 2.125rem; max-width: 100%; padding: .25rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; color: inherit; font: inherit; font-size: .8125rem; }
+    .control { cursor: pointer; }
+    .control:disabled { background: var(--rail); color: var(--muted); cursor: default; }
+    .control.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .625rem 0; border-block-start: 1px solid var(--line); }
+    .settings-row:last-child { padding-block-end: 0; }
+    .settings-row p { margin: 0; }
+    .row-actions, .device-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .device-heading { margin-block-end: .375rem; }
+    .device-heading h2 { margin: 0; }
     .status { display: inline-block; padding: .0625rem .5rem; border-radius: 1rem; background: var(--active); color: var(--accent); font-size: .75rem; }
-    .message { padding: .875rem 0; border-block-end: 1px solid var(--line); }
-    .issue-list { overflow-x: auto; border: 1px solid var(--line); border-radius: .625rem; }
-    table { width: 100%; border-collapse: collapse; }
-    caption, th, td { padding: .625rem .875rem; text-align: start; }
-    caption { color: var(--muted); font-size: .8125rem; }
-    th { background: var(--sidebar); color: var(--muted); font-size: .8125rem; font-weight: 650; }
-    th, td, .settings-section + .settings-section { border-block-start: 1px solid var(--line); }
-    .settings-section + .settings-section { padding-block-start: 1rem; }
+    .status.online { background: #e4f3ef; color: #225e51; }
+    .status.pending { background: #fff2da; color: #775221; }
+    .device-card + .device-card { margin-block-start: .75rem; }
+    #pending-devices:empty { display: none; }
+    .command { margin: .625rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--sidebar); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .harness-switch { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
     details > summary { cursor: pointer; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 64rem) {
-      .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
-      .context-sidebar { grid-column: 3; border-inline-start: 0; border-block-start: 1px solid var(--line); }
+      .app-shell { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
     }
     @media (max-width: 38rem) {
-      .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: minmax(0, 1fr); }
+      .app-shell { grid-template-columns: minmax(0, 1fr); }
       .global-rail { flex-direction: row; align-items: center; align-self: stretch; height: auto; padding-inline: .875rem; }
       .global-rail, .section-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
       .workspace-switcher { border-block-end: 0; }
@@ -183,9 +165,7 @@
       .rail-footer { display: flex; gap: .25rem; margin-block-start: 0; margin-inline-start: auto; padding: 0; }
       .account-panel { inset: calc(100% + .5rem) 0 auto auto; }
       .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
-      .sidebar-content { padding-block: .625rem; }
-      .section-actions > span { margin-block-end: .625rem; }
-      .context-sidebar { grid-column: auto; }
+      .settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
       .main-content { padding-block-start: 1.25rem; }
     }
     @media (max-width: 23rem) {
@@ -195,7 +175,7 @@
   </style>
 </head>
 <body>
-  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <!-- 布局顺序：全局导航 → 设置分组 → 当前设置页。 -->
   <div class="app-shell">
     <div class="global-rail" role="navigation" aria-label="全局导航">
       <div class="workspace-switcher">
@@ -229,44 +209,165 @@
     </div>
 
     <div class="section-sidebar" role="navigation" aria-label="Settings 页面导航">
-      <div class="panel-bar">Default</div>
-      <div class="sidebar-content">
-        <ul class="sidebar-list">
-          <li><span>Workspace</span></li>
-          <li><span>执行资源</span></li>
-          <li><span>我的账号</span></li>
-          <li><span>Server</span></li>
-        </ul>
+      <div class="panel-bar">设置</div>
+      <div class="settings-nav" role="radiogroup" aria-label="设置页面">
+        <div class="nav-group">
+          <h2>个人</h2>
+          <input type="radio" name="settings" id="nav-account" aria-controls="account">
+          <label for="nav-account">个人资料</label>
+        </div>
+        <div class="nav-group">
+          <h2>工作区</h2>
+          <input type="radio" name="settings" id="nav-workspace" aria-controls="workspace">
+          <label for="nav-workspace">常规</label>
+          <input type="radio" name="settings" id="nav-members" aria-controls="members" checked>
+          <label for="nav-members">成员</label>
+        </div>
+        <div class="nav-group">
+          <h2>连接与执行</h2>
+          <input type="radio" name="settings" id="nav-devices" aria-controls="devices">
+          <label for="nav-devices">设备与 Harness</label>
+        </div>
+        <div class="nav-group">
+          <h2>实例</h2>
+          <input type="radio" name="settings" id="nav-server" aria-controls="server">
+          <label for="nav-server">Server 升级</label>
+        </div>
       </div>
     </div>
 
     <div class="main-pane" role="main">
-      <div class="panel-bar">Settings</div>
+      <div class="panel-bar">Settings / Default</div>
       <div class="main-content">
-        <div class="page-header"><h1>Settings</h1></div>
-        <div class="settings-section" id="workspace">
-          <h2>Workspace · Default</h2>
+        <section class="settings-panel" id="account" aria-labelledby="account-title">
+          <h1 id="account-title">个人资料</h1>
           <dl>
-            <dt>名称</dt><dd>Default</dd>
-            <dt>成员</dt><dd>查看成员、邀请现有账号、调整 Workspace 角色</dd>
+            <dt>账号</dt><dd>admin</dd>
+            <dt>界面语言</dt><dd>简体中文</dd>
           </dl>
-        </div>
-        <div class="settings-section" id="execution">
-          <h2>执行资源</h2>
-          <ul>
-            <li>设备与 Harness · 接入 Client 和启用执行器</li>
-          </ul>
-        </div>
-        <div class="settings-section" id="account">
-          <h2>我的账号</h2>
-          <p>账号与语言偏好</p>
-        </div>
-        <div class="settings-section" id="server">
-          <h2>Server</h2>
-          <p>实例管理与升级 · 仅实例管理员可见</p>
-        </div>
+        </section>
+
+        <section class="settings-panel" id="workspace" aria-labelledby="workspace-title">
+          <h1 id="workspace-title">工作区常规</h1>
+          <div class="settings-form">
+            <label>工作区名称 <input class="field" value="Default"></label>
+            <button class="control" type="button" disabled>保存</button>
+          </div>
+        </section>
+
+        <section class="settings-panel" id="members" aria-labelledby="members-title">
+          <div>
+            <h1 id="members-title">成员</h1>
+            <p class="muted">管理 Default 工作区的成员和角色。</p>
+          </div>
+          <div class="settings-card">
+            <h2>添加现有账号</h2>
+            <div class="settings-form">
+              <label>账号 ID <input class="field" placeholder="输入账号 ID"></label>
+              <button class="control" type="button" disabled>添加成员</button>
+            </div>
+          </div>
+          <div class="settings-card">
+            <h2>当前成员</h2>
+            <div class="settings-row">
+              <div><strong>admin</strong> <span class="muted">我</span></div>
+              <span>管理员</span>
+            </div>
+            <div class="settings-row">
+              <div><strong>林晓</strong><p class="muted">账号 ID · linxiao</p></div>
+              <div class="row-actions">
+                <select class="field" aria-label="林晓的工作区角色">
+                  <option>成员</option>
+                  <option>管理员</option>
+                </select>
+                <button class="control" type="button" disabled>移除</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-panel" id="devices" aria-labelledby="devices-title">
+          <div>
+            <h1 id="devices-title">设备与 Harness</h1>
+            <p class="muted">接入 Default 工作区的 Client，管理每台设备可使用的 Harness。</p>
+          </div>
+          <div class="settings-card">
+            <h2>添加连接设备</h2>
+            <form class="settings-form" id="register-device">
+              <label>设备名称（可选） <input class="field" name="name" maxlength="100" placeholder="留空时使用主机名"></label>
+              <button class="control primary" type="submit">生成注册命令</button>
+            </form>
+          </div>
+          <div id="pending-devices"></div>
+          <div class="settings-card device-card">
+            <div class="device-heading"><h2>开发工作站</h2><span class="status online">在线</span></div>
+            <p class="muted">Client v0.2.7 · 最近连接 刚刚</p>
+            <h3>设备上报的 Harness</h3>
+            <label class="settings-row">
+              <span><strong>Codex</strong> <span class="muted">codex · 0.4.2</span></span>
+              <input class="harness-switch" type="checkbox" role="switch" aria-label="启用 Codex" checked>
+            </label>
+            <label class="settings-row">
+              <span><strong>Claude Code</strong> <span class="muted">claudecode · 0.4.1</span></span>
+              <input class="harness-switch" type="checkbox" role="switch" aria-label="启用 Claude Code">
+            </label>
+            <label class="settings-row">
+              <span><strong>Pi</strong> <span class="muted">pi · 0.1.0 · 本机未检测到</span></span>
+              <input class="harness-switch" type="checkbox" role="switch" aria-label="启用 Pi" disabled>
+            </label>
+          </div>
+        </section>
+
+        <section class="settings-panel" id="server" aria-labelledby="server-title">
+          <h1 id="server-title">Server 升级</h1>
+          <p class="muted">实例管理与升级 · 仅实例管理员可见</p>
+        </section>
       </div>
     </div>
   </div>
+
+  <template id="pending-device">
+    <div class="settings-card device-card">
+      <div class="device-heading"><h2 tabindex="-1"></h2><span class="status pending">待注册</span></div>
+      <p>在目标电脑的终端运行这条命令。脚本复用已有兼容的 Client，缺少 Client 时会自动安装，随后完成注册并启动。</p>
+      <p class="muted">示例命令。实际注册时，Server 会为当前工作区生成命令。</p>
+      <pre class="command"><code>curl -fsSL 'https://agentuse.example/setup.sh' | TOKEN='示例设备私钥' SERVER_PIN='示例服务端指纹' bash -s -- --register</code></pre>
+      <div class="row-actions">
+        <button class="control" type="button">复制注册命令</button>
+        <span class="muted" role="status"></span>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    const form = document.getElementById('register-device');
+    const template = document.getElementById('pending-device');
+    const pendingDevices = document.getElementById('pending-devices');
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const device = template.content.firstElementChild.cloneNode(true);
+      const heading = device.querySelector('h2');
+      const command = device.querySelector('code');
+      const feedback = device.querySelector('[role="status"]');
+      heading.textContent = form.elements.namedItem('name').value.trim() || '未命名设备';
+      device.querySelector('button').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(command.textContent);
+          feedback.textContent = '已复制';
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(command);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          feedback.textContent = '命令已选中，可手动复制';
+        }
+      });
+      pendingDevices.prepend(device);
+      form.reset();
+      heading.focus();
+    });
+  </script>
 </body>
 </html>
