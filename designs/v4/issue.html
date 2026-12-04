@@ -4,6 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>让 Agent 在两个 Workspace 独立执行 · Issue · Default · AgentUse v4</title>
+  <style>
+    body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; }
+    .app-shell {
+      display: grid;
+      grid-template-columns: 10rem 15rem minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    .app-shell:has(> .context-sidebar) {
+      grid-template-columns: 10rem 15rem minmax(0, 1fr) 14rem;
+    }
+    .app-shell > div { min-width: 0; padding: 1rem; overflow-wrap: anywhere; }
+    .global-rail, .section-sidebar { border-inline-end: 1px solid #ddd; }
+    .context-sidebar { border-inline-start: 1px solid #ddd; }
+    .global-destinations { display: grid; gap: .5rem; margin-block-start: 1rem; }
+    [aria-current="page"] { font-weight: bold; }
+    h1, h2, h3 { line-height: 1.25; }
+    h1, h2:first-child { margin-block-start: 0; }
+    .message-composer, .new-work { max-width: 42rem; }
+    textarea { box-sizing: border-box; width: 100%; font: inherit; }
+    th, td { text-align: start; padding: .25rem .625rem; }
+    @media (max-width: 56rem) {
+      .app-shell, .app-shell:has(> .context-sidebar) {
+        grid-template-columns: 8rem 11rem minmax(0, 1fr);
+      }
+      .context-sidebar { grid-column: 3; border-inline-start: 0; border-block-start: 1px solid #ddd; }
+    }
+    @media (max-width: 38rem) {
+      .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: minmax(0, 1fr); }
+      .global-rail, .section-sidebar { border-inline-end: 0; border-block-end: 1px solid #ddd; }
+      .global-destinations { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+      .context-sidebar { grid-column: auto; }
+    }
+  </style>
 </head>
 <body>
   <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
@@ -13,23 +46,23 @@
         <details>
           <summary>Workspace · Default</summary>
           <ul>
-            <li><a href="index.html" aria-current="page">Default</a></li>
-            <li><a href="workspace-team.html">研发</a></li>
+            <li><span aria-current="page">Default</span></li>
+            <li><span>研发</span></li>
           </ul>
         </details>
       </div>
       <div class="global-destinations">
-        <div><a href="index.html"><span aria-hidden="true">⌂</span> Home</a></div>
-        <div><a href="issues.html">Issues</a></div>
-        <div><a href="settings.html">Settings</a></div>
+        <div><span><span aria-hidden="true">⌂</span> Home</span></div>
+        <div><span>Issues</span></div>
+        <div><span>Settings</span></div>
       </div>
     </div>
 
     <div class="section-sidebar" role="navigation" aria-label="工作记录导航">
       <div class="section-heading"><h2>工作记录</h2></div>
       <ul>
-        <li><a href="index.html">返回 Home</a></li>
-        <li><a href="issues.html">浏览 Issues</a></li>
+        <li><span>返回 Home</span></li>
+        <li><span>浏览 Issues</span></li>
       </ul>
     </div>
 
@@ -38,8 +71,8 @@
         <p>#58271643 · 开放</p>
         <h1>让 Agent 在两个 Workspace 独立执行</h1>
         <div class="record-views" role="navigation" aria-label="同一工作记录的视图">
-          <a href="issue.html" aria-current="page">Issue</a> ·
-          <a href="conversation.html">Conversation</a>
+          <span aria-current="page">Issue</span> ·
+          <span>Conversation</span>
         </div>
       </div>
 
@@ -61,8 +94,18 @@
           <h3>双工作区注册验证通过</h3>
           <p>协调 Agent 已确认同一台电脑的两份注册可以同时上线。设备重置仍待复查。</p>
           <ul>
-            <li><a href="conversation.html#message-request">查看原文 · 用户确认验收条件</a></li>
-            <li><a href="conversation.html#message-registration">查看原文 · 两份注册都已上线</a></li>
+            <li>
+              <details>
+                <summary>原文 · 用户确认验收条件</summary>
+                <p>先让两个 Workspace 都跑起来，再重置一边，确认另一边继续在线。</p>
+              </details>
+            </li>
+            <li>
+              <details>
+                <summary>原文 · 两份注册都已上线</summary>
+                <p>两份注册都已上线。我已把这一步的结论写入 Issue，接下来验证设备重置。</p>
+              </details>
+            </li>
           </ul>
         </div>
       </div>
