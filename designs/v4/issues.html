@@ -117,7 +117,7 @@
     .issues-header .control { margin-inline-start: auto; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
     .toolbar-actions, .display-mode { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
-    .search { width: min(100%, 15rem); }
+    .toolbar-actions { margin-inline-start: auto; }
     .display-mode { padding: 2px; border: 1px solid var(--line); border-radius: .5rem; }
     .display-mode .control { min-height: 1.75rem; padding-inline: .5rem; border: 0; }
     .filters { position: relative; }
@@ -143,7 +143,7 @@
       box-shadow: 0 .5rem 1.5rem #29344e1c;
     }
     .filter-panel label, .save-form label { display: grid; gap: .25rem; margin-bottom: .625rem; font-size: .8125rem; }
-    .query-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem 1rem; border-bottom: 1px solid var(--line); }
+    .query-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
     #filter-tags { display: flex; flex-wrap: wrap; gap: .375rem; }
     .muted { color: var(--muted); font-size: .8125rem; }
     .chip, .status { display: inline-block; padding: .0625rem .5rem; border-radius: .375rem; background: var(--active); color: var(--accent); font-size: .75rem; }
@@ -246,7 +246,12 @@
         <button class="control" type="button" disabled>＋ 新建 Issue</button>
       </div>
       <div class="toolbar">
-        <input class="field search" type="search" id="search" placeholder="搜索标题或编号" aria-label="搜索标题或编号">
+        <div class="query-summary">
+          <span id="result-count" class="muted" role="status">8 项</span>
+          <span class="chip" id="base-scope">创建者 · 我</span>
+          <span id="filter-tags"></span>
+          <button class="control" type="button" id="clear-filters" hidden>清除筛选</button>
+        </div>
         <div class="toolbar-actions">
           <details class="filters" id="filters">
             <summary class="control">筛选 <span class="filter-count" id="filter-count" hidden></span></summary>
@@ -275,12 +280,6 @@
           </div>
           <button class="control primary" type="button" data-save-scope="personal">保存视图</button>
         </div>
-      </div>
-      <div class="query-summary">
-        <span id="result-count" class="muted" role="status">8 项</span>
-        <span class="chip" id="base-scope">创建者 · 我</span>
-        <span id="filter-tags"></span>
-        <button class="control" type="button" id="clear-filters" hidden>清除筛选</button>
       </div>
 
       <div class="ledger-scroll" id="list-layout" tabindex="0" role="region" aria-label="Issues 列表">
@@ -404,7 +403,7 @@
       };
     });
 
-    const defaults = { scope: "all", status: "", execution: "", agent: "", search: "", layout: "list" };
+    const defaults = { scope: "all", status: "", execution: "", agent: "", layout: "list" };
     const presets = {
       mine: { name: "我创建的", state: { scope: "mine" } },
       participating: { name: "我参与的", state: { scope: "participating" } },
@@ -415,7 +414,6 @@
     };
     const fields = { status: byId("issue-status"), execution: byId("execution"), agent: byId("agent") };
     const fieldLabels = { status: "状态", execution: "执行", agent: "协调 Agent" };
-    const search = byId("search");
     const board = byId("board-layout");
     const saveDialog = byId("save-dialog");
     const saveForm = byId("save-form");
@@ -433,9 +431,10 @@
         savedViews = stored.filter(view => view && typeof view.id === "string" && typeof view.name === "string" &&
           (view.scope === "public" || view.scope === "personal") &&
           (Object.hasOwn(layouts, view.state?.layout) || view.state?.layout === "tree"))
-          .map(view => view.state.layout === "tree"
-            ? { ...view, state: { ...view.state, layout: defaults.layout } }
-            : view);
+          .map(view => {
+            const { search: _legacySearch, ...state } = view.state;
+            return { ...view, state: { ...state, layout: state.layout === "tree" ? defaults.layout : state.layout } };
+          });
       }
     } catch {
       // A standalone preview may have no storage. Views still work for the current page.
@@ -457,14 +456,12 @@
     }
 
     function viewRows(view) {
-      const query = view.search.trim().toLowerCase().replace(/^#/, "");
       return issues.filter(issue =>
         (view.scope !== "mine" || issue.owner === "mine") &&
         (view.scope !== "participating" || issue.participating === "true") &&
         (!view.status || issue.status === view.status) &&
         (!view.execution || issue.execution === view.execution) &&
-        (!view.agent || issue.agent === view.agent) &&
-        (!query || issue.id.includes(query) || issue.title.toLowerCase().includes(query))
+        (!view.agent || issue.agent === view.agent)
       );
     }
 
@@ -484,7 +481,6 @@
     }
 
     function syncViewControls() {
-      search.value = state.search;
       for (const [key, field] of Object.entries(fields)) field.value = state[key];
       for (const button of document.querySelectorAll("[data-view]")) {
         if (button.dataset.view === selected) button.setAttribute("aria-current", "page");
@@ -514,7 +510,7 @@
       byId("filter-tags").replaceChildren(...tags);
       byId("filter-count").textContent = tags.length;
       byId("filter-count").hidden = tags.length === 0;
-      byId("clear-filters").hidden = tags.length === 0 && !state.search;
+      byId("clear-filters").hidden = tags.length === 0;
     }
 
     function addSavedView(view) {
@@ -542,7 +538,6 @@
       const button = event.target.closest("[data-view]");
       if (button) selectView(button.dataset.view);
     });
-    search.addEventListener("input", () => { state.search = search.value; render(); });
     for (const [key, field] of Object.entries(fields)) {
       field.addEventListener("change", () => { state[key] = field.value; render(); });
     }
@@ -557,7 +552,7 @@
       state = { ...defaults, scope: state.scope, layout: state.layout };
       syncViewControls();
       render();
-      search.focus();
+      byId("filters").querySelector("summary").focus();
     });
     for (const button of document.querySelectorAll("[data-save-scope]")) {
       button.addEventListener("click", () => {
