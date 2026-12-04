@@ -5,36 +5,149 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Home · Default · AgentUse v4</title>
   <style>
-    body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; }
+    :root {
+      color-scheme: light;
+      --ink: #242630;
+      --muted: #626674;
+      --line: #e4e6ec;
+      --rail: #f4f5f8;
+      --sidebar: #f8f9fb;
+      --active: #e9edf7;
+      --accent: #3b4f83;
+      --bar-height: 3.75rem;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #fff; font: 0.9375rem/1.55 system-ui, sans-serif; }
     .app-shell {
       display: grid;
-      grid-template-columns: 10rem 15rem minmax(0, 1fr);
+      grid-template-columns: 4rem 14rem minmax(0, 1fr);
       min-height: 100vh;
     }
-    .app-shell:has(> .context-sidebar) {
-      grid-template-columns: 10rem 15rem minmax(0, 1fr) 14rem;
+    .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 14rem minmax(0, 1fr) 15rem; }
+    .app-shell > div { min-width: 0; overflow-wrap: anywhere; }
+    .global-rail, .section-sidebar { border-inline-end: 1px solid var(--line); }
+    .global-rail { position: relative; z-index: 1; background: var(--rail); }
+    .section-sidebar, .context-sidebar { background: var(--sidebar); }
+    .context-sidebar { border-inline-start: 1px solid var(--line); }
+    .panel-bar {
+      display: flex;
+      align-items: center;
+      min-height: var(--bar-height);
+      padding: 0 1.25rem;
+      border-block-end: 1px solid var(--line);
+      font-weight: 650;
     }
-    .app-shell > div { min-width: 0; padding: 1rem; overflow-wrap: anywhere; }
-    .global-rail, .section-sidebar { border-inline-end: 1px solid #ddd; }
-    .context-sidebar { border-inline-start: 1px solid #ddd; }
-    .global-destinations { display: grid; gap: .5rem; margin-block-start: 1rem; }
-    [aria-current="page"] { font-weight: bold; }
-    h1, h2, h3 { line-height: 1.25; }
-    h1, h2:first-child { margin-block-start: 0; }
-    .message-composer, .new-work { max-width: 42rem; }
-    textarea { box-sizing: border-box; width: 100%; font: inherit; }
-    th, td { text-align: start; padding: .25rem .625rem; }
-    @media (max-width: 56rem) {
-      .app-shell, .app-shell:has(> .context-sidebar) {
-        grid-template-columns: 8rem 11rem minmax(0, 1fr);
-      }
-      .context-sidebar { grid-column: 3; border-inline-start: 0; border-block-start: 1px solid #ddd; }
+    .workspace-switcher { position: relative; display: grid; place-items: center; height: var(--bar-height); border-block-end: 1px solid var(--line); }
+    .workspace-switcher summary {
+      display: grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: .65rem;
+      background: #29344e;
+      color: white;
+      cursor: pointer;
+      font-weight: 650;
+      list-style: none;
+    }
+    .workspace-switcher summary::-webkit-details-marker { display: none; }
+    .workspace-switcher ul {
+      position: absolute;
+      inset: calc(100% - .25rem) auto auto .5rem;
+      width: 10rem;
+      padding: .375rem;
+      border: 1px solid var(--line);
+      border-radius: .625rem;
+      background: #fff;
+      box-shadow: 0 .25rem .875rem #27344e12;
+    }
+    .global-destinations { display: grid; justify-items: center; gap: .5rem; padding: .75rem .25rem; }
+    .rail-item { display: grid; justify-items: center; gap: .0625rem; width: 3.25rem; padding: .375rem 0; border-radius: .5rem; color: var(--muted); font-size: .625rem; }
+    .rail-icon { font: 1.125rem/1.2 system-ui, sans-serif; }
+    .rail-settings .rail-icon { filter: grayscale(1); }
+    .rail-item[aria-current="page"], .sidebar-list [aria-current="page"], .workspace-switcher [aria-current="page"] {
+      background: var(--active);
+      color: var(--accent);
+      font-weight: 650;
+    }
+    .sidebar-content, .context-content { padding: 1.125rem .875rem; }
+    .sidebar-content ul, .workspace-switcher ul { margin: 0; list-style: none; }
+    .sidebar-content ul { padding: 0; }
+    .sidebar-content li + li { margin-block-start: .25rem; }
+    .sidebar-content li > span, .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
+    .section-actions > span { display: block; width: fit-content; margin-block-end: 1.25rem; padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; font-weight: 600; }
+    .section-caption { margin: 0 0 .375rem .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+    .context-content > div + div { margin-block-start: 1.375rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
+    .context-content dl, .settings-section dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
+    dt { color: var(--muted); }
+    dd { margin: 0; }
+    .main-content { width: 100%; max-width: 58rem; margin-inline: auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 3rem; }
+    .main-content > div + div { margin-block-start: 1.5rem; }
+    h1, h2, h3 { margin: 0 0 .625rem; line-height: 1.3; letter-spacing: -.015em; }
+    h1 { font-size: clamp(1.5rem, 2.4vw, 2.125rem); font-weight: 680; }
+    h2 { font-size: 1rem; font-weight: 650; }
+    h3 { font-size: .9375rem; font-weight: 650; }
+    p { margin: 0 0 .625rem; }
+    p:last-child { margin-block-end: 0; }
+    .muted { color: var(--muted); font-size: .8125rem; }
+    .new-work, .continue-work { max-width: 42rem; }
+    .message-composer, .new-work > .standalone-composer, .work-item, .issue-update {
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+      background: #fff;
+    }
+    .message-composer label, .standalone-composer > label { font-size: .8125rem; font-weight: 600; }
+    .new-work > .muted { margin-block-start: .75rem; }
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 5.5rem;
+      margin: .375rem 0 .625rem;
+      padding: .625rem .75rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--sidebar);
+      color: inherit;
+      font: inherit;
+      resize: vertical;
+    }
+    select, button { max-width: 100%; min-height: 2rem; padding: .25rem .5rem; border: 1px solid var(--line); border-radius: .375rem; background: white; color: inherit; font: inherit; font-size: .8125rem; }
+    button:disabled { background: var(--rail); color: var(--muted); }
+    .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+    .composer-actions button { margin-inline-start: auto; }
+    .work-item, .issue-update { background: var(--sidebar); }
+    .work-item-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-block-start: .625rem; color: var(--accent); font-size: .8125rem; font-weight: 600; }
+    .record-header { padding-block-end: 1rem; border-block-end: 1px solid var(--line); }
+    .record-views { display: flex; width: fit-content; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); font-size: .8125rem; }
+    .record-views > span { padding: .25rem .625rem; border-radius: .375rem; color: var(--muted); }
+    .record-views [aria-current="page"] { background: var(--active); color: var(--accent); font-weight: 650; }
+    .status { display: inline-block; padding: .0625rem .5rem; border-radius: 1rem; background: var(--active); color: var(--accent); font-size: .75rem; }
+    .message { padding: .875rem 0; border-block-end: 1px solid var(--line); }
+    .issue-list { overflow-x: auto; border: 1px solid var(--line); border-radius: .625rem; }
+    table { width: 100%; border-collapse: collapse; }
+    caption, th, td { padding: .625rem .875rem; text-align: start; }
+    caption { color: var(--muted); font-size: .8125rem; }
+    th { background: var(--sidebar); color: var(--muted); font-size: .8125rem; font-weight: 650; }
+    th, td, .settings-section + .settings-section { border-block-start: 1px solid var(--line); }
+    .settings-section + .settings-section { padding-block-start: 1rem; }
+    details > summary { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (max-width: 64rem) {
+      .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
+      .context-sidebar { grid-column: 3; border-inline-start: 0; border-block-start: 1px solid var(--line); }
     }
     @media (max-width: 38rem) {
       .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: minmax(0, 1fr); }
-      .global-rail, .section-sidebar { border-inline-end: 0; border-block-end: 1px solid #ddd; }
-      .global-destinations { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+      .global-rail { display: flex; align-items: center; padding-inline: .875rem; }
+      .global-rail, .section-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
+      .workspace-switcher { border-block-end: 0; }
+      .global-destinations { display: flex; padding: 0 .75rem; }
+      .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
+      .sidebar-content { padding-block: .625rem; }
+      .section-actions > span { margin-block-end: .625rem; }
       .context-sidebar { grid-column: auto; }
+      .main-content { padding-block-start: 1.25rem; }
     }
   </style>
 </head>
@@ -44,7 +157,7 @@
     <div class="global-rail" role="navigation" aria-label="全局导航">
       <div class="workspace-switcher">
         <details>
-          <summary>Workspace · Default</summary>
+          <summary aria-label="Workspace · Default" title="Workspace · Default">D</summary>
           <ul>
             <li><span aria-current="page">Default</span></li>
             <li><span>研发</span></li>
@@ -52,43 +165,48 @@
         </details>
       </div>
       <div class="global-destinations">
-        <div><span aria-current="page"><span aria-hidden="true">⌂</span> Home</span></div>
-        <div><span>Issues</span></div>
-        <div><span>Settings</span></div>
+        <div class="rail-item" aria-current="page"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
+        <div class="rail-item"><span class="rail-icon" aria-hidden="true">☷</span><span>Issues</span></div>
+        <div class="rail-item rail-settings"><span class="rail-icon" aria-hidden="true">⚙︎</span><span>Settings</span></div>
       </div>
     </div>
 
     <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
-      <div class="section-heading"><h2>Home</h2></div>
-      <div class="section-actions"><span>开始工作</span></div>
-      <div class="recent-conversations">
-        <h3>最近会话</h3>
-        <ul><li><span>让 Agent 在两个 Workspace 独立执行</span></li></ul>
+      <div class="panel-bar">Default</div>
+      <div class="sidebar-content">
+        <div class="section-actions"><span>开始工作</span></div>
+        <div class="recent-conversations">
+          <h3 class="section-caption">最近会话</h3>
+          <ul class="sidebar-list"><li><span>让 Agent 在两个 Workspace 独立执行</span></li></ul>
+        </div>
       </div>
     </div>
 
     <div class="main-pane" role="main">
-      <div class="page-header">
-        <h1>今天要做什么？</h1>
-      </div>
-      <div class="new-work" id="start-work">
-        <div class="message-composer">
-          <label for="first-message">交给 Agent 的工作</label>
-          <div><textarea id="first-message" rows="3" placeholder="描述要完成的事、约束和验收标准"></textarea></div>
-          <div>
-            <label for="coordinator">协调 Agent</label>
-            <select id="coordinator"><option>@coordinator</option></select>
-            <button type="button" disabled>发送并开始</button>
-          </div>
+      <div class="panel-bar">Home</div>
+      <div class="main-content">
+        <div class="page-header">
+          <h1>今天要做什么？</h1>
         </div>
-        <p>首次发送后，打开新工作的 Conversation。同一项工作会同时出现在最近会话和 Issues 中。</p>
-      </div>
-      <div class="continue-work">
-        <h2>继续工作</h2>
-        <div>
-          <h3>让 Agent 在两个 Workspace 独立执行</h3>
-          <p>#58271643 · 开放</p>
-          <span>继续对话</span> · <span>查看 Issue</span>
+        <div class="new-work" id="start-work">
+          <div class="message-composer">
+            <label for="first-message">交给 Agent 的工作</label>
+            <div><textarea id="first-message" rows="3" placeholder="描述要完成的事、约束和验收标准"></textarea></div>
+            <div class="composer-actions">
+              <label for="coordinator">协调 Agent</label>
+              <select id="coordinator"><option>@coordinator</option></select>
+              <button type="button" disabled>发送并开始</button>
+            </div>
+          </div>
+          <p class="muted">首次发送后，打开新工作的 Conversation。同一项工作会同时出现在最近会话和 Issues 中。</p>
+        </div>
+        <div class="continue-work">
+          <h2>继续工作</h2>
+          <div class="work-item">
+            <h3>让 Agent 在两个 Workspace 独立执行</h3>
+            <p class="muted">#58271643 <span class="status">开放</span></p>
+            <div class="work-item-actions"><span>继续对话</span><span>查看 Issue</span></div>
+          </div>
         </div>
       </div>
     </div>
