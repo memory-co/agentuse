@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Issues · Default · AgentUse v4</title>
+</head>
+<body>
+  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <div class="app-shell">
+    <div class="global-rail" role="navigation" aria-label="全局导航">
+      <div class="workspace-switcher">
+        <details>
+          <summary>Workspace · Default</summary>
+          <ul>
+            <li><a href="index.html" aria-current="page">Default</a></li>
+            <li><a href="workspace-team.html">研发</a></li>
+          </ul>
+        </details>
+      </div>
+      <div class="global-destinations">
+        <div><a href="index.html"><span aria-hidden="true">⌂</span> Home</a></div>
+        <div><a href="issues.html" aria-current="page">Issues</a></div>
+        <div><a href="settings.html">Settings</a></div>
+      </div>
+    </div>
+
+    <div class="section-sidebar" role="navigation" aria-label="Issues 页面导航">
+      <div class="section-heading"><h2>Issues</h2></div>
+      <div class="section-actions"><a href="index.html#start-work">新建工作</a></div>
+      <div class="issue-views">
+        <ul><li><a href="issues.html" aria-current="page">全部 Issues</a></li></ul>
+      </div>
+    </div>
+
+    <div class="main-pane" role="main">
+      <div class="page-header"><h1>全部 Issues</h1></div>
+      <div class="issue-list">
+        <table>
+          <caption>Default 中的工作</caption>
+          <thead>
+            <tr><th scope="col">编号</th><th scope="col">标题</th><th scope="col">状态</th><th scope="col">协调 Agent</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>#58271643</td>
+              <td><a href="issue.html">让 Agent 在两个 Workspace 独立执行</a></td>
+              <td>开放</td>
+              <td>@coordinator</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

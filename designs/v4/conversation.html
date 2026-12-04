@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>让 Agent 在两个 Workspace 独立执行 · Conversation · Default · AgentUse v4</title>
+</head>
+<body>
+  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <div class="app-shell">
+    <div class="global-rail" role="navigation" aria-label="全局导航">
+      <div class="workspace-switcher">
+        <details>
+          <summary>Workspace · Default</summary>
+          <ul>
+            <li><a href="index.html" aria-current="page">Default</a></li>
+            <li><a href="workspace-team.html">研发</a></li>
+          </ul>
+        </details>
+      </div>
+      <div class="global-destinations">
+        <div><a href="index.html"><span aria-hidden="true">⌂</span> Home</a></div>
+        <div><a href="issues.html">Issues</a></div>
+        <div><a href="settings.html">Settings</a></div>
+      </div>
+    </div>
+
+    <div class="section-sidebar" role="navigation" aria-label="工作记录导航">
+      <div class="section-heading"><h2>工作记录</h2></div>
+      <ul>
+        <li><a href="index.html">返回 Home</a></li>
+        <li><a href="issues.html">浏览 Issues</a></li>
+      </ul>
+    </div>
+
+    <div class="main-pane" role="main" data-issue-id="58271643" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
+      <div class="record-header">
+        <p>#58271643 · 开放</p>
+        <h1>让 Agent 在两个 Workspace 独立执行</h1>
+        <div class="record-views" role="navigation" aria-label="同一工作记录的视图">
+          <a href="issue.html">Issue</a> ·
+          <a href="conversation.html" aria-current="page">Conversation</a>
+        </div>
+      </div>
+
+      <div class="conversation-messages">
+        <h2>讨论与执行</h2>
+        <p>执行进度 · 运行中</p>
+        <div class="message" id="message-request">
+          <h3>用户</h3>
+          <p>先让两个 Workspace 都跑起来，再重置一边，确认另一边继续在线。</p>
+        </div>
+        <div class="message" id="message-registration">
+          <h3>@coordinator</h3>
+          <p>两份注册都已上线。我已把这一步的结论写入 Issue，接下来验证设备重置。</p>
+          <a href="issue.html#update-registration">查看对应 Update</a>
+        </div>
+      </div>
+
+      <div class="message-composer">
+        <label for="message">继续对话</label>
+        <div><textarea id="message" rows="3" placeholder="补充要求或继续讨论"></textarea></div>
+        <div>
+          <label for="recipient">收件人</label>
+          <select id="recipient"><option>@coordinator</option></select>
+          <button type="button" disabled>发送</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="context-sidebar" role="complementary" aria-label="当前记录">
+      <div class="execution-branches">
+        <h2>执行子会话</h2>
+        <details>
+          <summary>验证设备重置 · 运行中</summary>
+          <p>@coordinator 委派 @tester 复查重置后另一条连接的状态。</p>
+        </details>
+        <!-- 执行子会话是本 Conversation 的委派记录，回报给本会话的协调 Agent。 -->
+      </div>
+    </div>
+  </div>
+</body>
+</html>

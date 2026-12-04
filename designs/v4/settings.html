@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · Default · AgentUse v4</title>
+</head>
+<body>
+  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <div class="app-shell">
+    <div class="global-rail" role="navigation" aria-label="全局导航">
+      <div class="workspace-switcher">
+        <details>
+          <summary>Workspace · Default</summary>
+          <ul>
+            <li><a href="index.html" aria-current="page">Default</a></li>
+            <li><a href="workspace-team.html">研发</a></li>
+          </ul>
+        </details>
+      </div>
+      <div class="global-destinations">
+        <div><a href="index.html"><span aria-hidden="true">⌂</span> Home</a></div>
+        <div><a href="issues.html">Issues</a></div>
+        <div><a href="settings.html" aria-current="page">Settings</a></div>
+      </div>
+    </div>
+
+    <div class="section-sidebar" role="navigation" aria-label="Settings 页面导航">
+      <div class="section-heading"><h2>Settings</h2></div>
+      <ul>
+        <li><a href="#workspace">Workspace</a></li>
+        <li><a href="#execution">执行资源</a></li>
+        <li><a href="#account">我的账号</a></li>
+        <li><a href="#server">Server</a></li>
+      </ul>
+    </div>
+
+    <div class="main-pane" role="main">
+      <div class="page-header"><h1>Settings</h1></div>
+      <div class="settings-section" id="workspace">
+        <h2>Workspace · Default</h2>
+        <dl>
+          <dt>名称</dt><dd>Default</dd>
+          <dt>成员</dt><dd>查看成员、邀请现有账号、调整 Workspace 角色</dd>
+        </dl>
+      </div>
+      <div class="settings-section" id="execution">
+        <h2>执行资源</h2>
+        <ul>
+          <li>Agents · 配置协调与执行 Agent</li>
+          <li>Skills · 管理技能和版本</li>
+          <li>设备与 Harness · 接入 Client 和启用执行器</li>
+        </ul>
+      </div>
+      <div class="settings-section" id="account">
+        <h2>我的账号</h2>
+        <p>账号与语言偏好</p>
+      </div>
+      <div class="settings-section" id="server">
+        <h2>Server</h2>
+        <p>实例管理与升级 · 仅实例管理员可见</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

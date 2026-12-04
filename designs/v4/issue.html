@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>让 Agent 在两个 Workspace 独立执行 · Issue · Default · AgentUse v4</title>
+</head>
+<body>
+  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <div class="app-shell">
+    <div class="global-rail" role="navigation" aria-label="全局导航">
+      <div class="workspace-switcher">
+        <details>
+          <summary>Workspace · Default</summary>
+          <ul>
+            <li><a href="index.html" aria-current="page">Default</a></li>
+            <li><a href="workspace-team.html">研发</a></li>
+          </ul>
+        </details>
+      </div>
+      <div class="global-destinations">
+        <div><a href="index.html"><span aria-hidden="true">⌂</span> Home</a></div>
+        <div><a href="issues.html">Issues</a></div>
+        <div><a href="settings.html">Settings</a></div>
+      </div>
+    </div>
+
+    <div class="section-sidebar" role="navigation" aria-label="工作记录导航">
+      <div class="section-heading"><h2>工作记录</h2></div>
+      <ul>
+        <li><a href="index.html">返回 Home</a></li>
+        <li><a href="issues.html">浏览 Issues</a></li>
+      </ul>
+    </div>
+
+    <div class="main-pane" role="main" data-issue-id="58271643" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
+      <div class="record-header">
+        <p>#58271643 · 开放</p>
+        <h1>让 Agent 在两个 Workspace 独立执行</h1>
+        <div class="record-views" role="navigation" aria-label="同一工作记录的视图">
+          <a href="issue.html" aria-current="page">Issue</a> ·
+          <a href="conversation.html">Conversation</a>
+        </div>
+      </div>
+
+      <div class="issue-body">
+        <h2>目标与验收</h2>
+        <p>同一台电脑接到两个 Workspace 的任务时，每个 Workspace 都能独立执行和验收。</p>
+        <ol>
+          <li>在两个 Workspace 分别注册这台电脑，两个设备都能上线。</li>
+          <li>重置其中一个设备时，另一个设备继续在线。</li>
+        </ol>
+        <details>
+          <summary>正文版本 · v1</summary>
+          <p>v1 · 确认设备注册和独立连接的验收条件。</p>
+        </details>
+      </div>
+      <div class="issue-updates">
+        <h2>Updates</h2>
+        <div class="issue-update" id="update-registration">
+          <h3>双工作区注册验证通过</h3>
+          <p>协调 Agent 已确认同一台电脑的两份注册可以同时上线。设备重置仍待复查。</p>
+          <ul>
+            <li><a href="conversation.html#message-request">查看原文 · 用户确认验收条件</a></li>
+            <li><a href="conversation.html#message-registration">查看原文 · 两份注册都已上线</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="message-composer">
+        <label for="message">继续对话</label>
+        <div><textarea id="message" rows="3" placeholder="补充要求或继续讨论"></textarea></div>
+        <div>
+          <label for="recipient">收件人</label>
+          <select id="recipient"><option>@coordinator</option></select>
+          <button type="button" disabled>发送</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="context-sidebar" role="complementary" aria-label="当前记录">
+      <div class="record-properties">
+        <h2>属性</h2>
+        <dl>
+          <dt>Issue 状态</dt><dd>开放</dd>
+          <dt>协调 Agent</dt><dd>@coordinator</dd>
+          <dt>Workspace</dt><dd>Default</dd>
+        </dl>
+      </div>
+      <div class="related-issues">
+        <h2>关联 Issue</h2>
+        <p>暂无子 Issue。</p>
+        <!-- 子 Issue 拥有自己的 Issue / Conversation 视图，点进去进入另一项工作。 -->
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · Default · AgentUse v4</title>
+</head>
+<body>
+  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <div class="app-shell">
+    <div class="global-rail" role="navigation" aria-label="全局导航">
+      <div class="workspace-switcher">
+        <details>
+          <summary>Workspace · Default</summary>
+          <ul>
+            <li><a href="index.html" aria-current="page">Default</a></li>
+            <li><a href="workspace-team.html">研发</a></li>
+          </ul>
+        </details>
+      </div>
+      <div class="global-destinations">
+        <div><a href="index.html" aria-current="page"><span aria-hidden="true">⌂</span> Home</a></div>
+        <div><a href="issues.html">Issues</a></div>
+        <div><a href="settings.html">Settings</a></div>
+      </div>
+    </div>
+
+    <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
+      <div class="section-heading"><h2>Home</h2></div>
+      <div class="section-actions"><a href="index.html#start-work">开始工作</a></div>
+      <div class="recent-conversations">
+        <h3>最近会话</h3>
+        <ul><li><a href="conversation.html">让 Agent 在两个 Workspace 独立执行</a></li></ul>
+      </div>
+    </div>
+
+    <div class="main-pane" role="main">
+      <div class="page-header">
+        <h1>今天要做什么？</h1>
+      </div>
+      <div class="new-work" id="start-work">
+        <div class="message-composer">
+          <label for="first-message">交给 Agent 的工作</label>
+          <div><textarea id="first-message" rows="3" placeholder="描述要完成的事、约束和验收标准"></textarea></div>
+          <div>
+            <label for="coordinator">协调 Agent</label>
+            <select id="coordinator"><option>@coordinator</option></select>
+            <button type="button" disabled>发送并开始</button>
+          </div>
+        </div>
+        <p>首次发送后，打开新工作的 Conversation。同一项工作会同时出现在最近会话和 Issues 中。</p>
+      </div>
+      <div class="continue-work">
+        <h2>继续工作</h2>
+        <div>
+          <h3>让 Agent 在两个 Workspace 独立执行</h3>
+          <p>#58271643 · 开放</p>
+          <a href="conversation.html">继续对话</a> · <a href="issue.html">查看 Issue</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

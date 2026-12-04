@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · 研发 · AgentUse v4</title>
+</head>
+<body>
+  <!-- 布局顺序：全局导航 → 页面导航 → 主内容 → 按需出现的右栏。 -->
+  <div class="app-shell">
+    <div class="global-rail" role="navigation" aria-label="全局导航">
+      <div class="workspace-switcher">
+        <details>
+          <summary>Workspace · 研发</summary>
+          <ul>
+            <li><a href="index.html">Default</a></li>
+            <li><a href="workspace-team.html" aria-current="page">研发</a></li>
+          </ul>
+        </details>
+      </div>
+      <div class="global-destinations">
+        <div><a href="workspace-team.html" aria-current="page"><span aria-hidden="true">⌂</span> Home</a></div>
+        <div><a href="workspace-team.html#issues">Issues</a></div>
+        <div><a href="workspace-team.html#settings">Settings</a></div>
+      </div>
+    </div>
+
+    <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
+      <div class="section-heading"><h2>Home</h2></div>
+      <div class="section-actions"><a href="#start-work">开始工作</a></div>
+      <div class="recent-conversations">
+        <h3>最近会话</h3>
+        <p>暂无会话。</p>
+      </div>
+    </div>
+
+    <div class="main-pane" role="main">
+      <div class="page-header"><h1>今天要做什么？</h1></div>
+      <div class="new-work" id="start-work">
+        <label for="first-message">交给研发 Workspace 的 Agent</label>
+        <div><textarea id="first-message" rows="3" placeholder="描述要完成的事"></textarea></div>
+        <button type="button" disabled>发送并开始</button>
+      </div>
+      <div class="workspace-empty-issues" id="issues">
+        <h2>研发的 Issues</h2>
+        <p>暂无 Issue。</p>
+      </div>
+      <div class="workspace-settings" id="settings">
+        <h2>研发的 Workspace 设置</h2>
+        <dl>
+          <dt>名称</dt><dd>研发</dd>
+          <dt>成员</dt><dd>研发成员</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
