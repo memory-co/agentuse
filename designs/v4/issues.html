@@ -23,12 +23,10 @@
       grid-template-columns: 4rem 14rem minmax(0, 1fr);
       min-height: 100vh;
     }
-    .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 14rem minmax(0, 1fr) 15rem; }
     .app-shell > div { min-width: 0; overflow-wrap: anywhere; }
     .global-rail, .section-sidebar { border-inline-end: 1px solid var(--line); }
     .global-rail { position: relative; z-index: 1; background: var(--rail); }
-    .section-sidebar, .context-sidebar { background: var(--sidebar); }
-    .context-sidebar { border-inline-start: 1px solid var(--line); }
+    .section-sidebar { background: var(--sidebar); }
     .panel-bar {
       display: flex;
       align-items: center;
@@ -70,84 +68,129 @@
       color: var(--accent);
       font-weight: 650;
     }
-    .sidebar-content, .context-content { padding: 1.125rem .875rem; }
-    .sidebar-content ul, .workspace-switcher ul { margin: 0; list-style: none; }
-    .sidebar-content ul { padding: 0; }
-    .sidebar-content li + li { margin-block-start: .25rem; }
-    .sidebar-content li > span, .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
-    .section-actions > span { display: block; width: fit-content; margin-block-end: 1.25rem; padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; font-weight: 600; }
-    .section-caption { margin: 0 0 .375rem .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
-    .context-content > div + div { margin-block-start: 1.375rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
-    .context-content dl, .settings-section dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
-    dt { color: var(--muted); }
-    dd { margin: 0; }
-    .main-content { width: 100%; max-width: 58rem; margin-inline: auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 3rem; }
-    .main-content > div + div { margin-block-start: 1.5rem; }
-    h1, h2, h3 { margin: 0 0 .625rem; line-height: 1.3; letter-spacing: -.015em; }
-    h1 { font-size: clamp(1.5rem, 2.4vw, 2.125rem); font-weight: 680; }
-    h2 { font-size: 1rem; font-weight: 650; }
-    h3 { font-size: .9375rem; font-weight: 650; }
-    p { margin: 0 0 .625rem; }
-    p:last-child { margin-block-end: 0; }
-    .muted { color: var(--muted); font-size: .8125rem; }
-    .new-work, .continue-work { max-width: 42rem; }
-    .message-composer, .work-item, .issue-update {
-      padding: 1rem;
+    .sidebar-content { padding: .875rem .625rem; }
+    .workspace-switcher ul, .view-items, .issue-tree { margin: 0; list-style: none; }
+    .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
+    .view-items { padding: 0; }
+    .view-items li + li { margin-top: 2px; }
+    .view-group + .view-group { margin-top: 1.25rem; padding-top: .875rem; border-top: 1px solid var(--line); }
+    .view-group-header { display: flex; align-items: center; justify-content: space-between; margin: 0 .375rem .375rem; }
+    .view-group-header h2 { margin: 0; color: var(--muted); font-size: .8125rem; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    .control, .field {
+      min-height: 2.125rem;
+      padding: .25rem .625rem;
       border: 1px solid var(--line);
-      border-radius: .75rem;
-      background: #fff;
-    }
-    .message-composer label { font-size: .8125rem; font-weight: 600; }
-    .new-work > .muted { margin-block-start: .75rem; }
-    textarea {
-      display: block;
-      width: 100%;
-      min-height: 5.5rem;
-      margin: .375rem 0 .625rem;
-      padding: .625rem .75rem;
-      border: 1px solid var(--line);
-      border-radius: .5rem;
-      background: var(--sidebar);
+      border-radius: .375rem;
+      background: white;
       color: inherit;
-      font: inherit;
-      resize: vertical;
+      font-size: .8125rem;
     }
-    select, button { max-width: 100%; min-height: 2rem; padding: .25rem .5rem; border: 1px solid var(--line); border-radius: .375rem; background: white; color: inherit; font: inherit; font-size: .8125rem; }
-    button:disabled { background: var(--rail); color: var(--muted); }
-    .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
-    .composer-actions button { margin-inline-start: auto; }
-    .work-item, .issue-update { background: var(--sidebar); }
-    .work-item-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-block-start: .625rem; color: var(--accent); font-size: .8125rem; font-weight: 600; }
-    .record-header { padding-block-end: 1rem; border-block-end: 1px solid var(--line); }
-    .record-views { display: flex; width: fit-content; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); font-size: .8125rem; }
-    .record-views > span { padding: .25rem .625rem; border-radius: .375rem; color: var(--muted); }
-    .record-views [aria-current="page"] { background: var(--active); color: var(--accent); font-weight: 650; }
-    .status { display: inline-block; padding: .0625rem .5rem; border-radius: 1rem; background: var(--active); color: var(--accent); font-size: .75rem; }
-    .message { padding: .875rem 0; border-block-end: 1px solid var(--line); }
-    .issue-list { overflow-x: auto; border: 1px solid var(--line); border-radius: .625rem; }
-    table { width: 100%; border-collapse: collapse; }
-    caption, th, td { padding: .625rem .875rem; text-align: start; }
-    caption { color: var(--muted); font-size: .8125rem; }
-    th { background: var(--sidebar); color: var(--muted); font-size: .8125rem; font-weight: 650; }
-    th, td, .settings-section + .settings-section { border-block-start: 1px solid var(--line); }
-    .settings-section + .settings-section { padding-block-start: 1rem; }
-    details > summary { cursor: pointer; }
+    .control:hover:not(:disabled), .view-items button:hover { background: var(--sidebar); }
+    .view-group-header .control { min-height: 1.5rem; padding: 0 .375rem; border-color: transparent; background: transparent; }
+    .view-items button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      width: 100%;
+      min-height: 2rem;
+      padding: .25rem .5rem;
+      border: 0;
+      border-radius: .375rem;
+      background: transparent;
+      color: var(--ink);
+      font-size: .8125rem;
+      text-align: left;
+    }
+    .view-items button[aria-current="page"], .view-items button[aria-current="page"]:hover,
+    .display-mode [aria-pressed="true"], .display-mode [aria-pressed="true"]:hover {
+      background: var(--active);
+      color: var(--accent);
+      font-weight: 650;
+    }
+    .view-items small { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .issues-header { gap: .625rem; }
+    .issues-header h1 { margin: 0; font-size: .9375rem; }
+    .issues-header .control { margin-inline-start: auto; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+    .toolbar-actions, .display-mode { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+    .search { width: min(100%, 15rem); }
+    .display-mode { padding: 2px; border: 1px solid var(--line); border-radius: .5rem; }
+    .display-mode .control { min-height: 1.75rem; padding-inline: .5rem; border: 0; }
+    .filters { position: relative; }
+    .filters summary { display: flex; align-items: center; gap: .375rem; cursor: pointer; list-style: none; }
+    .filters summary::-webkit-details-marker { display: none; }
+    .filters summary::before {
+      content: "";
+      width: .75rem;
+      height: .75rem;
+      background: currentColor;
+      clip-path: polygon(0 8%, 100% 8%, 62% 50%, 62% 92%, 38% 75%, 38% 50%);
+    }
+    .filter-count { padding: 0 .3125rem; border-radius: 999px; background: var(--active); color: var(--accent); }
+    .filter-panel {
+      position: absolute;
+      z-index: 2;
+      inset: calc(100% + .375rem) auto auto 0;
+      width: min(16rem, calc(100vw - 2rem));
+      padding: .875rem;
+      border: 1px solid var(--line);
+      border-radius: .625rem;
+      background: white;
+      box-shadow: 0 .5rem 1.5rem #29344e1c;
+    }
+    .filter-panel label, .save-form label { display: grid; gap: .25rem; margin-bottom: .625rem; font-size: .8125rem; }
+    .query-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem 1rem; border-bottom: 1px solid var(--line); }
+    #filter-tags { display: flex; flex-wrap: wrap; gap: .375rem; }
+    .muted { color: var(--muted); font-size: .8125rem; }
+    .chip, .status { display: inline-block; padding: .0625rem .5rem; border-radius: .375rem; background: var(--active); color: var(--accent); font-size: .75rem; }
+    .status[data-tone="closed"], .status[data-tone="idle"] { background: #eef0f4; color: var(--muted); }
+    .status[data-tone="running"] { background: #e4f3ef; color: #225e51; }
+    .status[data-tone="waiting"] { background: #fff2da; color: #775221; }
+    .ledger-scroll { overflow-x: auto; }
+    .issue-table { width: 100%; min-width: 39rem; border-collapse: collapse; font-size: .8125rem; }
+    caption { text-align: left; }
+    th, td { padding: .625rem .75rem; text-align: left; border-bottom: 1px solid var(--line); }
+    th { background: var(--sidebar); color: var(--muted); font-weight: 650; white-space: nowrap; }
+    tbody tr:hover { background: var(--sidebar); }
+    .issue-title { width: 48%; font-weight: 620; }
+    .issue-id { margin-right: .375rem; color: var(--muted); font-weight: 400; text-wrap: nowrap; }
+    .issue-tree { padding: .5rem 1rem; }
+    .issue-tree .issue-tree { margin-left: .5rem; padding: 0 0 0 .875rem; border-left: 1px solid var(--line); }
+    .tree-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem .625rem; padding: .625rem 0; border-bottom: 1px solid var(--line); }
+    .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: 1rem; }
+    .board-column { padding: .75rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); }
+    .board-column h2 { margin: 0 0 .625rem; font-size: .875rem; }
+    .board-card { margin-bottom: .5rem; padding: .625rem; border: 1px solid var(--line); border-radius: .5rem; background: white; }
+    .board-card p { margin: 0 0 .375rem; }
+    .board-card p:last-child { margin: 0; }
+    .empty-state { margin: 1.5rem 1rem; color: var(--muted); }
+    .save-dialog { width: min(24rem, calc(100vw - 2rem)); padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; color: var(--ink); }
+    .save-dialog::backdrop { background: #29344e44; }
+    .save-dialog h2 { margin: 0 0 .75rem; font-size: 1rem; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: .375rem; margin-top: .75rem; }
+    .primary { border-color: var(--accent); background: var(--accent); color: white; }
+    .primary:hover:not(:disabled) { background: #293d70; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    [hidden] { display: none !important; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 64rem) {
-      .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
-      .context-sidebar { grid-column: 3; border-inline-start: 0; border-block-start: 1px solid var(--line); }
+      .app-shell { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
     }
     @media (max-width: 38rem) {
-      .app-shell, .app-shell:has(> .context-sidebar) { grid-template-columns: minmax(0, 1fr); }
+      .app-shell { grid-template-columns: minmax(0, 1fr); }
       .global-rail { display: flex; align-items: center; padding-inline: .875rem; }
       .global-rail, .section-sidebar { border-inline-end: 0; border-block-end: 1px solid var(--line); }
       .workspace-switcher { border-block-end: 0; }
       .global-destinations { display: flex; padding: 0 .75rem; }
       .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
-      .sidebar-content { padding-block: .625rem; }
-      .section-actions > span { margin-block-end: .625rem; }
-      .context-sidebar { grid-column: auto; }
-      .main-content { padding-block-start: 1.25rem; }
+      .sidebar-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+      .view-group + .view-group { margin: 0; padding-top: 0; border-top: 0; }
+      .toolbar { padding-inline: .75rem; }
+      .board { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
 </head>
@@ -174,35 +217,414 @@
     <div class="section-sidebar" role="navigation" aria-label="Issues 页面导航">
       <div class="panel-bar">Default</div>
       <div class="sidebar-content">
-        <div class="section-actions"><span>新建工作</span></div>
-        <div class="issue-views">
-          <ul class="sidebar-list"><li><span aria-current="page">全部 Issues</span></li></ul>
-        </div>
+        <section class="view-group" aria-labelledby="personal-label">
+          <div class="view-group-header">
+            <h2 id="personal-label">个人视图</h2>
+            <button class="control" type="button" data-save-scope="personal" aria-label="新增个人视图">+</button>
+          </div>
+          <ul class="view-items" id="personal-views">
+            <li><button type="button" data-view="mine" aria-current="page">我创建的 <small>8</small></button></li>
+            <li><button type="button" data-view="participating">我参与的 <small>5</small></button></li>
+          </ul>
+        </section>
+        <section class="view-group" aria-labelledby="public-label">
+          <div class="view-group-header">
+            <h2 id="public-label">公共视图</h2>
+            <button class="control" type="button" data-save-scope="public" aria-label="新增公共视图">+</button>
+          </div>
+          <ul class="view-items" id="public-views">
+            <li><button type="button" data-view="all">全部 Issues <small>11</small></button></li>
+            <li><button type="button" data-view="open">开放中 <small>8</small></button></li>
+            <li><button type="button" data-view="waiting">等待回复 <small>2</small></button></li>
+            <li><button type="button" data-view="closed">已关闭 <small>3</small></button></li>
+          </ul>
+        </section>
       </div>
     </div>
 
     <div class="main-pane" role="main">
-      <div class="panel-bar">Issues</div>
-      <div class="main-content">
-        <div class="page-header"><h1>全部 Issues</h1></div>
-        <div class="issue-list">
-          <table>
-            <caption>Default 中的工作</caption>
-            <thead>
-              <tr><th scope="col">编号</th><th scope="col">标题</th><th scope="col">状态</th><th scope="col">协调 Agent</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>#58271643</td>
-                <td><span>让 Agent 在两个 Workspace 独立执行</span></td>
-                <td><span class="status">开放</span></td>
-                <td>@coordinator</td>
-              </tr>
-            </tbody>
-          </table>
+      <div class="panel-bar issues-header">
+        <span class="muted">Issues /</span>
+        <h1 id="view-title">我创建的</h1>
+        <button class="control" type="button" disabled>＋ 新建工作</button>
+      </div>
+      <div class="toolbar">
+        <input class="field search" type="search" id="search" placeholder="搜索标题或编号" aria-label="搜索标题或编号">
+        <div class="toolbar-actions">
+          <details class="filters" id="filters">
+            <summary class="control">筛选 <span class="filter-count" id="filter-count" hidden></span></summary>
+            <div class="filter-panel">
+              <label for="issue-status">Issue 状态
+                <select class="field" id="issue-status">
+                  <option value="">全部</option><option value="open">开放</option><option value="closed">已关闭</option>
+                </select>
+              </label>
+              <label for="execution">执行进度
+                <select class="field" id="execution">
+                  <option value="">全部</option><option value="running">运行中</option><option value="waiting">等待回复</option><option value="pending">待执行</option><option value="idle">空闲</option>
+                </select>
+              </label>
+              <label for="agent">协调 Agent
+                <select class="field" id="agent">
+                  <option value="">全部</option><option>@coordinator</option><option>@builder</option><option>@reviewer</option>
+                </select>
+              </label>
+              <button type="button" class="control" id="apply-filters">完成</button>
+            </div>
+          </details>
+          <div class="display-mode" role="group" aria-label="呈现方式">
+            <button class="control" type="button" data-layout="list" aria-pressed="true">列表</button>
+            <button class="control" type="button" data-layout="tree" aria-pressed="false">树形</button>
+            <button class="control" type="button" data-layout="board" aria-pressed="false">看板</button>
+          </div>
+          <button class="control primary" type="button" data-save-scope="personal">保存视图</button>
         </div>
       </div>
+      <div class="query-summary">
+        <span id="result-count" class="muted" role="status">8 项</span>
+        <span class="chip" id="base-scope">创建者 · 我</span>
+        <span id="filter-tags"></span>
+        <button class="control" type="button" id="clear-filters" hidden>清除筛选</button>
+      </div>
+
+      <div class="ledger-scroll" id="list-layout" tabindex="0" role="region" aria-label="Issues 列表">
+        <table class="issue-table">
+          <caption class="sr-only">当前视图中的 Issues</caption>
+          <thead>
+            <tr><th scope="col">标题</th><th scope="col">Issue 状态</th><th scope="col">执行进度</th><th scope="col">协调 Agent</th><th scope="col">创建时间</th></tr>
+          </thead>
+          <tbody id="issue-rows">
+            <tr data-id="58271643" data-owner="mine" data-participating="true">
+              <td class="issue-title"><span class="issue-id">#58271643</span><span>让 Agent 在两个 Workspace 独立执行</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="running">运行中</span></td>
+              <td>@coordinator</td>
+              <td><time datetime="2026-12-04">2026-12-04</time></td>
+            </tr>
+            <tr data-id="71943206" data-owner="mine" data-participating="true" data-parent="58271643">
+              <td class="issue-title"><span class="issue-id">#71943206</span><span>复查重置设备后的连接状态</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="running">运行中</span></td>
+              <td>@reviewer</td>
+              <td><time datetime="2026-12-04">2026-12-04</time></td>
+            </tr>
+            <tr data-id="45196038" data-owner="mine" data-participating="true">
+              <td class="issue-title"><span class="issue-id">#45196038</span><span>确认新版的发布范围</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="waiting">等待回复</span></td>
+              <td>@coordinator</td>
+              <td><time datetime="2026-12-03">2026-12-03</time></td>
+            </tr>
+            <tr data-id="60742715" data-owner="other" data-participating="true" data-parent="45196038" hidden>
+              <td class="issue-title"><span class="issue-id">#60742715</span><span>补齐 Client 升级验收条件</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="waiting">等待回复</span></td>
+              <td>@reviewer</td>
+              <td><time datetime="2026-12-03">2026-12-03</time></td>
+            </tr>
+            <tr data-id="82051739" data-owner="mine">
+              <td class="issue-title"><span class="issue-id">#82051739</span><span>验证安装镜像的下载回退</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="pending">待执行</span></td>
+              <td>@builder</td>
+              <td><time datetime="2026-12-03">2026-12-03</time></td>
+            </tr>
+            <tr data-id="24918307" data-owner="mine">
+              <td class="issue-title"><span class="issue-id">#24918307</span><span>整理执行器的版本展示</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="idle">空闲</span></td>
+              <td>@reviewer</td>
+              <td><time datetime="2026-12-02">2026-12-02</time></td>
+            </tr>
+            <tr data-id="37068219" data-owner="other" hidden>
+              <td class="issue-title"><span class="issue-id">#37068219</span><span>检查会话附件的访问范围</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="running">运行中</span></td>
+              <td>@builder</td>
+              <td><time datetime="2026-12-02">2026-12-02</time></td>
+            </tr>
+            <tr data-id="60539172" data-owner="mine">
+              <td class="issue-title"><span class="issue-id">#60539172</span><span>更新多工作区的部署示例</span></td>
+              <td><span class="status" data-tone="open">开放</span></td>
+              <td><span class="status" data-tone="pending">待执行</span></td>
+              <td>@coordinator</td>
+              <td><time datetime="2026-12-01">2026-12-01</time></td>
+            </tr>
+            <tr data-id="94622751" data-owner="mine" data-participating="true">
+              <td class="issue-title"><span class="issue-id">#94622751</span><span>补充设备注册说明</span></td>
+              <td><span class="status" data-tone="closed">已关闭</span></td>
+              <td><span class="status" data-tone="idle">空闲</span></td>
+              <td>@builder</td>
+              <td><time datetime="2026-11-30">2026-11-30</time></td>
+            </tr>
+            <tr data-id="31278645" data-owner="other" hidden>
+              <td class="issue-title"><span class="issue-id">#31278645</span><span>核对运行详情的日志分页</span></td>
+              <td><span class="status" data-tone="closed">已关闭</span></td>
+              <td><span class="status" data-tone="idle">空闲</span></td>
+              <td>@reviewer</td>
+              <td><time datetime="2026-11-29">2026-11-29</time></td>
+            </tr>
+            <tr data-id="75304129" data-owner="mine">
+              <td class="issue-title"><span class="issue-id">#75304129</span><span>确认旧会话链接可继续访问</span></td>
+              <td><span class="status" data-tone="closed">已关闭</span></td>
+              <td><span class="status" data-tone="idle">空闲</span></td>
+              <td>@coordinator</td>
+              <td><time datetime="2026-11-27">2026-11-27</time></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="tree-layout" hidden></div>
+      <div class="board" id="board-layout" hidden></div>
+      <p class="empty-state" id="empty-state" hidden>没有符合条件的 Issue。</p>
+
+      <dialog id="save-dialog" class="save-dialog" aria-labelledby="save-title">
+        <form class="save-form" id="save-form">
+          <h2 id="save-title">保存视图</h2>
+          <label for="save-name">视图名称 <input class="field" id="save-name" required maxlength="48"></label>
+          <label for="save-scope">可见范围
+            <select class="field" id="save-scope">
+              <option value="personal">个人视图</option>
+              <option value="public">公共视图 · Default Workspace</option>
+            </select>
+          </label>
+          <p class="muted">示例视图保存在当前浏览器。</p>
+          <div class="dialog-actions">
+            <button class="control" type="button" id="cancel-save">取消</button>
+            <button class="control primary" type="submit">保存</button>
+          </div>
+        </form>
+      </dialog>
     </div>
   </div>
+  <script>
+    // The list markup is also the sample data for the tree and board.
+    const byId = id => document.getElementById(id);
+    const issues = Array.from(byId("issue-rows").rows, row => {
+      const [title, status, execution, agent] = row.cells;
+      return {
+        row, ...row.dataset, title: title.lastElementChild.textContent, agent: agent.textContent,
+        status: status.firstElementChild.dataset.tone, statusLabel: status.textContent,
+        execution: execution.firstElementChild.dataset.tone, executionLabel: execution.textContent,
+      };
+    });
+
+    const defaults = { scope: "all", status: "", execution: "", agent: "", search: "", layout: "list" };
+    const presets = {
+      mine: { name: "我创建的", state: { scope: "mine" } },
+      participating: { name: "我参与的", state: { scope: "participating" } },
+      all: { name: "全部 Issues", state: {} },
+      open: { name: "开放中", state: { status: "open" } },
+      waiting: { name: "等待回复", state: { execution: "waiting" } },
+      closed: { name: "已关闭", state: { status: "closed" } },
+    };
+    const fields = { status: byId("issue-status"), execution: byId("execution"), agent: byId("agent") };
+    const fieldLabels = { status: "状态", execution: "执行", agent: "协调 Agent" };
+    const search = byId("search");
+    const board = byId("board-layout");
+    const tree = byId("tree-layout");
+    const saveDialog = byId("save-dialog");
+    const saveForm = byId("save-form");
+    const nameField = byId("save-name");
+    const layouts = {
+      list: byId("list-layout"),
+      tree,
+      board,
+    };
+
+    const storageKey = "agentuse.v4.default.issue-views";
+    let savedViews = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      if (Array.isArray(stored)) {
+        savedViews = stored.filter(view => view && typeof view.id === "string" && typeof view.name === "string" &&
+          (view.scope === "public" || view.scope === "personal") && Object.hasOwn(layouts, view.state?.layout));
+      }
+    } catch {
+      // A standalone preview may have no storage. Views still work for the current page.
+    }
+    let selected = "mine";
+    let state = { ...defaults, ...presets.mine.state };
+
+    function node(tag, text, className) {
+      const item = document.createElement(tag);
+      if (text) item.textContent = text;
+      if (className) item.className = className;
+      return item;
+    }
+
+    function statusBadge(text, tone) {
+      const item = node("span", text, "status");
+      item.dataset.tone = tone;
+      return item;
+    }
+
+    function viewRows(view) {
+      const query = view.search.trim().toLowerCase().replace(/^#/, "");
+      return issues.filter(issue =>
+        (view.scope !== "mine" || issue.owner === "mine") &&
+        (view.scope !== "participating" || issue.participating === "true") &&
+        (!view.status || issue.status === view.status) &&
+        (!view.execution || issue.execution === view.execution) &&
+        (!view.agent || issue.agent === view.agent) &&
+        (!query || issue.id.includes(query) || issue.title.toLowerCase().includes(query))
+      );
+    }
+
+    function drawTree(rows) {
+      const visible = new Set(rows.map(issue => issue.id));
+      const byParent = new Map();
+      for (const issue of rows) {
+        const parent = visible.has(issue.parent) ? issue.parent : "";
+        if (!byParent.has(parent)) byParent.set(parent, []);
+        byParent.get(parent).push(issue);
+      }
+      function branch(parent) {
+        const list = node("ul", "", "issue-tree");
+        for (const issue of byParent.get(parent) || []) {
+          const item = node("li");
+          const header = node("div", "", "tree-row");
+          header.append(node("span", "#" + issue.id, "muted"), node("strong", issue.title),
+            statusBadge(issue.statusLabel, issue.status), statusBadge(issue.executionLabel, issue.execution));
+          if (!parent && issue.parent) header.append(node("span", "父 Issue #" + issue.parent, "muted"));
+          item.append(header);
+          if (byParent.has(issue.id)) item.append(branch(issue.id));
+          list.append(item);
+        }
+        return list;
+      }
+      tree.replaceChildren(branch(""));
+    }
+
+    function drawBoard(rows) {
+      board.replaceChildren(...[["open", "开放"], ["closed", "已关闭"]].map(([status, label]) => {
+        const matching = rows.filter(issue => issue.status === status);
+        const column = node("section", "", "board-column");
+        column.append(node("h2", label + " · " + matching.length));
+        for (const issue of matching) {
+          const card = node("div", "", "board-card");
+          card.append(node("p", "#" + issue.id + " · " + issue.agent, "muted"), node("p", issue.title),
+            statusBadge(issue.executionLabel, issue.execution));
+          column.append(card);
+        }
+        return column;
+      }));
+    }
+
+    function syncViewControls() {
+      search.value = state.search;
+      for (const [key, field] of Object.entries(fields)) field.value = state[key];
+      for (const button of document.querySelectorAll("[data-view]")) {
+        if (button.dataset.view === selected) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      }
+      byId("base-scope").hidden = state.scope === "all";
+      byId("base-scope").textContent = state.scope === "mine" ? "创建者 · 我" : "参与者 · 我";
+    }
+
+    function render() {
+      const rows = viewRows(state);
+      if (state.layout === "list") {
+        const matches = new Set(rows);
+        for (const issue of issues) issue.row.hidden = !matches.has(issue);
+      } else if (state.layout === "tree") {
+        drawTree(rows);
+      } else {
+        drawBoard(rows);
+      }
+      for (const [layout, region] of Object.entries(layouts)) region.hidden = layout !== state.layout || rows.length === 0;
+      for (const button of document.querySelectorAll("[data-layout]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.layout === state.layout));
+      }
+      byId("empty-state").hidden = rows.length > 0;
+      byId("result-count").textContent = rows.length + " 项";
+      const tags = Object.entries(fields).filter(([key]) => state[key]).map(([key, field]) =>
+        node("span", fieldLabels[key] + " · " + field.selectedOptions[0].textContent, "chip")
+      );
+      byId("filter-tags").replaceChildren(...tags);
+      byId("filter-count").textContent = tags.length;
+      byId("filter-count").hidden = tags.length === 0;
+      byId("clear-filters").hidden = tags.length === 0 && !state.search;
+    }
+
+    function addSavedView(view) {
+      const item = node("li");
+      const button = node("button", view.name);
+      button.type = "button";
+      button.dataset.view = view.id;
+      button.append(node("small", String(viewRows({ ...defaults, ...view.state }).length)));
+      item.append(button);
+      byId(view.scope + "-views").append(item);
+    }
+
+    function selectView(id) {
+      const view = presets[id] || savedViews.find(item => item.id === id);
+      if (!view) return;
+      selected = id;
+      state = { ...defaults, ...view.state };
+      byId("view-title").textContent = view.name;
+      syncViewControls();
+      render();
+    }
+
+    for (const view of savedViews) addSavedView(view);
+    document.querySelector(".sidebar-content").addEventListener("click", event => {
+      const button = event.target.closest("[data-view]");
+      if (button) selectView(button.dataset.view);
+    });
+    search.addEventListener("input", () => { state.search = search.value; render(); });
+    for (const [key, field] of Object.entries(fields)) {
+      field.addEventListener("change", () => { state[key] = field.value; render(); });
+    }
+    for (const button of document.querySelectorAll("[data-layout]")) {
+      button.addEventListener("click", () => { state.layout = button.dataset.layout; render(); });
+    }
+    byId("apply-filters").addEventListener("click", () => {
+      byId("filters").open = false;
+      byId("filters").querySelector("summary").focus();
+    });
+    byId("clear-filters").addEventListener("click", () => {
+      state = { ...defaults, scope: state.scope, layout: state.layout };
+      syncViewControls();
+      render();
+      search.focus();
+    });
+    for (const button of document.querySelectorAll("[data-save-scope]")) {
+      button.addEventListener("click", () => {
+        saveForm.reset();
+        nameField.setCustomValidity("");
+        byId("save-scope").value = button.dataset.saveScope;
+        saveDialog.showModal();
+        nameField.focus();
+      });
+    }
+    nameField.addEventListener("input", () => nameField.setCustomValidity(""));
+    byId("cancel-save").addEventListener("click", () => saveDialog.close());
+    saveForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const name = nameField.value.trim();
+      if (!name) {
+        nameField.setCustomValidity("请输入视图名称");
+        nameField.reportValidity();
+        return;
+      }
+      const view = {
+        id: "saved-" + savedViews.length,
+        name,
+        scope: byId("save-scope").value,
+        state: { ...state },
+      };
+      savedViews.push(view);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(savedViews));
+      } catch {
+        // Keep the view in this page when browser storage is unavailable.
+      }
+      addSavedView(view);
+      saveDialog.close();
+      selectView(view.id);
+    });
+    selectView("mine");
+  </script>
 </body>
 </html>
