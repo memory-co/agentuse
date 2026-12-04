@@ -75,7 +75,70 @@
     .sidebar-content ul { padding: 0; }
     .sidebar-content li + li { margin-block-start: .25rem; }
     .sidebar-content li > span, .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
-    .section-actions > span { display: block; width: fit-content; margin-block-end: 1.25rem; padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; font-weight: 600; }
+    .section-actions, .activity-views { display: flex; flex-wrap: wrap; gap: .25rem; }
+    .section-actions { margin-block-end: 1.25rem; }
+    .segmented label {
+      padding: .375rem .625rem;
+      border: 1px solid transparent;
+      border-radius: .375rem;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: .8125rem;
+      font-weight: 600;
+    }
+    .section-actions label { border-color: var(--line); background: #fff; }
+    .choice-input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+    .choice-input:checked + label { border-color: var(--active); background: var(--active); color: var(--accent); }
+    .choice-input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .app-shell:has(#home-overview:checked) .start-view,
+    .app-shell:has(#home-start:checked) .overview-view,
+    .activity-card:not(:has(#activity-daily:checked)) .daily-view,
+    .activity-card:not(:has(#activity-weekly:checked)) .weekly-view,
+    .activity-card:not(:has(#activity-total:checked)) .total-view { display: none; }
+    .overview-view > * + * { margin-block-start: 1.375rem; }
+    .overview-view .overview-heading { margin-block-end: .375rem; }
+    .overview-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+      margin: 1.125rem 0 0;
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+      background: var(--sidebar);
+    }
+    .overview-summary > div { padding: .75rem 1rem; }
+    .overview-summary dt { font-size: .8125rem; }
+    .overview-summary dd { color: var(--ink); font-size: 1.375rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .activity-card, .attention-card { padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; }
+    .activity-header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-block-end: .375rem; }
+    .activity-header h2 { margin: 0; }
+    .activity-note { margin-block-end: 1rem; }
+    .activity-chart { margin: 0; }
+    .activity-grid {
+      display: grid;
+      grid-template-columns: repeat(26, minmax(0, 1fr));
+      grid-template-rows: repeat(7, auto);
+      grid-auto-flow: column;
+      gap: clamp(2px, .3vw, 4px);
+    }
+    .activity-cell, .activity-key-mark { background: var(--line); border-radius: 3px; }
+    .activity-cell { aspect-ratio: 1; }
+    .level-1 { background: #dbe4f6; }
+    .level-2 { background: #adbfe5; }
+    .level-3 { background: #748cc4; }
+    .level-4 { background: var(--accent); }
+    .activity-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .375rem; }
+    .activity-months { display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); margin-block-start: .375rem; }
+    .activity-months time { grid-column: var(--week) / span 4; white-space: nowrap; }
+    .activity-footer { margin-block-start: .75rem; }
+    .activity-key { display: flex; align-items: center; gap: .25rem; }
+    .activity-key-mark { display: inline-block; width: .625rem; height: .625rem; }
+    .weekly-chart { display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); align-items: end; gap: 4px; height: 9rem; border-block-end: 1px solid var(--line); }
+    .weekly-bar { height: var(--value); border-radius: 3px 3px 0 0; background: #748cc4; }
+    .total-value { margin: 0; font-size: 1.75rem; font-weight: 650; }
+    .attention-list { margin: 0; padding: 0; list-style: none; }
+    .attention-list li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .375rem 1rem; padding: .625rem 0; border-block-start: 1px solid var(--line); }
+    .attention-list li:last-child { padding-block-end: 0; }
+    .attention-list p { margin: 0; }
     .section-caption { margin: 0 0 .375rem .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
     .context-content > div + div { margin-block-start: 1.375rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
     .context-content dl, .settings-section dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
@@ -145,7 +208,7 @@
       .global-destinations { display: flex; padding: 0 .75rem; }
       .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
       .sidebar-content { padding-block: .625rem; }
-      .section-actions > span { margin-block-end: .625rem; }
+      .section-actions { margin-block-end: .625rem; }
       .context-sidebar { grid-column: auto; }
       .main-content { padding-block-start: 1.25rem; }
     }
@@ -174,7 +237,12 @@
     <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
       <div class="panel-bar">Default</div>
       <div class="sidebar-content">
-        <div class="section-actions"><span>开始工作</span></div>
+        <div class="section-actions segmented" role="group" aria-label="Home 视图">
+          <input class="choice-input" type="radio" id="home-start" name="home-view" checked>
+          <label for="home-start">开始工作</label>
+          <input class="choice-input" type="radio" id="home-overview" name="home-view">
+          <label for="home-overview">概况</label>
+        </div>
         <div class="recent-conversations">
           <h3 class="section-caption">最近会话</h3>
           <ul class="sidebar-list"><li><span>让 Agent 在两个 Workspace 独立执行</span></li></ul>
@@ -184,7 +252,7 @@
 
     <div class="main-pane" role="main">
       <div class="panel-bar">Home</div>
-      <div class="main-content">
+      <div class="main-content start-view">
         <div class="page-header">
           <h1>今天要做什么？</h1>
         </div>
@@ -207,6 +275,179 @@
             <p class="muted">#58271643 <span class="status">开放</span></p>
             <div class="work-item-actions"><span>继续对话</span><span>查看 Issue</span></div>
           </div>
+        </div>
+      </div>
+
+      <div class="main-content overview-view">
+        <div class="page-header">
+          <h1 class="overview-heading">会话概况</h1>
+          <p class="muted">Default Workspace · 示例数据</p>
+        </div>
+
+        <dl class="overview-summary" aria-label="会话统计">
+          <div><dt>全部会话</dt><dd>128</dd></div>
+          <div><dt>运行中</dt><dd>5</dd></div>
+          <div><dt>等待回复</dt><dd>3</dd></div>
+          <div><dt>近 30 天新建</dt><dd>28</dd></div>
+        </dl>
+
+        <div class="activity-card">
+          <div class="activity-header">
+            <h2>Token 活动</h2>
+            <div class="activity-views segmented" role="group" aria-label="Token 活动视图">
+              <input class="choice-input" type="radio" id="activity-daily" name="token-view" checked>
+              <label for="activity-daily">每天</label>
+              <input class="choice-input" type="radio" id="activity-weekly" name="token-view">
+              <label for="activity-weekly">每周</label>
+              <input class="choice-input" type="radio" id="activity-total" name="token-view">
+              <label for="activity-total">累计用量</label>
+            </div>
+          </div>
+          <p class="activity-note muted">最近 26 周 · 按会话汇总已报告的输入和输出 Token</p>
+
+          <figure class="activity-chart daily-view">
+            <div class="activity-grid" role="img" aria-label="6 月至 11 月每日 Token 用量热力图。9 月开始活跃，11 月用量最高。">
+              <span class="activity-cell level-0" title="06/01 · 0 Token"></span> <span class="activity-cell level-0" title="06/02 · 0 Token"></span> <span class="activity-cell level-0" title="06/03 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/04 · 0 Token"></span> <span class="activity-cell level-0" title="06/05 · 0 Token"></span> <span class="activity-cell level-0" title="06/06 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/07 · 0 Token"></span> <span class="activity-cell level-0" title="06/08 · 0 Token"></span> <span class="activity-cell level-0" title="06/09 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/10 · 0 Token"></span> <span class="activity-cell level-0" title="06/11 · 0 Token"></span> <span class="activity-cell level-0" title="06/12 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/13 · 0 Token"></span> <span class="activity-cell level-0" title="06/14 · 0 Token"></span> <span class="activity-cell level-0" title="06/15 · 0 Token"></span>
+              <span class="activity-cell level-1" title="06/16 · 12,000 Token"></span> <span class="activity-cell level-0" title="06/17 · 0 Token"></span> <span class="activity-cell level-0" title="06/18 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/19 · 0 Token"></span> <span class="activity-cell level-0" title="06/20 · 0 Token"></span> <span class="activity-cell level-0" title="06/21 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/22 · 0 Token"></span> <span class="activity-cell level-0" title="06/23 · 0 Token"></span> <span class="activity-cell level-0" title="06/24 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/25 · 0 Token"></span> <span class="activity-cell level-0" title="06/26 · 0 Token"></span> <span class="activity-cell level-0" title="06/27 · 0 Token"></span>
+              <span class="activity-cell level-0" title="06/28 · 0 Token"></span> <span class="activity-cell level-0" title="06/29 · 0 Token"></span> <span class="activity-cell level-0" title="06/30 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/01 · 0 Token"></span> <span class="activity-cell level-0" title="07/02 · 0 Token"></span> <span class="activity-cell level-0" title="07/03 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/04 · 0 Token"></span> <span class="activity-cell level-0" title="07/05 · 0 Token"></span> <span class="activity-cell level-0" title="07/06 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/07 · 0 Token"></span> <span class="activity-cell level-0" title="07/08 · 0 Token"></span> <span class="activity-cell level-0" title="07/09 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/10 · 0 Token"></span> <span class="activity-cell level-0" title="07/11 · 0 Token"></span> <span class="activity-cell level-0" title="07/12 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/13 · 0 Token"></span> <span class="activity-cell level-0" title="07/14 · 0 Token"></span> <span class="activity-cell level-0" title="07/15 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/16 · 0 Token"></span> <span class="activity-cell level-0" title="07/17 · 0 Token"></span> <span class="activity-cell level-1" title="07/18 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="07/19 · 0 Token"></span> <span class="activity-cell level-0" title="07/20 · 0 Token"></span> <span class="activity-cell level-0" title="07/21 · 0 Token"></span>
+              <span class="activity-cell level-2" title="07/22 · 38,000 Token"></span> <span class="activity-cell level-0" title="07/23 · 0 Token"></span> <span class="activity-cell level-0" title="07/24 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/25 · 0 Token"></span> <span class="activity-cell level-0" title="07/26 · 0 Token"></span> <span class="activity-cell level-1" title="07/27 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="07/28 · 0 Token"></span> <span class="activity-cell level-0" title="07/29 · 0 Token"></span> <span class="activity-cell level-0" title="07/30 · 0 Token"></span>
+              <span class="activity-cell level-0" title="07/31 · 0 Token"></span> <span class="activity-cell level-0" title="08/01 · 0 Token"></span> <span class="activity-cell level-0" title="08/02 · 0 Token"></span>
+              <span class="activity-cell level-0" title="08/03 · 0 Token"></span> <span class="activity-cell level-0" title="08/04 · 0 Token"></span> <span class="activity-cell level-1" title="08/05 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="08/06 · 0 Token"></span> <span class="activity-cell level-0" title="08/07 · 0 Token"></span> <span class="activity-cell level-0" title="08/08 · 0 Token"></span>
+              <span class="activity-cell level-0" title="08/09 · 0 Token"></span> <span class="activity-cell level-0" title="08/10 · 0 Token"></span> <span class="activity-cell level-0" title="08/11 · 0 Token"></span>
+              <span class="activity-cell level-0" title="08/12 · 0 Token"></span> <span class="activity-cell level-0" title="08/13 · 0 Token"></span> <span class="activity-cell level-1" title="08/14 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="08/15 · 0 Token"></span> <span class="activity-cell level-0" title="08/16 · 0 Token"></span> <span class="activity-cell level-0" title="08/17 · 0 Token"></span>
+              <span class="activity-cell level-2" title="08/18 · 38,000 Token"></span> <span class="activity-cell level-1" title="08/19 · 12,000 Token"></span> <span class="activity-cell level-2" title="08/20 · 38,000 Token"></span>
+              <span class="activity-cell level-0" title="08/21 · 0 Token"></span> <span class="activity-cell level-0" title="08/22 · 0 Token"></span> <span class="activity-cell level-0" title="08/23 · 0 Token"></span>
+              <span class="activity-cell level-1" title="08/24 · 12,000 Token"></span> <span class="activity-cell level-0" title="08/25 · 0 Token"></span> <span class="activity-cell level-0" title="08/26 · 0 Token"></span>
+              <span class="activity-cell level-1" title="08/27 · 12,000 Token"></span> <span class="activity-cell level-0" title="08/28 · 0 Token"></span> <span class="activity-cell level-0" title="08/29 · 0 Token"></span>
+              <span class="activity-cell level-0" title="08/30 · 0 Token"></span> <span class="activity-cell level-0" title="08/31 · 0 Token"></span> <span class="activity-cell level-1" title="09/01 · 12,000 Token"></span>
+              <span class="activity-cell level-2" title="09/02 · 38,000 Token"></span> <span class="activity-cell level-0" title="09/03 · 0 Token"></span> <span class="activity-cell level-1" title="09/04 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="09/05 · 0 Token"></span> <span class="activity-cell level-0" title="09/06 · 0 Token"></span> <span class="activity-cell level-0" title="09/07 · 0 Token"></span>
+              <span class="activity-cell level-1" title="09/08 · 12,000 Token"></span> <span class="activity-cell level-2" title="09/09 · 38,000 Token"></span> <span class="activity-cell level-0" title="09/10 · 0 Token"></span>
+              <span class="activity-cell level-3" title="09/11 · 73,000 Token"></span> <span class="activity-cell level-0" title="09/12 · 0 Token"></span> <span class="activity-cell level-1" title="09/13 · 12,000 Token"></span>
+              <span class="activity-cell level-1" title="09/14 · 12,000 Token"></span> <span class="activity-cell level-2" title="09/15 · 38,000 Token"></span> <span class="activity-cell level-2" title="09/16 · 38,000 Token"></span>
+              <span class="activity-cell level-3" title="09/17 · 73,000 Token"></span> <span class="activity-cell level-1" title="09/18 · 12,000 Token"></span> <span class="activity-cell level-0" title="09/19 · 0 Token"></span>
+              <span class="activity-cell level-0" title="09/20 · 0 Token"></span> <span class="activity-cell level-2" title="09/21 · 38,000 Token"></span> <span class="activity-cell level-3" title="09/22 · 73,000 Token"></span>
+              <span class="activity-cell level-0" title="09/23 · 0 Token"></span> <span class="activity-cell level-2" title="09/24 · 38,000 Token"></span> <span class="activity-cell level-3" title="09/25 · 73,000 Token"></span>
+              <span class="activity-cell level-0" title="09/26 · 0 Token"></span> <span class="activity-cell level-0" title="09/27 · 0 Token"></span> <span class="activity-cell level-1" title="09/28 · 12,000 Token"></span>
+              <span class="activity-cell level-2" title="09/29 · 38,000 Token"></span> <span class="activity-cell level-2" title="09/30 · 38,000 Token"></span> <span class="activity-cell level-3" title="10/01 · 73,000 Token"></span>
+              <span class="activity-cell level-1" title="10/02 · 12,000 Token"></span> <span class="activity-cell level-2" title="10/03 · 38,000 Token"></span> <span class="activity-cell level-0" title="10/04 · 0 Token"></span>
+              <span class="activity-cell level-3" title="10/05 · 73,000 Token"></span> <span class="activity-cell level-2" title="10/06 · 38,000 Token"></span> <span class="activity-cell level-1" title="10/07 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="10/08 · 0 Token"></span> <span class="activity-cell level-2" title="10/09 · 38,000 Token"></span> <span class="activity-cell level-3" title="10/10 · 73,000 Token"></span>
+              <span class="activity-cell level-0" title="10/11 · 0 Token"></span> <span class="activity-cell level-2" title="10/12 · 38,000 Token"></span> <span class="activity-cell level-3" title="10/13 · 73,000 Token"></span>
+              <span class="activity-cell level-2" title="10/14 · 38,000 Token"></span> <span class="activity-cell level-2" title="10/15 · 38,000 Token"></span> <span class="activity-cell level-1" title="10/16 · 12,000 Token"></span>
+              <span class="activity-cell level-4" title="10/17 · 118,000 Token"></span> <span class="activity-cell level-0" title="10/18 · 0 Token"></span> <span class="activity-cell level-3" title="10/19 · 73,000 Token"></span>
+              <span class="activity-cell level-4" title="10/20 · 118,000 Token"></span> <span class="activity-cell level-4" title="10/21 · 118,000 Token"></span> <span class="activity-cell level-2" title="10/22 · 38,000 Token"></span>
+              <span class="activity-cell level-3" title="10/23 · 73,000 Token"></span> <span class="activity-cell level-0" title="10/24 · 0 Token"></span> <span class="activity-cell level-1" title="10/25 · 12,000 Token"></span>
+              <span class="activity-cell level-1" title="10/26 · 12,000 Token"></span> <span class="activity-cell level-2" title="10/27 · 38,000 Token"></span> <span class="activity-cell level-4" title="10/28 · 118,000 Token"></span>
+              <span class="activity-cell level-4" title="10/29 · 118,000 Token"></span> <span class="activity-cell level-2" title="10/30 · 38,000 Token"></span> <span class="activity-cell level-1" title="10/31 · 12,000 Token"></span>
+              <span class="activity-cell level-0" title="11/01 · 0 Token"></span> <span class="activity-cell level-3" title="11/02 · 73,000 Token"></span> <span class="activity-cell level-3" title="11/03 · 73,000 Token"></span>
+              <span class="activity-cell level-2" title="11/04 · 38,000 Token"></span> <span class="activity-cell level-4" title="11/05 · 118,000 Token"></span> <span class="activity-cell level-4" title="11/06 · 118,000 Token"></span>
+              <span class="activity-cell level-3" title="11/07 · 73,000 Token"></span> <span class="activity-cell level-2" title="11/08 · 38,000 Token"></span> <span class="activity-cell level-4" title="11/09 · 118,000 Token"></span>
+              <span class="activity-cell level-4" title="11/10 · 118,000 Token"></span> <span class="activity-cell level-4" title="11/11 · 118,000 Token"></span> <span class="activity-cell level-3" title="11/12 · 73,000 Token"></span>
+              <span class="activity-cell level-2" title="11/13 · 38,000 Token"></span> <span class="activity-cell level-0" title="11/14 · 0 Token"></span> <span class="activity-cell level-1" title="11/15 · 12,000 Token"></span>
+              <span class="activity-cell level-2" title="11/16 · 38,000 Token"></span> <span class="activity-cell level-3" title="11/17 · 73,000 Token"></span> <span class="activity-cell level-3" title="11/18 · 73,000 Token"></span>
+              <span class="activity-cell level-4" title="11/19 · 118,000 Token"></span> <span class="activity-cell level-3" title="11/20 · 73,000 Token"></span> <span class="activity-cell level-3" title="11/21 · 73,000 Token"></span>
+              <span class="activity-cell level-1" title="11/22 · 12,000 Token"></span> <span class="activity-cell level-3" title="11/23 · 73,000 Token"></span> <span class="activity-cell level-2" title="11/24 · 38,000 Token"></span>
+              <span class="activity-cell level-4" title="11/25 · 118,000 Token"></span> <span class="activity-cell level-4" title="11/26 · 118,000 Token"></span> <span class="activity-cell level-3" title="11/27 · 73,000 Token"></span>
+              <span class="activity-cell level-2" title="11/28 · 38,000 Token"></span> <span class="activity-cell level-0" title="11/29 · 0 Token"></span>
+            </div>
+            <div class="activity-months muted" aria-hidden="true">
+              <time datetime="2026-06" style="--week:1">6 月</time>
+              <time datetime="2026-07" style="--week:5">7 月</time>
+              <time datetime="2026-08" style="--week:9">8 月</time>
+              <time datetime="2026-09" style="--week:14">9 月</time>
+              <time datetime="2026-10" style="--week:18">10 月</time>
+              <time datetime="2026-11" style="--week:22">11 月</time>
+            </div>
+            <figcaption class="activity-footer muted">
+              <span>每格代表一天</span>
+              <span class="activity-key" aria-label="颜色越深表示用量越高"><span>少</span>
+                <span class="activity-key-mark" aria-hidden="true"></span>
+                <span class="activity-key-mark level-1" aria-hidden="true"></span>
+                <span class="activity-key-mark level-2" aria-hidden="true"></span>
+                <span class="activity-key-mark level-3" aria-hidden="true"></span>
+                <span class="activity-key-mark level-4" aria-hidden="true"></span>
+                <span>多</span>
+              </span>
+            </figcaption>
+          </figure>
+
+          <figure class="activity-chart weekly-view">
+            <div class="weekly-chart" role="img" aria-label="6 月至 11 月每周 Token 用量。11 月 2 日当周用量最高。">
+              <span class="weekly-bar" style="--value:0%" title="06/01 当周 · 0 Token"></span>
+              <span class="weekly-bar" style="--value:0%" title="06/08 当周 · 0 Token"></span>
+              <span class="weekly-bar" style="--value:2%" title="06/15 当周 · 12,000 Token"></span>
+              <span class="weekly-bar" style="--value:0%" title="06/22 当周 · 0 Token"></span>
+              <span class="weekly-bar" style="--value:0%" title="06/29 当周 · 0 Token"></span>
+              <span class="weekly-bar" style="--value:0%" title="07/06 当周 · 0 Token"></span>
+              <span class="weekly-bar" style="--value:2%" title="07/13 当周 · 12,000 Token"></span>
+              <span class="weekly-bar" style="--value:7%" title="07/20 当周 · 38,000 Token"></span>
+              <span class="weekly-bar" style="--value:2%" title="07/27 当周 · 12,000 Token"></span>
+              <span class="weekly-bar" style="--value:2%" title="08/03 当周 · 12,000 Token"></span>
+              <span class="weekly-bar" style="--value:2%" title="08/10 当周 · 12,000 Token"></span>
+              <span class="weekly-bar" style="--value:17%" title="08/17 当周 · 88,000 Token"></span>
+              <span class="weekly-bar" style="--value:5%" title="08/24 当周 · 24,000 Token"></span>
+              <span class="weekly-bar" style="--value:12%" title="08/31 当周 · 62,000 Token"></span>
+              <span class="weekly-bar" style="--value:25%" title="09/07 当周 · 135,000 Token"></span>
+              <span class="weekly-bar" style="--value:33%" title="09/14 当周 · 173,000 Token"></span>
+              <span class="weekly-bar" style="--value:42%" title="09/21 当周 · 222,000 Token"></span>
+              <span class="weekly-bar" style="--value:40%" title="09/28 当周 · 211,000 Token"></span>
+              <span class="weekly-bar" style="--value:44%" title="10/05 当周 · 234,000 Token"></span>
+              <span class="weekly-bar" style="--value:60%" title="10/12 当周 · 317,000 Token"></span>
+              <span class="weekly-bar" style="--value:81%" title="10/19 当周 · 432,000 Token"></span>
+              <span class="weekly-bar" style="--value:63%" title="10/26 当周 · 336,000 Token"></span>
+              <span class="weekly-bar" style="--value:100%" title="11/02 当周 · 531,000 Token"></span>
+              <span class="weekly-bar" style="--value:90%" title="11/09 当周 · 477,000 Token"></span>
+              <span class="weekly-bar" style="--value:87%" title="11/16 当周 · 460,000 Token"></span>
+              <span class="weekly-bar" style="--value:86%" title="11/23 当周 · 458,000 Token"></span>
+            </div>
+            <div class="activity-months muted" aria-hidden="true">
+              <time datetime="2026-06" style="--week:1">6 月</time>
+              <time datetime="2026-07" style="--week:5">7 月</time>
+              <time datetime="2026-08" style="--week:9">8 月</time>
+              <time datetime="2026-09" style="--week:14">9 月</time>
+              <time datetime="2026-10" style="--week:18">10 月</time>
+              <time datetime="2026-11" style="--week:22">11 月</time>
+            </div>
+            <figcaption class="activity-footer muted">每柱代表一周</figcaption>
+          </figure>
+
+          <div class="total-view">
+            <p class="total-value">4,258,000</p>
+            <p class="muted">最近 26 周累计 Token</p>
+          </div>
+        </div>
+
+        <div class="attention-card">
+          <h2>需要关注</h2>
+          <ul class="attention-list">
+            <li>
+              <div><strong>确认新版的发布范围</strong><p class="muted">等待确认是否包含 Client 升级</p></div>
+              <span class="status">等待回复</span>
+            </li>
+            <li>
+              <div><strong>让 Agent 在两个 Workspace 独立执行</strong><p class="muted">正在验证重置一侧设备后的连接状态</p></div>
+              <span class="status">运行中</span>
+            </li>
+          </ul>
         </div>
       </div>
     </div>
