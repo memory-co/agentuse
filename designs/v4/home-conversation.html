@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>让 Agent 在两个 Workspace 独立执行 · Conversation · Default · AgentUse v4</title>
+  <title>让 Agent 在两个 Workspace 独立执行 · Home / Conversation · AgentUse v4</title>
   <style>
     :root {
       color-scheme: light;
@@ -111,10 +111,11 @@
     .sidebar-content ul { padding: 0; }
     .sidebar-content li + li { margin-block-start: .25rem; }
     .sidebar-content li > span, .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
-    .section-actions > span { display: block; width: fit-content; margin-block-end: 1.25rem; padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; font-weight: 600; }
+    .section-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin-block-end: 1.25rem; }
+    .section-actions > span { padding: .375rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: #fff; font-size: .8125rem; font-weight: 600; }
     .section-caption { margin: 0 0 .375rem .5rem; color: var(--muted); font-size: .8125rem; font-weight: 600; }
     .context-content > div + div { margin-block-start: 1.375rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
-    .context-content dl, .settings-section dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
+    .context-content dl, .run-details dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: .5rem 0 0; }
     dt { color: var(--muted); }
     dd { margin: 0; }
     .main-content { width: 100%; max-width: 58rem; margin-inline: auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 3rem; }
@@ -126,15 +127,13 @@
     p { margin: 0 0 .625rem; }
     p:last-child { margin-block-end: 0; }
     .muted { color: var(--muted); font-size: .8125rem; }
-    .new-work, .continue-work { max-width: 42rem; }
-    .message-composer, .work-item, .issue-update {
+    .message-composer {
       padding: 1rem;
       border: 1px solid var(--line);
       border-radius: .75rem;
       background: #fff;
     }
     .message-composer label { font-size: .8125rem; font-weight: 600; }
-    .new-work > .muted { margin-block-start: .75rem; }
     textarea {
       display: block;
       width: 100%;
@@ -152,21 +151,13 @@
     button:disabled { background: var(--rail); color: var(--muted); }
     .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
     .composer-actions button { margin-inline-start: auto; }
-    .work-item, .issue-update { background: var(--sidebar); }
-    .work-item-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-block-start: .625rem; color: var(--accent); font-size: .8125rem; font-weight: 600; }
     .record-header { padding-block-end: 1rem; border-block-end: 1px solid var(--line); }
-    .record-views { display: flex; width: fit-content; gap: .25rem; padding: .25rem; border: 1px solid var(--line); border-radius: .625rem; background: var(--sidebar); font-size: .8125rem; }
-    .record-views > span { padding: .25rem .625rem; border-radius: .375rem; color: var(--muted); }
-    .record-views [aria-current="page"] { background: var(--active); color: var(--accent); font-weight: 650; }
+    .record-header h1 { margin: .375rem 0 0; }
     .status { display: inline-block; padding: .0625rem .5rem; border-radius: 1rem; background: var(--active); color: var(--accent); font-size: .75rem; }
     .message { padding: .875rem 0; border-block-end: 1px solid var(--line); }
-    .issue-list { overflow-x: auto; border: 1px solid var(--line); border-radius: .625rem; }
-    table { width: 100%; border-collapse: collapse; }
-    caption, th, td { padding: .625rem .875rem; text-align: start; }
-    caption { color: var(--muted); font-size: .8125rem; }
-    th { background: var(--sidebar); color: var(--muted); font-size: .8125rem; font-weight: 650; }
-    th, td, .settings-section + .settings-section { border-block-start: 1px solid var(--line); }
-    .settings-section + .settings-section { padding-block-start: 1rem; }
+    .message h3 time { margin-inline-start: .5rem; font-weight: 400; }
+    .run-details { margin-block: .625rem; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--sidebar); font-size: .8125rem; }
+    .context-content details > p { margin-block-start: .5rem; }
     details > summary { cursor: pointer; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 64rem) {
@@ -184,7 +175,7 @@
       .account-panel { inset: calc(100% + .5rem) 0 auto auto; }
       .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
       .sidebar-content { padding-block: .625rem; }
-      .section-actions > span { margin-block-end: .625rem; }
+      .section-actions { margin-block-end: .625rem; }
       .context-sidebar { grid-column: auto; }
       .main-content { padding-block-start: 1.25rem; }
     }
@@ -208,7 +199,7 @@
         </details>
       </div>
       <div class="global-destinations">
-        <div class="rail-item"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
+        <div class="rail-item" aria-current="page"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">☷</span><span>Issues</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">◎</span><span>Agent</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">▤</span><span>资产</span></div>
@@ -228,40 +219,51 @@
       </div>
     </div>
 
-    <div class="section-sidebar" role="navigation" aria-label="协作记录导航">
+    <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
       <div class="panel-bar">Default</div>
       <div class="sidebar-content">
-        <ul class="sidebar-list">
-          <li><span>返回 Home</span></li>
-          <li><span>浏览 Issues</span></li>
-        </ul>
+        <div class="section-actions"><span>开始探索</span><span>概况</span></div>
+        <section aria-labelledby="inbox-title">
+          <h2 class="section-caption" id="inbox-title">收件箱</h2>
+          <ul class="sidebar-list">
+            <li><span>确认新版的发布范围</span></li>
+            <li><span aria-current="page">让 Agent 在两个 Workspace 独立执行</span></li>
+          </ul>
+        </section>
       </div>
     </div>
 
-    <div class="main-pane" role="main" data-issue-id="58271643" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
-      <div class="panel-bar">Conversation</div>
+    <div class="main-pane" role="main" data-conversation-view="home" data-issue-id="58271643" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
+      <div class="panel-bar">Home / Conversation</div>
       <div class="main-content">
         <div class="record-header">
           <p class="muted">#58271643 <span class="status">开放</span></p>
           <h1>让 Agent 在两个 Workspace 独立执行</h1>
-          <div class="record-views" role="navigation" aria-label="同一协作记录的视图">
-            <span>Issue</span>
-            <span aria-current="page">Conversation</span>
-          </div>
         </div>
 
         <div class="conversation-messages">
-          <h2>讨论与执行</h2>
-          <p class="muted">执行进度 · 运行中</p>
+          <h2>会话记录</h2>
+          <div class="message" id="message-start">
+            <h3>用户 <time class="muted" datetime="10:12">10:12</time></h3>
+            <p>想确认同一台 Client 连到两个 Workspace 后，能不能各自接收任务和执行。先帮我设计一轮验证。</p>
+          </div>
           <div class="message" id="message-request">
-            <h3>用户</h3>
+            <h3>用户 <time class="muted" datetime="10:18">10:18</time></h3>
             <p>先让两个 Workspace 都跑起来，再重置一边，确认另一边继续在线。</p>
           </div>
           <div class="message" id="message-registration">
-            <h3>@coordinator</h3>
+            <h3>@coordinator <time class="muted" datetime="10:32">10:32</time></h3>
             <p>两份注册都已上线。我已把这一步的结论写入 Issue，接下来验证设备重置。</p>
             <p class="muted">对应 Update · 双工作区注册验证通过</p>
           </div>
+          <details class="run-details">
+            <summary>@coordinator · 验证双工作区注册 · 已完成</summary>
+            <dl>
+              <dt>执行器</dt><dd>Codex</dd>
+              <dt>执行时间</dt><dd>10:18–10:32</dd>
+              <dt>结果</dt><dd>两个 Workspace 都收到了各自的任务，两条设备连接同时在线。</dd>
+            </dl>
+          </details>
         </div>
 
         <div class="message-composer">
@@ -276,9 +278,17 @@
       </div>
     </div>
 
-    <div class="context-sidebar" role="complementary" aria-label="当前记录">
-      <div class="panel-bar">记录信息</div>
+    <div class="context-sidebar" role="complementary" aria-label="会话信息">
+      <div class="panel-bar">会话信息</div>
       <div class="context-content">
+        <div>
+          <h2>参与者</h2>
+          <dl>
+            <dt>用户</dt><dd>我</dd>
+            <dt>协调 Agent</dt><dd>@coordinator</dd>
+            <dt>执行 Agent</dt><dd>@tester</dd>
+          </dl>
+        </div>
         <div class="execution-branches">
           <h2>执行子会话</h2>
           <details>
@@ -286,6 +296,13 @@
             <p>@coordinator 委派 @tester 复查重置后另一条连接的状态。</p>
           </details>
           <!-- 执行子会话是本 Conversation 的委派记录，回报给本会话的协调 Agent。 -->
+        </div>
+        <div>
+          <h2>文件</h2>
+          <details>
+            <summary>双工作区注册验证报告</summary>
+            <p class="muted">@coordinator · Markdown · 两份注册的连接与任务执行结果。</p>
+          </details>
         </div>
       </div>
     </div>

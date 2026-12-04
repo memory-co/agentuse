@@ -551,10 +551,10 @@
           <!-- 子 Issue 有自己的 Issue / Conversation 视图。 -->
         </details>
       </template>
-      <template id="registration-conversation">
-        <div class="conversation-messages">
+      <template id="issue-conversation">
+        <!-- 与 Home 会话稿使用同一组示例消息，保留与 Issue 有关的对话。 -->
+        <div class="conversation-messages" data-conversation-view="issue" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
           <h2>讨论与执行</h2>
-          <p class="muted">执行进度 · 运行中</p>
           <div class="message" id="message-request">
             <h3>用户</h3>
             <p>先让两个 Workspace 都跑起来，再重置一边，确认另一边继续在线。</p>
@@ -564,14 +564,6 @@
             <p>两份注册都已上线。我已把这一步的结论写入 Issue，接下来验证设备重置。</p>
             <p class="muted">对应 Update · 双工作区注册验证通过</p>
           </div>
-        </div>
-        <div class="execution-branches">
-          <h2>执行子会话</h2>
-          <details>
-            <summary>验证设备重置 · 运行中</summary>
-            <p>@coordinator 委派 @tester 复查重置后另一条连接的状态。</p>
-          </details>
-          <!-- 执行子会话是本 Conversation 的委派记录，回报给本会话的协调 Agent。 -->
         </div>
       </template>
 
@@ -691,7 +683,8 @@
         button.setAttribute("aria-pressed", String(button.dataset.detailView === detailView));
       }
       if (currentIssue.id === "58271643") {
-        detailContent.replaceChildren(byId("registration-" + detailView).content.cloneNode(true));
+        const template = byId(detailView === "issue" ? "registration-issue" : "issue-conversation");
+        detailContent.replaceChildren(template.content.cloneNode(true));
         return;
       }
       if (detailView === "conversation") {
