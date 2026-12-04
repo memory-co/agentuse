@@ -186,9 +186,18 @@
     .status[data-tone="closed"], .status[data-tone="idle"] { background: #eef0f4; color: var(--muted); }
     .status[data-tone="running"] { background: #e4f3ef; color: #225e51; }
     .status[data-tone="waiting"] { background: #fff2da; color: #775221; }
-    .main-pane { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 100vh; height: 100dvh; }
-    .issue-browser { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .issue-browser {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      height: 100vh;
+      height: 100dvh;
+    }
     .issue-browser[data-detail-open] { grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); }
+    .issue-list-pane { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+    .issue-browser[data-detail-open] .toolbar { position: relative; }
+    .issue-browser[data-detail-open] .filters { position: static; }
+    .issue-browser[data-detail-open] .filter-panel { inset: calc(100% + .375rem) .75rem auto auto; }
     .issue-results, .issue-panel { min-width: 0; min-height: 0; overflow: auto; }
     .issue-list { list-style: none; margin: 0; padding: .375rem 0; }
     .issue-list li + li { border-top: 1px solid var(--line); }
@@ -215,7 +224,15 @@
     .item-meta { color: var(--muted); font-size: .8125rem; }
     .issue-panel { border-inline-start: 1px solid var(--line); background: #fff; }
     .issue-panel-inner { max-width: 56rem; margin-inline: auto; padding: 1.25rem clamp(.875rem, 2vw, 1.75rem) 2rem; }
-    .issue-panel-head { justify-content: space-between; gap: .75rem; }
+    .issue-panel-head {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      justify-content: space-between;
+      gap: .75rem;
+      padding-inline: clamp(.875rem, 2vw, 1.75rem);
+      background: #fff;
+    }
     .close-issue { min-height: 1.875rem; padding-inline: .625rem; margin-inline-start: auto; }
     .issue-panel-title { margin: .375rem 0 .875rem; font-size: clamp(1.25rem, 2vw, 1.625rem); line-height: 1.3; scroll-margin-top: 4.5rem; }
     .issue-views { width: fit-content; margin-bottom: 1rem; }
@@ -258,7 +275,7 @@
     }
     @media (max-width: 56rem) {
       .issue-browser[data-detail-open] { grid-template-columns: minmax(0, 1fr); }
-      .issue-browser[data-detail-open] .issue-results { display: none; }
+      .issue-browser[data-detail-open] .issue-list-pane { display: none; }
       .issue-panel { border-inline-start: 0; }
     }
     @media (max-width: 38rem) {
@@ -274,7 +291,7 @@
       .sidebar-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
       .view-group + .view-group { margin: 0; padding-top: 0; border-top: 0; }
       .toolbar { padding-inline: .75rem; }
-      .main-pane { height: auto; grid-template-rows: auto auto auto; }
+      .issue-browser, .issue-list-pane { height: auto; grid-template-rows: auto; }
       .item-top { flex-wrap: wrap; }
       .board { grid-template-columns: minmax(0, 1fr); }
     }
@@ -346,50 +363,49 @@
       </div>
     </div>
 
-    <div class="main-pane" role="main">
-      <div class="panel-bar issues-header">
-        <span class="muted">Issues /</span>
-        <h1 id="view-title">我创建的</h1>
-        <button class="control" type="button" disabled>＋ 新建 Issue</button>
-      </div>
-      <div class="toolbar">
-        <div class="query-summary">
-          <span id="result-count" class="muted" role="status">8 项</span>
-          <span class="chip" id="base-scope">创建者 · 我</span>
-          <span id="filter-tags"></span>
-          <button class="control" type="button" id="clear-filters" hidden>清除筛选</button>
+    <div class="main-pane issue-browser" id="issue-browser" role="main">
+      <div class="issue-list-pane">
+        <div class="panel-bar issues-header">
+          <span class="muted">Issues /</span>
+          <h1 id="view-title">我创建的</h1>
+          <button class="control" type="button" disabled>＋ 新建 Issue</button>
         </div>
-        <div class="toolbar-actions">
-          <details class="filters" id="filters">
-            <summary class="control">筛选 <span class="filter-count" id="filter-count" hidden></span></summary>
-            <div class="filter-panel">
-              <label for="issue-status">Issue 状态
-                <select class="field" id="issue-status">
-                  <option value="">全部</option><option value="open">开放</option><option value="closed">已关闭</option>
-                </select>
-              </label>
-              <label for="execution">执行进度
-                <select class="field" id="execution">
-                  <option value="">全部</option><option value="running">运行中</option><option value="waiting">等待回复</option><option value="pending">待执行</option><option value="idle">空闲</option>
-                </select>
-              </label>
-              <label for="agent">协调 Agent
-                <select class="field" id="agent">
-                  <option value="">全部</option><option>@coordinator</option><option>@builder</option><option>@reviewer</option>
-                </select>
-              </label>
-              <button type="button" class="control" id="apply-filters">完成</button>
-            </div>
-          </details>
-          <div class="display-mode" role="group" aria-label="呈现方式">
-            <button class="control" type="button" data-layout="list" aria-pressed="true">列表</button>
-            <button class="control" type="button" data-layout="board" aria-pressed="false">看板</button>
+        <div class="toolbar">
+          <div class="query-summary">
+            <span id="result-count" class="muted" role="status">8 项</span>
+            <span class="chip" id="base-scope">创建者 · 我</span>
+            <span id="filter-tags"></span>
+            <button class="control" type="button" id="clear-filters" hidden>清除筛选</button>
           </div>
-          <button class="control primary" type="button" data-save-scope="personal">保存视图</button>
+          <div class="toolbar-actions">
+            <details class="filters" id="filters">
+              <summary class="control">筛选 <span class="filter-count" id="filter-count" hidden></span></summary>
+              <div class="filter-panel">
+                <label for="issue-status">Issue 状态
+                  <select class="field" id="issue-status">
+                    <option value="">全部</option><option value="open">开放</option><option value="closed">已关闭</option>
+                  </select>
+                </label>
+                <label for="execution">执行进度
+                  <select class="field" id="execution">
+                    <option value="">全部</option><option value="running">运行中</option><option value="waiting">等待回复</option><option value="pending">待执行</option><option value="idle">空闲</option>
+                  </select>
+                </label>
+                <label for="agent">协调 Agent
+                  <select class="field" id="agent">
+                    <option value="">全部</option><option>@coordinator</option><option>@builder</option><option>@reviewer</option>
+                  </select>
+                </label>
+                <button type="button" class="control" id="apply-filters">完成</button>
+              </div>
+            </details>
+            <div class="display-mode" role="group" aria-label="呈现方式">
+              <button class="control" type="button" data-layout="list" aria-pressed="true">列表</button>
+              <button class="control" type="button" data-layout="board" aria-pressed="false">看板</button>
+            </div>
+            <button class="control primary" type="button" data-save-scope="personal">保存视图</button>
+          </div>
         </div>
-      </div>
-
-      <div class="issue-browser" id="issue-browser">
         <div class="issue-results">
           <ul class="issue-list" id="list-layout" aria-label="Issues 列表">
             <li data-id="58271643" data-owner="mine" data-participating="true" data-goal="确认一台 Client 接入两个 Workspace 后，两边仍能独立运行。">
@@ -462,38 +478,38 @@
           <div class="board" id="board-layout" hidden></div>
           <p class="empty-state" id="empty-state" hidden>没有符合条件的 Issue。</p>
         </div>
-        <aside class="issue-panel" id="issue-panel" aria-labelledby="selected-issue-title" hidden>
-          <div class="issue-panel-inner">
-            <div class="issue-panel-head">
-              <div class="issue-panel-meta">
-                <span class="muted" id="selected-issue-id"></span>
-                <span class="status" id="selected-issue-status"></span>
-              </div>
-              <button class="control close-issue" type="button" id="close-issue" aria-label="关闭详情">×</button>
-            </div>
-            <h2 class="issue-panel-title" id="selected-issue-title" tabindex="-1"></h2>
-            <div class="display-mode issue-views" role="group" aria-label="协作记录视图">
-              <button class="control" type="button" data-detail-view="issue" aria-pressed="true">Issue</button>
-              <button class="control" type="button" data-detail-view="conversation" aria-pressed="false">Conversation</button>
-            </div>
-            <dl class="issue-properties">
-              <div><dt>协调 Agent</dt><dd id="selected-issue-agent"></dd></div>
-              <div><dt>执行进度</dt><dd id="selected-issue-execution"></dd></div>
-              <div><dt>创建时间</dt><dd><time id="selected-issue-date"></time></dd></div>
-            </dl>
-            <div class="detail-content" id="issue-panel-content"></div>
-            <div class="message-composer">
-              <label for="detail-message">继续对话</label>
-              <textarea id="detail-message" rows="3" placeholder="补充要求或继续讨论"></textarea>
-              <div class="composer-actions">
-                <label for="detail-recipient">收件人</label>
-                <select class="field" id="detail-recipient"><option></option></select>
-                <button class="control" type="button" disabled>发送</button>
-              </div>
+      </div>
+      <aside class="issue-panel" id="issue-panel" aria-labelledby="selected-issue-title" hidden>
+        <div class="panel-bar issue-panel-head">
+          <div class="issue-panel-meta">
+            <span class="muted" id="selected-issue-id"></span>
+            <span class="status" id="selected-issue-status"></span>
+          </div>
+          <button class="control close-issue" type="button" id="close-issue" aria-label="关闭详情">×</button>
+        </div>
+        <div class="issue-panel-inner">
+          <h2 class="issue-panel-title" id="selected-issue-title" tabindex="-1"></h2>
+          <div class="display-mode issue-views" role="group" aria-label="协作记录视图">
+            <button class="control" type="button" data-detail-view="issue" aria-pressed="true">Issue</button>
+            <button class="control" type="button" data-detail-view="conversation" aria-pressed="false">Conversation</button>
+          </div>
+          <dl class="issue-properties">
+            <div><dt>协调 Agent</dt><dd id="selected-issue-agent"></dd></div>
+            <div><dt>执行进度</dt><dd id="selected-issue-execution"></dd></div>
+            <div><dt>创建时间</dt><dd><time id="selected-issue-date"></time></dd></div>
+          </dl>
+          <div class="detail-content" id="issue-panel-content"></div>
+          <div class="message-composer">
+            <label for="detail-message">继续对话</label>
+            <textarea id="detail-message" rows="3" placeholder="补充要求或继续讨论"></textarea>
+            <div class="composer-actions">
+              <label for="detail-recipient">收件人</label>
+              <select class="field" id="detail-recipient"><option></option></select>
+              <button class="control" type="button" disabled>发送</button>
             </div>
           </div>
-        </aside>
-      </div>
+        </div>
+      </aside>
 
       <template id="registration-issue">
         <div class="issue-body">
