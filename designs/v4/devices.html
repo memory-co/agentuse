@@ -122,50 +122,50 @@
     .app-shell:has(#only-online:checked) .device-row:not([data-status="online"]),
     .app-shell:has(#only-offline:checked) .device-row:not([data-status="offline"]),
     .app-shell:has(#only-pending:checked) .device-row:not([data-status="pending"]) { display: none; }
-    .main-content { width: 100%; max-width: 58rem; margin-inline: auto; padding: 2rem clamp(1rem, 3vw, 2.5rem) 3rem; }
-    .page-header { margin-bottom: 1.25rem; }
-    h1 { margin: 0; font-size: clamp(1.5rem, 2.4vw, 2.125rem); line-height: 1.3; letter-spacing: -.015em; }
+    .device-browser { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; height: 100dvh; }
+    .device-browser[data-detail-open] { grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); }
+    .device-list-pane { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+    .device-list-pane h1 { margin: 0; font-size: .9375rem; }
     .muted { color: var(--muted); font-size: .8125rem; }
-    .page-caption { margin: .375rem 0 0; }
-    .device-list { display: grid; gap: 1px; overflow: clip; border: 1px solid var(--line); border-radius: .75rem; background: var(--line); }
-    .device-row { background: #fff; }
-    .device-row summary {
-      display: grid;
-      grid-template-columns: 2.25rem minmax(0, 1fr) 1rem;
-      align-items: center;
-      gap: .75rem;
-      padding: .875rem 1rem;
-      cursor: pointer;
-      list-style: none;
-    }
-    .device-row summary::-webkit-details-marker { display: none; }
-    .device-row summary:hover, .device-row[open] summary { background: var(--sidebar); }
-    .device-row summary:focus-visible { outline-offset: -2px; }
-    .device-row summary::after { content: "＋"; color: var(--muted); font-size: .875rem; }
-    .device-row[open] summary::after { content: "−"; }
-    .device-icon {
-      display: grid;
-      place-items: center;
-      width: 2.25rem;
-      height: 2.25rem;
-      border-radius: .625rem;
-      background: var(--active);
-      color: var(--accent);
-      font-weight: 650;
-    }
-    .device-name { margin-right: .375rem; }
-    .device-description { display: block; margin-top: .1875rem; color: var(--muted); font-size: .8125rem; }
+    .page-caption { margin: 0; padding: .75rem 1rem; border-block-end: 1px solid var(--line); }
+    .device-results, .device-panel { min-width: 0; min-height: 0; overflow: auto; }
+    .device-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+    .device-table th, .device-table td { padding: .75rem 1rem; border-block-end: 1px solid var(--line); text-align: start; }
+    .device-table thead { background: var(--sidebar); color: var(--muted); font-size: .8125rem; }
+    .device-row { cursor: pointer; }
+    .device-row:hover { background: var(--sidebar); }
+    .device-row:has([aria-pressed="true"]) { background: var(--active); }
+    .device-row th { padding: 0; border-inline-start: .1875rem solid transparent; }
+    .device-row:has([aria-pressed="true"]) th { border-inline-start-color: var(--accent); }
+    .device-name { display: block; width: 100%; min-height: 3.75rem; padding: .75rem 1rem; border: 0; background: transparent; color: inherit; overflow-wrap: anywhere; font: inherit; font-weight: 650; text-align: start; cursor: pointer; }
+    .device-name:focus-visible { outline-offset: -2px; }
+    .device-browser[data-detail-open] .secondary-column { display: none; }
     .status { display: inline-block; padding: .0625rem .5rem; border-radius: 1rem; background: var(--rail); color: var(--muted); font-size: .75rem; }
     [data-status="online"] .status { background: #e4f3ef; color: #225e51; }
     [data-status="pending"] .status { background: #fff2da; color: #775221; }
-    .device-detail { padding: .75rem 1rem 1rem; }
-    .device-detail h2 { margin: 0 0 .375rem; font-size: .9375rem; }
+    .device-panel { border-inline-start: 1px solid var(--line); }
+    .device-panel-head { position: sticky; inset-block-start: 0; justify-content: space-between; background: #fff; }
+    .close-device { min-height: 1.875rem; padding: .25rem .625rem; border: 1px solid var(--line); border-radius: .375rem; background: white; color: inherit; font: inherit; cursor: pointer; }
+    .device-panel-inner { max-width: 56rem; margin-inline: auto; padding: 1.25rem clamp(.875rem, 2vw, 1.75rem) 2rem; }
+    .device-panel-title { margin: .375rem 0 .875rem; font-size: clamp(1.25rem, 2vw, 1.625rem); line-height: 1.3; scroll-margin-top: 4.5rem; }
+    .device-properties { display: flex; flex-wrap: wrap; gap: .625rem 1.25rem; padding: .75rem; margin: 0 0 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--sidebar); }
+    .device-properties dt { color: var(--muted); font-size: .75rem; }
+    .device-properties dd { margin: .125rem 0 0; font-size: .875rem; }
+    .device-detail h3 { margin: 0 0 .375rem; font-size: .9375rem; }
     .device-detail p { margin: 0; }
     .harness-list { list-style: none; margin: 0; padding: 0; }
     .harness-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding: .375rem 0; border-top: 1px solid var(--line); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 64rem) {
       .app-shell { grid-template-columns: 4rem 11rem minmax(0, 1fr); }
+    }
+    @media (max-width: 56rem) {
+      .device-browser[data-detail-open] { grid-template-columns: minmax(0, 1fr); }
+      .device-browser[data-detail-open] .device-list-pane { display: none; }
+      .device-panel { border-inline-start: 0; }
+    }
+    @media (max-width: 48rem) {
+      .device-table .secondary-column { display: none; }
     }
     @media (max-width: 38rem) {
       .app-shell { grid-template-columns: minmax(0, 1fr); }
@@ -180,7 +180,7 @@
       .sidebar-content { padding-block: .625rem; }
       .device-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .5rem; }
       .view-group + .view-group { margin: 0; padding: 0; border: 0; }
-      .main-content { padding-block-start: 1.25rem; }
+      .device-browser, .device-list-pane { height: auto; grid-template-rows: auto; }
     }
     @media (max-width: 26rem) {
       .global-rail { padding-inline: .375rem; }
@@ -251,61 +251,130 @@
       </div>
     </div>
 
-    <div class="main-pane" role="main">
-      <div class="panel-bar">设备</div>
-      <div class="main-content">
-        <div class="page-header">
-          <h1>工作区设备</h1>
-          <p class="muted page-caption">Default Workspace · 显示当前账号有权限查看的设备</p>
+    <div class="main-pane device-browser" id="device-browser" role="main">
+      <div class="device-list-pane">
+        <div class="panel-bar"><h1>工作区设备</h1></div>
+        <p class="muted page-caption">Default Workspace · 显示当前账号有权限查看的设备</p>
+        <div class="device-results">
+          <table class="device-table" aria-label="工作区设备列表">
+            <thead>
+              <tr>
+                <th scope="col">设备名称</th>
+                <th scope="col">状态</th>
+                <th class="secondary-column" scope="col">Client 版本</th>
+                <th class="secondary-column" scope="col">登记人</th>
+                <th class="secondary-column" scope="col">最近连接</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="device-row" data-status="online" data-owner="mine">
+                <th scope="row">
+                  <button class="device-name" type="button" aria-pressed="false" aria-controls="device-panel">开发工作站</button>
+                  <template>
+                    <h3>设备上报的 Harness</h3>
+                    <ul class="harness-list">
+                      <li><span>Codex <span class="muted">0.4.2</span></span><span class="muted">已启用</span></li>
+                      <li><span>Claude Code <span class="muted">0.4.1</span></span><span class="muted">未启用</span></li>
+                      <li><span>Pi <span class="muted">0.1.0</span></span><span class="muted">本机未检测到</span></li>
+                    </ul>
+                  </template>
+                </th>
+                <td><span class="status">在线</span></td>
+                <td class="secondary-column" data-field="version">v0.2.7</td>
+                <td class="secondary-column" data-field="owner">我</td>
+                <td class="secondary-column" data-field="last-seen">刚刚</td>
+              </tr>
+              <tr class="device-row" data-status="offline">
+                <th scope="row">
+                  <button class="device-name" type="button" aria-pressed="false" aria-controls="device-panel">构建节点</button>
+                  <template>
+                    <h3>上次上报的 Harness</h3>
+                    <ul class="harness-list">
+                      <li><span>Codex <span class="muted">0.4.2</span></span><span class="muted">已启用</span></li>
+                    </ul>
+                  </template>
+                </th>
+                <td><span class="status">离线</span></td>
+                <td class="secondary-column" data-field="version">v0.2.6</td>
+                <td class="secondary-column" data-field="owner">林晓</td>
+                <td class="secondary-column" data-field="last-seen">2 小时前</td>
+              </tr>
+              <tr class="device-row" data-status="pending" data-owner="mine">
+                <th scope="row">
+                  <button class="device-name" type="button" aria-pressed="false" aria-controls="device-panel">新测试机</button>
+                  <template>
+                    <p>在设置的「设备与 Harness」中复制注册命令，在目标电脑的终端运行。</p>
+                  </template>
+                </th>
+                <td><span class="status">待注册</span></td>
+                <td class="secondary-column" data-field="version">—</td>
+                <td class="secondary-column" data-field="owner">我</td>
+                <td class="secondary-column" data-field="last-seen">尚未连接</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <section class="device-list" aria-label="工作区设备列表">
-          <details class="device-row" data-status="online" data-owner="mine">
-            <summary>
-              <span class="device-icon" aria-hidden="true">▣</span>
-              <span>
-                <strong class="device-name">开发工作站</strong><span class="status">在线</span>
-                <span class="device-description">我登记的 · Client v0.2.7 · 1 个 Harness 已启用 · 刚刚连接</span>
-              </span>
-            </summary>
-            <div class="device-detail">
-              <h2>设备上报的 Harness</h2>
-              <ul class="harness-list">
-                <li><span>Codex <span class="muted">0.4.2</span></span><span class="muted">已启用</span></li>
-                <li><span>Claude Code <span class="muted">0.4.1</span></span><span class="muted">未启用</span></li>
-                <li><span>Pi <span class="muted">0.1.0</span></span><span class="muted">本机未检测到</span></li>
-              </ul>
-            </div>
-          </details>
-          <details class="device-row" data-status="offline">
-            <summary>
-              <span class="device-icon" aria-hidden="true">▣</span>
-              <span>
-                <strong class="device-name">构建节点</strong><span class="status">离线</span>
-                <span class="device-description">林晓登记的 · Client v0.2.6 · 上次连接 2 小时前</span>
-              </span>
-            </summary>
-            <div class="device-detail">
-              <h2>上次上报的 Harness</h2>
-              <ul class="harness-list">
-                <li><span>Codex <span class="muted">0.4.2</span></span><span class="muted">已启用</span></li>
-              </ul>
-            </div>
-          </details>
-          <details class="device-row" data-status="pending" data-owner="mine">
-            <summary>
-              <span class="device-icon" aria-hidden="true">▣</span>
-              <span>
-                <strong class="device-name">新测试机</strong><span class="status">待注册</span>
-                <span class="device-description">我登记的 · 等待首次连接</span>
-              </span>
-            </summary>
-            <div class="device-detail">
-              <p>在设置的「设备与 Harness」中复制注册命令，在目标电脑的终端运行。</p>
-            </div>
-          </details>
-        </section>
       </div>
+
+      <aside class="device-panel" id="device-panel" aria-labelledby="device-title" hidden>
+        <div class="panel-bar device-panel-head">
+          <span class="status" id="device-status"></span>
+          <button class="close-device" id="close-device" type="button" aria-label="关闭设备详情">×</button>
+        </div>
+        <div class="device-panel-inner">
+          <h2 class="device-panel-title" id="device-title" tabindex="-1"></h2>
+          <dl class="device-properties">
+            <div><dt>Client 版本</dt><dd data-detail-field="version"></dd></div>
+            <div><dt>登记人</dt><dd data-detail-field="owner"></dd></div>
+            <div><dt>最近连接</dt><dd data-detail-field="last-seen"></dd></div>
+          </dl>
+          <div class="device-detail" id="device-detail"></div>
+        </div>
+      </aside>
     </div>
   </div>
+  <script>
+    const browser = document.getElementById('device-browser');
+    const panel = document.getElementById('device-panel');
+    const title = document.getElementById('device-title');
+    const status = document.getElementById('device-status');
+    const detail = document.getElementById('device-detail');
+    const properties = panel.querySelectorAll('[data-detail-field]');
+    let selectedButton;
+
+    function closeDetail() {
+      selectedButton?.setAttribute('aria-pressed', 'false');
+      selectedButton = undefined;
+      browser.removeAttribute('data-detail-open');
+      panel.hidden = true;
+    }
+
+    document.querySelector('.device-table tbody').addEventListener('click', event => {
+      const row = event.target.closest('.device-row');
+      if (!row) return;
+      selectedButton?.setAttribute('aria-pressed', 'false');
+      selectedButton = row.querySelector('.device-name');
+      selectedButton.setAttribute('aria-pressed', 'true');
+      title.textContent = selectedButton.textContent;
+      panel.dataset.status = row.dataset.status;
+      status.textContent = row.querySelector('.status').textContent;
+      for (const field of properties) {
+        field.textContent = row.querySelector('[data-field="' + field.dataset.detailField + '"]').textContent;
+      }
+      detail.replaceChildren(row.querySelector('template').content.cloneNode(true));
+      browser.setAttribute('data-detail-open', '');
+      panel.hidden = false;
+      panel.scrollTop = 0;
+      title.focus();
+    });
+
+    document.getElementById('close-device').addEventListener('click', () => {
+      const previous = selectedButton;
+      closeDetail();
+      previous?.focus();
+    });
+
+    document.querySelector('.device-views').addEventListener('change', closeDetail);
+  </script>
 </body>
 </html>
