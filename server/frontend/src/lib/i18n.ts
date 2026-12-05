@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 // 中英文界面。中文里 device 叫「连接设备」,harness 叫「执行器」;agent、会话照旧。
 // 选择记在 localStorage,没选过就跟浏览器语言。服务端返回的错误信息不翻译。
 export type Locale = 'zh' | 'en';
-export const locales: { value: Locale; label: string }[] = [{ value: 'zh', label: '中文' }, { value: 'en', label: 'English' }];
+export const locales: { value: Locale; label: string }[] = [{ value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }];
 
 const zh = {
   'v4.weeks': '最近 26 周',
@@ -24,6 +24,7 @@ const zh = {
   'v4.createLinked': '新建会话并绑定',
   'v4.workspaceView': '工作区共享',
   'v4.personalSettings': '个人',
+  'profile.language': '语言',
   'users.memberCount': '{count} 位成员',
   'users.searchMembers': '搜索姓名或账号 ID',
   'users.noMembers': '没有符合条件的成员',
@@ -287,6 +288,7 @@ const en: Record<Key, string> = {
   'v4.createLinked': 'Create and bind a conversation',
   'v4.workspaceView': 'Shared in workspace',
   'v4.personalSettings': 'Personal',
+  'profile.language': 'Language',
   'users.memberCount': 'Members · {count}',
   'users.searchMembers': 'Search name or account ID',
   'users.noMembers': 'No matching members',

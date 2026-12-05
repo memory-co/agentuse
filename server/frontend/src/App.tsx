@@ -1,15 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Compass, Cpu, ListChecks, LogOut, MonitorSmartphone, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Compass, Cpu, Globe, ListChecks, LogOut, MonitorSmartphone, Settings as SettingsIcon } from 'lucide-react';
 import { WorkspacePicker } from '@/components/WorkspacePicker';
 import { ConversationRename } from '@/components/ConversationRename';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { setActAs, useActAs } from '@/lib/actas';
-import { useT } from '@/lib/i18n';
+import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 import { createQueryClient } from '@/lib/query';
 import { lastWorkspace, rememberWorkspace, useWorkspaceID, workspaceHref, workspaceRoute, workspaceFromHash } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -101,7 +102,6 @@ function usePath() {
 function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdmin: boolean; workspace: Workspace; picker: ReactNode }) {
   useBrowserNotifications(me.id, workspace.workspace_id);
   const t = useT();
-  const logout = useLogout();
   const acting = useActAs();
   const effective: User = acting ? { ...me, id: acting, name: acting, role: 'user' } : me;
   const [path, query] = usePath().split('?');
@@ -161,20 +161,42 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
           className="grid min-w-9 place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-accent sm:w-full">
           <SettingsIcon className="size-4" /><span className="hidden sm:inline">{t('nav.settings')}</span>
         </a>
-        <Popover>
-          <PopoverTrigger render={<Button size="icon-sm" variant="secondary" className="rounded-full" aria-label={t('v4.profile')} />}>
-            {me.name.slice(0, 1).toUpperCase()}
-          </PopoverTrigger>
-          <PopoverContent className="w-56 p-2" side="right" align="end">
-            <p className="truncate p-2 text-sm font-medium">{me.name}</p>
-            <ActAsPicker me={me} value={acting} />
-            <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => logout.mutate()}><LogOut />{t('nav.logout')}</Button>
-          </PopoverContent>
-        </Popover>
+        <ProfileMenu me={me} acting={acting} />
       </div>
     </nav>
     <main id="main-content" tabIndex={-1} className="workspace-frame">{content}</main>
   </div>;
+}
+
+function ProfileMenu({ me, acting }: { me: User; acting: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const logout = useLogout();
+  const initial = Array.from(me.name.trim() || me.id)[0]?.toUpperCase() || '?';
+  const avatar = <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{initial}</span>;
+  return <Popover>
+    <PopoverTrigger render={<Button size="icon-lg" variant="ghost" className="rounded-full border border-input bg-background p-0 hover:bg-accent data-[popup-open]:bg-accent"
+      aria-label={t('v4.profile')} title={t('v4.profile')} />}>
+      {avatar}
+    </PopoverTrigger>
+    <PopoverContent className="w-64 max-w-[calc(100vw-1.5rem)] gap-1 rounded-xl p-1.5" side="right" align="end" sideOffset={8}>
+      <div className="flex items-center gap-2.5 border-b px-2.5 py-2.5">{avatar}<p className="truncate font-semibold">{me.name || me.id}</p></div>
+      <ActAsPicker me={me} value={acting} />
+      <Select value={locale} items={locales} onValueChange={language => { if (language) setLocale(language); }}>
+        <SelectTrigger aria-label={t('profile.language')} className="w-full justify-start gap-2 border-transparent px-2.5 hover:bg-accent dark:bg-transparent">
+          <Globe className="size-4 text-muted-foreground" />
+          <span>{t('profile.language')}</span>
+          <SelectValue className="ml-auto flex-none text-xs text-muted-foreground" />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false} align="end">
+          {locales.map(language => <SelectItem key={language.value} value={language.value} lang={language.value === 'zh' ? 'zh-CN' : language.value}>{language.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <div className="mt-0.5 border-t pt-1">
+        <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => logout.mutate()}><LogOut />{t('nav.logout')}</Button>
+      </div>
+    </PopoverContent>
+  </Popover>;
 }
 
 /** 当前身份：灰色的名字;管理员旁边多一个切换按钮，点开是可搜索的用户列表。 */

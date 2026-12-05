@@ -36,7 +36,7 @@ export function Settings({ section, me, instanceAdmin, workspace }: {
     : <div className="grid gap-3">
       <p className="font-medium">{me.name}</p>
       <p className="break-all text-sm text-muted-foreground">{me.id}</p>
-      <select className="w-fit rounded-md border p-2 text-sm" aria-label={t('nav.language')} value={locale} onChange={event => setLocale(event.target.value === 'zh' ? 'zh' : 'en')}>
+      <select className="w-fit rounded-md border p-2 text-sm" aria-label={t('profile.language')} value={locale} onChange={event => setLocale(event.target.value === 'zh' ? 'zh' : 'en')}>
         {locales.map(language => <option key={language.value} value={language.value}>{language.label}</option>)}
       </select>
     </div>;
