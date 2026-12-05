@@ -72,6 +72,10 @@
     .global-destinations { display: grid; justify-items: center; gap: .5rem; padding: .75rem .25rem; }
     .rail-item { display: grid; justify-items: center; gap: .0625rem; width: 3.25rem; padding: .375rem 0; border-radius: .5rem; color: var(--muted); font-size: .625rem; }
     .rail-icon { font: 1.125rem/1.2 system-ui, sans-serif; }
+    .rail-icon-explore { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; }
+    .rail-icon-explore::before, .rail-icon-explore::after { grid-area: 1 / 1; content: ""; }
+    .rail-icon-explore::before { width: .875rem; height: .875rem; border: 1.5px solid currentColor; border-radius: 50%; }
+    .rail-icon-explore::after { width: .375rem; height: .625rem; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); transform: rotate(35deg); }
     .rail-settings .rail-icon { filter: grayscale(1); }
     .rail-footer { display: grid; justify-items: center; gap: .375rem; margin-block-start: auto; padding: .625rem .25rem; }
     .rail-account { position: relative; }
@@ -180,6 +184,7 @@
       .global-destinations { gap: 0; padding-inline: .125rem; }
       .global-rail .rail-item { width: 2.125rem; font-size: .5625rem; }
       .global-destinations .rail-item { width: 2rem; }
+      .global-destinations .rail-item:has(.rail-icon-explore) { width: 2.25rem; }
     }
   </style>
 </head>
@@ -197,7 +202,7 @@
         </details>
       </div>
       <div class="global-destinations">
-        <div class="rail-item"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
+        <div class="rail-item"><span class="rail-icon rail-icon-explore" aria-hidden="true"></span><span>Explore</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">☷</span><span>Issues</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">◎</span><span>Agent</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">▣</span><span>设备</span></div>

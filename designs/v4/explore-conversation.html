@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>让 Agent 在两个 Workspace 独立执行 · Home / Conversation · AgentUse v4</title>
+  <title>让 Agent 在两个 Workspace 独立执行 · Explore / Conversation · AgentUse v4</title>
   <style>
     :root {
       color-scheme: light;
@@ -74,6 +74,10 @@
     .global-destinations { display: grid; justify-items: center; gap: .5rem; padding: .75rem .25rem; }
     .rail-item { display: grid; justify-items: center; gap: .0625rem; width: 3.25rem; padding: .375rem 0; border-radius: .5rem; color: var(--muted); font-size: .625rem; }
     .rail-icon { font: 1.125rem/1.2 system-ui, sans-serif; }
+    .rail-icon-explore { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; }
+    .rail-icon-explore::before, .rail-icon-explore::after { grid-area: 1 / 1; content: ""; }
+    .rail-icon-explore::before { width: .875rem; height: .875rem; border: 1.5px solid currentColor; border-radius: 50%; }
+    .rail-icon-explore::after { width: .375rem; height: .625rem; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); transform: rotate(35deg); }
     .rail-settings .rail-icon { filter: grayscale(1); }
     .rail-footer { display: grid; justify-items: center; gap: .375rem; margin-block-start: auto; padding: .625rem .25rem; }
     .rail-account { position: relative; }
@@ -184,6 +188,7 @@
       .global-destinations { gap: 0; padding-inline: .125rem; }
       .global-rail .rail-item { width: 2.125rem; font-size: .5625rem; }
       .global-destinations .rail-item { width: 2rem; }
+      .global-destinations .rail-item:has(.rail-icon-explore) { width: 2.25rem; }
     }
   </style>
 </head>
@@ -201,7 +206,7 @@
         </details>
       </div>
       <div class="global-destinations">
-        <div class="rail-item" aria-current="page"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
+        <div class="rail-item" aria-current="page"><span class="rail-icon rail-icon-explore" aria-hidden="true"></span><span>Explore</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">☷</span><span>Issues</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">◎</span><span>Agent</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">▣</span><span>设备</span></div>
@@ -223,7 +228,7 @@
       </div>
     </div>
 
-    <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
+    <div class="section-sidebar" role="navigation" aria-label="探索页面导航">
       <div class="panel-bar">Default</div>
       <div class="sidebar-content">
         <div class="section-actions"><span>开始探索</span><span>概况</span></div>
@@ -237,8 +242,8 @@
       </div>
     </div>
 
-    <div class="main-pane" role="main" data-conversation-view="home" data-issue-id="58271643" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
-      <div class="panel-bar">Home / Conversation</div>
+    <div class="main-pane" role="main" data-conversation-view="explore" data-issue-id="58271643" data-conversation-id="4f529c56-c5d9-4c05-b722-e3940bf713ac">
+      <div class="panel-bar">探索 / Conversation</div>
       <div class="main-content">
         <div class="record-header">
           <p class="muted">#58271643 <span class="status">开放</span></p>

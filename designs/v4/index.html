@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="AgentUse 协作探索平台的个人首页">
-  <title>Home · Default · AgentUse v4</title>
+  <meta name="description" content="在 AgentUse 开始探索、查看收件箱和个人会话概况">
+  <title>Explore · Default · AgentUse v4</title>
   <style>
     :root {
       color-scheme: light;
@@ -75,6 +75,10 @@
     .global-destinations { display: grid; justify-items: center; gap: .5rem; padding: .75rem .25rem; }
     .rail-item { display: grid; justify-items: center; gap: .0625rem; width: 3.25rem; padding: .375rem 0; border-radius: .5rem; color: var(--muted); font-size: .625rem; }
     .rail-icon { font: 1.125rem/1.2 system-ui, sans-serif; }
+    .rail-icon-explore { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; }
+    .rail-icon-explore::before, .rail-icon-explore::after { grid-area: 1 / 1; content: ""; }
+    .rail-icon-explore::before { width: .875rem; height: .875rem; border: 1.5px solid currentColor; border-radius: 50%; }
+    .rail-icon-explore::after { width: .375rem; height: .625rem; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); transform: rotate(35deg); }
     .rail-settings .rail-icon { filter: grayscale(1); }
     .rail-footer { display: grid; justify-items: center; gap: .375rem; margin-block-start: auto; padding: .625rem .25rem; }
     .rail-account { position: relative; }
@@ -127,8 +131,8 @@
     .choice-input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
     .choice-input:checked + label { border-color: var(--active); background: var(--active); color: var(--accent); }
     .choice-input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .app-shell:has(#home-overview:checked) .start-view,
-    .app-shell:has(#home-start:checked) .overview-view,
+    .app-shell:has(#explore-overview:checked) .start-view,
+    .app-shell:has(#explore-start:checked) .overview-view,
     .activity-card:not(:has(#activity-daily:checked)) .daily-view,
     .activity-card:not(:has(#activity-weekly:checked)) .weekly-view,
     .activity-card:not(:has(#activity-total:checked)) .total-view { display: none; }
@@ -262,6 +266,7 @@
       .global-destinations { gap: 0; padding-inline: .125rem; }
       .global-rail .rail-item { width: 2.125rem; font-size: .5625rem; }
       .global-destinations .rail-item { width: 2rem; }
+      .global-destinations .rail-item:has(.rail-icon-explore) { width: 2.25rem; }
     }
   </style>
 </head>
@@ -279,7 +284,7 @@
         </details>
       </div>
       <div class="global-destinations">
-        <div class="rail-item" aria-current="page"><span class="rail-icon" aria-hidden="true">⌂</span><span>Home</span></div>
+        <div class="rail-item" aria-current="page"><span class="rail-icon rail-icon-explore" aria-hidden="true"></span><span>Explore</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">☷</span><span>Issues</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">◎</span><span>Agent</span></div>
         <div class="rail-item"><span class="rail-icon" aria-hidden="true">▣</span><span>设备</span></div>
@@ -301,14 +306,14 @@
       </div>
     </div>
 
-    <div class="section-sidebar" role="navigation" aria-label="Home 页面导航">
+    <div class="section-sidebar" role="navigation" aria-label="探索页面导航">
       <div class="panel-bar">Default</div>
       <div class="sidebar-content">
-        <div class="section-actions segmented" role="group" aria-label="Home 视图">
-          <input class="choice-input" type="radio" id="home-start" name="home-view" checked>
-          <label for="home-start">开始探索</label>
-          <input class="choice-input" type="radio" id="home-overview" name="home-view">
-          <label for="home-overview">概况</label>
+        <div class="section-actions segmented" role="group" aria-label="探索视图">
+          <input class="choice-input" type="radio" id="explore-start" name="explore-view" checked>
+          <label for="explore-start">开始探索</label>
+          <input class="choice-input" type="radio" id="explore-overview" name="explore-view">
+          <label for="explore-overview">概况</label>
         </div>
         <section class="inbox" aria-labelledby="inbox-title">
           <h3 class="section-caption" id="inbox-title">收件箱</h3>
@@ -328,7 +333,7 @@
     </div>
 
     <div class="main-pane" role="main">
-      <div class="panel-bar">Home</div>
+      <div class="panel-bar">探索</div>
       <div class="main-content start-view">
         <div class="page-header">
           <h1>今天想探索什么？</h1>
