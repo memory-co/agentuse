@@ -111,11 +111,14 @@
     .sidebar-content { padding: 1rem .875rem; }
     .workspace-switcher ul { margin: 0; list-style: none; }
     .workspace-switcher li > span { display: block; padding: .375rem .5rem; border-radius: .375rem; }
-    .device-filters { display: grid; gap: .25rem; }
+    .view-group { display: grid; gap: .25rem; }
+    .view-group + .view-group { margin-block-start: 1.25rem; padding-block-start: .875rem; border-block-start: 1px solid var(--line); }
+    .view-group h2 { margin: 0 0 .125rem .5rem; color: var(--muted); font-size: .8125rem; }
     .device-filter { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
     .device-filter + label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .375rem .5rem; border-radius: .375rem; font-size: .8125rem; cursor: pointer; }
     .device-filter:checked + label { background: var(--active); color: var(--accent); font-weight: 650; }
     .device-filter:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .app-shell:has(#my-devices:checked) .device-row:not([data-owner="mine"]),
     .app-shell:has(#only-online:checked) .device-row:not([data-status="online"]),
     .app-shell:has(#only-offline:checked) .device-row:not([data-status="offline"]),
     .app-shell:has(#only-pending:checked) .device-row:not([data-status="pending"]) { display: none; }
@@ -175,7 +178,8 @@
       .account-panel { inset: calc(100% + .5rem) 0 auto auto; }
       .panel-bar { min-height: 2.75rem; padding-inline: .875rem; }
       .sidebar-content { padding-block: .625rem; }
-      .device-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .device-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .5rem; }
+      .view-group + .view-group { margin: 0; padding: 0; border: 0; }
       .main-content { padding-block-start: 1.25rem; }
     }
     @media (max-width: 26rem) {
@@ -188,7 +192,7 @@
   </style>
 </head>
 <body>
-  <!-- 布局顺序：全局导航 → 设备状态筛选 → 设备列表。 -->
+  <!-- 公共视图共享筛选条件，查询仍限于当前账号在本工作区有权访问的设备。 -->
   <div class="app-shell">
     <div class="global-rail" role="navigation" aria-label="全局导航">
       <div class="workspace-switcher">
@@ -226,15 +230,23 @@
     <div class="section-sidebar" role="navigation" aria-label="设备页面导航">
       <div class="panel-bar">Default</div>
       <div class="sidebar-content">
-        <div class="device-filters" role="radiogroup" aria-label="按设备状态筛选">
-          <input class="device-filter" id="all-devices" type="radio" name="device-status" checked>
-          <label for="all-devices">全部设备 <span class="muted">3</span></label>
-          <input class="device-filter" id="only-online" type="radio" name="device-status">
-          <label for="only-online">在线 <span class="muted">1</span></label>
-          <input class="device-filter" id="only-offline" type="radio" name="device-status">
-          <label for="only-offline">离线 <span class="muted">1</span></label>
-          <input class="device-filter" id="only-pending" type="radio" name="device-status">
-          <label for="only-pending">待注册 <span class="muted">1</span></label>
+        <div class="device-views" role="radiogroup" aria-label="设备视图">
+          <section class="view-group" aria-labelledby="personal-views-title">
+            <h2 id="personal-views-title">个人视图</h2>
+            <input class="device-filter" id="my-devices" type="radio" name="device-view">
+            <label for="my-devices">我的设备 <span class="muted">2</span></label>
+          </section>
+          <section class="view-group" aria-labelledby="public-views-title">
+            <h2 id="public-views-title">公共视图</h2>
+            <input class="device-filter" id="all-devices" type="radio" name="device-view" checked>
+            <label for="all-devices">全部设备 <span class="muted">3</span></label>
+            <input class="device-filter" id="only-online" type="radio" name="device-view">
+            <label for="only-online">在线 <span class="muted">1</span></label>
+            <input class="device-filter" id="only-offline" type="radio" name="device-view">
+            <label for="only-offline">离线 <span class="muted">1</span></label>
+            <input class="device-filter" id="only-pending" type="radio" name="device-view">
+            <label for="only-pending">待注册 <span class="muted">1</span></label>
+          </section>
         </div>
       </div>
     </div>
@@ -244,15 +256,15 @@
       <div class="main-content">
         <div class="page-header">
           <h1>工作区设备</h1>
-          <p class="muted page-caption">Default Workspace · 在设置的「设备与 Harness」中注册设备和配置执行器</p>
+          <p class="muted page-caption">Default Workspace · 显示当前账号有权限查看的设备</p>
         </div>
         <section class="device-list" aria-label="工作区设备列表">
-          <details class="device-row" data-status="online">
+          <details class="device-row" data-status="online" data-owner="mine">
             <summary>
               <span class="device-icon" aria-hidden="true">▣</span>
               <span>
                 <strong class="device-name">开发工作站</strong><span class="status">在线</span>
-                <span class="device-description">Client v0.2.7 · 1 个 Harness 已启用 · 刚刚连接</span>
+                <span class="device-description">我登记的 · Client v0.2.7 · 1 个 Harness 已启用 · 刚刚连接</span>
               </span>
             </summary>
             <div class="device-detail">
@@ -269,7 +281,7 @@
               <span class="device-icon" aria-hidden="true">▣</span>
               <span>
                 <strong class="device-name">构建节点</strong><span class="status">离线</span>
-                <span class="device-description">Client v0.2.6 · 上次连接 2 小时前</span>
+                <span class="device-description">林晓登记的 · Client v0.2.6 · 上次连接 2 小时前</span>
               </span>
             </summary>
             <div class="device-detail">
@@ -279,12 +291,12 @@
               </ul>
             </div>
           </details>
-          <details class="device-row" data-status="pending">
+          <details class="device-row" data-status="pending" data-owner="mine">
             <summary>
               <span class="device-icon" aria-hidden="true">▣</span>
               <span>
                 <strong class="device-name">新测试机</strong><span class="status">待注册</span>
-                <span class="device-description">等待首次连接</span>
+                <span class="device-description">我登记的 · 等待首次连接</span>
               </span>
             </summary>
             <div class="device-detail">
