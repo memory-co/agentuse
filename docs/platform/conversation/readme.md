@@ -1,6 +1,10 @@
 ## 会话设计
 
-**Conversation 是共享历史，Message 是对话里的发言，Run 是执行器已受理的一次实际执行。** 三者都归属同一个工作区。探索和事项里的对话入口可以打开同一个 Conversation，两边发送的消息共用这份历史。
+**Conversation 的出发点，是在网页上还原各类 Harness 的原生 session 对话体验。** 在终端用 Codex、Claude Code 或 Pi 时，你可以交代一个目标，看着 Agent 执行，在它需要确认时回答，拿到结果后沿着原来的上下文继续追问。在网页里打开一条对话，也应该能这样继续。
+
+原生 session 仍由执行设备上的 Harness 管理。Client 通过适配器把各 Harness 支持的执行进展、提问和结果呈现在同一个网页界面，用户的回答再送回发起提问的 Harness。
+
+当同一件事需要多个人参与、多个 Agent 接力，或用户把从探索开始的对话绑定到事项时，就需要一份大家都能接着看的记录。**Conversation 就是工作区里这条可以共同继续的对话。** 各 Agent 使用自己的原生 session，参与者从探索或事项进入时，看到的是同一条对话里的发言和结果。
 
 ### 1. 系统拓扑
 
@@ -9,6 +13,8 @@
 Server 保存会话、消息、轮次和已上报的执行记录，并按消息中固定的 Agent 版本、设备和 Harness 派发。Client 在设备上选择对应的原生 session、提交输入，并通过 WebSocket 上报 `accepted`、执行事件和 `result`。`session_id` 标识 Client 的原生执行会话，与共享的 `conversation_id` 是不同的标识。
 
 ### 2. 一条消息如何变成执行和回复
+
+一条 **Message** 是对话中的一次发言，一次 **Run** 是 Harness 确认受理的实际执行。一条发言可以交给多个 Agent，执行中的 Agent 也可能接收一条补充发言。
 
 [![M1 分别进入 coder 的 R1 和 reviewer 的 R2，补充消息 M2 也被 coder 受理到 R1。run_inputs 连接消息与实际执行。](./execution.svg)](./execution.svg)
 

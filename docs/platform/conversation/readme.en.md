@@ -1,6 +1,10 @@
 ## Conversation design
 
-**A Conversation holds shared history, a Message is an entry in that history, and a Run is an actual execution accepted by a harness.** All three belong to the same workspace. Explore and the Issue conversation view can open the same Conversation and write to the same history.
+**Conversation brings the experience of native harness sessions to the web.** In a terminal session with Codex, Claude Code, or Pi, you can describe an objective, watch the Agent work, answer when it needs input, and follow up with the existing context after it reports back. Opening a conversation in the browser should let you work the same way.
+
+The harness on the execution device still manages its native session. Through each adapter, the Client brings supported progress events, questions, and results into a common web interface. A user's answer goes back to the harness that asked the question.
+
+When several people or Agents contribute, or when you bind a conversation started in Explore to an Issue, everyone needs a record they can pick up and continue. **Conversation is that shared thread in the workspace.** Each Agent uses its own native session, while participants see the same messages and results whether they open the thread from Explore or from the Issue.
 
 ### 1. System topology
 
@@ -9,6 +13,8 @@
 The server keeps conversations, messages, rounds, and reported execution records. It dispatches each Agent target using the pinned version, device, and harness. The Client selects a native session, submits the input, and reports `accepted`, execution events, and `result` over WebSocket. The Client's `session_id` and the shared `conversation_id` identify different objects.
 
 ### 2. From a message to execution and a reply
+
+A **Message** is something a participant says in the thread. A **Run** is an execution the harness has accepted. One message can reach several Agents, and an Agent already working can accept a follow-up.
 
 [![M1 goes into coder run R1 and reviewer run R2. Coder also accepts the follow-up M2 into R1. run_inputs connects each message to its actual runs.](./execution.en.svg)](./execution.en.svg)
 
