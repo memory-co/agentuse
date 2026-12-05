@@ -36,4 +36,4 @@ One Client can register with multiple workspaces on the same Server URL. Each re
 | Add an existing account or change its role | `PUT /api/workspaces/{workspace_id}/members/{id}` |
 | Remove a member | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
 
-Renaming and membership management require the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md)
+Renaming and membership management require the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md) · [User service](../userService/readme.en.md)

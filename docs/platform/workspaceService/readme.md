@@ -36,4 +36,4 @@
 | 添加现有账号或调整角色 | `PUT /api/workspaces/{workspace_id}/members/{id}` |
 | 移除成员 | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
 
-改名和成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md)
+改名和成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md) · [用户服务](../userService/readme.md)

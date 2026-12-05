@@ -1,4 +1,4 @@
-import { Activity, Building2, LayoutGrid, MessagesSquare, MonitorSmartphone } from 'lucide-react';
+import { Activity, Building2, LayoutGrid, MessagesSquare, MonitorSmartphone, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import viewZh from '../../../../docs/platform/viewService/readme.md?raw';
@@ -21,6 +21,8 @@ import workspaceZh from '../../../../docs/platform/workspaceService/readme.md?ra
 import workspaceEn from '../../../../docs/platform/workspaceService/readme.en.md?raw';
 import workspaceTopologyZh from '../../../../docs/platform/workspaceService/topology.svg?url';
 import workspaceTopologyEn from '../../../../docs/platform/workspaceService/topology.en.svg?url';
+import userZh from '../../../../docs/platform/userService/readme.md?raw';
+import userEn from '../../../../docs/platform/userService/readme.en.md?raw';
 
 export const platformDocs = {
   zh: [
@@ -33,6 +35,7 @@ export const platformDocs = {
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
     { id: 'workspace', icon: Building2, title: '工作空间服务', summary: '成员角色、资源归属与工作空间切换', body: workspaceZh, source: 'platform/workspaceService/readme.md',
       images: new Map([['./topology.svg', workspaceTopologyZh]]) },
+    { id: 'user', icon: UserRound, title: '用户服务', summary: '账号身份、登录令牌和工作空间角色', body: userZh, source: 'platform/userService/readme.md' },
   ],
   en: [
     { id: 'view', icon: LayoutGrid, title: 'View service', summary: 'Presets, saved filters, and sharing', body: viewEn, source: 'platform/viewService/readme.en.md' },
@@ -44,5 +47,6 @@ export const platformDocs = {
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
     { id: 'workspace', icon: Building2, title: 'Workspace service', summary: 'Membership, resource ownership, and workspace switching', body: workspaceEn, source: 'platform/workspaceService/readme.en.md',
       images: new Map([['./topology.en.svg', workspaceTopologyEn]]) },
+    { id: 'user', icon: UserRound, title: 'User service', summary: 'Accounts, login credentials, and workspace roles', body: userEn, source: 'platform/userService/readme.en.md' },
   ],
 } satisfies Record<Locale, readonly [DocumentTopic, ...DocumentTopic[]]>;
