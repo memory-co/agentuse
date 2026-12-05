@@ -2,6 +2,8 @@
 
 > v3 设计记录。下文的旧数据回填计划适用于 v3。v4 从空数据库初始化，见[数据库配置与升级](../../docs/server/database.md)。
 
+> 当前成员角色、数据归属和接口见 [workspaceService · 工作空间服务](../../docs/platform/workspaceService/readme.md)。
+
 ## 范围
 
 Workspace 是 Server 上业务数据的顶层归属。首次启动自动创建 `workspace_id=default` 的工作区，已有实例升级时也使用这个 ID。只使用一个 Workspace 的安装可以继续直接进入 `default`。

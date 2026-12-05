@@ -46,4 +46,4 @@
 ### 相关文档
 
 - [设备功能帮助](../../server/devices/schema/readme.md) · [Client 接入步骤](../../client/cli.md#接入-server)
-- [历史设计 · 设备](../../../designs/v3/server-device.md) · [历史设计 · Workspace](../../../designs/v3/server-workspace.md)
+- [工作空间服务](../workspaceService/readme.md) · [历史设计 · 设备](../../../designs/v3/server-device.md)

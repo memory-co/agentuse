@@ -1,4 +1,4 @@
-import { Activity, LayoutGrid, MessagesSquare, MonitorSmartphone } from 'lucide-react';
+import { Activity, Building2, LayoutGrid, MessagesSquare, MonitorSmartphone } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import viewZh from '../../../../docs/platform/viewService/readme.md?raw';
@@ -17,6 +17,10 @@ import deviceZh from '../../../../docs/platform/deviceService/readme.md?raw';
 import deviceEn from '../../../../docs/platform/deviceService/readme.en.md?raw';
 import deviceTopologyZh from '../../../../docs/platform/deviceService/topology.svg?url';
 import deviceTopologyEn from '../../../../docs/platform/deviceService/topology.en.svg?url';
+import workspaceZh from '../../../../docs/platform/workspaceService/readme.md?raw';
+import workspaceEn from '../../../../docs/platform/workspaceService/readme.en.md?raw';
+import workspaceTopologyZh from '../../../../docs/platform/workspaceService/topology.svg?url';
+import workspaceTopologyEn from '../../../../docs/platform/workspaceService/topology.en.svg?url';
 
 export const platformDocs = {
   zh: [
@@ -27,6 +31,8 @@ export const platformDocs = {
       images: new Map([['./execution.svg', executionZh]]) },
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', summary: '设备身份、多工作区接入与 Harness', body: deviceZh, source: 'platform/deviceService/readme.md',
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
+    { id: 'workspace', icon: Building2, title: '工作空间服务', summary: '成员角色、资源归属与工作空间切换', body: workspaceZh, source: 'platform/workspaceService/readme.md',
+      images: new Map([['./topology.svg', workspaceTopologyZh]]) },
   ],
   en: [
     { id: 'view', icon: LayoutGrid, title: 'View service', summary: 'Presets, saved filters, and sharing', body: viewEn, source: 'platform/viewService/readme.en.md' },
@@ -36,5 +42,7 @@ export const platformDocs = {
       images: new Map([['./execution.en.svg', executionEn]]) },
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', summary: 'Device identity, workspace connections, and harnesses', body: deviceEn, source: 'platform/deviceService/readme.en.md',
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
+    { id: 'workspace', icon: Building2, title: 'Workspace service', summary: 'Membership, resource ownership, and workspace switching', body: workspaceEn, source: 'platform/workspaceService/readme.en.md',
+      images: new Map([['./topology.en.svg', workspaceTopologyEn]]) },
   ],
 } satisfies Record<Locale, readonly [DocumentTopic, ...DocumentTopic[]]>;

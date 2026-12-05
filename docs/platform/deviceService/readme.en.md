@@ -46,4 +46,4 @@ The device channel upgrades `GET /api/client/ws` to WebSocket and uses `agentuse
 ### Related docs
 
 - [Device help](../../server/devices/schema/readme.en.md) · [Client setup](../../client/cli.md#接入-server)
-- [Historical design · Devices](../../../designs/v3/server-device.md) · [Historical design · Workspaces](../../../designs/v3/server-workspace.md)
+- [Workspace service](../workspaceService/readme.en.md) · [Historical design · Devices](../../../designs/v3/server-device.md)

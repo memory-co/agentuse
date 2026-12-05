@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 428" width="1120" height="428" role="img" aria-labelledby="title desc">
+  <title id="title">One account, two memberships</title>
+  <desc id="desc">The same account is an administrator in Default and a regular member in Research. Each workspace has its own memberships and resources.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#627289"/></marker>
+  </defs>
+  <style>
+    text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#1e293b}
+    .title{font-size:29px;font-weight:700}.lead{font-size:16px;fill:#53657c}.name{font-size:21px;font-weight:700}.body{font-size:16px;fill:#43536a}.small{font-size:14px;fill:#53657c}
+    .blue{fill:#3743a7}.green{fill:#21644c}.line{fill:none;stroke:#627289;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect x="1" y="1" width="1118" height="426" rx="16" fill="#fff" stroke="#dce3ec"/>
+  <text x="40" y="49" class="title">One account, two memberships</text>
+  <text x="40" y="80" class="lead">A single AgentUse Server can host multiple workspaces.</text>
+  <rect x="40" y="183" width="212" height="96" rx="12" fill="#f4f7fb" stroke="#d7e1ed"/>
+  <text x="61" y="224" class="name">Login account</text>
+  <text x="61" y="250" class="body">Instance-wide identity</text>
+  <path d="M256 231H319" class="line" marker-end="url(#arrow)"/>
+  <rect x="323" y="183" width="249" height="96" rx="12" fill="#f4f7fb" stroke="#d7e1ed"/>
+  <text x="344" y="224" class="name">Workspace role</text>
+  <text x="344" y="250" class="body">Resolved from membership</text>
+  <path d="M576 220H623V170H674" class="line" marker-end="url(#arrow)"/>
+  <path d="M576 244H623V293H674" class="line" marker-end="url(#arrow)"/>
+  <rect x="679" y="112" width="401" height="110" rx="14" fill="#eef1ff" stroke="#a6aff2"/>
+  <text x="700" y="146" class="name blue">Default workspace</text>
+  <text x="700" y="174" class="body">Membership role · Admin</text>
+  <text x="700" y="198" class="small">Conversations, Issues, Agents, devices, files</text>
+  <rect x="679" y="242" width="401" height="110" rx="14" fill="#ecfaf2" stroke="#9ed5ba"/>
+  <text x="700" y="276" class="name green">Research workspace</text>
+  <text x="700" y="304" class="body">Membership role · Member</text>
+  <text x="700" y="328" class="small">Conversations, Issues, Agents, devices, files</text>
+  <text x="40" y="393" class="body">The Server reads the role in the target workspace before checking access to the requested resource.</text>
+</svg>
