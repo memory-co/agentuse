@@ -68,4 +68,5 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 - [探索使用说明](../../server/explorer/use/readme.md) · [探索的数据结构](../../server/explorer/schema/readme.md) · [事项使用说明](../../server/issues/use/readme.md)
 - [会话 API、SDK 和字段手册](../../server/conversations.md) · [会话文件](../../server/conversation-files.md)
+- [设备设计与 Harness](../device/readme.md)
 - [历史设计 · 共享会话](../../../designs/v3/server-conversation.md) · [历史设计 · 嵌套协作](../../../designs/v3/server-conversation-nest.md)

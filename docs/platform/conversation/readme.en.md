@@ -68,4 +68,5 @@ The coordinator uses `context conversation create`, `read CHILD_ID --round N`, `
 
 - [How to use Explore](../../server/explorer/use/readme.en.md) · [Explore data structure](../../server/explorer/schema/readme.en.md) · [How to use Issues](../../server/issues/use/readme.en.md)
 - [Conversation API, SDK, and fields](../../server/conversations.md) · [Conversation files](../../server/conversation-files.md)
+- [Device and harness design](../device/readme.en.md)
 - [Historical design · Shared conversation](../../../designs/v3/server-conversation.md) · [Historical design · Nested collaboration](../../../designs/v3/server-conversation-nest.md)

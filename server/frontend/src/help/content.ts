@@ -5,6 +5,8 @@ import { helpTopics, type HelpSection } from '@/lib/workspace';
 import { exploreHelp } from './explore';
 import issueUseZh from '../../../../docs/server/issues/use/readme.md?raw';
 import issueUseEn from '../../../../docs/server/issues/use/readme.en.md?raw';
+import deviceSchemaZh from '../../../../docs/server/devices/schema/readme.md?raw';
+import deviceSchemaEn from '../../../../docs/server/devices/schema/readme.en.md?raw';
 
 const titles = {
   zh: ['使用说明', '对接集成', '数据结构', '常见问题'],
@@ -126,9 +128,7 @@ Check that a device you can use belongs to the current workspace. The Client mus
 - \`PUT /api/workspaces/{workspace_id}/devices/{id}/harnesses/{harness}\` 管理指定 Harness。
 
 ${apiDocs.zh}`],
-      ['设备、Client 和 Harness 的关系', `## 一台电脑可以接入多个工作区
-
-**设备**是 Client 在某个工作区的登记身份。每个工作区有单独的设备登记和凭据。**Harness** 由 Client 在本机检测并上报，Server 在对应设备上记录启用状态。`],
+      ['设备、Client 和 Harness 的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
       ['处理设备离线和待注册状态', `## 为什么设备一直离线？
 
 确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若设备显示待注册，回到设备设置复制当前注册命令。重置设备凭据后，需要在该电脑重新注册。`],
@@ -146,9 +146,7 @@ ${apiDocs.zh}`],
 - \`PUT /api/workspaces/{workspace_id}/devices/{id}/harnesses/{harness}\` sets whether a harness is enabled.
 
 ${apiDocs.en}`],
-      ['How devices, Clients, and harnesses relate', `## One Client can connect to multiple workspaces
-
-A device is a Client registration in a single workspace. Each workspace has a separate registration and credentials. The Client reports locally detected harnesses, and the server tracks which ones are enabled on the device.`],
+      ['How devices, Clients, and harnesses relate', deviceSchemaEn, 'server/devices/schema/readme.en.md'],
       ['Troubleshoot offline devices and pending registrations', `## Why is the device offline?
 
 Check whether registration finished on the target computer and whether its background Client can reach the server. If the device is pending, copy the active registration command from settings. Run registration again after a credential reset.`],

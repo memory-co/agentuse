@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 475" width="1120" height="475" role="img" aria-labelledby="title desc">
+  <title id="title">One Client, multiple device identities</title>
+  <desc id="desc">Each device ID has its own credentials and connection. One Client shares local execution capacity across both.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#297960"/></marker>
+  </defs>
+  <style>
+    text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#1e293b}
+    .title{font-size:29px;font-weight:700}.lead{font-size:16px;fill:#53657c}.heading{font-size:21px;font-weight:700}
+    .name{font-size:18px;font-weight:650}.body{font-size:15px;fill:#43536a}.small{font-size:14px;fill:#53657c}
+    .blue{fill:#3743a7}.green{fill:#21644c}.flow{fill:none;stroke:#297960;stroke-width:2;stroke-linecap:round}
+  </style>
+  <rect x="1" y="1" width="1118" height="473" rx="16" fill="#fff" stroke="#dce3ec"/>
+  <text x="40" y="50" class="title">One Client, multiple device identities</text>
+  <text x="40" y="80" class="lead">One computer connects to two workspaces on the same server.</text>
+  <rect x="40" y="113" width="350" height="284" rx="16" fill="#eef1ff" stroke="#a6aff2"/>
+  <text x="62" y="151" class="heading blue">agentuse-server</text>
+  <rect x="62" y="172" width="306" height="80" rx="11" fill="#fff" stroke="#c6cdf6"/>
+  <text x="80" y="203" class="name blue">Default workspace</text>
+  <text x="80" y="229" class="body">Device A · dev_a</text>
+  <rect x="62" y="274" width="306" height="80" rx="11" fill="#fff" stroke="#c6cdf6"/>
+  <text x="80" y="305" class="name blue">Research workspace</text>
+  <text x="80" y="331" class="body">Device B · dev_b</text>
+  <rect x="670" y="113" width="410" height="284" rx="16" fill="#ecfaf2" stroke="#9ed5ba"/>
+  <text x="692" y="151" class="heading green">User computer</text>
+  <rect x="691" y="172" width="368" height="143" rx="11" fill="#fff" stroke="#9ed5ba"/>
+  <text x="709" y="199" class="name green">agentuse Client · one process</text>
+  <rect x="708" y="211" width="334" height="39" rx="8" fill="#f1faf5"/>
+  <text x="720" y="236" class="body">Connection A · Device A key and certificate</text>
+  <rect x="708" y="258" width="334" height="39" rx="8" fill="#f1faf5"/>
+  <text x="720" y="283" class="body">Connection B · Device B key and certificate</text>
+  <text x="693" y="348" class="name green">Local harnesses · Codex / Claude / Pi</text>
+  <text x="693" y="373" class="small">Shared local execution capacity</text>
+  <path d="M395 212 C480 212 565 230 686 230" class="flow" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <path d="M395 314 C480 314 565 278 686 278" class="flow" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <text x="530" y="199" class="small green" text-anchor="middle">Authenticated WebSocket A</text>
+  <text x="530" y="270" class="small green" text-anchor="middle">Authenticated WebSocket B</text>
+  <text x="40" y="443" class="body">Each workspace has its own registration. The Client starts each connection.</text>
+</svg>

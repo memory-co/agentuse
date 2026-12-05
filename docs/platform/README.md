@@ -8,3 +8,4 @@ These documents describe the platform’s design and invariants. Open them under
 | --- | --- |
 | [视图](view/readme.md) | [Views](view/readme.en.md) |
 | [会话](conversation/readme.md) | [Conversations](conversation/readme.en.md) |
+| [设备](device/readme.md) | [Devices](device/readme.en.md) |
