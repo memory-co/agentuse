@@ -9,6 +9,7 @@ export type DocumentTopic<ID extends string = string> = {
   summary: string;
   body: string;
   source?: string;
+  images?: ReadonlyMap<string, string>;
 };
 
 export function DocumentTopics<ID extends string>({ label, topicID, topics, hrefFor }: {
@@ -18,7 +19,7 @@ export function DocumentTopics<ID extends string>({ label, topicID, topics, href
   hrefFor: (id: ID) => string;
 }) {
   const active = topics.find(topic => topic.id === topicID) ?? topics[0];
-  const { source } = active;
+  const { source, images } = active;
   return <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 px-4 py-4 sm:gap-5 sm:px-6 sm:py-6">
     <nav aria-label={label} className="grid w-full shrink-0 auto-cols-fr grid-cols-2 gap-2 md:grid-flow-col md:grid-cols-none">
       {topics.map(({ id, icon: Icon, title, summary }) => <a key={id} href={hrefFor(id)}
@@ -30,7 +31,10 @@ export function DocumentTopics<ID extends string>({ label, topicID, topics, href
     </nav>
     <article key={active.id} aria-label={active.title} tabIndex={0}
       className="min-h-0 flex-1 overflow-auto rounded-lg border bg-background focus-visible:ring-2 focus-visible:ring-ring/50">
-      <Markdown className="w-full px-4 py-4 sm:px-8 sm:py-8" rewriteLink={source ? href => documentLink(source, href) : undefined}>
+      <Markdown className="w-full px-4 py-4 sm:px-8 sm:py-8" images={images} rewriteLink={source ? href => {
+        const image = images?.get(href);
+        return image ? { href: image } : documentLink(source, href);
+      } : undefined}>
         {active.body}
       </Markdown>
     </article>

@@ -1,26 +1,71 @@
-## 会话的设计
+## 会话设计
 
-Conversation 是人和 Agent 共享的对话记录，归属一个工作区。探索和事项中的对话入口可以指向同一个 Conversation。无论从哪个入口发消息，Server 都将消息写入同一条会话记录。
+**Conversation 是共享历史，Message 是对话里的发言，Run 是执行器已受理的一次实际执行。** 三者都归属同一个工作区。探索和事项里的对话入口可以打开同一个 Conversation，两边发送的消息共用这份历史。
 
-### 对话、轮次和执行
+### 1. 系统拓扑
 
-| 对象 | 职责 |
+[![会话系统拓扑。网页、SDK 和 CLI 通过 HTTP 使用 Server，执行设备上的 Client 主动通过 WebSocket 连接。](./topology.svg)](./topology.svg)
+
+Server 保存会话、消息、轮次和已上报的执行记录，并按消息中固定的 Agent 版本、设备和 Harness 派发。Client 在设备上选择对应的原生 session、提交输入，并通过 WebSocket 上报 `accepted`、执行事件和 `result`。`session_id` 标识 Client 的原生执行会话，与共享的 `conversation_id` 是不同的标识。
+
+### 2. 一条消息如何变成执行和回复
+
+[![M1 分别进入 coder 的 R1 和 reviewer 的 R2，补充消息 M2 也被 coder 受理到 R1。run_inputs 连接消息与实际执行。](./execution.svg)](./execution.svg)
+
+1. **先保存消息。** `messages.to_agent_ids` 指定要执行的 Agent。用户收件人或普通备注会写入历史。消息的作者、收件人和引用回复相互独立，`reply_to_message_id` 只指向同一会话的消息。
+2. **受理时建立关联。** Client 上报适配器实际返回的 `run_id` 和 `input_id`，Server 才写入 `runs` 和 `run_inputs`。同一条 M1 可以被不同 Agent 受理到 R1 和 R2。同一个 R1 也可以继续受理 M2。补充消息进入现有 Run 还是新 Run，以适配器的受理结果为准。
+3. **最终回复写回历史。** Server 原子保存结果、更新执行状态，并在有最终回复时用 `runs.result_message_id` 指向新消息。回复的 `reply_to_message_id` 指向该 Run 的首条输入。原生审批和提问的回答走该 Run 的 request/reply 接口。
+
+一个 **Round** 是同一会话中的连续消息区间。一轮可以包含多条消息和多个 Run。第一条发给 Agent 的输入开启轮次，所有相关投递与运行收束后固定起止序号。离线、等待人工回复和仍未确认的投递都会让该轮继续保持开放。
+
+### 3. 父子会话与回报
+
+[![协作根可以委派多个 single 子会话。包含协调者委派的轮次结束后回报一次。只有用户直接输入的轮次不回报父侧。](./nesting.svg)](./nesting.svg)
+
+- **最多两层。** 顶层可在创建时选择 `single` 直接执行，或 `collaborative` 协调。只有顶层协作会话中已校验的 Agent 可以创建 `single` 子会话。Server 从来源写入 `parent_conversation_id` 和 `parent_agent_id`。一个子会话对应一个独立目标，澄清或返工可以继续使用它。
+- **按轮回报。** 一轮包含创建者 Agent 的委派时，Server 在该轮收束后向父会话写一条 `child_conversation` 通知，指定子会话和轮次。只有用户直接对话的一轮留在子会话。委派与用户输入同轮时，该轮仍回报一次。
+- **协调者审核后决定下一步。** 协调者按轮次读取子会话，目标达成可标记完成，需要修正就发补充消息。子结果先保存，父通知可补送并按轮次去重。如果父会话绑定的事项已关闭，通知仍写入父历史，暂不派发给 Agent。
+
+事项和会话可独立创建，绑定要求工作区和所有者一致，绑定后是一对一关系。事项是否开放约束绑定会话能否继续派活，执行进度由投递和 Run 独立决定。子事项层级与执行子会话层级也各自独立。
+
+### 4. 数据库表
+
+以下是 v4 基线 `0001_v4` 的核心表与关联。主键和约束以 [GORM 模型](../../../server/internal/database/models.go)及[版本迁移](../../../server/internal/database/migrations.go)为准。
+
+| 表 | 主键与关键关联 | 职责 |
+| --- | --- | --- |
+| `conversations` | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
+| `messages` | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |
+| `conversation_rounds` | `(conversation_id, seq)`。`start_message_seq`、`end_message_seq` | 固定轮次的消息区间，每条会话最多一个活动轮次 |
+| `runs` | `id`，即 `run_id`。`conversation_id`、`first_message_id`、可空的 `result_message_id` | 执行身份、设备与原生 session、状态和结果 |
+| `run_inputs` | `(run_id, input_id)`，通过 `message_id` 指向原消息 | 记录已受理输入，连接 Message 和 Run |
+| `run_events` | `id`。按 `(device_id, session_id, event_seq)` 去重 | 执行事件和原始载荷，可按 Run 分页读取 |
+| `run_requests` / `run_controls` | `request_id` / `seq`，通过 `run_id` 关联执行 | 人工请求、回答与取消等控制记录 |
+| `attachments` | `id`、`conversation_id`、`relative_path` | 会话文件元数据，字节由文件存储管理 |
+| `issues` | `issue_id`，可空且唯一的 `conversation_id` | 可选的一对一绑定及事项开关状态 |
+
+父通知落在 `messages`，用 `(conversation_id, author_conversation_id, author_round_seq)` 保证同一子轮次最多写一次。消息派发目标与受理关系分别保存在 `messages.agent_targets` 和 `run_inputs`。
+
+### 5. 接口
+
+下表的业务路径统一加前缀 `/api/workspaces/{workspace_id}`。完整请求、响应和授权规则见 Server 的交互式 [API 文档](../../server/api.md)。
+
+| 场景 | 方法与路径 |
 | --- | --- |
-| Conversation | 保存会话身份、标题、模式和父子关系 |
-| Message | 保存发言、明确的收件人和附件引用 |
-| Round | 表示会话中的一轮处理。结束后固定该轮的消息范围 |
-| Run | 表示 Client 实际受理的一次执行，持有执行状态、输入和结果 |
+| 创建或列出会话 | `POST /conversations`、`GET /conversations`。列子会话加 `?parent_conversation_id={id}`，创建子会话时在请求体传父 ID |
+| 读取会话与指定轮次 | `GET /conversations/{id}`，可加 `?view=summary` 或 `?round={seq}` |
+| 发消息 | `POST /conversations/{id}/messages`，显式提交收件人及选用的附件 |
+| 为本地 session 补齐共享历史 | `GET /conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id={session_id}`，由 Client 在提交本次输入前调用 |
+| 重命名、结束、重开或删除 | `PATCH /conversations/{id}`、`POST /conversations/{id}/resolve` 或 `/reopen`、`DELETE /conversations/{id}`。删除带子会话的树需显式传 `recursive=true` |
+| 读 Run 和事件 | `GET /conversations/{id}/runs/{run_id}`，详细事件走同路径下的 `/events` 分页 |
+| 取消或回答原生提问 | `POST /conversations/{id}/runs/{run_id}/cancel`、`POST /conversations/{id}/runs/{run_id}/requests/{request_id}/reply` |
+| 读写会话文件 | `GET / POST /conversations/{id}/attachments`、`GET / PUT /conversations/{id}/files/{path...}` |
+| 绑定事项 | `PUT /issues/{issue_id}/conversation`、`GET /conversations/{id}/issue` |
 
-只有发给 Agent 的消息会触发执行。消息先保存，Run 由 Client 受理后上报。运行中的 Agent 可以受理后续输入。轮次结束后可按固定范围回看，当前主会话仍可继续接收消息。
-
-### 父子会话和事项绑定
-
-协作模式允许协调 Agent 委派执行子会话。父侧通知对应协调者发起的轮次，用户直接发给子会话的消息无需通知父侧。
-
-事项和会话都可以独立存在。绑定要求两者属于同一个工作区和所有者。绑定后形成不可替换的一对一关系。事项的开关状态约束绑定会话能否继续派活，Run 仍有自己的执行状态。子事项的层级与执行子会话的层级各自独立。
+协调者使用 `context conversation create`、`read CHILD_ID --round N`、`send` 和 `resolve CHILD_ID --round N` 调用同一套会话接口。Client 用 `/api/client/ws` 投递和上报，浏览器用工作区的 `/browser/ws` 接收资源变更通知。
 
 ### 相关文档
 
-- [探索使用说明](../../server/explorer/use/readme.md)
-- [探索的数据结构](../../server/explorer/schema/readme.md)
-- [事项使用说明](../../server/issues/use/readme.md)
+- [探索使用说明](../../server/explorer/use/readme.md) · [探索的数据结构](../../server/explorer/schema/readme.md) · [事项使用说明](../../server/issues/use/readme.md)
+- [会话 API、SDK 和字段手册](../../server/conversations.md) · [会话文件](../../server/conversation-files.md)
+- [历史设计 · 共享会话](../../../designs/v3/server-conversation.md) · [历史设计 · 嵌套协作](../../../designs/v3/server-conversation-nest.md)

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 498" width="1120" height="498" role="img" aria-labelledby="title desc">
+  <title id="title">消息与执行是多对多</title>
+  <desc id="desc">M1 分给 coder 和 reviewer 后进入两个 Run，M2 被 coder 受理进入原 Run。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#627289"/></marker>
+    <marker id="green-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2d8768"/></marker>
+  </defs>
+  <style>
+    text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#1e293b}
+    .title{font-size:29px;font-weight:700}.lead{font-size:16px;fill:#53657c}.label{font-size:15px;font-weight:650;fill:#53657c}
+    .name{font-size:21px;font-weight:700}.body{font-size:16px;fill:#43536a}.small{font-size:14px;fill:#53657c}
+    .blue{fill:#3743a7}.green{fill:#21644c}.line{fill:none;stroke:#627289;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .flow{fill:none;stroke:#2d8768;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect x="1" y="1" width="1118" height="496" rx="16" fill="#fff" stroke="#dce3ec" />
+  <text x="40" y="49" class="title">消息与执行是多对多</text>
+  <text x="40" y="80" class="lead">同一个 Conversation 中，消息先保存，实际执行关系由 accepted 建立。</text>
+  <text x="40" y="119" class="label">共享历史 · messages</text>
+  <text x="392" y="119" class="label">已受理输入 · run_inputs</text>
+  <text x="832" y="119" class="label">实际执行 · runs</text>
+  <path d="M308 174H388" class="line" marker-end="url(#arrow)" />
+  <path d="M308 199H366V305H388" class="line" marker-end="url(#arrow)" />
+  <path d="M308 298H332V221H388" class="line" marker-end="url(#arrow)" />
+  <path d="M722 187H828" class="flow" marker-end="url(#green-arrow)" />
+  <path d="M722 306H828" class="flow" marker-end="url(#green-arrow)" />
+  <rect x="40" y="143" width="264" height="80" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="57" y="175" class="name">M1 · @coder @reviewer</text>
+  <text x="57" y="201" class="small">一次发送，两个 Agent 收件人</text>
+  <rect x="40" y="269" width="264" height="80" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="57" y="301" class="name">M2 · @coder</text>
+  <text x="57" y="327" class="small">后续补充，受理到 R1</text>
+  <rect x="392" y="143" width="330" height="95" rx="12" fill="#eef1ff" stroke="#c6cdf6" />
+  <text x="412" y="176" class="name blue">R1</text>
+  <text x="468" y="199" class="body">I1  ←  M1</text>
+  <text x="468" y="224" class="body">I3  ←  M2</text>
+  <rect x="392" y="269" width="330" height="80" rx="12" fill="#eef1ff" stroke="#c6cdf6" />
+  <text x="412" y="302" class="name blue">R2</text>
+  <text x="468" y="325" class="body">I2  ←  M1</text>
+  <rect x="832" y="143" width="248" height="80" rx="12" fill="#ecfaf2" stroke="#9ed5ba" />
+  <text x="850" y="176" class="name green">R1 · coder</text>
+  <text x="850" y="201" class="small green">受理 M1、M2</text>
+  <rect x="832" y="269" width="248" height="80" rx="12" fill="#ecfaf2" stroke="#9ed5ba" />
+  <text x="850" y="302" class="name green">R2 · reviewer</text>
+  <text x="850" y="327" class="small green">受理 M1</text>
+  <rect x="40" y="379" width="1040" height="78" rx="12" fill="#f7f8fb" stroke="#dce3ec" />
+  <text x="59" y="409" class="name">结果回到消息历史</text>
+  <text x="59" y="435" class="body">Run 用 result_message_id 指向最终回复，回复用 reply_to_message_id 指向首条输入 M1。</text>
+</svg>

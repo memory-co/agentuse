@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 542" width="1120" height="542" role="img" aria-labelledby="title desc">
+  <title id="title">Two-level collaboration and round notifications</title>
+  <desc id="desc">A collaborative root delegates to two single children. The server reports completed delegated rounds. User-only rounds stay in the child.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#627289"/></marker>
+    <marker id="green-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2d8768"/></marker>
+  </defs>
+  <style>
+    text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#1e293b}
+    .title{font-size:29px;font-weight:700}.lead{font-size:16px;fill:#53657c}.label{font-size:15px;font-weight:650;fill:#53657c}
+    .name{font-size:21px;font-weight:700}.body{font-size:16px;fill:#43536a}.small{font-size:14px;fill:#53657c}
+    .blue{fill:#3743a7}.green{fill:#21644c}.line{fill:none;stroke:#627289;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .flow{fill:none;stroke:#2d8768;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect x="1" y="1" width="1118" height="540" rx="16" fill="#fff" stroke="#dce3ec" />
+  <text x="40" y="49" class="title">Two-level collaboration and round notifications</text>
+  <text x="40" y="80" class="lead">Each child has an independent objective. Every node has its own history, rounds, and files.</text>
+  <path d="M441 206V238H260V314" class="line" marker-end="url(#arrow)" />
+  <path d="M679 206V238H856V314" class="line" marker-end="url(#arrow)" />
+  <path d="M475 315V265H544V210" class="flow" marker-end="url(#green-arrow)" stroke-dasharray="6 6" />
+  <path d="M963 270V314" class="line" marker-end="url(#arrow)" />
+  <rect x="350" y="116" width="420" height="90" rx="14" fill="#eef1ff" stroke="#a6aff2" />
+  <text x="560" y="151" class="name blue" text-anchor="middle">Root Conversation · collaborative</text>
+  <text x="560" y="180" class="body" text-anchor="middle">The coordinator delegates, reviews, and summarizes</text>
+  <text x="350" y="229" class="small" text-anchor="middle">Delegate A</text>
+  <text x="777" y="228" class="small" text-anchor="middle">Delegate B</text>
+  <text x="493" y="291" class="small green">Server notifies after a delegated round</text>
+  <rect x="902" y="215" width="178" height="53" rx="10" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="991" y="247" class="label" text-anchor="middle">User chats directly</text>
+  <rect x="40" y="320" width="460" height="116" rx="14" fill="#ecfaf2" stroke="#9ed5ba" />
+  <rect x="620" y="320" width="460" height="116" rx="14" fill="#ecfaf2" stroke="#9ed5ba" />
+  <text x="62" y="355" class="name green">Child A · single</text>
+  <text x="62" y="384" class="body">Includes a delegation · Notify once when the round ends</text>
+  <text x="62" y="411" class="small green">child_conversation  →  child ID + round N</text>
+  <text x="642" y="355" class="name green">Child B · single</text>
+  <text x="642" y="384" class="body">This example round contains only direct user input</text>
+  <text x="642" y="411" class="small green">Messages and results stay in the child</text>
+  <text x="40" y="477" class="body">The coordinator reads the child by ID and round. Reuse it for follow-ups on the same objective; create a child for a new one.</text>
+  <text x="40" y="505" class="small">The hierarchy is two levels deep. The parent notice is stored separately and retries do not duplicate it.</text>
+</svg>

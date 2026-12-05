@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 542" width="1120" height="542" role="img" aria-labelledby="title desc">
+  <title id="title">两层协作与按轮回报</title>
+  <desc id="desc">协作根委派两个 single 子会话；委派轮结束由 Server 回报，用户单独发起的子轮留在子会话。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#627289"/></marker>
+    <marker id="green-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2d8768"/></marker>
+  </defs>
+  <style>
+    text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#1e293b}
+    .title{font-size:29px;font-weight:700}.lead{font-size:16px;fill:#53657c}.label{font-size:15px;font-weight:650;fill:#53657c}
+    .name{font-size:21px;font-weight:700}.body{font-size:16px;fill:#43536a}.small{font-size:14px;fill:#53657c}
+    .blue{fill:#3743a7}.green{fill:#21644c}.line{fill:none;stroke:#627289;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .flow{fill:none;stroke:#2d8768;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect x="1" y="1" width="1118" height="540" rx="16" fill="#fff" stroke="#dce3ec" />
+  <text x="40" y="49" class="title">两层协作与按轮回报</text>
+  <text x="40" y="80" class="lead">子会话按独立目标组织，每个节点都有自己的消息历史、轮次和文件。</text>
+  <path d="M441 206V238H260V314" class="line" marker-end="url(#arrow)" />
+  <path d="M679 206V238H856V314" class="line" marker-end="url(#arrow)" />
+  <path d="M475 315V265H544V210" class="flow" marker-end="url(#green-arrow)" stroke-dasharray="6 6" />
+  <path d="M963 270V314" class="line" marker-end="url(#arrow)" />
+  <rect x="350" y="116" width="420" height="90" rx="14" fill="#eef1ff" stroke="#a6aff2" />
+  <text x="560" y="151" class="name blue" text-anchor="middle">顶层 Conversation · collaborative</text>
+  <text x="560" y="180" class="body" text-anchor="middle">协调 Agent 委派、审核并汇总</text>
+  <text x="350" y="229" class="small" text-anchor="middle">委派目标 A</text>
+  <text x="777" y="228" class="small" text-anchor="middle">委派目标 B</text>
+  <text x="493" y="291" class="small green">Server 回报已结束的委派轮</text>
+  <rect x="902" y="215" width="178" height="53" rx="10" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="991" y="247" class="label" text-anchor="middle">用户直聊子会话</text>
+  <rect x="40" y="320" width="460" height="116" rx="14" fill="#ecfaf2" stroke="#9ed5ba" />
+  <rect x="620" y="320" width="460" height="116" rx="14" fill="#ecfaf2" stroke="#9ed5ba" />
+  <text x="62" y="355" class="name green">子会话 A · single</text>
+  <text x="62" y="384" class="body">包含协调者委派 · 整轮收束后回报一次</text>
+  <text x="62" y="411" class="small green">child_conversation  →  child ID + round N</text>
+  <text x="642" y="355" class="name green">子会话 B · single</text>
+  <text x="642" y="384" class="body">图中这一轮仅有用户输入</text>
+  <text x="642" y="411" class="small green">消息与结果留在子会话</text>
+  <text x="40" y="477" class="body">协调者按 child ID + round N 读取结果。原目标需要修正就续用子会话，独立新目标则创建新子会话。</text>
+  <text x="40" y="505" class="small">父子会话最多两层。父通知与原始结果分开保存，重试不会重复写入同一轮通知。</text>
+</svg>

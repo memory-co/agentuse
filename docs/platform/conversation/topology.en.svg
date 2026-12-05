@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 529" width="1120" height="529" role="img" aria-labelledby="title desc">
+  <title id="title">Conversation system topology</title>
+  <desc id="desc">Web, SDKs and CLI use server HTTP APIs. Two Clients initiate WebSocket connections.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#627289"/></marker>
+    <marker id="green-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#2d8768"/></marker>
+  </defs>
+  <style>
+    text{font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#1e293b}
+    .title{font-size:29px;font-weight:700}.lead{font-size:16px;fill:#53657c}.label{font-size:15px;font-weight:650;fill:#53657c}
+    .name{font-size:21px;font-weight:700}.body{font-size:16px;fill:#43536a}.small{font-size:14px;fill:#53657c}
+    .blue{fill:#3743a7}.green{fill:#21644c}.line{fill:none;stroke:#627289;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .flow{fill:none;stroke:#2d8768;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect x="1" y="1" width="1118" height="527" rx="16" fill="#fff" stroke="#dce3ec" />
+  <text x="40" y="49" class="title">Conversation system topology</text>
+  <text x="40" y="80" class="lead">The server owns shared conversations and dispatch. A Client runs harnesses on each execution device.</text>
+  <text x="40" y="118" class="label">Entry points</text>
+  <text x="410" y="118" class="label">Central service</text>
+  <text x="835" y="118" class="label">Registered execution devices</text>
+  <path d="M267 184H318Q343 184 365 218L403 252" class="line" marker-end="url(#arrow)" />
+  <path d="M267 290H403" class="line" marker-end="url(#arrow)" />
+  <path d="M267 398H318Q343 398 365 366L403 328" class="line" marker-end="url(#arrow)" />
+  <path d="M701 225L828 210" class="flow" marker-end="url(#green-arrow)" marker-start="url(#green-arrow)" />
+  <path d="M701 354L828 373" class="flow" marker-end="url(#green-arrow)" marker-start="url(#green-arrow)" />
+  <rect x="40" y="140" width="224" height="88" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="58" y="174" class="name">Web app</text>
+  <text x="58" y="202" class="body">Explore · Issues · Conversations</text>
+  <rect x="40" y="246" width="224" height="88" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="58" y="280" class="name">Application backend</text>
+  <text x="58" y="308" class="body">SDK · Go / Node / Python</text>
+  <rect x="40" y="352" width="224" height="88" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
+  <text x="58" y="386" class="name">Script / CLI</text>
+  <text x="58" y="414" class="body">HTTP API · User token</text>
+  <text x="333" y="274" class="small" text-anchor="middle">HTTP</text>
+  <rect x="410" y="140" width="285" height="300" rx="16" fill="#eef1ff" stroke="#a6aff2" />
+  <text x="552" y="184" class="name blue" text-anchor="middle">agentuse-server</text>
+  <rect x="427" y="208" width="251" height="38" rx="8" fill="#fff" stroke="#cfd5f7" />
+  <text x="552" y="232" class="body" text-anchor="middle">Workspace · Users · Agents</text>
+  <rect x="427" y="259" width="251" height="38" rx="8" fill="#fff" stroke="#cfd5f7" />
+  <text x="552" y="283" class="body" text-anchor="middle">Conversation · Message · Round</text>
+  <rect x="427" y="310" width="251" height="38" rx="8" fill="#fff" stroke="#cfd5f7" />
+  <text x="552" y="334" class="body" text-anchor="middle">Dispatch · Run · Results</text>
+  <rect x="427" y="361" width="251" height="38" rx="8" fill="#fff" stroke="#cfd5f7" />
+  <text x="552" y="385" class="body" text-anchor="middle">Metadata DB · File storage</text>
+  <text x="765" y="276" class="small green" text-anchor="middle">WebSocket</text>
+  <text x="765" y="299" class="small green" text-anchor="middle">Client initiates</text>
+  <rect x="835" y="140" width="245" height="141" rx="16" fill="#ecfaf2" stroke="#9ed5ba" />
+  <text x="851" y="171" class="name green">Device A · macOS</text>
+  <rect x="850" y="185" width="215" height="34" rx="8" fill="#d7f3e3" stroke="#b3dfc8" />
+  <text x="957" y="207" class="body green" text-anchor="middle">agentuse Client</text>
+  <rect x="850" y="231" width="100" height="32" rx="8" fill="#fff" stroke="#b3dfc8" />
+  <rect x="960" y="231" width="105" height="32" rx="8" fill="#fff" stroke="#b3dfc8" />
+  <text x="900" y="252" class="small green" text-anchor="middle">Codex</text>
+  <text x="1012" y="252" class="small green" text-anchor="middle">Claude</text>
+  <rect x="835" y="299" width="245" height="141" rx="16" fill="#ecfaf2" stroke="#9ed5ba" />
+  <text x="851" y="330" class="name green">Device B · Linux</text>
+  <rect x="850" y="344" width="215" height="34" rx="8" fill="#d7f3e3" stroke="#b3dfc8" />
+  <text x="957" y="366" class="body green" text-anchor="middle">agentuse Client</text>
+  <rect x="850" y="390" width="100" height="32" rx="8" fill="#fff" stroke="#b3dfc8" />
+  <rect x="960" y="390" width="105" height="32" rx="8" fill="#fff" stroke="#b3dfc8" />
+  <text x="900" y="411" class="small green" text-anchor="middle">Pi</text>
+  <text x="1012" y="411" class="small green" text-anchor="middle">Other</text>
+  <text x="40" y="478" class="body">Dispatch targets a workspace, Agent version, and device. The native harness session stays on that device.</text>
+  <text x="40" y="504" class="small">The browser also receives change hints over WebSocket and fetches the data over HTTP.</text>
+</svg>
