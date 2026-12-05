@@ -10,4 +10,4 @@ Check whether you selected an Agent recipient. Messages without Agent recipients
 
 ### What is my conversation waiting for?
 
-If the harness needs a human answer, open the conversation and respond to the pending request. If you cannot find the conversation, check the workspace switcher in the upper left.
+If the harness needs a human answer, open the conversation and respond to the pending request. If you cannot find the conversation, check the current workspace in the avatar menu.

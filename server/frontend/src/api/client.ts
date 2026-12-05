@@ -1,7 +1,6 @@
 import createClient, { type ClientPathsWithMethod, type FetchOptions, type FetchResponse, type MaybeOptionalInit } from 'openapi-fetch';
 import { clearCurrentUser } from '@/lib/query';
 import { workspaceAPIPath } from '@/lib/workspace';
-import { actAsHeaders } from '@/lib/actas';
 import type { paths } from '@/api/schema';
 
 export class ApiError extends Error {
@@ -31,11 +30,6 @@ class WorkspaceRequest extends Request {
 
 const transport = createClient<paths>({ baseUrl: location.origin, Request: WorkspaceRequest });
 transport.use({
-  onRequest({ request }) {
-    for (const [key, value] of Object.entries(actAsHeaders(new URL(request.url).pathname))) {
-      request.headers.set(key, value);
-    }
-  },
   async onResponse({ response, schemaPath }) { await checkResponse(response, schemaPath); },
 });
 
@@ -74,7 +68,7 @@ export function multipartBody(fields: Record<string, string | Blob | undefined>)
 
 export async function fetchFile(path: string, signal?: AbortSignal) {
   const scoped = workspaceAPIPath(path);
-  const response = await fetch(scoped, { headers: actAsHeaders(scoped), signal });
+  const response = await fetch(scoped, { signal });
   await checkResponse(response, path);
   return response;
 }

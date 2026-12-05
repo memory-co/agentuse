@@ -1,34 +1,40 @@
-import { useState } from 'react';
-import { Check, ChevronDown, Layers, Plus } from 'lucide-react';
+import { useId, useState } from 'react';
+import { Building2, Check, ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorState } from '@/components/Shared';
 import { useT } from '@/lib/i18n';
 import { navigate, workspaceHref } from '@/lib/workspace';
 import { useCreateWorkspace, type Workspace } from '@/services/workspaces';
 
-type WorkspaceOptionsProps = {
+type WorkspacePickerProps = {
   active?: Workspace;
   workspaces: Workspace[];
   canCreate: boolean;
+  onPick: () => void;
 };
 
-export function WorkspacePicker({ compact, ...options }: WorkspaceOptionsProps & { compact?: boolean }) {
+export function WorkspacePicker(options: WorkspacePickerProps) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const { active } = options;
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button variant="outline" size={compact ? 'icon-sm' : 'sm'} className={compact ? 'shrink-0 font-semibold' : 'max-w-[40%] shrink-0'} aria-label={t('workspace.switch')} />}>
-      {compact ? active?.name.slice(0, 1).toUpperCase() || <Layers /> : <><Layers /><span className="truncate">{active?.name ?? t('workspace.switch')}</span><ChevronDown /></>}
-    </PopoverTrigger>
-    <PopoverContent align="end" className="w-64 max-w-[calc(100vw-1.5rem)] p-2">
-      <WorkspaceOptions {...options} onPick={() => setOpen(false)} />
-    </PopoverContent>
-  </Popover>;
+  const optionsId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const name = options.active?.name;
+  return <div>
+    <Button variant="ghost" size="sm" className="h-9 w-full justify-start gap-2 px-2.5"
+      aria-label={name ? t('workspace.switchCurrent', { name }) : t('workspace.switch')}
+      aria-controls={expanded ? optionsId : undefined} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <Building2 className="text-muted-foreground" />
+      <span>{t('workspace.title')}</span>
+      <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" title={name}>{name}</span>
+      <ChevronDown className={expanded ? 'rotate-180 text-muted-foreground' : 'text-muted-foreground'} />
+    </Button>
+    {expanded && <div id={optionsId} className="mx-0.5 mt-0.5 rounded-lg border bg-panel p-1">
+      <WorkspaceOptions {...options} />
+    </div>}
+  </div>;
 }
 
-export function WorkspaceOptions({ active, workspaces, canCreate, onPick }: WorkspaceOptionsProps & { onPick: () => void }) {
+function WorkspaceOptions({ active, workspaces, canCreate, onPick }: WorkspacePickerProps) {
   const t = useT();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -40,7 +46,8 @@ export function WorkspaceOptions({ active, workspaces, canCreate, onPick }: Work
   return <div>
     <div className="max-h-48 overflow-auto sm:max-h-64">
       {workspaces.map(workspace => <Button key={workspace.workspace_id} variant="ghost" size="sm"
-        className="w-full justify-start" onClick={() => choose(workspace.workspace_id)}>
+        className="w-full justify-start" aria-current={workspace.workspace_id === active?.workspace_id ? 'true' : undefined}
+        onClick={() => choose(workspace.workspace_id)}>
         <Check className={workspace.workspace_id === active?.workspace_id ? '' : 'invisible'} />
         <span className="truncate">{workspace.name}</span>
       </Button>)}

@@ -4,7 +4,6 @@ import { defaultPathSerializer } from 'openapi-fetch';
 import { ApiError, api, apiData, downloadFile, fetchFile, multipartBody } from '@/api/client';
 import type { paths } from '@/api/schema';
 import { workspaceAPIPath } from '@/lib/workspace';
-import { actAsHeaders } from '@/lib/actas';
 import { clearCurrentUser } from '@/lib/query';
 import type { Attachment } from '@/lib/types';
 
@@ -65,13 +64,12 @@ export function useAttachmentPreview(file: Attachment) {
   return { kind, query };
 }
 
-export function uploadAttachment(conversationId: string, file: File, progress: (percent: number) => void, scope: { workspace: string; actingAs: string }): Promise<UploadedAttachment> {
+export function uploadAttachment(conversationId: string, file: File, progress: (percent: number) => void, workspace: string): Promise<UploadedAttachment> {
   return new Promise((resolve, reject) => {
     const params: Upload['parameters']['path'] = { id: conversationId };
-    const path = workspaceAPIPath(defaultPathSerializer(attachmentsPath, params), scope.workspace);
+    const path = workspaceAPIPath(defaultPathSerializer(attachmentsPath, params), workspace);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', path);
-    for (const [key, value] of Object.entries(actAsHeaders(path, scope.actingAs))) xhr.setRequestHeader(key, value);
     xhr.upload.onprogress = e => { if (e.lengthComputable) progress(Math.round(e.loaded * 100 / e.total)); };
     xhr.onerror = () => reject(new Error('Upload interrupted; check the attachment list before retrying.'));
     xhr.onabort = () => reject(new Error('Upload cancelled'));

@@ -1,6 +1,6 @@
 ## Start an exploration
 
-1. Use the workspace switcher in the upper left and select **Start exploring**.
+1. Open **Workspace** in the avatar menu, select the workspace you want, and then select **Start exploring**. On mobile, the avatar menu is inside Settings in the upper-right corner.
 2. Choose **Single** to have Agents work in the current conversation. Choose **Collaborative** when you want a coordinating Agent to delegate through child conversations and bring the results together.
 3. Select the Agents that should run. Describe your goal, constraints, and expected result. Attach files if they provide useful context.
 4. Follow progress in the conversation or return to it from your **Inbox**. If an Agent asks a question, reply in the conversation.

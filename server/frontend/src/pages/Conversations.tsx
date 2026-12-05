@@ -23,7 +23,7 @@ import {
 } from '@/services/conversations';
 import type { IssueDetail } from '@/services/issues';
 import { useAnswerRunRequest, useCancelRun, useRunDetails } from '@/services/runs';
-import { useActiveUserId } from '@/services/session';
+import { useCurrentUser } from '@/services/session';
 import type { Message, Question, Conversation, ConversationStatus, ConversationRound, Run, Attachment } from '@/lib/types';
 import { cn, fmtTime } from '@/lib/utils';
 import { t, useT } from '@/lib/i18n';
@@ -35,7 +35,7 @@ export const statusLabel = (s: ConversationStatus) => t(`conversation.status.${s
 export function NewConversation({ onCreated }: { onCreated: (id: string) => void }) {
   const t = useT();
   const agents = useAgents();
-  const sender = useActiveUserId();
+  const sender = useCurrentUser().data?.id;
   const queryClient = useQueryClient();
 
   const [mode,setMode]=useState<Conversation['mode']>('single');
@@ -81,7 +81,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted: () => void;
 }) {
   const t = useT();
-  const sender = useActiveUserId();
+  const sender = useCurrentUser().data?.id;
   const queryClient = useQueryClient();
   const agents = useAgents();
   const fileDraft = useMessageFiles();

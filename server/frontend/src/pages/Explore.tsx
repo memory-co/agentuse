@@ -6,7 +6,7 @@ import { HelpLink } from '@/components/PageHelp';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
-import { useActiveUserId } from '@/services/session';
+import { useCurrentUser } from '@/services/session';
 import { useConversations } from '@/services/conversations';
 import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -21,7 +21,7 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
   const t = useT();
   const [overview, setOverview] = useState(false);
   const inbox = useConversations();
-  const user = useActiveUserId();
+  const user = useCurrentUser().data?.id;
   const conversations = inbox.data?.filter(item => item.user_id === user || item.created_by === user) ?? [];
   const current = inbox.data?.find(item => item.id === active);
   const entries = current && !conversations.some(item => item.id === current.id) ? [current, ...conversations] : conversations;

@@ -1,19 +1,20 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { getActAs } from '@/lib/actas';
+import { currentUserKey, queryClient as sessionClient } from '@/lib/query';
 import { currentWorkspaceID } from '@/lib/workspace';
 import { invalidateAttachmentList, uploadAttachment } from '@/services/attachments';
 import { useT } from '@/lib/i18n';
-import type { Attachment } from '@/lib/types';
+import type { Attachment, User } from '@/lib/types';
 
 export interface DraftFile { key: string; file?: File; attachment?: Attachment; progress?: number }
 export function useMessageFiles() {
   const queryClient = useQueryClient();
-  const scope = { workspace: currentWorkspaceID(), actingAs: getActAs() };
+  const workspace = currentWorkspaceID();
+  const user = sessionClient.getQueryData<User | null>(currentUserKey)?.id;
   const ensureActive = () => {
-    if (scope.workspace !== currentWorkspaceID() || scope.actingAs !== getActAs()) {
-      throw new Error('Workspace or acting user changed');
+    if (workspace !== currentWorkspaceID() || user !== sessionClient.getQueryData<User | null>(currentUserKey)?.id) {
+      throw new Error('Workspace or signed-in account changed');
     }
   };
   const t = useT();
@@ -39,7 +40,8 @@ export function useMessageFiles() {
       for (const item of files) {
         let attachment = item.attachment || uploaded.current.get(item.key);
         if (!attachment && item.file) {
-          attachment = await uploadAttachment(conversation, item.file, progress => setFiles(current => current.map(file => file.key === item.key ? { ...file, progress } : file)), scope);
+          ensureActive();
+          attachment = await uploadAttachment(conversation, item.file, progress => setFiles(current => current.map(file => file.key === item.key ? { ...file, progress } : file)), workspace);
           uploaded.current.set(item.key, attachment);
         }
         if (attachment) ids.push(attachment.id);
