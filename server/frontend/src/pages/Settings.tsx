@@ -20,12 +20,12 @@ export function Settings({ section, me, instanceAdmin, workspace }: {
   const locale = useLocale();
   const groups = [
     { title: t('v4.personalSettings'), pages: [{ id: 'profile', label: t('v4.profile'), icon: UserRound }] },
-    { title: 'Workspace', pages: [
+    { title: t('workspace.title'), pages: [
       { id: 'general', label: t('v4.general'), icon: Settings2 },
-      ...(me.role === 'admin' ? [{ id: 'members', label: t('workspace.members'), icon: UsersRound }] : []),
+      ...(me.role === 'admin' ? [{ id: 'members', label: t('workspace.membersNav'), icon: UsersRound }] : []),
     ] },
     { title: t('v4.connection'), pages: [{ id: 'devices', label: t('devices.settings'), icon: MonitorSmartphone }] },
-    ...(instanceAdmin ? [{ title: t('v4.instance'), pages: [{ id: 'server', label: t('nav.upgrades'), icon: ArrowUpCircle }] }] : []),
+    ...(instanceAdmin ? [{ title: t('v4.platform'), pages: [{ id: 'server', label: t('nav.upgrades'), icon: ArrowUpCircle }] }] : []),
   ];
   const pages = groups.flatMap(group => group.pages);
   const active = pages.find(page => page.id === section) ?? pages.find(page => page.id === (me.role === 'admin' ? 'members' : 'profile'))!;
