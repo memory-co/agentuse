@@ -16,16 +16,29 @@ func TestCoordinatorPublishesAndRevisesIssueUpdate(t *testing.T) {
 	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 	c := sdk.New(srv.URL, srv.AdminToken)
 	user := "issue-owner"
+	owner, err := c.CreateUser(ctx, sdk.CreateUserRequest{ID: user, Name: "Issue owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerClient := sdk.New(srv.URL, owner.Token)
 	device := runDaemonForMulti(t, c, user, t.TempDir(), e2eutil.Binary(t, "agentuse"), e2eutil.Binary(t, "fakeharness"), true)
 	agent, err := c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "issue-coordinator", Name: "Coordinator", DeviceID: device.ID, Harness: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := c.CreateConversation(ctx, user, sdk.CreateConversationRequest{Mode: "collaborative", Title: "Issue context", Prompt: "issue:publish", ToAgentIDs: []string{agent.ID}})
-	if err != nil || root.Conversation.IssueID == 0 {
+	root, err := c.CreateConversation(ctx, user, sdk.CreateConversationRequest{Mode: "collaborative", Title: "Issue context"})
+	if err != nil || root.Conversation.IssueID != 0 {
 		t.Fatal(root, err)
 	}
-	id := root.Conversation.IssueID
+	issue, err := ownerClient.CreateIssue(ctx, sdk.CreateIssueRequest{Title: root.Conversation.Title, ConversationID: root.Conversation.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := issue.Issue.ID
+	publish, err := c.SendMessage(ctx, user, root.Conversation.ID, sdk.MessageRequest{Prompt: "issue:publish", ToAgentIDs: []string{agent.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	wait := func(message, output string) {
 		t.Helper()
 		detail, err := c.WaitMessageRuns(ctx, user, root.Conversation.ID, message, 50*time.Millisecond)
@@ -39,7 +52,7 @@ func TestCoordinatorPublishesAndRevisesIssueUpdate(t *testing.T) {
 		}
 		t.Fatalf("missing completed coordinator result for %s", message)
 	}
-	wait(root.Message.ID, "Issue Update published")
+	wait(publish.Message.ID, "Issue Update published")
 	first, err := c.ListIssueUpdates(ctx, id, 0)
 	if err != nil || len(first.Items) != 1 || first.Items[0].Summary != "Initial verification" {
 		t.Fatal(first, err)
