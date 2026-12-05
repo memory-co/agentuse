@@ -1,18 +1,18 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Cpu, Globe, ListChecks, LogOut, MonitorSmartphone, Orbit, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Cpu, ListChecks, LogOut, MonitorSmartphone, Orbit, Settings as SettingsIcon } from 'lucide-react';
 import { WorkspacePicker } from '@/components/WorkspacePicker';
+import { ProfileLanguageMenu } from '@/components/ProfileLanguageMenu';
 import { ConversationRename } from '@/components/ConversationRename';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
 import { PageHelp } from '@/components/PageHelp';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { featureHelp } from '@/help/content';
 import { setActAs, useActAs } from '@/lib/actas';
-import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import { createQueryClient } from '@/lib/query';
 import { currentWorkspaceID, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -167,7 +167,6 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
 
 function ProfileMenu({ me, acting }: { me: User; acting: string }) {
   const t = useT();
-  const locale = useLocale();
   const logout = useLogout();
   const initial = Array.from(me.name.trim() || me.id)[0]?.toUpperCase() || '?';
   const avatar = <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{initial}</span>;
@@ -179,16 +178,7 @@ function ProfileMenu({ me, acting }: { me: User; acting: string }) {
     <PopoverContent className="w-64 max-w-[calc(100vw-1.5rem)] gap-1 rounded-xl p-1.5" side="right" align="end" sideOffset={8}>
       <div className="flex items-center gap-2.5 border-b px-2.5 py-2.5">{avatar}<p className="truncate font-semibold">{me.name || me.id}</p></div>
       <ActAsPicker me={me} value={acting} />
-      <Select value={locale} items={locales} onValueChange={language => { if (language) setLocale(language); }}>
-        <SelectTrigger aria-label={t('profile.language')} className="w-full justify-start gap-2 border-transparent px-2.5 hover:bg-accent dark:bg-transparent">
-          <Globe className="size-4 text-muted-foreground" />
-          <span>{t('profile.language')}</span>
-          <SelectValue className="ml-auto flex-none text-xs text-muted-foreground" />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false} align="end">
-          {locales.map(language => <SelectItem key={language.value} value={language.value} lang={language.value === 'zh' ? 'zh-CN' : language.value}>{language.label}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <ProfileLanguageMenu />
       <div className="mt-0.5 border-t pt-1">
         <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => logout.mutate()}><LogOut />{t('nav.logout')}</Button>
       </div>
