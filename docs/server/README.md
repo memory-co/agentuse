@@ -18,6 +18,8 @@
 
 [Issue 和协作会话](issues.md)说明消息入口、Update、正文版本和关闭规则。
 
+[探索帮助](explorer/)包含使用说明、对接集成、数据结构和常见问题，与应用内的探索帮助共用 Markdown 正文。
+
 [对话协作](conversations.md#模式与嵌套) 说明单体/协作模式、子会话及结果回传。
 
 文件交互采用两个方向：用户在 Server 上传输入供 AI 读取，AI 通过 `context attachment upload` 上传输出供用户在 Server 查看和下载。
