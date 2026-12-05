@@ -6,7 +6,6 @@ import type { Device } from '@/lib/types';
 
 const listKey = ['devices'] as const;
 export const deviceChangeQuery = { queryKey: listKey, exact: true };
-export const harnessChangeQuery = { queryKey: ['harnesses'], exact: true } as const;
 const refresh = (queryClient: QueryClient) => queryClient.invalidateQueries(deviceChangeQuery);
 
 export const canUpgradeDevice = (device: Device) => device.status === 'online' && device.capabilities.includes('client-upgrade-v1');
@@ -27,14 +26,6 @@ export function useClientRelease(enabled: boolean) {
     enabled,
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
-  });
-}
-
-export function useHarnesses() {
-  return useQuery({
-    queryKey: harnessChangeQuery.queryKey,
-    queryFn: ({ signal }) => apiData(api.GET('/api/harnesses', { signal })),
-    staleTime: 30_000,
   });
 }
 

@@ -272,7 +272,6 @@ const zh = {
   'devices.upgradeLegacy': '旧版 Client 需要在设备上手动更新一次，之后可在这里升级。',
   'devices.upgrade.downloading': '正在升级到 {version}', 'devices.upgrade.restarting': '正在重启 Client', 'devices.upgrade.succeeded': '已升级到 {version}', 'devices.upgrade.failed': '升级到 {version} 失败',
   'harnesses.adapters': '已适配的执行器', 'harnesses.adaptersText': '点开适配器可查看 GitHub 上的接入说明和源文件。',
-  'harnesses.reported': '设备上报的执行器', 'harnesses.reportedText': '当前工作区内由 Client 探测并上报为可用的执行器。', 'harnesses.noneReported': '当前工作区还没有设备上报可用的执行器。',
   'users.newTitle': '新建用户', 'users.idPlaceholder': '用户 id(可选，填你们系统的 user id)', 'users.namePlaceholder': '用户名', 'users.created1': '已创建 ', 'users.created2': '。把下面的登录链接发给 TA(只显示这一次):',
   'users.listTitle': '用户', 'users.name': '用户名', 'users.role': '角色', 'users.createdAt': '创建',
 };
@@ -545,7 +544,6 @@ const en: Record<Key, string> = {
   'devices.upgradeLegacy': 'Update this older Client on the device once to enable remote upgrades.',
   'devices.upgrade.downloading': 'Upgrading to {version}', 'devices.upgrade.restarting': 'Restarting Client', 'devices.upgrade.succeeded': 'Upgraded to {version}', 'devices.upgrade.failed': 'Upgrade to {version} failed',
   'harnesses.adapters': 'Supported harness adapters', 'harnesses.adaptersText': 'Open an adapter to view its setup guide and source files on GitHub.',
-  'harnesses.reported': 'Harnesses reported by devices', 'harnesses.reportedText': 'Harnesses that Clients in this workspace have reported as available.', 'harnesses.noneReported': 'No available harnesses have been reported in this workspace yet.',
   'users.newTitle': 'New user', 'users.idPlaceholder': "User id (optional, your system's user id)", 'users.namePlaceholder': 'Username', 'users.created1': 'Created ', 'users.created2': '. Send them this login link (shown only once):',
   'users.listTitle': 'Users', 'users.name': 'Username', 'users.role': 'Role', 'users.createdAt': 'Created',
 };

@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HarnessCatalog } from "@/components/HarnessCatalog";
 import { Badge } from "@/components/ui/badge";
 import {
   Popover,
@@ -426,6 +427,7 @@ function App() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
+          <HarnessCatalog />
           <a
             href="/api/docs"
             target="_blank"

@@ -10,6 +10,8 @@ AI 在每次执行中可以直接使用 `context status`、`context attachment l
 
 没有注册 Server 时也可以运行 `agentuse start`，再用 `agentuse ui --open` 打开本地调试页面。默认地址为 `127.0.0.1:7801`，可在页面中选择已安装的 harness 实际执行。
 
+本机页面侧栏的 **执行器目录** 列出内置适配器的版本和接入说明，离线或还没有安装原生 CLI 时也可以查看。
+
 本机页面启动后，先通过 `agentuse ui` 输出的链接登录，再访问本机 `/api/docs` 查看和调试 Client API。Server 的管理页面和 Client 的本机页面分别使用各自的登录凭据。
 
 [Server 使用文档](../server/README.md) 说明中心服务如何部署。开发资料位于 [Client 设计](../../designs/v3/client-main.md)，适配器接口见 [harnessctl](../../harnessctl/README.md)。
