@@ -18,6 +18,8 @@ var ErrInvalid = errors.New("invalid view configuration")
 
 type Service struct{ DB *gorm.DB }
 
+const navigationKind = "navigation"
+
 var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets"}
 
 func defaultNavigation(surface string) ([]string, error) {
@@ -36,18 +38,18 @@ func (s *Service) Navigation(ctx context.Context, userID, surface string) (sdk.N
 	if err != nil {
 		return sdk.NavigationView{}, err
 	}
-	var row models.NavigationView
-	err = s.DB.WithContext(ctx).Take(&row, "workspace_id=? AND user_id=? AND surface=?", workspace.ID(ctx), userID, surface).Error
+	key := navigationRow(ctx, userID, surface)
+	var row models.View
+	err = s.DB.WithContext(ctx).Where(&key).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return sdk.NavigationView{Items: items}, nil
 	}
 	if err != nil {
 		return sdk.NavigationView{}, err
 	}
-	if err = json.Unmarshal([]byte(row.Items), &items); err != nil {
-		return sdk.NavigationView{}, err
-	}
-	return sdk.NavigationView{Items: items}, nil
+	var result sdk.NavigationView
+	err = json.Unmarshal([]byte(row.Config), &result)
+	return result, err
 }
 
 func (s *Service) SaveNavigation(ctx context.Context, userID, surface string, input sdk.NavigationView) (sdk.NavigationView, error) {
@@ -64,14 +66,19 @@ func (s *Service) SaveNavigation(ctx context.Context, userID, surface string, in
 		}
 		seen[item] = true
 	}
-	payload, err := json.Marshal(input.Items)
+	payload, err := json.Marshal(input)
 	if err != nil {
 		return sdk.NavigationView{}, err
 	}
-	row := models.NavigationView{WorkspaceID: workspace.ID(ctx), UserID: userID, Surface: surface, Items: models.JSON(payload)}
+	row := navigationRow(ctx, userID, surface)
+	row.Config = models.JSON(payload)
 	err = s.DB.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "user_id"}, {Name: "surface"}},
-		DoUpdates: clause.AssignmentColumns([]string{"items"}),
+		Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "kind"}, {Name: "owner"}, {Name: "view_key"}},
+		DoUpdates: clause.AssignmentColumns([]string{"config"}),
 	}).Create(&row).Error
 	return input, err
+}
+
+func navigationRow(ctx context.Context, userID, surface string) models.View {
+	return models.View{WorkspaceID: workspace.ID(ctx), Kind: navigationKind, Owner: userID, ViewKey: surface}
 }

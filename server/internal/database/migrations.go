@@ -15,24 +15,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const InitialMigration = "0001_v4"
+const InitialMigration = "0001_v4_schema"
 
 // V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		// MySQL commits DDL separately. This marker makes interrupted v4
 		// initialization distinguishable from unversioned existing tables.
-		{ID: "0000_v4_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
+		{ID: "0000_v4_schema_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
-		{ID: "0002_navigation_views", Migrate: func(db *gorm.DB) error {
-			if db.Migrator().HasTable(&models.NavigationView{}) {
-				return nil
-			}
-			if db.Dialector.Name() == "mysql" {
-				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
-			}
-			return db.Migrator().CreateTable(&models.NavigationView{})
-		}},
 	}
 }
 
@@ -42,7 +33,7 @@ func initializeV4(db *gorm.DB) error {
 		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
 		&models.Skill{}, &models.SkillVersion{}, &models.Attachment{}, &models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
-		&models.AssetReference{}, &models.IssueView{}, &models.TransactionLock{},
+		&models.AssetReference{}, &models.View{}, &models.TransactionLock{},
 	}
 	for _, model := range tableModels {
 		query := db.Session(&gorm.Session{NewDB: true})

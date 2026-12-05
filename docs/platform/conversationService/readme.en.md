@@ -32,7 +32,7 @@ Issues and Conversations can exist independently. Binding requires the same work
 
 ### 4. Database tables
 
-The table describes the v4 baseline `0001_v4`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
+The table describes the v4 baseline `0001_v4_schema`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |

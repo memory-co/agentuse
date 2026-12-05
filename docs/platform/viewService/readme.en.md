@@ -2,30 +2,39 @@
 
 A view describes how to filter and present the resources in a feature. **Created by me** is a filter preset for Issues. **List** and **Board** are different presentations of the same matching resources. Switching views leaves the Issues themselves untouched.
 
-### Built-in presets and saved views
+### Current views
 
-- Explore has fixed Inbox and Overview entry points. Devices, Agents, Models, and Assets each have their own built-in views.
-- Issues supports both built-in and saved views. The frontend defines the built-in presets.
-- Personal views are visible to their creator. Shared views expose the configuration within the workspace. The server still queries the Issues visible to each viewer. For example, **Created by me** applies to the person opening the view.
-
-### Mobile and desktop navigation
-
-**Settings → Navigation** provides two personal views. The mobile bottom bar starts with Explore and Agents pinned. Users can open or pin the other sections from More. The desktop sidebar displays all sections and allows users to reorder them.
-
-The same account can retrieve the corresponding view on another device in the same workspace. Each view keeps its own order.
-
-### Database tables
-
-| Table source | Primary key | Stored fields |
+| Feature | Views | Storage |
 | --- | --- | --- |
-| [`issue_views`](../../../server/internal/database/models/issue_views.go) | `id` | `workspace_id`, `owner`, and `public` determine ownership and sharing. `name` labels the view. `scope`, `status`, and `execution` store its filters. `layout` selects list or board. |
-| [`navigation_views`](../../../server/internal/database/models/navigation_views.go) | `(workspace_id, user_id, surface)` | `surface` identifies `mobile` or `desktop`. `items` is an ordered JSON array of pinned shortcuts on mobile and all shortcuts on desktop. |
+| Explore | Inbox and Overview | Built-in entry points |
+| Issues | Presets such as Created by me, Participating, and Open, plus named personal and shared views | Only user-saved views are written to `views` |
+| Agents | Created by me, All, and per-Harness views | Presets generated from the current data |
+| Devices | My devices, All, and connection states | Built-in filters |
+| Models | Used by me, All, Run failures, and Not reported | Built-in filters |
+| Assets | My assets, All, and filters for Skills, repositories, and artifacts | Built-in filters |
+| Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
-Issue views store the configuration and query live data when opened. When a navigation view has no saved row, the Server returns the defaults for that surface.
+A personal Issue view is visible to its creator. A shared view exposes the configuration within the workspace. The Server still queries the Issues each viewer can access. For example, **Created by me** applies to the person using the view. The list reflects current Issue data and execution status.
 
-### Navigation API
+### Database table
 
-Read a view with `GET /api/workspaces/{workspace_id}/views/navigation/{surface}`. To save the mobile defaults, send `{"items":["explore","agents"]}` to the same path with `PUT`. Desktop requires the full order of all six sections. Mobile accepts an empty list, with every section still available from More.
+All saved views live in [`views`](../../../server/internal/database/models/views.go). Its composite primary key is `(workspace_id, kind, owner, view_key)`, with the account ID stored in `owner`. The `name` and `public` columns hold the display name and sharing scope. The `config` column stores JSON.
+
+| `kind` | `view_key` | `config` |
+| --- | --- | --- |
+| `issue` | UUID of the saved view | `scope`, `status`, and `execution` filters, plus `layout` (list or board) |
+| `navigation` | `mobile` or `desktop` | Ordered `items` array containing pinned shortcuts on mobile or all shortcuts on desktop |
+
+Both navigation views belong to the signed-in account and are available across devices in the same workspace. With no saved mobile view, Explore and Agents are pinned and More opens all other sections. With no saved desktop view, all sections appear in the default order. If more features add saved views, they can use their own `kind` in this table.
+
+### API
+
+| Action | Method | Path |
+| --- | --- | --- |
+| List or save Issue views | `GET` / `POST` | `/api/workspaces/{workspace_id}/issues/views` |
+| Read or save one navigation view | `GET` / `PUT` | `/api/workspaces/{workspace_id}/views/navigation/{surface}` |
+
+Save navigation with an ordered list such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
 
 ### Related docs
 

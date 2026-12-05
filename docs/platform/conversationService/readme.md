@@ -32,7 +32,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 ### 4. 数据库表
 
-以下是 v4 基线 `0001_v4` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
+以下是 v4 基线 `0001_v4_schema` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |

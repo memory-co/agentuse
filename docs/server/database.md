@@ -42,11 +42,11 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 ## 结构版本
 
-启动连接数据库后，Server 先取得迁移锁，再执行尚未记录的迁移；全部成功才开始提供 HTTP/WebSocket 服务。`schema_migrations` 保存已完成的版本，当前基线是 `0001_v4`。重复启动不会重建表、重复回填或覆盖数据；数据库包含当前二进制不认识的迁移时拒绝启动。
+启动连接数据库后，Server 先取得迁移锁，再执行尚未记录的迁移；全部成功才开始提供 HTTP/WebSocket 服务。`schema_migrations` 保存已完成的版本，当前基线是 `0001_v4_schema`。重复启动不会重建表、重复回填或覆盖数据；数据库包含当前二进制不认识的迁移时拒绝启动。
 
 迁移定义见 [migrations.go](../../server/internal/database/migrations.go)，初始表结构见 [数据库模型目录](../../server/internal/database/models/)。已发布的迁移保持不变，后续升级新增有序迁移，明确处理字段重命名、删除、数据回填及数据库特有的约束。业务表不会在每次启动时执行 `AutoMigrate`。
 
-v4 是重置版，使用全新的空数据库与文件存储前缀。首次启动创建 Default 工作区，随后需要重新创建成员、注册执行设备。Server 会拒绝使用 v3 及更早版本的数据库。已有安装请通过 `-db` 指定新库，使用 `-files-dir` 或 S3 的 `-s3-prefix` 指定新存储位置。后续 v4 版本升级继续使用同一个 v4 数据库。
+v4 是重置版，使用全新的空数据库与文件存储前缀。首次启动创建 Default 工作区，随后需要重新创建成员、注册执行设备。v3 及更早版本、使用旧基线的 v4 开发环境都需要新的空库。已有安装请通过 `-db` 指定新库，使用 `-files-dir` 或 S3 的 `-s3-prefix` 指定新存储位置。正式发布后的 v4 版本升级继续使用同一个 v4 数据库。
 
 MySQL 的 DDL 会隐式提交，不能承诺失败时整批回滚。迁移失败时 Server 停止启动，记录已完成版本；需要处理失败原因后重试，不自动删除表或数据。
 
@@ -82,4 +82,4 @@ CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/serv
 
 测试覆盖并发初始化、迁移重入与未知版本、约束、消息派发、accepted、最终结果、失败回滚、父子会话、文件路径和并发配额。CI 对三种数据库分别执行这些用例及无 CGO 构建。
 
-升级记录表由 `0001_v4` 初始化。表结构和约束见 [自升级文档](upgrades.md)。
+升级记录表由 `0001_v4_schema` 初始化。表结构和约束见 [自升级文档](upgrades.md)。

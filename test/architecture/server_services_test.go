@@ -49,7 +49,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"conversations": "conversation", "conversation_rounds": "conversation", "messages": "conversation", "attachments": "conversation",
 		"run_inputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
 		"skills": "skill", "skill_versions": "skill",
-		"server_upgrades": "upgrade", "asset_references": "catalog", "issue_views": "view", "navigation_views": "view",
+		"server_upgrades": "upgrade", "asset_references": "catalog", "views": "view",
 		"issues": "issue", "issue_numbers": "issue", "issue_versions": "issue", "issue_updates": "issue", "issue_update_messages": "issue",
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
@@ -59,7 +59,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages", "Attachment": "attachments",
 		"Run": "runs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
 		"Skill": "skills", "SkillVersion": "skill_versions",
-		"ServerUpgrade": "server_upgrades", "AssetReference": "asset_references", "IssueView": "issue_views", "NavigationView": "navigation_views",
+		"ServerUpgrade": "server_upgrades", "AssetReference": "asset_references", "View": "views",
 		"Issue": "issues", "IssueNumber": "issue_numbers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
