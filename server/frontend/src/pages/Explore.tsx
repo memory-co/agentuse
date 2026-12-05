@@ -1,9 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { CircleHelp, Plus } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
-import { PageHelp } from '@/components/PageHelp';
-import { exploreHelp } from '@/help/explore';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
 import { useActiveUserId } from '@/services/session';
@@ -15,11 +13,10 @@ import type { Conversation, ConversationStatus } from '@/lib/types';
 
 const statuses: ConversationStatus[] = ['idle', 'pending', 'running', 'waiting', 'resolved'];
 
-export function Explore({ children, conversationHeader, active, onCreated }: {
-  children?: ReactNode; conversationHeader?: ReactNode; active?: string; onCreated: (id: string) => void;
+export function Explore({ children, conversationHeader, helpHref, active, onCreated }: {
+  children?: ReactNode; conversationHeader?: ReactNode; helpHref: string; active?: string; onCreated: (id: string) => void;
 }) {
   const t = useT();
-  const locale = useLocale();
   const [overview, setOverview] = useState(false);
   const inbox = useConversations();
   const user = useActiveUserId();
@@ -51,7 +48,10 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="workspace-pane-header flex-nowrap">
         {conversationHeader ?? <span className="text-sm font-semibold">{t('nav.explore')}</span>}
-        <PageHelp page={t('nav.explore')} topics={exploreHelp[locale]} />
+        <a href={helpHref} aria-label={t('help.title', { page: t('nav.explore') })}
+          className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'ml-auto shrink-0 text-muted-foreground' })}>
+          <CircleHelp />{t('help.label')}
+        </a>
       </header>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {children ?? (showOverview ? <Overview conversations={conversations} /> : <NewConversation onCreated={onCreated} />)}

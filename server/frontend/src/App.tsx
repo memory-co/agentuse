@@ -5,10 +5,12 @@ import { WorkspacePicker } from '@/components/WorkspacePicker';
 import { ConversationRename } from '@/components/ConversationRename';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
+import { PageHelp } from '@/components/PageHelp';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
+import { exploreHelp } from '@/help/explore';
 import { setActAs, useActAs } from '@/lib/actas';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 import { createQueryClient } from '@/lib/query';
@@ -102,6 +104,7 @@ function usePath() {
 function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdmin: boolean; workspace: Workspace; picker: ReactNode }) {
   useBrowserNotifications(me.id, workspace.workspace_id);
   const t = useT();
+  const locale = useLocale();
   const acting = useActAs();
   const effective: User = acting ? { ...me, id: acting, name: acting, role: 'user' } : me;
   const [path, query] = usePath().split('?');
@@ -130,18 +133,32 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
     case 'models': content = <Models />; break;
     case 'assets': content = <Assets me={effective} />; break;
     case 'settings': content = <Settings section={legacySettings[head] ?? tail} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
-    default:
-      content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
-        {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
-          render={<a href={workspaceHref('/explore/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
-          <ArrowLeft />{t('nest.parent')}
-        </Button>}
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
-        {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
-      </> : undefined}>
-        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined}
-          onDeleted={() => { location.hash = workspaceHref(current?.parent_conversation_id ? '/explore/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explore'); }} />}
-      </Explore>;
+    default: {
+      const showingHelp = params.get('help') === '1';
+      const explorePath = '/' + (path || 'explore');
+      params.delete('help');
+      const backHref = workspaceHref(explorePath + (params.size ? '?' + params : ''));
+      const selectedMessage = params.get('message') ?? undefined;
+      params.set('help', '1');
+      const helpHref = workspaceHref(explorePath + '?' + params);
+      content = <>
+        {/* Keep the conversation draft and overview state available when returning from Help. */}
+        <div className={showingHelp ? 'hidden' : 'contents'}>
+          <Explore helpHref={helpHref} active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
+            {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
+              render={<a href={workspaceHref('/explore/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
+              <ArrowLeft />{t('nest.parent')}
+            </Button>}
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
+            {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
+          </> : undefined}>
+            {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={selectedMessage}
+              onDeleted={() => { location.hash = workspaceHref(current?.parent_conversation_id ? '/explore/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explore'); }} />}
+          </Explore>
+        </div>
+        {showingHelp && <PageHelp page={t('nav.explore')} backHref={backHref} topics={exploreHelp[locale]} />}
+      </>;
+    }
   }
 
   return <div className="flex h-dvh min-w-0 flex-col overflow-hidden bg-canvas sm:flex-row">
