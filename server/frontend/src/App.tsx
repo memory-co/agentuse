@@ -145,13 +145,13 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
       <div className="shrink-0 sm:mb-2">{picker}</div>
       <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto sm:w-full sm:flex-col sm:overflow-y-auto">
         {destinations.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
-          className="grid min-w-10 shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground sm:w-full">
+          className="grid min-w-10 shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground sm:w-full">
           <Icon className="size-[17px]" strokeWidth={1.75} /><span>{t(label)}</span>
         </a>)}
       </div>
       <div className="flex shrink-0 items-center gap-0.5 sm:w-full sm:flex-col">
         <a href={workspaceHref('/settings')} aria-current={section === 'settings' ? 'page' : undefined} title={t('nav.settings')}
-          className="grid min-w-9 place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-accent sm:w-full">
+          className="grid min-w-9 place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground sm:w-full">
           <SettingsIcon className="size-4" /><span className="hidden sm:inline">{t('nav.settings')}</span>
         </a>
         <ProfileMenu me={me} acting={acting} />

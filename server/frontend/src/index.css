@@ -10,6 +10,7 @@
   --color-foreground: var(--foreground);
   --color-panel: var(--panel);
   --color-canvas: var(--workspace-canvas);
+  --color-nav-active: var(--nav-active);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -49,6 +50,7 @@
     --foreground: #242427;
     --panel: #f8f8f9;
     --workspace-canvas: #f1f1f3;
+    --nav-active: #dddde2;
     --card: var(--background);
     --card-foreground: var(--foreground);
     --popover: var(--background);
@@ -84,6 +86,7 @@
     --foreground: #efeff1;
     --panel: #242428;
     --workspace-canvas: #18181b;
+    --nav-active: #424248;
     --popover: #28282d;
     --primary: #ebebef;
     --primary-foreground: #25252a;
