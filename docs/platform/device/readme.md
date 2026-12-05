@@ -14,21 +14,21 @@
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
-**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性和版本，并保留启用设置。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。Server 的 Harness 列表来自工作区内的设备上报。
+**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性和版本，并保留启用设置。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置和 Client 的内置执行器目录来自适配器包的 manifest。
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。
 
 ### 3. 数据库表
 
-以下是 v4 中的核心表。字段和索引见 [设备模型](../../../server/internal/database/models.go) 和 [证书模型](../../../server/internal/database/security.go)。
+以下是 v4 中的核心表。点击表名可查看 Go 定义。
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| `devices` | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态和 Client 版本 |
-| `device_certificates` | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
-| `device_harnesses` | `(device_id, harness)` | `available`、`enabled`、原生程序版本与接入包版本 `harness_revision` |
-| `device_capabilities` | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
-| `agent_versions` | `id`，配置引用 `device_id` 与 `harness` | 固定 Agent 版本使用的执行设备和 Harness |
+| [`devices`](../../../server/internal/database/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态和 Client 版本 |
+| [`device_certificates`](../../../server/internal/database/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
+| [`device_harnesses`](../../../server/internal/database/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、原生程序版本与接入包版本 `harness_revision` |
+| [`device_capabilities`](../../../server/internal/database/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
+| [`agent_versions`](../../../server/internal/database/agent_versions.go) | `id`，配置引用 `device_id` 与 `harness` | 固定 Agent 版本使用的执行设备和 Harness |
 
 ### 4. 接口
 

@@ -14,21 +14,21 @@
 
 A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
 
-A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports `available`, while a user sets `enabled` on each device. New reports refresh availability and versions and preserve the enablement setting. Dispatch requires an online connection and an available, enabled harness. Starting new work also depends on the capacity reported by the Client. The server's harness catalog comes from device reports within the workspace.
+A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports `available`, while a user sets `enabled` on each device. New reports refresh availability and versions and preserve the enablement setting. Dispatch requires an online connection and an available, enabled harness. Starting new work also depends on the capacity reported by the Client. Device details show detection results. The built-in catalog in Server settings and the Client comes from the adapter manifests.
 
 **Reset and deletion** both revoke certificates and disconnect the device. Reset keeps its ID, replaces the public-key fingerprint, and advances the credential generation. The Client must register again. Deletion removes the device, harness, and capability records. Historical Agent versions still reference the old device. Switching devices requires publishing a new Agent version.
 
 ### 3. Database tables
 
-These are the core v4 tables. See the [device models](../../../server/internal/database/models.go) and [certificate model](../../../server/internal/database/security.go) for fields and indexes.
+These are the core v4 tables. Each table name links to its Go definition.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| `devices` | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, and Client version |
-| `device_certificates` | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
-| `device_harnesses` | `(device_id, harness)` | `available`, `enabled`, native program version, and integration revision `harness_revision` |
-| `device_capabilities` | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
-| `agent_versions` | `id`, with `device_id` and `harness` in the configuration | Pins the device and harness for an Agent version |
+| [`devices`](../../../server/internal/database/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, and Client version |
+| [`device_certificates`](../../../server/internal/database/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
+| [`device_harnesses`](../../../server/internal/database/device_harnesses.go) | `(device_id, harness)` | `available`, `enabled`, native program version, and integration revision `harness_revision` |
+| [`device_capabilities`](../../../server/internal/database/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
+| [`agent_versions`](../../../server/internal/database/agent_versions.go) | `id`, with `device_id` and `harness` in the configuration | Pins the device and harness for an Agent version |
 
 ### 4. APIs
 

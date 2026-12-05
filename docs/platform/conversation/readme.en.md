@@ -36,19 +36,20 @@ Issues and Conversations can exist independently. Binding requires the same work
 
 ### 4. Database tables
 
-The table describes the v4 baseline `0001_v4`. See the [GORM models](../../../server/internal/database/models.go) and [migrations](../../../server/internal/database/migrations.go) for exact constraints.
+The table describes the v4 baseline `0001_v4`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| `conversations` | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
-| `messages` | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |
-| `conversation_rounds` | `(conversation_id, seq)`, `start_message_seq`, `end_message_seq` | Fixed message range and at most one active round per conversation |
-| `runs` | `id` is the Run ID. Links include `conversation_id`, `first_message_id`, and optional `result_message_id` | Execution identity, device, native session, status, and result |
-| `run_inputs` | `(run_id, input_id)`, with `message_id` pointing to the source message | Accepted-input relationship between Message and Run |
-| `run_events` | `id`. Deduplicated by `(device_id, session_id, event_seq)` | Raw execution events, paged by Run |
-| `run_requests` / `run_controls` | `request_id` / `seq`, both linked by `run_id` | Native requests, answers, cancellation, and other run controls |
-| `attachments` | `id`, `conversation_id`, `relative_path` | Conversation file metadata. The file store holds the bytes |
-| `issues` | `issue_id` and nullable, unique `conversation_id` | Optional one-to-one binding and Issue state |
+| [`conversations`](../../../server/internal/database/conversations.go) | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
+| [`messages`](../../../server/internal/database/messages.go) | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |
+| [`conversation_rounds`](../../../server/internal/database/conversation_rounds.go) | `(conversation_id, seq)`, `start_message_seq`, `end_message_seq` | Fixed message range and at most one active round per conversation |
+| [`runs`](../../../server/internal/database/runs.go) | `id` is the Run ID. Links include `conversation_id`, `first_message_id`, and optional `result_message_id` | Execution identity, device, native session, status, and result |
+| [`run_inputs`](../../../server/internal/database/run_inputs.go) | `(run_id, input_id)`, with `message_id` pointing to the source message | Accepted-input relationship between Message and Run |
+| [`run_events`](../../../server/internal/database/run_events.go) | `id`. Deduplicated by `(device_id, session_id, event_seq)` | Raw execution events, paged by Run |
+| [`run_requests`](../../../server/internal/database/run_requests.go) | `request_id`, linked by `run_id` | Native approvals, questions, and user answers |
+| [`run_controls`](../../../server/internal/database/run_controls.go) | `seq`, linked by `run_id` | Answers, cancellation, and other controls sent to the Client |
+| [`attachments`](../../../server/internal/database/attachments.go) | `id`, `conversation_id`, `relative_path` | Conversation file metadata. The file store holds the bytes |
+| [`issues`](../../../server/internal/database/issues.go) | `issue_id` and nullable, unique `conversation_id` | Optional one-to-one binding and Issue state |
 
 The parent notice is a row in `messages`. The unique key `(conversation_id, author_conversation_id, author_round_seq)` allows one notice per child round. Pinned dispatch targets live in `messages.agent_targets`, and accepted relationships live in `run_inputs`.
 

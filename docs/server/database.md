@@ -44,7 +44,7 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 启动连接数据库后，Server 先取得迁移锁，再执行尚未记录的迁移；全部成功才开始提供 HTTP/WebSocket 服务。`schema_migrations` 保存已完成的版本，当前基线是 `0001_v4`。重复启动不会重建表、重复回填或覆盖数据；数据库包含当前二进制不认识的迁移时拒绝启动。
 
-迁移定义见 [migrations.go](../../server/internal/database/migrations.go)，初始表结构见 [models.go](../../server/internal/database/models.go)。已发布的迁移保持不变，后续升级新增有序迁移，明确处理字段重命名、删除、数据回填及数据库特有的约束。业务表不会在每次启动时执行 `AutoMigrate`。
+迁移定义见 [migrations.go](../../server/internal/database/migrations.go)，初始表结构见 [数据库模型目录](../../server/internal/database/)。已发布的迁移保持不变，后续升级新增有序迁移，明确处理字段重命名、删除、数据回填及数据库特有的约束。业务表不会在每次启动时执行 `AutoMigrate`。
 
 v4 是重置版，使用全新的空数据库与文件存储前缀。首次启动创建 Default 工作区，随后需要重新创建成员、注册执行设备。Server 会拒绝使用 v3 及更早版本的数据库。已有安装请通过 `-db` 指定新库，使用 `-files-dir` 或 S3 的 `-s3-prefix` 指定新存储位置。后续 v4 版本升级继续使用同一个 v4 数据库。
 

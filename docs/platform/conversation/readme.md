@@ -36,19 +36,20 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 ### 4. 数据库表
 
-以下是 v4 基线 `0001_v4` 的核心表与关联。主键和约束以 [GORM 模型](../../../server/internal/database/models.go)及[版本迁移](../../../server/internal/database/migrations.go)为准。
+以下是 v4 基线 `0001_v4` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |
-| `conversations` | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
-| `messages` | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |
-| `conversation_rounds` | `(conversation_id, seq)`。`start_message_seq`、`end_message_seq` | 固定轮次的消息区间，每条会话最多一个活动轮次 |
-| `runs` | `id`，即 `run_id`。`conversation_id`、`first_message_id`、可空的 `result_message_id` | 执行身份、设备与原生 session、状态和结果 |
-| `run_inputs` | `(run_id, input_id)`，通过 `message_id` 指向原消息 | 记录已受理输入，连接 Message 和 Run |
-| `run_events` | `id`。按 `(device_id, session_id, event_seq)` 去重 | 执行事件和原始载荷，可按 Run 分页读取 |
-| `run_requests` / `run_controls` | `request_id` / `seq`，通过 `run_id` 关联执行 | 人工请求、回答与取消等控制记录 |
-| `attachments` | `id`、`conversation_id`、`relative_path` | 会话文件元数据，字节由文件存储管理 |
-| `issues` | `issue_id`，可空且唯一的 `conversation_id` | 可选的一对一绑定及事项开关状态 |
+| [`conversations`](../../../server/internal/database/conversations.go) | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
+| [`messages`](../../../server/internal/database/messages.go) | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |
+| [`conversation_rounds`](../../../server/internal/database/conversation_rounds.go) | `(conversation_id, seq)`。`start_message_seq`、`end_message_seq` | 固定轮次的消息区间，每条会话最多一个活动轮次 |
+| [`runs`](../../../server/internal/database/runs.go) | `id`，即 `run_id`。`conversation_id`、`first_message_id`、可空的 `result_message_id` | 执行身份、设备与原生 session、状态和结果 |
+| [`run_inputs`](../../../server/internal/database/run_inputs.go) | `(run_id, input_id)`，通过 `message_id` 指向原消息 | 记录已受理输入，连接 Message 和 Run |
+| [`run_events`](../../../server/internal/database/run_events.go) | `id`。按 `(device_id, session_id, event_seq)` 去重 | 执行事件和原始载荷，可按 Run 分页读取 |
+| [`run_requests`](../../../server/internal/database/run_requests.go) | `request_id`，关联 `run_id` | 执行器的审批、提问及用户回答 |
+| [`run_controls`](../../../server/internal/database/run_controls.go) | `seq`，关联 `run_id` | 发给 Client 的回答、取消等控制记录 |
+| [`attachments`](../../../server/internal/database/attachments.go) | `id`、`conversation_id`、`relative_path` | 会话文件元数据，字节由文件存储管理 |
+| [`issues`](../../../server/internal/database/issues.go) | `issue_id`，可空且唯一的 `conversation_id` | 可选的一对一绑定及事项开关状态 |
 
 父通知落在 `messages`，用 `(conversation_id, author_conversation_id, author_round_seq)` 保证同一子轮次最多写一次。消息派发目标与受理关系分别保存在 `messages.agent_targets` 和 `run_inputs`。
 
