@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { ArrowUpCircle, Building2, MonitorSmartphone, Settings2, UserRound, UsersRound } from 'lucide-react';
+import { ArrowUpCircle, BookOpen, Building2, MonitorSmartphone, Settings2, UserRound, UsersRound } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { DocumentTopics } from '@/components/DocumentTopics';
+import { platformDocs } from '@/help/platform';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/Shared';
 import { Devices } from '@/pages/Devices';
@@ -9,12 +11,13 @@ import { Upgrades } from '@/pages/Upgrades';
 import { useRenameWorkspace, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
 import { workspaceHref } from '@/lib/workspace';
+import { cn } from '@/lib/utils';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 
-export type SettingsSection = 'profile' | 'general' | 'members' | 'devices' | 'server';
+export type SettingsSection = 'profile' | 'general' | 'members' | 'devices' | 'server' | 'design';
 
-export function Settings({ section, me, instanceAdmin, workspace }: {
-  section?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
+export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
+  section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -25,10 +28,14 @@ export function Settings({ section, me, instanceAdmin, workspace }: {
       ...(me.role === 'admin' ? [{ id: 'members', label: t('workspace.membersNav'), icon: UsersRound }] : []),
     ] },
     { title: t('v4.connection'), pages: [{ id: 'devices', label: t('devices.settings'), icon: MonitorSmartphone }] },
-    ...(instanceAdmin ? [{ title: t('v4.platform'), pages: [{ id: 'server', label: t('nav.upgrades'), icon: ArrowUpCircle }] }] : []),
+    { title: t('v4.platform'), pages: [
+      ...(instanceAdmin ? [{ id: 'server', label: t('nav.upgrades'), icon: ArrowUpCircle }] : []),
+      { id: 'design', label: t('platform.designDocs'), icon: BookOpen },
+    ] },
   ];
   const pages = groups.flatMap(group => group.pages);
   const active = pages.find(page => page.id === section) ?? pages.find(page => page.id === (me.role === 'admin' ? 'members' : 'profile'))!;
+  const showDesign = active.id === 'design';
   const content = active.id === 'devices' ? <Devices me={me} manage />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
@@ -48,19 +55,23 @@ export function Settings({ section, me, instanceAdmin, workspace }: {
           <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{group.title}</h2>
           {group.pages.map(({ id, label, icon: Icon }) => <a key={id}
             className={buttonVariants({ variant: id === active.id ? 'secondary' : 'ghost', size: 'sm', className: 'w-full justify-start' })}
-            href={workspaceHref('/settings/' + id)} aria-current={id === active.id ? 'page' : undefined}>
+            href={workspaceHref(id === 'design' ? '/settings/design/view' : '/settings/' + id)} aria-current={id === active.id ? 'page' : undefined}>
             <Icon strokeWidth={1.75} />{label}
           </a>)}
         </section>)}
       </div>
     </aside>
-    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
+    <section className={cn('min-h-0 min-w-0 flex-1', showDesign ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
       <header className="workspace-pane-header justify-between">
-        <span className="inline-flex items-center gap-1.5 text-sm font-medium"><Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} />{workspace.name}</span>
+        <div className="inline-flex items-center gap-2 text-sm font-medium">
+          <Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} />{workspace.name}
+          {showDesign && <><span className="text-muted-foreground" aria-hidden="true">/</span><h1 className="font-semibold">{active.label}</h1></>}
+        </div>
       </header>
-      <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:px-8 sm:py-7">
+      {showDesign ? <DocumentTopics label={t('platform.designTopics')} topicID={designTopic} topics={platformDocs[locale]}
+        hrefFor={id => workspaceHref('/settings/design/' + id)} /> : <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:px-8 sm:py-7">
         {active.id !== 'members' && <h1 className="text-lg font-semibold tracking-tight">{active.label}</h1>}{content}
-      </div>
+      </div>}
     </section>
   </div>;
 }

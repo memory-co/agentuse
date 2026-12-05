@@ -3,6 +3,8 @@ import type { HelpTopic } from '@/components/PageHelp';
 import type { Locale } from '@/lib/i18n';
 import { helpTopics, type HelpSection } from '@/lib/workspace';
 import { exploreHelp } from './explore';
+import issueUseZh from '../../../../docs/server/issues/use/readme.md?raw';
+import issueUseEn from '../../../../docs/server/issues/use/readme.en.md?raw';
 
 const titles = {
   zh: ['使用说明', '对接集成', '数据结构', '常见问题'],
@@ -10,7 +12,7 @@ const titles = {
 } as const;
 const icons = [BookOpen, Plug, Braces, CircleHelp] as const;
 const apiDocs = { zh: '[打开当前 Server 的 API 文档](/api/docs)', en: '[Open this server’s API docs](/api/docs)' };
-type Article = readonly [summary: string, body: string];
+type Article = readonly [summary: string, body: string, source?: string];
 
 function topics(locale: Locale, articles: readonly [Article, Article, Article, Article]): [HelpTopic, HelpTopic, HelpTopic, HelpTopic] {
   const topic = (index: 0 | 1 | 2 | 3) => ({
@@ -19,6 +21,7 @@ function topics(locale: Locale, articles: readonly [Article, Article, Article, A
     title: titles[locale][index],
     summary: articles[index][0],
     body: articles[index][1],
+    source: articles[index][2],
   });
   return [topic(0), topic(1), topic(2), topic(3)];
 }
@@ -27,11 +30,7 @@ export const featureHelp = {
   explorer: exploreHelp,
   issues: {
     zh: topics('zh', [
-      ['跟踪目标、进展和对话', `## 管理事项
-
-1. 在列表或看板中打开事项，查看目标、正文版本和 Updates。也可以从右上角创建事项。
-2. 要继续讨论，绑定已有会话或新建会话，然后切换到 **对话**。在事项里发送的补充信息也会进入这个会话。
-3. 用筛选和保存视图保留常用条件。个人视图仅用于自己，公共视图与工作区成员共享。`],
+      ['跟踪目标、进展和对话', issueUseZh, 'server/issues/use/readme.md'],
       ['创建事项并关联会话', `## 接入事项 API
 
 - 用 \`POST /api/workspaces/{workspace_id}/issues\` 创建事项。
@@ -52,11 +51,7 @@ ${apiDocs.zh}`],
 用户发送的信息先成为会话消息。协调 Agent 发布关联原消息的 Update 后，才会出现在事项中。`],
     ]),
     en: topics('en', [
-      ['Track objectives, progress, and conversations', `## Manage Issues
-
-1. Open an Issue from the list or board to review its description, versions, and Updates. Use **New Issue** to start another.
-2. Bind an existing conversation or create one, then switch to **Conversation** to continue discussing the work. Messages sent from the Issue also go into that conversation.
-3. Save filters as personal or workspace views for later use.`],
+      ['Track objectives, progress, and conversations', issueUseEn, 'server/issues/use/readme.en.md'],
       ['Create Issues and bind conversations', `## Use the Issues API
 
 - Create an Issue with \`POST /api/workspaces/{workspace_id}/issues\`.

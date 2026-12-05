@@ -18,4 +18,4 @@ Create a conversation using the workspace-scoped API, then send a message. Authe
 }
 ```
 
-[Read the API documentation](../api.md)
+[Read the API documentation](../../api.md)

@@ -1,6 +1,6 @@
 # 使用文档
 
-这里说明当前已实现功能的使用方法。设计方案、协议设计和历史资料位于 [designs](../designs/README.md)。
+这里说明当前已实现功能的使用方法。[平台设计](platform/)记录视图和会话的职责与规则。设计方案、协议设计和历史资料位于 [designs](../designs/README.md)。
 
 AgentUse 包含两个独立程序：
 

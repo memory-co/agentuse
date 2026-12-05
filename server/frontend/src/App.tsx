@@ -101,7 +101,7 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
   const [pathname, query] = (backHref ?? url).split('?');
   const path = workspaceRoute(pathname);
   const params = new URLSearchParams(query);
-  const [head, tail] = path.split('/');
+  const [head, tail, subpage] = path.split('/');
   const legacySettings: Record<string, SettingsSection> = { users: 'members', upgrades: 'server', harnesses: 'devices' };
   const root = destinations.find(item => item.id === head)?.id;
   const section: Destination = head === 'settings' || legacySettings[head] ? 'settings' : head === 'skills' ? 'assets' : root ?? 'explore';
@@ -124,7 +124,7 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
     case 'devices': content = <Devices me={effective} />; break;
     case 'models': content = <Models />; break;
     case 'assets': content = <Assets me={effective} />; break;
-    case 'settings': content = <Settings section={legacySettings[head] ?? tail} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
+    case 'settings': content = <Settings section={legacySettings[head] ?? tail} designTopic={subpage} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
     default:
       content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
         {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}

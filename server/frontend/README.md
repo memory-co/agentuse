@@ -10,6 +10,8 @@ React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/u
 
 探索帮助的正文维护在 [docs/server/explorer](../../docs/server/explorer/)，前端构建时直接打包这里的中英文 Markdown。
 
+「设置 → 平台 → 设计文档」从 [docs/platform](../../docs/platform/) 打包正文。设计文档和功能帮助通过 Markdown 相对路径互相引用，应用会把已打包文档的链接解析到当前工作区。
+
 - **导航**：普通用户可管理 Agents、Skills、Devices；管理员还可查看设备上报的 Harness 和管理 Users。
 - **列表**：conversation 与 Work 分开显示；管理员可通过身份选择器代用户操作，请求带 `X-Agentuse-User`，见 [用户身份](../../designs/v3/server-user.md)。
 - **对话**：发送时明确选择 Agent / 用户收件人和本次附件；消息显示各自附件。用户上传进入 `user_input/`，AI 输出保留自己的相对路径。Agent 回答使用 Markdown，原生事件和控制在 run 详情中查看。

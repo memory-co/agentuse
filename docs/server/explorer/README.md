@@ -6,7 +6,7 @@ These same articles are bundled into the Server build and available under **Expl
 
 | 简体中文 | English |
 | --- | --- |
-| [使用说明](use.md) | [Getting started](use.en.md) |
-| [对接集成](api.md) | [Integration](api.en.md) |
-| [数据结构](schema.md) | [Data structure](schema.en.md) |
-| [常见问题](faq.md) | [FAQ](faq.en.md) |
+| [使用说明](use/readme.md) | [Getting started](use/readme.en.md) |
+| [对接集成](api/readme.md) | [Integration](api/readme.en.md) |
+| [数据结构](schema/readme.md) | [Data structure](schema/readme.en.md) |
+| [常见问题](faq/readme.md) | [FAQ](faq/readme.en.md) |

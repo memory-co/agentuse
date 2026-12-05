@@ -1,0 +1,26 @@
+import { workspaceHref } from '@/lib/workspace';
+
+const docs = new URL('https://github.com/memory-co/agentuse/blob/main/docs/');
+const routes = new Map([
+  ['platform/view/readme.md', '/settings/design/view'],
+  ['platform/conversation/readme.md', '/settings/design/conversation'],
+  ['server/issues/use/readme.md', '/issues/help/use'],
+  ['server/explorer/use/readme.md', '/explorer/help/use'],
+  ['server/explorer/api/readme.md', '/explorer/help/api'],
+  ['server/explorer/schema/readme.md', '/explorer/help/schema'],
+  ['server/explorer/faq/readme.md', '/explorer/help/faq'],
+]);
+
+// Resolve repository-relative links from bundled docs. The same Markdown links
+// remain browsable as files on GitHub.
+export function documentLink(source: string, href: string) {
+  if (/^(?:[a-z][a-z\d+.-]*:|\/|#|\?)/i.test(href)) return;
+  const target = new URL(href, new URL(source, docs));
+  if (target.href.startsWith(docs.href) && !target.hash && !target.search) {
+    const document = target.pathname.slice(docs.pathname.length).replace(/\.en\.md$/, '.md');
+    const route = routes.get(document);
+    if (route) return { href: workspaceHref(route), target: '_self' };
+    if (document === 'server/api.md') return { href: '/api/docs' };
+  }
+  return { href: target.href };
+}
