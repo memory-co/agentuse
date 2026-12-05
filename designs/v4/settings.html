@@ -120,7 +120,7 @@
     .app-shell:has(#nav-account:checked) #account,
     .app-shell:has(#nav-workspace:checked) #workspace,
     .app-shell:has(#nav-members:checked) #members,
-    .app-shell:has(#nav-devices:checked) #devices,
+    .app-shell:has(#nav-harnesses:checked) #harnesses,
     .app-shell:has(#nav-server:checked) #server { display: block; }
     .settings-panel dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem .75rem; margin: 0; }
     dt { color: var(--muted); }
@@ -144,16 +144,7 @@
     .settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .625rem 0; border-block-start: 1px solid var(--line); }
     .settings-row:last-child { padding-block-end: 0; }
     .settings-row p { margin: 0; }
-    .row-actions, .device-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-    .device-heading { margin-block-end: .375rem; }
-    .device-heading h2 { margin: 0; }
-    .status { display: inline-block; padding: .0625rem .5rem; border-radius: 1rem; background: var(--active); color: var(--accent); font-size: .75rem; }
-    .status.online { background: #e4f3ef; color: #225e51; }
-    .status.pending { background: #fff2da; color: #775221; }
-    .device-card + .device-card { margin-block-start: .75rem; }
-    #pending-devices:empty { display: none; }
-    .command { margin: .625rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--sidebar); white-space: pre-wrap; overflow-wrap: anywhere; }
-    .harness-switch { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+    .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
     details > summary { cursor: pointer; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     @media (max-width: 64rem) {
@@ -234,8 +225,8 @@
         </div>
         <div class="nav-group">
           <h2>连接与执行</h2>
-          <input type="radio" name="settings" id="nav-devices" aria-controls="devices">
-          <label for="nav-devices">设备与 Harness</label>
+          <input type="radio" name="settings" id="nav-harnesses" aria-controls="harnesses">
+          <label for="nav-harnesses">执行器</label>
         </div>
         <div class="nav-group">
           <h2>实例</h2>
@@ -295,35 +286,21 @@
           </div>
         </section>
 
-        <section class="settings-panel" id="devices" aria-labelledby="devices-title">
-          <div>
-            <h1 id="devices-title">设备与 Harness</h1>
-            <p class="muted">接入 Default 工作区的 Client，管理每台设备可使用的 Harness。</p>
+        <section class="settings-panel" id="harnesses" aria-labelledby="harnesses-title">
+          <h1 id="harnesses-title">执行器</h1>
+          <div class="settings-card">
+            <h2>已适配的执行器</h2>
+            <p class="muted">点开适配器可查看接入说明和源文件。</p>
+            <a class="settings-row" href="https://github.com/memory-co/agentuse/tree/main/harnessctl/harness/agy">Google Antigravity CLI <code>agy</code></a>
+            <a class="settings-row" href="https://github.com/memory-co/agentuse/tree/main/harnessctl/harness/claudecode">Claude Code <code>claudecode</code></a>
+            <a class="settings-row" href="https://github.com/memory-co/agentuse/tree/main/harnessctl/harness/codex">Codex <code>codex</code></a>
+            <a class="settings-row" href="https://github.com/memory-co/agentuse/tree/main/harnessctl/harness/pi">Pi <code>pi</code></a>
           </div>
           <div class="settings-card">
-            <h2>添加连接设备</h2>
-            <form class="settings-form" id="register-device">
-              <label>设备名称（可选） <input class="field" name="name" maxlength="100" placeholder="留空时使用主机名"></label>
-              <button class="control primary" type="submit">生成注册命令</button>
-            </form>
-          </div>
-          <div id="pending-devices"></div>
-          <div class="settings-card device-card">
-            <div class="device-heading"><h2>开发工作站</h2><span class="status online">在线</span></div>
-            <p class="muted">Client v0.2.7 · 最近连接 刚刚</p>
-            <h3>设备上报的 Harness</h3>
-            <label class="settings-row">
-              <span><strong>Codex</strong> <span class="muted">codex · 0.4.2</span></span>
-              <input class="harness-switch" type="checkbox" role="switch" aria-label="启用 Codex" checked>
-            </label>
-            <label class="settings-row">
-              <span><strong>Claude Code</strong> <span class="muted">claudecode · 0.4.1</span></span>
-              <input class="harness-switch" type="checkbox" role="switch" aria-label="启用 Claude Code">
-            </label>
-            <label class="settings-row">
-              <span><strong>Pi</strong> <span class="muted">pi · 0.1.0 · 本机未检测到</span></span>
-              <input class="harness-switch" type="checkbox" role="switch" aria-label="启用 Pi" disabled>
-            </label>
+            <h2>设备上报的执行器</h2>
+            <p class="muted">当前工作区的 Client 已上报可用。</p>
+            <div class="settings-row"><span>Claude Code</span><code>claude</code></div>
+            <div class="settings-row"><span>Codex</span><code>codex</code></div>
           </div>
         </section>
 
@@ -335,48 +312,5 @@
     </div>
   </div>
 
-  <template id="pending-device">
-    <div class="settings-card device-card">
-      <div class="device-heading"><h2 tabindex="-1"></h2><span class="status pending">待注册</span></div>
-      <p>在目标电脑的终端运行这条命令。脚本复用已有兼容的 Client，缺少 Client 时会自动安装，随后完成注册并启动。</p>
-      <p class="muted">示例命令。实际注册时，Server 会为当前工作区生成命令。</p>
-      <pre class="command"><code>curl -fsSL 'https://agentuse.example/setup.sh' | TOKEN='示例设备私钥' SERVER_PIN='示例服务端指纹' bash -s -- --register</code></pre>
-      <div class="row-actions">
-        <button class="control" type="button">复制注册命令</button>
-        <span class="muted" role="status"></span>
-      </div>
-    </div>
-  </template>
-
-  <script>
-    const form = document.getElementById('register-device');
-    const template = document.getElementById('pending-device');
-    const pendingDevices = document.getElementById('pending-devices');
-
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const device = template.content.firstElementChild.cloneNode(true);
-      const heading = device.querySelector('h2');
-      const command = device.querySelector('code');
-      const feedback = device.querySelector('[role="status"]');
-      heading.textContent = form.elements.namedItem('name').value.trim() || '未命名设备';
-      device.querySelector('button').addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(command.textContent);
-          feedback.textContent = '已复制';
-        } catch {
-          const range = document.createRange();
-          range.selectNodeContents(command);
-          const selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          feedback.textContent = '命令已选中，可手动复制';
-        }
-      });
-      pendingDevices.prepend(device);
-      form.reset();
-      heading.focus();
-    });
-  </script>
 </body>
 </html>

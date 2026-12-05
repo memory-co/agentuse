@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpCircle, BookOpen, Building2, MonitorSmartphone, Settings2, UserRound, UsersRound } from 'lucide-react';
+import { ArrowUpCircle, BookOpen, Building2, Settings2, Terminal, UserRound, UsersRound } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DocumentTopics } from '@/components/DocumentTopics';
 import { platformDocs } from '@/help/platform';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/Shared';
-import { Devices } from '@/pages/Devices';
+import { Harnesses } from '@/pages/Harnesses';
 import { Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
 import { useRenameWorkspace, type Workspace } from '@/services/workspaces';
@@ -14,7 +14,7 @@ import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 
-export type SettingsSection = 'profile' | 'general' | 'members' | 'devices' | 'server' | 'design';
+export type SettingsSection = 'profile' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
 
 export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
   section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
@@ -27,7 +27,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       { id: 'general', label: t('v4.general'), icon: Settings2 },
       ...(me.role === 'admin' ? [{ id: 'members', label: t('workspace.membersNav'), icon: UsersRound }] : []),
     ] },
-    { title: t('v4.connection'), pages: [{ id: 'devices', label: t('devices.settings'), icon: MonitorSmartphone }] },
+    { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
       ...(instanceAdmin ? [{ id: 'server', label: t('nav.upgrades'), icon: ArrowUpCircle }] : []),
       { id: 'design', label: t('platform.designDocs'), icon: BookOpen },
@@ -36,7 +36,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   const pages = groups.flatMap(group => group.pages);
   const active = pages.find(page => page.id === section) ?? pages.find(page => page.id === (me.role === 'admin' ? 'members' : 'profile'))!;
   const showDesign = active.id === 'design';
-  const content = active.id === 'devices' ? <Devices me={me} manage />
+  const content = active.id === 'harnesses' ? <Harnesses />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'general' ? <WorkspaceGeneral key={workspace.workspace_id} workspace={workspace} admin={me.role === 'admin'} />

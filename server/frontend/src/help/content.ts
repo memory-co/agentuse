@@ -92,7 +92,7 @@ ${apiDocs.zh}`],
 **Agent** 的 ID 用来选择收件人。**AgentVersion** 保存该版本的设备、Harness、模型配置、指令和 Skill 版本。执行记录可以追溯到派发时使用的版本。`],
       ['运行时选项为空时怎么检查', `## 为什么选不到运行时？
 
-确认当前工作区里有你可用的设备，且 Client 已报告所需的 Harness。在 **设置 → 设备与 Harness** 启用它，再回到智能体配置。`],
+确认当前工作区里有你可用的设备，且 Client 已报告所需的执行器。在 **设备** 页打开设备详情并启用它，再回到智能体配置。`],
     ]),
     en: topics('en', [
       ['Configure and use an Agent', `## Create an Agent
@@ -111,16 +111,16 @@ ${apiDocs.en}`],
 The Agent ID identifies a recipient. Each AgentVersion records device, harness, model configuration, instructions, and pinned Skill versions. Execution records can be traced to the version selected at dispatch.`],
       ['Find missing runtime options', `## Why is the runtime picker empty?
 
-Check that a device you can use belongs to the current workspace. The Client must report the harness, and it must be enabled in **Settings → Devices & Harnesses**.`],
+Check that a device you can use belongs to the current workspace and that the Client has reported the harness. Open that device in **Devices** and enable the harness there.`],
     ]),
   },
   devices: {
     zh: topics('zh', [
       ['接入电脑并启用执行器', `## 注册一台设备
 
-1. 打开 **设置 → 设备与 Harness**，添加设备并复制注册命令。
+1. 打开左侧 **设备**，点击 **添加设备** 并复制注册命令。
 2. 在执行任务的电脑上运行命令。设备在线后会显示 Client 版本和检测到的 Harness。
-3. 打开所需 Harness 的开关，然后在智能体页面选用这台设备。`],
+3. 打开该设备的详情，启用所需执行器。随后可以在智能体配置里选择这台设备。`],
       ['读取设备并管理 Harness', `## 接入设备管理 API
 
 - \`GET /api/workspaces/{workspace_id}/devices\` 读取工作区的设备列表。
@@ -131,14 +131,14 @@ ${apiDocs.zh}`],
       ['设备、Client 和 Harness 的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
       ['处理设备离线和待注册状态', `## 为什么设备一直离线？
 
-确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若设备显示待注册，回到设备设置复制当前注册命令。重置设备凭据后，需要在该电脑重新注册。`],
+确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若设备显示待注册，打开设备详情查看或重新生成注册命令。重置设备凭据后，需要在该电脑重新注册。`],
     ]),
     en: topics('en', [
       ['Register a computer and enable a harness', `## Register a device
 
-1. In **Settings → Devices & Harnesses**, add a device and copy its registration command.
+1. Open **Devices** from the sidebar, click **Add device**, and copy its registration command.
 2. Run it on the computer that will execute tasks. The online device reports the Client version and detected harnesses.
-3. Enable the harnesses you need, then select the device when configuring an Agent.`],
+3. Open the device details and enable the harnesses you need. You can then select the device when configuring an Agent.`],
       ['List devices and manage harnesses', `## Use the Devices API
 
 - \`GET /api/workspaces/{workspace_id}/devices\` lists devices.
@@ -149,7 +149,7 @@ ${apiDocs.en}`],
       ['How devices, Clients, and harnesses relate', deviceSchemaEn, 'server/devices/schema/readme.en.md'],
       ['Troubleshoot offline devices and pending registrations', `## Why is the device offline?
 
-Check whether registration finished on the target computer and whether its background Client can reach the server. If the device is pending, copy the active registration command from settings. Run registration again after a credential reset.`],
+Check whether registration finished on the target computer and whether its background Client can reach the server. If the device is pending, open its details to find or regenerate the registration command. Run registration again after a credential reset.`],
     ]),
   },
   models: {

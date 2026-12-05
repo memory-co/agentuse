@@ -253,7 +253,7 @@
 
     <div class="main-pane device-browser" id="device-browser" role="main">
       <div class="device-list-pane">
-        <div class="panel-bar"><h1>工作区设备</h1></div>
+        <div class="panel-bar"><h1>工作区设备</h1><button type="button" disabled>添加设备</button></div>
         <p class="muted page-caption">Default Workspace · 显示当前账号有权限查看的设备</p>
         <div class="device-results">
           <table class="device-table" aria-label="工作区设备列表">
@@ -303,7 +303,7 @@
                 <th scope="row">
                   <button class="device-name" type="button" aria-pressed="false" aria-controls="device-panel">新测试机</button>
                   <template>
-                    <p>在设置的「设备与 Harness」中复制注册命令，在目标电脑的终端运行。</p>
+                    <p>从设备详情复制注册命令，在目标电脑的终端运行。</p>
                   </template>
                 </th>
                 <td><span class="status">待注册</span></td>
@@ -329,6 +329,10 @@
             <div><dt>最近连接</dt><dd data-detail-field="last-seen"></dd></div>
           </dl>
           <div class="device-detail" id="device-detail"></div>
+          <div class="harness-list" aria-label="设备操作">
+            <button type="button" disabled>重置凭据</button>
+            <button type="button" disabled>删除设备</button>
+          </div>
         </div>
       </aside>
     </div>

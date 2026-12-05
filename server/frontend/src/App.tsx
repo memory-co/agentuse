@@ -102,7 +102,7 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
   const path = workspaceRoute(pathname);
   const params = new URLSearchParams(query);
   const [head, tail, subpage] = path.split('/');
-  const legacySettings: Record<string, SettingsSection> = { users: 'members', upgrades: 'server', harnesses: 'devices' };
+  const legacySettings: Record<string, SettingsSection> = { users: 'members', upgrades: 'server', harnesses: 'harnesses' };
   const root = destinations.find(item => item.id === head)?.id;
   const section: Destination = head === 'settings' || legacySettings[head] ? 'settings' : head === 'skills' ? 'assets' : root ?? 'explore';
   const issueId = section === 'issues' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;

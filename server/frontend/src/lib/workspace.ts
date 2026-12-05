@@ -97,7 +97,8 @@ function normalizeURL() {
   }
   if (isWorkspacePath(location.pathname)) {
     const query = new URLSearchParams(location.search);
-    const path = location.pathname.replace(/^(\/[^/]+)\/explore(?=\/|$)/, '$1/explorer');
+    const path = location.pathname.replace(/^(\/[^/]+)\/explore(?=\/|$)/, '$1/explorer')
+      .replace(/^(\/[^/]+)\/(?:settings\/devices|harnesses)\/?$/, '$1/settings/harnesses');
     if (query.get('help') === '1') {
       query.delete('help');
       const previous = path + (query.size ? '?' + query : '');

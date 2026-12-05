@@ -44,12 +44,13 @@ export function PageViews<T>({ current, onSelect, personal, shared, items }: {
   </aside>;
 }
 
-export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, helpSection, empty, detail, badges }: {
+export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, helpSection, empty, detail, badges, keepDetailOnUpdate = false }: {
   entries: T[]; identify: (item: T) => string; name: (item: T) => string;
   columns: { key: string; label: string; value: (item: T) => ReactNode; compact?: boolean }[];
   personal: CatalogView<T>[]; shared: CatalogView<T>[];
   actions?: ReactNode; title: string; helpSection: HelpSection; empty?: ReactNode; detail: (item: T) => ReactNode;
   badges?: (item: T) => ReactNode;
+  keepDetailOnUpdate?: boolean;
 }) {
   const t = useT();
   const [view, setView] = useState('all');
@@ -57,7 +58,7 @@ export function Catalog<T>({ entries, identify, name, columns, personal, shared,
   const trigger = useRef<HTMLElement | null>(null);
   const filter = [...personal, ...shared].find(candidate => candidate.id === view);
   const rows = filter ? entries.filter(filter.matches) : entries;
-  const active = rows.find(item => identify(item) === selected);
+  const active = (keepDetailOnUpdate ? entries : rows).find(item => identify(item) === selected);
   const visibleColumns = active ? columns.filter(column => column.compact) : columns;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={view} onSelect={id => { setView(id); setSelected(undefined); }} personal={personal} shared={shared} items={entries} />

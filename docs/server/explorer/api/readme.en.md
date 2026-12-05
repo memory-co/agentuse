@@ -1,6 +1,6 @@
 ## Connect a device
 
-1. Open **Settings → Devices & Harnesses**, add a device, and copy its registration command.
+1. Open **Devices** from the sidebar, click **Add device**, and copy its registration command.
 2. Run the command on the computer that will execute tasks. The Client connects to the current workspace and reports the harnesses it found.
 3. Enable the harness you want, then open **Agents** and create an Agent using that device and harness. The Agent is then available in Explore.
 

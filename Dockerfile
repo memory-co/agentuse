@@ -8,6 +8,7 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY client/frontend/ client/frontend/
 COPY server/frontend/ server/frontend/
 COPY docs/ docs/
+COPY harnessctl/harness/ harnessctl/harness/
 RUN npm run build --prefix client/frontend && npm run build --prefix server/frontend
 
 FROM --platform=$BUILDPLATFORM golang:1.25-bookworm AS build
