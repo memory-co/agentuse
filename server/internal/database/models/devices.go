@@ -1,0 +1,16 @@
+package models
+
+type Device struct {
+	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
+	ClientVersion        string  `gorm:"size:128;not null;default:''"`
+	PublicKeyHash        *string `gorm:"size:64;uniqueIndex:devices_public_key"`
+	CredentialGeneration int64   `gorm:"not null;default:1"`
+	ID                   string  `gorm:"size:128;primaryKey"`
+	UserID               string  `gorm:"size:128;not null"`
+	Name                 Text    `gorm:"not null"`
+	KeyHash              *string `gorm:"size:64;uniqueIndex:devices_key"`
+	SetupToken           *string `gorm:"size:64;uniqueIndex:devices_setup_token"`
+	Status               string  `gorm:"size:16;not null;default:pending"`
+	LastSeenAt           *int64
+	CreatedAt            int64 `gorm:"autoCreateTime:false;not null"`
+}

@@ -12,4 +12,4 @@
 
 Use `to_agent_ids` for the Agents that should execute the message, `to_user_ids` for user recipients, and `attachment_ids` for attached files. Conversation and Run statuses are tracked separately. Open **Run details** in the conversation to investigate a specific execution.
 
-[Conversation design](../../../platform/conversation/readme.en.md)
+[Conversation design](../../../platform/conversationService/readme.en.md)

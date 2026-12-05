@@ -6,5 +6,5 @@
 
 ### 了解平台设计
 
-- [视图如何保存和共享](../../../platform/view/readme.md)
-- [事项和会话的绑定规则](../../../platform/conversation/readme.md)
+- [视图如何保存和共享](../../../platform/viewService/readme.md)
+- [事项和会话的绑定规则](../../../platform/conversationService/readme.md)

@@ -1,6 +1,6 @@
 # conversationService：共享對話與消息編排
 
-> 當前設計總覽、拓撲、資料表與接口見 [平台會話設計](../../docs/platform/conversation/readme.md)。本稿保留 v3 設計細節。
+> 當前設計總覽、拓撲、資料表與接口見 [平台會話設計](../../docs/platform/conversationService/readme.md)。本稿保留 v3 設計細節。
 
 > 執行鏈路使用 [agentuse-client/3](protocol.md)：直接投遞 message，消息/Agent 關係見 [server-run.md](server-run.md)，不再有 task 或獨立輸入 ID。
 
@@ -179,7 +179,7 @@ Client 選定實際本地 session 後，向 Server 讀取 `complete_messages`：
 
 ## 已實現的消息模型與本次組織調整
 
-本文 SQL 是 SQLite 表達的邏輯結構，實際各庫建表由 [GORM 模型目录](../../server/internal/database/) 和 [版本遷移](../../server/internal/database/migrations.go) 管理，當前 遷移基線 `0001_initial`。共享對話使用 conversation_id，原生執行會話使用 Client 產生的 session_id；兩者保持獨立。消息正文仍為原始字符串，收件人、作者、附件及執行關係沿用既有模型。mode 是 conversation 創建參數，不是舊的消息執行包裝；不接受 input/defer_start 或其他舊別名。父子協作不增加執行身份或 service；conversation_rounds 只保存本對話內的輪次區間。
+本文 SQL 是 SQLite 表達的邏輯結構，實際各庫建表由 [GORM 模型目录](../../server/internal/database/models/) 和 [版本遷移](../../server/internal/database/migrations.go) 管理，當前 遷移基線 `0001_initial`。共享對話使用 conversation_id，原生執行會話使用 Client 產生的 session_id；兩者保持獨立。消息正文仍為原始字符串，收件人、作者、附件及執行關係沿用既有模型。mode 是 conversation 創建參數，不是舊的消息執行包裝；不接受 input/defer_start 或其他舊別名。父子協作不增加執行身份或 service；conversation_rounds 只保存本對話內的輪次區間。
 
 ## 表結構
 

@@ -11,4 +11,4 @@
 - **Overview** shows the status of your conversations in this workspace and the token activity reported for them.
 - To track a longer-term goal, bind the conversation to an Issue. You can switch back to the conversation from the Issue detail.
 
-[Read the design for conversations, rounds, and runs](../../../platform/conversation/readme.en.md)
+[Read the design for conversations, rounds, and runs](../../../platform/conversationService/readme.en.md)

@@ -102,7 +102,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 				case *ast.Ident:
 					return variables[value.Name]
 				case *ast.SelectorExpr:
-					if id, ok := value.X.(*ast.Ident); ok && id.Name == "database" {
+					if id, ok := value.X.(*ast.Ident); ok && id.Name == "models" {
 						return models[value.Sel.Name]
 					}
 				}

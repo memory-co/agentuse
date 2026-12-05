@@ -6,7 +6,7 @@ Server 对话接口统一使用 `/api/conversations`。旧的 `/api/sessions`、
 
 会话与消息 DTO 见 [sdk/golang/types.go](../../sdk/golang/types.go)，Run、事件与分页 DTO 见 [sdk/golang/runs.go](../../sdk/golang/runs.go)。请求与回包的路由绑定及前端类型见 [DTO 源码索引](api.md#dto-源码索引)。
 
-[平台会话设计](../platform/conversation/readme.md)说明系统拓扑、消息与执行的关系、数据表和父子协作。
+[会话服务设计](../platform/conversationService/readme.md)说明系统拓扑、消息、轮次和父子协作。[执行服务设计](../platform/runService/readme.md)说明派发、受理和 Run 数据表。
 
 ## HTTP 接口
 

@@ -9,7 +9,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/attachment"
@@ -26,7 +26,7 @@ func (s *Service) assignAttachmentPath(ctx context.Context, tx *gorm.DB, file *a
 	extension := path.Ext(requested)
 	stem := strings.TrimSuffix(path.Base(requested), extension)
 	var occupiedPaths []string
-	if err = tx.WithContext(ctx).Model(&database.Attachment{}).Where("conversation_id=?", file.ConversationID).Pluck("relative_path", &occupiedPaths).Error; err != nil {
+	if err = tx.WithContext(ctx).Model(&models.Attachment{}).Where("conversation_id=?", file.ConversationID).Pluck("relative_path", &occupiedPaths).Error; err != nil {
 		return err
 	}
 	paths := map[string]string{workspaceFileNamespace: conversationFilePrefix(ctx, file.ConversationID)}

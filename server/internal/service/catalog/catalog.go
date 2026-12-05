@@ -15,6 +15,7 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
 )
 
@@ -212,7 +213,7 @@ func (s *Service) AddAsset(ctx context.Context, user sdk.User, input sdk.CreateA
 	if item.Name == "" || utf8.RuneCountInString(item.Name) > 191 {
 		return item, ErrInvalid
 	}
-	row := database.AssetReference{ID: item.ID, WorkspaceID: workspace.ID(ctx), Kind: item.Kind, Name: item.Name, Owner: item.Owner, URL: database.Text(item.URL), ConversationID: item.ConversationID, AttachmentID: item.AttachmentID, CreatedAt: item.CreatedAt}
+	row := models.AssetReference{ID: item.ID, WorkspaceID: workspace.ID(ctx), Kind: item.Kind, Name: item.Name, Owner: item.Owner, URL: models.Text(item.URL), ConversationID: item.ConversationID, AttachmentID: item.AttachmentID, CreatedAt: item.CreatedAt}
 	return item, s.DB.WithContext(ctx).Create(&row).Error
 }
 
@@ -221,7 +222,7 @@ func (s *Service) DropAsset(ctx context.Context, user sdk.User, id string) error
 	if !user.IsAdmin() {
 		query = query.Where("owner=?", user.ID)
 	}
-	result := query.Delete(&database.AssetReference{})
+	result := query.Delete(&models.AssetReference{})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -246,6 +247,6 @@ func (s *Service) SaveIssueView(ctx context.Context, user sdk.User, input sdk.Sa
 		(result.Layout != "list" && result.Layout != "board") || (result.Execution != "" && result.Execution != "waiting") {
 		return result, ErrInvalid
 	}
-	row := database.IssueView{ID: result.ID, WorkspaceID: workspace.ID(ctx), Name: result.Name, Owner: user.ID, Public: result.Public, Scope: result.Scope, Status: result.Status, Layout: result.Layout, Execution: result.Execution}
+	row := models.IssueView{ID: result.ID, WorkspaceID: workspace.ID(ctx), Name: result.Name, Owner: user.ID, Public: result.Public, Scope: result.Scope, Status: result.Status, Layout: result.Layout, Execution: result.Execution}
 	return result, s.DB.WithContext(ctx).Create(&row).Error
 }

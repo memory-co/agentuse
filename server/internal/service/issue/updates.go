@@ -12,6 +12,7 @@ import (
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
@@ -40,9 +41,9 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 		return sdk.IssueUpdate{}, fmt.Errorf("Update 至少引用一条会话消息")
 	}
 	now := s.Now().Unix()
-	var record database.IssueUpdate
+	var record models.IssueUpdate
 	if updateID == "" {
-		record = database.IssueUpdate{WorkspaceID: workspace.ID(ctx), UpdateID: uuid.NewString(), IssueID: id, Summary: database.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
+		record = models.IssueUpdate{WorkspaceID: workspace.ID(ctx), UpdateID: uuid.NewString(), IssueID: id, Summary: models.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
 		if err := database.Row(ctx, tx, "SELECT COALESCE(MAX(seq),0)+1 FROM issue_updates WHERE issue_id=?", id).Scan(&record.Seq); err != nil {
 			return sdk.IssueUpdate{}, err
 		}
@@ -53,7 +54,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 		if err := tx.Take(&record, "issue_id=? AND update_id=?", id, updateID).Error; err != nil {
 			return sdk.IssueUpdate{}, notFound(err)
 		}
-		record.Summary, record.UpdatedBy, record.UpdatedAt = database.Text(req.Summary), source.AgentID, now
+		record.Summary, record.UpdatedBy, record.UpdatedAt = models.Text(req.Summary), source.AgentID, now
 		if err := tx.Model(&record).Select("summary", "updated_by", "updated_at").Updates(&record).Error; err != nil {
 			return sdk.IssueUpdate{}, err
 		}
@@ -61,9 +62,9 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 			return sdk.IssueUpdate{}, err
 		}
 	}
-	refs := make([]database.IssueUpdateMessage, 0, len(ids))
+	refs := make([]models.IssueUpdateMessage, 0, len(ids))
 	for i, msg := range ids {
-		refs = append(refs, database.IssueUpdateMessage{WorkspaceID: workspace.ID(ctx), UpdateID: record.UpdateID, MessageID: msg, Position: i})
+		refs = append(refs, models.IssueUpdateMessage{WorkspaceID: workspace.ID(ctx), UpdateID: record.UpdateID, MessageID: msg, Position: i})
 	}
 	if err := tx.Create(&refs).Error; err != nil {
 		return sdk.IssueUpdate{}, err
@@ -79,7 +80,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	return out[0], nil
 }
 
-func updateView(row database.IssueUpdate) sdk.IssueUpdate {
+func updateView(row models.IssueUpdate) sdk.IssueUpdate {
 	return sdk.IssueUpdate{WorkspaceID: row.WorkspaceID, ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
 }
 
@@ -98,7 +99,7 @@ func (s *Service) ListUpdates(ctx context.Context, u sdk.User, source *run.Agent
 	if before != 0 {
 		q = q.Where("seq<?", before)
 	}
-	var rows []database.IssueUpdate
+	var rows []models.IssueUpdate
 	if err := q.Order("seq DESC").Limit(pageSize + 1).Find(&rows).Error; err != nil {
 		return page, err
 	}
@@ -125,7 +126,7 @@ func (s *Service) GetUpdate(ctx context.Context, u sdk.User, source *run.AgentSo
 	if err != nil {
 		return sdk.IssueUpdate{}, err
 	}
-	var row database.IssueUpdate
+	var row models.IssueUpdate
 	if err := tx.Take(&row, "issue_id=? AND update_id=?", id, updateID).Error; err != nil {
 		return sdk.IssueUpdate{}, notFound(err)
 	}

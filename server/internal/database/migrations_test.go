@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/memory-co/agentuse/internal/identity"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"github.com/memory-co/agentuse/internal/testdb"
@@ -57,7 +58,7 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&User{ID: "persisted", Name: "persisted", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
+	if err = db.db.Create(&models.User{ID: "persisted", Name: "persisted", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -67,7 +68,7 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	}
 	defer db.Close()
 	var records, versions int64
-	if err = db.db.Model(&User{}).Count(&records).Error; err != nil || records != 1 {
+	if err = db.db.Model(&models.User{}).Count(&records).Error; err != nil || records != 1 {
 		t.Fatal(records, err)
 	}
 	if err = db.db.Table("schema_migrations").Count(&versions).Error; err != nil || versions != int64(len(migrations())) {
@@ -81,7 +82,7 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&User{ID: "u", Name: "original", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
+	if err = db.db.Create(&models.User{ID: "u", Name: "original", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	steps := append(migrations(), &gormigrate.Migration{ID: "0003_test_column", Migrate: func(tx *gorm.DB) error {
@@ -115,30 +116,30 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	}
 	defer db.Close()
 	for _, name := range []string{"Alice", "alice"} {
-		if err = db.db.Create(&User{ID: name, Name: name, TokenHash: identity.HashSecret(name), CreatedAt: 1}).Error; err != nil {
+		if err = db.db.Create(&models.User{ID: name, Name: name, TokenHash: identity.HashSecret(name), CreatedAt: 1}).Error; err != nil {
 			t.Fatal("case-sensitive identities changed", err)
 		}
 	}
 	for _, id := range []string{"first", "second"} {
-		if err = db.db.Create(&Message{ID: id, Seq: int64(len(id)), ConversationID: "root", AuthorRole: "user", Content: "note", CreatedAt: 1}).Error; err != nil {
+		if err = db.db.Create(&models.Message{ID: id, Seq: int64(len(id)), ConversationID: "root", AuthorRole: "user", Content: "note", CreatedAt: 1}).Error; err != nil {
 			t.Fatal("NULL child authors collided", err)
 		}
 	}
-	round := ConversationRound{ConversationID: "root", Seq: 1, StartMessageSeq: 1, CreatedAt: 1}
+	round := models.ConversationRound{ConversationID: "root", Seq: 1, StartMessageSeq: 1, CreatedAt: 1}
 	if err = db.db.Create(&round).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&ConversationRound{ConversationID: "root", Seq: 2, StartMessageSeq: 2, CreatedAt: 1}).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
+	if err = db.db.Create(&models.ConversationRound{ConversationID: "root", Seq: 2, StartMessageSeq: 2, CreatedAt: 1}).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 		t.Fatal("multiple active rounds accepted", err)
 	}
-	if err = db.db.Model(&ConversationRound{}).Where("conversation_id=? AND seq=?", "root", 1).Updates(map[string]any{"end_message_seq": 1, "finished_at": 2}).Error; err != nil {
+	if err = db.db.Model(&models.ConversationRound{}).Where("conversation_id=? AND seq=?", "root", 1).Updates(map[string]any{"end_message_seq": 1, "finished_at": 2}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&ConversationRound{ConversationID: "root", Seq: 2, StartMessageSeq: 2, CreatedAt: 2}).Error; err != nil {
+	if err = db.db.Create(&models.ConversationRound{ConversationID: "root", Seq: 2, StartMessageSeq: 2, CreatedAt: 2}).Error; err != nil {
 		t.Fatal("closed round blocked next round", err)
 	}
 	path := strings.Repeat("路径/", 500) + "file.txt"
-	attachment := Attachment{ID: "long-path", ConversationID: "root", RelativePath: Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Filename: "file.txt", ContentType: "text/plain", SizeBytes: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("x"))), CreatedBy: "Alice", Source: "user", CreatedAt: 1}
+	attachment := models.Attachment{ID: "long-path", ConversationID: "root", RelativePath: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Filename: "file.txt", ContentType: "text/plain", SizeBytes: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("x"))), CreatedBy: "Alice", Source: "user", CreatedAt: 1}
 	if err = db.db.Create(&attachment).Error; err != nil {
 		t.Fatal("long Unicode path was truncated or rejected", err)
 	}
@@ -216,7 +217,7 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	message := Message{ID: "m", ConversationID: "conversation", Seq: 1, AuthorRole: "user", Content: "body", CreatedAt: 1}
+	message := models.Message{ID: "m", ConversationID: "conversation", Seq: 1, AuthorRole: "user", Content: "body", CreatedAt: 1}
 	if err = db.db.Create(&message).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +231,7 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h","dispatch":{},"error":{"error":"lost","uncertain":true}}}`, true, true, 1},
 		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h","error":{"error":"rejected","uncertain":false}}}`, false, false, 0},
 	} {
-		if err = db.db.Model(&Message{}).Where("id=?", "m").Update("agent_targets", JSON(test.json)).Error; err != nil {
+		if err = db.db.Model(&models.Message{}).Where("id=?", "m").Update("agent_targets", models.JSON(test.json)).Error; err != nil {
 			t.Fatal(err)
 		}
 		var id, conversation, key, version, device, harness, content, dispatch, receipt string
@@ -255,7 +256,7 @@ func TestV4RejectsV3DatabaseWithoutImportingOrRemovingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.db.Create(&User{ID: "old", Name: "old", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
+	if err := db.db.Create(&models.User{ID: "old", Name: "old", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.db.Exec("UPDATE schema_migrations SET id=? WHERE id=?", "0001_initial", InitialMigration).Error; err != nil {
@@ -265,7 +266,7 @@ func TestV4RejectsV3DatabaseWithoutImportingOrRemovingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int64
-	if err := db.db.Model(&User{}).Where("id=?", "old").Count(&count).Error; err != nil || count != 1 {
+	if err := db.db.Model(&models.User{}).Where("id=?", "old").Count(&count).Error; err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 }

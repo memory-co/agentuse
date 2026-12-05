@@ -17,7 +17,7 @@ import (
 	"time"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	upgradeservice "github.com/memory-co/agentuse/server/internal/service/upgrade"
 )
 
@@ -345,7 +345,7 @@ func TestUpgradeRecoversFinalReplacementCheckpoint(t *testing.T) {
 	}
 	waitUpgrade(t, f.service, item.ID, "restarting")
 	f.service.Close()
-	if err = f.service.DB.Model(&database.ServerUpgrade{}).Where("id=?", item.ID).Update("status", "installing").Error; err != nil {
+	if err = f.service.DB.Model(&models.ServerUpgrade{}).Where("id=?", item.ID).Update("status", "installing").Error; err != nil {
 		t.Fatal(err)
 	}
 	f.config.Version = "v9.1.0"

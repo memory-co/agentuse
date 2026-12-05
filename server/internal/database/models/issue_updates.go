@@ -1,0 +1,13 @@
+package models
+
+type IssueUpdate struct {
+	WorkspaceID string `gorm:"size:128;not null;default:default;index"`
+	UpdateID    string `gorm:"primaryKey;size:128"`
+	IssueID     int64  `gorm:"not null;uniqueIndex:issue_update_order,priority:1"`
+	Seq         int64  `gorm:"not null;uniqueIndex:issue_update_order,priority:2"`
+	Summary     Text   `gorm:"not null"`
+	PublishedBy string `gorm:"size:128;not null"`
+	UpdatedBy   string `gorm:"size:128;not null"`
+	PublishedAt int64  `gorm:"not null"`
+	UpdatedAt   int64  `gorm:"autoUpdateTime:false;not null"`
+}

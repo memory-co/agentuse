@@ -11,4 +11,4 @@
 - **概况** 显示当前工作区里你自己的会话状态和已上报的 Token 活动。
 - 需要跟踪长期目标时，可以把会话绑定到一个 Issue，然后从 Issue 详情切回对话。
 
-[了解会话、轮次和执行的设计](../../../platform/conversation/readme.md)
+[了解会话、轮次和执行的设计](../../../platform/conversationService/readme.md)

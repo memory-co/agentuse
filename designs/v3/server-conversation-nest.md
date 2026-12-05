@@ -1,6 +1,6 @@
 # 嵌套 conversation：拆分與按輪次協作
 
-> 當前父子拓撲和按輪回報見 [平台會話設計](../../docs/platform/conversation/readme.md)。本稿保留 v3 協作場景。
+> 當前父子拓撲和按輪回報見 [平台會話設計](../../docs/platform/conversationService/readme.md)。本稿保留 v3 協作場景。
 
 本稿關注「主會話如何交辦，子會話如何結束，以及協調者如何收到結果」。父子關係、作者、輪次及唯一 SQL 定義見 [server-conversation.md](server-conversation.md#父子對話)，不在這裡重複數據庫結構。
 

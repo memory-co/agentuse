@@ -4,8 +4,9 @@
 
 These documents describe the platform’s design and invariants. Open them under **Settings → Platform → Design docs**.
 
-| 简体中文 | English |
-| --- | --- |
-| [视图](view/readme.md) | [Views](view/readme.en.md) |
-| [会话](conversation/readme.md) | [Conversations](conversation/readme.en.md) |
-| [设备](device/readme.md) | [Devices](device/readme.en.md) |
+| 服务 | 简体中文 | English |
+| --- | --- | --- |
+| `viewService` | [视图服务](viewService/readme.md) | [View service](viewService/readme.en.md) |
+| `conversationService` | [会话服务](conversationService/readme.md) | [Conversation service](conversationService/readme.en.md) |
+| `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
+| `deviceService` | [设备服务](deviceService/readme.md) | [Device service](deviceService/readme.en.md) |

@@ -1,5 +1,7 @@
 # runService：實際執行與已受理輸入
 
+> 當前生命週期、資料表和接口見 [平台執行服務](../../docs/platform/runService/readme.md)。
+
 > 本稿對應 遷移基線 `0001_initial`。嵌套 conversation 的消息回傳歸 conversationService，見 [父子 conversation 設計](server-conversation.md#父子對話)。
 
 > [执行期授权](client-server-security.md)已实现：init 使用投递时的 HMAC 准备票据，accepted 后在 runs 保存 access_token_hash 与 access_expires_at，不新增独立 grant 表。来源已受理后不能退回准备期权限；终态、超时和设备重置均阻断访问。
@@ -77,7 +79,7 @@ Server 以 GORM/gormigrate 管理遷移基線 `0001_initial` 及後續版本；�
 
 ## 表結構
 
-以下是 SQLite 表達的邏輯結構；各庫實際字段、索引與約束由 GORM/gormigrate 管理，對應 [执行表模型目录](../../server/internal/database/)，是五張執行表的唯一設計定義。時間為 Unix 秒，各表關聯由 service 在事務內校驗，不聲明數據庫外鍵。
+以下是 SQLite 表達的邏輯結構；各庫實際字段、索引與約束由 GORM/gormigrate 管理，對應 [执行表模型目录](../../server/internal/database/models/)，是五張執行表的唯一設計定義。時間為 Unix 秒，各表關聯由 service 在事務內校驗，不聲明數據庫外鍵。
 
 ```sql
 -- IDs and terminal facts come exclusively from authenticated client reports.

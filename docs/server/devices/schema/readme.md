@@ -2,4 +2,4 @@
 
 **设备**是 Client 在某个工作区的登记身份。一台电脑上的同一个 Client 可以接入多个工作区，每个工作区都有独立的设备登记和凭据。Client 在本机检测并上报执行器，可在设备详情分别启用。「设置 → 执行器」提供适配器和接入说明。
 
-设备状态表示 Client 是否已接入。能否执行还取决于所选 Harness 是否可用且已启用，以及 Client 当前的执行容量。[设备设计](../../../platform/device/readme.md)
+设备状态表示 Client 是否已接入。能否执行还取决于所选 Harness 是否可用且已启用，以及 Client 当前的执行容量。[设备设计](../../../platform/deviceService/readme.md)

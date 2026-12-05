@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"github.com/memory-co/agentuse/internal/workspace"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -27,14 +28,14 @@ func migrations() []*gormigrate.Migration {
 }
 
 func initializeV4(db *gorm.DB) error {
-	models := []any{
-		&Workspace{}, &WorkspaceMember{}, &User{}, &Device{}, &DeviceHarness{}, &DeviceCapability{}, &DeviceCertificate{},
-		&Conversation{}, &Message{}, &ConversationRound{}, &Agent{}, &AgentVersion{}, &AgentVersionSkill{},
-		&Skill{}, &SkillVersion{}, &Attachment{}, &Run{}, &RunInput{}, &RunEvent{}, &RunRequest{}, &RunControl{},
-		&IssueNumber{}, &Issue{}, &IssueVersion{}, &IssueUpdate{}, &IssueUpdateMessage{}, &ServerUpgrade{},
-		&AssetReference{}, &IssueView{}, &TransactionLock{},
+	tableModels := []any{
+		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
+		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
+		&models.Skill{}, &models.SkillVersion{}, &models.Attachment{}, &models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
+		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
+		&models.AssetReference{}, &models.IssueView{}, &models.TransactionLock{},
 	}
-	for _, model := range models {
+	for _, model := range tableModels {
 		query := db.Session(&gorm.Session{NewDB: true})
 		if query.Migrator().HasTable(model) {
 			continue
@@ -60,10 +61,10 @@ func initializeV4(db *gorm.DB) error {
 			}
 		}
 	}
-	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&Workspace{ID: workspace.DefaultID, Name: "Default", CreatedAt: time.Now().Unix()}).Error; err != nil {
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.Workspace{ID: workspace.DefaultID, Name: "Default", CreatedAt: time.Now().Unix()}).Error; err != nil {
 		return err
 	}
-	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&TransactionLock{ID: 1}).Error
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.TransactionLock{ID: 1}).Error
 }
 
 func migrate(db *gorm.DB) error {

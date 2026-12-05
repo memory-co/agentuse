@@ -6,5 +6,5 @@
 
 ### Learn about the platform design
 
-- [How views are saved and shared](../../../platform/view/readme.en.md)
-- [How Issues bind to conversations](../../../platform/conversation/readme.en.md)
+- [How views are saved and shared](../../../platform/viewService/readme.en.md)
+- [How Issues bind to conversations](../../../platform/conversationService/readme.en.md)

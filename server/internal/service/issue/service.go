@@ -16,6 +16,7 @@ import (
 	"github.com/memory-co/agentuse/internal/access"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
@@ -49,7 +50,7 @@ func notFound(err error) error {
 
 var ErrBinding = errors.New("Issue 或会话已绑定")
 
-func (s *Service) notify(ctx context.Context, record database.Issue) {
+func (s *Service) notify(ctx context.Context, record models.Issue) {
 	if record.ConversationID != "" {
 		s.Conversations.NotifyConversation(ctx, record.ConversationID)
 	} else if s.NotifyIssue != nil {
@@ -77,7 +78,7 @@ func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueReq
 		return sdk.IssueDetail{}, err
 	}
 	now := s.Now().Unix()
-	record := database.Issue{WorkspaceID: workspace.ID(ctx), IssueID: id, Title: database.Text(title), Owner: u.ID, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
+	record := models.Issue{WorkspaceID: workspace.ID(ctx), IssueID: id, Title: models.Text(title), Owner: u.ID, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
 	if req.ParentID != 0 {
 		record.ParentIssueID = &req.ParentID
 	}
@@ -94,7 +95,7 @@ func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueReq
 	if err := insert.Create(&record).Error; err != nil {
 		return sdk.IssueDetail{}, err
 	}
-	version := database.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: database.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
+	version := models.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: models.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
 	if err := tx.Create(&version).Error; err != nil {
 		return sdk.IssueDetail{}, err
 	}
@@ -106,7 +107,7 @@ func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueReq
 	return sdk.IssueDetail{Issue: view(record), Body: body}, err
 }
 
-func (s *Service) checkBinding(ctx context.Context, tx *gorm.DB, u sdk.User, record database.Issue, conversationID string) (sdk.Conversation, error) {
+func (s *Service) checkBinding(ctx context.Context, tx *gorm.DB, u sdk.User, record models.Issue, conversationID string) (sdk.Conversation, error) {
 	v, err := s.Conversations.LookupConversation(ctx, tx, u, conversationID)
 	if err != nil {
 		return v, err
@@ -157,7 +158,7 @@ func (s *Service) Bind(ctx context.Context, u sdk.User, id int64, input sdk.Bind
 		if _, err = s.checkBinding(ctx, tx, u, record, conversationID); err != nil {
 			return sdk.IssueDetail{}, err
 		}
-		if err = tx.Model(&database.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).
+		if err = tx.Model(&models.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).
 			Updates(map[string]any{"conversation_id": conversationID, "updated_at": s.Now().Unix()}).Error; err != nil {
 			return sdk.IssueDetail{}, err
 		}
@@ -190,7 +191,7 @@ func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, convers
 	if closed && v.Status != sdk.ConversationIdle && v.Status != sdk.ConversationResolved {
 		return v, true, fmt.Errorf("%w: 请在会话空闲后关闭 Issue", conversation.ErrConversationState)
 	}
-	if err := tx.Model(&database.Issue{}).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
+	if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
 		return v, true, err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -220,7 +221,7 @@ func (s *Service) SetClosed(ctx context.Context, u sdk.User, id int64, closed bo
 			return sdk.IssueDetail{}, conversation.ErrConversationState
 		}
 		record.Status, record.UpdatedAt = state, s.Now().Unix()
-		if err := tx.Model(&database.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).Updates(map[string]any{"status": state, "updated_at": record.UpdatedAt}).Error; err != nil {
+		if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).Updates(map[string]any{"status": state, "updated_at": record.UpdatedAt}).Error; err != nil {
 			return sdk.IssueDetail{}, err
 		}
 	}
@@ -295,7 +296,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 	return nil
 }
 
-func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *run.AgentSource, id int64) (record database.Issue, v sdk.Conversation, err error) {
+func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *run.AgentSource, id int64) (record models.Issue, v sdk.Conversation, err error) {
 	err = notFound(db.WithContext(ctx).Take(&record, "issue_id=? AND workspace_id=?", id, workspace.ID(ctx)).Error)
 	if err != nil {
 		return
@@ -316,7 +317,7 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 	return
 }
 
-func view(r database.Issue) sdk.Issue {
+func view(r models.Issue) sdk.Issue {
 	out := sdk.Issue{Owner: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	if r.ParentIssueID != nil {
 		out.ParentID = *r.ParentIssueID
@@ -324,7 +325,7 @@ func view(r database.Issue) sdk.Issue {
 	return out
 }
 
-func versionView(r database.IssueVersion) (out sdk.IssueVersion, err error) {
+func versionView(r models.IssueVersion) (out sdk.IssueVersion, err error) {
 	out = sdk.IssueVersion{WorkspaceID: r.WorkspaceID, Version: r.Version, Body: string(r.Body), AuthorUserID: r.AuthorUserID, AuthorAgentID: r.AuthorAgentID, CreatedAt: r.CreatedAt}
 	err = json.Unmarshal([]byte(r.MessageIDs), &out.MessageIDs)
 	return
@@ -372,7 +373,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64, fi
 		q = q.Where("i.issue_id<?", before)
 	}
 	var rows []struct {
-		database.Issue
+		models.Issue
 		CreatedBy string
 		Execution string
 	}
@@ -392,7 +393,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64, fi
 }
 
 func versionAt(ctx context.Context, db *gorm.DB, id, version int64) (sdk.IssueVersion, error) {
-	var r database.IssueVersion
+	var r models.IssueVersion
 	if err := db.WithContext(ctx).Take(&r, "issue_id=? AND version=?", id, version).Error; err != nil {
 		return sdk.IssueVersion{}, notFound(err)
 	}
@@ -453,7 +454,7 @@ func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSou
 		return sdk.IssueVersion{}, err
 	}
 	raw, _ := json.Marshal(ids)
-	version := database.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: record.Version + 1, Body: database.Text(req.Body), CreatedAt: s.Now().Unix(), MessageIDs: database.Text(raw)}
+	version := models.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: record.Version + 1, Body: models.Text(req.Body), CreatedAt: s.Now().Unix(), MessageIDs: models.Text(raw)}
 	if source != nil {
 		version.AuthorAgentID = source.AgentID
 	} else {
@@ -462,7 +463,7 @@ func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSou
 	if err := tx.Create(&version).Error; err != nil {
 		return sdk.IssueVersion{}, err
 	}
-	if err := tx.Model(&database.Issue{}).Where("issue_id=?", id).Updates(map[string]any{"version": version.Version, "updated_at": version.CreatedAt}).Error; err != nil {
+	if err := tx.Model(&models.Issue{}).Where("issue_id=?", id).Updates(map[string]any{"version": version.Version, "updated_at": version.CreatedAt}).Error; err != nil {
 		return sdk.IssueVersion{}, err
 	}
 	if err := tx.Commit().Error; err != nil {

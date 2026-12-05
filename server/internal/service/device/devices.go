@@ -14,6 +14,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"gorm.io/gorm/clause"
 )
@@ -238,7 +239,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 	if len(caps) > 0 {
 		for _, c := range caps[0] {
-			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&database.DeviceCapability{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
+			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&models.DeviceCapability{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
 				return nil, err
 			}
 		}
@@ -259,7 +260,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 			return nil, err
 		}
 		encoded, _ := json.Marshal(capabilities)
-		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "device_id"}, {Name: "harness"}}, DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"})}).Create(&database.DeviceHarness{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, UserID: d.UserID, Harness: a.Name, Version: &a.Version, HarnessRevision: database.Text(a.Revision), Capabilities: database.JSON(encoded), Available: 1, UpdatedAt: now}).Error; err != nil {
+		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "device_id"}, {Name: "harness"}}, DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"})}).Create(&models.DeviceHarness{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, UserID: d.UserID, Harness: a.Name, Version: &a.Version, HarnessRevision: models.Text(a.Revision), Capabilities: models.JSON(encoded), Available: 1, UpdatedAt: now}).Error; err != nil {
 			return nil, err
 		}
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/testdb"
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
@@ -31,7 +31,7 @@ func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 		t.Fatal(prepared, err)
 	}
 	var runs int64
-	s.DB.Model(&database.Run{}).Count(&runs)
+	s.DB.Model(&models.Run{}).Count(&runs)
 	if runs != 0 {
 		t.Fatal("preparation created run")
 	}
@@ -46,7 +46,7 @@ func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 	if err != nil || active.Preparing || active.RunID != runID {
 		t.Fatal(active, err)
 	}
-	var original database.Run
+	var original models.Run
 	s.DB.Where("id=?", runID).Take(&original)
 	if original.AccessTokenHash == nil || original.AccessExpiresAt == nil {
 		t.Fatal("run was not bound")
@@ -65,7 +65,7 @@ func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 	if err = s.ConversationService.ReportClientEvent(ctx, d.ID, envelope); err != nil {
 		t.Fatal(err)
 	}
-	var after database.Run
+	var after models.Run
 	s.DB.Where("id=?", runID).Take(&after)
 	if *after.AccessTokenHash != *original.AccessTokenHash || *after.AccessExpiresAt != *original.AccessExpiresAt {
 		t.Fatal("supplement or replay changed authorization")
@@ -144,7 +144,7 @@ func TestLateOrMissingCredentialPreservesFactsWithoutGrant(t *testing.T) {
 			}
 			id := uuid.NewString()
 			reportNative(t, s, d, p, "session", 1, acceptedEvent(id, "one", "work"))
-			var r database.Run
+			var r models.Run
 			if err = s.DB.Where("id=?", id).Take(&r).Error; err != nil || r.AccessTokenHash != nil || r.AccessExpiresAt != nil {
 				t.Fatal(r, err)
 			}
@@ -182,7 +182,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 		t.Fatal("accepted transaction unexpectedly committed")
 	}
 	var count int64
-	s.DB.Model(&database.Run{}).Where("id=?", id).Count(&count)
+	s.DB.Model(&models.Run{}).Where("id=?", id).Count(&count)
 	if count != 0 {
 		t.Fatal("rolled back accepted left run/grant")
 	}

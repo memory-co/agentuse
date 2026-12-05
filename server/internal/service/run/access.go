@@ -14,6 +14,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 var ErrAccess = errors.New("execution access is unavailable, expired or outside its scope")
@@ -84,7 +85,7 @@ func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token stri
 		return AccessPrincipal{}, err
 	}
 	p := AccessPrincipal{Claims: c, DeviceID: c.DeviceID, UserID: user}
-	var r database.Run
+	var r models.Run
 	err = q.WithContext(ctx).Table("runs").Select("runs.*").Joins("JOIN run_inputs i ON i.run_id=runs.id").Where("i.message_id=? AND runs.agent_id=?", c.MessageID, c.AgentID).Take(&r).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		now := s.Now().Unix()
@@ -150,7 +151,7 @@ func (s *Service) AttachAccess(ctx context.Context, p *protocol.ConversationMess
 }
 
 func (s *Service) RecoverAccess(ctx context.Context, device, runID string) (*protocol.Access, error) {
-	var r database.Run
+	var r models.Run
 	if err := s.DB.WithContext(ctx).Where("id=? AND device_id=?", runID, device).Take(&r).Error; err != nil {
 		return nil, ErrAccess
 	}

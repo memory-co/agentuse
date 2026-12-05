@@ -12,6 +12,7 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
@@ -25,7 +26,7 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 		return agentuse.Device{}, nil, err
 	}
 	defer tx.Rollback()
-	var stored database.Device
+	var stored models.Device
 	if err = tx.WithContext(ctx).Where("public_key_hash=?", keyHash).Take(&stored).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			err = database.ErrNotFound
@@ -56,7 +57,7 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 		if name == "" || len(name) > 255 {
 			name = stored.ID
 		}
-		if err = tx.WithContext(ctx).Model(&database.Device{}).Where("id=?", stored.ID).
+		if err = tx.WithContext(ctx).Model(&models.Device{}).Where("id=?", stored.ID).
 			Updates(map[string]any{"name": name, "status": agentuse.DeviceOffline}).Error; err != nil {
 			return agentuse.Device{}, nil, err
 		}
@@ -73,7 +74,7 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 }
 
 func (s *Service) recordCertificate(ctx context.Context, tx *gorm.DB, p securews.Peer) error {
-	return tx.WithContext(ctx).Create(&database.DeviceCertificate{WorkspaceID: workspace.ID(ctx), Serial: p.Serial, DeviceID: p.DeviceID, Generation: p.Generation, KeyHash: p.KeyHash, NotBefore: p.Certificate.NotBefore.Unix(), NotAfter: p.NotAfter.Unix()}).Error
+	return tx.WithContext(ctx).Create(&models.DeviceCertificate{WorkspaceID: workspace.ID(ctx), Serial: p.Serial, DeviceID: p.DeviceID, Generation: p.Generation, KeyHash: p.KeyHash, NotBefore: p.Certificate.NotBefore.Unix(), NotAfter: p.NotAfter.Unix()}).Error
 }
 
 func (s *Service) AuthenticateCertificate(ctx context.Context, p securews.Peer) (agentuse.Device, error) {
@@ -117,8 +118,8 @@ func (s *Service) RenewCertificate(ctx context.Context, p securews.Peer, csr []b
 }
 
 func (s *Service) revokeCertificates(ctx context.Context, tx *gorm.DB, device string) error {
-	if err := tx.WithContext(ctx).Model(&database.DeviceCertificate{}).Where("device_id=? AND revoked_at IS NULL", device).Update("revoked_at", s.Now().Unix()).Error; err != nil {
+	if err := tx.WithContext(ctx).Model(&models.DeviceCertificate{}).Where("device_id=? AND revoked_at IS NULL", device).Update("revoked_at", s.Now().Unix()).Error; err != nil {
 		return err
 	}
-	return tx.WithContext(ctx).Model(&database.Device{}).Where("id=?", device).Update("credential_generation", gorm.Expr("credential_generation+1")).Error
+	return tx.WithContext(ctx).Model(&models.Device{}).Where("id=?", device).Update("credential_generation", gorm.Expr("credential_generation+1")).Error
 }

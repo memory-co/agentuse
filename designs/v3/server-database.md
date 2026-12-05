@@ -16,7 +16,7 @@ service 继续持有业务逻辑、事务边界和各表的写入权限，跨服
 
 ## 初始化与升级
 
-连接 → 取得迁移锁 → 检查版本 → 执行未完成迁移 → 释放锁 → HTTP/WebSocket 监听。迁移入口为 [migrations.go](../../server/internal/database/migrations.go)，初始模型在 [数据库模型目录](../../server/internal/database/)。业务表不在每次启动时 AutoMigrate。
+连接 → 取得迁移锁 → 检查版本 → 执行未完成迁移 → 释放锁 → HTTP/WebSocket 监听。迁移入口为 [migrations.go](../../server/internal/database/migrations.go)，初始模型在 [数据库模型目录](../../server/internal/database/models/)。业务表不在每次启动时 AutoMigrate。
 
 当前基线 `0001_initial` 只用于新库；此前 schema 10 等未版本化数据不读取、不转换，也不自动删除。新基线之后新增有序迁移，保持已有迁移不变。迁移中需要固定当时的结构，不能通过不断变化的 API DTO 推导历史建表。数据库存在未知迁移版本时拒绝启动。
 

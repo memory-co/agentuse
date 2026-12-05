@@ -12,4 +12,4 @@
 
 发送时用 `to_agent_ids` 指定执行本条消息的 Agent。用户收件人用 `to_user_ids` 指定。附件通过 `attachment_ids` 引用。会话和 Run 的状态各自记录，排查执行问题时可以在会话中打开相应的 **运行详情**。
 
-[会话的平台设计](../../../platform/conversation/readme.md)
+[会话的平台设计](../../../platform/conversationService/readme.md)

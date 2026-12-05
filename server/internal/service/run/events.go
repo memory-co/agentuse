@@ -15,6 +15,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 type ExecutionFacts struct {
@@ -132,7 +133,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err != nil {
 				return err
 			}
-			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&database.Run{WorkspaceID: workspace.ID(ctx), AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: database.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&models.Run{WorkspaceID: workspace.ID(ctx), AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: models.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 				return err
 			}
 			r, err := database.ScanRun(database.Row(ctx, tx, nativeRunCols+` WHERE id=?`, event.RunID))
@@ -142,7 +143,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if r.DeviceID != device || r.SessionID != envelope.SessionID || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || (previousRun == "" && (r.Status == "completed" || r.Status == "failed" || r.Status == "cancelled")) {
 				return fmt.Errorf("accepted run ownership or lifecycle conflict")
 			}
-			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&database.RunInput{WorkspaceID: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
+			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&models.RunInput{WorkspaceID: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
 				return err
 			}
 			if err = s.ConversationService.SaveMessageError(ctx, tx, prompt.MessageID, prompt.AgentID, nil); err != nil {
@@ -168,7 +169,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				if ownerErr == nil && (ownerRun != r.ID || ownerDevice != device) {
 					return fmt.Errorf("request identity belongs to another run")
 				}
-				request := database.RunRequest{WorkspaceID: workspace.ID(ctx), RequestID: event.RequestID, ConversationID: r.ConversationID, RunID: r.ID, SessionID: r.SessionID, DeviceID: device, Payload: database.Text(envelope.Event), State: event.State, CreatedAt: now, UpdatedAt: now}
+				request := models.RunRequest{WorkspaceID: workspace.ID(ctx), RequestID: event.RequestID, ConversationID: r.ConversationID, RunID: r.ID, SessionID: r.SessionID, DeviceID: device, Payload: models.Text(envelope.Event), State: event.State, CreatedAt: now, UpdatedAt: now}
 				if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_id"}}, DoUpdates: clause.AssignmentColumns([]string{"payload", "state", "updated_at"})}).Create(&request).Error; err != nil {
 					return err
 				}

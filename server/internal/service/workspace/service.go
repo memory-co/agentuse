@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -20,7 +21,7 @@ type Service struct {
 }
 
 func (s *Service) Role(ctx context.Context, id, user string) (string, error) {
-	var membership database.WorkspaceMember
+	var membership models.WorkspaceMember
 	err := s.DB.WithContext(ctx).Take(&membership, "workspace_id=? AND user_id=?", id, user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		err = database.ErrNotFound
@@ -50,7 +51,7 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 	if err != nil {
 		return sdk.Workspace{}, err
 	}
-	record := database.Workspace{ID: uuid.NewString(), Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix()}
+	record := models.Workspace{ID: uuid.NewString(), Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix()}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Workspace{}, err
@@ -59,7 +60,7 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 	if err := tx.Create(&record).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
-	if err := tx.Create(&database.WorkspaceMember{WorkspaceID: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
+	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
 	return sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin}, tx.Commit().Error
@@ -74,12 +75,12 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 		return err
 	}
 	defer tx.Rollback()
-	var current database.WorkspaceMember
+	var current models.WorkspaceMember
 	if err := tx.Take(&current, "workspace_id=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
 		return database.ErrNotFound
 	}
 	var exists int64
-	if err := tx.Model(&database.User{}).Where("id=?", user).Count(&exists).Error; err != nil {
+	if err := tx.Model(&models.User{}).Where("id=?", user).Count(&exists).Error; err != nil {
 		return err
 	}
 	if exists != 1 {
@@ -87,7 +88,7 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 	}
 	if role != sdk.RoleAdmin {
 		var others int64
-		if err := tx.Model(&database.WorkspaceMember{}).Where("workspace_id=? AND role=? AND user_id<>?", id, sdk.RoleAdmin, user).Count(&others).Error; err != nil {
+		if err := tx.Model(&models.WorkspaceMember{}).Where("workspace_id=? AND role=? AND user_id<>?", id, sdk.RoleAdmin, user).Count(&others).Error; err != nil {
 			return err
 		}
 		if others == 0 {
@@ -95,10 +96,10 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 		}
 	}
 	if role == "" {
-		err = tx.Delete(&database.WorkspaceMember{}, "workspace_id=? AND user_id=?", id, user).Error
+		err = tx.Delete(&models.WorkspaceMember{}, "workspace_id=? AND user_id=?", id, user).Error
 	} else {
 		err = tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "workspace_id"}, {Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).
-			Create(&database.WorkspaceMember{WorkspaceID: id, UserID: user, Role: role}).Error
+			Create(&models.WorkspaceMember{WorkspaceID: id, UserID: user, Role: role}).Error
 	}
 	if err != nil {
 		return err
@@ -116,11 +117,11 @@ func (s *Service) Rename(ctx context.Context, id, actor, name string) (sdk.Works
 		return sdk.Workspace{}, err
 	}
 	defer tx.Rollback()
-	var current database.WorkspaceMember
+	var current models.WorkspaceMember
 	if err = tx.Take(&current, "workspace_id=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
 		return sdk.Workspace{}, database.ErrNotFound
 	}
-	var record database.Workspace
+	var record models.Workspace
 	if err = tx.Take(&record, "id=?", id).Error; err != nil {
 		return sdk.Workspace{}, err
 	}

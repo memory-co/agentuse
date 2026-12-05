@@ -20,6 +20,7 @@ import (
 	"github.com/memory-co/agentuse/internal/version"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"gorm.io/gorm"
 )
@@ -85,12 +86,12 @@ func (s *Service) Supported() bool {
 	return version.Stable(s.config.Version) && (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") && s.config.Executable != "" && s.config.Root != "" && s.config.DistDir != "" && s.config.Restart != nil
 }
 
-func view(row database.ServerUpgrade) agentuse.ServerUpgrade {
+func view(row models.ServerUpgrade) agentuse.ServerUpgrade {
 	return agentuse.ServerUpgrade{ID: row.ID, FromVersion: row.FromVersion, TargetVersion: row.TargetVersion, Status: row.Status, ReleaseURL: string(row.ReleaseURL), DownloadedBytes: row.DownloadedBytes, TotalBytes: row.TotalBytes, Error: string(row.Error), RequestedBy: row.RequestedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, CompletedAt: row.CompletedAt}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (agentuse.ServerUpgrade, error) {
-	var row database.ServerUpgrade
+	var row models.ServerUpgrade
 	err := s.DB.WithContext(ctx).Where("instance_key=? AND id=?", s.instanceKey, id).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		err = database.ErrNotFound
@@ -99,7 +100,7 @@ func (s *Service) Get(ctx context.Context, id string) (agentuse.ServerUpgrade, e
 }
 
 func (s *Service) active(ctx context.Context) (*agentuse.ServerUpgrade, error) {
-	var row database.ServerUpgrade
+	var row models.ServerUpgrade
 	err := s.DB.WithContext(ctx).Where("instance_key=? AND active_marker=1", s.instanceKey).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -131,7 +132,7 @@ func (s *Service) State(ctx context.Context, cursor string, limit int) (agentuse
 	}
 	query := s.DB.WithContext(ctx).Where("instance_key=?", s.instanceKey)
 	if cursor != "" {
-		var last database.ServerUpgrade
+		var last models.ServerUpgrade
 		if err = s.DB.WithContext(ctx).Where("instance_key=? AND id=?", s.instanceKey, cursor).First(&last).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				err = database.ErrNotFound
@@ -140,7 +141,7 @@ func (s *Service) State(ctx context.Context, cursor string, limit int) (agentuse
 		}
 		query = query.Where("seq<?", last.Seq)
 	}
-	var rows []database.ServerUpgrade
+	var rows []models.ServerUpgrade
 	if err = query.Order("seq DESC").Limit(limit + 1).Find(&rows).Error; err != nil {
 		return out, err
 	}
@@ -170,7 +171,7 @@ func (s *Service) Start(ctx context.Context, userID string) (agentuse.ServerUpgr
 	}
 	now := s.config.Now().Unix()
 	marker := int16(1)
-	row := database.ServerUpgrade{ID: uuid.NewString(), InstanceKey: s.instanceKey, OwnerPID: os.Getpid(), ActiveMarker: &marker, FromVersion: s.config.Version, Status: "checking", RequestedBy: userID, CreatedAt: now, UpdatedAt: now}
+	row := models.ServerUpgrade{ID: uuid.NewString(), InstanceKey: s.instanceKey, OwnerPID: os.Getpid(), ActiveMarker: &marker, FromVersion: s.config.Version, Status: "checking", RequestedBy: userID, CreatedAt: now, UpdatedAt: now}
 	// Once enqueueing begins, a disappearing HTTP connection must not leave a
 	// committed record without its worker because ExecContext was cancelled.
 	acceptCtx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
@@ -193,7 +194,7 @@ func (s *Service) update(id string, changes map[string]any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	changes["updated_at"] = s.config.Now().Unix()
-	err := s.DB.WithContext(ctx).Model(&database.ServerUpgrade{}).Where("instance_key=? AND id=?", s.instanceKey, id).Updates(changes).Error
+	err := s.DB.WithContext(ctx).Model(&models.ServerUpgrade{}).Where("instance_key=? AND id=?", s.instanceKey, id).Updates(changes).Error
 	if err == nil {
 		s.notify(id)
 	}
@@ -274,7 +275,7 @@ func (s *Service) Recover(ctx context.Context) error {
 	if err != nil || current == nil {
 		return err
 	}
-	var owner database.ServerUpgrade
+	var owner models.ServerUpgrade
 	if err = s.DB.WithContext(ctx).Where("id=? AND instance_key=?", current.ID, s.instanceKey).First(&owner).Error; err != nil {
 		return err
 	}

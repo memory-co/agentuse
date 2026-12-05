@@ -15,6 +15,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"gorm.io/gorm"
 )
@@ -53,14 +54,14 @@ func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentu
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			var existing int64
 			tx.Rollback()
-			if s.DB.WithContext(ctx).Model(&database.User{}).Where("id=?", id).Count(&existing).Error == nil && existing > 0 {
+			if s.DB.WithContext(ctx).Model(&models.User{}).Where("id=?", id).Count(&existing).Error == nil && existing > 0 {
 				return agentuse.User{}, "", fmt.Errorf("用户 id %q 已存在", id)
 			}
 			return agentuse.User{}, "", fmt.Errorf("用户名 %q 已存在", name)
 		}
 		return agentuse.User{}, "", err
 	}
-	if err := tx.Create(&database.WorkspaceMember{WorkspaceID: workspace.ID(ctx), UserID: u.ID, Role: role}).Error; err != nil {
+	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: workspace.ID(ctx), UserID: u.ID, Role: role}).Error; err != nil {
 		return agentuse.User{}, "", err
 	}
 	if err := tx.Commit().Error; err != nil {

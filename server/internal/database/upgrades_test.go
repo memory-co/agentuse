@@ -1,6 +1,9 @@
 package database
 
-import "testing"
+import (
+	"github.com/memory-co/agentuse/server/internal/database/models"
+	"testing"
+)
 
 func TestV4IncludesEmptyUpgradeHistory(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
@@ -9,7 +12,7 @@ func TestV4IncludesEmptyUpgradeHistory(t *testing.T) {
 	}
 	defer db.Close()
 	var count int64
-	if err = db.db.Model(&ServerUpgrade{}).Count(&count).Error; err != nil || count != 0 {
+	if err = db.db.Model(&models.ServerUpgrade{}).Count(&count).Error; err != nil || count != 0 {
 		t.Fatal(count, err)
 	}
 }
