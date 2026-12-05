@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Cpu, ListChecks, LogOut, MonitorSmartphone, Orbit, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Bot, Box, Check, Cpu, ListChecks, LogOut, MonitorSmartphone, Orbit, Settings as SettingsIcon } from 'lucide-react';
 import { WorkspacePicker } from '@/components/WorkspacePicker';
 import { ProfileLanguageMenu } from '@/components/ProfileLanguageMenu';
 import { ConversationRename } from '@/components/ConversationRename';
@@ -85,7 +85,7 @@ const destinations = [
   { id: 'agents', icon: Bot, label: 'nav.rail.agents' },
   { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
   { id: 'models', icon: Cpu, label: 'nav.models' },
-  { id: 'assets', icon: Boxes, label: 'nav.assets' },
+  { id: 'assets', icon: Box, label: 'nav.assets' },
 ] as const;
 type Destination = typeof destinations[number]['id'] | 'settings';
 
