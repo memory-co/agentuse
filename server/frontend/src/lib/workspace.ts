@@ -4,7 +4,7 @@ export const defaultWorkspace = 'default';
 const lastWorkspaceKey = 'agentuse.workspace';
 const businessResource = /^\/api\/(agents|assets|browser|conversations|devices|explore|harnesses|issues|models|skills|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/(default|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=\/|$)/;
-const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|settings|skills|users|harnesses|upgrades)(?:\/|$)/;
+const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|more|settings|skills|users|harnesses|upgrades)(?:\/|$)/;
 export const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets'] as const;
 export type HelpSection = typeof helpSections[number];
 export const helpTopics = ['use', 'api', 'schema', 'faq'] as const;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { HelpLink } from '@/components/PageHelp';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -33,15 +34,15 @@ export function PageViews<T>({ current, onSelect, personal, shared, items }: {
   current: string; onSelect: (id: string) => void; personal: CatalogView<T>[]; shared: CatalogView<T>[]; items?: T[];
 }) {
   const t = useT();
-  return <aside className="workspace-subnav grid auto-cols-fr grid-flow-col gap-3 p-3 sm:block sm:pt-4">
+  return <WorkspaceSidebar className="p-3 pt-4">{close => <>
     {([{ title: t('v4.personal'), views: personal }, { title: t('v4.shared'), views: shared }]).map(({ title, views }) => <section key={title} className="sm:mb-4">
       <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{title}</h2>
-      {views.map(view => <Button key={view.id} type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => onSelect(view.id)}
+      {views.map(view => <Button key={view.id} type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => { onSelect(view.id); close?.(); }}
         aria-pressed={view.id === current} className="w-full justify-between">
         <span className="truncate">{view.label}</span>{items && <span className="text-xs tabular-nums text-muted-foreground">{items.filter(view.matches).length}</span>}
       </Button>)}
     </section>)}
-  </aside>;
+  </>}</WorkspaceSidebar>;
 }
 
 export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, helpSection, empty, detail, badges, keepDetailOnUpdate = false }: {

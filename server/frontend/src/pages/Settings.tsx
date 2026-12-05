@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Settings as SettingsIcon, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DocumentTopics } from '@/components/DocumentTopics';
 import { platformDocs } from '@/help/platform';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/Shared';
 import { NavigationSettings } from '@/pages/NavigationSettings';
@@ -17,28 +18,72 @@ import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 
 export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
 
-export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
-  section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
-}) {
+type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
+
+function useSettingsNavigation(section: string | undefined, workspaceAdmin: boolean, instanceAdmin: boolean) {
   const t = useT();
-  const locale = useLocale();
-  const groups = [
+  const groups: SettingsGroup[] = [
     { title: t('v4.personalSettings'), pages: [
       { id: 'profile', label: t('v4.profile'), icon: UserRound },
       { id: 'navigation', label: t('navigation.title'), icon: ListOrdered },
     ] },
     { title: t('workspace.title'), pages: [
       { id: 'general', label: t('v4.general'), icon: Settings2 },
-      ...(me.role === 'admin' ? [{ id: 'members', label: t('workspace.membersNav'), icon: UsersRound }] : []),
+      ...(workspaceAdmin ? [{ id: 'members' as const, label: t('workspace.membersNav'), icon: UsersRound }] : []),
     ] },
     { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
-      ...(instanceAdmin ? [{ id: 'server', label: t('nav.upgrades'), icon: ArrowUpCircle }] : []),
+      ...(instanceAdmin ? [{ id: 'server' as const, label: t('nav.upgrades'), icon: ArrowUpCircle }] : []),
       { id: 'design', label: t('platform.designDocs'), icon: BookOpen },
     ] },
   ];
   const pages = groups.flatMap(group => group.pages);
-  const active = pages.find(page => page.id === section) ?? pages.find(page => page.id === (me.role === 'admin' ? 'members' : 'profile'))!;
+  return {
+    groups,
+    active: pages.find(page => page.id === section) ?? pages.find(page => page.id === (workspaceAdmin ? 'members' : 'profile'))!,
+  };
+}
+
+function SettingsLinks({ groups, active, onSelect }: { groups: SettingsGroup[]; active?: SettingsSection; onSelect?: () => void }) {
+  return <div className="space-y-3 sm:space-y-5">
+    {groups.map(group => <section key={group.title} className="space-y-0.5">
+      <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{group.title}</h2>
+      {group.pages.map(({ id, label, icon: Icon }) => <a key={id}
+        className={buttonVariants({ variant: id === active ? 'secondary' : 'ghost', size: 'sm', className: 'w-full justify-start max-sm:min-h-9' })}
+        href={workspaceHref(id === 'design' ? '/settings/design/view' : '/settings/' + id)}
+        onClick={onSelect} aria-current={id === active ? 'page' : undefined}>
+        <Icon strokeWidth={1.75} />{label}
+      </a>)}
+    </section>)}
+  </div>;
+}
+
+export function MobileSettingsMenu({ displayed, section, workspaceAdmin, instanceAdmin, account }: {
+  displayed: boolean; section?: string; workspaceAdmin: boolean; instanceAdmin: boolean; account: ReactNode;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const { groups, active } = useSettingsNavigation(section, workspaceAdmin, instanceAdmin);
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={<Button size="icon-lg" variant="outline" className={cn('size-11 rounded-full', displayed && 'bg-accent')}
+      aria-label={t('nav.settings')} title={t('nav.settings')} />}>
+      <SettingsIcon className="size-5" strokeWidth={1.9} />
+    </PopoverTrigger>
+    <PopoverContent align="end" sideOffset={8} className="max-h-[min(80dvh,37rem)] w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl p-2">
+      <div className="flex items-center justify-between gap-2 border-b px-2 pb-1">
+        <PopoverTitle className="font-semibold">{t('nav.settings')}</PopoverTitle>{account}
+      </div>
+      <SettingsLinks groups={groups} active={displayed ? active.id : undefined} onSelect={() => setOpen(false)} />
+    </PopoverContent>
+  </Popover>;
+}
+
+export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
+  section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const { groups, active } = useSettingsNavigation(section, me.role === 'admin', instanceAdmin);
   const showDesign = active.id === 'design';
   const content = active.id === 'harnesses' ? <Harnesses />
     : active.id === 'members' ? <Users me={me} />
@@ -53,21 +98,12 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       </select>
     </div>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    <aside className="workspace-subnav max-h-40 sm:max-h-none">
-      <div className="workspace-pane-header hidden bg-sidebar text-sm font-semibold sm:flex">{t('nav.settings')}</div>
-      <div className="flex flex-wrap gap-2 p-2.5 sm:block sm:space-y-5 sm:pt-4">
-        {groups.map(group => <section key={group.title} className="space-y-0.5">
-          <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{group.title}</h2>
-          {group.pages.map(({ id, label, icon: Icon }) => <a key={id}
-            className={buttonVariants({ variant: id === active.id ? 'secondary' : 'ghost', size: 'sm', className: 'w-full justify-start' })}
-            href={workspaceHref(id === 'design' ? '/settings/design/view' : '/settings/' + id)} aria-current={id === active.id ? 'page' : undefined}>
-            <Icon strokeWidth={1.75} />{label}
-          </a>)}
-        </section>)}
-      </div>
+    <aside className="workspace-subnav hidden sm:block">
+      <div className="workspace-pane-header bg-sidebar text-sm font-semibold">{t('nav.settings')}</div>
+      <div className="p-2.5 pt-4"><SettingsLinks groups={groups} active={active.id} /></div>
     </aside>
     <section className={cn('min-h-0 min-w-0 flex-1', showDesign ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
-      <header className="workspace-pane-header justify-between">
+      <header className={cn("workspace-pane-header justify-between", !showDesign && "hidden sm:flex")}>
         <div className="inline-flex items-center gap-2 text-sm font-medium">
           <Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} />{workspace.name}
           {showDesign && <><span className="text-muted-foreground" aria-hidden="true">/</span><h1 className="font-semibold">{active.label}</h1></>}

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { LayoutGrid, Pin, PinOff } from 'lucide-react';
+import { LayoutGrid, Pin, PinOff, Search } from 'lucide-react';
 import { ErrorState } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n';
 import { destinations } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -11,51 +11,66 @@ import { useNavigationView } from '@/services/views';
 
 export function MobileNavigation({ section }: { section: string }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const { entries, view, save, canEdit } = useNavigationView('mobile');
-  const pinned = entries.map(item => item.id);
-  const moreActive = destinations.some(item => item.id === section) && !entries.some(item => item.id === section);
-
-  return <nav aria-label={t('nav.main')} className="flex shrink-0 items-stretch gap-1 border-t bg-canvas px-1.5 pt-1 pb-[max(.25rem,env(safe-area-inset-bottom))]">
-    {entries.length > 0 && <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+  const { entries } = useNavigationView('mobile');
+  const moreActive = section === 'more' || (destinations.some(item => item.id === section) && !entries.some(item => item.id === section));
+  const itemClass = 'grid min-h-11 min-w-10 flex-1 shrink-0 content-center justify-items-center gap-0.5 rounded-full px-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent focus-visible:outline-ring focus-visible:-outline-offset-2 aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground';
+  return <nav aria-label={t('nav.main')}
+    className="absolute inset-x-3 bottom-[calc(.5rem+env(safe-area-inset-bottom))] z-10 flex items-stretch rounded-full border bg-background/95 p-1 shadow-(--floating-shadow) backdrop-blur-xl">
+    {entries.length > 0 && <div className="flex min-w-0 flex-1 overflow-x-auto rounded-full [scrollbar-width:none]">
       {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)}
-        aria-current={section === id ? 'page' : undefined} title={t(label)}
-        className="flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent focus-visible:outline-ring focus-visible:-outline-offset-2 aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
+        aria-current={section === id ? 'page' : undefined} title={t(label)} className={itemClass}>
         <Icon className="size-5" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
       </a>)}
     </div>}
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" className={cn(
-        'ml-auto grid h-auto min-h-12 min-w-12 shrink-0 justify-items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] text-muted-foreground [&_svg]:size-5',
-        moreActive && 'bg-nav-active text-foreground',
-      )} />}>
-        <LayoutGrid strokeWidth={1.75} />{t('navigation.more')}
-      </SheetTrigger>
-      <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-2xl pb-[env(safe-area-inset-bottom)]">
-        <SheetHeader className="pr-12">
-          <SheetTitle>{t('navigation.more')}</SheetTitle>
-          <SheetDescription>{t('navigation.moreDescription')}</SheetDescription>
-        </SheetHeader>
-        <div className="grid grid-cols-2 gap-2 px-4">
-          {destinations.map(({ id, icon: Icon, label }) => {
-            const fixed = pinned.includes(id);
-            const pinLabel = t(fixed ? 'navigation.unpin' : 'navigation.pin', { name: t(label) });
-            return <div key={id} className={cn('flex min-w-0 items-center gap-1 rounded-xl border p-1', section === id && 'bg-panel')}>
-              <a href={workspaceHref('/' + id)} onClick={() => setOpen(false)} aria-current={section === id ? 'page' : undefined}
-                className="flex min-h-14 min-w-0 flex-1 flex-col justify-center gap-1 rounded-lg px-2 text-sm font-medium hover:bg-accent focus-visible:outline-ring">
-                <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} /><span className="truncate">{t(label)}</span>
-              </a>
-              <Button variant="ghost" size="icon" className="size-11 shrink-0 text-muted-foreground" aria-label={pinLabel} title={pinLabel}
-                disabled={!canEdit} onClick={() => save.mutate(fixed ? pinned.filter(item => item !== id) : [...pinned, id])}>
-                {fixed ? <PinOff /> : <Pin />}
-              </Button>
-            </div>;
-          })}
-        </div>
-        {(save.isError || view.isError) && <div role="alert" className="px-4 pt-3"><ErrorState error={save.error ?? view.error} /></div>}
-        <Button variant="ghost" nativeButton={false} render={<a href={workspaceHref('/settings/navigation')} />}
-          className="m-3 self-start" onClick={() => setOpen(false)}>{t('navigation.manage')}</Button>
-      </SheetContent>
-    </Sheet>
+    <a href={workspaceHref('/more')} aria-current={section === 'more' ? 'page' : undefined}
+      style={{ flexBasis: `${100 / (entries.length + 1)}%` }}
+      className={cn(itemClass, 'ml-auto max-w-28 flex-none', moreActive && 'bg-nav-active text-foreground')}>
+      <LayoutGrid className="size-5" strokeWidth={1.75} />{t('navigation.more')}
+    </a>
   </nav>;
+}
+
+export function MorePage() {
+  const t = useT();
+  const [search, setSearch] = useState('');
+  const { entries, view, save, canEdit } = useNavigationView('mobile');
+  const pinned = entries.map(item => item.id);
+  const term = search.trim().toLocaleLowerCase();
+  const visible = destinations.filter(({ id, label }) => t(label).toLocaleLowerCase().includes(term) || id.includes(term));
+
+  return <section className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
+      <header className="mb-4 flex items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">{t('navigation.more')}</h1>
+        <Button variant="ghost" size="sm" nativeButton={false} render={<a href={workspaceHref('/settings/navigation')} />}>
+          {t('navigation.manage')}
+        </Button>
+      </header>
+      <div className="grid grid-cols-2 gap-3">
+        {visible.map(({ id, icon: Icon, label }) => {
+          const fixed = pinned.includes(id);
+          const pinLabel = t(fixed ? 'navigation.unpin' : 'navigation.pin', { name: t(label) });
+          return <div key={id} className="relative min-w-0 rounded-2xl border bg-card shadow-xs">
+            <a href={workspaceHref('/' + id)} className="flex min-h-26 flex-col justify-between gap-2 rounded-2xl px-3.5 py-3.5 pr-11 text-sm font-semibold hover:bg-accent/70 focus-visible:outline-ring">
+              <span className="break-words">{t(label)}</span>
+              <span className="grid size-9 place-items-center rounded-xl bg-muted text-foreground"><Icon className="size-5" strokeWidth={1.75} /></span>
+            </a>
+            <Button variant="ghost" size="icon" className={cn('absolute top-1 right-1 size-10 rounded-full text-muted-foreground', fixed && 'text-foreground')}
+              aria-label={pinLabel} title={pinLabel} disabled={!canEdit}
+              onClick={() => save.mutate(fixed ? pinned.filter(item => item !== id) : [...pinned, id])}>
+              {fixed ? <PinOff /> : <Pin />}
+            </Button>
+          </div>;
+        })}
+      </div>
+      {!visible.length && <p className="py-4 text-center text-sm text-muted-foreground" role="status">{t('navigation.noMatches')}</p>}
+      {(save.isError || view.isError) && <div role="alert" className="pt-3"><ErrorState error={save.error ?? view.error} /></div>}
+    </div>
+    <div className="relative mx-4 mb-2 shrink-0">
+      <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
+        aria-label={t('navigation.search')} placeholder={t('navigation.search')}
+        className="h-11 rounded-full bg-background pl-10 text-base shadow-xs sm:text-sm" />
+    </div>
+  </section>;
 }

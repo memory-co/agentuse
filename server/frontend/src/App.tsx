@@ -1,7 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowLeftRight, Check, LogOut, Settings as SettingsIcon } from 'lucide-react';
-import { MobileNavigation } from '@/components/MobileNavigation';
+import { MobileNavigation, MorePage } from '@/components/MobileNavigation';
+import { MobilePageMenu, PageMenuScope } from '@/components/MobilePageMenu';
 import { WorkspacePicker } from '@/components/WorkspacePicker';
 import { ProfileLanguageMenu } from '@/components/ProfileLanguageMenu';
 import { ConversationRename } from '@/components/ConversationRename';
@@ -32,7 +33,7 @@ import { Explore } from '@/pages/Explore';
 import { Issues } from '@/pages/Issues';
 import { Login } from '@/pages/Login';
 import { Models } from '@/pages/Models';
-import { Settings, type SettingsSection } from '@/pages/Settings';
+import { MobileSettingsMenu, Settings, type SettingsSection } from '@/pages/Settings';
 
 // 进门先问 GET /api/me:401 显示登录页，否则是壳。admin 和普通用户共用这一套，只是导航项不同。
 export function App() {
@@ -70,9 +71,8 @@ function WorkspaceGate({ me }: { me: User }) {
     </div>
   </div>;
   if (active.role !== 'admin' && actingAs) return null;
-  const picker = <WorkspacePicker active={active} workspaces={workspaces.data} canCreate={me.role === 'admin'} compact />;
   return <WorkspaceScope key={JSON.stringify([active.workspace_id, me.id, actingAs])}>
-      <Shell me={{ ...me, role: active.role }} instanceAdmin={me.role === 'admin'} workspace={active} picker={picker} />
+      <Shell me={{ ...me, role: active.role }} instanceAdmin={me.role === 'admin'} workspace={active} workspaces={workspaces.data} />
     </WorkspaceScope>;
 }
 
@@ -82,9 +82,9 @@ function WorkspaceScope({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-type Destination = NavigationEntry['id'] | 'settings';
+type Destination = NavigationEntry['id'] | 'settings' | 'more';
 
-function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdmin: boolean; workspace: Workspace; picker: ReactNode }) {
+function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanceAdmin: boolean; workspace: Workspace; workspaces: Workspace[] }) {
   useBrowserNotifications(me.id, workspace.workspace_id);
   const t = useT();
   const locale = useLocale();
@@ -100,7 +100,9 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
   const [head, tail, subpage] = path.split('/');
   const legacySettings: Record<string, SettingsSection> = { users: 'members', upgrades: 'server', harnesses: 'harnesses' };
   const root = destinations.find(item => item.id === head)?.id;
-  const section: Destination = head === 'settings' || legacySettings[head] ? 'settings' : head === 'skills' ? 'assets' : root ?? 'explore';
+  const section: Destination = head === 'settings' || legacySettings[head] ? 'settings'
+    : head === 'skills' ? 'assets' : head === 'more' ? 'more' : root ?? 'explore';
+  const settingsSection = section === 'settings' ? legacySettings[head] ?? tail : undefined;
   const issueId = section === 'issues' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
   const encoded = /^(?:explorer?\/)?conversations\/([^/]+)$/.exec(path)?.[1];
   let conversationId: string | undefined;
@@ -120,7 +122,8 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
     case 'devices': content = <Devices me={effective} />; break;
     case 'models': content = <Models />; break;
     case 'assets': content = <Assets me={effective} />; break;
-    case 'settings': content = <Settings section={legacySettings[head] ?? tail} designTopic={subpage} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
+    case 'more': content = <MorePage />; break;
+    case 'settings': content = <Settings section={settingsSection} designTopic={subpage} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
     default:
       content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
         {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
@@ -136,19 +139,23 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
   }
   const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';
 
-  return <div className="flex h-dvh min-w-0 flex-col overflow-hidden bg-canvas sm:flex-row">
-    {mobile ? <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-canvas px-2.5 pb-1 pt-[max(.25rem,env(safe-area-inset-top))]">
-      <div className="flex min-w-0 flex-1 items-center gap-2">{picker}<span className="truncate text-sm font-semibold">{workspace.name}</span></div>
-      <ShellSettingsLink active={section === 'settings'} mobile />
-      <ProfileMenu me={me} acting={acting} mobile />
-    </header> : <DesktopNavigation section={section} picker={picker} me={me} acting={acting} />}
-    <main id="main-content" tabIndex={-1} className="workspace-frame">
-      {/* Keep drafts and view state available when returning from Help. */}
-      <div className={help ? 'hidden' : 'contents'}>{content}</div>
-      {help && backHref && <PageHelp page={t(sectionLabel)} backHref={backHref} section={help.section} topicID={help.topic} topics={featureHelp[help.section][locale]} />}
-    </main>
-    {mobile && <MobileNavigation section={section} />}
-  </div>;
+  return <PageMenuScope>
+    <div className="relative isolate flex h-dvh min-w-0 flex-col overflow-hidden bg-background sm:flex-row sm:bg-canvas">
+      {mobile ? <header className="flex shrink-0 items-center justify-between px-3.5 pb-2 pt-[max(.5rem,env(safe-area-inset-top))]">
+        <MobilePageMenu workspace={workspace} workspaces={workspaces} canCreate={instanceAdmin}
+          showPageLinks={!help && section !== 'settings' && section !== 'more'} />
+        <MobileSettingsMenu displayed={section === 'settings'} section={settingsSection} workspaceAdmin={effective.role === 'admin'}
+          instanceAdmin={instanceAdmin} account={<ProfileMenu me={me} acting={acting} mobile />} />
+      </header> : <DesktopNavigation section={section} me={me} acting={acting}
+        picker={<WorkspacePicker active={workspace} workspaces={workspaces} canCreate={instanceAdmin} compact />} />}
+      <main id="main-content" tabIndex={-1} className={cn('workspace-frame', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>
+        {/* Keep drafts and view state available when returning from Help. */}
+        <div className={help ? 'hidden' : 'contents'}>{content}</div>
+        {help && backHref && <PageHelp page={t(sectionLabel)} backHref={backHref} section={help.section} topicID={help.topic} topics={featureHelp[help.section][locale]} />}
+      </main>
+      {mobile && <MobileNavigation section={section} />}
+    </div>
+  </PageMenuScope>;
 }
 
 function DesktopNavigation({ section, picker, me, acting }: { section: Destination; picker: ReactNode; me: User; acting: string }) {
@@ -169,12 +176,11 @@ function DesktopNavigation({ section, picker, me, acting }: { section: Destinati
   </nav>;
 }
 
-function ShellSettingsLink({ active, mobile }: { active: boolean; mobile?: boolean }) {
+function ShellSettingsLink({ active }: { active: boolean }) {
   const t = useT();
   return <a href={workspaceHref('/settings')} aria-current={active ? 'page' : undefined} aria-label={t('nav.settings')} title={t('nav.settings')}
-    className={cn('grid place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground',
-      mobile ? 'size-10 shrink-0' : 'w-full')}>
-    <SettingsIcon className="size-4" />{!mobile && <span>{t('nav.settings')}</span>}
+    className="grid w-full place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
+    <SettingsIcon className="size-4" /><span>{t('nav.settings')}</span>
   </a>;
 }
 

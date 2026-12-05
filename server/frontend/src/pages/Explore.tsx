@@ -1,14 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { PanelLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { HelpLink } from '@/components/PageHelp';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
 import { useActiveUserId } from '@/services/session';
 import { useConversations } from '@/services/conversations';
-import { useNavigationSurface } from '@/lib/navigation';
 import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import { useLocale, useT } from '@/lib/i18n';
@@ -20,8 +19,6 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
   children?: ReactNode; conversationHeader?: ReactNode; active?: string; onCreated: (id: string) => void;
 }) {
   const t = useT();
-  const mobile = useNavigationSurface() === 'mobile';
-  const [menuOpen, setMenuOpen] = useState(false);
   const [overview, setOverview] = useState(false);
   const inbox = useConversations();
   const user = useActiveUserId();
@@ -29,41 +26,29 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
   const current = inbox.data?.find(item => item.id === active);
   const entries = current && !conversations.some(item => item.id === current.id) ? [current, ...conversations] : conversations;
   const showOverview = overview && !children;
-  const sidebar = <>
-    <div className="mb-4 flex gap-1">
-      <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={!overview && !children ? 'secondary' : 'ghost'} size="sm"
-        onClick={() => { setOverview(false); setMenuOpen(false); }}><Plus />{t('v4.start')}</Button>
-      <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={showOverview ? 'secondary' : 'ghost'} size="sm"
-        onClick={() => { setOverview(true); setMenuOpen(false); }}>{t('v4.overview')}</Button>
-    </div>
-    <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('v4.inbox')}</h2>
-    {inbox.isPending && <Loading />}
-    {inbox.isError && <ErrorState error={inbox.error} />}
-    <ul className="space-y-0.5">
-      {entries.map(conversation => <li key={conversation.id}>
-        <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', active === conversation.id && 'bg-accent font-medium')}
-          href={workspaceHref('/explore/conversations/' + encodeURIComponent(conversation.id))} onClick={() => setMenuOpen(false)} aria-current={active === conversation.id ? 'page' : undefined}>
-          <span className="min-w-0 flex-1 truncate">{conversation.title || t('nav.new')}</span>
-          {conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 rounded-full bg-primary" />}
-        </a>
-      </li>)}
-    </ul>
-  </>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row">
-    {!mobile && <aside className="workspace-subnav p-3 pt-4">{sidebar}</aside>}
+    <WorkspaceSidebar className="p-3 pt-4">{close => <>
+        <div className="mb-4 flex gap-1">
+          <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={!overview && !children ? 'secondary' : 'ghost'} size="sm"
+            onClick={() => { setOverview(false); close?.(); }}><Plus />{t('v4.start')}</Button>
+          <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={showOverview ? 'secondary' : 'ghost'} size="sm"
+            onClick={() => { setOverview(true); close?.(); }}>{t('v4.overview')}</Button>
+        </div>
+        <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('v4.inbox')}</h2>
+        {inbox.isPending && <Loading />}
+        {inbox.isError && <ErrorState error={inbox.error} />}
+        <ul className="space-y-0.5">
+          {entries.map(conversation => <li key={conversation.id}>
+            <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', active === conversation.id && 'bg-accent font-medium')}
+              href={workspaceHref('/explore/conversations/' + encodeURIComponent(conversation.id))} onClick={() => close?.()} aria-current={active === conversation.id ? 'page' : undefined}>
+              <span className="min-w-0 flex-1 truncate">{conversation.title || t('nav.new')}</span>
+              {conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 rounded-full bg-primary" />}
+            </a>
+          </li>)}
+        </ul>
+    </>}</WorkspaceSidebar>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="workspace-pane-header flex-nowrap">
-        {mobile && <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2.5 size-10 shrink-0" aria-label={t('navigation.exploreMenu')} />}>
-            <PanelLeft />
-          </SheetTrigger>
-          <SheetContent side="left" className="gap-0 overflow-hidden pt-[env(safe-area-inset-top)]">
-            <SheetHeader className="border-b pr-12">
-              <SheetTitle>{t('nav.explore')}</SheetTitle>
-            </SheetHeader>
-            <div className="flex-1 overflow-y-auto p-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">{sidebar}</div>
-          </SheetContent>
-        </Sheet>}
         {conversationHeader ?? <span className="text-sm font-semibold">{t('nav.explore')}</span>}
         <HelpLink section="explorer" />
       </header>

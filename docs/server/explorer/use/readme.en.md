@@ -7,7 +7,7 @@
 
 ### Pick up where you left off
 
-On mobile, tap **Explore** in the bottom bar and open the **Explore menu** in the header to find Inbox and Overview.
+On mobile, tap **Explore** in the bottom bar and open the menu in the upper-left corner to find Inbox and Overview.
 
 - **Inbox** shows conversations you started or own in the current workspace.
 - **Overview** shows the status of your conversations in this workspace and the token activity reported for them.
