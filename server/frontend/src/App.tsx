@@ -80,12 +80,12 @@ function WorkspaceScope({ children }: { children: ReactNode }) {
 }
 
 const destinations = [
-  { id: 'explore', icon: Compass },
-  { id: 'issues', icon: ListChecks },
-  { id: 'agents', icon: Bot },
-  { id: 'devices', icon: MonitorSmartphone },
-  { id: 'models', icon: Cpu },
-  { id: 'assets', icon: Boxes },
+  { id: 'explore', icon: Compass, label: 'nav.explore' },
+  { id: 'issues', icon: ListChecks, label: 'nav.rail.issues' },
+  { id: 'agents', icon: Bot, label: 'nav.rail.agents' },
+  { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
+  { id: 'models', icon: Cpu, label: 'nav.models' },
+  { id: 'assets', icon: Boxes, label: 'nav.assets' },
 ] as const;
 type Destination = typeof destinations[number]['id'] | 'settings';
 
@@ -165,9 +165,9 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
     <nav aria-label={t('nav.main')} className="flex min-h-12 shrink-0 items-center gap-1 border-b px-1.5 sm:w-[3.75rem] sm:flex-col sm:border-none sm:py-3">
       <div className="shrink-0 sm:mb-2">{picker}</div>
       <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto sm:w-full sm:flex-col sm:overflow-y-auto">
-        {destinations.map(({ id, icon: Icon }) => <a key={id} href={workspaceHref('/' + id)} title={t(`nav.${id}`)} aria-current={section === id ? 'page' : undefined}
+        {destinations.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
           className="grid min-w-10 shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground sm:w-full">
-          <Icon className="size-[17px]" strokeWidth={1.75} /><span>{t(`nav.${id}`)}</span>
+          <Icon className="size-[17px]" strokeWidth={1.75} /><span>{t(label)}</span>
         </a>)}
       </div>
       <div className="flex shrink-0 items-center gap-0.5 sm:w-full sm:flex-col">
