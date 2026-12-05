@@ -9,9 +9,11 @@ export type IssueUpdate = components['schemas']['IssueUpdate'];
 const key = (id: number) => ['issues', 'detail', id] as const;
 const issuePath = (id: number) => ({ issue_id: String(id) });
 
-export function useIssues(parent?: number) {
+type IssueFilter = { scope?: 'all' | 'mine' | 'participating'; status?: 'all' | 'open' | 'closed'; execution?: 'waiting' };
+
+export function useIssues(parent?: number, filter?: IssueFilter) {
   return useInfiniteQuery({
-    queryKey: ['issues', 'list', parent],
+    queryKey: ['issues', 'list', parent, filter],
     queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { before: pageParam, parent_issue_id: parent } }, signal })),
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
@@ -75,7 +77,7 @@ export function useCreateIssue() {
   return useMutation({
     mutationFn: (body: components['schemas']['CreateIssueRequest']) => apiData(api.POST('/api/issues', { body })),
     onSuccess: ({ issue }) => {
-      invalidateConversation(queryClient, { id: issue.conversation_id });
+      if (issue.conversation_id) invalidateConversation(queryClient, { id: issue.conversation_id });
       void queryClient.invalidateQueries({ queryKey: ['issues', 'list'] });
     },
   });
@@ -92,5 +94,37 @@ export function useEditIssueBody(id: number) {
       }));
       void queryClient.invalidateQueries({ queryKey: key(id) });
     },
+  });
+}
+
+export function useBindIssue() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number } & components['schemas']['BindIssueConversation']) =>
+      apiData(api.PUT('/api/issues/{issue_id}/conversation', { params: { path: issuePath(id) }, body })),
+    onSuccess: data => {
+      client.setQueryData(key(data.issue.issue_id), data);
+      if (data.issue.conversation_id) invalidateConversation(client, { id: data.issue.conversation_id, issue_id: data.issue.issue_id });
+      void client.invalidateQueries({ queryKey: ['issues', 'list'] });
+    },
+  });
+}
+
+export function useIssueState(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (close: boolean) => apiData(api.POST(close ? '/api/issues/{issue_id}/close' : '/api/issues/{issue_id}/reopen', { params: { path: issuePath(id) } })),
+    onSuccess: data => {
+      client.setQueryData(key(id), data);
+      void client.invalidateQueries({ queryKey: ['issues', 'list'] });
+    },
+  });
+}
+
+export function useDeleteIssue(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiData(api.DELETE('/api/issues/{issue_id}', { params: { path: issuePath(id) } })),
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['issues', 'list'] }); },
   });
 }

@@ -8,6 +8,7 @@ import (
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	issueservice "github.com/memory-co/agentuse/server/internal/service/issue"
 )
 
 func issueID(r *http.Request) (int64, error) {
@@ -44,7 +45,15 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	out, err := s.service.IssueService.List(r.Context(), currentUser(r), parent, before)
+	q := r.URL.Query()
+	filter := issueservice.ListFilter{Scope: q.Get("scope"), Status: q.Get("status"), Execution: q.Get("execution")}
+	if (filter.Scope != "" && filter.Scope != "all" && filter.Scope != "mine" && filter.Scope != "participating") ||
+		(filter.Status != "" && filter.Status != "all" && filter.Status != "open" && filter.Status != "closed") ||
+		(filter.Execution != "" && filter.Execution != "all" && filter.Execution != "waiting") {
+		writeErr(w, 400, "invalid issue filter")
+		return
+	}
+	out, err := s.service.IssueService.List(r.Context(), currentUser(r), parent, before, filter)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -78,6 +87,11 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 	switch pattern {
 	case "GET /api/issues/{issue_id}":
 		out, err = s.service.IssueService.Get(ctx, u, source, id)
+	case "PUT /api/issues/{issue_id}/conversation":
+		var input sdk.BindIssueConversation
+		if err = readJSON(r, &input); err == nil {
+			out, err = s.service.IssueService.Bind(ctx, u, id, input)
+		}
 	case "POST /api/issues/{issue_id}/close", "POST /api/issues/{issue_id}/reopen":
 		out, err = s.service.IssueService.SetClosed(ctx, u, id, pattern == "POST /api/issues/{issue_id}/close")
 	case "DELETE /api/issues/{issue_id}":

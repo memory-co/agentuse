@@ -1,7 +1,8 @@
 package database
 
-// ServerUpgrade is the frozen schema introduced by 0002_server_upgrades.
+// ServerUpgrade records an instance-level binary upgrade.
 type ServerUpgrade struct {
+	WorkspaceID     string `gorm:"size:128;not null;default:default;index"`
 	Seq             int64  `gorm:"primaryKey;autoIncrement;index:server_upgrades_instance,priority:2"`
 	ID              string `gorm:"size:128;not null;uniqueIndex:server_upgrades_id"`
 	InstanceKey     string `gorm:"size:64;not null;index:server_upgrades_instance,priority:1;uniqueIndex:server_upgrades_active,priority:1"`

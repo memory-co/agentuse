@@ -19,8 +19,12 @@ func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 	_, outsider := f.e.user("issue-outsider", sdk.RoleUser)
 	create := func(title string, parent int64) sdk.IssueDetail {
 		t.Helper()
+		conversation, err := human.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "collaborative", Title: title})
+		if err != nil || conversation.Conversation.IssueID != 0 {
+			t.Fatal(conversation, err)
+		}
 		var out sdk.IssueDetail
-		if status := f.e.req(f.token, http.MethodPost, "/api/issues", sdk.CreateIssueRequest{Title: title, Body: "Original scope", ParentID: parent}, &out).StatusCode; status != 201 {
+		if status := f.e.req(f.token, http.MethodPost, "/api/issues", sdk.CreateIssueRequest{Title: title, Body: "Original scope", ParentID: parent, ConversationID: conversation.Conversation.ID}, &out).StatusCode; status != 201 {
 			t.Fatalf("create issue: %d", status)
 		}
 		if out.Issue.ID < 10000000 || out.Issue.ID > 99999999 || out.Issue.Status != "open" || out.Body.Version != 1 {
@@ -98,10 +102,14 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	ctx := context.Background()
 	human := sdk.New(f.e.ts.URL, f.token)
 	root, err := human.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "collaborative", Prompt: "Confirm installation", ToAgentIDs: []string{f.agent}})
-	if err != nil || root.Conversation.IssueID == 0 {
+	if err != nil || root.Conversation.IssueID != 0 {
 		t.Fatal(root, err)
 	}
-	id := root.Conversation.IssueID
+	var issue sdk.IssueDetail
+	if status := f.e.req(f.token, "POST", "/api/issues", sdk.CreateIssueRequest{Title: "Confirm installation", ConversationID: root.Conversation.ID}, &issue).StatusCode; status != 201 {
+		t.Fatal(status)
+	}
+	id := issue.Issue.ID
 
 	independent, err := human.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "collaborative", Title: "Independent"})
 	if err != nil {
@@ -131,7 +139,11 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	report(1, map[string]any{"type": "accepted", "run_id": runID, "input_id": "issue-input", "text": input.Content})
 	coordinator := sdk.New(f.e.ts.URL, input.Access.Token)
 	coordinator.Source = &sdk.ConversationSource{ConversationID: input.ConversationID, AgentID: input.AgentID, SessionID: "issue-session", RunID: runID}
-	if _, err := coordinator.GetIssue(ctx, independent.Conversation.IssueID); !sdk.IsStatus(err, 403) {
+	var foreign sdk.IssueDetail
+	if status := f.e.req(f.token, "POST", "/api/issues", sdk.CreateIssueRequest{Title: "Independent", ConversationID: independent.Conversation.ID}, &foreign).StatusCode; status != 201 {
+		t.Fatal(status)
+	}
+	if _, err := coordinator.GetIssue(ctx, foreign.Issue.ID); !sdk.IsStatus(err, 403) {
 		t.Fatal(err)
 	}
 	detail, err := coordinator.GetConversationIssue(ctx, root.Conversation.ID)
@@ -164,5 +176,55 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	detail, err = human.GetIssue(ctx, id)
 	if err != nil || detail.Body.Version != 1 {
 		t.Fatal(detail, err)
+	}
+}
+
+func TestIssueOptionalBindingIsExclusive(t *testing.T) {
+	f := attachmentEnv(t, 4096, 16384)
+	ctx := context.Background()
+	human := sdk.New(f.e.ts.URL, f.token)
+	createIssue := func(title string) sdk.IssueDetail {
+		t.Helper()
+		var out sdk.IssueDetail
+		if status := f.e.req(f.token, "POST", "/api/issues", sdk.CreateIssueRequest{Title: title}, &out).StatusCode; status != 201 || out.Issue.ConversationID != "" {
+			t.Fatal(status, out)
+		}
+		return out
+	}
+	one, two := createIssue("Independent Issue"), createIssue("Other Issue")
+	createConversation := func(mode string) string {
+		t.Helper()
+		out, err := human.CreateConversation(ctx, "", sdk.CreateConversationRequest{Title: "Independent conversation", Mode: mode})
+		if err != nil || out.Conversation.IssueID != 0 {
+			t.Fatal(out, err)
+		}
+		return out.Conversation.ID
+	}
+	first, second := createConversation("single"), createConversation("collaborative")
+	bind := func(issue int64, conversation string) int {
+		return f.e.code(f.token, "PUT", fmt.Sprintf("/api/issues/%d/conversation", issue), sdk.BindIssueConversation{ConversationID: conversation})
+	}
+
+	// Two concurrent requests using different Issue rows must still have a single winner.
+	results := make(chan int, 2)
+	go func() { results <- bind(one.Issue.ID, first) }()
+	go func() { results <- bind(two.Issue.ID, first) }()
+	a, b := <-results, <-results
+	if !((a == 200 && b == 409) || (a == 409 && b == 200)) {
+		t.Fatal(a, b)
+	}
+	winner, err := human.GetConversationIssue(ctx, first)
+	if err != nil || winner.Issue.ConversationID != first {
+		t.Fatal(winner, err)
+	}
+	if status := bind(winner.Issue.ID, first); status != 200 {
+		t.Fatal(status)
+	}
+	if status := bind(winner.Issue.ID, second); status != 409 {
+		t.Fatal(status)
+	}
+	other, err := human.GetConversation(ctx, "", second)
+	if err != nil || other.Conversation.IssueID != 0 {
+		t.Fatal(other, err)
 	}
 }

@@ -8,6 +8,8 @@ import { FileIcon } from '@/components/MessageFiles';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Attachment } from '@/lib/types';
+import { toast } from 'sonner';
+import { useAddAsset } from '@/services/catalog';
 import { attachmentPreviewKind, useAttachmentPreview, useAttachments, useDeleteAttachment, useDownloadAttachment } from '@/services/attachments';
 
 interface FileNode { name: string; path: string; children: Map<string, FileNode>; file?: Attachment }
@@ -107,6 +109,8 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
   collectPaths(roots);
   const focusPath = visiblePaths.has(focused) ? focused : visiblePaths.values().next().value;
   const download = useDownloadAttachment();
+  const collect = useAddAsset();
+  const collected = collect.isSuccess && collect.data.attachment_id === selectedFile?.id;
   const remove = useDeleteAttachment(conversation);
   useEffect(() => {
     setFitWidth(false);
@@ -219,6 +223,9 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
                 </Button>
               )}
               <Button variant="outline" size="sm" disabled={download.isPending} onClick={() => download.mutate(selectedFile)}><Download />{t('attachment.download')}</Button>
+              <Button variant="ghost" size="sm" disabled={collect.isPending || collected} onClick={() => collect.mutate({
+                kind: 'artifact', name: selectedFile.filename, conversation_id: conversation, attachment_id: selectedFile.id,
+              }, { onSuccess: () => toast.success(t('v4.assetSaved')), onError: error => toast.error(error.message) })}>{t(collected ? 'v4.assetSaved' : 'v4.addAsset')}</Button>
               {!readOnly && <Button variant="ghost" size="sm" disabled={busy} onClick={() => onAttach(selectedFile)}><Plus />{t('attachment.attach')}</Button>}
               {!readOnly && !referenced.has(selectedFile.id) && <Confirm title={t('attachment.delete')} description={selectedFile.relative_path} onConfirm={() => deleteFile(selectedFile)}><Button size="icon" variant="ghost" className="size-8 text-destructive" aria-label={t('attachment.delete')} disabled={remove.isPending}><Trash2 /></Button></Confirm>}
             </div>

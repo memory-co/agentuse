@@ -55,7 +55,6 @@ type runService interface {
 }
 
 type issueLifecycle interface {
-	CreateRoot(context.Context, agentuse.User, agentuse.CreateConversationRequest) (agentuse.Conversation, *agentuse.Reply, error)
 	DeleteConversation(context.Context, agentuse.User, string, bool) error
 	SetConversationClosed(context.Context, agentuse.User, string, bool) (agentuse.Conversation, bool, error)
 }

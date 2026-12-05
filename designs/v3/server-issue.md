@@ -4,26 +4,24 @@
 
 ## 一对一与生命周期
 
-每个 Issue 固定关联一个顶层协作会话（`mode=collaborative`），每个业务协作会话也恰好对应一个 Issue。两者共用 `conversation_id`、标题、所有者和访问权限。
+Issue 和 Conversation 可分别创建。绑定为可选的一对一关系，双方各自最多绑定一条记录。任何一边已有绑定时，只允许重试原来的同一对。Server 校验同一个 Workspace 和所有者，在事务里完成绑定，数据库以唯一索引兜底。
 
-- **创建**。从 Issue 或业务会话入口创建时，在同一事务保存 Issue、初始版本和协作会话。任一步失败就回滚整对记录。
-- **删除**。从任一视图删除时，进入同一个删除流程，沿用会话删除的校验，并在同一事务清理这对业务记录、Issue 版本、Update 及引用。有直接子 Issue 时，建议解除它们的 Issue 父链接，保留各自的 Issue 和独立会话。
-
-两个视图可在同一个页面切换，并提供同样的消息发送能力。Conversation 视图展示讨论和执行过程。Issue 视图展示已经确认的目标、范围、约束、验收标准、状态和已发布的 Update。
+- **独立 Issue** 保存标题、所有者、状态和正文版本。可以直接关闭、重开和删除。
+- **已绑定** 记录在 Issues 内提供正文和简版对话，在 Explore 提供完整会话。发送共用 Conversation 的消息链路。删除任一边时清理这对记录和消息引用，直接子 Issue 保留自己的内容和关联。
 
 ## Issue 编号
 
 Issue 使用固定 8 位纯数字编号 `issue_id`，例如 `58271643`。界面显示为 `#58271643`，Issue 链接和查询使用这 8 位数字。会话关联继续使用 `conversation_id`。
 
-Server 从 `10000000` 到 `99999999` 均匀随机取号，数据库在整个 Server 内保证编号唯一。遇到冲突就重新取号，分配和 Issue、会话的创建一起提交。删除后保留编号的占用记录，避免旧链接指向后来创建的 Issue。
+Server 从 `10000000` 到 `99999999` 均匀随机取号，数据库在整个 Server 内保证编号唯一。遇到冲突就重新取号，分配和 Issue 的创建一起提交。删除后保留编号的占用记录，避免旧链接指向后来创建的 Issue。
 
-随机编号本身不透露创建顺序或累计数量。按编号查询时，Server 校验关联会话的访问权限。
+随机编号本身不透露创建顺序或累计数量。按编号查询时，Server 校验 Issue 或关联会话的访问权限。
 
 ## 子 Issue 与执行子会话
 
-从 Issue A 创建子 Issue B 时，B 的 `parent_issue_id` 指向 A。A、B 各自持有一个协作会话，两个协作会话的 `parent_conversation_id` 都为空。每个会话独立维护消息、轮次、运行和执行回报。
+从 Issue A 创建子 Issue B 时，B 的 `parent_issue_id` 指向 A。A、B 可各自绑定独立会话。Issue 的父子关系不会改变 Conversation 的父子关系。每个会话独立维护消息、轮次和执行回报。
 
-协调 Agent 可以在自己的协作会话里创建执行子会话。执行子会话用 `parent_conversation_id` 记录委派来源，属于该协作会话的执行过程，结果回报给委派方。Issue 记录绑定的是每棵协作会话树的根。
+协调 Agent 可以在自己的协作会话里创建执行子会话。执行子会话用 `parent_conversation_id` 记录委派来源，属于该协作会话的执行过程，结果回报给委派方。Issue 通过独立绑定指向选定的会话。
 
 ```mermaid
 flowchart TB
@@ -102,7 +100,7 @@ Conversation API 使用 `issue_status` 表达绑定会话的开关状态。`stat
 
 Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service/issue/`。它负责编号分配、Issue 树、开关状态、正文版本、Update 及消息引用，并维护 Issue 的全部存储。会话、执行进度、执行子会话状态、消息、轮次和委派由 `conversationService` 管理。
 
-业务会话和 Issue 的创建、删除入口统一交给 `issueService` 编排。`issueService` 持有事务，通过 `conversationService` 创建或删除会话，再负责写入或清理 Issue 数据。关闭、重开由 `issueService` 更新 Issue 状态，提交后通知两个视图刷新。Issue 视图的消息发送复用 `conversationService`。读取 Issue、预览引用和保存 Update 时，通过 `conversationService` 校验关联会话权限和消息归属。
+`issueService` 在事务中创建 Issue 或绑定会话。用户可从两边发起绑定，接口为 `PUT /api/issues/{issue_id}/conversation`。已绑定记录的删除由 `issueService` 与 `conversationService` 协同处理。关闭、重开由 `issueService` 更新 Issue 状态，提交后通知两个视图刷新。Issue 视图的消息发送复用 `conversationService`。读取 Issue、预览引用和保存 Update 时，通过 `conversationService` 校验关联会话权限和消息归属。
 
 ## 存储
 
@@ -111,12 +109,12 @@ Issue 由独立的 `issueService` 管理，代码放在 `server/internal/service
 | 数据 | 保存内容 |
 | --- | --- |
 | `issue_numbers` | 已占用的数字编号，供取号时检查唯一性 |
-| `issues` | 以 `conversation_id` 为主键，保存唯一的 8 位整数 `issue_id`、开关状态、当前正文版本和时间。可空的 `parent_issue_id` 引用父 Issue 的数字编号 |
+| `issues` | 以 8 位整数 `issue_id` 为主键，保存标题、所有者、状态和正文版本。可空的 `conversation_id` 带唯一约束。可空的 `parent_issue_id` 指向父 Issue |
 | `issue_versions` | 以 `(issue_id, version)` 为主键，保存正文快照、修改者、时间及可选的消息引用 |
 | `issue_updates` | `update_id`、`issue_id`、摘要、发布者和最近修改者、首次发布时间及最近更新时间 |
 | `issue_update_messages` | `update_id`、源 `message_id` 和展示顺序，每条 Update 至少一条 |
 
-创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。迁移可为已有的顶层协作会话补齐 Issue 及其 `v1`，并用迁移时的会话完成标记初始化 Issue 状态。迁移完成后由 Issue 决定绑定会话的开关状态。历史单体会话沿用自己的状态和消息入口。
+创建子 Issue 时检查父 Issue 的操作权限，并写入 `parent_issue_id`。执行子会话沿用现有的会话创建流程。v4 从空库启动。新建 Issue 和会话默认独立。
 
 发布或修改 Update 时，`issueService` 根据活动 run 核对调用者是该 Issue 所绑定顶层会话中的协调 Agent，并在同一事务校验 Update 归属和每条源消息，再保存摘要和引用。子会话的回报一旦写入其所属协作会话，也可以作为 Update 的源消息。
 

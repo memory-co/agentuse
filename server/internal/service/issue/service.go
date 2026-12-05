@@ -37,7 +37,7 @@ type Service struct {
 	Runs interface {
 		AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
 	}
-	Kick func()
+	NotifyIssue func(context.Context, int64, string)
 }
 
 func notFound(err error) error {
@@ -47,9 +47,14 @@ func notFound(err error) error {
 	return err
 }
 
-func (s *Service) CreateRoot(ctx context.Context, u sdk.User, req sdk.CreateConversationRequest) (sdk.Conversation, *sdk.Reply, error) {
-	v, reply, _, err := s.create(ctx, u, req, "", 0)
-	return v, reply, err
+var ErrBinding = errors.New("Issue 或会话已绑定")
+
+func (s *Service) notify(ctx context.Context, record database.Issue) {
+	if record.ConversationID != "" {
+		s.Conversations.NotifyConversation(ctx, record.ConversationID)
+	} else if s.NotifyIssue != nil {
+		s.NotifyIssue(ctx, record.IssueID, record.Owner)
+	}
 }
 
 func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
@@ -57,49 +62,112 @@ func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueReq
 	if title == "" {
 		return sdk.IssueDetail{}, fmt.Errorf("Issue 标题不能为空")
 	}
-	_, _, detail, err := s.create(ctx, u, sdk.CreateConversationRequest{Title: title}, req.Body, req.ParentID)
-	return detail, err
-}
-
-func (s *Service) create(ctx context.Context, u sdk.User, req sdk.CreateConversationRequest, body string, parentID int64) (v sdk.Conversation, reply *sdk.Reply, detail sdk.IssueDetail, err error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
-		return
+		return sdk.IssueDetail{}, err
 	}
 	defer tx.Rollback()
-	var parent *int64
-	if parentID != 0 {
-		if _, _, err = s.lookup(ctx, tx, u, nil, parentID); err != nil {
-			return
+	if req.ParentID != 0 {
+		if _, _, err = s.lookup(ctx, tx, u, nil, req.ParentID); err != nil {
+			return sdk.IssueDetail{}, err
 		}
-		parent = &parentID
 	}
-	v, reply, err = s.Conversations.CreateConversationIn(ctx, tx, u, "", req.Title, req.Prompt, req.ToAgentIDs, req.ToUserIDs, sdk.ConversationModeCollaborative, nil)
+	id, err := database.ReserveIssueNumber(ctx, tx)
 	if err != nil {
-		return
-	}
-	var id int64
-	if id, err = database.ReserveIssueNumber(ctx, tx); err != nil {
-		return
+		return sdk.IssueDetail{}, err
 	}
 	now := s.Now().Unix()
-	record := database.Issue{WorkspaceID: workspace.ID(ctx), ConversationID: v.ID, IssueID: id, ParentIssueID: parent, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
-	version := database.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: database.Text(body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
-	if err = tx.Create(&record).Error; err != nil {
-		return
+	record := database.Issue{WorkspaceID: workspace.ID(ctx), IssueID: id, Title: database.Text(title), Owner: u.ID, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
+	if req.ParentID != 0 {
+		record.ParentIssueID = &req.ParentID
 	}
-	if err = tx.Create(&version).Error; err != nil {
-		return
+	if req.ConversationID != "" {
+		if _, err := s.checkBinding(ctx, tx, u, record, req.ConversationID); err != nil {
+			return sdk.IssueDetail{}, err
+		}
+		record.ConversationID = req.ConversationID
 	}
-	if err = tx.Commit().Error; err != nil {
-		return
+	insert := tx
+	if record.ConversationID == "" {
+		insert = insert.Omit("ConversationID")
 	}
-	v.IssueID, v.IssueStatus = id, "open"
-	detail.Issue = view(record, v.Title)
-	detail.Body, err = versionView(version)
-	s.Conversations.NotifyConversation(ctx, v.ID)
-	s.Kick()
-	return
+	if err := insert.Create(&record).Error; err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	version := database.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: database.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
+	if err := tx.Create(&version).Error; err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	if err := tx.Commit().Error; err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	s.notify(ctx, record)
+	body, err := versionView(version)
+	return sdk.IssueDetail{Issue: view(record), Body: body}, err
+}
+
+func (s *Service) checkBinding(ctx context.Context, tx *gorm.DB, u sdk.User, record database.Issue, conversationID string) (sdk.Conversation, error) {
+	v, err := s.Conversations.LookupConversation(ctx, tx, u, conversationID)
+	if err != nil {
+		return v, err
+	}
+	if record.ConversationID != "" || v.IssueID != 0 {
+		return v, ErrBinding
+	}
+	if v.UserID != record.Owner {
+		return v, conversation.ErrConversationScope
+	}
+	if record.Status == "closed" && v.Status != sdk.ConversationIdle && v.Status != sdk.ConversationResolved {
+		return v, conversation.ErrConversationState
+	}
+	return v, nil
+}
+
+func (s *Service) Bind(ctx context.Context, u sdk.User, id int64, input sdk.BindIssueConversation) (sdk.IssueDetail, error) {
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	defer tx.Rollback()
+	record, _, err := s.lookup(ctx, tx, u, nil, id)
+	if err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	conversationID := input.ConversationID
+	if input.CreateConversation {
+		if conversationID != "" {
+			return sdk.IssueDetail{}, fmt.Errorf("请选择已有会话或创建会话")
+		}
+		if record.ConversationID != "" {
+			return sdk.IssueDetail{}, ErrBinding
+		}
+		owner := u
+		owner.ID = record.Owner
+		created, _, err := s.Conversations.CreateConversationIn(ctx, tx, owner, "", string(record.Title), "", nil, nil, sdk.ConversationModeCollaborative, nil)
+		if err != nil {
+			return sdk.IssueDetail{}, err
+		}
+		conversationID = created.ID
+	}
+	if conversationID == "" {
+		return sdk.IssueDetail{}, fmt.Errorf("会话 ID 不能为空")
+	}
+	// Retrying the same pair is idempotent. An existing pair cannot be changed.
+	if record.ConversationID != conversationID {
+		if _, err = s.checkBinding(ctx, tx, u, record, conversationID); err != nil {
+			return sdk.IssueDetail{}, err
+		}
+		if err = tx.Model(&database.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).
+			Updates(map[string]any{"conversation_id": conversationID, "updated_at": s.Now().Unix()}).Error; err != nil {
+			return sdk.IssueDetail{}, err
+		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	record.ConversationID = conversationID
+	s.notify(ctx, record)
+	return s.Get(ctx, u, nil, id)
 }
 
 func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, conversationID string, closed bool) (sdk.Conversation, bool, error) {
@@ -134,22 +202,72 @@ func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, convers
 }
 
 func (s *Service) SetClosed(ctx context.Context, u sdk.User, id int64, closed bool) (sdk.IssueDetail, error) {
-	record, _, err := s.lookup(ctx, s.DB, u, nil, id)
+	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.IssueDetail{}, err
 	}
-	if _, _, err = s.SetConversationClosed(ctx, u, record.ConversationID, closed); err != nil {
+	defer tx.Rollback()
+	record, v, err := s.lookup(ctx, tx, u, nil, id)
+	if err != nil {
 		return sdk.IssueDetail{}, err
 	}
+	state := "open"
+	if closed {
+		state = "closed"
+	}
+	if record.Status != state {
+		if closed && v.ID != "" && v.Status != sdk.ConversationIdle && v.Status != sdk.ConversationResolved {
+			return sdk.IssueDetail{}, conversation.ErrConversationState
+		}
+		record.Status, record.UpdatedAt = state, s.Now().Unix()
+		if err := tx.Model(&database.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).Updates(map[string]any{"status": state, "updated_at": record.UpdatedAt}).Error; err != nil {
+			return sdk.IssueDetail{}, err
+		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	s.notify(ctx, record)
 	return s.Get(ctx, u, nil, id)
 }
 
 func (s *Service) Delete(ctx context.Context, u sdk.User, id int64, recursive bool) error {
-	record, _, err := s.lookup(ctx, s.DB, u, nil, id)
+	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
 	}
-	return s.DeleteConversation(ctx, u, record.ConversationID, recursive)
+	defer tx.Rollback()
+	record, _, err := s.lookup(ctx, tx, u, nil, id)
+	if err != nil {
+		return err
+	}
+	if record.ConversationID != "" {
+		tx.Rollback()
+		return s.DeleteConversation(ctx, u, record.ConversationID, recursive)
+	}
+	if err := deleteIssue(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+	s.notify(ctx, record)
+	return nil
+}
+
+func deleteIssue(ctx context.Context, tx *gorm.DB, id int64) error {
+	for _, query := range []string{
+		"UPDATE issues SET parent_issue_id=NULL WHERE parent_issue_id=?",
+		"DELETE FROM issue_update_messages WHERE update_id IN (SELECT update_id FROM issue_updates WHERE issue_id=?)",
+		"DELETE FROM issue_updates WHERE issue_id=?",
+		"DELETE FROM issue_versions WHERE issue_id=?",
+		"DELETE FROM issues WHERE issue_id=?",
+	} {
+		if _, err := database.Exec(ctx, tx, query, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string, recursive bool) error {
@@ -166,18 +284,8 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 		if v.IssueID == 0 {
 			continue
 		}
-		if _, err := database.Exec(ctx, tx, "UPDATE issues SET parent_issue_id=NULL WHERE parent_issue_id=?", v.IssueID); err != nil {
+		if err := deleteIssue(ctx, tx, v.IssueID); err != nil {
 			return err
-		}
-		for _, query := range []string{
-			"DELETE FROM issue_update_messages WHERE update_id IN (SELECT update_id FROM issue_updates WHERE issue_id=?)",
-			"DELETE FROM issue_updates WHERE issue_id=?",
-			"DELETE FROM issue_versions WHERE issue_id=?",
-			"DELETE FROM issues WHERE issue_id=?",
-		} {
-			if _, err := database.Exec(ctx, tx, query, v.IssueID); err != nil {
-				return err
-			}
 		}
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -198,12 +306,18 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 			return record, v, run.ErrAccess
 		}
 	}
+	if record.ConversationID == "" {
+		if !u.IsAdmin() && u.ID != record.Owner {
+			err = database.ErrNotFound
+		}
+		return
+	}
 	v, err = s.Conversations.LookupConversation(ctx, db, u, record.ConversationID)
 	return
 }
 
-func view(r database.Issue, title string) sdk.Issue {
-	out := sdk.Issue{WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: title, Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+func view(r database.Issue) sdk.Issue {
+	out := sdk.Issue{Owner: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	if r.ParentIssueID != nil {
 		out.ParentID = *r.ParentIssueID
 	}
@@ -222,14 +336,31 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 		return sdk.IssueDetail{}, err
 	}
 	body, err := versionAt(ctx, s.DB, id, r.Version)
-	return sdk.IssueDetail{Issue: view(r, v.Title), Body: body}, err
+	item := view(r)
+	item.Execution = v.Status
+	item.CreatedBy = r.Owner
+	return sdk.IssueDetail{Issue: item, Body: body}, err
 }
 
-func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64) (sdk.IssuePage, error) {
+type ListFilter struct{ Scope, Status, Execution string }
+
+func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64, filter ListFilter) (sdk.IssuePage, error) {
 	page := sdk.IssuePage{Items: []sdk.Issue{}}
-	q := s.DB.WithContext(ctx).Table("issues i").Select("i.*, c.title").Joins("JOIN conversations c ON c.id=i.conversation_id").Where("i.workspace_id=?", workspace.ID(ctx))
+	q := s.DB.WithContext(ctx).Table("issues i").Select("i.*, COALESCE(c.created_by,i.owner) AS created_by, COALESCE(c.status,'') AS execution").Joins("LEFT JOIN conversations c ON c.id=i.conversation_id AND c.workspace_id=i.workspace_id").Where("i.workspace_id=?", workspace.ID(ctx))
 	if !u.IsAdmin() {
-		q = q.Where("(c.user_id=? OR c.created_by=?)", u.ID, u.ID)
+		q = q.Where("(i.owner=? OR c.created_by=?)", u.ID, u.ID)
+	}
+	if filter.Scope == "mine" {
+		q = q.Where("COALESCE(c.created_by,i.owner)=?", u.ID)
+	}
+	if filter.Scope == "participating" {
+		q = q.Where("(c.created_by=? OR i.owner=?)", u.ID, u.ID)
+	}
+	if filter.Status != "" && filter.Status != "all" {
+		q = q.Where("i.status=?", filter.Status)
+	}
+	if filter.Execution != "" && filter.Execution != "all" {
+		q = q.Where("c.status=?", filter.Execution)
 	}
 	if parent != 0 {
 		if _, _, err := s.lookup(ctx, s.DB, u, nil, parent); err != nil {
@@ -242,7 +373,8 @@ func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64) (s
 	}
 	var rows []struct {
 		database.Issue
-		Title string
+		CreatedBy string
+		Execution string
 	}
 	if err := q.Order("i.issue_id DESC").Limit(pageSize + 1).Scan(&rows).Error; err != nil {
 		return page, err
@@ -252,7 +384,9 @@ func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64) (s
 		page.NextCursor = rows[pageSize-1].IssueID
 	}
 	for _, row := range rows {
-		page.Items = append(page.Items, view(row.Issue, row.Title))
+		item := view(row.Issue)
+		item.Owner, item.CreatedBy, item.Execution = row.Owner, row.CreatedBy, row.Execution
+		page.Items = append(page.Items, item)
 	}
 	return page, nil
 }
@@ -334,7 +468,7 @@ func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSou
 	if err := tx.Commit().Error; err != nil {
 		return sdk.IssueVersion{}, err
 	}
-	s.Conversations.NotifyConversation(ctx, v.ID)
+	s.notify(ctx, record)
 	return versionView(version)
 }
 

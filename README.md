@@ -68,7 +68,9 @@ public_url: https://agentuse.example.com
 
 保存后重启 Server。登录链接、设备安装命令和安装脚本统一使用这个地址；未配置时使用本机监听地址。可用 `--public-url` 或 `AGENTUSE_PUBLIC_URL` 临时覆盖，详见 [Server CLI](docs/server/cli.md)。
 
-### Kubernetes 部署
+#> **v4 从空库启动。** 使用新的数据库和文件存储，首次启动会创建 Default 工作区。设备需要重新注册。[数据库说明](docs/server/database.md)
+
+## Kubernetes 部署
 
 Server 镜像 `ghcr.io/memory-co/agentuse-server:main` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。GHCR 包为私有时，先按部署指南配置 `imagePullSecrets`。克隆仓库后，选择下面一种安装方式。[镜像拉取配置](docs/server/kubernetes.md#镜像拉取权限)
 
@@ -84,17 +86,17 @@ helm upgrade --install agentuse ./deploy/helm/agentuse
 
 ### 2. 接入一台电脑
 
-登录管理页面并添加设备，点击「复制注册命令」。在要接入的电脑上打开终端，粘贴并运行。命令会从 Server 下载并运行 `setup.sh`。脚本会复用或安装 Client，然后注册设备并启动后台服务。设备在线后会在页面上报告本机检测到的 harness。
+打开「设置 → 设备与 Harness」并添加设备，点击「复制注册命令」。在要接入的电脑上打开终端，粘贴并运行。命令会从 Server 下载并运行 `setup.sh`。脚本会复用或安装 Client，然后注册设备并启动后台服务。设备在线后会在页面上报告本机检测到的 harness。
 
 ### 3. 选择开启哪些 harness
 
-在这台 device 下打开要用的 harness 开关(默认都关)。之后在「Agent」页建一个 agent(起个名字，选它跑在哪台 device 的哪个 harness 上，以后能切换),再在「会话」页选 agent、写 prompt 开一个会话，会派到 agent 绑定的那台 device 上,进度和回复实时显示，可以接着回复，也可以在执行中给相同 agent 插话。
+在设备下启用要用的 harness。到「Agent」创建 Agent，选择设备和 harness，再到「探索」选 Agent 并发起会话。进度和回复会实时显示。会话和 Issue 可以分别创建，也可以一对一绑定。
 
 ### Workspace
 
-首次启动会创建 `default` 工作区，升级时已有数据也会归入这个工作区。实例管理员可以从顶栏创建其他工作区，工作区管理员可在「用户」页管理成员及角色。加入多个工作区的账号可以从顶栏切换。
+首次启动会创建 `default` 工作区。实例管理员可以从左侧工作区切换器创建其他工作区，工作区管理员可在「设置 → 工作区成员」管理成员及角色。
 
-一台电脑可以接入同一个 Server 的多个工作区。分别切换到目标工作区，在「连接设备」创建设备并复制注册命令，依次在这台电脑运行。Client 会分别保存设备注册和凭据，并由同一个后台进程连接。
+一台电脑可以接入同一个 Server 的多个工作区。分别切换到目标工作区，在「设置 → 设备与 Harness」创建设备并复制注册命令，依次在这台电脑运行。Client 会分别保存设备注册和凭据，并由同一个后台进程连接。
 
 [Workspace 设计与兼容说明](designs/v3/server-workspace.md)
 

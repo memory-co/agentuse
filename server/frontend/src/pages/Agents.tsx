@@ -1,13 +1,13 @@
 import { useState } from 'react';
+import { Catalog } from '@/components/Catalog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import type { Agent, AgentVersion, User, Device } from '@/lib/types';
 import { t, useT } from '@/lib/i18n';
@@ -51,23 +51,68 @@ export function Agents({ me }: { me: User }) {
  const agents = useAgents();
  const devices = useDevices();
  const skills = useSkills();
- const versions = useSkillCatalogVersions(skills.data);
+ const [editorOpen, setEditorOpen] = useState(false);
+ const versions = useSkillCatalogVersions(editorOpen ? skills.data : []);
  const empty = {id:'',name:'',description:'',runtime:'',model:'',instructions:'',skills:[] as string[]};
  const [form,setForm] = useState(empty);
  const [editing,setEditing] = useState<Agent|null>(null);
  const [historyID,setHistoryID] = useState('');
  const history = useAgentVersions(historyID);
  const label = (zh:string,en:string)=> t('nav.language')==='English'?zh:en;
- function load(a:Agent,v?:AgentVersion){setEditing(a);setForm({id:a.id,name:v?.name??a.name,description:v?.description??a.description,runtime:rtKey({device_id:v?.device_id??a.device_id??'',harness:v?.harness??a.harness}),model:v?.model??a.model??'',instructions:v?.instructions??a.instructions??'',skills:(v?.skills??a.skills??[]).map(s=>s.skill_version_id)});}
+ function load(a:Agent,v?:AgentVersion){setEditorOpen(true);setEditing(a);setForm({id:a.id,name:v?.name??a.name,description:v?.description??a.description,runtime:rtKey({device_id:v?.device_id??a.device_id??'',harness:v?.harness??a.harness}),model:v?.model??a.model??'',instructions:v?.instructions??a.instructions??'',skills:(v?.skills??a.skills??[]).map(s=>s.skill_version_id)});}
  const save = useSaveAgent();
  const del = useDeleteAgent();
  const submit = () => {
   const { runtime, skills: skillVersionIds, ...fields } = form;
   const draft = { ...fields, ...parseRt(runtime), skillVersionIds };
-  save.mutate({ draft, editing, versions: versions.data }, { onSuccess: () => { setForm(empty); setEditing(null); } });
+  save.mutate({ draft, editing, versions: versions.data }, { onSuccess: () => { setForm(empty); setEditing(null); setEditorOpen(false); } });
  };
- return <div className="grid grid-cols-1 gap-4 sm:gap-5">
-  <Card><CardHeader><CardTitle>{editing?label('发布 agent 新版本','Publish agent version'):t('agents.newTitle')}</CardTitle><CardDescription>{t('agents.newText')}</CardDescription></CardHeader><CardContent>
+ const name = (agent: Agent) => agent.name || agent.id;
+ const entries = agents.data ?? [];
+ const harnesses = [...new Set(entries.map(agent => agent.harness))].filter(Boolean).sort();
+ if (agents.isPending) return <Loading />;
+ if (agents.isError) return <ErrorState error={agents.error} />;
+ return <>
+  <Catalog title={t('nav.agents')} entries={entries} identify={agent => agent.id} name={name}
+    badges={agent => <span className="block text-xs font-normal text-muted-foreground">@{agent.id}</span>}
+    actions={<Button size="sm" onClick={() => { save.reset(); setForm(empty); setEditing(null); setEditorOpen(true); }}>{t('agents.newTitle')}</Button>}
+    personal={[{ id: 'mine', label: t('v4.mine'), matches: agent => agent.user_id === me.id }]}
+    shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...harnesses.map(harness => ({
+      id: 'harness:' + harness, label: harness, matches: (agent: Agent) => agent.harness === harness,
+    }))]}
+    columns={[
+      { key: 'harness', label: t('v4.harness'), value: agent => agent.harness, compact: true },
+      { key: 'version', label: t('v4.version'), value: agent => 'v' + agent.version },
+      { key: 'owner', label: t('v4.owner'), value: agent => agent.user_id === me.id ? t('v4.me') : agent.user_id },
+    ]}
+    detail={agent => <section className="grid gap-4">
+      <div className="grid gap-1 text-sm"><p className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
+        <p>{agent.description}</p><p>{devices.data?.find(device => device.id === agent.device_id)?.name || agent.device_id} · {agent.harness}</p>
+        {agent.model && <p>{t('run.model')} · {agent.model}</p>}
+      </div>
+      {!!agent.skills?.length && <div><h3 className="mb-2 font-medium">Skills</h3><ul className="space-y-1 text-sm">
+        {agent.skills?.map(skill => <li key={skill.skill_version_id}>{skills.data?.find(item => item.id === skill.skill_id)?.current_version.name ?? skill.skill_id}</li>)}
+      </ul></div>}
+      <div className="flex flex-wrap gap-1">
+        {(me.role === 'admin' || agent.user_id === me.id) && <><Button variant="outline" size="sm" onClick={() => { save.reset(); load(agent); }}>{label('编辑', 'Edit')}</Button>
+          <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(agent.id)}>
+            <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('common.delete')}><Trash2 /></Button>
+          </Confirm></>}
+        <Button variant="outline" size="sm" aria-expanded={historyID === agent.id} onClick={() => setHistoryID(historyID === agent.id ? '' : agent.id)}>{label('历史版本', 'History')}</Button>
+      </div>
+      {del.isError && <ErrorState error={del.error} />}
+      {historyID === agent.id && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> : <div className="grid gap-2">
+        {history.data.map(version => <details key={version.id} className="rounded-md border p-2 text-sm">
+          <summary>v{version.version} · {version.name} · {new Date(version.created_at * 1000).toLocaleString()}</summary>
+          <pre className="my-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(version, null, 2)}</pre>
+          {(me.role === 'admin' || agent.user_id === me.id) && <Button variant="outline" size="sm" onClick={() => load(agent, version)}>{label('以此配置发布新版本', 'Use this configuration')}</Button>}
+        </details>)}
+      </div>)}
+    </section>}
+  />
+  <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="sm:max-w-3xl">
+    <DialogTitle>{editing ? label('发布 Agent 新版本', 'Publish Agent version') : t('agents.newTitle')}</DialogTitle>
+    <DialogDescription>{t('agents.newText')}</DialogDescription>
   <form className="grid gap-3" onSubmit={e=>{e.preventDefault();submit();}}>
    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.5fr)]">
     <Input aria-label="Agent ID" placeholder={t('agents.idPlaceholder')} value={form.id} disabled={!!editing} onChange={e=>setForm({...form,id:e.target.value})}/>
@@ -81,33 +126,8 @@ export function Agents({ me }: { me: User }) {
    {form.skills.map(id=><div key={id} className="text-sm">{versions.data?.find(v=>v.id===id)?.name??id} · v{versions.data?.find(v=>v.id===id)?.version??'?'} <Button variant="ghost" type="button" onClick={()=>setForm({...form,skills:form.skills.filter(x=>x!==id)})}>×</Button></div>)}
    {versions.isError&&<ErrorState error={versions.error}/>}
    {save.isError&&<ErrorState error={save.error}/>}
-   <div className="flex gap-2"><Button type="submit" disabled={!form.runtime||save.isPending||versions.isPending}>{editing?label('发布新版本','Publish version'):t('common.create')}</Button>{editing&&<Button type="button" variant="outline" onClick={()=>{setEditing(null);setForm(empty);}}>{t('common.cancel')}</Button>}</div>
-  </form></CardContent></Card>
-  <Card><CardHeader><CardTitle>{t('agents.listTitle')}</CardTitle></CardHeader><CardContent>
-   {del.isError&&<ErrorState error={del.error}/>}
-   {agents.isPending?<Loading/>:agents.isError?<ErrorState error={agents.error}/>:<Table>
-    <TableHeader className="bg-panel">
-     <TableRow><TableHead>ID</TableHead><TableHead>{t('common.name')}</TableHead><TableHead>{t('agents.runtime')}</TableHead><TableHead>{label('版本','Version')}</TableHead><TableHead/></TableRow>
-    </TableHeader>
-    <TableBody>
-     {agents.data.map(a=><TableRow key={a.id}>
-      <TableCell className="text-xs text-muted-foreground">{a.id}</TableCell>
-      <TableCell className="font-medium">{a.name}</TableCell>
-      <TableCell>{devices.data?.find(d=>d.id===a.device_id)?.name??a.device_id} · {a.harness}</TableCell>
-      <TableCell className="tabular-nums text-muted-foreground">v{a.version}</TableCell>
-      <TableCell>
-       <div className="flex items-center justify-end gap-1">
-        <Button variant="ghost" size="sm" onClick={()=>load(a)}>{label('编辑','Edit')}</Button>
-        <Button variant="ghost" size="sm" onClick={()=>setHistoryID(a.id)}>{label('历史版本','History')}</Button>
-        <Confirm title={t('agents.deleteTitle',{name:a.name})} description={t('agents.deleteText')} action={t('common.delete')} onConfirm={()=>del.mutate(a.id)}>
-         <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('common.delete')}><Trash2/></Button>
-        </Confirm>
-       </div>
-      </TableCell>
-     </TableRow>)}
-    </TableBody>
-   </Table>}
-  </CardContent></Card>
-  {historyID&&<Card><CardHeader><CardTitle>{historyID} · {label('历史版本','History')}</CardTitle></CardHeader><CardContent>{history.isPending?<Loading/>:history.isError?<ErrorState error={history.error}/>:history.data.map(v=><details key={v.id} className="border-b py-3"><summary className="cursor-pointer">v{v.version} · {v.name} · {new Date(v.created_at*1000).toLocaleString()}</summary><pre className="my-3 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(v,null,2)}</pre><Button variant="outline" onClick={()=>{const a=agents.data?.find(a=>a.id===historyID);if(a)load(a,v);}}>{label('以此配置发布新版本','Use this configuration')}</Button></details>)}<Button variant="ghost" onClick={()=>setHistoryID('')}>{t('common.close')}</Button></CardContent></Card>}
- </div>;
+   <div className="flex gap-2"><Button type="submit" disabled={!form.runtime||save.isPending||versions.isPending}>{editing?label('发布新版本','Publish version'):t('common.create')}</Button><Button type="button" variant="outline" onClick={()=>setEditorOpen(false)}>{t('common.cancel')}</Button></div>
+  </form>
+  </DialogContent></Dialog>
+ </>;
 }

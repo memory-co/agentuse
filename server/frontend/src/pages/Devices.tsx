@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Catalog } from '@/components/Catalog';
+import { workspaceHref } from '@/lib/workspace';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,11 +27,11 @@ function hasNewerRelease(current: string | undefined, latest: string | undefined
   return different !== -1 && installed[different] < release[different];
 }
 
-export function Devices({ me }: { me: User }) {
+export function Devices({ me, manage = false }: { me: User; manage?: boolean }) {
   const t = useT();
-  const devices = useDevices(true);
+  const devices = useDevices(manage);
   const canUpgrade = devices.data?.some(canUpgradeDevice) ?? false;
-  const latest = useClientRelease(canUpgrade);
+  const latest = useClientRelease(manage && canUpgrade);
   const [name, setName] = useState('');
   const [setupCommands, setSetupCommands] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -47,6 +49,23 @@ export function Devices({ me }: { me: User }) {
     return next;
   });
   const add = useCreateDevice(rememberSetup);
+  const label = (device: Device) => device.status in TONE ? t(`devices.status.${device.status}`) : device.status;
+  if (!manage) {
+    if (devices.isPending) return <Loading />;
+    if (devices.isError) return <ErrorState error={devices.error} />;
+    return <Catalog title={t('nav.devices')} entries={devices.data} identify={device => device.id} name={device => device.name || t('devices.unnamed')}
+      personal={[{ id: 'mine', label: t('v4.myDevices'), matches: device => device.user_id === me.id }]}
+      shared={[{ id: 'all', label: t('v4.all'), matches: () => true },
+        ...(['online', 'offline', 'pending'] as const).map(status => ({ id: status, label: t(`devices.status.${status}`), matches: (device: Device) => device.status === status }))]}
+      actions={<Button size="sm" variant="outline" nativeButton={false} render={<a href={workspaceHref('/settings/devices')} />}>{t('devices.settings')}</Button>}
+      columns={[
+        { key: 'status', label: t('issue.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
+        { key: 'version', label: t('v4.version'), value: device => device.client_version || '—' },
+        { key: 'owner', label: t('v4.owner'), value: device => device.user_id === me.id ? t('v4.me') : device.user_id },
+        { key: 'seen', label: t('v4.lastSeen'), value: device => device.last_seen_at ? fmtTime(device.last_seen_at) : '—' },
+      ]}
+      detail={device => <DeviceCard key={device.id} d={device} me={me} readOnly onSetup={rememberSetup} onDelete={() => forgetSetup(device.id)} />} />;
+  }
   return <div className="grid grid-cols-1 gap-4 sm:gap-5">
     <Card>
       <CardHeader><CardTitle>{t('devices.addTitle')}</CardTitle><CardDescription>{t('devices.addText')}</CardDescription></CardHeader>
@@ -65,7 +84,7 @@ export function Devices({ me }: { me: User }) {
   </div>;
 }
 
-function DeviceCard({ d, me, latest, setupCommand, onSetup, onDelete }: { d: Device; me: User; latest?: string; setupCommand?: string; onSetup: (id: string, command: string) => void; onDelete: () => void }) {
+function DeviceCard({ d, me, latest, setupCommand, onSetup, onDelete, readOnly = false }: { d: Device; me: User; readOnly?: boolean; latest?: string; setupCommand?: string; onSetup: (id: string, command: string) => void; onDelete: () => void }) {
   const t = useT();
   const harnesses = useHarnesses();
   const displayName = (n: string) => harnesses.data?.find(a => a.name === n)?.display_name || n;
@@ -86,7 +105,7 @@ function DeviceCard({ d, me, latest, setupCommand, onSetup, onDelete }: { d: Dev
         <CardDescription className="break-words text-xs tabular-nums [overflow-wrap:anywhere]">{meta}</CardDescription>
         {d.status !== 'pending' && <p className="text-sm text-muted-foreground">{t('devices.clientVersion', { version: d.client_version || t('devices.versionUnknown') })}</p>}
       </div>
-      <div className="flex flex-wrap gap-2">
+      {!readOnly && <div className="flex flex-wrap gap-2">
         {canUpgradeDevice(d) && hasNewerRelease(d.client_version, latest) &&
           <Button variant="outline" size="sm" disabled={upgrade.isPending || isDeviceUpgrading(d)} onClick={() => upgrade.mutate()}>
             <ArrowUpCircle />{t('devices.upgradeTo', { version: latest! })}
@@ -97,7 +116,7 @@ function DeviceCard({ d, me, latest, setupCommand, onSetup, onDelete }: { d: Dev
         <Confirm title={t('devices.deleteTitle')} description={t('devices.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(undefined, { onSuccess: onDelete })}>
           <Button variant="ghost" size="sm" className="text-destructive"><Trash2 />{t('common.delete')}</Button>
         </Confirm>
-      </div>
+      </div>}
     </CardHeader>
     <CardContent>
       {reset.isError && <ErrorState error={reset.error} />}
@@ -119,7 +138,7 @@ function DeviceCard({ d, me, latest, setupCommand, onSetup, onDelete }: { d: Dev
         <p className="mb-2 text-sm text-muted-foreground">{t('devices.pickHarnesses')}</p>
         <div className="divide-y">
           {d.harnesses.map(a => <label key={a.harness} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-            <Switch checked={a.enabled} disabled={!a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
+            <Switch checked={a.enabled} disabled={readOnly || !a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
             <span className="font-medium">{displayName(a.harness)}</span>
             <span className="min-w-0 break-words text-xs text-muted-foreground">{a.harness} {a.version}{!a.available && t('devices.notDetected')}</span>
           </label>)}

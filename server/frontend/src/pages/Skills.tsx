@@ -1,27 +1,50 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import type { Skill, User } from '@/lib/types';
-import { useDeleteSkill, useDownloadSkillVersion, useSkills, useSkillVersions, useUploadSkill } from '@/services/skills';
+import { useDeleteSkill, useDownloadSkillVersion, useSkillVersions, useUploadSkill } from '@/services/skills';
 
-export function Skills({me:_me}:{me:User}) {
- const t=useT();const label=(zh:string,en:string)=>t('nav.language')==='English'?zh:en;
- const skills=useSkills();
- const [uploadKey,setUploadKey]=useState(0);
- const [selected,setSelected]=useState<Skill|null>(null);const [file,setFile]=useState<File|null>(null);const [historyID,setHistoryID]=useState('');
- const versions=useSkillVersions(historyID);
- const upload=useUploadSkill();
- const del=useDeleteSkill();
- const download=useDownloadSkillVersion();
- const submit = () => {
-  if (file) upload.mutate({ file, selected }, { onSuccess: () => { setFile(null); setSelected(null); setUploadKey(key => key + 1); } });
- };
- return <div className="grid gap-4"><Card><CardHeader><CardTitle>{selected?`${selected.current_version.name} · ${label('发布新版本','Publish version')}`:label('新建 skill','New skill')}</CardTitle><CardDescription>{label('上传根目录包含 SKILL.md 的 ZIP。已发布版本不可修改；更新 skill 不会自动改变 agent。','Upload a ZIP with SKILL.md at its root. Published versions are immutable; skill updates do not change agent versions.')}</CardDescription></CardHeader><CardContent><form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();submit();}}><Input key={`${selected?.id??'new'}-${uploadKey}`} aria-label="Skill ZIP" type="file" accept=".zip,application/zip" onChange={e=>setFile(e.target.files?.[0]??null)} required/><Button type="submit" disabled={!file||upload.isPending}>{selected?label('发布新版本','Publish version'):t('common.create')}</Button>{selected&&<Button type="button" variant="outline" onClick={()=>{setSelected(null);setFile(null);}}>{t('common.cancel')}</Button>}</form>{upload.isError&&<ErrorState error={upload.error}/>}</CardContent></Card>
- {del.isError&&<ErrorState error={del.error}/>} {download.isError&&<ErrorState error={download.error}/>}
- {skills.isPending?<Loading/>:skills.isError?<ErrorState error={skills.error}/>:skills.data.map(s=><Card key={s.id}><CardHeader><CardTitle>{s.current_version.name} · v{s.current_version.version}</CardTitle><CardDescription>{s.current_version.description}</CardDescription></CardHeader><CardContent><p className="mb-3 break-all font-mono text-xs text-muted-foreground">{s.id}</p><div className="flex gap-2"><Button variant="outline" onClick={()=>{setSelected(s);setFile(null);}}>{label('上传新版本','Upload version')}</Button><Button variant="outline" onClick={()=>setHistoryID(s.id)}>{label('历史版本','History')}</Button><Confirm title={t('common.delete')} description={label('已发布的包和 agent 引用会保留。','Published packages and agent references will be retained.')} action={t('common.delete')} onConfirm={()=>del.mutate(s.id)}><Button variant="ghost">{t('common.delete')}</Button></Confirm></div></CardContent></Card>)}
- {historyID&&<Card><CardHeader><CardTitle>{label('历史版本','History')}</CardTitle></CardHeader><CardContent>{versions.isPending?<Loading/>:versions.isError?<ErrorState error={versions.error}/>:versions.data.map(v=><div key={v.id} className="border-b py-3"><p>{v.name} · v{v.version} · {v.size_bytes} bytes</p><p className="break-all font-mono text-xs text-muted-foreground">SHA256 {v.sha256}</p><Button variant="ghost" onClick={()=>download.mutate(v)}>{label('下载 ZIP','Download ZIP')}</Button></div>)}<Button variant="ghost" onClick={()=>setHistoryID('')}>{t('common.close')}</Button></CardContent></Card>}
- </div>;
+export function SkillUploadForm({ skill, onSaved }: { skill: Skill | null; onSaved: () => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const [file, setFile] = useState<File | null>(null);
+  const upload = useUploadSkill();
+  return <form className="grid gap-3" onSubmit={event => {
+    event.preventDefault();
+    if (file) upload.mutate({ file, selected: skill }, { onSuccess: onSaved });
+  }}>
+    <p className="text-sm text-muted-foreground">{locale === 'zh' ? '上传根目录包含 SKILL.md 的 ZIP。发布后的版本保持不变。' : 'Upload a ZIP with SKILL.md at its root. Published versions are immutable.'}</p>
+    <Input aria-label="Skill ZIP" type="file" accept=".zip,application/zip" onChange={event => setFile(event.target.files?.[0] ?? null)} required />
+    <Button type="submit" disabled={!file || upload.isPending}>{skill ? t('v4.version') : t('common.create')}</Button>
+    {upload.isError && <ErrorState error={upload.error} />}
+  </form>;
+}
+
+export function SkillDetails({ skill, me, onPublish }: { skill: Skill; me: User; onPublish: () => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const [history, setHistory] = useState(false);
+  const versions = useSkillVersions(history ? skill.id : '');
+  const remove = useDeleteSkill();
+  const download = useDownloadSkillVersion();
+  return <div className="grid gap-3 text-sm">
+    <p>v{skill.current_version.version} · {skill.current_version.description}</p>
+    <div className="flex flex-wrap gap-2">
+      <Button size="sm" variant="outline" onClick={() => download.mutate(skill.current_version)}>{locale === 'zh' ? '下载 ZIP' : 'Download ZIP'}</Button>
+      <Button size="sm" variant="outline" aria-expanded={history} onClick={() => setHistory(value => !value)}>{locale === 'zh' ? '历史版本' : 'History'}</Button>
+      {(me.role === 'admin' || me.id === skill.user_id) && <>
+        <Button size="sm" variant="outline" onClick={onPublish}>{locale === 'zh' ? '上传新版本' : 'Upload version'}</Button>
+        <Confirm title={t('common.delete')} description={locale === 'zh' ? '已发布的包和 Agent 引用会保留。' : 'Published packages and Agent references are retained.'}
+          action={t('common.delete')} onConfirm={() => remove.mutate(skill.id)}><Button size="sm" variant="ghost">{t('common.delete')}</Button></Confirm>
+      </>}
+    </div>
+    {(remove.isError || download.isError) && <ErrorState error={remove.error ?? download.error} />}
+    {history && (versions.isPending ? <Loading /> : versions.isError ? <ErrorState error={versions.error} />
+      : <ul className="divide-y">{versions.data.map(version => <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span>v{version.version} · {version.size_bytes.toLocaleString(locale)} B</span>
+        <Button variant="ghost" size="sm" onClick={() => download.mutate(version)}>{locale === 'zh' ? '下载 ZIP' : 'Download ZIP'}</Button>
+      </li>)}</ul>)}
+  </div>;
 }

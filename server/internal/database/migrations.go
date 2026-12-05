@@ -3,55 +3,67 @@ package database
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"github.com/memory-co/agentuse/internal/workspace"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-const InitialMigration = "0001_initial"
-const UpgradeMigration = "0002_server_upgrades"
-const ClientVersionMigration = "0005_client_version"
-const RunEventPageMigration = "0006_run_event_page"
+const InitialMigration = "0001_v4"
 
+// V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {
-	return append([]*gormigrate.Migration{{ID: InitialMigration, Migrate: func(db *gorm.DB) error {
-		models := []any{&User{}, &initialDevice{}, &DeviceHarness{}, &DeviceCapability{}, &Conversation{}, &Message{}, &ConversationRound{}, &Agent{}, &AgentVersion{}, &AgentVersionSkill{}, &Skill{}, &SkillVersion{}, &Attachment{}, &initialRun{}, &RunInput{}, &RunEvent{}, &RunRequest{}, &RunControl{}, &TransactionLock{}}
-		db = db.Session(&gorm.Session{NewDB: true})
-		for _, model := range models {
-			query := db.Session(&gorm.Session{NewDB: true})
-			if db.Dialector.Name() == "mysql" {
-				query = query.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
-			}
-			if err := query.Migrator().CreateTable(model); err != nil {
-				return fmt.Errorf("migration %s: create %T: %w", InitialMigration, model, err)
-			}
-		}
-		return db.Create(&TransactionLock{ID: 1}).Error
-	}}, {ID: UpgradeMigration, Migrate: func(db *gorm.DB) error {
-		if db.Dialector.Name() == "mysql" {
-			db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
-		}
-		return db.Migrator().CreateTable(&ServerUpgrade{})
-	}}}, securityMigration(), deviceKeyMigration(), clientVersionMigration(), &gormigrate.Migration{
-		ID: RunEventPageMigration,
-		Migrate: func(db *gorm.DB) error {
-			if db.Migrator().HasIndex(&RunEvent{}, "run_events_run_page") {
-				return nil
-			}
-			return db.Exec("CREATE INDEX run_events_run_page ON run_events (conversation_id, run_id, id)").Error
-		},
-	}, issueMigration(), workspaceMigration())
+	return []*gormigrate.Migration{
+		// MySQL commits DDL separately. This marker makes interrupted v4
+		// initialization distinguishable from unversioned existing tables.
+		{ID: "0000_v4_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
+		{ID: InitialMigration, Migrate: initializeV4},
+	}
 }
 
-func clientVersionMigration() *gormigrate.Migration {
-	return &gormigrate.Migration{ID: ClientVersionMigration, Migrate: func(db *gorm.DB) error {
-		if db.Migrator().HasColumn(&Device{}, "ClientVersion") {
-			return nil
+func initializeV4(db *gorm.DB) error {
+	models := []any{
+		&Workspace{}, &WorkspaceMember{}, &User{}, &Device{}, &DeviceHarness{}, &DeviceCapability{}, &DeviceCertificate{},
+		&Conversation{}, &Message{}, &ConversationRound{}, &Agent{}, &AgentVersion{}, &AgentVersionSkill{},
+		&Skill{}, &SkillVersion{}, &Attachment{}, &Run{}, &RunInput{}, &RunEvent{}, &RunRequest{}, &RunControl{},
+		&IssueNumber{}, &Issue{}, &IssueVersion{}, &IssueUpdate{}, &IssueUpdateMessage{}, &ServerUpgrade{},
+		&AssetReference{}, &IssueView{}, &TransactionLock{},
+	}
+	for _, model := range models {
+		query := db.Session(&gorm.Session{NewDB: true})
+		if query.Migrator().HasTable(model) {
+			continue
 		}
-		return db.Migrator().AddColumn(&Device{}, "ClientVersion")
-	}}
+		if db.Dialector.Name() == "mysql" {
+			query = query.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+		}
+		if err := query.Migrator().CreateTable(model); err != nil {
+			return fmt.Errorf("initialize %T: %w", model, err)
+		}
+	}
+	for _, index := range []struct{ name, table, columns string }{
+		{"conversations_workspace_parent", "conversations", "workspace_id,parent_conversation_id,created_at,id"},
+		{"messages_workspace_conversation", "messages", "workspace_id,conversation_id,seq"},
+		{"issues_workspace_parent", "issues", "workspace_id,parent_issue_id,issue_id"},
+		{"runs_workspace_conversation", "runs", "workspace_id,conversation_id,created_at,id"},
+		{"runs_workspace_updated", "runs", "workspace_id,updated_at"},
+		{"run_events_run_page", "run_events", "conversation_id,run_id,id"},
+	} {
+		if !db.Migrator().HasIndex(index.table, index.name) {
+			if err := db.Exec(fmt.Sprintf("CREATE INDEX %s ON %s (%s)", index.name, index.table, index.columns)).Error; err != nil {
+				return err
+			}
+		}
+	}
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&Workspace{ID: workspace.DefaultID, Name: "Default", CreatedAt: time.Now().Unix()}).Error; err != nil {
+		return err
+	}
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&TransactionLock{ID: 1}).Error
 }
 
 func migrate(db *gorm.DB) error {
@@ -92,13 +104,19 @@ func migrate(db *gorm.DB) error {
 
 func runMigrations(db *gorm.DB) error {
 	db = db.Session(&gorm.Session{NewDB: true})
-	if !db.Migrator().HasTable("schema_migrations") {
+	var applied int64
+	if db.Migrator().HasTable("schema_migrations") {
+		if err := db.Table("schema_migrations").Count(&applied).Error; err != nil {
+			return err
+		}
+	}
+	if applied == 0 {
 		tables, err := db.Migrator().GetTables()
 		if err != nil {
 			return err
 		}
 		for _, table := range tables {
-			if db.Dialector.Name() == "sqlite" && strings.HasPrefix(table, "sqlite_") {
+			if table == "schema_migrations" || (db.Dialector.Name() == "sqlite" && strings.HasPrefix(table, "sqlite_")) {
 				continue
 			}
 			return fmt.Errorf("unsupported database schema: reset the database before starting this version")
@@ -109,5 +127,9 @@ func runMigrations(db *gorm.DB) error {
 	options.ValidateUnknownMigrations = true
 	// SQLite already runs inside its IMMEDIATE transaction. MySQL does not
 	// promise transactional DDL; each completed step is recorded explicitly.
-	return gormigrate.New(db, &options, migrations()).Migrate()
+	err := gormigrate.New(db, &options, migrations()).Migrate()
+	if errors.Is(err, gormigrate.ErrUnknownPastMigration) {
+		return fmt.Errorf("AgentUse v4 requires an empty database for first startup: %w", err)
+	}
+	return err
 }

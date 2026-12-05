@@ -249,121 +249,23 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 	}
 }
 
-func TestSecurityMigrationUpgradesPublishedBaselineWithoutMintingAccess(t *testing.T) {
+func TestV4RejectsV3DatabaseWithoutImportingOrRemovingRows(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	tables, err := db.db.Migrator().GetTables()
-	if err != nil {
+	if err := db.db.Create(&User{ID: "old", Name: "old", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range tables {
-		if strings.HasPrefix(table, "sqlite_") {
-			continue
-		}
-		if err = db.db.Migrator().DropTable(table); err != nil {
-			t.Fatal(err)
-		}
-	}
-	options := *gormigrate.DefaultOptions
-	options.TableName = "schema_migrations"
-	if err = gormigrate.New(db.db, &options, migrations()[:2]).Migrate(); err != nil {
+	if err := db.db.Exec("UPDATE schema_migrations SET id=? WHERE id=?", "0001_initial", InitialMigration).Error; err != nil {
 		t.Fatal(err)
 	}
-	if db.db.Migrator().HasColumn(&Run{}, "AccessTokenHash") || db.db.Migrator().HasColumn(&Device{}, "CredentialGeneration") {
-		t.Fatal("published baseline changed")
-	}
-	if err = db.db.Create(&User{ID: "user", Name: "migration owner", Role: "admin", TokenHash: strings.Repeat("0", 64), CreatedAt: 1}).Error; err != nil {
+	if err := migrate(db.db); !errors.Is(err, gormigrate.ErrUnknownPastMigration) || !strings.Contains(err.Error(), "requires an empty database") {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&Attachment{ID: "at_retained", ConversationID: "conversation", RelativePath: "input.txt", PathHash: strings.Repeat("1", 64), Filename: "input.txt", ContentType: "text/plain", SizeBytes: 5, SHA256: strings.Repeat("2", 64), CreatedBy: "user", Source: "user", CreatedAt: 1}).Error; err != nil {
-		t.Fatal(err)
-	}
-	key, setup := "old-hash", "st_old"
-	if err = db.db.Create(&initialDevice{ID: "device", UserID: "user", Name: "retained", KeyHash: &key, SetupToken: &setup, Status: "offline", CreatedAt: 1}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err = db.db.Create(&initialRun{ID: "run", ConversationID: "conversation", FirstMessageID: "message", AgentID: "agent", AgentVersionID: "version", DeviceID: "device", SessionID: "native", Harness: "test", HarnessRevision: "revision", Status: "running", CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err = migrate(db.db); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var d Device
-	var r Run
-	if err = db.db.Where("id=?", "device").Take(&d).Error; err != nil || d.CredentialGeneration != 1 || string(d.Name) != "retained" {
-		t.Fatal(d, err)
-	}
-	if d.SetupToken != nil || d.PublicKeyHash != nil || !db.db.Migrator().HasIndex(&Device{}, "devices_public_key") {
-		t.Fatal("new device key migration did not retire old installation material")
-	}
-
-	if err = db.db.Where("id=?", "run").Take(&r).Error; err != nil || r.AccessTokenHash != nil || r.AccessExpiresAt != nil || r.Status != "running" {
-		t.Fatal("migration fabricated authorization", r, err)
-	}
-	if d.WorkspaceID != "default" || r.WorkspaceID != "default" {
-		t.Fatal("legacy device or run lost ownership", d.WorkspaceID, r.WorkspaceID)
-	}
-	var membership WorkspaceMember
-	if err = db.db.Take(&membership, "workspace_id=? AND user_id=?", "default", "user").Error; err != nil || membership.Role != "admin" {
-		t.Fatal(membership, err)
-	}
-	file, err := ScanAttachment(Row(context.Background(), db.db, AttachmentCols+GetAttachmentClause, "default", "conversation", "at_retained"))
-	if err != nil || file.WorkspaceID != "default" || !file.LegacyStorage || file.RelativePath != "input.txt" {
-		t.Fatal(file, err)
-	}
-	tables, err = db.db.Migrator().GetTables()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range tables {
-		if strings.Contains(name, "grant") || strings.Contains(name, "ticket") {
-			t.Fatal("independent authorization table created", name)
-		}
-	}
-}
-
-func TestIssueMigrationBackfillsOnlyCollaborativeRoots(t *testing.T) {
-	db, err := OpenConfig(backendConfig(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err = db.db.Exec("DELETE FROM schema_migrations WHERE id=?", IssueMigration).Error; err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range []Conversation{
-		{ID: "known-coordination", Mode: "collaborative", UserID: "owner", CreatedBy: "owner", Title: "Existing work", Status: "resolved", CreatedAt: 1, UpdatedAt: 2},
-		{ID: "legacy-single", Mode: "single", UserID: "owner", CreatedBy: "owner", Title: "Standalone", Status: "idle", CreatedAt: 1, UpdatedAt: 2},
-	} {
-		if err = db.db.Create(&v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err = migrate(db.db); err != nil {
-		t.Fatal(err)
-	}
-	root, err := ScanConversation(Row(context.Background(), db.db, ConversationCols+" WHERE id=?", "known-coordination"))
-	if err != nil || root.IssueID < 10000000 || root.IssueID > 99999999 || root.IssueStatus != "closed" || root.Status != "idle" {
-		t.Fatal(root, err)
-	}
-	version := IssueVersion{}
-	if err = db.db.Take(&version, "issue_id=? AND version=1", root.IssueID).Error; err != nil || version.AuthorUserID != "owner" || version.MessageIDs != "[]" {
-		t.Fatal(version, err)
-	}
-	legacy, err := ScanConversation(Row(context.Background(), db.db, ConversationCols+" WHERE id=?", "legacy-single"))
-	if err != nil || legacy.IssueID != 0 {
-		t.Fatal(legacy, err)
-	}
-	if err = migrate(db.db); err != nil {
-		t.Fatal(err)
-	}
-	var allocated int64
-	if err = db.db.Model(&IssueNumber{}).Count(&allocated).Error; err != nil || allocated != 1 {
-		t.Fatal(allocated, err)
+	var count int64
+	if err := db.db.Model(&User{}).Where("id=?", "old").Count(&count).Error; err != nil || count != 1 {
+		t.Fatal(count, err)
 	}
 }

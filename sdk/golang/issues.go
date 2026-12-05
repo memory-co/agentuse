@@ -7,9 +7,12 @@ import (
 )
 
 type Issue struct {
+	Owner          string `json:"owner,omitempty"`
+	CreatedBy      string `json:"created_by,omitempty"`
+	Execution      string `json:"execution,omitempty" enum:"idle,pending,running,waiting,resolved"`
 	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ID             int64  `json:"issue_id"`
-	ConversationID string `json:"conversation_id"`
+	ConversationID string `json:"conversation_id,omitempty"`
 	ParentID       int64  `json:"parent_issue_id,omitempty"`
 	Title          string `json:"title"`
 	Status         string `json:"status" enum:"open,closed"`
@@ -50,10 +53,16 @@ type IssueVersionPage struct {
 	NextCursor int64                 `json:"next_cursor,omitempty"`
 }
 
+type BindIssueConversation struct {
+	ConversationID     string `json:"conversation_id,omitempty"`
+	CreateConversation bool   `json:"create_conversation,omitempty"`
+}
+
 type CreateIssueRequest struct {
-	Title    string `json:"title"`
-	Body     string `json:"body,omitempty"`
-	ParentID int64  `json:"parent_issue_id,omitempty"`
+	ConversationID string `json:"conversation_id,omitempty"`
+	Title          string `json:"title"`
+	Body           string `json:"body,omitempty"`
+	ParentID       int64  `json:"parent_issue_id,omitempty"`
 }
 
 type IssueBodyRequest struct {
@@ -88,6 +97,16 @@ type IssueUpdate struct {
 type IssueUpdatePage struct {
 	Items      []IssueUpdate `json:"items" nullable:"false"`
 	NextCursor int64         `json:"next_cursor,omitempty"`
+}
+
+func (c *Client) CreateIssue(ctx context.Context, request CreateIssueRequest) (out IssueDetail, err error) {
+	err = c.do(ctx, "", "POST", "/api/issues", request, &out)
+	return
+}
+
+func (c *Client) BindIssue(ctx context.Context, id int64, request BindIssueConversation) (out IssueDetail, err error) {
+	err = c.do(ctx, "", "PUT", fmt.Sprintf("/api/issues/%d/conversation", id), request, &out)
+	return
 }
 
 func (c *Client) GetIssue(ctx context.Context, id int64) (out IssueDetail, err error) {

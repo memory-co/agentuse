@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 export const defaultWorkspace = 'default';
 const lastWorkspaceKey = 'agentuse.workspace';
-const businessResource = /^\/api\/(agents|browser|conversations|devices|harnesses|issues|skills|users)(?=[/?]|$)/;
+const businessResource = /^\/api\/(agents|assets|browser|conversations|devices|explore|harnesses|issues|models|skills|users)(?=[/?]|$)/;
 
 export function workspaceFromHash() {
   return /^#\/workspaces\/([a-z0-9-]+)(?=\/|$)/.exec(location.hash)?.[1] ?? defaultWorkspace;

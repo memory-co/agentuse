@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/securews"
+	workspaceid "github.com/memory-co/agentuse/internal/workspace"
 	"log"
 	"net/url"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/service/agent"
+	"github.com/memory-co/agentuse/server/internal/service/catalog"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/device"
 	"github.com/memory-co/agentuse/server/internal/service/file"
@@ -46,18 +48,22 @@ type Service struct {
 	UpgradeService      *upgrade.Service
 	Files               *file.Service
 	Skills              *skill.Service
+	Catalog             *catalog.Service
 }
 
 func New(db *database.DB) *Service {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
+	s.Catalog = &catalog.Service{DB: s.DB, Now: now}
 	s.WorkspaceService = &workspace.Service{DB: s.DB, Now: now}
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.DeviceService = &device.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.AgentService = &agent.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.ConversationService = &conversation.Service{DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.RunService = &run.Service{DB: s.DB, Database: db, Now: now}
-	s.IssueService = &issue.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Kick: func() { s.notifier.KickAll() }}
+	s.IssueService = &issue.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, NotifyIssue: func(ctx context.Context, id int64, owner string) {
+		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceid.ID(ctx), Resource: "issues", IssueID: id}, owner)
+	}}
 	s.ConversationService.IssueLifecycle = s.IssueService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService

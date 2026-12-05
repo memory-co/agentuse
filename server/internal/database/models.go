@@ -30,18 +30,18 @@ func (Text) GormDBDataType(db *gorm.DB, _ *schema.Field) string {
 	return "text"
 }
 
-// These definitions are the frozen baseline for migration 0001_initial.
-// Later schema changes belong in new migrations, never in this baseline.
+// The metadata models define the clean v4 schema.
 type User struct {
-	ID        string `gorm:"size:128;primaryKey"`
-	Name      string `gorm:"size:191;not null;uniqueIndex:users_name"`
-	Role      string `gorm:"size:16;not null;default:user"`
-	TokenHash string `gorm:"size:64;not null;uniqueIndex:users_token"`
-	CreatedAt int64  `gorm:"autoCreateTime:false;not null"`
+	WorkspaceID string `gorm:"size:128;not null;default:default;index"`
+	ID          string `gorm:"size:128;primaryKey"`
+	Name        string `gorm:"size:191;not null;uniqueIndex:users_name"`
+	Role        string `gorm:"size:16;not null;default:user"`
+	TokenHash   string `gorm:"size:64;not null;uniqueIndex:users_token"`
+	CreatedAt   int64  `gorm:"autoCreateTime:false;not null"`
 }
 
 type Device struct {
-	WorkspaceID          string  `gorm:"-:migration;default:default"`
+	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
 	ClientVersion        string  `gorm:"size:128;not null;default:''"`
 	PublicKeyHash        *string `gorm:"size:64;uniqueIndex:devices_public_key"`
 	CredentialGeneration int64   `gorm:"not null;default:1"`
@@ -56,7 +56,7 @@ type Device struct {
 }
 
 type DeviceHarness struct {
-	WorkspaceID     string  `gorm:"-:migration;default:default"`
+	WorkspaceID     string  `gorm:"size:128;not null;default:default;index"`
 	DeviceID        string  `gorm:"size:128;primaryKey"`
 	Harness         string  `gorm:"size:128;primaryKey;index:device_harnesses_user_harness,priority:2"`
 	UserID          string  `gorm:"size:128;not null;index:device_harnesses_user_harness,priority:1"`
@@ -69,12 +69,13 @@ type DeviceHarness struct {
 }
 
 type DeviceCapability struct {
-	WorkspaceID string `gorm:"-:migration;default:default"`
+	WorkspaceID string `gorm:"size:128;not null;default:default;index"`
 	DeviceID    string `gorm:"size:128;primaryKey"`
 	Capability  string `gorm:"size:128;primaryKey"`
 }
 
 type Conversation struct {
+	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
 	ID                   string  `gorm:"size:128;primaryKey;index:conversations_parent,priority:3"`
 	UserID               string  `gorm:"size:128;not null;index:conversations_user,priority:1"`
 	CreatedBy            string  `gorm:"size:128;not null;index:conversations_created_by,priority:1"`
@@ -88,6 +89,7 @@ type Conversation struct {
 }
 
 type Message struct {
+	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
 	ID                   string  `gorm:"size:128;primaryKey"`
 	Seq                  int64   `gorm:"not null;uniqueIndex:messages_conversation,priority:2;index:messages_replies,priority:3"`
 	ConversationID       string  `gorm:"size:128;not null;uniqueIndex:messages_conversation,priority:1;index:messages_replies,priority:1;uniqueIndex:messages_child_round,priority:1"`
@@ -107,6 +109,7 @@ type Message struct {
 }
 
 type ConversationRound struct {
+	WorkspaceID     string `gorm:"size:128;not null;default:default;index"`
 	ConversationID  string `gorm:"size:128;primaryKey;uniqueIndex:conversation_rounds_active,priority:1"`
 	Seq             int64  `gorm:"primaryKey;autoIncrement:false;check:conversation_rounds_seq,seq>0"`
 	StartMessageSeq int64  `gorm:"not null;check:conversation_rounds_start,start_message_seq>0"`
@@ -118,6 +121,7 @@ type ConversationRound struct {
 }
 
 type Agent struct {
+	WorkspaceID      string `gorm:"size:128;not null;default:default;index"`
 	ID               string `gorm:"size:128;primaryKey"`
 	UserID           string `gorm:"size:128;not null;index:agents_user,priority:1"`
 	CurrentVersionID string `gorm:"size:128;not null"`
@@ -127,6 +131,7 @@ type Agent struct {
 }
 
 type AgentVersion struct {
+	WorkspaceID  string `gorm:"size:128;not null;default:default;index"`
 	ID           string `gorm:"size:128;primaryKey"`
 	AgentID      string `gorm:"size:128;not null;uniqueIndex:agent_versions_agent,priority:1"`
 	Version      int64  `gorm:"not null;uniqueIndex:agent_versions_agent,priority:2;check:agent_versions_positive,version>0"`
@@ -140,6 +145,7 @@ type AgentVersion struct {
 }
 
 type AgentVersionSkill struct {
+	WorkspaceID    string `gorm:"size:128;not null;default:default;index"`
 	AgentVersionID string `gorm:"size:128;primaryKey;uniqueIndex:agent_version_skills_position,priority:1"`
 	SkillID        string `gorm:"size:128;primaryKey"`
 	SkillVersionID string `gorm:"size:128;not null;index:agent_version_skills_version"`
@@ -147,6 +153,7 @@ type AgentVersionSkill struct {
 }
 
 type Skill struct {
+	WorkspaceID      string `gorm:"size:128;not null;default:default;index"`
 	ID               string `gorm:"size:128;primaryKey"`
 	UserID           string `gorm:"size:128;not null;index:skills_user,priority:1"`
 	CurrentVersionID string `gorm:"size:128;not null"`
@@ -156,6 +163,7 @@ type Skill struct {
 }
 
 type SkillVersion struct {
+	WorkspaceID string `gorm:"size:128;not null;default:default;index"`
 	ID          string `gorm:"size:128;primaryKey"`
 	SkillID     string `gorm:"size:128;not null;uniqueIndex:skill_versions_skill,priority:1"`
 	Version     int64  `gorm:"not null;uniqueIndex:skill_versions_skill,priority:2;check:skill_versions_positive,version>0"`
@@ -168,6 +176,8 @@ type SkillVersion struct {
 }
 
 type Attachment struct {
+	LegacyStorage  int16  `gorm:"not null;default:0"`
+	WorkspaceID    string `gorm:"size:128;not null;default:default;index"`
 	ID             string `gorm:"size:128;primaryKey;index:attachments_conversation,priority:3"`
 	ConversationID string `gorm:"size:128;not null;uniqueIndex:attachments_path,priority:1;index:attachments_conversation,priority:1"`
 	RelativePath   Text   `gorm:"not null"`
@@ -185,7 +195,7 @@ type Attachment struct {
 }
 
 type Run struct {
-	WorkspaceID     string  `gorm:"-:migration;default:default"`
+	WorkspaceID     string  `gorm:"size:128;not null;default:default;index"`
 	AccessTokenHash *string `gorm:"size:64;uniqueIndex:runs_access_token"`
 	AccessExpiresAt *int64
 	ID              string  `gorm:"size:128;primaryKey;index:runs_conversation,priority:3"`
@@ -207,7 +217,7 @@ type Run struct {
 }
 
 type RunInput struct {
-	WorkspaceID string `gorm:"-:migration;default:default"`
+	WorkspaceID string `gorm:"size:128;not null;default:default;index"`
 	RunID       string `gorm:"size:128;primaryKey;uniqueIndex:run_inputs_message,priority:1"`
 	InputID     string `gorm:"size:128;primaryKey"`
 	MessageID   string `gorm:"size:128;not null;uniqueIndex:run_inputs_message,priority:2;index:run_inputs_source"`
@@ -215,6 +225,7 @@ type RunInput struct {
 }
 
 type RunEvent struct {
+	WorkspaceID    string `gorm:"size:128;not null;default:default;index"`
 	ID             int64  `gorm:"primaryKey;autoIncrement"`
 	ConversationID string `gorm:"size:128;not null"`
 	SessionID      string `gorm:"size:128;not null;uniqueIndex:run_events_source,priority:2"`
@@ -230,7 +241,7 @@ type RunEvent struct {
 }
 
 type RunRequest struct {
-	WorkspaceID    string `gorm:"-:migration;default:default"`
+	WorkspaceID    string `gorm:"size:128;not null;default:default;index"`
 	RequestID      string `gorm:"size:128;primaryKey"`
 	ConversationID string `gorm:"size:128;not null"`
 	RunID          string `gorm:"size:128;not null"`
@@ -245,6 +256,7 @@ type RunRequest struct {
 }
 
 type RunControl struct {
+	WorkspaceID    string `gorm:"size:128;not null;default:default;index"`
 	Seq            int64  `gorm:"primaryKey;autoIncrement"`
 	ID             string `gorm:"size:128;not null;uniqueIndex:run_controls_id"`
 	ConversationID string `gorm:"size:128;not null"`

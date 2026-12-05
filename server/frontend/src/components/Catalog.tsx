@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { useT } from '@/lib/i18n';
+
+export type CatalogView<T> = { id: string; label: string; matches: (item: T) => boolean };
+
+export function SplitContent({ list, detail, detailLabel, onClose }: {
+  list: ReactNode; detail?: ReactNode; detailLabel?: string; onClose?: () => void;
+}) {
+  const t = useT();
+  const close = useRef<HTMLButtonElement>(null);
+  const open = detail !== undefined;
+  useEffect(() => { if (open) close.current?.focus(); }, [open]);
+  return <div className={cn('grid min-h-0 min-w-0 flex-1 overflow-hidden', open && 'lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]')}>
+    <div className={cn('min-h-0 min-w-0 overflow-auto', open && 'hidden lg:block')}>{list}</div>
+    {open && <section aria-label={detailLabel} className="flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
+      <header className="workspace-pane-header flex-nowrap justify-between">
+        <h2 className="truncate text-sm font-semibold">{detailLabel}</h2>
+        <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
+      </header>
+      {detail}
+    </section>}
+  </div>;
+}
+
+export function PageViews<T>({ current, onSelect, personal, shared, items }: {
+  current: string; onSelect: (id: string) => void; personal: CatalogView<T>[]; shared: CatalogView<T>[]; items?: T[];
+}) {
+  const t = useT();
+  return <aside className="workspace-subnav grid auto-cols-fr grid-flow-col gap-3 p-3 sm:block sm:pt-4">
+    {([{ title: t('v4.personal'), views: personal }, { title: t('v4.shared'), views: shared }]).map(({ title, views }) => <section key={title} className="sm:mb-4">
+      <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{title}</h2>
+      {views.map(view => <Button key={view.id} type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => onSelect(view.id)}
+        aria-pressed={view.id === current} className="w-full justify-between">
+        <span className="truncate">{view.label}</span>{items && <span className="text-xs tabular-nums text-muted-foreground">{items.filter(view.matches).length}</span>}
+      </Button>)}
+    </section>)}
+  </aside>;
+}
+
+export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, empty, detail, badges }: {
+  entries: T[]; identify: (item: T) => string; name: (item: T) => string;
+  columns: { key: string; label: string; value: (item: T) => ReactNode; compact?: boolean }[];
+  personal: CatalogView<T>[]; shared: CatalogView<T>[];
+  actions?: ReactNode; title: string; empty?: ReactNode; detail: (item: T) => ReactNode;
+  badges?: (item: T) => ReactNode;
+}) {
+  const t = useT();
+  const [view, setView] = useState('all');
+  const [selected, setSelected] = useState<string>();
+  const trigger = useRef<HTMLElement | null>(null);
+  const filter = [...personal, ...shared].find(candidate => candidate.id === view);
+  const rows = filter ? entries.filter(filter.matches) : entries;
+  const active = rows.find(item => identify(item) === selected);
+  const visibleColumns = active ? columns.filter(column => column.compact) : columns;
+  return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
+    <PageViews current={view} onSelect={id => { setView(id); setSelected(undefined); }} personal={personal} shared={shared} items={entries} />
+    <SplitContent detailLabel={active === undefined ? undefined : name(active)} detail={active === undefined ? undefined : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{detail(active)}</div>}
+      onClose={() => { setSelected(undefined); requestAnimationFrame(() => trigger.current?.focus()); }}
+      list={<>
+        <header className="workspace-pane-header justify-between">
+          <h1 className="text-sm font-semibold">{title}</h1>{actions}
+        </header>
+        {rows.length === 0 ? <div className="p-4 text-sm text-muted-foreground">{empty ?? t('v4.empty')}</div>
+          : <Table className="workspace-table">
+            <TableHeader><TableRow><TableHead>{t('common.name')}</TableHead>
+              {visibleColumns.map(column => <TableHead key={column.key} className={column.compact ? undefined : 'hidden md:table-cell'}>{column.label}</TableHead>)}
+            </TableRow></TableHeader>
+            <TableBody>{rows.map(item => {
+              const id = identify(item);
+              return <TableRow key={id} data-state={id === selected ? 'selected' : undefined} onClick={event => {
+                trigger.current = event.currentTarget.querySelector('button'); setSelected(id);
+              }} className="cursor-pointer">
+                <TableCell className="whitespace-normal">
+                  <button type="button" className="min-h-8 w-full break-words text-left font-medium focus-visible:outline-ring" aria-pressed={id === selected}
+                    onClick={event => { event.stopPropagation(); trigger.current = event.currentTarget; setSelected(id); }}>{name(item)}{badges?.(item)}</button>
+                </TableCell>
+                {visibleColumns.map(column => <TableCell key={column.key} className={cn('whitespace-normal', !column.compact && 'hidden md:table-cell')}>{column.value(item)}</TableCell>)}
+              </TableRow>;
+            })}</TableBody>
+          </Table>}
+      </>} />
+  </div>;
+}

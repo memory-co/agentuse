@@ -15,9 +15,10 @@ export function isInvalidConversationRound(round?: number) {
   return round !== undefined && (!Number.isSafeInteger(round) || round <= 0);
 }
 
-export function useConversations() {
+export function useConversations(enabled = true) {
   return useQuery({
     queryKey: keys.list,
+    enabled,
     queryFn: ({ signal }) => apiData(api.GET('/api/conversations', { signal })),
     refetchOnWindowFocus: false,
   });

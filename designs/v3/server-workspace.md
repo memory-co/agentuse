@@ -1,6 +1,6 @@
 # Workspace 与多工作区 Client
 
-> 设计草案。描述 Workspace 的归属、授权、Client 注册和升级路径。现有接口与使用手册仍以当前实现为准。
+> v3 设计记录。下文的旧数据回填计划适用于 v3。v4 从空数据库初始化，见[数据库配置与升级](../../docs/server/database.md)。
 
 ## 范围
 
@@ -50,7 +50,7 @@ flowchart LR
 | `users`、`workspace_members` | 每个账号记录一个所属 `workspace_id`，旧账号归 `default`，新账号归创建它的 Workspace。使用 `(workspace_id, user_id)` 保存成员关系和本地角色；账号所属 Workspace 与每次请求的活动 Workspace 可不同。 |
 | `devices`、harness、能力、设备证书记录 | 与登记 Workspace 一致。每条登记独立保存凭据代次、可用 harness 和启用状态。 |
 | Agents、Agent 版本及版本引用、Skills、Skill 版本 | 各自拥有 `workspace_id`，版本和引用只能指向同一 Workspace。发布 Agent 版本时，所选 device、harness 和 Skill 版本都按该 Workspace 校验。 |
-| Issues、占用编号、正文版本、Updates 与来源消息引用 | 与关联的顶层 Conversation 同属一个 Workspace。父子 Issue 也在同一 Workspace，各自继续持有独立的协作会话。 |
+| Issues、占用编号、正文版本、Updates 与来源消息引用 | Issue 可独立存在，绑定的 Conversation 必须同属一个 Workspace。父子 Issue 在同一 Workspace，分别管理各自的关联。 |
 | Conversations、消息、轮次、附件 | 子会话继承父会话的 Workspace。消息接收人、附件与跨会话引用的原有权限规则在该 Workspace 内执行。 |
 | Runs、已受理输入、事件、问题、控制与待投递快照 | 从来源 Conversation 取得 Workspace，再校验 device、Agent 版本、run 及关联消息同属该范围。事件去重和控制回执采用相同的范围。 |
 | Server 升级历史 | 记录在 `default` 内，查询和触发仍要求实例管理员权限。升级作用于整个 Server 进程。 |

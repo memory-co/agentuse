@@ -8,10 +8,11 @@ import { useT } from '@/lib/i18n';
 import { workspaceHref } from '@/lib/workspace';
 import { useCreateWorkspace, type Workspace } from '@/services/workspaces';
 
-export function WorkspacePicker({ active, workspaces, canCreate }: {
+export function WorkspacePicker({ active, workspaces, canCreate, compact }: {
   active?: Workspace;
   workspaces: Workspace[];
   canCreate: boolean;
+  compact?: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -23,8 +24,8 @@ export function WorkspacePicker({ active, workspaces, canCreate }: {
     if (id !== active?.workspace_id) location.hash = workspaceHref('/', id);
   };
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button variant="outline" size="sm" className="max-w-[40%] shrink-0" aria-label={t('workspace.switch')} />}>
-      <Layers /><span className="truncate">{active?.name ?? t('workspace.switch')}</span><ChevronDown />
+    <PopoverTrigger render={<Button variant="outline" size={compact ? "icon-sm" : "sm"} className={compact ? "shrink-0 font-semibold" : "max-w-[40%] shrink-0"} aria-label={t('workspace.switch')} />}>
+      {compact ? active?.name.slice(0, 1).toUpperCase() || <Layers /> : <><Layers /><span className="truncate">{active?.name ?? t('workspace.switch')}</span><ChevronDown /></>}
     </PopoverTrigger>
     <PopoverContent align="end" className="w-64 max-w-[calc(100vw-1.5rem)] p-2">
       <div className="max-h-64 overflow-auto">

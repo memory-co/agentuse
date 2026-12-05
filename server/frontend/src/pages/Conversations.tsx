@@ -1,5 +1,6 @@
 import { workspaceHref } from '@/lib/workspace';
 import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } from '@/components/IssuePanel';
+import { IssueBinding } from '@/components/IssueBinding';
 import { Markdown } from '@/components/Markdown';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
@@ -76,8 +77,8 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
 }
 
 /** Conversation messages, nested conversations and files. */
-export function ConversationView({ id, selectedRound, selectedMessage, issueDetail, selectedUpdate, onDeleted }: {
-  id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; onDeleted: () => void;
+export function ConversationView({ id, selectedRound, selectedMessage, issueDetail, selectedUpdate, compact = false, onDeleted }: {
+  id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted: () => void;
 }) {
   const t = useT();
   const sender = useActiveUserId();
@@ -116,7 +117,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   const resolve = useSetConversationResolved(id);
   const bottom = useRef<HTMLDivElement>(null);
   const count = q.data?.messages.length ?? 0;
-  const issueView = !!issueDetail;
+  const issueView = !!issueDetail && !compact;
   useEffect(() => {
     if (!issueView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
@@ -141,7 +142,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
       {closed ? <><RotateCcw />{t(x.issue_id ? 'issue.reopen' : 'conversation.reopen')}</> : <><CircleCheck />{t(x.issue_id ? 'issue.close' : 'conversation.resolve')}</>}
     </Button>
   );
-  const issueProperties = issueDetail && {
+  const issueProperties = issueView && issueDetail && {
     issue: issueDetail.issue,
     mode: meta,
     statusAction,
@@ -149,13 +150,13 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   };
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b", x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-3")}>
     {x.issue_id
-      ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} />
+      ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} insideIssue={!!issueDetail} />
       : <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
       <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
         <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
       </Button>
-      {!issueView && x.mode === 'collaborative' && <Button variant="ghost" size="sm" className="gap-1.5 px-2 xl:hidden" aria-label={t('nest.children')} aria-haspopup="dialog" onClick={() => setChildrenOpen(true)}>
+      {!issueDetail && x.mode === 'collaborative' && <Button variant="ghost" size="sm" className="gap-1.5 px-2 xl:hidden" aria-label={t('nest.children')} aria-haspopup="dialog" onClick={() => setChildrenOpen(true)}>
         <MessagesSquare /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('nest.children')}</span>
         <span className="text-muted-foreground">{children.data?.length ?? 0}</span>
       </Button>}
@@ -168,17 +169,19 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   return <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {x.issue_id ? toolbar : null}
+    {compact && <a href={workspaceHref('/explore/conversations/' + encodeURIComponent(id))} className="border-b px-4 py-2 text-xs text-link underline">{t('nest.fullConversation')}</a>}
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className={cn("conversation-column grid grid-cols-1 gap-5 py-5 sm:py-6", issueView && "max-w-5xl")}>
         {!x.issue_id && toolbar}
+        {!x.issue_id && selectedRound === undefined && <IssueBinding conversationId={id} />}
 
         {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(del.isError||resolve.isError) && <ErrorState error={del.error||resolve.error}/>}
 
-        {issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
+        {issueView && issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
           {issueProperties && <CompactIssueProperties {...issueProperties} />}
         </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles}/>
-        {q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
+        {!compact && q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
         </div>)}
         <div ref={bottom} />
       </div>
@@ -194,7 +197,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
      <h2 className="mb-5 text-sm font-semibold">{t('issue.properties')}</h2>
      <IssueProperties {...issueProperties} />
    </aside>}
-   {!issueView && x.mode === 'collaborative' && <>
+   {!issueDetail && x.mode === 'collaborative' && <>
      <aside className="hidden w-[19rem] shrink-0 flex-col border-l xl:flex 2xl:w-[21rem]" aria-label={t('nest.children')} data-conversation-children={id}>
        <ChildConversations conversations={children.data ?? []} pending={children.isPending} error={children.error} />
      </aside>

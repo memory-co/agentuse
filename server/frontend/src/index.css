@@ -9,6 +9,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-panel: var(--panel);
+  --color-canvas: var(--workspace-canvas);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -45,60 +46,60 @@
   :root {
     color-scheme: light;
     --background: #ffffff;
-    --foreground: #26252b;
-    --panel: #f7f7f9;
+    --foreground: #242427;
+    --panel: #f8f8f9;
+    --workspace-canvas: #f1f1f3;
     --card: var(--background);
     --card-foreground: var(--foreground);
     --popover: var(--background);
     --popover-foreground: var(--foreground);
-    --primary: #302f38;
+    --primary: #252529;
     --primary-foreground: #ffffff;
-    --secondary: #eeedf1;
+    --secondary: #ededf0;
     --secondary-foreground: var(--foreground);
-    --muted: #f1f0f3;
-    --muted-foreground: #686572;
-    --accent: #ededf2;
+    --muted: #f2f2f4;
+    --muted-foreground: #686870;
+    --accent: #ededf0;
     --accent-foreground: var(--foreground);
     --destructive: #ae2938;
     --destructive-foreground: #ffffff;
-    --border: #e6e4e9;
-    --input: #d5d2dc;
-    --ring: #575c9f;
-    --link: #494d91;
+    --border: #e4e4e8;
+    --input: #d9d9df;
+    --ring: #666b7d;
+    --link: #45547a;
     --radius: 0.625rem;
-    --floating-shadow: 0 2px 6px rgb(33 31 46 / 6%), 0 16px 40px rgb(33 31 46 / 12%);
-    --sidebar-background: #f2f1f0;
-    --sidebar-foreground: #47434b;
+    --floating-shadow: 0 2px 6px rgb(24 24 28 / 6%), 0 16px 40px rgb(24 24 28 / 12%);
+    --sidebar-background: #f8f8f9;
+    --sidebar-foreground: #494951;
     --sidebar-primary: var(--primary);
     --sidebar-primary-foreground: var(--primary-foreground);
-    --sidebar-accent: #e8e5eb;
+    --sidebar-accent: var(--accent);
     --sidebar-accent-foreground: var(--foreground);
-    --sidebar-border: #e3e0e3;
+    --sidebar-border: var(--border);
     --sidebar-ring: var(--ring);
   }
   .dark {
     color-scheme: dark;
-    --background: #1c1b20;
-    --foreground: #efedf1;
-    --panel: #222127;
-    --popover: #29282f;
-    --primary: #e8e5ee;
-    --primary-foreground: #24222c;
-    --secondary: #302e38;
-    --muted: #292830;
-    --muted-foreground: #ada9b7;
-    --accent: #35323d;
+    --background: #202024;
+    --foreground: #efeff1;
+    --panel: #242428;
+    --workspace-canvas: #18181b;
+    --popover: #28282d;
+    --primary: #ebebef;
+    --primary-foreground: #25252a;
+    --secondary: #303035;
+    --muted: #2a2a2e;
+    --muted-foreground: #aeaeb6;
+    --accent: #323237;
     --destructive: #f698a3;
     --destructive-foreground: #331821;
-    --border: #34313b;
-    --input: #504b59;
-    --ring: #aaaef0;
-    --link: #b9bcff;
+    --border: #36363b;
+    --input: #4c4c55;
+    --ring: #a1abc5;
+    --link: #bec9e9;
     --floating-shadow: 0 2px 8px rgb(0 0 0 / 24%), 0 18px 42px rgb(0 0 0 / 43%);
-    --sidebar-background: #17161b;
-    --sidebar-foreground: #cfccd5;
-    --sidebar-accent: #2c2a33;
-    --sidebar-border: #322f39;
+    --sidebar-background: #242428;
+    --sidebar-foreground: #cfcfd5;
   }
   * { @apply border-border; }
   body {
@@ -111,6 +112,21 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 @layer components {
+  .workspace-frame {
+    @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background outline-none sm:my-2 sm:mr-2 sm:rounded-xl sm:border sm:shadow-xs;
+  }
+  .workspace-subnav {
+    @apply shrink-0 overflow-auto border-b bg-sidebar text-sidebar-foreground sm:w-48 sm:border-r sm:border-b-0 xl:w-56;
+  }
+  .workspace-pane-header {
+    @apply flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b bg-background px-4 py-2;
+  }
+  .workspace-table th {
+    @apply h-9 bg-panel px-4 text-xs font-medium text-muted-foreground;
+  }
+  .workspace-table td {
+    @apply px-4 py-2;
+  }
   .workspace-header { @apply flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4 sm:px-6 xl:px-8; }
   .conversation-column { @apply mx-auto w-full min-w-0 max-w-[50rem] px-4 sm:px-6 xl:px-8; }
 

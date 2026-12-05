@@ -98,3 +98,31 @@ func TestInvalidResultUsageDoesNotPartiallyCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestCatalogAggregatesObservedModelWithoutInventingTokenCounters(t *testing.T) {
+	s, u, d, a := runFixture(t)
+	ctx := context.Background()
+	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "Model usage", "test", []string{a.ID}, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := s.RunService.DispatchMessage(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.NewString()
+	reportNative(t, s, d, input, "catalog-native", 1, acceptedEvent(id, "catalog-input", input.Content))
+	reportNative(t, s, d, input, "catalog-native", 2, map[string]any{
+		"type": "result", "run_id": id, "input_ids": []string{"catalog-input"}, "status": "failed", "error": "provider unavailable",
+		"model": "provider-model", "usage": map[string]int{"input_tokens": 90, "cache_read_tokens": 50},
+	})
+	rows, err := s.Catalog.Models(ctx, u)
+	if err != nil || len(rows) != 1 || rows[0].Model != "provider-model" || !rows[0].Mine || rows[0].Runs != 1 || rows[0].Failures != 1 ||
+		rows[0].Usage.InputTokens == nil || *rows[0].Usage.InputTokens != 90 || rows[0].Usage.OutputTokens != nil {
+		t.Fatal(rows, err)
+	}
+	view, err := s.Catalog.Overview(ctx, u)
+	if err != nil || len(view.Activity) != 26*7 || view.Activity[26*7-1].Input == nil || *view.Activity[26*7-1].Input != 90 || view.Activity[26*7-1].Output != nil {
+		t.Fatal(view, err)
+	}
+}

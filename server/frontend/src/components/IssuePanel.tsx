@@ -11,7 +11,7 @@ import { useEditIssueBody, useIssues, useIssueUpdates, useIssueUpdate, useIssueV
 import { cn, fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
-function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueId: number; conversation: string }) {
+function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueId: number; conversation?: string }) {
   const t = useT();
   return <article className="grid min-w-0 gap-2 rounded-lg border bg-card px-4 py-3">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -22,20 +22,20 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
     </div>
     <Markdown density="compact">{item.summary}</Markdown>
     <ul className="grid gap-1 text-xs">{item.sources.map(source => <li key={source.message_id}>
-      <a className="block truncate text-link hover:underline" href={workspaceHref(`/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`)}>
+      <a className="block truncate text-link hover:underline" href={conversation ? workspaceHref(`/explore/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`) : undefined}>
         {source.author_name ? `${source.author_name} · ` : ''}{source.preview || t('issue.sourceMessage')}
       </a>
     </li>)}</ul>
   </article>;
 }
 
-export function IssueViewSwitch({ issueId, conversationId, issueView }: {
-  issueId: number; conversationId: string; issueView: boolean;
+export function IssueViewSwitch({ issueId, conversationId, issueView, insideIssue }: {
+  issueId: number; conversationId: string; issueView: boolean; insideIssue?: boolean;
 }) {
   const t = useT();
   const views = [
-    { href: `#/issues/${issueId}`, label: t('issue.detailsView'), current: issueView },
-    { href: `#/conversations/${conversationId}`, label: t('issue.conversationView'), current: !issueView },
+    { href: workspaceHref(`/issues/${issueId}`), label: t('issue.detailsView'), current: issueView },
+    { href: workspaceHref(insideIssue ? `/issues/${issueId}?view=conversation` : `/explore/conversations/${conversationId}`), label: t('issue.conversationView'), current: !issueView },
   ];
   return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
     {views.map(({ href, label, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined}
