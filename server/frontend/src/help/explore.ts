@@ -5,7 +5,7 @@ import type { Locale } from '@/lib/i18n';
 export const exploreHelp = {
   zh: [
     {
-      id: 'guide',
+      id: 'use',
       icon: BookOpen,
       title: '使用说明',
       summary: '开始一次探索，查看进度并继续对话',
@@ -23,7 +23,7 @@ export const exploreHelp = {
 - 需要跟踪长期目标时，可以把会话绑定到一个 Issue，然后从 Issue 详情切回对话。`,
     },
     {
-      id: 'integration',
+      id: 'api',
       icon: Plug,
       title: '对接集成',
       summary: '接入 Client、配置 Agent，或通过 API 发起探索',
@@ -50,7 +50,7 @@ export const exploreHelp = {
 [打开当前 Server 的 API 文档](/api/docs)`,
     },
     {
-      id: 'data',
+      id: 'schema',
       icon: Braces,
       title: '数据结构',
       summary: '了解会话、消息、执行与 Issue 的关系',
@@ -90,7 +90,7 @@ export const exploreHelp = {
   ],
   en: [
     {
-      id: 'guide',
+      id: 'use',
       icon: BookOpen,
       title: 'Getting started',
       summary: 'Start an exploration, follow progress, and continue the conversation',
@@ -108,7 +108,7 @@ export const exploreHelp = {
 - To track a longer-term goal, bind the conversation to an Issue. You can switch back to the conversation from the Issue detail.`,
     },
     {
-      id: 'integration',
+      id: 'api',
       icon: Plug,
       title: 'Integration',
       summary: 'Connect a Client, configure an Agent, or send requests through the API',
@@ -135,7 +135,7 @@ Create a conversation using the workspace-scoped API, then send a message. Authe
 [Open the API docs for this server](/api/docs)`,
     },
     {
-      id: 'data',
+      id: 'schema',
       icon: Braces,
       title: 'Data structure',
       summary: 'See how conversations, messages, runs, and Issues fit together',

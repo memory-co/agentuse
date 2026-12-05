@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorState } from '@/components/Shared';
 import { useT } from '@/lib/i18n';
-import { workspaceHref } from '@/lib/workspace';
+import { navigate, workspaceHref } from '@/lib/workspace';
 import { useCreateWorkspace, type Workspace } from '@/services/workspaces';
 
 export function WorkspacePicker({ active, workspaces, canCreate, compact }: {
@@ -21,7 +21,7 @@ export function WorkspacePicker({ active, workspaces, canCreate, compact }: {
   const create = useCreateWorkspace();
   const choose = (id: string) => {
     setOpen(false);
-    if (id !== active?.workspace_id) location.hash = workspaceHref('/', id);
+    if (id !== active?.workspace_id) navigate(workspaceHref('/explorer', id));
   };
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button variant="outline" size={compact ? "icon-sm" : "sm"} className={compact ? "shrink-0 font-semibold" : "max-w-[40%] shrink-0"} aria-label={t('workspace.switch')} />}>

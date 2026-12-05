@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { workspaceAPIPath, workspaceFromHash } from '@/lib/workspace';
+import { workspaceAPIPath, currentWorkspaceID } from '@/lib/workspace';
 import { useEffect } from 'react';
 import { getActAs, useActAs } from '@/lib/actas';
 import { createBrowserQueryRefresh, type BrowserNotice } from '@/services/browser-notifications';
@@ -22,7 +22,7 @@ export function useBrowserNotifications(userID: string, workspace: string) {
       url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       if (actingAs) url.searchParams.set('as', actingAs);
       const current = new WebSocket(url);
-      const stillCurrent = () => !stopped && socket === current && workspaceFromHash() === workspace && getActAs() === actingAs;
+      const stillCurrent = () => !stopped && socket === current && currentWorkspaceID() === workspace && getActAs() === actingAs;
       const refresh = createBrowserQueryRefresh(queryClient, stillCurrent);
       socket = current;
       current.onmessage = event => {

@@ -27,9 +27,9 @@ export function Models() {
     ? <StatusBadge tone={item.report.failures ? 'warn' : 'ok'}>{item.report.failures ? t('v4.failed') : t('v4.days')}</StatusBadge>
     : <StatusBadge tone="muted">{t('v4.unreported')}</StatusBadge>;
   const number = (value?: number | null) => value === undefined || value === null ? '—' : value.toLocaleString(locale);
-  if (usage.isPending || agents.isPending) return <Loading />;
-  return <Catalog title={t('nav.models')} entries={rows} identify={key} name={item => item.model}
-    empty={usage.isError || agents.isError ? <ErrorState error={usage.error ?? agents.error} /> : undefined}
+  return <Catalog title={t('nav.models')} helpSection="models" entries={rows} identify={key} name={item => item.model}
+    empty={usage.isPending || agents.isPending ? <Loading />
+      : usage.isError || agents.isError ? <ErrorState error={usage.error ?? agents.error} /> : undefined}
     actions={rows.length > 0 && (usage.isError || agents.isError) ? <ErrorState error={usage.error ?? agents.error} /> : <span className="text-xs text-muted-foreground">{t('v4.days')}</span>}
     personal={[{ id: 'mine', label: t('v4.used'), matches: item => item.mine }]}
     shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, { id: 'failed', label: t('v4.failed'), matches: item => !!item.report?.failures },

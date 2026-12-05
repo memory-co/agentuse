@@ -2,11 +2,16 @@ package controller
 
 import (
 	"net/http"
+	"regexp"
 
 	"github.com/memory-co/agentuse/server/frontend"
 )
 
 var static = http.FileServerFS(frontend.FS())
+
+// Keep the SPA fallback on workspace routes so missing bundles and other
+// resources still return a normal 404.
+var workspaceWebRoute = regexp.MustCompile(`^/(default|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})(/?$|/(explorer?|conversations|issues|agents|devices|models|assets|settings|skills|users|harnesses|upgrades)(/|$))`)
 
 // handleWeb 托管 frontend/dist 里的网页。没构建前端时给一句提示,API 不受影响。
 func (s *Server) handleWeb(w http.ResponseWriter, r *http.Request) {
@@ -18,6 +23,12 @@ func (s *Server) handleWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" || r.URL.Path == "/index.html" {
 		w.Header().Set("Cache-Control", "no-cache")
+	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && workspaceWebRoute.MatchString(r.URL.Path) {
+		w.Header().Set("Cache-Control", "no-cache")
+		r = r.Clone(r.Context())
+		r.URL.Path = "/"
+		r.URL.RawPath = ""
 	}
 	static.ServeHTTP(w, r)
 }

@@ -4,7 +4,9 @@ React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/u
 
 ## 页面
 
-左边是导航和 conversation / Work 列表，中间是对话，右边是当前 conversation 的文件树和预览。文件树支持多级路径，手机端使用抽屉。路由在 hash 里：`#/` 创建对话、`#/conversations/<id>` 对话、`#/works/new` 创建 Work、`#/w/<id>` Work，以及 `#/agents` 等管理页。
+页面 URL 以工作区 ID 开头。例如 `/default/explorer` 打开探索，`/default/explorer/conversations/<id>` 打开会话，`/default/agents` 打开智能体。Server 在这些路径上返回前端入口，支持直接打开和刷新。旧版书签中的 hash 路由会转换为新路径。工作区 API 路径仍是 `/api/workspaces/<workspace_id>/…`。
+
+帮助按左侧功能组织。探索、事项、智能体、设备、模型和资产都提供各自的 `help/use`、`help/api`、`help/schema`、`help/faq`。例如 `/default/explorer/help/use` 是探索的使用说明。
 
 - **导航**：普通用户可管理 Agents、Skills、Devices；管理员还可查看设备上报的 Harness 和管理 Users。
 - **列表**：conversation 与 Work 分开显示；管理员可通过身份选择器代用户操作，请求带 `X-Agentuse-User`，见 [用户身份](../../designs/v3/server-user.md)。

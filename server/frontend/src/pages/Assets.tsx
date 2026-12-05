@@ -35,11 +35,11 @@ export function Assets({ me }: { me: User }) {
     ...(assets.data ?? []),
   ];
   const kinds = [{ kind: 'skill', label: 'Skills' }, { kind: 'repository', label: t('v4.repositories') }, { kind: 'artifact', label: t('v4.artifacts') }];
-  if (skills.isPending || assets.isPending) return <Loading />;
   return <>
-    <Catalog title={t('nav.assets')} entries={rows} identify={item => item.kind + ':' + item.id} name={item => item.name}
+    <Catalog title={t('nav.assets')} helpSection="assets" entries={rows} identify={item => item.kind + ':' + item.id} name={item => item.name}
       actions={<Button size="sm" onClick={() => { setPublish(null); setAdding(true); }}>{t('v4.addAsset')}</Button>}
-      empty={skills.isError || assets.isError ? <ErrorState error={skills.error ?? assets.error} /> : undefined}
+      empty={skills.isPending || assets.isPending ? <Loading />
+        : skills.isError || assets.isError ? <ErrorState error={skills.error ?? assets.error} /> : undefined}
       personal={[{ id: 'mine', label: t('v4.myAssets'), matches: item => item.owner === me.id }]}
       shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...kinds.map(({ kind, label }) => ({
         id: kind, label, matches: (item: Asset) => item.kind === kind,

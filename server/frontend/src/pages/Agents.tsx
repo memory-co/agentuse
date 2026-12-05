@@ -70,10 +70,9 @@ export function Agents({ me }: { me: User }) {
  const name = (agent: Agent) => agent.name || agent.id;
  const entries = agents.data ?? [];
  const harnesses = [...new Set(entries.map(agent => agent.harness))].filter(Boolean).sort();
- if (agents.isPending) return <Loading />;
- if (agents.isError) return <ErrorState error={agents.error} />;
  return <>
-  <Catalog title={t('nav.agents')} entries={entries} identify={agent => agent.id} name={name}
+  <Catalog title={t('nav.agents')} helpSection="agents" entries={entries} identify={agent => agent.id} name={name}
+    empty={agents.isPending ? <Loading /> : agents.isError ? <ErrorState error={agents.error} /> : undefined}
     badges={agent => <span className="block text-xs font-normal text-muted-foreground">@{agent.id}</span>}
     actions={<Button size="sm" onClick={() => { save.reset(); setForm(empty); setEditing(null); setEditorOpen(true); }}>{t('agents.newTitle')}</Button>}
     personal={[{ id: 'mine', label: t('v4.mine'), matches: agent => agent.user_id === me.id }]}

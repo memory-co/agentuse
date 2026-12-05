@@ -3,6 +3,7 @@ package controller
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -26,5 +27,37 @@ func TestWeb(t *testing.T) {
 	// 没构建前端时给提示,API 照常
 	if resp.StatusCode != 404 || !strings.Contains(string(b), "npm run build") {
 		t.Fatalf("unbuilt web: %d %s", resp.StatusCode, b)
+	}
+}
+
+func TestWorkspacePageRefresh(t *testing.T) {
+	if !frontend.Built() {
+		t.Skip("requires the embedded frontend build")
+	}
+	s := &Server{}
+	for _, path := range []string{
+		"/default/agents",
+		"/default/explorer/help/use",
+		"/default/explorer/help/api",
+		"/default/explorer/help/schema",
+		"/default/explorer/help/faq",
+		"/default/explorer/conversations/example?round=1",
+		"/79cb9a66-90ee-4c67-b903-80b2e638a3ee/devices/help/use",
+	} {
+		t.Run(path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			s.handleWeb(w, httptest.NewRequest(http.MethodGet, path, nil))
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `id="root"`) {
+				t.Fatalf("expected frontend entry, got %d", w.Code)
+			}
+			if w.Header().Get("Cache-Control") != "no-cache" {
+				t.Fatalf("expected entry to be revalidated, got %q", w.Header().Get("Cache-Control"))
+			}
+		})
+	}
+	w := httptest.NewRecorder()
+	s.handleWeb(w, httptest.NewRequest(http.MethodGet, "/assets/missing-bundle.js", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected missing asset to return 404, got %d", w.Code)
 	}
 }

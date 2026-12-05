@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/Shared';
 import { getLocale, setLocale, useT } from '@/lib/i18n';
+import { navigate } from '@/lib/workspace';
 import { useLogin } from '@/services/session';
 
 export function Login() {
@@ -13,7 +14,7 @@ export function Login() {
   const [token, setToken] = useState('');
   // /login?token=… 的登录链接失效时，服务端跳回 /?login=invalid。
   const invalidLink = new URLSearchParams(location.search).get('login') === 'invalid';
-  const login = useLogin(token, () => history.replaceState(null, '', '/'));
+  const login = useLogin(token, () => { if (invalidLink) navigate(location.pathname, { replace: true }); });
   const ready = !!token.trim() && !login.isPending;
   return <div className="relative flex min-h-dvh items-center justify-center bg-muted/40 p-4">
     <Button variant="ghost" size="sm" className="absolute right-4 top-4" onClick={() => setLocale(getLocale() === 'zh' ? 'en' : 'zh')}><Languages />{t('nav.language')}</Button>

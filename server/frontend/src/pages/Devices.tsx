@@ -51,9 +51,8 @@ export function Devices({ me, manage = false }: { me: User; manage?: boolean }) 
   const add = useCreateDevice(rememberSetup);
   const label = (device: Device) => device.status in TONE ? t(`devices.status.${device.status}`) : device.status;
   if (!manage) {
-    if (devices.isPending) return <Loading />;
-    if (devices.isError) return <ErrorState error={devices.error} />;
-    return <Catalog title={t('nav.devices')} entries={devices.data} identify={device => device.id} name={device => device.name || t('devices.unnamed')}
+    return <Catalog title={t('nav.devices')} helpSection="devices" entries={devices.data ?? []} identify={device => device.id} name={device => device.name || t('devices.unnamed')}
+      empty={devices.isPending ? <Loading /> : devices.isError ? <ErrorState error={devices.error} /> : undefined}
       personal={[{ id: 'mine', label: t('v4.myDevices'), matches: device => device.user_id === me.id }]}
       shared={[{ id: 'all', label: t('v4.all'), matches: () => true },
         ...(['online', 'offline', 'pending'] as const).map(status => ({ id: status, label: t(`devices.status.${status}`), matches: (device: Device) => device.status === status }))]}

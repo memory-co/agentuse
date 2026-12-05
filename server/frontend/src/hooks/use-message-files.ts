@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { getActAs } from '@/lib/actas';
-import { workspaceFromHash } from '@/lib/workspace';
+import { currentWorkspaceID } from '@/lib/workspace';
 import { invalidateAttachmentList, uploadAttachment } from '@/services/attachments';
 import { useT } from '@/lib/i18n';
 import type { Attachment } from '@/lib/types';
@@ -10,9 +10,9 @@ import type { Attachment } from '@/lib/types';
 export interface DraftFile { key: string; file?: File; attachment?: Attachment; progress?: number }
 export function useMessageFiles() {
   const queryClient = useQueryClient();
-  const scope = { workspace: workspaceFromHash(), actingAs: getActAs() };
+  const scope = { workspace: currentWorkspaceID(), actingAs: getActAs() };
   const ensureActive = () => {
-    if (scope.workspace !== workspaceFromHash() || scope.actingAs !== getActAs()) {
+    if (scope.workspace !== currentWorkspaceID() || scope.actingAs !== getActAs()) {
       throw new Error('Workspace or acting user changed');
     }
   };

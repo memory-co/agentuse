@@ -1,4 +1,4 @@
-import { workspaceHref } from '@/lib/workspace';
+import { navigate, workspaceHref } from '@/lib/workspace';
 import { useState, type FormEvent } from 'react';
 import { Filter, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { useCreateIssue, useIssues, type Issue } from '@/services/issues';
 import { Confirm } from '@/components/Shared';
 import { PageViews, SplitContent, type CatalogView } from '@/components/Catalog';
+import { HelpLink } from '@/components/PageHelp';
 import { CompactIssueProperties, IssuePanel } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
@@ -45,7 +46,7 @@ export function CreateIssueForm({ parent, onClose }: { parent?: number; onClose:
     event.preventDefault();
     create.mutate({ title, body, parent_issue_id: parent }, { onSuccess: ({ issue }) => {
       onClose();
-      location.hash = workspaceHref(`/issues/${issue.issue_id}`);
+      navigate(workspaceHref(`/issues/${issue.issue_id}`));
     } });
   }
   return <form onSubmit={submit} className="grid gap-3 rounded-lg border p-4">
@@ -91,7 +92,7 @@ export function Issues({ id, compact = false, update }: { id?: number; compact?:
   const list = useIssues(undefined, { scope: view.scope, status: issueStatus, execution: view.execution });
   const detail = useIssue(id ?? 0);
   const rows = list.data?.pages.flatMap(page => page.items) ?? [];
-  const exit = () => { location.hash = workspaceHref('/issues'); };
+  const exit = () => { navigate(workspaceHref('/issues')); };
   const filter = (key: string) => {
     const next = views.find(view => view.id === key);
     if (!next) return;
@@ -116,7 +117,7 @@ export function Issues({ id, compact = false, update }: { id?: number; compact?:
   </a>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={view.id} onSelect={filter} personal={labels(false)} shared={labels(true)} />
-    <SplitContent detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
+    <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
       detail={id ? detail.isPending ? <Loading /> : detail.isError ? <ErrorState error={detail.error} />
         : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={id}
           issueDetail={detail.data} compact={compact} selectedUpdate={update} onDeleted={exit} />
@@ -124,7 +125,10 @@ export function Issues({ id, compact = false, update }: { id?: number; compact?:
       list={<section className="grid">
         <header className="workspace-pane-header justify-between">
           <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.issues')} / </span>{view.name}</h1>
-          <Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <HelpLink section="issues" />
+            <Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>
+          </div>
         </header>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

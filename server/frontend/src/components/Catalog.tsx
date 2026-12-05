@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { HelpLink } from '@/components/PageHelp';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
+import type { HelpSection } from '@/lib/workspace';
 
 export type CatalogView<T> = { id: string; label: string; matches: (item: T) => boolean };
 
-export function SplitContent({ list, detail, detailLabel, onClose }: {
-  list: ReactNode; detail?: ReactNode; detailLabel?: string; onClose?: () => void;
+export function SplitContent({ list, detail, detailLabel, helpSection, onClose }: {
+  list: ReactNode; detail?: ReactNode; detailLabel?: string; helpSection?: HelpSection; onClose?: () => void;
 }) {
   const t = useT();
   const close = useRef<HTMLButtonElement>(null);
@@ -19,6 +21,7 @@ export function SplitContent({ list, detail, detailLabel, onClose }: {
     {open && <section aria-label={detailLabel} className="flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
       <header className="workspace-pane-header flex-nowrap justify-between">
         <h2 className="truncate text-sm font-semibold">{detailLabel}</h2>
+        {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
         <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
       </header>
       {detail}
@@ -41,11 +44,11 @@ export function PageViews<T>({ current, onSelect, personal, shared, items }: {
   </aside>;
 }
 
-export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, empty, detail, badges }: {
+export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, helpSection, empty, detail, badges }: {
   entries: T[]; identify: (item: T) => string; name: (item: T) => string;
   columns: { key: string; label: string; value: (item: T) => ReactNode; compact?: boolean }[];
   personal: CatalogView<T>[]; shared: CatalogView<T>[];
-  actions?: ReactNode; title: string; empty?: ReactNode; detail: (item: T) => ReactNode;
+  actions?: ReactNode; title: string; helpSection: HelpSection; empty?: ReactNode; detail: (item: T) => ReactNode;
   badges?: (item: T) => ReactNode;
 }) {
   const t = useT();
@@ -58,11 +61,12 @@ export function Catalog<T>({ entries, identify, name, columns, personal, shared,
   const visibleColumns = active ? columns.filter(column => column.compact) : columns;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={view} onSelect={id => { setView(id); setSelected(undefined); }} personal={personal} shared={shared} items={entries} />
-    <SplitContent detailLabel={active === undefined ? undefined : name(active)} detail={active === undefined ? undefined : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{detail(active)}</div>}
+    <SplitContent helpSection={helpSection} detailLabel={active === undefined ? undefined : name(active)} detail={active === undefined ? undefined : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{detail(active)}</div>}
       onClose={() => { setSelected(undefined); requestAnimationFrame(() => trigger.current?.focus()); }}
       list={<>
         <header className="workspace-pane-header justify-between">
-          <h1 className="text-sm font-semibold">{title}</h1>{actions}
+          <h1 className="text-sm font-semibold">{title}</h1>
+          <div className="ml-auto flex flex-wrap items-center gap-2"><HelpLink section={helpSection} />{actions}</div>
         </header>
         {rows.length === 0 ? <div className="p-4 text-sm text-muted-foreground">{empty ?? t('v4.empty')}</div>
           : <Table className="workspace-table">

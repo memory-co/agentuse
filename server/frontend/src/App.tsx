@@ -10,11 +10,11 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
-import { exploreHelp } from '@/help/explore';
+import { featureHelp } from '@/help/content';
 import { setActAs, useActAs } from '@/lib/actas';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 import { createQueryClient } from '@/lib/query';
-import { lastWorkspace, rememberWorkspace, useWorkspaceID, workspaceHref, workspaceRoute, workspaceFromHash } from '@/lib/workspace';
+import { currentWorkspaceID, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
 import { useWorkspaces, type Workspace } from '@/services/workspaces';
@@ -44,19 +44,19 @@ function WorkspaceGate({ me }: { me: User }) {
   const workspaces = useWorkspaces();
   const workspaceID = useWorkspaceID();
   const actingAs = useActAs();
-  const atRoot = location.hash === '' || location.hash === '#/';
+  const atRoot = useAppPath().split('?')[0] === '/';
   const remembered = atRoot ? workspaces.data?.find(item => item.workspace_id === lastWorkspace()) : undefined;
   const active = workspaces.data?.find(item => item.workspace_id === workspaceID);
-  const fallback = remembered ?? (atRoot && !active ? workspaces.data?.[0] : undefined);
+  const landing = atRoot ? remembered ?? active ?? workspaces.data?.[0] : undefined;
   useEffect(() => {
-    if (fallback && fallback.workspace_id !== workspaceID) {
-      location.replace(workspaceHref('/', fallback.workspace_id));
+    if (landing) {
+      navigate(workspaceHref('/explorer', landing.workspace_id), { replace: true });
     } else if (active) {
       rememberWorkspace(active.workspace_id);
       if (active.role !== 'admin' && actingAs) setActAs('');
     }
-  }, [active, actingAs, fallback, workspaceID]);
-  if (workspaces.isPending || (fallback && fallback.workspace_id !== workspaceID)) {
+  }, [active, actingAs, landing]);
+  if (workspaces.isPending || landing) {
     return <div className="grid min-h-dvh place-items-center"><Loading /></div>;
   }
   if (workspaces.isError) return <div className="grid min-h-dvh place-items-center"><ErrorState error={workspaces.error} /></div>;
@@ -89,32 +89,24 @@ const destinations = [
 ] as const;
 type Destination = typeof destinations[number]['id'] | 'settings';
 
-function usePath() {
-  const read = () => workspaceRoute();
-  const [path, setPath] = useState(read);
-  useEffect(() => {
-    const sync = () => setPath(read());
-    addEventListener('hashchange', sync);
-    sync();
-    return () => removeEventListener('hashchange', sync);
-  }, []);
-  return path;
-}
-
 function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdmin: boolean; workspace: Workspace; picker: ReactNode }) {
   useBrowserNotifications(me.id, workspace.workspace_id);
   const t = useT();
   const locale = useLocale();
   const acting = useActAs();
   const effective: User = acting ? { ...me, id: acting, name: acting, role: 'user' } : me;
-  const [path, query] = usePath().split('?');
+  const url = useAppPath();
+  const help = helpRoute(url.split('?')[0]);
+  const backHref = help ? helpBackHref(help.section) : undefined;
+  const [pathname, query] = (backHref ?? url).split('?');
+  const path = workspaceRoute(pathname);
   const params = new URLSearchParams(query);
   const [head, tail] = path.split('/');
   const legacySettings: Record<string, SettingsSection> = { users: 'members', upgrades: 'server', harnesses: 'devices' };
   const root = destinations.find(item => item.id === head)?.id;
   const section: Destination = head === 'settings' || legacySettings[head] ? 'settings' : head === 'skills' ? 'assets' : root ?? 'explore';
   const issueId = section === 'issues' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
-  const encoded = /^(?:explore\/)?conversations\/([^/]+)$/.exec(path)?.[1];
+  const encoded = /^(?:explorer?\/)?conversations\/([^/]+)$/.exec(path)?.[1];
   let conversationId: string | undefined;
   try { if (encoded) conversationId = decodeURIComponent(encoded); } catch { /* malformed deep link */ }
   const roundParam = params.get('round');
@@ -122,7 +114,7 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
   const summary = useConversation(conversationId ?? '', round);
   const current = summary.data?.conversation;
   const onCreated = (id: string) => {
-    if (workspace.workspace_id === workspaceFromHash()) location.hash = workspaceHref('/explore/conversations/' + encodeURIComponent(id));
+    if (workspace.workspace_id === currentWorkspaceID()) navigate(workspaceHref('/explorer/conversations/' + encodeURIComponent(id)));
   };
 
   let content: ReactNode;
@@ -133,33 +125,20 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
     case 'models': content = <Models />; break;
     case 'assets': content = <Assets me={effective} />; break;
     case 'settings': content = <Settings section={legacySettings[head] ?? tail} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
-    default: {
-      const showingHelp = params.get('help') === '1';
-      const explorePath = '/' + (path || 'explore');
-      params.delete('help');
-      const backHref = workspaceHref(explorePath + (params.size ? '?' + params : ''));
-      const selectedMessage = params.get('message') ?? undefined;
-      params.set('help', '1');
-      const helpHref = workspaceHref(explorePath + '?' + params);
-      content = <>
-        {/* Keep the conversation draft and overview state available when returning from Help. */}
-        <div className={showingHelp ? 'hidden' : 'contents'}>
-          <Explore helpHref={helpHref} active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
-            {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
-              render={<a href={workspaceHref('/explore/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
-              <ArrowLeft />{t('nest.parent')}
-            </Button>}
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
-            {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
-          </> : undefined}>
-            {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={selectedMessage}
-              onDeleted={() => { location.hash = workspaceHref(current?.parent_conversation_id ? '/explore/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explore'); }} />}
-          </Explore>
-        </div>
-        {showingHelp && <PageHelp page={t('nav.explore')} backHref={backHref} topics={exploreHelp[locale]} />}
-      </>;
-    }
+    default:
+      content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
+        {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
+          render={<a href={workspaceHref('/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
+          <ArrowLeft />{t('nest.parent')}
+        </Button>}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
+        {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
+      </> : undefined}>
+        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined}
+          onDeleted={() => navigate(workspaceHref(current?.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />}
+      </Explore>;
   }
+  const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';
 
   return <div className="flex h-dvh min-w-0 flex-col overflow-hidden bg-canvas sm:flex-row">
     <nav aria-label={t('nav.main')} className="flex min-h-12 shrink-0 items-center gap-1 border-b px-1.5 sm:w-[3.75rem] sm:flex-col sm:border-none sm:py-3">
@@ -178,7 +157,11 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
         <ProfileMenu me={me} acting={acting} />
       </div>
     </nav>
-    <main id="main-content" tabIndex={-1} className="workspace-frame">{content}</main>
+    <main id="main-content" tabIndex={-1} className="workspace-frame">
+      {/* Keep drafts and view state available when returning from Help. */}
+      <div className={help ? 'hidden' : 'contents'}>{content}</div>
+      {help && backHref && <PageHelp page={t(sectionLabel)} backHref={backHref} section={help.section} topicID={help.topic} topics={featureHelp[help.section][locale]} />}
+    </main>
   </div>;
 }
 
@@ -221,7 +204,7 @@ function ActAsPicker({ me, value }: { me: User; value: string }) {
   const users = useUsers(admin);
   const acting = value ? users.data?.find(u => u.id === value) : undefined;
   const name = value ? acting?.name || value : admin ? t('actAs.self', { name: me.name }) : me.name;
-  const pick = (id: string) => { setOpen(false); if (id !== value) { setActAs(id); location.hash = workspaceHref('/explore'); } };
+  const pick = (id: string) => { setOpen(false); if (id !== value) { setActAs(id); navigate(workspaceHref('/explorer')); } };
   return <div className="p-2">
     <div className="text-xs text-muted-foreground">{t('actAs.label')}</div>
     <div className="flex h-8 items-center gap-1 px-2">
