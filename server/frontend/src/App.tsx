@@ -131,19 +131,16 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
     case 'assets': content = <Assets me={effective} />; break;
     case 'settings': content = <Settings section={legacySettings[head] ?? tail} me={effective} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
     default:
-      content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated}>
-        {conversationId && <>
-          <header className="workspace-pane-header">
-            {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
-              render={<a href={workspaceHref('/explore/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
-              <ArrowLeft />{t('nest.parent')}
-            </Button>}
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
-            {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
-          </header>
-          <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined}
-            onDeleted={() => { location.hash = workspaceHref(current?.parent_conversation_id ? '/explore/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explore'); }} />
-        </>}
+      content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
+        {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
+          render={<a href={workspaceHref('/explore/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
+          <ArrowLeft />{t('nest.parent')}
+        </Button>}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
+        {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
+      </> : undefined}>
+        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined}
+          onDeleted={() => { location.hash = workspaceHref(current?.parent_conversation_id ? '/explore/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explore'); }} />}
       </Explore>;
   }
 
