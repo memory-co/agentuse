@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Compass, Cpu, Globe, ListChecks, LogOut, MonitorSmartphone, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Bot, Boxes, Check, Cpu, Globe, ListChecks, LogOut, MonitorSmartphone, Orbit, Settings as SettingsIcon } from 'lucide-react';
 import { WorkspacePicker } from '@/components/WorkspacePicker';
 import { ConversationRename } from '@/components/ConversationRename';
 import { Button } from '@/components/ui/button';
@@ -80,7 +80,7 @@ function WorkspaceScope({ children }: { children: ReactNode }) {
 }
 
 const destinations = [
-  { id: 'explore', icon: Compass, label: 'nav.explore' },
+  { id: 'explore', icon: Orbit, label: 'nav.explore' },
   { id: 'issues', icon: ListChecks, label: 'nav.rail.issues' },
   { id: 'agents', icon: Bot, label: 'nav.rail.agents' },
   { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
