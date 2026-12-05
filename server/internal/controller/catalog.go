@@ -50,18 +50,3 @@ func (s *Server) handleAssets(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDropAsset(w http.ResponseWriter, r *http.Request) {
 	s.writeCatalog(w, 204, nil, s.service.Catalog.DropAsset(r.Context(), currentUser(r), r.PathValue("id")))
 }
-
-func (s *Server) handleIssueViews(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		result, err := s.service.Catalog.IssueViews(r.Context(), currentUser(r))
-		s.writeCatalog(w, 200, result, err)
-		return
-	}
-	var input sdk.SaveIssueView
-	if err := readJSON(r, &input); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	result, err := s.service.Catalog.SaveIssueView(r.Context(), currentUser(r), input)
-	s.writeCatalog(w, 201, result, err)
-}

@@ -61,3 +61,8 @@ type SaveIssueView struct {
 	Layout    string `json:"layout" enum:"list,board"`
 	Execution string `json:"execution,omitempty" enum:"waiting"`
 }
+
+// NavigationView stores ordered destination IDs for a single presentation.
+type NavigationView struct {
+	Items []string `json:"items" nullable:"false"`
+}

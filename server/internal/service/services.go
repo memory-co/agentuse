@@ -27,6 +27,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/skill"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
+	"github.com/memory-co/agentuse/server/internal/service/view"
 	"github.com/memory-co/agentuse/server/internal/service/workspace"
 )
 
@@ -49,12 +50,14 @@ type Service struct {
 	Files               *file.Service
 	Skills              *skill.Service
 	Catalog             *catalog.Service
+	ViewService         *view.Service
 }
 
 func New(db *database.DB) *Service {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
 	s.Catalog = &catalog.Service{DB: s.DB, Now: now}
+	s.ViewService = &view.Service{DB: s.DB}
 	s.WorkspaceService = &workspace.Service{DB: s.DB, Now: now}
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.DeviceService = &device.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}

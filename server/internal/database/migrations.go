@@ -24,6 +24,15 @@ func migrations() []*gormigrate.Migration {
 		// initialization distinguishable from unversioned existing tables.
 		{ID: "0000_v4_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
+		{ID: "0002_navigation_views", Migrate: func(db *gorm.DB) error {
+			if db.Migrator().HasTable(&models.NavigationView{}) {
+				return nil
+			}
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			return db.Migrator().CreateTable(&models.NavigationView{})
+		}},
 	}
 }
 

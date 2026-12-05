@@ -131,7 +131,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			}
 		}
 		for _, credentials := range access.security {
-			if _, ok := credentials["bearerAuth"]; ok {
+			if _, ok := credentials["bearerAuth"]; ok && tag != "view" {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: actAsHeader, In: "header", Description: "仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。", Schema: &huma.Schema{Type: "string"}})
 				break
 			}
@@ -148,7 +148,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		}
 		api.OpenAPI().AddOperation(op)
 		switch tag {
-		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "issue", "catalog":
+		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "issue", "catalog", "view":
 			if !strings.HasPrefix(path, "/api/client/") {
 				scopedOperations = append(scopedOperations, workspaceOperation{op, path, handler})
 				handler = workspaceRoute(handler)
@@ -236,6 +236,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("DELETE", "/api/assets/{id}", "delete-asset-reference", "Remove an asset reference", "catalog", user, nil, nil, 204, s.handleDropAsset)
 	bind("GET", "/api/issues/views", "list-issue-views", "List personal and workspace shared Issue views", "issue", user, nil, []agentuse.IssueView{}, 200, s.handleIssueViews)
 	bind("POST", "/api/issues/views", "save-issue-view", "Save a personal or workspace shared Issue view", "issue", user, agentuse.SaveIssueView{}, agentuse.IssueView{}, 201, s.handleIssueViews)
+	navigationAccess := apiAccess{wrap: s.personalNavigation, security: config.Security, description: "仅操作当前登录账号和工作空间的导航；surface 为 mobile 或 desktop。"}
+	bind("GET", "/api/views/navigation/{surface}", "get-navigation-view", "读取个人导航视图", "view", navigationAccess, nil, agentuse.NavigationView{}, 200, s.handleNavigationView)
+	bind("PUT", "/api/views/navigation/{surface}", "save-navigation-view", "保存个人导航视图的入口顺序", "view", navigationAccess, agentuse.NavigationView{}, agentuse.NavigationView{}, 200, s.handleNavigationView)
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpCircle, BookOpen, Building2, Settings2, Terminal, UserRound, UsersRound } from 'lucide-react';
+import { ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DocumentTopics } from '@/components/DocumentTopics';
 import { platformDocs } from '@/help/platform';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/Shared';
+import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
 import { Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
@@ -14,7 +15,7 @@ import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 
-export type SettingsSection = 'profile' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
 
 export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
   section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
@@ -22,7 +23,10 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   const t = useT();
   const locale = useLocale();
   const groups = [
-    { title: t('v4.personalSettings'), pages: [{ id: 'profile', label: t('v4.profile'), icon: UserRound }] },
+    { title: t('v4.personalSettings'), pages: [
+      { id: 'profile', label: t('v4.profile'), icon: UserRound },
+      { id: 'navigation', label: t('navigation.title'), icon: ListOrdered },
+    ] },
     { title: t('workspace.title'), pages: [
       { id: 'general', label: t('v4.general'), icon: Settings2 },
       ...(me.role === 'admin' ? [{ id: 'members', label: t('workspace.membersNav'), icon: UsersRound }] : []),
@@ -39,6 +43,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   const content = active.id === 'harnesses' ? <Harnesses />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
+    : active.id === 'navigation' ? <NavigationSettings />
     : active.id === 'general' ? <WorkspaceGeneral key={workspace.workspace_id} workspace={workspace} admin={me.role === 'admin'} />
     : <div className="grid gap-3">
       <p className="font-medium">{me.name}</p>

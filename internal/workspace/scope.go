@@ -45,7 +45,7 @@ func APIPath(id, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.SplitN(rest, "?", 2)[0], "/")
 	switch resource {
-	case "agents", "assets", "attachments", "browser", "conversations", "devices", "explore", "files", "harnesses", "issues", "models", "runs", "skills", "users":
+	case "agents", "assets", "attachments", "browser", "conversations", "devices", "explore", "files", "harnesses", "issues", "models", "runs", "skills", "users", "views":
 		return "/api/workspaces/" + url.PathEscape(id) + "/" + rest
 	}
 	return path

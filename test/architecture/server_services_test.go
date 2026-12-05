@@ -49,7 +49,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"conversations": "conversation", "conversation_rounds": "conversation", "messages": "conversation", "attachments": "conversation",
 		"run_inputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
 		"skills": "skill", "skill_versions": "skill",
-		"server_upgrades": "upgrade", "asset_references": "catalog", "issue_views": "catalog",
+		"server_upgrades": "upgrade", "asset_references": "catalog", "issue_views": "view", "navigation_views": "view",
 		"issues": "issue", "issue_numbers": "issue", "issue_versions": "issue", "issue_updates": "issue", "issue_update_messages": "issue",
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
@@ -59,7 +59,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages", "Attachment": "attachments",
 		"Run": "runs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
 		"Skill": "skills", "SkillVersion": "skill_versions",
-		"ServerUpgrade": "server_upgrades", "AssetReference": "asset_references", "IssueView": "issue_views",
+		"ServerUpgrade": "server_upgrades", "AssetReference": "asset_references", "IssueView": "issue_views", "NavigationView": "navigation_views",
 		"Issue": "issues", "IssueNumber": "issue_numbers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
@@ -184,7 +184,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"user": {}, "device": {}, "agent": {"skill": true},
 		"conversation": {"run": true, "file": true, "device": true}, "run": {"skill": true}, "issue": {"conversation": true, "run": true},
-		"skill": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {},
+		"skill": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -242,7 +242,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 // dependency container would recreate the removed core layer under another name.
 func TestServerServicesUseDirectModelsAndExplicitDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal")
-	business := map[string]bool{"user": true, "device": true, "agent": true, "conversation": true, "run": true, "upgrade": true, "issue": true}
+	business := map[string]bool{"user": true, "device": true, "agent": true, "conversation": true, "run": true, "upgrade": true, "issue": true, "view": true}
 	for _, directory := range []string{"service", "database"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

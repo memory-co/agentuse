@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowLeftRight, Box, Check, Cpu, createLucideIcon, ListChecks, LogOut, MonitorSmartphone, Orbit, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Check, LogOut, Settings as SettingsIcon } from 'lucide-react';
+import { MobileNavigation } from '@/components/MobileNavigation';
 import { WorkspacePicker } from '@/components/WorkspacePicker';
 import { ProfileLanguageMenu } from '@/components/ProfileLanguageMenu';
 import { ConversationRename } from '@/components/ConversationRename';
@@ -13,6 +14,7 @@ import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { featureHelp } from '@/help/content';
 import { setActAs, useActAs } from '@/lib/actas';
 import { useLocale, useT } from '@/lib/i18n';
+import { destinations, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
 import { createQueryClient } from '@/lib/query';
 import { currentWorkspaceID, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -20,6 +22,7 @@ import type { User } from '@/lib/types';
 import { useWorkspaces, type Workspace } from '@/services/workspaces';
 import { useConversation } from '@/services/conversations';
 import { useCurrentUser, useLogout } from '@/services/session';
+import { useNavigationView } from '@/services/views';
 import { useUsers } from '@/services/users';
 import { Agents } from '@/pages/Agents';
 import { Assets } from '@/pages/Assets';
@@ -79,25 +82,13 @@ function WorkspaceScope({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-const AgentIcon = createLucideIcon('Agent', [
-  ['circle', { cx: '12', cy: '12', r: '9', key: 'outline' }],
-  ['path', { d: 'M9 9.5v5m6-5v5', key: 'eyes' }],
-]);
-
-const destinations = [
-  { id: 'explore', icon: Orbit, label: 'nav.explore' },
-  { id: 'issues', icon: ListChecks, label: 'nav.rail.issues' },
-  { id: 'agents', icon: AgentIcon, label: 'nav.rail.agents' },
-  { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
-  { id: 'models', icon: Cpu, label: 'nav.models' },
-  { id: 'assets', icon: Box, label: 'nav.assets' },
-] as const;
-type Destination = typeof destinations[number]['id'] | 'settings';
+type Destination = NavigationEntry['id'] | 'settings';
 
 function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdmin: boolean; workspace: Workspace; picker: ReactNode }) {
   useBrowserNotifications(me.id, workspace.workspace_id);
   const t = useT();
   const locale = useLocale();
+  const mobile = useNavigationSurface() === 'mobile';
   const acting = useActAs();
   const effective: User = acting ? { ...me, id: acting, name: acting, role: 'user' } : me;
   const url = useAppPath();
@@ -146,31 +137,48 @@ function Shell({ me, instanceAdmin, workspace, picker }: { me: User; instanceAdm
   const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';
 
   return <div className="flex h-dvh min-w-0 flex-col overflow-hidden bg-canvas sm:flex-row">
-    <nav aria-label={t('nav.main')} className="flex min-h-12 shrink-0 items-center gap-1 border-b px-1.5 sm:w-[3.75rem] sm:flex-col sm:border-none sm:py-3">
-      <div className="shrink-0 sm:mb-2">{picker}</div>
-      <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto sm:w-full sm:flex-col sm:overflow-y-auto">
-        {destinations.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
-          className="grid min-w-10 shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground sm:w-full">
-          <Icon className="size-[17px]" strokeWidth={1.75} /><span>{t(label)}</span>
-        </a>)}
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5 sm:w-full sm:flex-col">
-        <a href={workspaceHref('/settings')} aria-current={section === 'settings' ? 'page' : undefined} title={t('nav.settings')}
-          className="grid min-w-9 place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground sm:w-full">
-          <SettingsIcon className="size-4" /><span className="hidden sm:inline">{t('nav.settings')}</span>
-        </a>
-        <ProfileMenu me={me} acting={acting} />
-      </div>
-    </nav>
+    {mobile ? <header className="flex shrink-0 items-center justify-between gap-2 border-b bg-canvas px-2.5 pb-1 pt-[max(.25rem,env(safe-area-inset-top))]">
+      <div className="flex min-w-0 flex-1 items-center gap-2">{picker}<span className="truncate text-sm font-semibold">{workspace.name}</span></div>
+      <ShellSettingsLink active={section === 'settings'} mobile />
+      <ProfileMenu me={me} acting={acting} mobile />
+    </header> : <DesktopNavigation section={section} picker={picker} me={me} acting={acting} />}
     <main id="main-content" tabIndex={-1} className="workspace-frame">
       {/* Keep drafts and view state available when returning from Help. */}
       <div className={help ? 'hidden' : 'contents'}>{content}</div>
       {help && backHref && <PageHelp page={t(sectionLabel)} backHref={backHref} section={help.section} topicID={help.topic} topics={featureHelp[help.section][locale]} />}
     </main>
+    {mobile && <MobileNavigation section={section} />}
   </div>;
 }
 
-function ProfileMenu({ me, acting }: { me: User; acting: string }) {
+function DesktopNavigation({ section, picker, me, acting }: { section: Destination; picker: ReactNode; me: User; acting: string }) {
+  const t = useT();
+  const { entries } = useNavigationView('desktop');
+  return <nav aria-label={t('nav.main')} className="flex w-[3.75rem] shrink-0 flex-col items-center gap-1 px-1.5 py-3">
+    <div className="mb-2 shrink-0">{picker}</div>
+    <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto">
+      {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
+        className="grid w-full shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
+        <Icon className="size-[17px]" strokeWidth={1.75} /><span>{t(label)}</span>
+      </a>)}
+    </div>
+    <div className="flex w-full shrink-0 flex-col items-center gap-0.5">
+      <ShellSettingsLink active={section === 'settings'} />
+      <ProfileMenu me={me} acting={acting} />
+    </div>
+  </nav>;
+}
+
+function ShellSettingsLink({ active, mobile }: { active: boolean; mobile?: boolean }) {
+  const t = useT();
+  return <a href={workspaceHref('/settings')} aria-current={active ? 'page' : undefined} aria-label={t('nav.settings')} title={t('nav.settings')}
+    className={cn('grid place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground',
+      mobile ? 'size-10 shrink-0' : 'w-full')}>
+    <SettingsIcon className="size-4" />{!mobile && <span>{t('nav.settings')}</span>}
+  </a>;
+}
+
+function ProfileMenu({ me, acting, mobile }: { me: User; acting: string; mobile?: boolean }) {
   const t = useT();
   const logout = useLogout();
   const initial = Array.from(me.name.trim() || me.id)[0]?.toUpperCase() || '?';
@@ -180,7 +188,7 @@ function ProfileMenu({ me, acting }: { me: User; acting: string }) {
       aria-label={t('v4.profile')} title={t('v4.profile')} />}>
       {avatar}
     </PopoverTrigger>
-    <PopoverContent className="w-64 max-w-[calc(100vw-1.5rem)] gap-1 rounded-xl p-1.5" side="right" align="end" sideOffset={8}>
+    <PopoverContent className="w-64 max-w-[calc(100vw-1.5rem)] gap-1 rounded-xl p-1.5" side={mobile ? 'bottom' : 'right'} align="end" sideOffset={8}>
       <div className="flex items-center gap-2.5 border-b px-2.5 py-2.5">{avatar}<p className="truncate font-semibold">{me.name || me.id}</p></div>
       <ActAsPicker me={me} value={acting} />
       <ProfileLanguageMenu />
