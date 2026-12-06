@@ -49,7 +49,8 @@ func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentu
 	if workspace.Bound(ctx) {
 		instanceRole = agentuse.RoleUser
 	}
-	err = tx.Table("users").Create(map[string]any{"id": u.ID, "name": u.Name, "role": instanceRole, "token_hash": identity.HashSecret(token), "created_at": u.CreatedAt, "workspace_id": workspace.ID(ctx)}).Error
+	account := models.User{ID: u.ID, Name: u.Name, Role: instanceRole, TokenHash: identity.HashSecret(token), CreatedAt: u.CreatedAt}
+	err = tx.Create(&account).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			var existing int64

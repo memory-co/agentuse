@@ -109,6 +109,54 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 	}
 }
 
+func TestInstanceUsersMigrationPreservesLoginAndMembership(t *testing.T) {
+	config := backendConfig(t)
+	db, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if db.db.Migrator().HasColumn(&models.User{}, "workspace_id") {
+		t.Fatal("fresh account table has a workspace column")
+	}
+	for _, statement := range []string{
+		"ALTER TABLE users ADD COLUMN workspace_id VARCHAR(128) NOT NULL DEFAULT 'default'",
+		"CREATE INDEX idx_users_workspace_id ON users (workspace_id)",
+	} {
+		if err := db.db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	account := models.User{ID: "member", Name: "Member", Role: "user", TokenHash: identity.HashSecret("old-token"), CreatedAt: 1}
+	membership := models.WorkspaceMember{WorkspaceID: "default", UserID: account.ID, Role: "admin"}
+	if err := db.db.Create(&account).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Create(&membership).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id=?", instanceUsersMigration).Error; err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	reopened, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if reopened.db.Migrator().HasColumn(&models.User{}, "workspace_id") {
+		t.Fatal("legacy account workspace column survived migration")
+	}
+	user, err := ScanUser(Row(context.Background(), reopened.db, UserByTokenSelect, account.TokenHash))
+	if err != nil || user.ID != account.ID || user.Role != account.Role {
+		t.Fatalf("account credentials or instance role changed: %+v, %v", user, err)
+	}
+	var got models.WorkspaceMember
+	if err := reopened.db.Take(&got, "workspace_id=? AND user_id=?", membership.WorkspaceID, account.ID).Error; err != nil || got != membership {
+		t.Fatalf("workspace membership changed: %+v, %v", got, err)
+	}
+}
+
 func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {

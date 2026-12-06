@@ -18,7 +18,7 @@
 
 | Table source | Primary key | Responsibility |
 | --- | --- | --- |
-| [`users`](../../../server/internal/database/models/users.go) | `id` | Account name, instance role, the account record's home `workspace_id`, and `token_hash` |
+| [`users`](../../../server/internal/database/models/users.go) | `id` | Account name, instance role, and `token_hash` |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | Workspace membership and the account's role in that workspace |
 
 ### API

@@ -16,6 +16,7 @@ import (
 )
 
 const InitialMigration = "0001_v4_schema"
+const instanceUsersMigration = "0002_instance_users"
 
 // V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {
@@ -24,7 +25,23 @@ func migrations() []*gormigrate.Migration {
 		// initialization distinguishable from unversioned existing tables.
 		{ID: "0000_v4_schema_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
+		{ID: instanceUsersMigration, Migrate: removeUserWorkspaceColumn},
 	}
+}
+
+func removeUserWorkspaceColumn(db *gorm.DB) error {
+	migrator := db.Migrator()
+	if !migrator.HasColumn(&models.User{}, "workspace_id") {
+		return nil
+	}
+	// SQLite requires indexes on the column to be removed before DROP COLUMN.
+	const index = "idx_users_workspace_id"
+	if migrator.HasIndex(&models.User{}, index) {
+		if err := migrator.DropIndex(&models.User{}, index); err != nil {
+			return err
+		}
+	}
+	return db.Exec("ALTER TABLE users DROP COLUMN workspace_id").Error
 }
 
 func initializeV4(db *gorm.DB) error {

@@ -18,7 +18,7 @@
 
 | 表结构源码 | 主键 | 职责 |
 | --- | --- | --- |
-| [`users`](../../../server/internal/database/models/users.go) | `id` | 保存用户名、实例角色、账号记录归属的 `workspace_id` 和 `token_hash` |
+| [`users`](../../../server/internal/database/models/users.go) | `id` | 保存用户名、实例角色和 `token_hash` |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | 保存账号在各空间里的成员资格及空间角色 |
 
 ### 接口
