@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Box, Cpu, createLucideIcon, ListChecks, MonitorSmartphone, Orbit } from 'lucide-react';
 
-const AgentIcon = createLucideIcon('Agent', [
+export const AgentIcon = createLucideIcon('Agent', [
   ['circle', { cx: '12', cy: '12', r: '9', key: 'outline' }],
   ['path', { d: 'M9 9.5v5m6-5v5', key: 'eyes' }],
 ]);

@@ -1,6 +1,7 @@
 import { Activity, Building2, Files, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
+import { AgentIcon } from '@/lib/navigation';
 import viewZh from '../../../../docs/platform/viewService/readme.md?raw';
 import viewEn from '../../../../docs/platform/viewService/readme.en.md?raw';
 import conversationZh from '../../../../docs/platform/conversationService/readme.md?raw';
@@ -28,6 +29,8 @@ import issueZh from '../../../../docs/platform/issueService/readme.md?raw';
 import issueEn from '../../../../docs/platform/issueService/readme.en.md?raw';
 import fileZh from '../../../../docs/platform/fileService/readme.md?raw';
 import fileEn from '../../../../docs/platform/fileService/readme.en.md?raw';
+import agentZh from '../../../../docs/platform/agentService/readme.md?raw';
+import agentEn from '../../../../docs/platform/agentService/readme.en.md?raw';
 
 export const platformDocs = {
   zh: [
@@ -43,6 +46,7 @@ export const platformDocs = {
     { id: 'workspace', icon: Building2, title: '工作空间服务', body: workspaceZh, source: 'platform/workspaceService/readme.md',
       images: new Map([['./topology.svg', workspaceTopologyZh]]) },
     { id: 'user', icon: UserRound, title: '用户服务', body: userZh, source: 'platform/userService/readme.md' },
+    { id: 'agent', icon: AgentIcon, title: '智能体服务', body: agentZh, source: 'platform/agentService/readme.md' },
   ],
   en: [
     { id: 'view', icon: LayoutGrid, title: 'View service', body: viewEn, source: 'platform/viewService/readme.en.md' },
@@ -57,5 +61,6 @@ export const platformDocs = {
     { id: 'workspace', icon: Building2, title: 'Workspace service', body: workspaceEn, source: 'platform/workspaceService/readme.en.md',
       images: new Map([['./topology.en.svg', workspaceTopologyEn]]) },
     { id: 'user', icon: UserRound, title: 'User service', body: userEn, source: 'platform/userService/readme.en.md' },
+    { id: 'agent', icon: AgentIcon, title: 'Agent service', body: agentEn, source: 'platform/agentService/readme.en.md' },
   ],
 } satisfies Record<Locale, readonly [DocumentTopic, ...DocumentTopic[]]>;

@@ -10,6 +10,7 @@ const routes = new Map([
   ['platform/deviceService/readme.md', '/settings/design/device'],
   ['platform/workspaceService/readme.md', '/settings/design/workspace'],
   ['platform/userService/readme.md', '/settings/design/user'],
+  ['platform/agentService/readme.md', '/settings/design/agent'],
   ['server/devices/schema/readme.md', '/devices/help/schema'],
   ['server/issues/use/readme.md', '/issues/help/use'],
   ['server/explorer/use/readme.md', '/explorer/help/use'],

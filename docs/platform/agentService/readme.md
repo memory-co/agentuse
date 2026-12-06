@@ -1,0 +1,35 @@
+## agentService · 智能体服务
+
+用户在会话里可以一直用同一个 `@ID` 找到智能体，同时更新它的指令、技能或执行设备。智能体服务保存稳定的身份和每次发布的配置，让新消息使用当前配置，也让历史执行能追溯到当时的配置。
+
+### 1. 身份与版本
+
+创建智能体时同时发布第 1 版。身份保存工作区、所有者和当前版本指针。版本保存名称、说明、设备、Harness、模型选择、指令及固定的技能版本。模型留空时由 Harness 使用原生默认值。
+
+发布时提交完整配置和 `base_version_id`。基准仍是当前版本时，Server 在同一事务保存新版本并更新指针。内容相同则返回当前版本，基准已过期则返回 409。以旧配置恢复时也发布一个新版本。
+
+### 2. 与设备、技能和执行的关系
+
+- **设备与 Harness。** 发布时校验智能体所有者在该工作区的设备和已启用的 Harness。设备服务维护连接和可用状态。更换设备时发布新配置，历史版本保留原设备和 Harness。[设备服务](../deviceService/readme.md)
+- **技能。** 每个智能体版本按顺序引用具体的 `skill_version_id`。技能独立发布，升级技能依赖需要发布新的智能体版本。
+- **会话与执行。** 消息保存时固定目标的 `agent_version_id`、`device_id` 和 `harness`。Client 用执行授权读取固定配置。删除智能体后，它从可选目标中移除，历史版本仍可用于追溯。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
+
+### 3. 数据库表
+
+| 表 | 主键与关联 | 职责 |
+| --- | --- | --- |
+| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、当前版本和软删除状态 |
+| [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | 主键 `id`，`(agent_id, version)` 唯一 | 不可变的配置快照，包含 `device_id`、`harness`、模型和指令 |
+| [`agent_version_skills`](../../../server/internal/database/models/agent_version_skills.go) | 主键 `(agent_version_id, skill_id)`，`(agent_version_id, position)` 唯一 | 每项技能的固定版本 `skill_version_id` 和加载顺序 |
+
+### 4. 接口
+
+以下路径统一加前缀 `/api/workspaces/{workspace_id}`。普通用户管理自己的智能体，工作区管理员可管理该工作区内的智能体。[Server API](../../server/api.md)
+
+| 场景 | 方法与路径 |
+| --- | --- |
+| 列出或创建智能体 | `GET /agents`、`POST /agents` |
+| 读取当前配置 | `GET /agents/{id}` |
+| 发布配置或查看版本历史 | `POST /agents/{id}/versions`、`GET /agents/{id}/versions` |
+| 读取固定版本 | `GET /agents/{id}/versions/{version_id}` |
+| 删除智能体 | `DELETE /agents/{id}` |

@@ -13,3 +13,4 @@ These documents describe the platform’s design and invariants. Open them under
 | `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
 | `deviceService` | [设备服务](deviceService/readme.md) | [Device service](deviceService/readme.en.md) |
 | `workspaceService` | [工作空间服务](workspaceService/readme.md) | [Workspace service](workspaceService/readme.en.md) |
+| `agentService` | [智能体服务](agentService/readme.md) | [Agent service](agentService/readme.en.md) |
