@@ -1,6 +1,6 @@
 # harnessctl：五种公共 JSONL 事件
 
-事件只有 **accepted、message、request、result、log** 五种。前四种是关键消息：可靠落盘，不能通过丢日志的方式丢弃；log 只用于展示过程和诊断，可以丢弃、合并或限流。机器契约见 [event.schema.json](event.schema.json)。每个独立适配器包携带相同文档、Schema 和标准库校验器，所有写入均校验。
+当前实现有 **accepted、message、request、result、log** 五种事件。前四种是关键消息：可靠落盘，不能通过丢日志的方式丢弃；log 只用于展示过程和诊断，可以丢弃、合并或限流。机器契约见 [event.schema.json](event.schema.json)。每个独立适配器包携带相同文档、Schema 和标准库校验器，所有写入均校验。第 8 和第 9 节是展示事件的协议提案。
 
 ## 1. 公共字段和可靠性
 
@@ -155,7 +155,40 @@ model 优先使用本 run 的原生主回复或模型重路由信息，否则使
 
 流式增量、工具进度、计划、原生投递回执、重试和运行进程生命周期都可放入日志。native 帧只作 data 内的诊断信息。error 级日志不是失败终态；权限请求、正文和致命错误不能只存在于 log。
 
-## 8. 写入和测试边界
+## 8. 可读过程事件
+
+`pretty.trace` 是拟接入的可丢弃展示事件。适配器每完成一次操作，可追加一条人能读懂的记录。使用 `type: "pretty.trace"`、`ts`、对应的 `run_id` 和下列 `data` 字段。原始事件放在 `log` 供排查。该类型的写入、读取和 Schema 随协议接入实现。
+
+| `data` 字段 | 用法 |
+|---|---|
+| `action_code` | 必填，稳定的短字符串。界面用它选择图标，例如 `browse`、`command`、`edit`，未知值用通用图标。 |
+| `action` | 必填，组标题，例如「浏览了网页」。同类操作使用相同文案。 |
+| `sub_action` | 必填，单条操作的可读明细，例如「查看安装文档」。失败时可以写明结果。 |
+| `image` | 可选，这条明细对应的图片，例如网页截图。字段值和传输方式待定。 |
+| `links` | 可选，URL 字符串数组，记录这次操作实际访问的链接。 |
+
+在同一个 run 的可见时间线上，连续且 `action` 文本完全相同的记录合为一组，同组使用相同的 `action_code`。遇到另一种 `action` 或独立显示的事件（例如 `thinking.process` 或 `message`）时，后续操作另起一组。折叠时显示图标、`action` 和条数，展开后按顺序显示每条 `sub_action` 及其图片和链接。
+
+下面两条浏览记录折叠成「浏览了网页 · 2」。正文之后再浏览相同类型的页面时，会另起一组。
+
+```jsonl
+{"type":"pretty.trace","ts":"2026-11-01T12:00:01Z","run_id":"550e8400-e29b-41d4-a716-446655440000","data":{"action_code":"browse","action":"浏览了网页","sub_action":"查看安装文档","links":["https://example.com/docs/install"]}}
+{"type":"pretty.trace","ts":"2026-11-01T12:00:02Z","run_id":"550e8400-e29b-41d4-a716-446655440000","data":{"action_code":"browse","action":"浏览了网页","sub_action":"查看升级文档","links":["https://example.com/docs/upgrade"]}}
+```
+
+## 9. 思考过程事件
+
+`thinking.process` 是独立的可丢弃展示事件。原生执行器在 run 中提供可见的思考文本或推理摘要时，适配器写入 `type: "thinking.process"`、`ts`、对应的 `run_id` 和 `data.text`。`data.text` 是必填的非空字符串，包含本次新增的文本片段，保留空格和换行。
+
+原生提供增量时随执行过程写出，只提供完整一段时写一条。同一段同时有增量和完整快照时，已随增量写出的文本只出现一次。来源以原生接口明确提供的可见内容为准，例如 Codex `item/reasoning/summaryTextDelta` 的 `params.delta`，或 ACP `agent_thought_chunk` 文本块的 `content.text`。
+
+```jsonl
+{"type":"thinking.process","ts":"2026-11-01T12:00:00Z","run_id":"550e8400-e29b-41d4-a716-446655440000","data":{"text":"先核对安装和升级的入口，再确认两者是否共用同一脚本。"}}
+```
+
+同一个 run 内连续的 `thinking.process` 按写入顺序追加到一个「思考过程」区块。区块与 `pretty.trace` 操作组、`message` 正文按事件顺序穿插显示。例如「思考过程 → 浏览了网页 · 2 → 思考过程 → 正文」。
+
+## 10. 写入和测试边界
 
 独立包内的校验器在写入前验证公共契约，拒绝旧事件类型和额外字段。关键消息写入失败不得作为受理成功处理；日志校验、写入失败可以丢弃。读取方忽略 log 后仍可按 accepted、message、request、result 重建业务视图。
 
