@@ -9,10 +9,10 @@ AgentUse Server 镜像支持 Linux amd64 和 arm64，包含管理网页以及 Li
 下面的示例从公开 Release 导入 amd64 镜像。arm64 环境使用 `agentuse-server-image-linux-arm64.tar.gz`。
 
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.0/agentuse-server-image-linux-amd64.tar.gz
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.1/agentuse-server-image-linux-amd64.tar.gz
 docker load -i agentuse-server-image-linux-amd64.tar.gz
 docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.3.0
+  ghcr.io/memory-co/agentuse-server:v0.3.1
 docker logs agentuse
 ```
 
@@ -35,7 +35,7 @@ kubectl apply -n agentuse -f deploy/kubernetes.yaml
 
 ```bash
 helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.3.0/agentuse-0.3.0.tgz \
+  https://github.com/memory-co/agentuse/releases/download/v0.3.1/agentuse-0.3.1.tgz \
   --namespace agentuse --create-namespace
 ```
 
