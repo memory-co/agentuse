@@ -181,6 +181,8 @@ func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
+	user := currentUser(r)
+	sharedOnly := false
 	if source := currentSource(r); source != nil {
 		v, err := s.service.ConversationService.GetConversation(r.Context(), source.User, source.ConversationID)
 		if err != nil {
@@ -191,8 +193,15 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 403, "agent selection is only available to the top-level coordinator")
 			return
 		}
+		sharedOnly = source.DeviceUserID != user.ID
 	}
-	agents, err := s.service.AgentService.ListAgents(r.Context(), currentUser(r))
+	var agents []agentuse.Agent
+	var err error
+	if sharedOnly {
+		agents, err = s.service.AgentService.ListSharedAgents(r.Context())
+	} else {
+		agents, err = s.service.AgentService.ListAgents(r.Context(), user)
+	}
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -206,7 +215,7 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a, err := s.service.AgentService.CreateConfiguredAgent(r.Context(), currentUser(r).ID, req.ID, agentuse.AgentConfig{Name: req.Name, DeviceID: req.DeviceID, Harness: req.Harness, Description: req.Description, Model: req.Model, Instructions: req.Instructions, Skills: req.Skills})
+	a, err := s.service.AgentService.CreateConfiguredAgent(r.Context(), currentUser(r).ID, req.ID, req.Visibility, agentuse.AgentConfig{Name: req.Name, DeviceID: req.DeviceID, Harness: req.Harness, Description: req.Description, Model: req.Model, Instructions: req.Instructions, Skills: req.Skills})
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -221,6 +230,19 @@ func (s *Server) handleGetAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, a)
+}
+
+func (s *Server) handleUpdateAgentVisibility(w http.ResponseWriter, r *http.Request) {
+	var req agentuse.UpdateAgentVisibilityRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.service.AgentService.UpdateVisibility(r.Context(), currentUser(r), r.PathValue("id"), req.Visibility); err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {

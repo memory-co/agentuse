@@ -13,7 +13,7 @@ import (
 func ScanAgent(row Scanner) (agentuse.Agent, error) {
 	var a agentuse.Agent
 	var device, desc sql.NullString
-	err := row.Scan(&a.ID, &a.UserID, &a.Name, &device, &a.Harness, &desc, &a.CreatedAt, &a.UpdatedAt, &a.CurrentVersionID, &a.Version, &a.Model, &a.Instructions, &a.WorkspaceID)
+	err := row.Scan(&a.ID, &a.UserID, &a.Name, &device, &a.Harness, &desc, &a.CreatedAt, &a.UpdatedAt, &a.CurrentVersionID, &a.Version, &a.Model, &a.Instructions, &a.WorkspaceID, &a.Visibility)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Agent{}, ErrNotFound
 	}

@@ -21,13 +21,14 @@ var ErrAccess = errors.New("execution access is unavailable, expired or outside 
 
 // AccessPrincipal is derived by Server, never from HTTP source assertions.
 type AccessPrincipal struct {
-	Claims    access.Claims
-	DeviceID  string
-	UserID    string
-	RunID     string
-	SessionID string
-	ExpiresAt int64
-	Preparing bool
+	Claims       access.Claims
+	DeviceID     string
+	DeviceUserID string
+	UserID       string // Owner of the conversation being executed.
+	RunID        string
+	SessionID    string
+	ExpiresAt    int64
+	Preparing    bool
 }
 
 func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent string) (MessageTarget, error) {
@@ -46,31 +47,33 @@ func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent s
 	return t, nil
 }
 
-func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token string) (access.Claims, MessageTarget, string, error) {
+func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token string) (AccessPrincipal, MessageTarget, error) {
 	if s.AccessSigner == nil {
-		return access.Claims{}, MessageTarget{}, "", ErrAccess
+		return AccessPrincipal{}, MessageTarget{}, ErrAccess
 	}
 	c, err := s.AccessSigner.Verify(token)
 	if err != nil {
-		return c, MessageTarget{}, "", ErrAccess
+		return AccessPrincipal{}, MessageTarget{}, ErrAccess
 	}
 	t, err := s.accessTarget(ctx, q, c.MessageID, c.AgentID)
-	if err != nil || *t.AccessClaims != c || t.DeviceID != c.DeviceID || t.AgentVersionID != c.AgentVersionID || t.Dispatch.ConversationID != c.ConversationID {
-		return c, t, "", ErrAccess
+	if err != nil || t.AccessClaims == nil || t.Dispatch == nil || *t.AccessClaims != c || t.DeviceID != c.DeviceID || t.AgentVersionID != c.AgentVersionID || t.Dispatch.ConversationID != c.ConversationID {
+		return AccessPrincipal{}, t, ErrAccess
 	}
 	workspaceID := c.WorkspaceID
 	if workspaceID == "" {
 		workspaceID = workspace.DefaultID
 	}
 	if workspaceID != workspace.ID(ctx) {
-		return c, t, "", ErrAccess
+		return AccessPrincipal{}, t, ErrAccess
 	}
 	var generation int64
-	var user string
-	if err = database.Row(ctx, q, `SELECT credential_generation,user_id FROM devices WHERE id=? AND workspace_id=?`, c.DeviceID, workspaceID).Scan(&generation, &user); err != nil || generation != c.Generation {
-		return c, t, "", ErrAccess
+	p := AccessPrincipal{Claims: c, DeviceID: c.DeviceID}
+	if err = database.Row(ctx, q, `SELECT d.credential_generation,d.user_id,conv.user_id FROM devices d
+		JOIN conversations conv ON conv.workspace_id=d.workspace_id AND conv.id=?
+		WHERE d.id=? AND d.workspace_id=?`, c.ConversationID, c.DeviceID, workspaceID).Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
+		return AccessPrincipal{}, t, ErrAccess
 	}
-	return c, t, user, nil
+	return p, t, nil
 }
 
 // AccessForRequest checks accepted membership before considering preparation.
@@ -80,11 +83,11 @@ func (s *Service) AccessForRequest(ctx context.Context, token string) (AccessPri
 }
 
 func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token string) (AccessPrincipal, error) {
-	c, t, user, err := s.verifyAccessSource(ctx, q, token)
+	p, t, err := s.verifyAccessSource(ctx, q, token)
 	if err != nil {
 		return AccessPrincipal{}, err
 	}
-	p := AccessPrincipal{Claims: c, DeviceID: c.DeviceID, UserID: user}
+	c := p.Claims
 	var r models.Run
 	err = q.WithContext(ctx).Table("runs").Select("runs.*").Joins("JOIN run_inputs i ON i.run_id=runs.id").Where("i.message_id=? AND runs.agent_id=?", c.MessageID, c.AgentID).Take(&r).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -114,10 +117,11 @@ func (s *Service) newRunAccess(ctx context.Context, tx *gorm.DB, device string, 
 	if s.AccessSigner == nil || envelope.AccessToken == "" {
 		return nil, nil, nil
 	}
-	c, _, _, err := s.verifyAccessSource(ctx, tx, envelope.AccessToken)
+	p, _, err := s.verifyAccessSource(ctx, tx, envelope.AccessToken)
 	if err != nil {
 		return nil, nil, err
 	}
+	c := p.Claims
 	if c.DeviceID != device || c.MessageID != envelope.MessageID || c.AgentID != envelope.AgentID || c.ConversationID != envelope.ConversationID || c.AgentVersionID != envelope.AgentVersionID {
 		return nil, nil, ErrAccess
 	}

@@ -28,7 +28,15 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0003_v4_assets", Migrate: migrateAssets},
 		{ID: "0004_v4_workspace_items", Migrate: migrateItems},
 		{ID: "0005_v4_conversation_members_inbox", Migrate: migrateConversationMembers},
+		{ID: "0006_v4_agent_visibility", Migrate: migrateAgentVisibility},
 	}
+}
+
+func migrateAgentVisibility(db *gorm.DB) error {
+	if db.Migrator().HasColumn(&models.Agent{}, "Visibility") {
+		return nil
+	}
+	return db.Exec("ALTER TABLE agents ADD COLUMN visibility VARCHAR(16) NOT NULL DEFAULT 'private'").Error
 }
 
 func migrateBrowserJWT(db *gorm.DB) error {

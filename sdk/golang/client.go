@@ -158,6 +158,10 @@ func (c *Client) CreateAgent(ctx context.Context, user string, req CreateAgentRe
 	return &a, c.do(ctx, user, "POST", "/api/agents", req, &a)
 }
 
+func (c *Client) UpdateAgentVisibility(ctx context.Context, user, agentID string, visibility AgentVisibility) error {
+	return c.do(ctx, user, "PATCH", "/api/agents/"+esc(agentID)+"/visibility", UpdateAgentVisibilityRequest{Visibility: visibility}, nil)
+}
+
 func (c *Client) GetAgent(ctx context.Context, user, agentID string) (*Agent, error) {
 	var a Agent
 	return &a, c.do(ctx, user, "GET", "/api/agents/"+esc(agentID), nil, &a)

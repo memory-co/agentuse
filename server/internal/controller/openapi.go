@@ -211,6 +211,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/agents", "list-agents", "列出可见的 Agent", "agent", conversation, nil, []agentuse.Agent{}, 200, s.handleListAgents)
 	bind("POST", "/api/agents", "create-agent", "创建 Agent 及其首个配置版本", "agent", user, agentuse.CreateAgentRequest{}, agentuse.Agent{}, 201, s.handleCreateAgent)
 	bind("GET", "/api/agents/{id}", "get-agent", "读取 Agent 当前版本", "agent", user, nil, agentuse.Agent{}, 200, s.handleGetAgent)
+	bind("PATCH", "/api/agents/{id}/visibility", "update-agent-visibility", "设置 Agent 使用范围", "agent", user, agentuse.UpdateAgentVisibilityRequest{}, nil, 204, s.handleUpdateAgentVisibility)
 	publish := bind("POST", "/api/agents/{id}/versions", "publish-agent-version", "发布固定 Agent 配置版本", "agent", user, agentuse.PublishAgentVersionRequest{}, agentuse.AgentVersion{}, 201, s.handlePublishAgentVersion)
 	publish.Responses["200"] = jsonResponse(200, agentuse.AgentVersion{})
 	publish.Description = "base_version_id 必须匹配当前版本，冲突返回 409；内容没有变化时返回现有版本及 200，否则创建新版本并返回 201。"

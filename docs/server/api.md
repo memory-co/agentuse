@@ -85,6 +85,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 |---|---|---|
 | GET / POST | `/api/agents` | 列出 Agent / 创建身份及 v1 |
 | GET / DELETE | `/api/agents/{id}` | 读取当前版本 / 软删除身份 |
+| PATCH | `/api/agents/{id}/visibility` | 设置使用范围 |
 | GET / POST | `/api/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
 | GET | `/api/agents/{id}/versions/{version_id}` | 读取指定版本 |
 
@@ -94,7 +95,9 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 {"id":"code-helper","name":"写代码助手","device_id":"dev_替换为设备ID","harness":"claude"}
 ```
 
-发布时提交完整配置及 `base_version_id`，可修改名称、设备、执行器、模型、指令及固定 Skill 版本；冲突返回 409，相同配置返回已有版本。版本与初始化关系见 [Agent 设计](../../designs/v3/server-agent.md)。
+创建时可指定 `visibility`。缺省值 `private` 表示仅自己可用，`workspace` 允许同工作区成员调用。所有者和工作区管理员可用 `PATCH` 提交 `{"visibility":"workspace"}` 或 `{"visibility":"private"}`，成功返回 204。其他成员读取共享 Agent 时只获得目录信息，固定配置和历史版本需要管理权限或绑定到该版本的执行凭据。
+
+发布时提交完整配置及 `base_version_id`，可修改名称、设备、执行器、模型、指令及固定 Skill 版本。冲突返回 409，相同配置返回已有版本。 [Agent 服务设计](../platform/agentService/readme.md)
 
 ## Skill
 

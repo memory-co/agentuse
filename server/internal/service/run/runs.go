@@ -54,7 +54,11 @@ func (s *Service) ExecutionSource(ctx context.Context, device, conversation, age
 	if err != nil {
 		return out, err
 	}
-	return AgentSource{DeviceID: device, ConversationID: r.ConversationID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, SessionID: r.SessionID, RunID: r.ID}, nil
+	var owner string
+	if err := database.Row(ctx, s.DB, `SELECT user_id FROM devices WHERE id=? AND workspace_id=?`, device, workspace.ID(ctx)).Scan(&owner); err != nil {
+		return out, err
+	}
+	return AgentSource{DeviceID: device, DeviceUserID: owner, ConversationID: r.ConversationID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, SessionID: r.SessionID, RunID: r.ID}, nil
 }
 
 func (s *Service) Runs(ctx context.Context, conversation string) ([]agentuse.Run, error) {
@@ -203,6 +207,7 @@ func (s *Service) LookupRun(ctx context.Context, q *gorm.DB, id string) (agentus
 type AgentSource struct {
 	User           agentuse.User
 	DeviceID       string
+	DeviceUserID   string
 	ConversationID string
 	AgentID        string
 	AgentVersionID string

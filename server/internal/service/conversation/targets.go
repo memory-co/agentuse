@@ -18,7 +18,7 @@ import (
 
 // setMessageTargets freezes recipient routes on the message itself. It does not
 // allocate a run or input, or create a second delivery business object.
-func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, conversation agentuse.Conversation, message string, agents []string) error {
+func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, privateOwner, message string, agents []string) error {
 	if err := s.checkExecutionCredential(ctx, tx); err != nil {
 		return err
 	}
@@ -29,7 +29,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, conversati
 		if err != nil {
 			return err
 		}
-		if a.UserID != conversation.UserID {
+		if a.Visibility != agentuse.AgentVisibilityWorkspace && (privateOwner == "" || a.UserID != privateOwner) {
 			return database.ErrNotFound
 		}
 		if err = s.DeviceService.CheckRuntime(ctx, tx, a.DeviceID, a.Harness); err != nil {

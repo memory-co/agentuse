@@ -434,7 +434,12 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	}
 	m.AuthorUserID, m.ToAgentIDs, m.ToUserIDs, m.Attachments = u.ID, toAgentIDs, toUserIDs, files
 	m.AuthorName, m.ReplyToMessageID = u.Name, replyToMessageID
-	if err = s.setMessageTargets(ctx, tx, ss, m.ID, toAgentIDs); err != nil {
+	privateOwner := ss.UserID
+	// A coordinator hosted by another user can delegate only to workspace Agents.
+	if source != nil && source.DeviceUserID != ss.UserID {
+		privateOwner = ""
+	}
+	if err = s.setMessageTargets(ctx, tx, privateOwner, m.ID, toAgentIDs); err != nil {
 		return sdk.Reply{}, err
 	}
 	title := []rune(strings.TrimSpace(input))

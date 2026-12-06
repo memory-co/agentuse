@@ -41,32 +41,45 @@ type Harness struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
+type AgentVisibility string
+
+const (
+	AgentVisibilityPrivate   AgentVisibility = "private"
+	AgentVisibilityWorkspace AgentVisibility = "workspace"
+)
+
 type Agent struct {
-	WorkspaceID      string     `json:"workspace_id,omitempty"`
-	CurrentVersionID string     `json:"current_version_id"`
-	Version          int        `json:"version"`
-	Model            string     `json:"model,omitempty"`
-	Instructions     string     `json:"instructions"`
-	Skills           []SkillRef `json:"skills"`
-	ID               string     `json:"id"`
-	UserID           string     `json:"user_id"`
-	Name             string     `json:"name"`
-	DeviceID         string     `json:"device_id,omitempty"` // 固定版本的执行设备；设备删除后仍保留历史引用
-	Harness          string     `json:"harness"`
-	Description      string     `json:"description"`
-	CreatedAt        int64      `json:"created_at"`
-	UpdatedAt        int64      `json:"updated_at"`
+	WorkspaceID      string          `json:"workspace_id,omitempty"`
+	CurrentVersionID string          `json:"current_version_id"`
+	Version          int             `json:"version"`
+	Model            string          `json:"model,omitempty"`
+	Instructions     string          `json:"instructions"`
+	Skills           []SkillRef      `json:"skills"`
+	ID               string          `json:"id"`
+	UserID           string          `json:"user_id"`
+	Visibility       AgentVisibility `json:"visibility" enum:"private,workspace"`
+	Name             string          `json:"name"`
+	DeviceID         string          `json:"device_id,omitempty"` // 固定版本的执行设备；设备删除后仍保留历史引用
+	Harness          string          `json:"harness"`
+	Description      string          `json:"description"`
+	CreatedAt        int64           `json:"created_at"`
+	UpdatedAt        int64           `json:"updated_at"`
 }
 
 type CreateAgentRequest struct {
-	Model        string     `json:"model,omitempty"`
-	Instructions string     `json:"instructions"`
-	Skills       []SkillRef `json:"skills"`
-	ID           string     `json:"id,omitempty"` // 全局唯一;空 = 服务生成 ag_xxx
-	Name         string     `json:"name"`
-	DeviceID     string     `json:"device_id"` // 运行时：自己的某台 device + 它上报过的某个 harness
-	Harness      string     `json:"harness"`
-	Description  string     `json:"description,omitempty"`
+	Model        string          `json:"model,omitempty"`
+	Instructions string          `json:"instructions"`
+	Skills       []SkillRef      `json:"skills"`
+	ID           string          `json:"id,omitempty"` // 全局唯一;空 = 服务生成 ag_xxx
+	Name         string          `json:"name"`
+	DeviceID     string          `json:"device_id"` // 运行时：自己的某台 device + 它上报过的某个 harness
+	Harness      string          `json:"harness"`
+	Description  string          `json:"description,omitempty"`
+	Visibility   AgentVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
+}
+
+type UpdateAgentVisibilityRequest struct {
+	Visibility AgentVisibility `json:"visibility" enum:"private,workspace"`
 }
 
 type Device struct {

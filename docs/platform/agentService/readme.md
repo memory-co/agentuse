@@ -4,9 +4,11 @@
 
 ### 1. 身份与版本
 
-创建智能体时同时发布第 1 版。身份保存工作区、所有者和当前版本指针。版本保存名称、说明、设备、Harness、模型选择、指令及固定的技能版本。模型留空时由 Harness 使用原生默认值。
+创建智能体时同时发布第 1 版。身份保存工作区、所有者、使用范围和当前版本指针。版本保存名称、说明、设备、Harness、模型选择、指令及固定的技能版本。模型留空时由 Harness 使用原生默认值。
 
 发布时提交完整配置和 `base_version_id`。基准仍是当前版本时，Server 在同一事务保存新版本并更新指针。内容相同则返回当前版本，基准已过期则返回 409。以旧配置恢复时也发布一个新版本。
+
+使用范围默认为 `private`，只有所有者可以在自己的会话里选用。设为 `workspace` 后，同工作区成员可以选用该智能体，任务仍在它配置的设备上执行。调用者保有其会话的访问权限，执行凭据按当前会话限定范围。智能体的配置与历史版本由所有者或工作区管理员管理。切换范围独立于配置版本，改回 `private` 后停止接受其他成员的新调用，已提交的任务按固定版本继续执行。
 
 ### 2. 与设备、技能和执行的关系
 
@@ -18,7 +20,7 @@
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、当前版本和软删除状态 |
+| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、使用范围 `visibility`、当前版本和软删除状态 |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | 主键 `id`，`(agent_id, version)` 唯一 | 不可变的配置快照，包含 `device_id`、`harness`、模型和指令 |
 | [`agent_version_skills`](../../../server/internal/database/models/agent_version_skills.go) | 主键 `(agent_version_id, skill_id)`，`(agent_version_id, position)` 唯一 | 每项技能的固定版本 `skill_version_id` 和加载顺序 |
 
@@ -30,6 +32,7 @@
 | --- | --- |
 | 列出或创建智能体 | `GET /agents`、`POST /agents` |
 | 读取当前配置 | `GET /agents/{id}` |
+| 设置使用范围 | `PATCH /agents/{id}/visibility`，请求体含 `visibility` |
 | 发布配置或查看版本历史 | `POST /agents/{id}/versions`、`GET /agents/{id}/versions` |
 | 读取固定版本 | `GET /agents/{id}/versions/{version_id}` |
 | 删除智能体 | `DELETE /agents/{id}` |

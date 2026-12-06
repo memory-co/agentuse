@@ -106,12 +106,12 @@ func (s *Service) projectRoundDelivery(ctx context.Context, q *gorm.DB, r *agent
 	if r.FinishedAt == nil {
 		return nil
 	}
-	var parent, agent string
+	var parent, agent, owner string
 	var hasParentInput bool
 	if err := database.Row(ctx, q, `
-		SELECT COALESCE(c.parent_conversation_id,''),COALESCE(c.parent_agent_id,''),`+s.roundHasParentInput()+`
+		SELECT COALESCE(c.parent_conversation_id,''),COALESCE(c.parent_agent_id,''),c.user_id,`+s.roundHasParentInput()+`
 		FROM conversation_rounds r JOIN conversations c ON c.id=r.conversation_id
-		WHERE r.conversation_id=? AND r.seq=?`, r.ConversationID, r.Seq).Scan(&parent, &agent, &hasParentInput); err != nil {
+		WHERE r.conversation_id=? AND r.seq=?`, r.ConversationID, r.Seq).Scan(&parent, &agent, &owner, &hasParentInput); err != nil {
 		return err
 	}
 	if parent == "" {
@@ -129,13 +129,18 @@ func (s *Service) projectRoundDelivery(ctx context.Context, q *gorm.DB, r *agent
 		return nil
 	}
 	r.ParentDelivery = "pending"
-	var exists int
-	if err = database.Row(ctx, q, `SELECT count(*) FROM agents WHERE id=? AND deleted_at IS NULL`, agent).Scan(&exists); err != nil {
-		return err
-	}
-	if exists == 0 {
+	var agentOwner string
+	var visibility agentuse.AgentVisibility
+	err = database.Row(ctx, q, `SELECT user_id,visibility FROM agents WHERE id=? AND workspace_id=? AND deleted_at IS NULL`, agent, workspace.ID(ctx)).Scan(&agentOwner, &visibility)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		r.ParentDelivery = "failed"
 		r.ParentDeliveryError = "The creating parent Agent was deleted"
+	case err != nil:
+		return err
+	case agentOwner != owner && visibility != agentuse.AgentVisibilityWorkspace:
+		r.ParentDelivery = "failed"
+		r.ParentDeliveryError = "The creating parent Agent is private"
 	}
 	return nil
 }
@@ -230,7 +235,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		if limit > 0 {
 			ctx = access.WithLimit(ctx, limit)
 		}
-		if err = s.setMessageTargets(ctx, tx, parent, id, recipients); err != nil {
+		if err = s.setMessageTargets(ctx, tx, parent.UserID, id, recipients); err != nil {
 			return err
 		}
 		if len(recipients) > 0 {
@@ -257,8 +262,8 @@ func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 	rows, err := database.Rows(ctx, s.DB, `
 		SELECT r.conversation_id,r.seq,r.workspace_id FROM conversation_rounds r
 		JOIN conversations c ON c.id=r.conversation_id
-		JOIN agents a ON a.id=c.parent_agent_id AND a.deleted_at IS NULL
-		WHERE `+s.pendingParentRound()+` ORDER BY r.finished_at,r.conversation_id,r.seq`)
+		JOIN agents a ON a.id=c.parent_agent_id AND a.workspace_id=c.workspace_id AND a.deleted_at IS NULL
+		WHERE (a.user_id=c.user_id OR a.visibility=?) AND `+s.pendingParentRound()+` ORDER BY r.finished_at,r.conversation_id,r.seq`, agentuse.AgentVisibilityWorkspace)
 	if err != nil {
 		return err
 	}

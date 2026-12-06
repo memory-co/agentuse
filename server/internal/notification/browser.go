@@ -66,14 +66,18 @@ func (b *Broker) HasSubscribers() bool {
 // Publish is visible to admins and the supplied owners. No owners means admin-only.
 // The caller determines the audience after its business transaction commits.
 func (b *Broker) Publish(change Change, owners ...string) {
-	b.publish(change, true, owners)
+	b.publish(change, false, true, owners)
 }
 
 func (b *Broker) PublishUser(change Change, user string) {
-	b.publish(change, false, []string{user})
+	b.publish(change, false, false, []string{user})
 }
 
-func (b *Broker) publish(change Change, includeAdmins bool, owners []string) {
+func (b *Broker) PublishWorkspace(change Change) {
+	b.publish(change, true, true, nil)
+}
+
+func (b *Broker) publish(change Change, wholeWorkspace, includeAdmins bool, owners []string) {
 	if b == nil {
 		return
 	}
@@ -86,7 +90,7 @@ func (b *Broker) publish(change Change, includeAdmins bool, owners []string) {
 		if sub.workspaceID != change.WorkspaceID {
 			continue
 		}
-		allowed := includeAdmins && sub.admin
+		allowed := wholeWorkspace || (includeAdmins && sub.admin)
 		for _, owner := range owners {
 			if owner == sub.userID {
 				allowed = true

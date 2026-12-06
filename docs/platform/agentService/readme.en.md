@@ -4,9 +4,11 @@ Users can address an Agent by the same `@ID` as its instructions, skills, or exe
 
 ### 1. Identity and versions
 
-Creating an Agent also publishes version 1. The identity records its workspace, owner, and current version. Each version records the name, description, device, harness, model choice, instructions, and pinned skill versions. An empty model lets the harness use its native default.
+Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, device, harness, model choice, instructions, and pinned skill versions. An empty model lets the harness use its native default.
 
 Publishing requires the full configuration and a `base_version_id`. When the base is current, the Server writes the version and updates the pointer in one transaction. Identical configurations return the current version. An outdated base returns 409. Restoring an earlier configuration publishes a new version.
+
+Agents default to `private`, which limits use to the owner in their own conversations. `workspace` lets members use the Agent in their conversations while tasks run on the configured device. Execution credentials are scoped to the caller's conversation. Configuration and version history are managed by the owner or workspace admins. Visibility can change independently of configuration versions. Switching to `private` blocks new calls from other members, and submitted tasks retain their pinned version.
 
 ### 2. Devices, skills, and execution
 
@@ -18,7 +20,7 @@ Publishing requires the full configuration and a `base_version_id`. When the bas
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, current version, and soft-deletion state |
+| [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, `visibility`, current version, and soft-deletion state |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | Primary key `id`, unique `(agent_id, version)` | Immutable configuration with `device_id`, `harness`, model, and instructions |
 | [`agent_version_skills`](../../../server/internal/database/models/agent_version_skills.go) | Primary key `(agent_version_id, skill_id)`, unique `(agent_version_id, position)` | Pinned `skill_version_id` and load order for each skill |
 
@@ -30,6 +32,7 @@ All paths are under `/api/workspaces/{workspace_id}`. Regular users manage their
 | --- | --- |
 | List or create Agents | `GET /agents`, `POST /agents` |
 | Read the current configuration | `GET /agents/{id}` |
+| Set visibility | `PATCH /agents/{id}/visibility` with `visibility` |
 | Publish a configuration or list version history | `POST /agents/{id}/versions`, `GET /agents/{id}/versions` |
 | Read a pinned version | `GET /agents/{id}/versions/{version_id}` |
 | Delete an Agent | `DELETE /agents/{id}` |

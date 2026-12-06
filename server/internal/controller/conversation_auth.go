@@ -43,7 +43,7 @@ func (s *Server) executionRequest(r *http.Request) (*http.Request, error) {
 	ctx = context.WithValue(ctx, userKey{}, u)
 	ctx = context.WithValue(ctx, executionKey{}, &p)
 	if !p.Preparing {
-		source := &runservice.AgentSource{User: u, DeviceID: p.DeviceID, ConversationID: p.Claims.ConversationID, AgentID: p.Claims.AgentID, AgentVersionID: p.Claims.AgentVersionID, SessionID: p.SessionID, RunID: p.RunID}
+		source := &runservice.AgentSource{User: u, DeviceID: p.DeviceID, DeviceUserID: p.DeviceUserID, ConversationID: p.Claims.ConversationID, AgentID: p.Claims.AgentID, AgentVersionID: p.Claims.AgentVersionID, SessionID: p.SessionID, RunID: p.RunID}
 		ctx = context.WithValue(ctx, sourceKey{}, source)
 	}
 	return r.WithContext(ctx), nil

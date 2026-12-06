@@ -19,7 +19,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
-import { useAgents } from '@/services/agents';
+import { conversationAgents, useAgents } from '@/services/agents';
 import { useAttachments } from '@/services/attachments';
 import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useCanManageConversation, useChildren, useConversation,
@@ -74,7 +74,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
         </label>)}
       </div>
     </fieldset>
-    <MentionComposer showAgentPicker agents={agents.data??[]} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
+    <MentionComposer showAgentPicker agents={conversationAgents(agents.data, sender?.id)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
     {draftId && <div className="grid gap-1 text-center text-xs"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
     {agents.isError && <ErrorState error={agents.error} />}
@@ -256,7 +256,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
       {issueView && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`}
-        allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={agents.data ?? []} users={members.data}
+        allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={conversationAgents(agents.data, x.user_id)} users={members.data}
         placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}
         busy={reply.isPending} onSend={(prompt, targets, users) => reply.mutateAsync({ conversation: x, prompt, targets, users })} />
 

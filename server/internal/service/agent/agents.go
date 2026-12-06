@@ -18,7 +18,6 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	"github.com/memory-co/agentuse/server/internal/notification"
 	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
 
@@ -45,7 +44,7 @@ func agentWriteErr(err error, id string) error {
 
 // CreateAgent is the internal convenience form for a version-one configuration.
 func (s *Service) CreateAgent(ctx context.Context, user, id, name, device, harness, description string) (agentuse.Agent, error) {
-	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentConfig{Name: name, DeviceID: device, Harness: harness, Description: description})
+	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: name, DeviceID: device, Harness: harness, Description: description})
 }
 func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id string, c *agentuse.AgentConfig) error {
 	var err error
@@ -103,10 +102,16 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	}
 	return nil
 }
-func projection(id, user string, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
-	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, DeviceID: v.DeviceID, Harness: v.Harness, Model: v.Model, Instructions: v.Instructions, Skills: v.Skills, CreatedAt: created, UpdatedAt: updated}
+func projection(id, user string, visibility agentuse.AgentVisibility, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
+	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, DeviceID: v.DeviceID, Harness: v.Harness, Model: v.Model, Instructions: v.Instructions, Skills: v.Skills, CreatedAt: created, UpdatedAt: updated}
 }
-func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, c agentuse.AgentConfig) (agentuse.Agent, error) {
+func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig) (agentuse.Agent, error) {
+	if visibility == "" {
+		visibility = agentuse.AgentVisibilityPrivate
+	}
+	if err := validateVisibility(visibility); err != nil {
+		return agentuse.Agent{}, err
+	}
 	id = strings.TrimSpace(id)
 	if id == "" {
 		id = identity.NewID("ag_")
@@ -123,7 +128,7 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, c 
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: 1, AgentConfig: c, CreatedAt: now}
-	if _, err = database.Exec(ctx, tx, `INSERT INTO agents(workspace_id,id,user_id,current_version_id,created_at,updated_at) VALUES(?,?,?,?,?,?)`, workspace.ID(ctx), id, user, v.ID, now, now); err != nil {
+	if _, err = database.Exec(ctx, tx, `INSERT INTO agents(workspace_id,id,user_id,visibility,current_version_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, workspace.ID(ctx), id, user, visibility, v.ID, now, now); err != nil {
 		return agentuse.Agent{}, agentWriteErr(err, id)
 	}
 	if err = s.writeAgentVersion(ctx, tx, v); err != nil {
@@ -132,8 +137,8 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, c 
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Agent{}, err
 	}
-	s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "agents", ID: id}, user)
-	return projection(id, user, now, now, v), nil
+	s.publishChange(ctx, id, user, visibility == agentuse.AgentVisibilityWorkspace)
+	return projection(id, user, visibility, now, now, v), nil
 }
 func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agentuse.AgentVersion, error) {
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx)}
@@ -178,7 +183,7 @@ func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, vers
 	return v, err
 }
 func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string) ([]agentuse.AgentVersion, error) {
-	if _, err := s.GetAgent(ctx, u, id); err != nil {
+	if _, err := s.managedAgent(ctx, s.DB, u, id); err != nil {
 		return nil, err
 	}
 	rows, err := database.Rows(ctx, s.DB, `SELECT id FROM agent_versions WHERE agent_id=? ORDER BY version DESC`, id)
@@ -216,8 +221,9 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 	}
 	defer tx.Rollback()
 	var owner, head string
+	var visibility agentuse.AgentVisibility
 	var created, updated int64
-	err = database.Row(ctx, tx, `SELECT user_id,current_version_id,created_at,updated_at FROM agents WHERE id=? AND deleted_at IS NULL AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&owner, &head, &created, &updated)
+	err = database.Row(ctx, tx, `SELECT user_id,visibility,current_version_id,created_at,updated_at FROM agents WHERE id=? AND deleted_at IS NULL AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&owner, &visibility, &head, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = database.ErrNotFound
 	}
@@ -238,8 +244,11 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 		return agentuse.Agent{}, err
 	}
 	if reflect.DeepEqual(c, old.AgentConfig) {
-		s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "agents", ID: id}, owner)
-		return projection(id, owner, created, updated, old), nil
+		if err = tx.Commit().Error; err != nil {
+			return agentuse.Agent{}, err
+		}
+		s.publishChange(ctx, id, owner, visibility == agentuse.AgentVisibilityWorkspace)
+		return projection(id, owner, visibility, created, updated, old), nil
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: old.Version + 1, AgentConfig: c, CreatedAt: now}
@@ -252,53 +261,81 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Agent{}, err
 	}
-	s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "agents", ID: id}, owner)
-	return projection(id, owner, created, now, v), nil
+	s.publishChange(ctx, id, owner, visibility == agentuse.AgentVisibilityWorkspace)
+	return projection(id, owner, visibility, created, now, v), nil
 }
 
 func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) error {
-	a, err := s.GetAgent(ctx, u, id)
-	if err != nil {
-		return err
-	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	a, err := s.managedAgent(ctx, tx, u, id)
+	if err != nil {
+		return err
+	}
 	if _, err = database.Exec(ctx, tx, `UPDATE agents SET deleted_at=?,updated_at=? WHERE id=?`, s.Now().Unix(), s.Now().Unix(), id); err != nil {
 		return err
 	}
 	err = tx.Commit().Error
 	if err == nil {
-		s.Changes.Publish(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "agents", ID: id}, a.UserID)
+		s.publishChange(ctx, id, a.UserID, a.Visibility == agentuse.AgentVisibilityWorkspace)
 		if s.ConversationService != nil {
 			s.ConversationService.ParentAgentDeleted(ctx, id)
 		}
 	}
 	return err
 }
-func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (agentuse.Agent, error) {
-	q := database.AgentCols + ` WHERE id=? AND workspace_id=?`
-	args := []any{id, workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		q += ` AND user_id=?`
-		args = append(args, u.ID)
+func (s *Service) managedAgent(ctx context.Context, db *gorm.DB, u agentuse.User, id string) (agentuse.Agent, error) {
+	a, err := database.ScanAgent(database.Row(ctx, db, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
+	if err == nil && !u.IsAdmin() && a.UserID != u.ID {
+		err = database.ErrNotFound
 	}
-	a, err := database.ScanAgent(database.Row(ctx, s.DB, q, args...))
+	return a, err
+}
+
+func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (agentuse.Agent, error) {
+	a, err := database.ScanAgent(database.Row(ctx, s.DB, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
 	if err != nil {
 		return a, err
 	}
-	v, err := s.ReadVersion(ctx, s.DB, a.CurrentVersionID)
-	a.Skills = v.Skills
+	if !u.IsAdmin() && a.UserID != u.ID && a.Visibility != agentuse.AgentVisibilityWorkspace {
+		return agentuse.Agent{}, database.ErrNotFound
+	}
+	err = s.loadVisibleConfig(ctx, u, &a)
 	return a, err
 }
+
+func (s *Service) loadVisibleConfig(ctx context.Context, u agentuse.User, a *agentuse.Agent) error {
+	if !u.IsAdmin() && a.UserID != u.ID {
+		a.Instructions = ""
+		a.DeviceID = ""
+		a.Skills = []agentuse.SkillRef{}
+		return nil
+	}
+	v, err := s.ReadVersion(ctx, s.DB, a.CurrentVersionID)
+	a.Skills = v.Skills
+	return err
+}
+
 func (s *Service) ListAgents(ctx context.Context, u agentuse.User) ([]agentuse.Agent, error) {
+	return s.listAgents(ctx, u, false)
+}
+
+func (s *Service) ListSharedAgents(ctx context.Context) ([]agentuse.Agent, error) {
+	return s.listAgents(ctx, agentuse.User{}, true)
+}
+
+func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bool) ([]agentuse.Agent, error) {
 	q := database.AgentCols + " WHERE workspace_id=?"
 	args := []any{workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		q += ` AND user_id=?`
-		args = append(args, u.ID)
+	if sharedOnly {
+		q += ` AND visibility=?`
+		args = append(args, agentuse.AgentVisibilityWorkspace)
+	} else if !u.IsAdmin() {
+		q += ` AND (user_id=? OR visibility=?)`
+		args = append(args, u.ID, agentuse.AgentVisibilityWorkspace)
 	}
 	q += ` ORDER BY name,id`
 	rows, err := database.Rows(ctx, s.DB, q, args...)
@@ -320,11 +357,9 @@ func (s *Service) ListAgents(ctx context.Context, u agentuse.User) ([]agentuse.A
 		return nil, err
 	}
 	for i := range out {
-		v, e := s.ReadVersion(ctx, s.DB, out[i].CurrentVersionID)
-		if e != nil {
-			return nil, e
+		if err := s.loadVisibleConfig(ctx, u, &out[i]); err != nil {
+			return nil, err
 		}
-		out[i].Skills = v.Skills
 	}
 	return out, nil
 }

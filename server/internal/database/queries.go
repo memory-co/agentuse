@@ -5,7 +5,7 @@ const CheckRuntimeSelect = `SELECT 1 FROM device_harnesses WHERE device_id = ? A
 
 const RuntimeErrSelect = `SELECT available, enabled FROM device_harnesses WHERE device_id = ? AND harness = ?`
 
-const AgentCols = `SELECT id,user_id,name,device_id,harness,description,created_at,updated_at,current_version_id,version,COALESCE(model,''),instructions,workspace_id FROM (SELECT a.workspace_id,a.id,a.user_id,v.name,v.device_id AS device_id,v.harness,v.description,a.created_at,a.updated_at,a.current_version_id,v.version,v.model,v.instructions FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.deleted_at IS NULL) AS agent_snapshot`
+const AgentCols = `SELECT id,user_id,name,device_id,harness,description,created_at,updated_at,current_version_id,version,COALESCE(model,''),instructions,workspace_id,visibility FROM (SELECT a.workspace_id,a.id,a.user_id,v.name,v.device_id AS device_id,v.harness,v.description,a.created_at,a.updated_at,a.current_version_id,v.version,v.model,v.instructions,a.visibility FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.deleted_at IS NULL) AS agent_snapshot`
 const GetAgentClause = ` WHERE id = ?`
 const GetAgentClause2 = ` AND user_id = ?`
 const ListAgentsClause = ` WHERE user_id = ?`

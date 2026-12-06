@@ -12,7 +12,7 @@ import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import type { Agent, AgentVersion, User, Device } from '@/lib/types';
 import { t, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { useAgents, useAgentVersions, useDeleteAgent, useSaveAgent } from '@/services/agents';
+import { useAgents, useAgentVersions, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility } from '@/services/agents';
 import { useDevices } from '@/services/devices';
 import { useSkillCatalogVersions, useSkills } from '@/services/skills';
 
@@ -25,6 +25,20 @@ const runtimesOf = (devices: Device[] | undefined, userId: string) =>
     key: rtKey({ device_id: d.id, harness: h.harness }),
     label: `${d.name} · ${h.harness}${d.status === 'online' ? '' : t('agents.offline')}`,
   })));
+
+function VisibilitySelect({ value, onChange, disabled }: { value: Agent['visibility']; onChange: (value: Agent['visibility']) => void; disabled?: boolean }) {
+  const t = useT();
+  const items = [
+    { value: 'private' as const, label: t('agents.visibility.private') },
+    { value: 'workspace' as const, label: t('agents.visibility.workspace') },
+  ];
+  return <Select value={value} items={items} onValueChange={next => { if (next) onChange(next); }} disabled={disabled}>
+    <SelectTrigger aria-label={t('agents.visibility')} className="w-full sm:w-auto"><SelectValue /></SelectTrigger>
+    <SelectContent alignItemWithTrigger={false}>
+      {items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+    </SelectContent>
+  </Select>;
+}
 
 function RuntimeSelect({ value, onChange, devices, userId, className }: { value: string; onChange: (v: string) => void; devices?: Device[]; userId: string; className?: string }) {
   const t = useT();
@@ -53,14 +67,16 @@ export function Agents({ me }: { me: User }) {
  const skills = useSkills();
  const [editorOpen, setEditorOpen] = useState(false);
  const versions = useSkillCatalogVersions(editorOpen ? skills.data : []);
- const empty = {id:'',name:'',description:'',runtime:'',model:'',instructions:'',skills:[] as string[]};
+ const empty = {id:'',name:'',description:'',runtime:'',model:'',instructions:'',skills:[] as string[],visibility:'private' as Agent['visibility']};
  const [form,setForm] = useState(empty);
  const [editing,setEditing] = useState<Agent|null>(null);
  const [historyID,setHistoryID] = useState('');
  const history = useAgentVersions(historyID);
- function load(a:Agent,v?:AgentVersion){setEditorOpen(true);setEditing(a);setForm({id:a.id,name:v?.name??a.name,description:v?.description??a.description,runtime:rtKey({device_id:v?.device_id??a.device_id??'',harness:v?.harness??a.harness}),model:v?.model??a.model??'',instructions:v?.instructions??a.instructions??'',skills:(v?.skills??a.skills??[]).map(s=>s.skill_version_id)});}
+ function load(a:Agent,v?:AgentVersion){setEditorOpen(true);setEditing(a);setForm({id:a.id,name:v?.name??a.name,description:v?.description??a.description,runtime:rtKey({device_id:v?.device_id??a.device_id??'',harness:v?.harness??a.harness}),model:v?.model??a.model??'',instructions:v?.instructions??a.instructions??'',skills:(v?.skills??a.skills??[]).map(s=>s.skill_version_id),visibility:a.visibility});}
  const save = useSaveAgent();
  const del = useDeleteAgent();
+ const updateVisibility = useUpdateAgentVisibility();
+ const canManage = (agent: Agent) => me.role === 'admin' || agent.user_id === me.id;
  const submit = () => {
   const { runtime, skills: skillVersionIds, ...fields } = form;
   const draft = { ...fields, ...parseRt(runtime), skillVersionIds };
@@ -81,29 +97,40 @@ export function Agents({ me }: { me: User }) {
     columns={[
       { key: 'harness', label: t('v4.harness'), value: agent => agent.harness, compact: true },
       { key: 'version', label: t('v4.version'), value: agent => 'v' + agent.version },
+      { key: 'visibility', label: t('agents.visibility'), value: agent => t(`agents.visibility.${agent.visibility}`) },
       { key: 'owner', label: t('v4.owner'), value: agent => agent.user_id === me.id ? t('v4.me') : agent.user_id },
     ]}
     detail={agent => <section className="grid gap-4">
       <div className="grid gap-1 text-sm"><p className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
-        <p>{agent.description}</p><p>{devices.data?.find(device => device.id === agent.device_id)?.name || agent.device_id} · {agent.harness}</p>
+        <p>{agent.description}</p><p>{agent.device_id && <>{devices.data?.find(device => device.id === agent.device_id)?.name || agent.device_id} · </>}{agent.harness}</p>
         {agent.model && <p>{t('run.model')} · {agent.model}</p>}
+      </div>
+      <div className="grid gap-2 border-y py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium">{t('agents.visibility')}</span>
+          {canManage(agent) ? <VisibilitySelect value={agent.visibility} disabled={updateVisibility.isPending}
+            onChange={visibility => updateVisibility.mutate({ id: agent.id, visibility })} /> : t(`agents.visibility.${agent.visibility}`)}
+        </div>
+        {canManage(agent) && <p className="text-muted-foreground">{t('agents.visibilityHint')}</p>}
+        {updateVisibility.isError && updateVisibility.variables?.id === agent.id && <ErrorState error={updateVisibility.error} />}
       </div>
       {!!agent.skills?.length && <div><h3 className="mb-2 font-medium">{t('agents.skills')}</h3><ul className="space-y-1 text-sm">
         {agent.skills?.map(skill => <li key={skill.skill_version_id}>{skills.data?.find(item => item.id === skill.skill_id)?.current_version.name ?? skill.skill_id}</li>)}
       </ul></div>}
       <div className="flex flex-wrap gap-1">
-        {(me.role === 'admin' || agent.user_id === me.id) && <><Button variant="outline" size="sm" onClick={() => { save.reset(); load(agent); }}>{t('common.edit')}</Button>
+        {canManage(agent) && <><Button variant="outline" size="sm" onClick={() => { save.reset(); load(agent); }}>{t('common.edit')}</Button>
           <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(agent.id)}>
             <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('common.delete')}><Trash2 /></Button>
-          </Confirm></>}
-        <Button variant="outline" size="sm" aria-expanded={historyID === agent.id} onClick={() => setHistoryID(historyID === agent.id ? '' : agent.id)}>{t('agents.history')}</Button>
+          </Confirm>
+          <Button variant="outline" size="sm" aria-expanded={historyID === agent.id} onClick={() => setHistoryID(historyID === agent.id ? '' : agent.id)}>{t('agents.history')}</Button>
+        </>}
       </div>
       {del.isError && <ErrorState error={del.error} />}
-      {historyID === agent.id && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> : <div className="grid gap-2">
+      {canManage(agent) && historyID === agent.id && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> : <div className="grid gap-2">
         {history.data.map(version => <details key={version.id} className="rounded-md border p-2 text-sm">
           <summary>v{version.version} · {version.name} · {new Date(version.created_at * 1000).toLocaleString()}</summary>
           <pre className="my-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(version, null, 2)}</pre>
-          {(me.role === 'admin' || agent.user_id === me.id) && <Button variant="outline" size="sm" onClick={() => load(agent, version)}>{t('agents.useVersion')}</Button>}
+          <Button variant="outline" size="sm" onClick={() => load(agent, version)}>{t('agents.useVersion')}</Button>
         </details>)}
       </div>)}
     </section>}
@@ -117,6 +144,13 @@ export function Agents({ me }: { me: User }) {
     <Input aria-label={t('common.name')} placeholder={t('agents.namePlaceholder')} required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/>
     <RuntimeSelect className="min-w-0" value={form.runtime} onChange={runtime=>setForm({...form,runtime})} devices={devices.data} userId={editing?.user_id??me.id}/>
    </div>
+   {!editing && <div className="grid gap-1 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+     <span className="font-medium">{t('agents.visibility')}</span>
+     <VisibilitySelect value={form.visibility} onChange={visibility => setForm({ ...form, visibility })} />
+    </div>
+    <p className="text-muted-foreground">{t('agents.visibilityHint')}</p>
+   </div>}
    <Input aria-label={t('common.description')} placeholder={t('common.description')} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/>
    <Input aria-label={t('run.model')} placeholder={t('agents.optionalModel')} value={form.model} onChange={e=>setForm({...form,model:e.target.value})}/>
    <Textarea aria-label={t('agents.instructions')} placeholder="AGENTS.md" rows={6} value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})}/>

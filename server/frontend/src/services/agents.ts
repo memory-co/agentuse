@@ -38,6 +38,7 @@ type AgentDraft = {
   harness: string;
   model: string;
   instructions: string;
+  visibility: Agent['visibility'];
   skillVersionIds: string[];
 };
 
@@ -45,7 +46,7 @@ export function useSaveAgent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ draft, editing, versions }: { draft: AgentDraft; editing: Agent | null; versions?: SkillVersion[] }) => {
-      const { id, skillVersionIds, ...fields } = draft;
+      const { id, visibility, skillVersionIds, ...fields } = draft;
       const skills = skillVersionIds.map(versionId => {
         const version = versions?.find(item => item.id === versionId);
         if (version) return { skill_id: version.skill_id, skill_version_id: version.id };
@@ -60,11 +61,27 @@ export function useSaveAgent() {
         }));
         return editing.id;
       }
-      const created = await apiData(api.POST('/api/agents', { body: { ...body, id: id.trim() } }));
+      const created = await apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), visibility } }));
       return created.id;
     },
     onSuccess: id => invalidateAgent(queryClient, id),
   });
+}
+
+export function useUpdateAgentVisibility() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, visibility }: { id: string; visibility: Agent['visibility'] }) =>
+      apiData(api.PATCH('/api/agents/{id}/visibility', { params: { path: { id } }, body: { visibility } })),
+    onSuccess: (_, { id, visibility }) => {
+      queryClient.setQueryData<Agent[]>(listKey, agents => agents?.map(agent => agent.id === id ? { ...agent, visibility } : agent));
+      invalidateAgent(queryClient, id);
+    },
+  });
+}
+
+export function conversationAgents(agents: Agent[] | undefined, owner: string | undefined) {
+  return (agents ?? []).filter(agent => agent.user_id === owner || agent.visibility === 'workspace');
 }
 
 export function useDeleteAgent() {
