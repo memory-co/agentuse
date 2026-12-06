@@ -25,8 +25,7 @@ func (s *Server) handleBrowserWS(w http.ResponseWriter, r *http.Request) {
 	s.auth(s.serveBrowserWS)(w, r)
 }
 func (s *Server) serveBrowserWS(w http.ResponseWriter, r *http.Request) {
-	token := requestToken(r)
-	principal, err := s.service.UserService.UserByToken(r.Context(), token)
+	principal, err := s.requestUser(r)
 	if err != nil {
 		writeErr(w, 401, "invalid user credential")
 		return
@@ -42,7 +41,7 @@ func (s *Server) serveBrowserWS(w http.ResponseWriter, r *http.Request) {
 	sub, unsubscribe := s.service.BrowserChanges.SubscribeWorkspace(workspace.ID(ctx), actor.ID, actor.IsAdmin())
 	defer unsubscribe()
 	valid := func() bool {
-		u, e := s.service.UserService.UserByToken(ctx, token)
+		u, e := s.requestUser(r.WithContext(ctx))
 		if e != nil || u.ID != principal.ID || u.Role != principal.Role {
 			return false
 		}

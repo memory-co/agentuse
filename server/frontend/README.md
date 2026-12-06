@@ -28,7 +28,7 @@ React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/u
 | Harness | (仅 admin)查看设备上报的可用 harness 标识；接入包由 Client 管理 |
 | Users | (仅 admin)建用户，拿登录链接 |
 
-启动先查询 `GET /api/me`；401 显示登录页，通过 `POST /api/login` 写入用户 cookie。浏览器 WebSocket 只接收资源变更通知，随后使相关 HTTP 查询失效；重连和轮询补齐状态。API 见 [conversation 接口](../../docs/server/conversations.md)，通知约定见 [浏览器设计](../../designs/v3/server-browser.md)。
+启动先查询 `GET /api/me`；401 显示登录页，通过 `POST /api/login/email` 写入用户 cookie。浏览器 WebSocket 只接收资源变更通知，随后使相关 HTTP 查询失效；重连和轮询补齐状态。API 见 [conversation 接口](../../docs/server/conversations.md)，通知约定见 [浏览器设计](../../designs/v3/server-browser.md)。
 
 ## 开发与构建
 

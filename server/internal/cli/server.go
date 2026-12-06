@@ -29,9 +29,9 @@ import (
 const serverUsage = `agentuse-server —— agentuse 服务端
 
 用法:
-  agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [-reset-admin-token | -admin-token-stdin] [-pid-file 路径]
-  agentuse-server login -server URL -token 管理员登录凭据
-  agentuse-server user create 用户名 [-id 用户id] [-role user|admin]
+  agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--admin-email EMAIL] [--reset-admin-token | --admin-password-stdin] [-pid-file 路径]
+  agentuse-server login -server URL -token 管理员 API 令牌
+  agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
   agentuse-server user list [-json]
   agentuse-server user token 用户id
   agentuse-server upgrade [--wait] [-json]
@@ -87,7 +87,7 @@ func runStart(args []string) error {
 func serverRestartArgs(fs *flag.FlagSet) []string {
 	args := []string{"start"}
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name != "admin-token-stdin" && f.Name != "reset-admin-token" {
+		if f.Name != "admin-password-stdin" && f.Name != "reset-admin-token" {
 			args = append(args, "--"+f.Name+"="+f.Value.String())
 		}
 	})
@@ -121,8 +121,9 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	}
 	maxBytes := fs.Int64("attachment-max-bytes", envInt("AGENTUSE_ATTACHMENT_MAX_BYTES", 100<<20), "单附件字节上限")
 	conversationMax := fs.Int64("attachment-conversation-max-bytes", envInt("AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES", 1<<30), "会话附件总字节上限")
+	adminEmail := fs.String("admin-email", os.Getenv("AGENTUSE_ADMIN_EMAIL"), "首次启动时使用的管理员邮箱")
 	resetAdmin := fs.Bool("reset-admin-token", false, "启动时给管理员换一个新令牌并打印(令牌丢了用)")
-	adminTokenStdin := fs.Bool("admin-token-stdin", false, "从标准输入读取管理员登录密码，启动时设置；不打印密码")
+	adminPasswordStdin := fs.Bool("admin-password-stdin", false, "从标准输入读取管理员登录密码，启动时设置；不打印密码")
 	pidFile := fs.String("pid-file", "", "将本进程 PID 保存到指定文件，正常退出时删除")
 	selfUpgrade := fs.Bool("self-upgrade", true, "允许原地替换 Server 二进制并重启")
 	if err := command.Parse(fs, args); err != nil {
@@ -141,13 +142,13 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if !publicURLFlag && os.Getenv("AGENTUSE_PUBLIC_URL") == "" {
 		*publicURL = settings.PublicURL
 	}
-	var adminToken string
-	if *adminTokenStdin {
+	var adminPassword string
+	if *adminPasswordStdin {
 		if *resetAdmin {
-			return errors.New("admin-token-stdin 和 reset-admin-token 不能同时使用")
+			return errors.New("admin-password-stdin 和 reset-admin-token 不能同时使用")
 		}
 		var err error
-		adminToken, err = readAdminToken(os.Stdin)
+		adminPassword, err = readAdminPassword(os.Stdin)
 		if err != nil {
 			return err
 		}
@@ -228,7 +229,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err := st.DeviceService.MarkAllDevicesOffline(ctx); err != nil {
 		return err
 	}
-	if err := bootstrapAdmin(ctx, st, base, *resetAdmin, adminToken); err != nil {
+	if err := bootstrapAdmin(ctx, st, base, *adminEmail, *resetAdmin, adminPassword); err != nil {
 		return err
 	}
 	if missing := server.MissingDist(*dist); len(missing) > 0 {
@@ -298,73 +299,66 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	return nil
 }
 
-// bootstrapAdmin creates/resets the first admin. Chosen credentials are never logged.
-func bootstrapAdmin(ctx context.Context, st *service.Service, base string, reset bool, chosenToken string) error {
-	if chosenToken != "" {
-		if err := userservice.ValidateUserToken(chosenToken); err != nil {
-			return err
-		}
-	}
+// bootstrapAdmin enrolls the first administrator and supports local credential resets.
+func bootstrapAdmin(ctx context.Context, st *service.Service, base, email string, resetToken bool, password string) error {
 	n, err := st.UserService.CountUsers(ctx)
 	if err != nil {
 		return err
 	}
-	var u agentuse.User
-	var token string
-	switch {
-	case n == 0:
-		if u, token, err = st.UserService.CreateUser(ctx, "", "admin", agentuse.RoleAdmin); err != nil {
-			return err
+	if n == 0 {
+		if strings.TrimSpace(email) == "" {
+			return errors.New("首次启动需要 --admin-email 或 AGENTUSE_ADMIN_EMAIL")
 		}
-		log.Printf("第一次启动，已创建管理员 %s(id %s)", u.Name, u.ID)
-	case reset || chosenToken != "":
-		admin, err := st.UserService.FirstAdmin(ctx)
-		if err != nil {
-			return fmt.Errorf("找不到管理员: %w", err)
-		}
-		if chosenToken != "" {
-			u, err = st.UserService.SetUserToken(ctx, admin.ID, chosenToken)
-		} else {
-			u, token, err = st.UserService.ResetUserToken(ctx, admin.ID)
-		}
+		admin, token, oneTime, err := st.UserService.CreateAdmin(ctx, email, password)
 		if err != nil {
 			return err
 		}
-		log.Printf("已重置管理员 %s(id %s)的令牌，旧令牌已失效", u.Name, u.ID)
-	default:
-		return nil
-	}
-	if chosenToken != "" {
-		if n == 0 {
-			if _, err = st.UserService.SetUserToken(ctx, u.ID, chosenToken); err != nil {
-				return err
-			}
-		}
-		if u.Email == "" {
-			log.Printf("已设置管理员登录密码，旧登录凭据已失效；请在 %s 使用原有登录凭据入口", base)
+		log.Printf("已创建管理员 %s (%s)", admin.Name, admin.Email)
+		log.Printf("管理员 API 令牌(只显示这一次): %s", token)
+		if oneTime != "" {
+			log.Printf("管理员一次性密码(只显示这一次): %s", oneTime)
 		} else {
-			log.Printf("已更新管理员 API 凭据。网页继续使用邮箱和常用密码登录")
+			log.Printf("已设置管理员登录密码")
 		}
+		log.Printf("登录地址: %s", base)
 		return nil
 	}
-	log.Printf("管理员登录令牌(只显示这一次): %s", token)
-	if u.Email == "" {
-		log.Printf("登录链接: %s/login?token=%s", base, token)
+	if !resetToken && password == "" {
+		return nil
 	}
-	log.Printf("令牌丢了: agentuse-server start -reset-admin-token")
+	admin, err := st.UserService.FirstAdmin(ctx)
+	if err != nil {
+		return fmt.Errorf("找不到管理员: %w", err)
+	}
+	if email != "" && !strings.EqualFold(strings.TrimSpace(email), admin.Email) {
+		return fmt.Errorf("管理员邮箱与现有账号不匹配")
+	}
+	if password != "" {
+		if err := st.UserService.SetPassword(ctx, admin.ID, password); err != nil {
+			return err
+		}
+		log.Printf("已设置管理员登录密码")
+		return nil
+	}
+	_, token, err := st.UserService.ResetUserToken(ctx, admin.ID)
+	if err != nil {
+		return err
+	}
+	log.Printf("已重置管理员 API 令牌，旧令牌已失效")
+	log.Printf("管理员 API 令牌(只显示这一次): %s", token)
 	return nil
 }
 
-func readAdminToken(reader io.Reader) (string, error) {
-	raw, err := io.ReadAll(io.LimitReader(reader, 1027))
+func readAdminPassword(reader io.Reader) (string, error) {
+	raw, err := io.ReadAll(io.LimitReader(reader, 75))
 	if err != nil {
 		return "", err
 	}
-	token := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
-	if err := userservice.ValidateUserToken(token); err != nil {
+	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	if err := userservice.ValidatePassword(password); err != nil {
 		return "", err
 	}
-	return token, nil
+	return password, nil
 }
 
 func displayAddr(a net.Addr) string {
@@ -381,7 +375,7 @@ func displayAddr(a net.Addr) string {
 func runLogin(args []string) error {
 	fs := command.NewFlags("agentuse-server login")
 	srvURL := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "服务地址")
-	token := fs.String("token", os.Getenv("AGENTUSE_TOKEN"), "管理员登录密码或令牌")
+	token := fs.String("token", os.Getenv("AGENTUSE_TOKEN"), "管理员 API 令牌")
 	path := fs.String("config", defaultClientConfig(), "保存到哪")
 	if err := command.Parse(fs, args); err != nil {
 		return err
@@ -433,25 +427,29 @@ func clientFlags(name string) (*clientFlagSet, *flagsHolder) {
 func runUserCreate(args []string) error {
 	// 用户名放在最前面，后面才是参数:user create alice -id u_1
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return command.UsageErr("用法: agentuse-server user create 用户名 [-id 用户id] [-role user|admin]")
+		return command.UsageErr("用法: agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]")
 	}
 	name := args[0]
 	cf, h := clientFlags("agentuse-server user create")
 	id := cf.String("id", "", "用户 id,填接入方自己的 user id;不填生成 UUID")
+	email := cf.String("email", "", "用户的登录邮箱")
 	role := cf.String("role", agentuse.RoleUser, "角色: user / admin")
 	if err := command.Parse(cf.FlagSet, args[1:]); err != nil {
 		return err
+	}
+	if strings.TrimSpace(*email) == "" {
+		return command.UsageErr("创建用户需要 --email")
 	}
 	c, err := h.client()
 	if err != nil {
 		return err
 	}
-	res, err := c.CreateUser(context.Background(), agentuse.CreateUserRequest{ID: *id, Name: name, Role: *role})
+	res, err := c.CreateUser(context.Background(), agentuse.CreateUserRequest{ID: *id, Name: name, Email: *email, Role: *role})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("已创建用户 %s(id %s,%s)\n登录令牌(只显示这一次): %s\n登录链接: %s\n",
-		res.User.Name, res.User.ID, res.User.Role, res.Token, res.LoginURL)
+	fmt.Printf("已创建用户 %s(id %s,%s)\n邮箱: %s\n一次性密码: %s\n登录地址: %s\nAPI 令牌: %s\n",
+		res.User.Name, res.User.ID, res.User.Role, res.User.Email, res.OneTimePassword, res.LoginURL, res.Token)
 	return nil
 }
 
@@ -497,9 +495,6 @@ func runUserToken(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s(id %s)的新用户令牌: %s(旧令牌已失效)\n", res.User.Name, res.User.ID, res.Token)
-	if res.LoginURL != "" {
-		fmt.Printf("登录链接: %s\n", res.LoginURL)
-	}
+	fmt.Printf("%s(id %s)的新 API 令牌: %s(旧令牌已失效)\n", res.User.Name, res.User.ID, res.Token)
 	return nil
 }

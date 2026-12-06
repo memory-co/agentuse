@@ -54,7 +54,7 @@ export class Client {
   // auth / users
   me(user) { return this._request("GET", "/api/me", user); }
   listUsers() { return this._request("GET", "/api/users"); }
-  createUser(user = {}) { return this._request("POST", "/api/users", null, user); }
+  createUser(user) { return this._request("POST", "/api/users", null, user); }
   resetUserToken(userId) { return this._request("POST", `/api/users/${q(userId)}/token`); }
 
   serverUpgrades({ cursor, limit } = {}) {

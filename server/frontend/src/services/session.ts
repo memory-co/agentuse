@@ -23,18 +23,7 @@ function refreshSession() {
   void queryClient.invalidateQueries({ queryKey: currentUserKey, exact: true });
 }
 
-export function useLogin(onLogin: () => void) {
-  return useMutation({
-    mutationFn: (token: string) => apiData(api.POST('/api/login', { body: { token: token.trim() } })),
-    onSuccess: () => {
-      onLogin();
-      refreshSession();
-    },
-    gcTime: 0,
-  });
-}
-
-export function useEmailLogin(onLogin: () => void, onChangeRequired: () => void) {
+export function useEmailLogin(onChangeRequired: () => void) {
   return useMutation({
     mutationFn: (body: { email: string; password: string; new_password?: string }) =>
       apiData(api.POST('/api/login/email', { body })),
@@ -43,17 +32,8 @@ export function useEmailLogin(onLogin: () => void, onChangeRequired: () => void)
         onChangeRequired();
         return;
       }
-      onLogin();
       refreshSession();
     },
-    gcTime: 0,
-  });
-}
-
-export function useSetUpPassword() {
-  return useMutation({
-    mutationFn: (body: { email: string; password: string }) => apiData(api.POST('/api/me/password', { body })),
-    onSuccess: refreshSession,
     gcTime: 0,
   });
 }

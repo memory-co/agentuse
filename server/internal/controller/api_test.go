@@ -5,7 +5,6 @@ import (
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/server/internal/service"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ func TestAuth(t *testing.T) {
 	}
 	// 网页用 cookie
 	req, _ := http.NewRequest("GET", e.ts.URL+"/api/me", nil)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: aliceTok})
+	req.AddCookie(e.browserSession(alice))
 	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != http.StatusOK {
 		t.Fatalf("cookie: %d", resp.StatusCode)
 	}
@@ -45,7 +44,7 @@ func TestAuth(t *testing.T) {
 	if r := e.req(aliceTok, "GET", "/api/me", nil, nil, actAsHeader, alice.ID); r.StatusCode != http.StatusOK {
 		t.Fatalf("act as self: %d", r.StatusCode)
 	}
-	if r := e.req(adminTok, "GET", "/api/me", nil, nil, actAsHeader, "has space"); r.StatusCode != http.StatusBadRequest {
+	if r := e.req(adminTok, "GET", "/api/me", nil, nil, actAsHeader, "has space"); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("act as invalid id: %d", r.StatusCode)
 	}
 }
@@ -53,12 +52,10 @@ func TestAuth(t *testing.T) {
 func TestActAsUser(t *testing.T) {
 	e := newEnv(t, Config{})
 	_, adminTok := e.user("root", agentuse.RoleAdmin)
-	alice, aliceTok, _ := e.st.UserService.CreateUser(context.Background(), "alice", "alice", agentuse.RoleUser)
+	alice, aliceTok, _, _ := e.st.UserService.CreateUser(context.Background(), "alice", "alice", "alice@example.test", agentuse.RoleUser)
 
-	// 不存在的用户自动建
-	var me agentuse.User
-	if r := e.req(adminTok, "GET", "/api/me", nil, &me, actAsHeader, "u_10086"); r.StatusCode != 200 || me.ID != "u_10086" || me.Role != agentuse.RoleUser {
-		t.Fatalf("act as new user: %d %+v", r.StatusCode, me)
+	if r := e.req(adminTok, "GET", "/api/me", nil, nil, actAsHeader, "u_10086"); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("acting user must already exist: %d", r.StatusCode)
 	}
 	// 代为 alice 添加的 device 挂在 alice 下
 	var d agentuse.Device
@@ -75,44 +72,44 @@ func TestActAsUser(t *testing.T) {
 	}
 }
 
-func TestLogin(t *testing.T) {
+func TestLoginUsesEmailAndIssuesABrowserSession(t *testing.T) {
 	e := newEnv(t, Config{})
-	alice, tok := e.user("alice", agentuse.RoleUser)
-
-	var u agentuse.User
-	resp := e.req("", "POST", "/api/login", map[string]string{"token": " " + tok + " "}, &u)
-	if resp.StatusCode != 200 || u.ID != alice.ID || cookie(resp) == nil || cookie(resp).Value != tok || !cookie(resp).HttpOnly {
-		t.Fatalf("login: %d %+v %+v", resp.StatusCode, u, cookie(resp))
+	alice, token := e.user("alice", agentuse.RoleUser)
+	if code := e.req("", "GET", "/api/me", nil, nil, "Cookie", cookieName+"="+token).StatusCode; code != http.StatusUnauthorized {
+		t.Fatalf("API token accepted as browser cookie: %d", code)
 	}
-	if c := e.code("", "POST", "/api/login", map[string]string{"token": "ut_bad"}); c != http.StatusUnauthorized {
-		t.Fatalf("bad login: %d", c)
+	if code := e.code("", "POST", "/api/login", map[string]string{"token": token}); code != http.StatusNotFound {
+		t.Fatalf("legacy login still available: %d", code)
 	}
-	if c := e.code("", "POST", "/api/login", "{"); c != http.StatusBadRequest {
-		t.Fatalf("bad json: %d", c)
+	if resp := e.req("", "GET", "/login?token="+token, nil, nil); cookie(resp) != nil {
+		t.Fatal("legacy link created a session")
 	}
-	if resp := e.req("", "POST", "/api/logout", nil, nil); resp.StatusCode != http.StatusNoContent || cookie(resp).MaxAge >= 0 {
-		t.Fatalf("logout: %d %+v", resp.StatusCode, cookie(resp))
+	if code := e.req("", "POST", "/api/login/email", "{", nil, "Content-Type", "application/json").StatusCode; code != http.StatusBadRequest {
+		t.Fatalf("bad JSON: %d", code)
 	}
 
-	// 启动时打印的登录链接
-	resp = e.req("", "GET", "/login?token="+tok, nil, nil)
-	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/" || cookie(resp).Value != tok {
-		t.Fatalf("login link: %d %v", resp.StatusCode, resp.Header)
+	const password = "新密码 +%\";$()&!"
+	ctx := context.Background()
+	if err := e.st.UserService.SetPassword(ctx, alice.ID, password); err != nil {
+		t.Fatal(err)
 	}
-	resp = e.req("", "GET", "/login?token=ut_bad", nil, nil)
-	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/?login=invalid" || cookie(resp) != nil {
-		t.Fatalf("bad login link: %d %v", resp.StatusCode, resp.Header)
+	resp := e.req("", "POST", "/api/login/email", emailLoginBody{Email: alice.Email, Password: password}, nil,
+		"Content-Type", "application/json", "X-Forwarded-Proto", "https")
+	session := cookie(resp)
+	if resp.StatusCode != http.StatusOK || session == nil || session.Secure || !session.HttpOnly || session.Value == password || session.Value == token {
+		t.Fatalf("invalid session cookie: %d", resp.StatusCode)
 	}
-	// 请求头不决定公开地址或 cookie 属性。
-	resp = e.req("", "POST", "/api/login", map[string]string{"token": tok}, nil, "X-Forwarded-Proto", "https")
-	if cookie(resp).Secure {
-		t.Fatal("forwarded headers must not override the configured HTTP address")
+	if code := e.code(session.Value, "GET", "/api/me", nil); code != http.StatusUnauthorized {
+		t.Fatalf("browser session accepted as API token: %d", code)
+	}
+	var me agentuse.User
+	if r := e.req("", "GET", "/api/me", nil, &me, "Cookie", session.String()); r.StatusCode != http.StatusOK || me.ID != alice.ID || me.Email != alice.Email {
+		t.Fatalf("session account: %d %+v", r.StatusCode, me)
 	}
 	secure := newEnv(t, Config{PublicURL: "https://agentuse.example.com"})
-	_, secureToken := secure.user("alice", agentuse.RoleUser)
-	resp = secure.req("", "POST", "/api/login", map[string]string{"token": secureToken}, nil)
-	if !cookie(resp).Secure {
-		t.Fatal("cookie should be Secure when the configured public address is HTTPS")
+	u, _ := secure.user("alice", agentuse.RoleUser)
+	if !secure.browserSession(u).Secure {
+		t.Fatal("cookie should be Secure with an HTTPS public address")
 	}
 }
 
@@ -129,17 +126,17 @@ func TestUsersAPI(t *testing.T) {
 	e := newEnv(t, Config{PublicURL: "https://agentuse.example.com"})
 	_, adminTok := e.user("root", agentuse.RoleAdmin)
 
-	var created struct {
-		User     agentuse.User `json:"user"`
-		Token    string        `json:"token"`
-		LoginURL string        `json:"login_url"`
+	var created agentuse.CreatedUser
+	if r := e.req(adminTok, "POST", "/api/users", agentuse.CreateUserRequest{ID: "u_1", Name: "alice", Email: "alice@example.test"}, &created); r.StatusCode != http.StatusCreated ||
+		created.User.Role != agentuse.RoleUser || created.User.Email != "alice@example.test" ||
+		created.LoginURL != "https://agentuse.example.com/default/explorer" || created.OneTimePassword == "" {
+		t.Fatalf("create: %d", r.StatusCode)
 	}
-	if r := e.req(adminTok, "POST", "/api/users", map[string]string{"id": "u_1", "name": "alice"}, &created); r.StatusCode != http.StatusCreated ||
-		created.User.Role != agentuse.RoleUser || created.LoginURL != "https://agentuse.example.com/login?token="+created.Token {
-		t.Fatalf("create: %d %+v", r.StatusCode, created)
+	if c := e.code(adminTok, "POST", "/api/users", map[string]string{"name": "no-email"}); c != http.StatusBadRequest {
+		t.Fatalf("missing email: %d", c)
 	}
-	if c := e.code(adminTok, "POST", "/api/users", map[string]string{"name": "alice"}); c != http.StatusBadRequest {
-		t.Fatalf("duplicate name: %d", c)
+	if c := e.code(adminTok, "POST", "/api/users", agentuse.CreateUserRequest{Name: "duplicate", Email: "ALICE@example.test"}); c != http.StatusConflict {
+		t.Fatalf("duplicate email: %d", c)
 	}
 	if c := e.code(adminTok, "POST", "/api/users", "nope"); c != http.StatusBadRequest {
 		t.Fatalf("bad json: %d", c)
@@ -157,33 +154,6 @@ func TestUsersAPI(t *testing.T) {
 	var users []agentuse.User
 	if e.req(adminTok, "GET", "/api/users", nil, &users); len(users) != 2 {
 		t.Fatalf("list: %+v", users)
-	}
-}
-
-func TestChosenPasswordLoginPreservesSpecialCharactersInCookie(t *testing.T) {
-	e := newEnv(t, Config{})
-	u, old := e.user("admin", agentuse.RoleAdmin)
-	password := "新密码 +%\";$()&!"
-	if _, err := e.st.UserService.SetUserToken(context.Background(), u.ID, password); err != nil {
-		t.Fatal(err)
-	}
-	if code := e.code(old, "GET", "/api/me", nil); code != http.StatusUnauthorized {
-		t.Fatal("old token is valid", code)
-	}
-	resp := e.req("", "POST", "/api/login", map[string]string{"token": password}, nil)
-	loginCookie := cookie(resp)
-	if resp.StatusCode != http.StatusOK || loginCookie == nil || loginCookie.Value != url.QueryEscape(password) {
-		t.Fatal("custom password login failed", resp.StatusCode)
-	}
-	req, _ := http.NewRequest("GET", e.ts.URL+"/api/me", nil)
-	req.AddCookie(loginCookie)
-	me, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer me.Body.Close()
-	if me.StatusCode != http.StatusOK {
-		t.Fatal("cookie lost password characters", me.StatusCode)
 	}
 }
 

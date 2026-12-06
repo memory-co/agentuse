@@ -8,6 +8,9 @@ imagePullSecrets: []
 # Defaults to the Ingress address when enabled, or http://localhost:8080.
 publicURL: ""
 
+# Required on an empty database. Set this to the administrator's email address.
+adminEmail: ""
+
 service:
   type: ClusterIP
   port: 8080

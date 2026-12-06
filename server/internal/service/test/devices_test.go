@@ -15,8 +15,8 @@ import (
 func TestDeviceSetup(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
-	alice, _, _ := s.UserService.CreateUser(ctx, "", "alice", agentuse.RoleUser)
-	bob, _, _ := s.UserService.CreateUser(ctx, "", "bob", agentuse.RoleUser)
+	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
+	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleUser)
 
 	d, err := s.DeviceService.CreateDevice(ctx, alice.ID, "  ")
 	if err != nil || d.Status != agentuse.DevicePending || d.SetupToken == "" || d.Name != "" {
@@ -65,9 +65,9 @@ func TestDeviceSetup(t *testing.T) {
 func TestDeviceStatus(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
-	alice, _, _ := s.UserService.CreateUser(ctx, "", "alice", agentuse.RoleUser)
-	bob, _, _ := s.UserService.CreateUser(ctx, "", "bob", agentuse.RoleUser)
-	root, _, _ := s.UserService.CreateUser(ctx, "", "root", agentuse.RoleAdmin)
+	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
+	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleUser)
+	root, _, _, _ := s.UserService.CreateUser(ctx, "", "root", "root@example.test", agentuse.RoleAdmin)
 	d := registered(t, s, alice, "laptop", "claude", "codex")
 	b := registered(t, s, bob, "bob-pc")
 

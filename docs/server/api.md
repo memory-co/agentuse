@@ -59,7 +59,7 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
   "$AGENTUSE_SERVER/api/me"
 ```
 
-令牌只在可信客户端或网站后端保存。网页通过 `POST /api/login/email` 提交邮箱和密码，通过 `POST /api/logout` 退出。尚未配置邮箱的已有账号可通过 `POST /api/login` 提交原密码或令牌，再在个人资料设置邮箱登录。[邮箱邀请和首次登录](../platform/userService/readme.md#登录和凭据) · [Server CLI](cli.md#管理命令的地址与凭据)
+令牌只在可信客户端或网站后端保存。创建账号时必须提供邮箱。网页通过 `POST /api/login/email` 提交邮箱和密码，通过 `POST /api/logout` 退出。[邮箱邀请和首次登录](../platform/userService/readme.md#登录和凭据) · [Server CLI](cli.md#管理命令的地址与凭据)
 
 ## 设备与执行器
 
@@ -121,10 +121,11 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET | `/api/me` | 读取当前请求身份 |
-| GET / POST | `/api/users` | 管理员列出 / 创建用户 |
-| POST | `/api/users/{id}/token` | 管理员重置用户令牌 |
+| GET / POST | `/api/users` | 管理员列出用户或用邮箱创建用户 |
+| POST | `/api/workspaces/{workspace_id}/users/invitations` | 工作区管理员按邮箱邀请成员 |
+| POST | `/api/users/{id}/token` | 实例管理员重置用户 API 令牌 |
 
-创建或重置时返回用户令牌和登录链接，重置后旧令牌立即失效。CLI 示例见 [用户管理](cli.md#user-create)。
+创建用户返回登录地址、一次性密码及 API 令牌。工作区邀请返回登录地址和一次性密码。重置 API 令牌后旧令牌立即失效。[CLI 用户管理](cli.md#user-create)
 
 ## WebSocket
 

@@ -27,7 +27,7 @@ func TestServerPublicURLSettings(t *testing.T) {
 	}
 	start := func(want string, flags, env []string) {
 		t.Helper()
-		args := []string{"start", "--addr", "127.0.0.1:0", "--db", filepath.Join(home, "server.db")}
+		args := []string{"start", "--addr", "127.0.0.1:0", "--admin-email", "admin@example.test", "--db", filepath.Join(home, "server.db")}
 		cmd := exec.Command(bin, append(args, flags...)...)
 		cmd.Env = e2eutil.Env(home, env...)
 		process := e2eutil.Start(t, cmd)

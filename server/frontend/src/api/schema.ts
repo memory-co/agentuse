@@ -885,23 +885,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 尚未配置邮箱的账号使用原凭据登录 */
-        post: operations["login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/login/email": {
         parameters: {
             query?: never;
@@ -950,23 +933,6 @@ export interface paths {
         get: operations["get-current-user"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 为当前尚未配置邮箱的账号设置邮箱和密码 */
-        post: operations["setup-password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1165,7 +1131,7 @@ export interface paths {
         get: operations["list-users"];
         put?: never;
         /**
-         * 创建用户并返回登录令牌
+         * 按邮箱创建用户并返回 API 令牌和一次性密码
          * @description 仅管理员可调用。
          */
         post: operations["create-user"];
@@ -1185,7 +1151,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 重置用户登录令牌
+         * 重置用户 API 令牌
          * @description 仅管理员可调用。
          */
         post: operations["reset-user-token"];
@@ -2254,7 +2220,7 @@ export interface paths {
         get: operations["workspace-list-users"];
         put?: never;
         /**
-         * 创建用户并返回登录令牌
+         * 按邮箱创建用户并返回 API 令牌和一次性密码
          * @description 仅管理员可调用。
          */
         post: operations["workspace-create-user"];
@@ -2274,7 +2240,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 重置用户登录令牌
+         * 重置用户 API 令牌
          * @description 仅管理员可调用。
          */
         post: operations["workspace-reset-user-token"];
@@ -2555,6 +2521,12 @@ export interface components {
             /** @description 设备名称，省略时注册后使用主机名 */
             name?: string;
         };
+        CreatedUser: {
+            login_url: string;
+            one_time_password: string;
+            token: string;
+            user: components["schemas"]["User"];
+        };
         CreateIssueRequest: {
             body?: string;
             conversation_id?: string;
@@ -2563,6 +2535,8 @@ export interface components {
             title: string;
         };
         CreateUserRequest: {
+            /** Format: email */
+            email: string;
             id?: string;
             name: string;
             /** @enum {string} */
@@ -2734,10 +2708,6 @@ export interface components {
             scope: "all" | "mine" | "participating";
             /** @enum {string} */
             status: "all" | "open" | "closed";
-        };
-        LoginBody: {
-            /** @description 用户登录令牌，或安装时设置的管理员登录密码 */
-            token: string;
         };
         Message: {
             agent_errors?: {
@@ -2955,10 +2925,6 @@ export interface components {
             supported: boolean;
             upgrades: components["schemas"]["ServerUpgrade"][];
         };
-        SetupPasswordBody: {
-            email: string;
-            password: string;
-        };
         Skill: {
             /** Format: int64 */
             created_at: number;
@@ -3007,7 +2973,8 @@ export interface components {
         User: {
             /** Format: int64 */
             created_at: number;
-            email?: string;
+            /** Format: email */
+            email: string;
             id: string;
             name: string;
             /** @enum {string} */
@@ -3019,7 +2986,6 @@ export interface components {
             user: components["schemas"]["User"];
         };
         UserToken: {
-            login_url: string;
             token: string;
             user: components["schemas"]["User"];
         };
@@ -3056,7 +3022,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -3133,7 +3099,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -3214,7 +3180,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -3293,7 +3259,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -3370,7 +3336,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -3449,7 +3415,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -3549,7 +3515,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -3629,7 +3595,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -3706,7 +3672,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -3787,7 +3753,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -3867,7 +3833,7 @@ export interface operations {
                 as?: string;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -4166,7 +4132,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -4251,7 +4217,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -4345,7 +4311,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4427,7 +4393,7 @@ export interface operations {
                 recursive?: boolean;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4504,7 +4470,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4601,7 +4567,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4688,7 +4654,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4804,7 +4770,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4884,7 +4850,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -4970,7 +4936,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5067,7 +5033,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5164,7 +5130,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5263,7 +5229,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5350,7 +5316,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5523,7 +5489,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5613,7 +5579,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5703,7 +5669,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5783,7 +5749,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5876,7 +5842,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -5964,7 +5930,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -6054,7 +6020,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -6139,7 +6105,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -6216,7 +6182,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -6297,7 +6263,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -6374,7 +6340,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -6458,7 +6424,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -6537,7 +6503,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -6616,7 +6582,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -6693,7 +6659,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -6770,7 +6736,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -6858,7 +6824,7 @@ export interface operations {
                 status?: string;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -6935,7 +6901,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -7024,7 +6990,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7106,7 +7072,7 @@ export interface operations {
                 recursive?: boolean;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7191,7 +7157,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7274,7 +7240,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7353,7 +7319,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7444,7 +7410,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7523,7 +7489,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7613,7 +7579,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7789,7 +7755,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -7970,7 +7936,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -8057,7 +8023,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -8137,7 +8103,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -8214,7 +8180,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -8233,84 +8199,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueView"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    login: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["User"];
                 };
             };
             /** @description Bad Request */
@@ -8541,7 +8429,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -8614,108 +8502,11 @@ export interface operations {
             };
         };
     };
-    "setup-password": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetupPasswordBody"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unsupported Media Type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
     "list-model-usage": {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -8792,7 +8583,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -8869,7 +8660,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -8971,7 +8762,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9050,7 +8841,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9127,7 +8918,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9206,7 +8997,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9320,7 +9111,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9408,7 +9199,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9502,7 +9293,7 @@ export interface operations {
                 limit?: number;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -9579,7 +9370,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -9665,7 +9456,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -9744,7 +9535,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -9821,7 +9612,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -9898,7 +9689,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -9916,7 +9707,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserToken"];
+                    "application/json": components["schemas"]["CreatedUser"];
                 };
             };
             /** @description Bad Request */
@@ -9979,7 +9770,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10058,7 +9849,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -10304,7 +10095,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -10381,7 +10172,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -10462,7 +10253,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10553,7 +10344,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10632,7 +10423,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10715,7 +10506,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10795,7 +10586,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10873,7 +10664,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -10953,7 +10744,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11054,7 +10845,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11135,7 +10926,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11214,7 +11005,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11297,7 +11088,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11378,7 +11169,7 @@ export interface operations {
                 as?: string;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11466,7 +11257,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11553,7 +11344,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11649,7 +11440,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11732,7 +11523,7 @@ export interface operations {
                 recursive?: boolean;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11810,7 +11601,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11908,7 +11699,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -11996,7 +11787,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12113,7 +11904,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12194,7 +11985,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12281,7 +12072,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12379,7 +12170,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12477,7 +12268,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12577,7 +12368,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12665,7 +12456,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12840,7 +12631,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -12931,7 +12722,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13022,7 +12813,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13103,7 +12894,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13197,7 +12988,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13286,7 +13077,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13377,7 +13168,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13463,7 +13254,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13542,7 +13333,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13625,7 +13416,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13703,7 +13494,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13788,7 +13579,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13868,7 +13659,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13948,7 +13739,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14027,7 +13818,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14106,7 +13897,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14196,7 +13987,7 @@ export interface operations {
                 status?: string;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14275,7 +14066,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14366,7 +14157,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14449,7 +14240,7 @@ export interface operations {
                 recursive?: boolean;
             };
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14535,7 +14326,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14619,7 +14410,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14699,7 +14490,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14791,7 +14582,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14871,7 +14662,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -14962,7 +14753,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15140,7 +14931,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15323,7 +15114,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15411,7 +15202,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15492,7 +15283,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15571,7 +15362,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15654,7 +15445,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15736,7 +15527,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15814,7 +15605,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15893,7 +15684,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -15972,7 +15763,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16076,7 +15867,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16156,7 +15947,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16234,7 +16025,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16314,7 +16105,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16429,7 +16220,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16518,7 +16309,7 @@ export interface operations {
                 "X-Agentuse-Run"?: string;
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Session"?: string;
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16608,7 +16399,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16687,7 +16478,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16707,7 +16498,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserToken"];
+                    "application/json": components["schemas"]["CreatedUser"];
                 };
             };
             /** @description Bad Request */
@@ -16770,7 +16561,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16850,7 +16641,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；用户不存在时自动创建。设备不支持代为用户。 */
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
             path: {

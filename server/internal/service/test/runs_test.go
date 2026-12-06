@@ -16,7 +16,7 @@ import (
 func runFixture(t *testing.T) (*service.Service, agentuse.User, agentuse.Device, agentuse.Agent) {
 	t.Helper()
 	s := newService(t)
-	u, _, err := s.UserService.CreateUser(context.Background(), "u", "user", agentuse.RoleUser)
+	u, _, _, err := s.UserService.CreateUser(context.Background(), "u", "user", "user@example.test", agentuse.RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}

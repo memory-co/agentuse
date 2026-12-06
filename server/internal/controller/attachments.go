@@ -32,6 +32,10 @@ func (s *Server) attachmentAuth(h http.HandlerFunc) http.HandlerFunc {
 		if !resourceCredential(r) {
 			s.auth(func(w http.ResponseWriter, r *http.Request) {
 				a := conversationservice.AttachmentAccess{User: currentUser(r), Token: token}
+				if token == "" {
+					a.Token = cookieToken(r)
+					a.BrowserSession = true
+				}
 				h(w, r.WithContext(context.WithValue(r.Context(), attachmentKey{}, a)))
 			})(w, r)
 			return

@@ -81,7 +81,7 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	close(ready)
 	const password = "upgrade-test-password"
 	pidfile := filepath.Join(home, "server.pid")
-	start := exec.Command(installed, "start", "--addr", "127.0.0.1:0", "--admin-token-stdin", "--pid-file", pidfile)
+	start := exec.Command(installed, "start", "--addr", "127.0.0.1:0", "--admin-email", "admin@example.test", "--admin-password-stdin", "--pid-file", pidfile)
 	start.Env = e2eutil.Env(home)
 	start.Stdin = strings.NewReader(password)
 	process := e2eutil.Start(t, start)
@@ -94,7 +94,12 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 		}
 		return address != ""
 	})
-	client := agentuse.New(address, password)
+	match := regexp.MustCompile(`管理员 API 令牌\(只显示这一次\): (ut_[0-9a-f]+)`).FindStringSubmatch(process.Output())
+	if match == nil {
+		t.Fatal("startup did not provide an API token")
+	}
+	token := match[1]
+	client := agentuse.New(address, token)
 	ctx := context.Background()
 	conversation, err := client.CreateConversation(ctx, "", agentuse.CreateConversationRequest{Title: "preserved by upgrade"})
 	if err != nil {
@@ -103,7 +108,7 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(home, ".agentuse", "settings.yaml"), []byte("public_url: "+address+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	upgrade := exec.Command(installed, "upgrade", "--server", address, "--token", password, "--wait", "--timeout", "60s", "--json")
+	upgrade := exec.Command(installed, "upgrade", "--server", address, "--token", token, "--wait", "--timeout", "60s", "--json")
 	upgrade.Env = e2eutil.Env(home)
 	var output, diagnostics bytes.Buffer
 	upgrade.Stdout = &output

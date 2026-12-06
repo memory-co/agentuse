@@ -9,7 +9,7 @@ export class ApiError extends Error {
 
 async function checkResponse(response: Response, path: string) {
   if (response.ok) return;
-  if (response.status === 401 && path !== '/api/login' && path !== '/api/login/email' && path !== '/api/me') clearCurrentUser();
+  if (response.status === 401 && path !== '/api/login/email' && path !== '/api/me') clearCurrentUser();
   const body: unknown = await response.json().catch(() => null);
   const error = body && typeof body === 'object' && 'error' in body ? body.error : undefined;
   const message = typeof error === 'string' && error ? error : response.statusText;

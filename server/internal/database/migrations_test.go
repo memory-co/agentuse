@@ -58,7 +58,7 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&models.User{ID: "persisted", Name: "persisted", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
+	if err = db.db.Create(&models.User{ID: "persisted", Name: "persisted", Email: "persisted@example.test", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -82,7 +82,7 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Create(&models.User{ID: "u", Name: "original", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
+	if err = db.db.Create(&models.User{ID: "u", Name: "original", Email: "u@example.test", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	steps := append(migrations(), &gormigrate.Migration{ID: "0003_test_column", Migrate: func(tx *gorm.DB) error {
@@ -109,98 +109,22 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 	}
 }
 
-func TestInstanceUsersMigrationPreservesLoginAndMembership(t *testing.T) {
-	config := backendConfig(t)
-	db, err := OpenConfig(config)
+func TestUserTableRequiresAnEmail(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	defer db.Close()
+	user := models.User{ID: "member", Name: "Member", Role: "user", TokenHash: identity.HashSecret("token"), CreatedAt: 1}
+	if err := db.db.Create(&user).Error; err == nil {
+		t.Fatal("empty email was accepted")
+	}
+	user.Email = "member@example.test"
+	if err := db.db.Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
 	if db.db.Migrator().HasColumn(&models.User{}, "workspace_id") {
-		t.Fatal("fresh account table has a workspace column")
-	}
-	for _, statement := range []string{
-		"ALTER TABLE users ADD COLUMN workspace_id VARCHAR(128) NOT NULL DEFAULT 'default'",
-		"CREATE INDEX idx_users_workspace_id ON users (workspace_id)",
-	} {
-		if err := db.db.Exec(statement).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	account := models.User{ID: "member", Name: "Member", Role: "user", TokenHash: identity.HashSecret("old-token"), CreatedAt: 1}
-	membership := models.WorkspaceMember{WorkspaceID: "default", UserID: account.ID, Role: "admin"}
-	if err := db.db.Create(&account).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.db.Create(&membership).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id=?", instanceUsersMigration).Error; err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	reopened, err := OpenConfig(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
-	if reopened.db.Migrator().HasColumn(&models.User{}, "workspace_id") {
-		t.Fatal("legacy account workspace column survived migration")
-	}
-	user, err := ScanUser(Row(context.Background(), reopened.db, UserByTokenSelect, account.TokenHash))
-	if err != nil || user.ID != account.ID || user.Role != account.Role {
-		t.Fatalf("account credentials or instance role changed: %+v, %v", user, err)
-	}
-	var got models.WorkspaceMember
-	if err := reopened.db.Take(&got, "workspace_id=? AND user_id=?", membership.WorkspaceID, account.ID).Error; err != nil || got != membership {
-		t.Fatalf("workspace membership changed: %+v, %v", got, err)
-	}
-}
-
-func TestEmailLoginMigrationKeepsExistingAccount(t *testing.T) {
-	config := backendConfig(t)
-	db, err := OpenConfig(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	account := models.User{ID: "legacy", Name: "Legacy", Role: "admin", TokenHash: identity.HashSecret("legacy-token"), CreatedAt: 1}
-	if err := db.db.Create(&account).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.db.Migrator().DropIndex(&models.User{}, "users_email"); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		"ALTER TABLE users DROP COLUMN email",
-		"ALTER TABLE users DROP COLUMN one_time_password_hash",
-		"ALTER TABLE users DROP COLUMN password_hash",
-		"DROP TABLE browser_sessions",
-	} {
-		if err := db.db.Exec(statement).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id=?", emailLoginMigration).Error; err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	reopened, err := OpenConfig(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reopened.Close()
-	if err := reopened.db.Take(&account, "id=?", account.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if account.Email != nil || account.OneTimePasswordHash != nil || account.PasswordHash != nil {
-		t.Fatal("migration must leave existing accounts unenrolled")
-	}
-	if u, err := ScanUser(Row(context.Background(), reopened.db, UserByTokenSelect, identity.HashSecret("legacy-token"))); err != nil || u.ID != account.ID {
-		t.Fatalf("legacy API token no longer resolves the account: %+v %v", u, err)
-	}
-	if !reopened.db.Migrator().HasTable(&models.BrowserSession{}) {
-		t.Fatal("browser session table missing after migration")
+		t.Fatal("workspace membership must remain outside the user table")
 	}
 }
 
@@ -211,7 +135,7 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	}
 	defer db.Close()
 	for _, name := range []string{"Alice", "alice"} {
-		if err = db.db.Create(&models.User{ID: name, Name: name, TokenHash: identity.HashSecret(name), CreatedAt: 1}).Error; err != nil {
+		if err = db.db.Create(&models.User{ID: name, Name: name, Email: name + "@example.test", TokenHash: identity.HashSecret(name), CreatedAt: 1}).Error; err != nil {
 			t.Fatal("case-sensitive identities changed", err)
 		}
 	}
@@ -345,16 +269,16 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 	}
 }
 
-func TestV4RejectsV3DatabaseWithoutImportingOrRemovingRows(t *testing.T) {
+func TestV4RejectsPreviousDatabaseWithoutChangingRows(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := db.db.Create(&models.User{ID: "old", Name: "old", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
+	if err := db.db.Create(&models.User{ID: "old", Name: "old", Email: "old@example.test", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.db.Exec("UPDATE schema_migrations SET id=? WHERE id=?", "0001_initial", InitialMigration).Error; err != nil {
+	if err := db.db.Exec("UPDATE schema_migrations SET id=? WHERE id=?", "0003_email_login", InitialMigration).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := migrate(db.db); !errors.Is(err, gormigrate.ErrUnknownPastMigration) || !strings.Contains(err.Error(), "requires an empty database") {

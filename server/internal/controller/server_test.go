@@ -55,11 +55,26 @@ func newEnv(t *testing.T, cfg Config) *env {
 // user 建一个用户，返回它的令牌。
 func (e *env) user(name, role string) (agentuse.User, string) {
 	e.t.Helper()
-	u, tok, err := e.st.UserService.CreateUser(context.Background(), "", name, role)
+	u, tok, _, err := e.st.UserService.CreateUser(context.Background(), "", name, name+"@example.test", role)
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	return u, tok
+}
+
+const testBrowserPassword = "browser test password"
+
+func (e *env) browserSession(u agentuse.User) *http.Cookie {
+	e.t.Helper()
+	if err := e.st.UserService.SetPassword(context.Background(), u.ID, testBrowserPassword); err != nil {
+		e.t.Fatal(err)
+	}
+	resp := e.req("", http.MethodPost, "/api/login/email", emailLoginBody{Email: u.Email, Password: testBrowserPassword}, nil, "Content-Type", "application/json")
+	session := cookie(resp)
+	if resp.StatusCode != http.StatusOK || session == nil {
+		e.t.Fatalf("browser login: %d", resp.StatusCode)
+	}
+	return session
 }
 
 // req 发一个请求。body 是 string 时原样发，其它按 JSON 编码;out 不为 nil 时解码响应。

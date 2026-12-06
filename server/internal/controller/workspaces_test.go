@@ -40,9 +40,10 @@ func TestWorkspaceIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	wsURL := "ws" + strings.TrimPrefix(e.ts.URL, "http")
+	session := e.browserSession(admin)
 	openBrowser := func(path string) *websocket.Conn {
 		t.Helper()
-		conn, _, err := websocket.Dial(ctx, wsURL+path, &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {cookieName + "=" + token}}})
+		conn, _, err := websocket.Dial(ctx, wsURL+path, &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {session.String()}}})
 		if err != nil {
 			t.Fatal(err)
 		}

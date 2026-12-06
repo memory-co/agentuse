@@ -15,7 +15,7 @@ func TestHarnessIdentitiesComeOnlyFromDeviceReports(t *testing.T) {
 	if err != nil || len(hs) != 0 {
 		t.Fatal("server seeded native adapters", hs, err)
 	}
-	u, _, _ := s.UserService.CreateUser(ctx, "u", "user", agentuse.RoleUser)
+	u, _, _, _ := s.UserService.CreateUser(ctx, "u", "user", "user@example.test", agentuse.RoleUser)
 	d := registered(t, s, u, "device", "anything-local")
 	if _, err = s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "another-adapter", Version: "v42", Revision: "local-revision"}}); err != nil {
 		t.Fatal(err)

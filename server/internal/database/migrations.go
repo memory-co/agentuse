@@ -15,9 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const InitialMigration = "0001_v4_schema"
-const instanceUsersMigration = "0002_instance_users"
-const emailLoginMigration = "0003_email_login"
+const InitialMigration = "0001_v4_required_user_email"
 
 // V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {
@@ -26,53 +24,12 @@ func migrations() []*gormigrate.Migration {
 		// initialization distinguishable from unversioned existing tables.
 		{ID: "0000_v4_schema_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
-		{ID: instanceUsersMigration, Migrate: removeUserWorkspaceColumn},
-		{ID: emailLoginMigration, Migrate: addEmailLogin},
 	}
-}
-
-func addEmailLogin(db *gorm.DB) error {
-	migrator := db.Migrator()
-	for _, field := range []string{"Email", "OneTimePasswordHash", "PasswordHash"} {
-		if !migrator.HasColumn(&models.User{}, field) {
-			if err := migrator.AddColumn(&models.User{}, field); err != nil {
-				return err
-			}
-		}
-	}
-	if !migrator.HasIndex(&models.User{}, "users_email") {
-		if err := migrator.CreateIndex(&models.User{}, "users_email"); err != nil {
-			return err
-		}
-	}
-	if !migrator.HasTable(&models.BrowserSession{}) {
-		query := db
-		if db.Dialector.Name() == "mysql" {
-			query = query.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
-		}
-		return query.Migrator().CreateTable(&models.BrowserSession{})
-	}
-	return nil
-}
-
-func removeUserWorkspaceColumn(db *gorm.DB) error {
-	migrator := db.Migrator()
-	if !migrator.HasColumn(&models.User{}, "workspace_id") {
-		return nil
-	}
-	// SQLite requires indexes on the column to be removed before DROP COLUMN.
-	const index = "idx_users_workspace_id"
-	if migrator.HasIndex(&models.User{}, index) {
-		if err := migrator.DropIndex(&models.User{}, index); err != nil {
-			return err
-		}
-	}
-	return db.Exec("ALTER TABLE users DROP COLUMN workspace_id").Error
 }
 
 func initializeV4(db *gorm.DB) error {
 	tableModels := []any{
-		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
+		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.BrowserSession{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
 		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
 		&models.Skill{}, &models.SkillVersion{}, &models.Attachment{}, &models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},

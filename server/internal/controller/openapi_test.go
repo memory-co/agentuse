@@ -59,7 +59,7 @@ func (d serverAPISpec) resolve(schema map[string]any) map[string]any {
 
 func TestServerDocumentationAuthentication(t *testing.T) {
 	e := newEnv(t, Config{FilesDir: t.TempDir()})
-	_, token := e.user("alice", agentuse.RoleUser)
+	alice, token := e.user("alice", agentuse.RoleUser)
 	paths := []string{"/api/docs", "/api/openapi.json", "/api/openapi.yaml", "/api/openapi-3.0.json", "/api/openapi-3.0.yaml", "/api/schemas/Message.json"}
 	for _, path := range paths {
 		if code := e.code("", "GET", path, nil); code != 401 {
@@ -69,16 +69,12 @@ func TestServerDocumentationAuthentication(t *testing.T) {
 			t.Fatalf("device credential opened documentation %s: %d", path, code)
 		}
 	}
-	login := e.req("", "POST", "/api/login", map[string]string{"token": token}, nil)
-	cookies := login.Cookies()
-	if login.StatusCode != 200 || len(cookies) != 1 {
-		t.Fatal("login did not set a cookie")
-	}
+	session := e.browserSession(alice)
 	for _, path := range paths {
 		for _, useCookie := range []bool{false, true} {
 			r := httptest.NewRequest("GET", path, nil)
 			if useCookie {
-				r.AddCookie(cookies[0])
+				r.AddCookie(session)
 			} else {
 				r.Header.Set("Authorization", "Bearer "+token)
 			}
@@ -92,7 +88,7 @@ func TestServerDocumentationAuthentication(t *testing.T) {
 			}
 		}
 	}
-	if code := e.req("invalid", "GET", "/api/docs", nil, nil, "Cookie", cookies[0].String()).StatusCode; code != 401 {
+	if code := e.req("invalid", "GET", "/api/docs", nil, nil, "Cookie", session.String()).StatusCode; code != 401 {
 		t.Fatal("invalid Bearer token must take precedence over a valid cookie", code)
 	}
 }
@@ -159,7 +155,7 @@ func TestServerOpenAPIRoutesSchemasAndCredentials(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/api/login", "/api/logout", protocol.RegisterPath} {
+	for _, path := range []string{"/api/login/email", "/api/logout", protocol.RegisterPath} {
 		if op := spec.Paths[path]["post"]; op.Security == nil || len(op.Security) != 0 {
 			t.Fatal("public endpoint requires credentials", path)
 		}

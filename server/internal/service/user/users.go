@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -26,13 +25,22 @@ type duplicateNameError string
 
 func (e duplicateNameError) Error() string { return fmt.Sprintf("用户名 %q 已存在", string(e)) }
 
-// CreateUser 建用户，返回用户和登录令牌(只此一次能拿到明文)。
-// id 由调用方给(接入方自己的 user id);为空时生成一个 UUID。
-func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentuse.User, string, error) {
-	return s.createUser(ctx, id, name, role, "", "")
+// CreateUser returns the Web one-time password and separate API token once.
+func (s *Service) CreateUser(ctx context.Context, id, name, email, role string) (agentuse.User, string, string, error) {
+	password := identity.NewToken("otp_")
+	hash := identity.HashSecret(password)
+	u, token, err := s.createUser(ctx, id, name, email, role, &hash, nil)
+	if err != nil {
+		return agentuse.User{}, "", "", err
+	}
+	return u, token, password, nil
 }
 
-func (s *Service) createUser(ctx context.Context, id, name, role, email, oneTimeHash string) (agentuse.User, string, error) {
+func (s *Service) createUser(ctx context.Context, id, name, email, role string, oneTimeHash, passwordHash *string) (agentuse.User, string, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return agentuse.User{}, "", err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 191 {
 		return agentuse.User{}, "", errors.New("用户名须为 1 到 191 个字符")
@@ -57,17 +65,16 @@ func (s *Service) createUser(ctx context.Context, id, name, role, email, oneTime
 	if workspace.Bound(ctx) {
 		instanceRole = agentuse.RoleUser
 	}
-	account := models.User{ID: u.ID, Name: u.Name, Role: instanceRole, TokenHash: identity.HashSecret(token), CreatedAt: u.CreatedAt}
-	if email != "" {
-		account.Email = &email
-		account.OneTimePasswordHash = &oneTimeHash
+	account := models.User{
+		ID: u.ID, Name: u.Name, Role: instanceRole, Email: email, TokenHash: identity.HashSecret(token),
+		OneTimePasswordHash: oneTimeHash, PasswordHash: passwordHash, CreatedAt: u.CreatedAt,
 	}
 	err = tx.Create(&account).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			var existing int64
 			tx.Rollback()
-			if email != "" && s.DB.WithContext(ctx).Model(&models.User{}).Where("email=?", email).Count(&existing).Error == nil && existing > 0 {
+			if s.DB.WithContext(ctx).Model(&models.User{}).Where("email=?", email).Count(&existing).Error == nil && existing > 0 {
 				return agentuse.User{}, "", ErrEmailInUse
 			}
 			if s.DB.WithContext(ctx).Model(&models.User{}).Where("id=?", id).Count(&existing).Error == nil && existing > 0 {
@@ -90,37 +97,15 @@ func (s *Service) createUser(ctx context.Context, id, name, role, email, oneTime
 // ResetUserToken 给用户换一个新的登录令牌，旧的立即失效。
 func (s *Service) ResetUserToken(ctx context.Context, id string) (agentuse.User, string, error) {
 	token := identity.NewToken("ut_")
-	u, err := s.SetUserToken(ctx, id, token)
+	u, err := s.GetUser(ctx, id)
 	if err != nil {
 		return agentuse.User{}, "", err
 	}
-	return u, token, nil
-}
-
-// SetUserToken stores a chosen login credential; plaintext is never persisted.
-func (s *Service) SetUserToken(ctx context.Context, id, token string) (agentuse.User, error) {
-	if err := ValidateUserToken(token); err != nil {
-		return agentuse.User{}, err
-	}
-	u, err := s.GetUser(ctx, id)
-	if err != nil {
-		return agentuse.User{}, err
-	}
 	if _, err := database.Exec(ctx, s.DB, database.ResetUserTokenUpdate, identity.HashSecret(token), id); err != nil {
-		return agentuse.User{}, err
+		return agentuse.User{}, "", err
 	}
 	s.Changes.Publish(notification.Change{Resource: "users", ID: u.ID})
-	return u, nil
-}
-
-func ValidateUserToken(token string) error {
-	if token == "" || len(token) > 1024 || !utf8.ValidString(token) || strings.TrimSpace(token) != token || strings.ContainsFunc(token, unicode.IsControl) {
-		return errors.New("登录密码需为 1–1024 字节，不能包含首尾空白或控制字符")
-	}
-	if strings.HasPrefix(token, "dk_") || strings.HasPrefix(token, "at1.") {
-		return errors.New("登录密码不能使用设备凭据保留前缀 dk_ 或 at1.")
-	}
-	return nil
+	return u, token, nil
 }
 
 func (s *Service) GetUser(ctx context.Context, id string) (agentuse.User, error) {
@@ -134,14 +119,15 @@ func (s *Service) FirstAdmin(ctx context.Context) (agentuse.User, error) {
 }
 
 func (s *Service) UserByToken(ctx context.Context, token string) (agentuse.User, error) {
-	if strings.HasPrefix(token, browserSessionPrefix) {
-		u, err := database.ScanUser(database.Row(ctx, s.DB, database.UserByBrowserSessionSelect, identity.HashSecret(token), s.Now().Unix()))
-		if !errors.Is(err, database.ErrNotFound) {
-			return u, err
-		}
-	}
 	return database.ScanUser(database.Row(ctx, s.DB,
 		database.UserByTokenSelect, identity.HashSecret(token)))
+}
+
+func (s *Service) UserByBrowserSession(ctx context.Context, token string) (agentuse.User, error) {
+	if !strings.HasPrefix(token, browserSessionPrefix) {
+		return agentuse.User{}, database.ErrNotFound
+	}
+	return database.ScanUser(database.Row(ctx, s.DB, database.UserByBrowserSessionSelect, identity.HashSecret(token), s.Now().Unix()))
 }
 
 func (s *Service) CountUsers(ctx context.Context) (int, error) {

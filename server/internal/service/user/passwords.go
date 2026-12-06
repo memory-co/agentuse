@@ -29,7 +29,6 @@ var (
 	ErrInvalidPassword    = errors.New("use 8 or more characters, up to 72 UTF-8 bytes")
 	ErrInvalidCredentials = errors.New("email or password is incorrect")
 	ErrPasswordChange     = errors.New("one-time password must be replaced")
-	ErrPasswordConfigured = errors.New("email sign-in is already configured")
 	// Compare unknown accounts at the same cost as a password mismatch.
 	unknownPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("unused"), bcrypt.DefaultCost)
 )
@@ -46,9 +45,16 @@ func normalizeEmail(value string) (string, error) {
 	return strings.ToLower(value), nil
 }
 
-func hashPassword(password string) (string, error) {
+func ValidatePassword(password string) error {
 	if utf8.RuneCountInString(password) < 8 || len(password) > 72 || !utf8.ValidString(password) || strings.ContainsFunc(password, unicode.IsControl) {
-		return "", ErrInvalidPassword
+		return ErrInvalidPassword
+	}
+	return nil
+}
+
+func hashPassword(password string) (string, error) {
+	if err := ValidatePassword(password); err != nil {
+		return "", err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(hash), err
@@ -61,17 +67,29 @@ func (s *Service) InviteUser(ctx context.Context, email, role string) (agentuse.
 	}
 	local, _, _ := strings.Cut(email, "@")
 	name := []rune(local)
-	password := identity.NewToken("otp_")
-	hash := identity.HashSecret(password)
-	u, _, err := s.createUser(ctx, "", string(name[:min(len(name), 191)]), role, email, hash)
+	u, _, password, err := s.CreateUser(ctx, "", string(name[:min(len(name), 191)]), email, role)
 	var nameConflict duplicateNameError
 	if errors.As(err, &nameConflict) {
-		u, _, err = s.createUser(ctx, "", string(name[:min(len(name), 174)])+identity.NewID("-"), role, email, hash)
+		u, _, password, err = s.CreateUser(ctx, "", string(name[:min(len(name), 174)])+identity.NewID("-"), email, role)
 	}
 	if err != nil {
 		return agentuse.User{}, "", err
 	}
 	return u, password, nil
+}
+
+// CreateAdmin is used only by first startup, when the operator may set a
+// password directly instead of receiving an initial one-time password.
+func (s *Service) CreateAdmin(ctx context.Context, email, password string) (agentuse.User, string, string, error) {
+	if password == "" {
+		return s.CreateUser(ctx, "", "admin", email, agentuse.RoleAdmin)
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return agentuse.User{}, "", "", err
+	}
+	u, token, err := s.createUser(ctx, "", "admin", email, agentuse.RoleAdmin, nil, &hash)
+	return u, token, "", err
 }
 
 // PasswordLogin exchanges a valid password for a browser session. The first
@@ -114,43 +132,52 @@ func (s *Service) PasswordLogin(ctx context.Context, email, password, newPasswor
 	if err := bcrypt.CompareHashAndPassword(hash, []byte(password)); err != nil || account.PasswordHash == nil || newPassword != "" {
 		return "", ErrInvalidCredentials
 	}
-	return s.startBrowserSession(ctx, account.ID, nil)
-}
-
-// SetUpPassword allows an already authenticated legacy account to adopt email
-// sign-in once. Existing API tokens continue to work for API clients.
-func (s *Service) SetUpPassword(ctx context.Context, id, email, password string) (string, error) {
-	email, err := normalizeEmail(email)
-	if err != nil {
-		return "", err
-	}
-	hash, err := hashPassword(password)
-	if err != nil {
-		return "", err
-	}
-	return s.startBrowserSession(ctx, id, func(tx *gorm.DB) error {
-		result := tx.Model(&models.User{}).Where("id=? AND email IS NULL", id).
-			Updates(map[string]any{"email": email, "password_hash": hash})
-		if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
-			return ErrEmailInUse
+	return s.startBrowserSession(ctx, account.ID, func(tx *gorm.DB) error {
+		var current int64
+		if err := tx.Model(&models.User{}).Where("id=? AND password_hash=?", account.ID, *account.PasswordHash).Count(&current).Error; err != nil {
+			return err
 		}
-		if result.Error == nil && result.RowsAffected == 0 {
-			return ErrPasswordConfigured
+		if current == 0 {
+			return ErrInvalidCredentials
 		}
-		return result.Error
+		return nil
 	})
 }
 
-func (s *Service) startBrowserSession(ctx context.Context, id string, updateAccount func(*gorm.DB) error) (string, error) {
+// SetPassword replaces the password through the local Server CLI and revokes
+// existing browser sessions in the same transaction.
+func (s *Service) SetPassword(ctx context.Context, id, password string) error {
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result := tx.Model(&models.User{}).Where("id=?", id).
+		Updates(map[string]any{"password_hash": hash, "one_time_password_hash": nil})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return database.ErrNotFound
+	}
+	if err := tx.Delete(&models.BrowserSession{}, "user_id=?", id).Error; err != nil {
+		return err
+	}
+	return tx.Commit().Error
+}
+
+func (s *Service) startBrowserSession(ctx context.Context, id string, verifyAccount func(*gorm.DB) error) (string, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
-	if updateAccount != nil {
-		if err := updateAccount(tx); err != nil {
-			return "", err
-		}
+	if err := verifyAccount(tx); err != nil {
+		return "", err
 	}
 	now := s.Now()
 	if err := tx.Delete(&models.BrowserSession{}, "expires_at <= ?", now.Unix()).Error; err != nil {

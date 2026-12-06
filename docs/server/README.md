@@ -10,7 +10,7 @@
 
 在 Server 主机的 `~/.agentuse/settings.yaml` 写入 `public_url: https://agentuse.example.com` 并重启，即可固定登录链接和安装命令使用的公开地址。`--public-url`、`AGENTUSE_PUBLIC_URL` 可临时覆盖文件值。
 
-服务默认监听 `:8080`。安装脚本支持可选的管理员密码设置，输入密码后后台启动或重启脚本管理的 Server；回车跳过则保持手动启动。未设置密码时，首次启动会创建管理员，并在日志中显示登录令牌和登录链接。登录管理页面后，访问 `/api/docs` 查看并调试 API；也可使用用户 Bearer token 读取 `/api/openapi.json` 或 `/api/openapi.yaml`。
+服务默认监听 `:8080`。安装时可填写管理员邮箱和密码并启动服务，或在首次手动启动时使用 `--admin-email`。首次手动启动会在日志中提供一次性密码。
 
 [API 手册](api.md)集中说明鉴权、设备、Agent、Skill、用户和 WebSocket 入口。[DTO 源码索引](api.md#dto-源码索引)可以直接查 Go 定义、接口绑定和前端生成类型。
 

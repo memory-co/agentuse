@@ -40,9 +40,9 @@ func TestConfiguredPublicURL(t *testing.T) {
 	if resp.StatusCode != http.StatusCreated || device.SetupCommand != want {
 		t.Fatal("device installation command must use the configured public URL")
 	}
-	var user agentuse.UserToken
-	resp = e.req(token, "POST", "/api/users", map[string]string{"name": "alice"}, &user, headers...)
-	if resp.StatusCode != http.StatusCreated || user.LoginURL != publicURL+"/login?token="+user.Token {
+	var user agentuse.CreatedUser
+	resp = e.req(token, "POST", "/api/users", map[string]string{"name": "alice", "email": "alice@example.test"}, &user, headers...)
+	if resp.StatusCode != http.StatusCreated || user.LoginURL != publicURL+"/default/explorer" {
 		t.Fatal("login links must use the configured public URL")
 	}
 	req, err := http.NewRequest("GET", e.ts.URL+"/setup.sh", nil)

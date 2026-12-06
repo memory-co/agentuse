@@ -67,7 +67,7 @@ func terminalInstallerCommand(t *testing.T, gh *fakeGitHub, home string, answers
 	input, _ := json.Marshal(answers)
 	cmd := exec.Command(python, "-c", terminalInstaller, oneLiner(t))
 	cmd.Stdin = strings.NewReader(string(input))
-	cmd.Env = e2eutil.Env(home, append(gh.env, "INSTALL_DIR="+filepath.Join(home, "bin"), "AGENTUSE_ADDR=127.0.0.1:0")...)
+	cmd.Env = e2eutil.Env(home, append(gh.env, "INSTALL_DIR="+filepath.Join(home, "bin"), "AGENTUSE_ADDR=127.0.0.1:0", "AGENTUSE_ADMIN_EMAIL=admin@example.test")...)
 	return cmd
 }
 
@@ -181,8 +181,8 @@ func assertPasswordLogin(t *testing.T, base, password string, valid bool) agentu
 	t.Helper()
 	var user agentuse.User
 	e2eutil.WaitFor(t, 3*time.Second, "installed Server HTTP listener", func() bool {
-		body, _ := json.Marshal(map[string]string{"token": password})
-		response, err := http.Post(base+"/api/login", "application/json", strings.NewReader(string(body)))
+		body, _ := json.Marshal(map[string]string{"email": "admin@example.test", "password": password})
+		response, err := http.Post(base+"/api/login/email", "application/json", strings.NewReader(string(body)))
 		if err != nil {
 			return false
 		}
@@ -191,9 +191,6 @@ func assertPasswordLogin(t *testing.T, base, password string, valid bool) agentu
 			return response.StatusCode == http.StatusUnauthorized
 		}
 		if response.StatusCode != http.StatusOK {
-			return false
-		}
-		if err = json.NewDecoder(response.Body).Decode(&user); err != nil || !user.IsAdmin() {
 			return false
 		}
 		req, _ := http.NewRequestWithContext(context.Background(), "GET", base+"/api/me", nil)
@@ -205,7 +202,7 @@ func assertPasswordLogin(t *testing.T, base, password string, valid bool) agentu
 			return false
 		}
 		defer me.Body.Close()
-		return me.StatusCode == http.StatusOK
+		return me.StatusCode == http.StatusOK && json.NewDecoder(me.Body).Decode(&user) == nil && user.IsAdmin()
 	})
 	return user
 }

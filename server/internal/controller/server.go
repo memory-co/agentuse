@@ -100,7 +100,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.Serve
 func (s *Server) routes() {
 	s.mux.HandleFunc("/", s.handleWeb)
 	s.mux.HandleFunc("/api/", s.handleUnknownAPI)
-	s.mux.HandleFunc("GET /login", s.handleLoginLink)
 	s.mux.HandleFunc("GET /setup.sh", s.handleSetupScript)
 	s.mux.HandleFunc("GET /download/{file}", s.handleDownload)
 

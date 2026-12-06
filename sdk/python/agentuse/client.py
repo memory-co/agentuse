@@ -181,8 +181,8 @@ class Client:
     def list_users(self):
         return self._request("GET", "/api/users")
 
-    def create_user(self, id=None, name=None, role=None):
-        return self._request("POST", "/api/users", None, _drop_none(id=id, name=name, role=role))
+    def create_user(self, name, email, id=None, role=None):
+        return self._request("POST", "/api/users", None, _drop_none(id=id, name=name, email=email, role=role))
 
     def reset_user_token(self, user_id):
         return self._request("POST", f"/api/users/{_q(user_id)}/token")

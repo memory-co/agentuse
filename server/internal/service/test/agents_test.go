@@ -14,8 +14,8 @@ import (
 func TestAgents(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
-	alice, _, _ := s.UserService.CreateUser(ctx, "", "alice", agentuse.RoleUser)
-	bob, _, _ := s.UserService.CreateUser(ctx, "", "bob", agentuse.RoleUser)
+	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
+	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleUser)
 	laptop := registered(t, s, alice, "laptop", "claude")
 	desktop := registered(t, s, alice, "desktop", "codex")
 	bobPC := registered(t, s, bob, "bob-pc", "claude", "codex")

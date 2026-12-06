@@ -17,7 +17,7 @@ func TestTxRollback(t *testing.T) {
 	ctx := context.Background()
 	stop := errors.New("abort business operation")
 	err = st.Tx(ctx, func(tx *gorm.DB) error {
-		if _, e := Exec(ctx, tx, `INSERT INTO users(id,name,role,token_hash,created_at) VALUES('rollback','rollback','user','hash',1)`); e != nil {
+		if _, e := Exec(ctx, tx, `INSERT INTO users(id,name,email,role,token_hash,created_at) VALUES('rollback','rollback','rollback@example.test','user','hash',1)`); e != nil {
 			return e
 		}
 		return stop

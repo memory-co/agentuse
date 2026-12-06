@@ -50,7 +50,7 @@ export function Users({ me }: { me: User }) {
             const self = member.id === me.id;
             const RoleIcon = member.role === 'admin' ? Shield : UserRound;
             const joined = new Date(member.created_at * 1000);
-            const detail = member.email || member.id;
+            const detail = member.email;
             return <TableRow key={member.id}>
               <TableCell className="min-w-0 whitespace-normal">
                 <div className="flex items-center gap-2.5">
@@ -120,7 +120,7 @@ function AddMember() {
           {add.data ? <div className="grid gap-2 pt-2">
             <p>{t('users.invited')}</p>
             <CopyBlock text={t('users.invitation', {
-              url: new URL(add.data.login_url, location.origin).href, email: add.data.user.email ?? '', password: add.data.one_time_password,
+              url: new URL(add.data.login_url, location.origin).href, email: add.data.user.email, password: add.data.one_time_password,
             })} />
           </div> : <form className="grid gap-3 pt-2" onSubmit={event => {
             event.preventDefault();

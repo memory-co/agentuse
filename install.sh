@@ -158,15 +158,16 @@ configure_admin_password() {
   set +x
   INSTALL_TTY_STATE="$(stty -g <&9)"
   stty -echo <&9
-  local password="" confirmation="" bytes=""
+  local password="" confirmation="" bytes="" chars="" admin_email="${AGENTUSE_ADMIN_EMAIL:-}"
   while :; do
     printf '\n设置管理员登录密码（直接回车保留原方式；输入后将后台启动或重启 Server）: ' >&9
     if ! IFS= read -r -s -u 9 password; then password=""; break; fi
     printf '\n' >&9
     [ -n "$password" ] || break
     bytes="$(printf '%s' "$password" | wc -c | tr -d ' ')"
-    if [ "$bytes" -gt 1024 ] || [[ "$password" =~ ^[[:space:]]|[[:space:]]$|[[:cntrl:]] ]] || [[ "$password" == dk_* ]]; then
-      printf '密码最多 1024 字节，不能包含首尾空白、控制字符或使用 dk_ 前缀。\n' >&9
+    chars="$(printf '%s' "$password" | wc -m | tr -d ' ')"
+    if [ "$bytes" -gt 72 ] || [ "$chars" -lt 8 ] || [[ "$password" =~ [[:cntrl:]] ]]; then
+      printf '密码至少 8 个字符，最多 72 字节，且不能含控制字符。\n' >&9
       continue
     fi
     printf '再次输入密码: ' >&9
@@ -177,15 +178,20 @@ configure_admin_password() {
   done
   stty "$INSTALL_TTY_STATE" <&9
   INSTALL_TTY_STATE=""
+  if [ -n "$password" ] && [ -z "$admin_email" ]; then
+    printf '管理员邮箱: ' >&9
+    if ! IFS= read -r -u 9 admin_email; then admin_email=""; fi
+  fi
   exec 9>&-
   [ -n "$password" ] || return 0
+  [[ "$admin_email" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]] || die "请输入有效的管理员邮箱"
 
   umask 077
   local state="$HOME/.agentuse" pidfile="$HOME/.agentuse/server.pid" log="$HOME/.agentuse/server.log"
   local pid="" args="" usage="" attempt=0 started=0
   usage="$("$INSTALL_DIR/agentuse-server" start --help 2>&1 || true)"
   case "$usage" in
-    *-admin-token-stdin*-pid-file*) ;;
+    *-admin-password-stdin*-pid-file*) ;;
     *) die "所安装的 $VERSION 尚不支持安装时设置密码，请发布或选择包含此功能的新 Server 版本；原 Server 的登录凭据和进程未改动" ;;
   esac
   mkdir -p "$state"
@@ -215,7 +221,7 @@ configure_admin_password() {
   [ ! -f "$log" ] || mv -f "$log" "$log.previous"
   info "设置管理员登录密码并启动 Server"
   printf '%s' "$password" | nohup "$INSTALL_DIR/agentuse-server" start \
-    --dist "$DIST_DIR" --pid-file "$pidfile" --admin-token-stdin >"$log" 2>&1 &
+    --dist "$DIST_DIR" --pid-file "$pidfile" --admin-email "$admin_email" --admin-password-stdin >"$log" 2>&1 &
   pid=$!
   unset password confirmation
   attempt=0
@@ -232,7 +238,7 @@ configure_admin_password() {
   CUSTOM_STARTED=1
   info "管理员登录密码已设置，Server 已在后台启动 (pid $pid)"
   grep 'agentuse 服务已启动:' "$log"
-  info "请在登录页面输入刚才设置的密码。日志: $log；PID: $pidfile"
+  info "请在登录页面输入管理员邮箱和刚才设置的密码。日志: $log；PID: $pidfile"
 }
 
 configure_admin_password
@@ -247,7 +253,7 @@ cat <<EOF
 
 装好了。起服务:
 
-  agentuse-server start$DIST_FLAG
+  agentuse-server start --admin-email 'you@example.com'$DIST_FLAG
 
-默认监听 :8080,第一次启动会在日志里打印管理员登录链接。
+将邮箱替换为实际管理员邮箱。默认监听 :8080，首次启动会打印一次性密码。
 EOF

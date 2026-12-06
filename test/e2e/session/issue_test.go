@@ -16,7 +16,7 @@ func TestCoordinatorPublishesAndRevisesIssueUpdate(t *testing.T) {
 	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 	c := sdk.New(srv.URL, srv.AdminToken)
 	user := "issue-owner"
-	owner, err := c.CreateUser(ctx, sdk.CreateUserRequest{ID: user, Name: "Issue owner"})
+	owner, err := c.CreateUser(ctx, sdk.CreateUserRequest{ID: user, Name: "Issue owner", Email: "issue-owner@example.test"})
 	if err != nil {
 		t.Fatal(err)
 	}

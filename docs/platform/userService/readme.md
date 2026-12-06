@@ -10,10 +10,9 @@
 
 ### 登录和凭据
 
-1. 管理员填写成员邮箱，Server 创建账号和工作空间成员记录，回传一次性密码供管理员复制转交。同一实例的邮箱唯一，匹配时忽略大小写。
+1. 每个账号创建时必须提供邮箱。管理员填写成员邮箱，Server 创建账号和工作空间成员记录，回传一次性密码供管理员复制转交。同一实例的邮箱唯一，匹配时忽略大小写。
 2. 用户输入邮箱和一次性密码，先设置自己的常用密码。Server 在同一事务中写入常用密码哈希、清除一次性密码哈希并建立浏览器会话。之后用邮箱和常用密码登录。
 3. 浏览器通过 HttpOnly Cookie 使用会话，退出后服务端撤销该会话。SDK 和 API 调用使用独立的 `Authorization: Bearer <token>` 凭据。
-4. 已有账号可先使用原凭据登录，再在个人资料里设置邮箱和常用密码。邮箱配置完成后，网页使用邮箱登录，已有 API 令牌仍可用于集成。
 
 ### 数据库表
 
@@ -29,10 +28,9 @@
 | --- | --- |
 | 按邮箱邀请成员 | `POST /api/workspaces/{workspace_id}/users/invitations`，需空间管理员 |
 | 邮箱登录、首次改密 | `POST /api/login/email`。验证一次性密码后，带 `new_password` 再次提交 |
-| 为已有账号设置邮箱登录 | `POST /api/me/password` |
 | 网页退出 | `POST /api/logout` |
 | 读取当前账号 | `GET /api/me` |
 | 列出成员或创建账号并加入空间 | `GET` / `POST /api/workspaces/{workspace_id}/users`，需空间管理员 |
-| 重置该空间内成员的登录令牌 | `POST /api/workspaces/{workspace_id}/users/{id}/token`，需实例管理员并满足该空间的管理权限 |
+| 重置该空间内成员的 API 令牌 | `POST /api/workspaces/{workspace_id}/users/{id}/token`，需实例管理员并满足该空间的管理权限 |
 
 工作空间管理员可在支持的业务接口上通过 `X-Agentuse-User` 代为工作空间里的另一名成员。Server 先核验登录者和目标成员，再以目标成员身份处理该业务请求。[Server API](../../server/api.md)

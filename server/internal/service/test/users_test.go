@@ -14,20 +14,20 @@ func TestCreateUserID(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
 
-	u, _, err := s.UserService.CreateUser(ctx, "u_10086", "alice", agentuse.RoleUser)
+	u, _, _, err := s.UserService.CreateUser(ctx, "u_10086", "alice", "alice@example.test", agentuse.RoleUser)
 	if err != nil || u.ID != "u_10086" {
 		t.Fatalf("custom id: %v %+v", err, u)
 	}
-	if _, _, err := s.UserService.CreateUser(ctx, "u_10086", "bob", agentuse.RoleUser); err == nil || !strings.Contains(err.Error(), "id") {
+	if _, _, _, err := s.UserService.CreateUser(ctx, "u_10086", "bob", "bob@example.test", agentuse.RoleUser); err == nil || !strings.Contains(err.Error(), "id") {
 		t.Fatalf("duplicate id: %v", err)
 	}
-	if _, _, err := s.UserService.CreateUser(ctx, "u_2", "alice", agentuse.RoleUser); err == nil || !strings.Contains(err.Error(), "用户名") {
+	if _, _, _, err := s.UserService.CreateUser(ctx, "u_2", "alice", "other@example.test", agentuse.RoleUser); err == nil || !strings.Contains(err.Error(), "用户名") {
 		t.Fatalf("duplicate name: %v", err)
 	}
-	if _, _, err := s.UserService.CreateUser(ctx, "has space", "carol", agentuse.RoleUser); err == nil {
+	if _, _, _, err := s.UserService.CreateUser(ctx, "has space", "carol", "carol@example.test", agentuse.RoleUser); err == nil {
 		t.Fatal("invalid id should fail")
 	}
-	g, _, err := s.UserService.CreateUser(ctx, "", "dave", agentuse.RoleUser)
+	g, _, _, err := s.UserService.CreateUser(ctx, "", "dave", "dave@example.test", agentuse.RoleUser)
 	if err != nil || len(g.ID) != 36 {
 		t.Fatalf("generated id: %v %+v", err, g)
 	}
@@ -43,16 +43,16 @@ func TestUsers(t *testing.T) {
 	if _, err := s.UserService.FirstAdmin(ctx); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("no admin yet: %v", err)
 	}
-	if _, _, err := s.UserService.CreateUser(ctx, "", "  ", agentuse.RoleUser); err == nil {
+	if _, _, _, err := s.UserService.CreateUser(ctx, "", "  ", "invalid@example.test", agentuse.RoleUser); err == nil {
 		t.Fatal("empty name should fail")
 	}
-	if _, _, err := s.UserService.CreateUser(ctx, "", "x", "root"); err == nil {
+	if _, _, _, err := s.UserService.CreateUser(ctx, "", "x", "x@example.test", "root"); err == nil {
 		t.Fatal("unknown role should fail")
 	}
 
-	alice, aliceTok, _ := s.UserService.CreateUser(ctx, "", " alice ", agentuse.RoleUser)
-	root, rootTok, _ := s.UserService.CreateUser(ctx, "", "root", agentuse.RoleAdmin)
-	s.UserService.CreateUser(ctx, "", "root2", agentuse.RoleAdmin)
+	alice, aliceTok, _, _ := s.UserService.CreateUser(ctx, "", " alice ", "alice@example.test", agentuse.RoleUser)
+	root, rootTok, _, _ := s.UserService.CreateUser(ctx, "", "root", "root@example.test", agentuse.RoleAdmin)
+	s.UserService.CreateUser(ctx, "", "root2", "root2@example.test", agentuse.RoleAdmin)
 	if alice.Name != "alice" || alice.IsAdmin() || !root.IsAdmin() || !strings.HasPrefix(aliceTok, "ut_") {
 		t.Fatalf("created: %+v %+v %q", alice, root, aliceTok)
 	}

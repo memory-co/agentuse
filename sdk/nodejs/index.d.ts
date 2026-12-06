@@ -5,8 +5,9 @@ export declare class AgentuseError extends Error {
   constructor(status: number, message: string);
 }
 
-export interface User { id: string; name: string; email?: string; role: "admin" | "user"; created_at: number; }
-export interface UserToken { user: User; token: string; login_url: string; }
+export interface User { id: string; name: string; email: string; role: "admin" | "user"; created_at: number; }
+export interface UserToken { user: User; token: string; }
+export interface CreatedUser extends UserToken { one_time_password: string; login_url: string; }
 
 export interface Harness {
   name: string;
@@ -150,7 +151,7 @@ export declare class Client {
   // 除了用户管理，第一个参数都是网站的 user id;传 null 就是 admin 本身。
   me(user: UserId): Promise<User>;
   listUsers(): Promise<User[]>;
-  createUser(user?: { id?: string; name?: string; role?: "admin" | "user" }): Promise<UserToken>;
+  createUser(user: { id?: string; name: string; email: string; role?: "admin" | "user" }): Promise<CreatedUser>;
   resetUserToken(userId: string): Promise<UserToken>;
   serverUpgrades(options?: {cursor?:string;limit?:number}): Promise<ServerUpgradeState>;
   latestServerRelease(): Promise<ServerRelease>;

@@ -47,18 +47,13 @@ GitHub 无法访问时，也可以从 OSS 获取安装脚本和最新镜像版�
 curl -fsSL https://agentuse.oss-cn-beijing.aliyuncs.com/install.sh | bash
 ```
 
-安装结束时可设置管理员登录密码，输入并确认后会后台启动或重启脚本管理的 Server。直接回车则保留原流程，手动启动：
+安装结束时可填写管理员邮箱和密码，脚本会后台启动 Server。也可跳过并手动启动。
 
 ```bash
-agentuse-server start                    # 默认监听 :8080,数据在 ~/.agentuse/server.db
+agentuse-server start --admin-email you@example.com
 ```
 
-未设置自定义密码时，第一次启动会建管理员 `admin`,并在日志里打印登录链接:
-
-```
-第一次启动，已创建管理员 admin。登录令牌(只显示这一次): ut_…
-登录链接: http://localhost:8080/login?token=ut_…
-```
+将示例邮箱换成实际管理员邮箱。首次手动启动后，在 `http://localhost:8080` 输入邮箱和日志中的一次性密码，并设置常用密码。CLI 和 SDK 使用日志中单独打印的 API 令牌。
 
 放到公网 / 反向代理后面时，在 Server 主机的 `~/.agentuse/settings.yaml` 配置公开地址：
 
@@ -68,21 +63,21 @@ public_url: https://agentuse.example.com
 
 保存后重启 Server。登录链接、设备安装命令和安装脚本统一使用这个地址；未配置时使用本机监听地址。可用 `--public-url` 或 `AGENTUSE_PUBLIC_URL` 临时覆盖，详见 [Server CLI](docs/server/cli.md)。
 
-#> **v4 从空库启动。** 使用新的数据库和文件存储，首次启动会创建 Default 工作区。设备需要重新注册。[数据库说明](docs/server/database.md)
+> **v4 从空库启动。** 使用新的数据库和文件存储，首次启动会创建 Default 工作区。设备需要重新注册。[数据库说明](docs/server/database.md)
 
 ## Kubernetes 部署
 
 Server 镜像 `ghcr.io/memory-co/agentuse-server:main` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。GHCR 包为私有时，先按部署指南配置 `imagePullSecrets`。克隆仓库后，选择下面一种安装方式。[镜像拉取配置](docs/server/kubernetes.md#镜像拉取权限)
 
 ```bash
-# Kubernetes YAML
+# Kubernetes YAML，应用前先填写 AGENTUSE_ADMIN_EMAIL
 kubectl apply -f deploy/kubernetes.yaml
 
 # 或 Helm
-helm upgrade --install agentuse ./deploy/helm/agentuse
+helm upgrade --install agentuse ./deploy/helm/agentuse --set-string adminEmail=you@example.com
 ```
 
-默认使用单副本和 PVC。在本机执行 `kubectl port-forward svc/agentuse 8080:8080` 后，可通过 `http://localhost:8080` 访问。首次登录链接在 `kubectl logs deploy/agentuse` 中。接入远程设备前，需设置设备能访问的公开地址。[Kubernetes 部署指南](docs/server/kubernetes.md) · [Helm 配置](deploy/helm/agentuse/values.yaml)
+默认使用单副本和 PVC。在本机执行 `kubectl port-forward svc/agentuse 8080:8080` 后，可通过 `http://localhost:8080` 访问。首次登录的一次性密码在 `kubectl logs deploy/agentuse` 中。接入远程设备前，需设置设备能访问的公开地址。[Kubernetes 部署指南](docs/server/kubernetes.md) · [Helm 配置](deploy/helm/agentuse/values.yaml)
 
 ### 2. 接入一台电脑
 
@@ -104,11 +99,11 @@ helm upgrade --install agentuse ./deploy/helm/agentuse
 
 ```
 # 服务端
-agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [-reset-admin-token]
+agentuse-server start [--admin-email EMAIL] [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [-reset-admin-token]
 agentuse-server login -server URL -token 管理员令牌     # 之后的管理命令都走 HTTP API
-agentuse-server user create 用户名 [-id 用户id] [-role user|admin]
+agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
 agentuse-server user list [-json]
-agentuse-server user token 用户id                       # 重置登录令牌
+agentuse-server user token 用户id                       # 重置 API 令牌
 
 # 用户电脑
 agentuse register -server URL [-server-pin 指纹] [-workspace ID]       # 在提示符粘贴设备私钥
@@ -149,7 +144,7 @@ Server 支持通过 CLI 或管理页面进行[异步自升级](docs/server/upgra
 
 ```bash
 make build dist                          # bin/agentuse、bin/agentuse-server + dist/ 下各平台 agentuse
-bin/agentuse-server start -dist dist
+bin/agentuse-server start --admin-email you@example.com -dist dist
 ```
 
 开发常用:

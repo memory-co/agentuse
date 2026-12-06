@@ -34,7 +34,13 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 
 	if a.DeviceID == "" {
 		var authID, role string
-		if err := database.Row(ctx, q, database.AttachmentConversationSelect3, identity.HashSecret(a.Token), workspace.ID(ctx)).Scan(&authID, &role); err != nil {
+		query := database.AttachmentConversationSelect3
+		args := []any{identity.HashSecret(a.Token), workspace.ID(ctx)}
+		if a.BrowserSession {
+			query = database.AttachmentBrowserSessionSelect
+			args = append(args, s.Now().Unix())
+		}
+		if err := database.Row(ctx, q, query, args...).Scan(&authID, &role); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return agentuse.Conversation{}, ErrAttachmentUnauthorized
 			}
@@ -243,6 +249,7 @@ func (s *Service) attachmentRun(ctx context.Context, q *gorm.DB, a AttachmentAcc
 
 // AttachmentAccess is revalidated inside the upload transaction.
 type AttachmentAccess struct {
+	BrowserSession                      bool
 	User                                agentuse.User
 	DeviceID, Token                     string
 	SourceConversationID, SourceAgentID string

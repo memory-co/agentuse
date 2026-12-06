@@ -70,7 +70,7 @@ func TestOpenFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	u, _, err := s.UserService.CreateUser(ctx, "u1", "alice", agentuse.RoleUser)
+	u, _, _, err := s.UserService.CreateUser(ctx, "u1", "alice", "alice@example.test", agentuse.RoleUser)
 	if err != nil {
 		t.Fatal(err)
 	}

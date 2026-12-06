@@ -389,7 +389,7 @@ func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		return sdk.Reply{}, err
 	}
 	for _, id := range toUserIDs {
-		recipient, err := database.ScanUser(database.Row(ctx, tx, `SELECT u.id,u.name,m.role,u.created_at,NULL FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND m.workspace_id=?`, id, workspace.ID(ctx)))
+		recipient, err := database.ScanUser(database.Row(ctx, tx, `SELECT u.id,u.name,m.role,u.created_at,u.email FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND m.workspace_id=?`, id, workspace.ID(ctx)))
 		if err != nil {
 			return sdk.Reply{}, err
 		}

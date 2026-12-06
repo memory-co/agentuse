@@ -33,8 +33,8 @@ func TestServerAdminCommands(t *testing.T) {
 	ts.Config.Handler = server.New(st, server.Config{PublicURL: "http://" + ts.Listener.Addr().String(), Logger: log.New(io.Discard, "", 0)})
 	ts.Start()
 	defer ts.Close()
-	_, adminTok, _ := st.UserService.CreateUser(ctx, "", "admin", agentuse.RoleAdmin)
-	_, userTok, _ := st.UserService.CreateUser(ctx, "", "bob", agentuse.RoleUser)
+	_, adminTok, _, _ := st.UserService.CreateUser(ctx, "", "admin", "admin@example.test", agentuse.RoleAdmin)
+	_, userTok, _, _ := st.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleUser)
 
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "server-cli.json")
@@ -51,7 +51,7 @@ func TestServerAdminCommands(t *testing.T) {
 	if code := Main([]string{"login", "-server", ts.URL, "-token", adminTok, "-config", cfg}); code != 0 {
 		t.Fatalf("login: %d", code)
 	}
-	if code := Main([]string{"user", "create", "alice", "-id", "u_10086", "-config", cfg}); code != 0 {
+	if code := Main([]string{"user", "create", "alice", "--email", "alice@example.test", "-id", "u_10086", "-config", cfg}); code != 0 {
 		t.Fatalf("user create: %d", code)
 	}
 	u, err := st.UserService.GetUser(ctx, "u_10086")
@@ -94,25 +94,33 @@ func TestBootstrapAdmin(t *testing.T) {
 	log.SetOutput(&logs)
 	defer log.SetOutput(os.Stderr)
 
-	// 空库：建 admin,打印令牌和登录链接
-	if err := bootstrapAdmin(ctx, st, "http://h:1", false, ""); err != nil {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, ""); err == nil {
+		t.Fatal("created an administrator without an email")
+	}
+	const email = "admin@example.test"
+	if err := bootstrapAdmin(ctx, st, "http://h:1", email, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	tok := regexp.MustCompile(`令牌\(只显示这一次\): (ut_\w+)`).FindStringSubmatch(logs.String())
-	if tok == nil || !strings.Contains(logs.String(), "http://h:1/login?token="+tok[1]) {
+	otp := regexp.MustCompile(`一次性密码\(只显示这一次\): (otp_\w+)`).FindStringSubmatch(logs.String())
+	if tok == nil || otp == nil || !strings.Contains(logs.String(), "登录地址: http://h:1") {
 		t.Fatalf("first start:\n%s", logs.String())
 	}
-	if u, err := st.UserService.UserByToken(ctx, tok[1]); err != nil || !u.IsAdmin() {
+	if u, err := st.UserService.UserByToken(ctx, tok[1]); err != nil || !u.IsAdmin() || u.Email != email {
 		t.Fatalf("admin: %v %+v", err, u)
+	}
+
+	if session, err := st.UserService.PasswordLogin(ctx, email, otp[1], "chosen password"); err != nil || session == "" {
+		t.Fatalf("first sign-in: %v", err)
 	}
 
 	// 再启动：什么都不做
 	logs.Reset()
-	if err := bootstrapAdmin(ctx, st, "http://h:1", false, ""); err != nil || logs.Len() != 0 {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, ""); err != nil || logs.Len() != 0 {
 		t.Fatalf("second start: %v %q", err, logs.String())
 	}
 	// -reset-admin-token:旧令牌失效
-	if err := bootstrapAdmin(ctx, st, "http://h:1", true, ""); err != nil || !strings.Contains(logs.String(), "已重置") {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", true, ""); err != nil || !strings.Contains(logs.String(), "已重置") {
 		t.Fatalf("reset: %v %q", err, logs.String())
 	}
 	if _, err := st.UserService.UserByToken(ctx, tok[1]); err == nil {
@@ -139,37 +147,48 @@ func TestChosenAdminPasswordAndStdin(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	defer log.SetOutput(os.Stderr)
+	const email = "admin@example.test"
 	first := "新的密码 +%\";$()&!"
-	if err = bootstrapAdmin(ctx, st, "http://h:1", false, first); err != nil {
+	if err = bootstrapAdmin(ctx, st, "http://h:1", email, false, first); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := st.UserService.UserByToken(ctx, first)
-	if err != nil || !admin.IsAdmin() {
+	session, err := st.UserService.PasswordLogin(ctx, email, first, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := st.UserService.UserByBrowserSession(ctx, session)
+	if err != nil || !admin.IsAdmin() || admin.Email != email {
 		t.Fatal(admin, err)
 	}
-	if strings.Contains(logs.String(), first) || strings.Contains(logs.String(), "login?token=") {
-		t.Fatal("chosen password leaked into startup logs")
+	if strings.Contains(logs.String(), first) || strings.Contains(logs.String(), "otp_") {
+		t.Fatal("chosen password or unused one-time password printed")
+	}
+	if _, err := st.UserService.UserByToken(ctx, first); err == nil {
+		t.Fatal("browser password accepted as API token")
 	}
 	logs.Reset()
-	if err = bootstrapAdmin(ctx, st, "http://h:1", false, ""); err != nil || logs.Len() != 0 {
+	if err = bootstrapAdmin(ctx, st, "http://h:1", "", false, ""); err != nil || logs.Len() != 0 {
 		t.Fatal(err, logs.String())
 	}
 	second := "another chosen password"
-	if err = bootstrapAdmin(ctx, st, "http://h:1", false, second); err != nil {
+	if err = bootstrapAdmin(ctx, st, "http://h:1", email, false, second); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = st.UserService.UserByToken(ctx, first); err == nil {
+	if _, err = st.UserService.PasswordLogin(ctx, email, first, ""); err == nil {
 		t.Fatal("old password is still valid")
 	}
-	if got, err := st.UserService.UserByToken(ctx, second); err != nil || got.ID != admin.ID {
+	if _, err = st.UserService.UserByBrowserSession(ctx, session); err == nil {
+		t.Fatal("old browser session is still valid")
+	}
+	if newSession, err := st.UserService.PasswordLogin(ctx, email, second, ""); err != nil || newSession == "" {
+		t.Fatal("new password failed", err)
+	}
+	if got, err := readAdminPassword(strings.NewReader(second + "\n")); err != nil || got != second {
 		t.Fatal(got, err)
 	}
-	if got, err := readAdminToken(strings.NewReader(second + "\n")); err != nil || got != second {
-		t.Fatal(got, err)
-	}
-	for _, invalid := range []string{"", " ", " leading", "trailing ", "one\ntwo", "dk_reserved", strings.Repeat("a", 1025)} {
-		if _, err := readAdminToken(strings.NewReader(invalid)); err == nil {
-			t.Fatal("invalid chosen credential accepted")
+	for _, invalid := range []string{"", "short", "embedded\nnewline", strings.Repeat("a", 73)} {
+		if _, err := readAdminPassword(strings.NewReader(invalid)); err == nil {
+			t.Fatal("invalid chosen password accepted")
 		}
 	}
 }
@@ -184,7 +203,7 @@ func TestBindFailureLeavesRunningServerDeviceStateUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	u, _, err := st.UserService.CreateUser(ctx, "admin", "admin", agentuse.RoleAdmin)
+	u, _, _, err := st.UserService.CreateUser(ctx, "admin", "admin", "admin@example.test", agentuse.RoleAdmin)
 	if err != nil {
 		t.Fatal(err)
 	}

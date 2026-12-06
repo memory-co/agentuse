@@ -17,7 +17,8 @@ import (
 
 func TestBrowserNotificationsAuthenticationAndOrigin(t *testing.T) {
 	e := newEnv(t, Config{})
-	_, token := e.user("alice", agentuse.RoleUser)
+	alice, _ := e.user("alice", agentuse.RoleUser)
+	token := e.browserSession(alice).Value
 	bob, _ := e.user("bob", agentuse.RoleUser)
 	tests := []struct {
 		token, path, origin string
@@ -49,9 +50,10 @@ func TestBrowserNotificationsAuthenticationAndOrigin(t *testing.T) {
 
 func TestBrowserNotificationsScopeCoalescingAndReconnect(t *testing.T) {
 	e := newEnv(t, Config{})
-	alice, aliceToken := e.user("alice", agentuse.RoleUser)
-	bob, bobToken := e.user("bob", agentuse.RoleUser)
-	_, adminToken := e.user("admin", agentuse.RoleAdmin)
+	alice, _ := e.user("alice", agentuse.RoleUser)
+	bob, _ := e.user("bob", agentuse.RoleUser)
+	adminUser, _ := e.user("admin", agentuse.RoleAdmin)
+	aliceToken, bobToken, adminToken := e.browserSession(alice).Value, e.browserSession(bob).Value, e.browserSession(adminUser).Value
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	read := func(c *websocket.Conn) browserNotice {
@@ -126,7 +128,7 @@ func TestBrowserNotificationsScopeCoalescingAndReconnect(t *testing.T) {
 	if err != nil || len(detail.Messages) != 21 {
 		t.Fatal(detail, err)
 	}
-	if _, _, err = e.st.UserService.ResetUserToken(ctx, alice.ID); err != nil {
+	if err = e.st.UserService.SetPassword(ctx, alice.ID, "replacement password"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = e.st.ConversationService.SendMessage(ctx, alice, aConversation.ID, "after revocation", nil, nil, nil, ""); err != nil {
@@ -191,7 +193,8 @@ func TestBrowserNotificationsIncludeCommittedClientResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(f.e.ts.URL, "http")+"/api/browser/ws", &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {cookieName + "=" + f.token}}})
+	eCookie := f.e.browserSession(f.u)
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(f.e.ts.URL, "http")+"/api/browser/ws", &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {eCookie.String()}}})
 	if err != nil {
 		t.Fatal(err)
 	}

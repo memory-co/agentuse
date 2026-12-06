@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"sync"
@@ -93,36 +92,11 @@ func TestInviteAndActivateEmailAccount(t *testing.T) {
 	}
 	resp = e.req("", http.MethodPost, "/api/logout", nil, nil, "Cookie", session.Name+"="+session.Value)
 	if resp.StatusCode != http.StatusNoContent || cookie(resp).MaxAge >= 0 ||
-		e.code(session.Value, http.MethodGet, "/api/me", nil) != http.StatusUnauthorized {
+		e.req("", http.MethodGet, "/api/me", nil, nil, "Cookie", session.Name+"="+session.Value).StatusCode != http.StatusUnauthorized {
 		t.Fatalf("logout should revoke the browser session: %d", resp.StatusCode)
 	}
 	resp = post("", loginPath, emailLoginBody{Email: login.Email, Password: login.NewPassword}, &state)
 	if resp.StatusCode != http.StatusOK || state.PasswordChangeRequired || cookie(resp) == nil {
 		t.Fatalf("password sign-in: %d, change required: %t", resp.StatusCode, state.PasswordChangeRequired)
-	}
-}
-
-func TestLegacyUserEnablesEmailSignIn(t *testing.T) {
-	e := newEnv(t, Config{})
-	admin, token := e.user("root", agentuse.RoleAdmin)
-	other, _ := e.user("other", agentuse.RoleUser)
-	body := setupPasswordBody{Email: "root@example.com", Password: "a chosen password"}
-	path := "/api/me/password"
-	if resp := e.req(token, http.MethodPost, path, body, nil, "Content-Type", "application/json", actAsHeader, other.ID); resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("setup through impersonation: %d", resp.StatusCode)
-	}
-	resp := e.req(token, http.MethodPost, path, body, nil, "Content-Type", "application/json")
-	if resp.StatusCode != http.StatusNoContent || cookie(resp) == nil {
-		t.Fatalf("setup: %d", resp.StatusCode)
-	}
-	u, err := e.st.UserService.UserByToken(context.Background(), token)
-	if err != nil || u.ID != admin.ID || u.Email != body.Email {
-		t.Fatalf("API token should still work: %+v, %v", u, err)
-	}
-	if code := e.code("", http.MethodPost, "/api/login", loginBody{Token: token}); code != http.StatusUnauthorized {
-		t.Fatalf("legacy browser login accepted after email setup: %d", code)
-	}
-	if resp := e.req(token, http.MethodPost, path, body, nil, "Content-Type", "application/json"); resp.StatusCode != http.StatusConflict {
-		t.Fatalf("repeating email setup: %d", resp.StatusCode)
 	}
 }

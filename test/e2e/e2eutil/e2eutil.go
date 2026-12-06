@@ -145,14 +145,14 @@ type Server struct {
 
 var (
 	startedRe = regexp.MustCompile(`agentuse 服务已启动: (http://\S+)`)
-	tokenRe   = regexp.MustCompile(`管理员登录令牌\(只显示这一次\): (ut_[0-9a-f]+)`)
+	tokenRe   = regexp.MustCompile(`管理员 API 令牌\(只显示这一次\): (ut_[0-9a-f]+)`)
 )
 
 // StartServer 用 bin(agentuse-server)在随机端口起服务，数据放在 home 下，等到打印出地址和管理员令牌。
 // extra 追加到 start 后面，比如 -dist。
 func StartServer(t *testing.T, bin, home string, extra ...string) *Server {
 	t.Helper()
-	args := append([]string{"start", "-addr", "127.0.0.1:0", "-db", filepath.Join(home, "server.db")}, extra...)
+	args := append([]string{"start", "-addr", "127.0.0.1:0", "--admin-email", "admin@example.test", "-db", filepath.Join(home, "server.db")}, extra...)
 	cmd := exec.Command(bin, args...)
 	cmd.Env = Env(home)
 	p := Start(t, cmd)

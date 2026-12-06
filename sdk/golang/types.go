@@ -9,21 +9,27 @@ import (
 type User struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Email     string `json:"email,omitempty"`
+	Email     string `json:"email" format:"email"`
 	Role      string `json:"role" enum:"admin,user"`
 	CreatedAt int64  `json:"created_at"`
 }
 
 type CreateUserRequest struct {
-	ID   string `json:"id,omitempty"`
-	Name string `json:"name,omitempty" required:"true" minLength:"1" maxLength:"191"`
-	Role string `json:"role,omitempty" enum:"admin,user"`
+	ID    string `json:"id,omitempty"`
+	Name  string `json:"name,omitempty" required:"true" minLength:"1" maxLength:"191"`
+	Email string `json:"email" format:"email" maxLength:"254"`
+	Role  string `json:"role,omitempty" enum:"admin,user"`
 }
 
 type UserToken struct {
-	User     User   `json:"user"`
-	Token    string `json:"token"`
-	LoginURL string `json:"login_url"`
+	User  User   `json:"user"`
+	Token string `json:"token"`
+}
+
+type CreatedUser struct {
+	UserToken
+	OneTimePassword string `json:"one_time_password"`
+	LoginURL        string `json:"login_url"`
 }
 
 type Harness struct {

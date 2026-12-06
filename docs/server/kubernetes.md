@@ -10,7 +10,7 @@ GitHub Actions 将镜像发布到 `ghcr.io/memory-co/agentuse-server`。默认�
 
 ### 原生 YAML
 
-编辑 `deploy/kubernetes.yaml` 中的镜像标签、PVC 大小或 `storageClassName`。如需接入远程设备，将 `AGENTUSE_PUBLIC_URL` 设置为设备可访问的地址。
+编辑 `deploy/kubernetes.yaml`，把 `AGENTUSE_ADMIN_EMAIL` 设为实际管理员邮箱。可按需调整镜像标签、PVC 大小或 `storageClassName`。如需接入远程设备，将 `AGENTUSE_PUBLIC_URL` 设置为设备可访问的地址。
 
 ```bash
 kubectl create namespace agentuse
@@ -21,7 +21,7 @@ kubectl apply -n agentuse -f deploy/kubernetes.yaml
 
 ```bash
 helm upgrade --install agentuse ./deploy/helm/agentuse \
-  --namespace agentuse --create-namespace
+  --namespace agentuse --create-namespace --set-string adminEmail=you@example.com
 ```
 
 常用参数见 [values.yaml](../../deploy/helm/agentuse/values.yaml)。下面的示例开启 Ingress，并使用命名空间内已有的 TLS Secret。
@@ -46,7 +46,7 @@ kubectl -n agentuse logs deploy/agentuse
 kubectl -n agentuse port-forward svc/agentuse 8080:8080
 ```
 
-首次启动日志包含管理员登录链接。默认公开地址为 `http://localhost:8080`，适合本机转发测试。实际接入设备时使用配置的公开地址登录，再复制设备注册命令。
+首次启动日志包含管理员邮箱和一次性密码。默认公开地址为 `http://localhost:8080`，适合本机转发测试。实际接入设备时使用配置的公开地址登录，再复制设备注册命令。
 
 ## 镜像拉取权限
 

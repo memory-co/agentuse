@@ -4,35 +4,36 @@
 
 ## 快速开始
 
-`install.sh` 安装完成后会在终端询问是否设置管理员登录密码。直接回车或没有交互终端时，只安装程序，保留原流程；随后在服务主机上运行：
+`install.sh` 安装完成后可填写管理员邮箱和密码来启动 Server。直接回车或没有交互终端时只安装程序，稍后在服务主机上运行。
 
 ```bash
-agentuse-server start
+agentuse-server start --admin-email you@example.com
 ```
 
-默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。第一次启动时，日志会显示管理员登录令牌和登录链接。用链接进入管理页面；默认本机访问地址是 `http://localhost:8080`。
+默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。首次启动时使用实际管理员邮箱。打开 `http://localhost:8080`，用邮箱和日志中的一次性密码登录。CLI 使用日志中单独打印的 API 令牌。
 
-如果安装时输入并确认了密码，脚本会直接在后台启动 Server；再次安装并输入新密码时，会先正常停止该脚本管理的进程，再设置新密码并启动，旧登录凭据失效。网页登录框直接输入所设密码即可。密码不回显、不进入进程参数或日志，也不写入明文文件；数据库保存凭据摘要。
+安装时设置密码后，可直接用管理员邮箱和该密码登录。再次安装并输入新密码时，脚本会停止自己管理的进程，设置新密码后重启。旧密码和浏览器会话失效。
 
 脚本管理的 PID 位于 `~/.agentuse/server.pid`，日志位于 `~/.agentuse/server.log`，上次日志保留为 `server.log.previous`。后台进程读取 `~/.agentuse/settings.yaml` 和当前 `AGENTUSE_*` 环境配置；它不是开机自启服务。由 systemd、容器或其他方式启动的既有 Server，需要先通过原管理方式停止，再选择脚本后台启动；脚本不通过端口号或进程名强行终止其他服务。
 
-密码需为 1–1024 字节，不含首尾空白或控制字符，不能使用设备密钥保留前缀 `dk_` 或 `at1.`。安装脚本与 Server 二进制需包含同一功能；指定旧 Release 时，输入密码会在停止原 Server 前明确报版本不支持，空输入仍照常安装。
+密码至少 8 个字符，最多 72 字节，且不能含控制字符。
 
 `start` 在前台持续运行。另开终端，保存管理命令使用的地址和管理员令牌：
 
 ```bash
 agentuse-server login --server http://localhost:8080 --token ut_替换为管理员令牌
-agentuse-server user create alice --id alice
+agentuse-server user create alice --email alice@example.com --id alice
 agentuse-server user list
 ```
 
-创建用户会输出用户 ID、登录令牌和登录链接。执行设备的注册与启动见 [Client CLI](../client/cli.md)。
+创建用户会输出登录地址、邮箱、一次性密码和 API 令牌。执行设备的注册与启动见 [Client CLI](../client/cli.md)。
 
 生产部署可显式指定持久化目录和用户访问的地址：
 
 ```bash
 agentuse-server start \
   --addr :8080 \
+  --admin-email you@example.com \
   --public-url https://agentuse.example.com \
   --db /srv/agentuse/server.db \
   --files-dir /srv/agentuse/files \
@@ -45,9 +46,9 @@ agentuse-server start \
 |---|---|
 | `agentuse-server start` | 启动服务 |
 | `agentuse-server login` | 验证管理员身份并保存管理凭据 |
-| `agentuse-server user create USERNAME` | 创建用户 |
+| `agentuse-server user create USERNAME --email EMAIL` | 创建用户 |
 | `agentuse-server user list` | 列出用户 |
-| `agentuse-server user token USER_ID` | 重置用户登录令牌 |
+| `agentuse-server user token USER_ID` | 重置用户 API 令牌 |
 | `agentuse-server help` | 查看命令一览 |
 | `agentuse-server version` | 显示版本 |
 | `agentuse-server upgrade` | 异步升级 Server 到 GitHub 最新正式版；`--wait` 等待结果 |
@@ -96,8 +97,9 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 | `--s3-bucket` | `AGENTUSE_S3_BUCKET` | 空 | S3 bucket，使用 `s3` 后端时必填 |
 | `--s3-region` | `AGENTUSE_S3_REGION` | `us-east-1` | S3 region |
 | `--s3-prefix` | `AGENTUSE_S3_PREFIX` | 空 | S3 对象前缀 |
-| `--reset-admin-token` | — | `false` | 启动时重置最早创建的管理员的令牌，并在日志中显示新令牌和链接；旧令牌立即失效 |
-| `--admin-token-stdin` | — | `false` | 从标准输入读取管理员密码，创建管理员或替换最早管理员的登录凭据；密码不打印，与 `--reset-admin-token` 互斥 |
+| `--admin-email` | `AGENTUSE_ADMIN_EMAIL` | 空 | 首次启动时必填，用来创建管理员账号 |
+| `--reset-admin-token` | — | `false` | 启动时重置最早创建的管理员的 API 令牌并打印新令牌 |
+| `--admin-password-stdin` | — | `false` | 从标准输入设置首位管理员的网页登录密码，与 `--reset-admin-token` 互斥 |
 | `--pid-file` | — | 空 | 保存服务进程 PID，正常退出时删除；安装脚本用它定位自己管理的 Server |
 | `--self-upgrade` | — | `true` | 允许 Server 原地替换二进制；容器镜像的默认启动参数为 `--self-upgrade=false` |
 
@@ -111,7 +113,7 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 
 ```bash
 read -r -s -p '管理员密码: ' ADMIN_PASSWORD; printf '\n'
-printf '%s' "$ADMIN_PASSWORD" | agentuse-server start --admin-token-stdin
+printf '%s' "$ADMIN_PASSWORD" | agentuse-server start --admin-email you@example.com --admin-password-stdin
 unset ADMIN_PASSWORD
 ```
 
@@ -164,7 +166,7 @@ Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启�
 | 公共参数 | 默认值 | 说明 |
 |---|---|---|
 | `--server URL` | 按上述优先级选择 | Server 地址 |
-| `--token TOKEN` | 按上述优先级选择 | 管理员登录凭据：令牌或安装时设置的密码 |
+| `--token TOKEN` | 按上述优先级选择 | 管理员 API 令牌 |
 | `--config FILE` | `~/.agentuse/server-cli.json` | 管理凭据文件 |
 
 这些参数用于管理命令，`start` 的配置由启动参数和环境变量提供。
@@ -188,7 +190,7 @@ agentuse-server login \
 | 参数 | 默认来源 | 说明 |
 |---|---|---|
 | `--server` | `AGENTUSE_SERVER` | Server 地址，必填 |
-| `--token` | `AGENTUSE_TOKEN` | 管理员登录凭据：令牌或安装时设置的密码，必填 |
+| `--token` | `AGENTUSE_TOKEN` | 管理员 API 令牌，必填 |
 | `--config` | `~/.agentuse/server-cli.json` | 写入的管理凭据文件 |
 
 `login` 调用 `GET /api/me` 验证令牌和管理员角色，再以 `0600` 权限保存地址与令牌。它的地址和令牌来自参数或环境变量。
@@ -204,20 +206,21 @@ agentuse-server user list --config ./admin.json
 ## user create
 
 ```bash
-agentuse-server user create USERNAME [参数]
+agentuse-server user create USERNAME --email EMAIL [参数]
 
-agentuse-server user create alice --id alice --role user
-agentuse-server user create operator --role admin
+agentuse-server user create alice --email alice@example.com --id alice --role user
+agentuse-server user create operator --email operator@example.com --role admin
 ```
 
-`USERNAME` 放在 `--id`、`--role` 和管理公共参数之前。
+`USERNAME` 放在 `--email`、`--id`、`--role` 和管理公共参数之前。
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
+| `--email` | 必填 | 登录邮箱，实例内唯一 |
 | `--id` | 自动生成 UUID | 用户 ID，可使用自己业务系统的 ID；最长 128 字符，允许字母、数字及 `. _ - : @` |
 | `--role` | `user` | `user` 或 `admin` |
 
-用户名必须非空且唯一，显式指定的 ID 也必须唯一。成功后输出用户信息、令牌和登录链接。
+用户名必须非空且唯一，显式指定的 ID 也必须唯一。成功后输出用户信息、一次性密码、登录地址和 API 令牌。
 
 ## user list
 
@@ -236,7 +239,7 @@ agentuse-server user token USER_ID [管理公共参数]
 agentuse-server user token alice
 ```
 
-重置指定用户的登录令牌，输出新令牌和登录链接，旧令牌立即失效。`USER_ID` 放在管理公共参数之前。
+重置指定用户的 API 令牌。旧令牌立即失效。`USER_ID` 放在管理公共参数之前。
 
 若管理员令牌丢失，可停止服务后运行：
 

@@ -13,8 +13,8 @@ import (
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/hub"
+	userservice "github.com/memory-co/agentuse/server/internal/service/user"
 )
 
 const cookieName = "agentuse_token"
@@ -30,7 +30,7 @@ func requestToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
 	}
-	return cookieToken(r)
+	return ""
 }
 
 func cookieToken(r *http.Request) string {
@@ -43,20 +43,21 @@ func cookieToken(r *http.Request) string {
 	return ""
 }
 
+func (s *Server) requestUser(r *http.Request) (agentuse.User, error) {
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return s.service.UserService.UserByToken(r.Context(), requestToken(r))
+	}
+	return s.service.UserService.UserByBrowserSession(r.Context(), cookieToken(r))
+}
+
 // auth accepts a human user cookie/token; device execution has its own verifier.
 func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := requestToken(r)
-		if token == "" {
-			writeErr(w, 401, "未登录")
-			return
-		}
-		u, err := s.service.UserService.UserByToken(r.Context(), token)
+		u, err := s.requestUser(r)
 		if err != nil {
 			writeErr(w, 401, "令牌无效")
 			return
 		}
-		principal := u
 		ctx := r.Context()
 		if workspace.Bound(ctx) {
 			role, err := s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), u.ID)
@@ -71,11 +72,7 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 				writeErr(w, 403, "只有工作区管理员可代为用户")
 				return
 			}
-			if r.PathValue("workspace_id") == "" && principal.IsAdmin() {
-				u, err = s.actAs(ctx, as)
-			} else {
-				u, err = s.service.UserService.GetUser(ctx, as)
-			}
+			u, err = s.service.UserService.GetUser(ctx, as)
 			if err == nil && workspace.Bound(ctx) {
 				u.Role, err = s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), as)
 			}
@@ -86,20 +83,6 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
 	}
-}
-
-// actAs 取 X-Agentuse-User 指的用户，第一次出现就自动建(role = user,name 取 id)。
-func (s *Server) actAs(ctx context.Context, id string) (agentuse.User, error) {
-	u, err := s.service.UserService.GetUser(ctx, id)
-	if !errors.Is(err, database.ErrNotFound) {
-		return u, err
-	}
-	if u, _, err = s.service.UserService.CreateUser(ctx, id, id, agentuse.RoleUser); err != nil {
-		if again, e := s.service.UserService.GetUser(ctx, id); e == nil { // 并发请求抢先建了
-			return again, nil
-		}
-	}
-	return u, err
 }
 
 func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
@@ -117,32 +100,6 @@ func (s *Server) setCookie(w http.ResponseWriter, token string, maxAge int) {
 		Name: cookieName, Value: url.QueryEscape(token), Path: "/", MaxAge: maxAge,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: strings.HasPrefix(s.cfg.PublicURL, "https://"),
 	})
-}
-
-// handleLoginLink:GET /login?token=… 是服务启动时打印的登录链接。
-func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
-	tok := r.URL.Query().Get("token")
-	if u, err := s.service.UserService.UserByToken(r.Context(), tok); err != nil || u.Email != "" {
-		http.Redirect(w, r, "/?login=invalid", http.StatusFound)
-		return
-	}
-	s.setCookie(w, tok, 365*24*3600)
-	http.Redirect(w, r, "/", http.StatusFound)
-}
-
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var req loginBody
-	if err := readJSON(r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	u, err := s.service.UserService.UserByToken(r.Context(), strings.TrimSpace(req.Token))
-	if err != nil || u.Email != "" {
-		writeErr(w, http.StatusUnauthorized, "令牌无效")
-		return
-	}
-	s.setCookie(w, strings.TrimSpace(req.Token), 365*24*3600)
-	writeJSON(w, http.StatusOK, u)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -180,20 +137,29 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if r.PathValue("workspace_id") == "" {
-		if principal, err := s.service.UserService.UserByToken(ctx, requestToken(r)); err == nil && principal.IsAdmin() {
+		if principal, err := s.requestUser(r); err == nil && principal.IsAdmin() {
 			ctx = workspace.WithID(ctx, "")
 		}
 	}
-	u, token, err := s.service.UserService.CreateUser(ctx, req.ID, req.Name, req.Role)
+	w.Header().Set("Cache-Control", "no-store")
+	u, token, password, err := s.service.UserService.CreateUser(ctx, req.ID, req.Name, req.Email, req.Role)
+	if errors.Is(err, userservice.ErrEmailInUse) {
+		writeErr(w, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		s.serviceErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, agentuse.UserToken{User: u, Token: token, LoginURL: s.cfg.PublicURL + "/login?token=" + token})
+	writeJSON(w, http.StatusCreated, agentuse.CreatedUser{
+		UserToken:       agentuse.UserToken{User: u, Token: token},
+		OneTimePassword: password,
+		LoginURL:        s.cfg.PublicURL + "/" + workspace.ID(ctx) + "/explorer",
+	})
 }
 
 func (s *Server) handleResetUserToken(w http.ResponseWriter, r *http.Request) {
-	principal, err := s.service.UserService.UserByToken(r.Context(), requestToken(r))
+	principal, err := s.requestUser(r)
 	if err != nil || !principal.IsAdmin() {
 		writeErr(w, 403, "requires instance administrator")
 		return
@@ -207,11 +173,8 @@ func (s *Server) handleResetUserToken(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	loginURL := ""
-	if u.Email == "" {
-		loginURL = s.cfg.PublicURL + "/login?token=" + token
-	}
-	writeJSON(w, http.StatusOK, agentuse.UserToken{User: u, Token: token, LoginURL: loginURL})
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, agentuse.UserToken{User: u, Token: token})
 }
 
 func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {

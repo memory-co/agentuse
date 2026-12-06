@@ -11,7 +11,6 @@ import { Harnesses } from '@/pages/Harnesses';
 import { Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
 import { useRenameWorkspace, type Workspace } from '@/services/workspaces';
-import { useSetUpPassword } from '@/services/session';
 import type { User } from '@/lib/types';
 import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -94,7 +93,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : <div className="grid gap-3">
       <p className="font-medium">{me.name}</p>
       <p className="break-all text-sm text-muted-foreground">{me.id}</p>
-      {me.email ? <p className="break-all text-sm text-muted-foreground">{me.email}</p> : <SetUpEmailSignIn />}
+      <p className="break-all text-sm text-muted-foreground">{me.email}</p>
       <select className="w-fit rounded-md border p-2 text-sm" aria-label={t('profile.language')} value={locale} onChange={event => setLocale(event.target.value === 'zh' ? 'zh' : 'en')}>
         {locales.map(language => <option key={language.value} value={language.value}>{language.label}</option>)}
       </select>
@@ -117,28 +116,6 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       </div>}
     </section>
   </div>;
-}
-
-function SetUpEmailSignIn() {
-  const t = useT();
-  const setup = useSetUpPassword();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  return <form className="grid max-w-sm gap-3 rounded-xl border p-4" onSubmit={event => {
-    event.preventDefault();
-    if (!setup.isPending) setup.mutate({ email: email.trim(), password });
-  }}>
-    <h2 className="text-sm font-semibold">{t('login.setup')}</h2>
-    <label className="grid gap-1.5 text-sm">{t('login.email')}
-      <Input type="email" autoComplete="username" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} />
-    </label>
-    <label className="grid gap-1.5 text-sm">{t('login.newPassword')}
-      <Input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} />
-      <span className="text-xs text-muted-foreground">{t('login.passwordRules')}</span>
-    </label>
-    {setup.isError && <ErrorState error={setup.error} />}
-    <Button type="submit" size="sm" className="w-fit" disabled={setup.isPending || !email.trim() || !password}>{t('login.save')}</Button>
-  </form>;
 }
 
 function WorkspaceGeneral({ workspace, admin }: { workspace: Workspace; admin: boolean }) {

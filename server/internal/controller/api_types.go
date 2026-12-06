@@ -3,10 +3,6 @@ package controller
 import "encoding/json"
 
 // Request types are shared by HTTP decoding and Huma schema generation.
-type loginBody struct {
-	Token string `json:"token" doc:"用户登录令牌，或安装时设置的管理员登录密码"`
-}
-
 type createDeviceBody struct {
 	Name string `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
 }

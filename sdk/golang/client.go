@@ -131,8 +131,8 @@ func (c *Client) ListUsers(ctx context.Context) ([]User, error) {
 	return us, c.do(ctx, "", "GET", "/api/users", nil, &us)
 }
 
-func (c *Client) CreateUser(ctx context.Context, req CreateUserRequest) (*UserToken, error) {
-	var t UserToken
+func (c *Client) CreateUser(ctx context.Context, req CreateUserRequest) (*CreatedUser, error) {
+	var t CreatedUser
 	return &t, c.do(ctx, "", "POST", "/api/users", req, &t)
 }
 

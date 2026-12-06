@@ -41,6 +41,10 @@ spec:
           env:
             - name: AGENTUSE_PUBLIC_URL
               value: {{ include "agentuse.publicURL" . | quote }}
+            {{- with .Values.adminEmail }}
+            - name: AGENTUSE_ADMIN_EMAIL
+              value: {{ . | quote }}
+            {{- end }}
           {{- with .Values.envFrom }}
           envFrom:
             {{- toYaml . | nindent 12 }}

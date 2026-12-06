@@ -139,7 +139,7 @@ func TestAttachmentsLifecycle(t *testing.T) {
 		t.Fatal("cursor")
 	}
 	req, _ := http.NewRequest("GET", e.ts.URL+first.DownloadPath, nil)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: f.token})
+	req.AddCookie(e.browserSession(f.u))
 	r, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

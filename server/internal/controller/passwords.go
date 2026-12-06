@@ -24,11 +24,6 @@ type emailLoginResult struct {
 	PasswordChangeRequired bool `json:"password_change_required"`
 }
 
-type setupPasswordBody struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
 type inviteUserBody struct {
 	Email string `json:"email"`
 	Role  string `json:"role,omitempty" enum:"admin,user"`
@@ -120,33 +115,6 @@ func (s *Server) handleEmailLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, emailLoginResult{})
 }
 
-func (s *Server) handleSetUpPassword(w http.ResponseWriter, r *http.Request) {
-	var req setupPasswordBody
-	if !readCredentials(w, r, &req) {
-		return
-	}
-	principal, err := s.service.UserService.UserByToken(r.Context(), requestToken(r))
-	if err != nil || principal.ID != currentUser(r).ID {
-		writeErr(w, http.StatusForbidden, "configure email sign-in from your own account")
-		return
-	}
-	if principal.Email != "" {
-		s.passwordError(w, userservice.ErrPasswordConfigured)
-		return
-	}
-	if !s.allowPasswordCheck(w) {
-		return
-	}
-	defer func() { <-s.passwordChecks }()
-	token, err := s.service.UserService.SetUpPassword(r.Context(), principal.ID, req.Email, req.Password)
-	if err != nil {
-		s.passwordError(w, err)
-		return
-	}
-	s.setCookie(w, token, int(userservice.BrowserSessionAge.Seconds()))
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (s *Server) handleInviteUser(w http.ResponseWriter, r *http.Request) {
 	var req inviteUserBody
 	if !readCredentials(w, r, &req) {
@@ -170,7 +138,7 @@ func (s *Server) handleInviteUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) passwordError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, userservice.ErrEmailInUse), errors.Is(err, userservice.ErrPasswordConfigured):
+	case errors.Is(err, userservice.ErrEmailInUse):
 		writeErr(w, http.StatusConflict, err.Error())
 	case errors.Is(err, userservice.ErrInvalidCredentials):
 		writeErr(w, http.StatusUnauthorized, err.Error())

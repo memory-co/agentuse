@@ -12,8 +12,8 @@ Server 使用 GORM 访问元数据数据库，用 gormigrate 管理有版本的�
 SQLite 不需要外部服务：
 
 ```bash
-agentuse-server start
-agentuse-server start --db /data/agentuse/server.db
+agentuse-server start --admin-email you@example.com
+agentuse-server start --admin-email you@example.com --db /data/agentuse/server.db
 ```
 
 `:memory:` 创建临时 SQLite 数据库，进程退出后不保留数据。切换数据库驱动时，必须同时设置对应的 DSN；Server 不会创建 MySQL 或 PostgreSQL 数据库。
@@ -23,7 +23,7 @@ MySQL 示例（先创建 `agentuse` 数据库）：
 ```bash
 export AGENTUSE_DB_DRIVER=mysql
 export AGENTUSE_DB='agentuse:password@tcp(127.0.0.1:3306)/agentuse?charset=utf8mb4'
-agentuse-server start
+agentuse-server start --admin-email you@example.com
 ```
 
 PostgreSQL 示例：
@@ -31,7 +31,7 @@ PostgreSQL 示例：
 ```bash
 export AGENTUSE_DB_DRIVER=postgres
 export AGENTUSE_DB='postgres://agentuse:password@127.0.0.1:5432/agentuse?sslmode=disable'
-agentuse-server start
+agentuse-server start --admin-email you@example.com
 ```
 
 上例是本地连接；远端连接的 TLS 参数由 DSN 指定。当前回归使用 MySQL 8.4 和 PostgreSQL 17。数据库账号需要在目标库中执行建表、索引及结构变更。
@@ -42,7 +42,7 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 ## 结构版本
 
-启动连接数据库后，Server 先取得迁移锁，再执行尚未记录的迁移；全部成功才开始提供 HTTP/WebSocket 服务。`schema_migrations` 保存已完成的版本，当前基线是 `0001_v4_schema`。重复启动不会重建表、重复回填或覆盖数据；数据库包含当前二进制不认识的迁移时拒绝启动。
+启动连接数据库后，Server 先取得迁移锁，再执行尚未记录的迁移；全部成功才开始提供 HTTP/WebSocket 服务。`schema_migrations` 保存已完成的版本，当前基线是 `0001_v4_required_user_email`。重复启动不会重建表、重复回填或覆盖数据；数据库包含当前二进制不认识的迁移时拒绝启动。
 
 迁移定义见 [migrations.go](../../server/internal/database/migrations.go)，初始表结构见 [数据库模型目录](../../server/internal/database/models/)。已发布的迁移保持不变，后续升级新增有序迁移，明确处理字段重命名、删除、数据回填及数据库特有的约束。业务表不会在每次启动时执行 `AutoMigrate`。
 
