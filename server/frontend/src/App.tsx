@@ -146,8 +146,8 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     <div className="relative isolate flex h-dvh min-w-0 flex-col overflow-hidden bg-background sm:flex-row sm:bg-canvas">
       {mobile ? <header className="flex shrink-0 items-center justify-between px-3.5 pb-2 pt-[max(.5rem,env(safe-area-inset-top))]">
         <div><MobilePageMenu showPageLinks={!help && section !== 'settings' && section !== 'more'} /></div>
-        <MobileSettingsMenu displayed={section === 'settings'} section={settingsSection} workspaceAdmin={me.role === 'admin'}
-          instanceAdmin={instanceAdmin} account={account} />
+        <MobileSettingsMenu displayed={section === 'settings'} section={settingsSection}
+          me={me} workspace={workspace} workspaces={workspaces} instanceAdmin={instanceAdmin} />
       </header> : <DesktopNavigation section={section} account={account} />}
       <main id="main-content" tabIndex={-1} className={cn('workspace-frame', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>
         {/* Keep drafts and view state available when returning from Help. */}

@@ -35,7 +35,7 @@ export function WorkspacePicker(options: WorkspacePickerProps) {
   </Popover>;
 }
 
-function WorkspaceOptions({ active, workspaces, canCreate, onPick }: WorkspacePickerProps) {
+export function WorkspaceOptions({ active, workspaces, canCreate, onPick }: WorkspacePickerProps) {
   const t = useT();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');

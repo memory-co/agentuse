@@ -10,6 +10,11 @@ import type { User } from '@/lib/types';
 import { useLogout } from '@/services/session';
 import type { Workspace } from '@/services/workspaces';
 
+export function ProfileAvatar({ name }: { name: string }) {
+  const initial = Array.from(name.trim())[0]?.toUpperCase() || '?';
+  return <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{initial}</span>;
+}
+
 export function ProfileMenu({ me, workspace, workspaces, canCreate }: {
   me: User; workspace?: Workspace; workspaces: Workspace[]; canCreate: boolean;
 }) {
@@ -17,8 +22,7 @@ export function ProfileMenu({ me, workspace, workspaces, canCreate }: {
   const mobile = useNavigationSurface() === 'mobile';
   const [open, setOpen] = useState(false);
   const logout = useLogout();
-  const initial = Array.from(me.name.trim() || me.id)[0]?.toUpperCase() || '?';
-  const avatar = <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{initial}</span>;
+  const avatar = <ProfileAvatar name={me.name.trim() || me.id} />;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button size="icon-lg" variant="ghost" className="rounded-full border border-input bg-background p-0 hover:bg-accent data-[popup-open]:bg-accent"
       aria-label={t('v4.profile')} title={t('v4.profile')} />}>
