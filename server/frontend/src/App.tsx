@@ -142,10 +142,10 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';
   const account = <ProfileMenu me={me} workspace={workspace} workspaces={workspaces} canCreate={instanceAdmin} />;
 
-  return <PageMenuScope>
+  return <PageMenuScope activeSidebar={help ? 'help' : 'page'}>
     <div className="relative isolate flex h-dvh min-w-0 flex-col overflow-hidden bg-background sm:flex-row sm:bg-canvas">
       {mobile ? <header className="flex shrink-0 items-center justify-between px-3.5 pb-2 pt-[max(.5rem,env(safe-area-inset-top))]">
-        <div><MobilePageMenu showPageLinks={!help && section !== 'more'} /></div>
+        <div><MobilePageMenu showPageLinks={section !== 'more'} /></div>
         {account}
       </header> : <DesktopNavigation section={section} account={account} />}
       <main id="main-content" tabIndex={-1} className={cn('workspace-frame', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>

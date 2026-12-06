@@ -20,7 +20,6 @@ export function DocumentTopics<ID extends string>({ label, topicID, topics, href
   hrefFor: (id: ID) => string;
 }) {
   const active = topics.find(topic => topic.id === topicID) ?? topics[0];
-  const { source, images } = active;
   const compact = topics.every(topic => !topic.summary);
   return <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 px-4 py-4 sm:gap-5 sm:px-6 sm:py-6">
     <nav aria-label={label} className={cn('grid w-full shrink-0 gap-2', compact
@@ -34,14 +33,19 @@ export function DocumentTopics<ID extends string>({ label, topicID, topics, href
         {summary && <span className="hidden text-xs leading-relaxed font-normal text-muted-foreground sm:block">{summary}</span>}
       </a>)}
     </nav>
-    <article key={active.id} aria-label={active.title} tabIndex={0}
-      className="min-h-0 flex-1 overflow-auto rounded-lg border bg-background focus-visible:ring-2 focus-visible:ring-ring/50">
-      <Markdown className="w-full px-4 py-4 sm:px-8 sm:py-8" images={images} rewriteLink={source ? href => {
-        const image = images?.get(href);
-        return image ? { href: image } : documentLink(source, href);
-      } : undefined}>
-        {active.body}
-      </Markdown>
-    </article>
+    <DocumentArticle key={active.id} topic={active} className="rounded-lg border" />
   </div>;
+}
+
+export function DocumentArticle({ topic, className }: { topic: DocumentTopic; className?: string }) {
+  const { title, body, source, images } = topic;
+  return <article aria-label={title} tabIndex={0}
+    className={cn('min-h-0 flex-1 overflow-auto bg-background focus-visible:ring-2 focus-visible:ring-ring/50', className)}>
+    <Markdown className="w-full px-4 py-4 sm:px-8 sm:py-8" images={images} rewriteLink={source ? href => {
+      const image = images?.get(href);
+      return image ? { href: image } : documentLink(source, href);
+    } : undefined}>
+      {body}
+    </Markdown>
+  </article>;
 }

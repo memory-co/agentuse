@@ -7,17 +7,20 @@ import { useT } from '@/lib/i18n';
 import { useNavigationSurface } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
+type SidebarSlot = 'page' | 'help';
+
 const PageMenuContext = createContext<{
+  activeSidebar: SidebarSlot;
   target: HTMLDivElement | null;
   setTarget: (target: HTMLDivElement | null) => void;
   open: boolean;
   setOpen: (value: boolean) => void;
 } | null>(null);
 
-export function PageMenuScope({ children }: { children: ReactNode }) {
+export function PageMenuScope({ children, activeSidebar }: { children: ReactNode; activeSidebar: SidebarSlot }) {
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
-  return <PageMenuContext.Provider value={{ target, setTarget, open, setOpen }}>{children}</PageMenuContext.Provider>;
+  return <PageMenuContext.Provider value={{ activeSidebar, target, setTarget, open, setOpen }}>{children}</PageMenuContext.Provider>;
 }
 
 export function MobilePageMenu({ showPageLinks }: { showPageLinks: boolean }) {
@@ -39,12 +42,12 @@ export function MobilePageMenu({ showPageLinks }: { showPageLinks: boolean }) {
   </Popover>;
 }
 
-export function WorkspaceSidebar({ children, className }: {
-  children: (onSelect?: () => void) => ReactNode; className?: string;
+export function WorkspaceSidebar({ children, className, slot = 'page' }: {
+  children: (onSelect?: () => void) => ReactNode; className?: string; slot?: SidebarSlot;
 }) {
   const mobile = useNavigationSurface() === 'mobile';
   const menu = useContext(PageMenuContext);
   if (!mobile) return <aside className={cn('workspace-subnav', className)}>{children()}</aside>;
-  if (!menu?.open || !menu.target) return null;
+  if (!menu?.open || !menu.target || slot !== menu.activeSidebar) return null;
   return createPortal(children(() => menu.setOpen(false)), menu.target);
 }
