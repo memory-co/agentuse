@@ -24,7 +24,8 @@ One Client can register with multiple workspaces on the same Server URL. Each re
 | --- | --- | --- |
 | [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`, with `created_by` identifying the creator | Workspace identity, display name, and creation record |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | Account membership and workspace role |
-| [`users`](../../../server/internal/database/models/users.go) | `id` | Instance-wide login identity and instance role |
+
+`workspace_members.user_id` identifies the instance-wide account. The User service manages account identity and credentials. [User service](../userService/readme.en.md)
 
 ### 4. APIs
 
@@ -35,4 +36,4 @@ One Client can register with multiple workspaces on the same Server URL. Each re
 | Add an existing account or change its role | `PUT /api/workspaces/{workspace_id}/members/{id}` |
 | Remove a member | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
 
-Membership management requires the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md) · [User service](../userService/readme.en.md)
+Membership management requires the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md)

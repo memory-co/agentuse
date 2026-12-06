@@ -24,7 +24,8 @@
 | --- | --- | --- |
 | [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`，创建者 `created_by` | 工作空间标识、显示名称和创建记录 |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | 账号的成员资格和空间角色 |
-| [`users`](../../../server/internal/database/models/users.go) | `id` | 实例级登录身份和实例角色 |
+
+`workspace_members.user_id` 关联实例级账号。账号身份和凭据由用户服务管理。[用户服务](../userService/readme.md)
 
 ### 4. 接口
 
@@ -35,4 +36,4 @@
 | 添加现有账号或调整角色 | `PUT /api/workspaces/{workspace_id}/members/{id}` |
 | 移除成员 | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
 
-成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md) · [用户服务](../userService/readme.md)
+成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md)
