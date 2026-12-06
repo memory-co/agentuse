@@ -223,8 +223,6 @@ state 为 idle、running、awaiting_reply、cancelling 或 failed；queued 仅�
 
 公共事件仅有五种，完整格式见 [EVENT.md](EVENT.md)，机器格式为 [event.schema.json](event.schema.json)。各独立包自带相同契约和写前校验器。
 
-适配器的日志类别、原生字段映射和 `group_id` 分配规则见 [过程日志映射与分组](EVENT.md#8-过程日志映射与分组)。
-
 | 类型 | 用途 | 可靠性 |
 |---|---|---|
 | accepted | 完整输入及确认的 run_id/input_id | 可靠落盘后 send 才返回成功 |

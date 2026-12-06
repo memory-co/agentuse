@@ -155,98 +155,26 @@ model 优先使用本 run 的原生主回复或模型重路由信息，否则使
 
 流式增量、工具进度、计划、原生投递回执、重试和运行进程生命周期都可放入日志。native 帧只作 data 内的诊断信息。error 级日志不是失败终态；权限请求、正文和致命错误不能只存在于 log。
 
-## 8. 过程日志映射与分组
+## 8. 可读过程事件
 
-适配器把原生事件映射为 `log`，用 `topic` 标识用途。结构化字段由适配器从原生事件取值。有原生帧可记录时，在 `data.native` 原样保留。以下规则只用于执行过程，关键正文、请求、结果与计量仍使用第 3 至 6 节的事件。
+`pretty.trace` 是拟接入的可丢弃展示事件。适配器每完成一次操作，可追加一条人能读懂的记录。使用 `type: "pretty.trace"`、`ts`、对应的 `run_id` 和下列 `data` 字段。原始事件放在 `log` 供排查。该类型的写入、读取和 Schema 随协议接入实现。
 
-### 8.1 日志类别与聚合键
-
-| 类别 | `topic` 和 `data` | 聚合键 | 写入和消费规则 |
-|---|---|---|---|
-| 正文增量 | `text.delta`，`message_id` 和 `data_text` | `(run_id, message_id)` | 按行序追加可见正文的增量，收到同 ID 的 `message` 后用完整快照替换。原生一段公开正文结束时写 `message`，使随后的工具事件能进入新组。 |
-| 工具调用 | `tool.started` / `tool.finished`，`activity` | 单次调用用 `(run_id, activity.tool_call_id)`，组用 `(run_id, activity.group_id)` | 每条日志携带完整的调用摘要。同一调用更新同一项，多个调用可展开为一组。 |
-| 上下文压缩 | `context.compaction`，`compaction` | `(run_id, compaction.compaction_id)` | 对同一次压缩更新状态，单独显示一项，有正文时按事件行序穿插。 |
-| 执行计划 | `plan`，`steps` 为 `{text, status}` 的数组 | `(run_id, topic)` | 写当前主计划的完整快照。读取方以最新快照替换之前的计划。步骤状态为 `pending`、`in_progress`、`completed` 或 `unknown`。 |
-| 计量预览 | `usage`，`usage` 为用量对象或 `null` | `(run_id, topic)` | 写当前 run 的用量快照，字段含义与 `result.usage` 一致。读取方取最新快照，结算时使用 `result.usage`。 |
-| 诊断 | 其他 `topic`，例如 `native.error`、`input.observed`、`runtime.stopped` | 原始事件游标 | 保留原始记录。可按 `run_id` 和 `topic` 筛选，`run_id: null` 的记录属于运行时。 |
-
-同一个文件可以交错写入不同 run 的日志，聚合时以 `run_id` 隔离。适配器只映射有原生证据的类别，未知 `topic` 和缺少结构化字段的旧工具日志仍可作为诊断查看。`result.output` 是结果快照，正文以 `message` 展示一次。
-
-### 8.2 工具调用摘要
-
-`tool.started` 和 `tool.finished` 为同一调用的状态快照。采用本映射的适配器在这两个 `topic` 中写非空 `run_id` 和 `data.activity`。
-
-| `activity` 字段 | 类型与取值 | 来源 |
-|---|---|---|
-| `tool_call_id` | 必填，非空 string | 原生调用 ID，在一个 run 内稳定且唯一。原生 ID 的作用域更小时，由适配器拼入稳定的原生作用域。 |
-| `group_id` | 必填，非空 string | 适配器在该 run 第一次写入组内调用时分配，在同一个 run 内每个组的 ID 唯一。 |
-| `tool_name` | 可选，非空 string | 原生工具名或类型，缺失时省略。 |
-| `action` | 必填，`command`、`read`、`edit`、`search`、`tool` | 取原生显式类型或已知内置工具名，未知工具用 `tool`。 |
-| `title` | 必填，非空 string | 优先使用本次调用的原生标题或描述，再取目标、命令预览、工具名，最后用 `Tool`。 |
-| `status` | 必填，`pending`、`running`、`completed`、`failed`、`interrupted`、`unknown` | 取原生状态或该事件明确的阶段。 |
-| `target`、`command_preview` | 可选，非空 string | 从结构化输入取路径、查询或命令的单行预览。 |
-| `exit_code` | 可选，integer | 原生明确回报的进程退出码。 |
-
-`title`、`target` 和 `command_preview` 去掉首尾空白，折叠为单行，最多各 200 个 Unicode 码点。完整命令、工具参数与输出可随原始事件查看。`action` 与状态取自原生事实，标题、命令文本和 stdout 只作展示。比如带 `grep` 的 Bash 命令仍是 `command`。
-
-第一次看到调用时保存 `tool_call_id`、`group_id` 和摘要。原生非终态更新继续用 `tool.started`（`pending`、`running` 或 `unknown`），原生结束事件用 `tool.finished`（`completed`、`failed`、`interrupted` 或 `unknown`）。后续快照合并新报出的字段，沿用未更新的描述和原来的分组。收到结束后忽略重复的非终态更新。原生结束帧缺少状态证据且其定义只表示生命周期结束时，写 `unknown`。只提供结束帧的原生调用有稳定 ID 时，以该帧开项。缺少可关联的调用 ID 时写诊断日志。
-
-以下是同一次调用的两条 JSONL 记录，每个示例省略可选的 `data.native`。
-
-```json
-{"type":"log","ts":"2026-11-01T12:00:01Z","run_id":"550e8400-e29b-41d4-a716-446655440000","topic":"tool.started","level":"debug","message":"","data":{"activity":{"tool_call_id":"toolu_1","group_id":"group-1","tool_name":"Bash","action":"command","title":"Run unit tests","status":"running","command_preview":"npm test"}}}
-```
-
-```json
-{"type":"log","ts":"2026-11-01T12:00:06Z","run_id":"550e8400-e29b-41d4-a716-446655440000","topic":"tool.finished","level":"debug","message":"","data":{"activity":{"tool_call_id":"toolu_1","group_id":"group-1","tool_name":"Bash","action":"command","title":"Run unit tests","status":"failed","command_preview":"npm test"}}}
-```
-
-### 8.3 适配器字段映射
-
-| 适配器 | 原生事件和调用 ID | 操作、标题和状态 |
-|---|---|---|
-| Claude Code | `type=assistant` 帧的 `message.content[i]` 中，`tool_use.id` 对应 `type=user` 帧 `message.content[j]` 中的 `tool_result.tool_use_id`。逐个读取匹配的 block。 | `name` 为工具名。`Bash` → `command`，`Read` → `read`，`Edit`、`MultiEdit`、`Write` → `edit`，`Grep`、`Glob`、`WebSearch` → `search`。标题优先取该 `tool_use` block 的 `input.description`，路径或命令取 `input.file_path` / `input.command`。开始为 `running`，有效 `tool_result` 的 `is_error=true` 为 `failed`，`false` 或按原生约定省略为 `completed`。结束帧沿用开始帧的标题。 |
-| Codex | `item/started` 和 `item/completed` 的 `params.item.id`。 | `commandExecution` → `command`，取 `item.command`，可用时取 `item.exitCode`；`fileChange` → `edit`，取 `item.changes[0].path`（若有）；`mcpToolCall` → `tool`，用 `item.tool` 作工具名，`item.server` 和 `item.tool` 可组成标题；`webSearch` → `search`，取 `item.query`。`inProgress` → `running`，`completed` → `completed`，`failed` / `declined` → `failed`。搜索项按原生 `item/completed` 报告完成，无明确含义的其他缺省结束状态写 `unknown`。 |
-| Pi | `tool_execution_start` 和 `tool_execution_end` 的 `toolCallId`。 | `toolName` 为工具名，内置 `bash` → `command`，`read` → `read`，`edit` / `write` → `edit`，有相应字段时取 `args.command` / `args.path`。开始为 `running`，结束按 `isError` 的 `true` / `false` 写 `failed` / `completed`，缺省为 `unknown`。 |
-| AGY / ACP | `session/update` 的 `params.update` 中，`sessionUpdate=tool_call` / `tool_call_update` 用 `toolCallId` 关联。 | `title` 优先，原生提供 `name` 时作为工具名，有位置时取 `locations[0].path`。`kind` 为 `execute` / `read` / `edit` / `search` 时分别映射 `command` / `read` / `edit` / `search`。初始默认 `pending`，`in_progress` → `running`，`completed` / `failed` 直接对应。更新可只带 ID 和变化字段，合并成完整快照后再写。 |
-
-上下文压缩写 `topic=context.compaction`，带所属 `run_id` 和 `data.compaction`。`compaction` 包含非空 `compaction_id` 和 `status`（`running`、`completed`、`failed` 或 `interrupted`）。用同一个 ID 写开始和结束，只收到明确结束时可直接写终态。
-
-| 适配器 | 原生压缩信号 |
+| `data` 字段 | 用法 |
 |---|---|
-| Claude Code | `type=system` 且 `subtype=compact_boundary` 时分配 ID 并写 `completed`。 |
-| Codex | `params.item.type=contextCompaction`，使用 `item.id`。`item/started` → `running`，`item/completed` → `completed`。 |
-| Pi | `compaction_start` → `running`，`compaction_end` 沿用为这次压缩分配的 ID。`aborted=true` → `interrupted`，有 `errorMessage` → `failed`，有 `result` → `completed`。 |
-| AGY / ACP | 暂无已确认的映射。 |
+| `action_code` | 必填，稳定的短字符串。界面用它选择图标，例如 `browse`、`command`、`edit`，未知值用通用图标。 |
+| `action` | 必填，组标题，例如「浏览了网页」。同类操作使用相同文案。 |
+| `sub_action` | 必填，单条操作的可读明细，例如「查看安装文档」。失败时可以写明结果。 |
+| `image` | 可选，这条明细对应的图片，例如网页截图。字段值和传输方式待定。 |
+| `links` | 可选，URL 字符串数组，记录这次操作实际访问的链接。 |
 
-原生字段可对照 [Claude Agent SDK 参考](https://platform.claude.com/docs/en/agent-sdk/typescript)、[Codex app-server v0.165.0](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/app-server-protocol/schema/json/v2/ItemCompletedNotification.json)、[Pi 1.6.0 事件定义](https://github.com/earendil-works/pi/blob/v1.6.0/packages/coding-agent/src/core/agent-session.ts) 和 [ACP 工具调用](https://agentclientprotocol.com/protocol/tool-calls)。
+在同一个 run 的可见时间线上，连续且 `action` 文本完全相同的记录合为一组，同组使用相同的 `action_code`。遇到另一种 `action` 或独立显示的消息时，后续操作另起一组。折叠时显示图标、`action` 和条数，展开后按顺序显示每条 `sub_action` 及其图片和链接。
 
-```json
-{"type":"log","ts":"2026-11-01T12:00:09Z","run_id":"550e8400-e29b-41d4-a716-446655440000","topic":"context.compaction","level":"info","message":"","data":{"compaction":{"compaction_id":"compact-1","status":"completed"}}}
+下面两条浏览记录折叠成「浏览了网页 · 2」。正文之后再浏览相同类型的页面时，会另起一组。
+
+```jsonl
+{"type":"pretty.trace","ts":"2026-11-01T12:00:01Z","run_id":"550e8400-e29b-41d4-a716-446655440000","data":{"action_code":"browse","action":"浏览了网页","sub_action":"查看安装文档","links":["https://example.com/docs/install"]}}
+{"type":"pretty.trace","ts":"2026-11-01T12:00:02Z","run_id":"550e8400-e29b-41d4-a716-446655440000","data":{"action_code":"browse","action":"浏览了网页","sub_action":"查看升级文档","links":["https://example.com/docs/upgrade"]}}
 ```
-
-### 8.4 分配 `group_id`
-
-适配器按各 run 的事件写入顺序处理分组。每个 run 保存当前组及已见工具调用到组的映射。
-
-1. **开组。** 遇到新的 `tool_call_id` 时，沿用当前组。没有当前组时分配新 `group_id`，从这条调用开始。每组最多 12 个不同的调用 ID，第 13 个开启下一组。同组可以同时包含读取、编辑和命令。
-2. **分段。** 确认一条新的输入（`accepted.input_id`）、某个 `message_id` 第一次写出非空白的 `message.text`、某个 `request_id` 首次写 `pending`，或者某个 `compaction_id` 第一次出现时，清空当前组。下一次新工具调用才开新组，所以连续边界不会产生空组。同一正文的后续快照、请求或压缩的状态更新、增量、计划和计量日志不触发分组。
-3. **回填。** 已见 `tool_call_id` 的更新始终携带原来的 `group_id`，包括在正文之后才结束的并行调用。边界只改变后续新调用的归属。适配器按原生调用归属路由，不能因新 run 开始就把旧调用迁入新 run。
-4. **结束。** `result` 结束该 run 的分组。已观察到的 `pending` 或 `running` 调用若未收到终态，显示未知结局。`log` 可丢弃，单独收到一条结束快照也可以按其 `group_id` 和 `tool_call_id` 呈现。
-
-组默认折叠，显示操作类别、观察到的去重调用数以及运行或失败状态。展开后按首次观察到的顺序列出每次调用的 `title`、状态和可用的预览，还可查看这次调用对应的原始日志。类别和图标由界面根据 `action` 生成，调用标题保留原始描述。组以首次收到该 `group_id` 的事件定位，后续更新留在原位。
-
-一个 run 写入以下事件时，最终看到三个可展开的工具组，中间穿插正文和压缩事件。
-
-| 写入顺序 | 归组与展示 |
-|---|---|
-| `Read README.md` 开始、`npm test` 开始、`Read README.md` 结束 | 两个调用写 `group-1`，第一组折叠显示「读取 1 项 · 命令 1 项」。 |
-| `message`「我已经找到问题，开始修改。」 | 正文单独显示，后续新调用进入新组。 |
-| `npm test` 结束，`Edit test.js` 开始并结束 | `npm test` 回填 `group-1`，编辑调用写入 `group-2`。 |
-| 同一压缩的 `running` 和 `completed` 日志 | 显示一条更新为「上下文已压缩」的记录。 |
-| 运行 `npm test -- test.js`，随后写最终 `message` 和 `result` | 验证命令写入 `group-3`，最终正文展示一次。 |
-
-若两段正文之间连续写入 25 个新调用，按首次出现顺序写成 12、12、1 三组。调用的多次状态更新不增加组大小。
 
 ## 9. 写入和测试边界
 

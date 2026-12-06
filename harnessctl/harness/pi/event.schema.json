@@ -296,15 +296,7 @@
           "type": [
             "object",
             "null"
-          ],
-          "properties": {
-            "activity": {
-              "$ref": "#/$defs/toolActivity"
-            },
-            "compaction": {
-              "$ref": "#/$defs/contextCompaction"
-            }
-          }
+          ]
         }
       },
       "required": [
@@ -315,87 +307,6 @@
         "level",
         "message",
         "data"
-      ],
-      "additionalProperties": false
-    },
-    "toolActivity": {
-      "type": "object",
-      "properties": {
-        "tool_call_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "group_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "tool_name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "action": {
-          "enum": [
-            "command",
-            "read",
-            "edit",
-            "search",
-            "tool"
-          ]
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1
-        },
-        "status": {
-          "enum": [
-            "pending",
-            "running",
-            "completed",
-            "failed",
-            "interrupted",
-            "unknown"
-          ]
-        },
-        "target": {
-          "type": "string",
-          "minLength": 1
-        },
-        "command_preview": {
-          "type": "string",
-          "minLength": 1
-        },
-        "exit_code": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "tool_call_id",
-        "group_id",
-        "action",
-        "title",
-        "status"
-      ],
-      "additionalProperties": false
-    },
-    "contextCompaction": {
-      "type": "object",
-      "properties": {
-        "compaction_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "status": {
-          "enum": [
-            "running",
-            "completed",
-            "failed",
-            "interrupted"
-          ]
-        }
-      },
-      "required": [
-        "compaction_id",
-        "status"
       ],
       "additionalProperties": false
     },
