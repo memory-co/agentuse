@@ -24,12 +24,26 @@ func migrations() []*gormigrate.Migration {
 		// initialization distinguishable from unversioned existing tables.
 		{ID: "0000_v4_schema_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
+		{ID: "0002_v4_browser_jwt", Migrate: migrateBrowserJWT},
 	}
+}
+
+func migrateBrowserJWT(db *gorm.DB) error {
+	m := db.Migrator()
+	if !m.HasColumn(&models.User{}, "AuthVersion") {
+		if err := m.AddColumn(&models.User{}, "AuthVersion"); err != nil {
+			return err
+		}
+	}
+	if m.HasTable("browser_sessions") {
+		return m.DropTable("browser_sessions")
+	}
+	return nil
 }
 
 func initializeV4(db *gorm.DB) error {
 	tableModels := []any{
-		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.BrowserSession{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
+		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
 		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
 		&models.Skill{}, &models.SkillVersion{}, &models.Attachment{}, &models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},

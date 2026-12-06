@@ -39,7 +39,7 @@ const serverUsage = `agentuse-server —— agentuse 服务端
 
 start 是服务进程，只有它读写数据库。其余命令带用户令牌调 HTTP API，用户管理需要管理员权限,
 服务地址和令牌按 -server/-token 参数 → AGENTUSE_SERVER/AGENTUSE_TOKEN → login 存的配置 的顺序找。
-start 从 ~/.agentuse/settings.yaml 读取 public_url；-public-url 和 AGENTUSE_PUBLIC_URL 可覆盖文件。
+start 从 ~/.agentuse/settings.yaml 读取 public_url 和 jwtKey；缺少 jwtKey 时自动生成并保存。
 `
 
 // Main 是服务端的 agentuse-server。
@@ -180,7 +180,10 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if base == "" {
 		base = "http://" + displayAddr(ln.Addr())
 	}
-	sec := service.SecurityConfig{Directory: filepath.Join(home, ".agentuse", "security"), PublicURL: base, WSEncryption: settings.Security.WSEncryption}
+	sec := service.SecurityConfig{
+		Directory: filepath.Join(home, ".agentuse", "security"), BrowserJWTKey: settings.JWTKey,
+		PublicURL: base, WSEncryption: settings.Security.WSEncryption,
+	}
 	for _, setting := range []struct {
 		name, value string
 		target      *time.Duration

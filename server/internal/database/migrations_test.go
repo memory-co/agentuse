@@ -76,6 +76,45 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	}
 }
 
+func TestBrowserJWTMigrationPreservesUsersAndRemovesSessions(t *testing.T) {
+	config := backendConfig(t)
+	db, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := models.User{ID: "account", Name: "account", Email: "account@example.test", TokenHash: identity.HashSecret("token"), CreatedAt: 1}
+	if err := db.db.Create(&account).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"ALTER TABLE users DROP COLUMN auth_version",
+		"CREATE TABLE browser_sessions (token_hash VARCHAR(64) PRIMARY KEY)",
+		"DELETE FROM schema_migrations WHERE id = '0002_v4_browser_jwt'",
+	} {
+		if err := db.db.Exec(query).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var saved models.User
+	if err := db.db.Take(&saved, "id=?", account.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if saved.Email != account.Email || saved.TokenHash != account.TokenHash || saved.AuthVersion != 1 {
+		t.Fatal("the migration should retain the account and initialize its JWT version")
+	}
+	if db.db.Migrator().HasTable("browser_sessions") {
+		t.Fatal("the legacy browser sessions table was not removed")
+	}
+}
+
 func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) {
 	config := backendConfig(t)
 	db, err := OpenConfig(config)

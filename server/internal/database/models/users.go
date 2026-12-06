@@ -6,6 +6,7 @@ type User struct {
 	Email               string  `gorm:"size:254;not null;uniqueIndex:users_email;check:users_email_nonempty,email <> ''"`
 	OneTimePasswordHash *string `gorm:"size:64"`
 	PasswordHash        *string `gorm:"size:60"`
+	AuthVersion         int64   `gorm:"not null;default:1"`
 	Role                string  `gorm:"size:16;not null;default:user"`
 	TokenHash           string  `gorm:"size:64;not null;uniqueIndex:users_token"`
 	CreatedAt           int64   `gorm:"autoCreateTime:false;not null"`

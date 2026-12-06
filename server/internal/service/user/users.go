@@ -135,13 +135,6 @@ func (s *Service) UserByToken(ctx context.Context, token string) (agentuse.User,
 		database.UserByTokenSelect, identity.HashSecret(token)))
 }
 
-func (s *Service) UserByBrowserSession(ctx context.Context, token string) (agentuse.User, error) {
-	if !strings.HasPrefix(token, browserSessionPrefix) {
-		return agentuse.User{}, database.ErrNotFound
-	}
-	return database.ScanUser(database.Row(ctx, s.DB, database.UserByBrowserSessionSelect, identity.HashSecret(token), s.Now().Unix()))
-}
-
 func (s *Service) CountUsers(ctx context.Context) (int, error) {
 	var n int
 	err := database.Row(ctx, s.DB, database.CountUsersSelect).Scan(&n)

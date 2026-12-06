@@ -11,16 +11,16 @@
 ### 登录和凭据
 
 1. 每个账号创建时必须提供邮箱。同一实例的邮箱唯一，匹配时忽略大小写。管理员填写成员邮箱后，Server 创建账号和成员记录，回传设置密码链接。
-2. 用户打开链接设置常用密码。浏览器读取 URL 片段中的一次性密码并清除该片段。Server 在同一事务中写入常用密码哈希、清除一次性密码哈希并建立浏览器会话。之后用邮箱和常用密码登录。
-3. 浏览器通过 HttpOnly Cookie 使用会话，退出后服务端撤销该会话。SDK 和 API 调用使用独立的 `Authorization: Bearer <token>` 凭据。
+2. 用户打开链接设置常用密码。浏览器读取并清除 URL 片段中的一次性密码。Server 在同一事务中写入常用密码哈希并清除一次性密码哈希。之后用邮箱和常用密码登录。
+3. 网页登录后，Server 签发有效期 24 小时的 JWT，通过 HttpOnly Cookie 交给浏览器。Server 验证签名、有效期及账号的 `auth_version`。退出时清除当前浏览器的 Cookie，已签发的 JWT 仍遵循原有效期。重置网页密码时，账号版本递增，该账号的旧 JWT 全部失效。
+4. SDK 和 API 调用使用独立的 `Authorization: Bearer <token>` 凭据。
 
 ### 数据库表
 
 | 表结构源码 | 主键 | 职责 |
 | --- | --- | --- |
-| [`users`](../../../server/internal/database/models/users.go) | `id` | 保存用户名、实例角色、唯一邮箱及三个独立字段 `token_hash`、`one_time_password_hash` 和 `password_hash` |
+| [`users`](../../../server/internal/database/models/users.go) | `id` | 保存账号资料、三种凭据的哈希及用于撤销旧 JWT 的 `auth_version` |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | 保存账号在各空间里的成员资格及空间角色 |
-| [`browser_sessions`](../../../server/internal/database/models/browser_sessions.go) | `token_hash` | 关联账号和会话到期时间 |
 
 ### 接口
 

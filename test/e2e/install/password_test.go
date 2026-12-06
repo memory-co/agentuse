@@ -75,18 +75,42 @@ func TestResetAdminPasswordRequiresNewSignIn(t *testing.T) {
 	session := activateAdmin(t, server.URL, first, password)
 	server.Proc.Stop()
 
-	cmd := exec.Command(bin, "start", "--addr", "127.0.0.1:0", "--db", filepath.Join(home, "server.db"), "--reset-admin-password")
-	cmd.Env = e2eutil.Env(home)
-	process := e2eutil.Start(t, cmd)
-	var address string
-	e2eutil.WaitFor(t, 10*time.Second, "reset Server startup", func() bool {
-		match := serverAddressPattern.FindStringSubmatch(process.Output())
-		if match == nil {
-			return false
+	restart := func(flags ...string) (*e2eutil.Proc, string) {
+		args := []string{"start", "--addr", "127.0.0.1:0", "--db", filepath.Join(home, "server.db")}
+		cmd := exec.Command(bin, append(args, flags...)...)
+		cmd.Env = e2eutil.Env(home)
+		process := e2eutil.Start(t, cmd)
+		var address string
+		e2eutil.WaitFor(t, 10*time.Second, "Server restart", func() bool {
+			match := serverAddressPattern.FindStringSubmatch(process.Output())
+			if match == nil {
+				return false
+			}
+			address = match[1]
+			return true
+		})
+		return process, address
+	}
+	assertSession := func(address string, session *http.Cookie, want int) {
+		req, err := http.NewRequest(http.MethodGet, address+"/api/me", nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-		address = match[1]
-		return true
-	})
+		req.AddCookie(session)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("browser session: HTTP %d, want %d", resp.StatusCode, want)
+		}
+	}
+	restarted, address := restart()
+	assertSession(address, session, http.StatusOK)
+	restarted.Stop()
+
+	process, address := restart("--reset-admin-password")
 	reset := adminActivation(t, process.Output())
 	if reset.Get("otp") == first.Get("otp") {
 		t.Fatal("reset reused the original one-time password")
@@ -94,23 +118,13 @@ func TestResetAdminPasswordRequiresNewSignIn(t *testing.T) {
 	if code := submitPassword(t, address, reset.Get("email"), password, "").StatusCode; code != http.StatusUnauthorized {
 		t.Fatalf("old browser password: HTTP %d", code)
 	}
-	req, err := http.NewRequest(http.MethodGet, address+"/api/me", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.AddCookie(session)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("old browser session: HTTP %d", resp.StatusCode)
-	}
+	assertSession(address, session, http.StatusUnauthorized)
 	if strings.Contains(process.Output(), "管理员 API 令牌(只显示这一次)") {
 		t.Fatal("password reset affected the API token")
 	}
-	activateAdmin(t, address, reset, "new administrator password")
+	newSession := activateAdmin(t, address, reset, "new administrator password")
+	assertSession(address, newSession, http.StatusOK)
+	assertSession(address, session, http.StatusUnauthorized)
 }
 
 func TestBootstrapAdminSetsEmailFromOneTimeLink(t *testing.T) {

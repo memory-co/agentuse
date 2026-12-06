@@ -34,14 +34,14 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 
 	if a.DeviceID == "" {
 		var authID, role string
-		query := database.AttachmentConversationSelect3
-		args := []any{identity.HashSecret(a.Token), workspace.ID(ctx)}
+		var err error
 		if a.BrowserSession {
-			query = database.AttachmentBrowserSessionSelect
-			args = append(args, s.Now().Unix())
+			authID, role, err = s.UserService.BrowserWorkspacePrincipal(ctx, q, a.Token)
+		} else {
+			err = database.Row(ctx, q, database.AttachmentConversationSelect3, identity.HashSecret(a.Token), workspace.ID(ctx)).Scan(&authID, &role)
 		}
-		if err := database.Row(ctx, q, query, args...).Scan(&authID, &role); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) || errors.Is(err, database.ErrNotFound) {
 				return agentuse.Conversation{}, ErrAttachmentUnauthorized
 			}
 			return agentuse.Conversation{}, err

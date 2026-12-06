@@ -7,7 +7,6 @@ import (
 	"net/mail"
 	"net/url"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -19,12 +18,8 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	// Reserved for CLI bootstrap and never accepted as a sign-in or invitation address.
-	pendingAdminEmail    = "bootstrap-admin@agentuse.invalid"
-	browserSessionPrefix = "bs_"
-	BrowserSessionAge    = 30 * 24 * time.Hour
-)
+// Reserved for CLI bootstrap and never accepted as a sign-in or invitation address.
+const pendingAdminEmail = "bootstrap-admin@agentuse.invalid"
 
 var (
 	ErrEmailInUse         = errors.New("email is already registered")
@@ -92,7 +87,7 @@ func (s *Service) PasswordLogin(ctx context.Context, email, password, newPasswor
 		return "", ErrInvalidCredentials
 	}
 	var account models.User
-	err = s.DB.WithContext(ctx).Select("id", "password_hash", "one_time_password_hash").Take(&account, "email=?", email).Error
+	err = s.DB.WithContext(ctx).Select("id", "password_hash", "one_time_password_hash", "auth_version").Take(&account, "email=?", email).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
 	}
@@ -108,8 +103,9 @@ func (s *Service) PasswordLogin(ctx context.Context, email, password, newPasswor
 		if err != nil {
 			return "", err
 		}
-		return s.startBrowserSession(ctx, account.ID, func(tx *gorm.DB) error {
-			result := tx.Model(&models.User{}).Where("id=? AND one_time_password_hash=? AND password_hash IS NULL", account.ID, *account.OneTimePasswordHash).
+		return s.startBrowserSession(ctx, account, func(tx *gorm.DB) error {
+			result := tx.Model(&models.User{}).Where("id=? AND auth_version=? AND one_time_password_hash=? AND password_hash IS NULL",
+				account.ID, account.AuthVersion, *account.OneTimePasswordHash).
 				Updates(map[string]any{"password_hash": hash, "one_time_password_hash": nil})
 			if result.Error == nil && result.RowsAffected == 0 {
 				return ErrInvalidCredentials
@@ -124,9 +120,9 @@ func (s *Service) PasswordLogin(ctx context.Context, email, password, newPasswor
 	if err := bcrypt.CompareHashAndPassword(hash, []byte(password)); err != nil || account.PasswordHash == nil || newPassword != "" {
 		return "", ErrInvalidCredentials
 	}
-	return s.startBrowserSession(ctx, account.ID, func(tx *gorm.DB) error {
+	return s.startBrowserSession(ctx, account, func(tx *gorm.DB) error {
 		var count int64
-		if err := tx.Model(&models.User{}).Where("id=? AND password_hash=?", account.ID, *account.PasswordHash).Count(&count).Error; err != nil {
+		if err := tx.Model(&models.User{}).Where("id=? AND auth_version=? AND password_hash=?", account.ID, account.AuthVersion, *account.PasswordHash).Count(&count).Error; err != nil {
 			return err
 		}
 		if count == 0 {
@@ -136,8 +132,8 @@ func (s *Service) PasswordLogin(ctx context.Context, email, password, newPasswor
 	})
 }
 
-// ActivateBootstrapAdmin binds the email, consumes the OTP and creates a browser
-// session in one transaction. Existing invitations cannot use this flow.
+// ActivateBootstrapAdmin binds the email and consumes the OTP in one transaction
+// before returning the browser JWT. Existing invitations cannot use this flow.
 func (s *Service) ActivateBootstrapAdmin(ctx context.Context, email, password, newPassword string) (string, error) {
 	if !strings.HasPrefix(password, "otp_") || len(password) > 72 {
 		return "", ErrInvalidCredentials
@@ -147,7 +143,7 @@ func (s *Service) ActivateBootstrapAdmin(ctx context.Context, email, password, n
 		return db.Where("email=? AND role=? AND one_time_password_hash=? AND password_hash IS NULL", pendingAdminEmail, agentuse.RoleAdmin, hash)
 	}
 	var account models.User
-	err := pending(s.DB.WithContext(ctx)).Select("id").Take(&account).Error
+	err := pending(s.DB.WithContext(ctx)).Select("id", "auth_version").Take(&account).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", ErrInvalidCredentials
 	}
@@ -168,8 +164,8 @@ func (s *Service) ActivateBootstrapAdmin(ctx context.Context, email, password, n
 	if err != nil {
 		return "", err
 	}
-	return s.startBrowserSession(ctx, account.ID, func(tx *gorm.DB) error {
-		result := pending(tx.Model(&models.User{})).Where("id=?", account.ID).
+	return s.startBrowserSession(ctx, account, func(tx *gorm.DB) error {
+		result := pending(tx.Model(&models.User{})).Where("id=? AND auth_version=?", account.ID, account.AuthVersion).
 			Updates(map[string]any{"email": email, "password_hash": passwordHash, "one_time_password_hash": nil})
 		if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
 			return ErrEmailInUse
@@ -191,15 +187,15 @@ func (s *Service) ResetOneTimePassword(ctx context.Context, id string) (string, 
 	defer tx.Rollback()
 	password := identity.NewToken("otp_")
 	result := tx.Model(&models.User{}).Where("id=?", id).
-		Updates(map[string]any{"password_hash": nil, "one_time_password_hash": identity.HashSecret(password)})
+		Updates(map[string]any{
+			"password_hash": nil, "one_time_password_hash": identity.HashSecret(password),
+			"auth_version": gorm.Expr("auth_version + 1"),
+		})
 	if result.Error != nil {
 		return "", result.Error
 	}
 	if result.RowsAffected == 0 {
 		return "", database.ErrNotFound
-	}
-	if err := tx.Delete(&models.BrowserSession{}, "user_id=?", id).Error; err != nil {
-		return "", err
 	}
 	if err := tx.Commit().Error; err != nil {
 		return "", err
@@ -207,7 +203,7 @@ func (s *Service) ResetOneTimePassword(ctx context.Context, id string) (string, 
 	return password, nil
 }
 
-func (s *Service) startBrowserSession(ctx context.Context, id string, verifyAccount func(*gorm.DB) error) (string, error) {
+func (s *Service) startBrowserSession(ctx context.Context, account models.User, verifyAccount func(*gorm.DB) error) (string, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return "", err
@@ -216,24 +212,12 @@ func (s *Service) startBrowserSession(ctx context.Context, id string, verifyAcco
 	if err := verifyAccount(tx); err != nil {
 		return "", err
 	}
-	now := s.Now()
-	if err := tx.Delete(&models.BrowserSession{}, "expires_at <= ?", now.Unix()).Error; err != nil {
-		return "", err
-	}
-	token := identity.NewToken(browserSessionPrefix)
-	session := models.BrowserSession{TokenHash: identity.HashSecret(token), UserID: id, ExpiresAt: now.Add(BrowserSessionAge).Unix()}
-	if err := tx.Create(&session).Error; err != nil {
+	token, err := s.signBrowserSession(account.ID, account.AuthVersion)
+	if err != nil {
 		return "", err
 	}
 	if err := tx.Commit().Error; err != nil {
 		return "", err
 	}
 	return token, nil
-}
-
-func (s *Service) EndBrowserSession(ctx context.Context, token string) error {
-	if !strings.HasPrefix(token, browserSessionPrefix) {
-		return nil
-	}
-	return s.DB.WithContext(ctx).Delete(&models.BrowserSession{}, "token_hash=?", identity.HashSecret(token)).Error
 }

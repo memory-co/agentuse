@@ -12,7 +12,7 @@ const ListAgentsClause = ` WHERE user_id = ?`
 const ListAgentsClause2 = ` ORDER BY name, id`
 
 const AttachmentConversationSelect3 = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.token_hash=? AND m.workspace_id=?`
-const AttachmentBrowserSessionSelect = `SELECT s.user_id,m.role FROM browser_sessions s JOIN workspace_members m ON m.user_id=s.user_id WHERE s.token_hash=? AND m.workspace_id=? AND s.expires_at>?`
+const BrowserWorkspacePrincipalSelect = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND u.auth_version=? AND u.password_hash IS NOT NULL AND m.workspace_id=?`
 
 const CommitAttachmentSelect = `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE conversation_id=?`
 
@@ -110,8 +110,7 @@ const FirstAdminSelect = `SELECT id, name, role, created_at, email FROM users WH
 
 const UserByTokenSelect = `SELECT id, name, role, created_at, email FROM users WHERE token_hash = ?`
 
-const UserByBrowserSessionSelect = `SELECT u.id, u.name, u.role, u.created_at, u.email FROM browser_sessions s
-JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`
+const UserByBrowserSessionSelect = `SELECT id,name,role,created_at,email FROM users WHERE id=? AND auth_version=? AND password_hash IS NOT NULL`
 
 const CountUsersSelect = `SELECT COUNT(*) FROM users`
 

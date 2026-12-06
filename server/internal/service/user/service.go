@@ -10,7 +10,8 @@ import (
 
 // Service owns the user business operations. Peers are explicit contracts.
 type Service struct {
-	DB      *gorm.DB
-	Now     func() time.Time
-	Changes *notification.Broker
+	DB            *gorm.DB
+	Now           func() time.Time
+	Changes       *notification.Broker
+	browserJWTKey []byte
 }

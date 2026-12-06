@@ -100,9 +100,14 @@ func TestInviteAndActivateEmailAccount(t *testing.T) {
 		t.Fatalf("browser session account: %d %+v", resp.StatusCode, me)
 	}
 	resp = e.req("", http.MethodPost, "/api/logout", nil, nil, "Cookie", session.Name+"="+session.Value)
-	if resp.StatusCode != http.StatusNoContent || cookie(resp).MaxAge >= 0 ||
-		e.req("", http.MethodGet, "/api/me", nil, nil, "Cookie", session.Name+"="+session.Value).StatusCode != http.StatusUnauthorized {
-		t.Fatalf("logout should revoke the browser session: %d", resp.StatusCode)
+	if cleared := cookie(resp); resp.StatusCode != http.StatusNoContent || cleared == nil || cleared.MaxAge >= 0 || cleared.Value != "" {
+		t.Fatalf("logout should clear the session cookie: %d", resp.StatusCode)
+	}
+	if code := e.req("", http.MethodGet, "/api/me", nil, nil).StatusCode; code != http.StatusUnauthorized {
+		t.Fatalf("request without a session cookie: %d", code)
+	}
+	if code := e.req("", http.MethodGet, "/api/me", nil, nil, "Cookie", session.Name+"="+session.Value).StatusCode; code != http.StatusOK {
+		t.Fatalf("existing JWT remains valid until expiry or account reset: %d", code)
 	}
 	resp = post("", loginPath, emailLoginBody{Email: login.Email, Password: login.NewPassword}, &state)
 	if resp.StatusCode != http.StatusOK || state.PasswordChangeRequired || cookie(resp) == nil {

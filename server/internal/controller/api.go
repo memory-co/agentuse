@@ -102,13 +102,7 @@ func (s *Server) setCookie(w http.ResponseWriter, token string, maxAge int) {
 	})
 }
 
-func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if token := cookieToken(r); token != "" {
-		if err := s.service.UserService.EndBrowserSession(r.Context(), token); err != nil {
-			writeErr(w, http.StatusInternalServerError, "could not end browser session")
-			return
-		}
-	}
+func (s *Server) handleLogout(w http.ResponseWriter, _ *http.Request) {
 	s.setCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }

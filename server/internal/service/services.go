@@ -72,6 +72,7 @@ func New(db *database.DB) *Service {
 	s.DeviceService.ConversationService = s.ConversationService
 	s.AgentService.DeviceService, s.AgentService.ConversationService = s.DeviceService, s.ConversationService
 	s.ConversationService.RunService = s.RunService
+	s.ConversationService.UserService = s.UserService
 	s.ConversationService.DeviceService = s.DeviceService
 	s.RunService.ConversationService, s.RunService.AgentService = s.ConversationService, s.AgentService
 	s.Skills = &skill.Service{DB: s.DB, Now: now, OnChange: func(workspaceID, id, owner string) {
@@ -132,6 +133,7 @@ func (s *Service) Run(ctx context.Context) {
 
 type SecurityConfig struct {
 	Directory      string
+	BrowserJWTKey  []byte
 	PublicURL      string
 	WSEncryption   *bool
 	PrepareTimeout time.Duration
@@ -186,6 +188,16 @@ func (s *Service) ConfigureSecurity(config SecurityConfig) error {
 	}
 	if config.PrepareTimeout < time.Second || config.RunTimeout < time.Second {
 		return fmt.Errorf("security access timeouts must be positive")
+	}
+	browserKey := config.BrowserJWTKey
+	if len(browserKey) == 0 {
+		browserKey = make([]byte, user.BrowserJWTKeySize)
+		if _, err := rand.Read(browserKey); err != nil {
+			return err
+		}
+	}
+	if err := s.UserService.ConfigureBrowserJWT(browserKey); err != nil {
+		return err
 	}
 	s.Security = &SecurityState{Identity: id, WSEncryption: encrypted}
 	s.DeviceService.Identity = id

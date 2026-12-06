@@ -30,7 +30,10 @@ type Service struct {
 	Notifier       interface{ KickAll() }
 	IssueLifecycle issueLifecycle
 	RunService     runService
-	DeviceService  interface {
+	UserService    interface {
+		BrowserWorkspacePrincipal(context.Context, *gorm.DB, string) (string, string, error)
+	}
+	DeviceService interface {
 		CheckRuntime(context.Context, *gorm.DB, string, string) error
 	}
 	Files                        *fileservice.Service

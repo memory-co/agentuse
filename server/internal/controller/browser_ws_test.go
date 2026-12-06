@@ -128,7 +128,7 @@ func TestBrowserNotificationsScopeCoalescingAndReconnect(t *testing.T) {
 	if err != nil || len(detail.Messages) != 21 {
 		t.Fatal(detail, err)
 	}
-	if err = e.st.UserService.EndBrowserSession(ctx, aliceToken); err != nil {
+	if _, err = e.st.UserService.ResetOneTimePassword(ctx, alice.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = e.st.ConversationService.SendMessage(ctx, alice, aConversation.ID, "after revocation", nil, nil, nil, ""); err != nil {

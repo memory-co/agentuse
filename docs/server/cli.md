@@ -60,7 +60,7 @@ Server 升级操作见[自升级文档](upgrades.md)，复用 `login` 保存的�
 agentuse-server start [参数]
 ```
 
-Server 启动时自动读取 `~/.agentuse/settings.yaml`，支持 `public_url` 和设备通信的 `security` 设置。文件可按需创建，填写用户和 Client 实际访问的地址，例如 HTTPS 反向代理的域名：
+Server 启动时自动读取 `~/.agentuse/settings.yaml`。可以预先写入用户和 Client 实际访问的地址，以及设备通信设置。
 
 ```yaml
 public_url: https://agentuse.example.com
@@ -74,7 +74,9 @@ security:
 
 Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agentuse/security/`；备份和多实例部署必须同时保留或共享该目录及数据库。已经注册的证书设备升级后可继续连接。待注册的旧安装码需要在页面重置后换成设备私钥。
 
-修改后重启 Server 生效。公开地址的优先级为：`--public-url` → `AGENTUSE_PUBLIC_URL` → `settings.yaml` 的 `public_url` → 本机监听地址。参数和环境变量只覆盖本次启动，不改写文件。文件不存在时使用默认值；YAML 格式错误或出现未知字段时会报错并指出文件路径。
+文件不存在或缺少 `jwtKey` 时，Server 自动生成 32 字节随机密钥，以无填充 base64url 写入配置文件。重启会沿用原密钥。备份时保留此配置，多实例共用数据库时也使用同一个 `jwtKey`。替换密钥会让已有的网页登录凭据失效。
+
+修改后重启 Server 生效。公开地址按 `--public-url`、`AGENTUSE_PUBLIC_URL`、配置中的 `public_url`、本机监听地址的顺序选取。参数和环境变量对公开地址的覆盖仅在本次启动生效。YAML 格式错误或出现未知字段时，Server 会报告文件路径和错误。
 
 其余启动参数的优先级仍为命令行参数 → 对应环境变量 → 默认值。
 

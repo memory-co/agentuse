@@ -11,16 +11,16 @@
 ### Login and credentials
 
 1. Every account requires an email address. Email addresses are unique on the Server and matched case-insensitively. A workspace administrator enters the member's email, and the Server creates the account and membership and returns a password setup link.
-2. The member opens the link and chooses a password. The browser reads the one-time password from the URL fragment and clears the fragment. The Server stores the new password hash, clears the one-time password hash, and creates a browser session in one transaction.
-3. The browser uses an HttpOnly session cookie. Signing out revokes that session. SDK and API clients use separate `Authorization: Bearer <token>` credentials.
+2. The member opens the link and chooses a password. The browser reads and clears the one-time password from the URL fragment. The Server stores the new password hash and clears the one-time password hash in one transaction.
+3. On web sign-in, the Server issues a 24-hour JWT in an HttpOnly cookie. It checks the signature, expiration and the account's `auth_version`. Signing out clears the current browser's cookie. Issued JWTs retain their original expiration. Resetting the web password increments the account version and invalidates all of its older JWTs.
+4. SDK and API clients use separate `Authorization: Bearer <token>` credentials.
 
 ### Database tables
 
 | Table source | Primary key | Responsibility |
 | --- | --- | --- |
-| [`users`](../../../server/internal/database/models/users.go) | `id` | Account name, instance role, unique email, and separate `token_hash`, `one_time_password_hash`, and `password_hash` fields |
+| [`users`](../../../server/internal/database/models/users.go) | `id` | Account details, separate credential hashes, and the `auth_version` used to revoke older JWTs |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | Workspace membership and the account's role in that workspace |
-| [`browser_sessions`](../../../server/internal/database/models/browser_sessions.go) | `token_hash` | Account and session expiration |
 
 ### API
 
