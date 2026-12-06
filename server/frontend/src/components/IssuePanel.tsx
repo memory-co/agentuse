@@ -37,10 +37,10 @@ export function IssueViewSwitch({ issueId, conversationId, issueView, insideIssu
     { href: workspaceHref(`/issues/${issueId}`), label: t('issue.detailsView'), current: issueView },
     { href: workspaceHref(insideIssue ? `/issues/${issueId}?view=conversation` : `/explore/conversations/${conversationId}`), label: t('issue.conversationView'), current: !issueView },
   ];
-  return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
+  return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 items-center divide-x">
     {views.map(({ href, label, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined}
-      className={cn('rounded-md px-3 py-1.5 text-sm font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-        current ? 'bg-card text-foreground ring-1 ring-border shadow-xs' : 'text-muted-foreground hover:text-foreground')}>
+      className={cn('inline-flex min-h-9 items-center whitespace-nowrap px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground')}>
       {label}
     </a>)}
   </nav>;

@@ -12,7 +12,7 @@ import { useCreateIssue, useIssues, type Issue } from '@/services/issues';
 import { Confirm } from '@/components/Shared';
 import { PageViews, SplitContent, type CatalogView } from '@/components/Catalog';
 import { HelpLink } from '@/components/PageHelp';
-import { CompactIssueProperties, IssuePanel } from '@/components/IssuePanel';
+import { CompactIssueProperties, IssuePanel, IssueViewSwitch } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
 import { useSavedIssueViews, useSaveIssueView, type SavedIssueView } from '@/services/views';
@@ -118,6 +118,8 @@ export function Issues({ id, compact = false, update }: { id?: number; compact?:
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={view.id} onSelect={filter} personal={labels(false)} shared={labels(true)} />
     <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
+      detailNavigation={detail.data?.issue.conversation_id ?
+        <IssueViewSwitch issueId={detail.data.issue.issue_id} conversationId={detail.data.issue.conversation_id} issueView={!compact} insideIssue /> : undefined}
       detail={id ? detail.isPending ? <Loading /> : detail.isError ? <ErrorState error={detail.error} />
         : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={id}
           issueDetail={detail.data} compact={compact} selectedUpdate={update} onDeleted={exit} />

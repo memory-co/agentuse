@@ -32,7 +32,7 @@ export const exploreHelp = {
       id: 'schema',
       icon: Braces,
       title: '数据结构',
-      summary: '了解会话、消息、执行与事项的关系',
+      summary: '了解会话、消息、执行与问题的关系',
       body: schemaZh,
       source: 'server/explorer/schema/readme.md',
     },

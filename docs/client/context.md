@@ -44,7 +44,7 @@ Server 地址与业务绑定由 Client 提供；证书私钥和 run 票据只在
 | `attachment list/download` | 绑定的 endpoint 和整个 conversation；守护进程确认当前活动 run 和授权，列表仍包含历史文件 |
 | `status` | 查詢所選 run 的身份和狀態 |
 | `conversation …` | 來源必須有可核對的實際 run；按 Server 的 mode 和父子關係限定操作 |
-| `issue …` | 頂層協作會話的活動 run 可讀取綁定的 Issue、修改正文及發佈 Update。詳見 [Issue 和協作會話](../server/issues.md#协调-agent) |
+| `issue …` | 頂層協作會話的活動 run 可讀取綁定的問題、修改正文及發佈 Update。詳見 [問題和協作會話](../server/issues.md#协调-agent) |
 | `attachment list/download --conversation ID 或 parent` | 同樣校驗實際來源，只讀取直接相關的父/子文件樹 |
 | `attachment upload` | 文件保存到 conversation，並關聯當前活動 run；Server 校驗執行歸屬與活動狀態 |
 | `agentuse context enter` | 為人工調試打開綁定所選 run 的 shell |

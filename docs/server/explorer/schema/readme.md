@@ -6,7 +6,7 @@
 | Conversation | 保存对话历史，用 `id` 标识。协作会话可以有子会话。 |
 | Message | 会话里的一条消息。可以包含附件，以及 Agent 或用户收件人。 |
 | Run | 一次实际执行。Client 受理后才会产生 Run ID。 |
-| Issue | 可独立记录目标和进展。与 Conversation 显式绑定后是一对一关系。 |
+| 问题 | 可独立记录目标和进展。与 Conversation 显式绑定后是一对一关系。 |
 
 ### 从消息到执行
 

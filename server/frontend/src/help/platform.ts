@@ -39,7 +39,7 @@ export const platformDocs = {
     { id: 'view', icon: LayoutGrid, title: '视图服务', body: viewZh, source: 'platform/viewService/readme.md' },
     { id: 'conversation', icon: MessagesSquare, title: '会话服务', body: conversationZh, source: 'platform/conversationService/readme.md',
       images: new Map([['./topology.svg', topologyZh], ['./nesting.svg', nestingZh]]) },
-    { id: 'issue', icon: ListChecks, title: '事项服务', body: issueZh, source: 'platform/issueService/readme.md' },
+    { id: 'issue', icon: ListChecks, title: '问题服务', body: issueZh, source: 'platform/issueService/readme.md' },
     { id: 'file', icon: Files, title: '文件服务', body: fileZh, source: 'platform/fileService/readme.md' },
     { id: 'run', icon: Activity, title: '执行服务', body: runZh, source: 'platform/runService/readme.md',
       images: new Map([['./execution.svg', executionZh]]) },

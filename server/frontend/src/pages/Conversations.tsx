@@ -127,8 +127,12 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const bottom = useRef<HTMLDivElement>(null);
   const count = q.data?.messages.length ?? 0;
   const issueView = !!issueDetail && !compact;
-  const paneHeader = (action?: ReactNode) => header &&
-    <header className="workspace-pane-header flex-nowrap">{header}{action}</header>;
+  const paneHeader = (viewSwitch?: ReactNode, action?: ReactNode) => header &&
+    <header className="workspace-pane-header flex-nowrap">
+      <div className="flex min-w-0 items-center gap-2">{header}</div>
+      {viewSwitch}
+      {action}
+    </header>;
   useEffect(() => {
     if (!issueView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
@@ -162,9 +166,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   };
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
     x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
-    {x.issue_id
-      ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} insideIssue={!!issueDetail} />
-      : <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
+    {!x.issue_id && <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
       {issueDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
         <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
@@ -191,10 +193,10 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     </SheetContent>
   </Sheet> : resourcesButton;
   return <>
-   {paneHeader(resourcesAction)}
+   {paneHeader(x.issue_id ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} /> : undefined, resourcesAction)}
    <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-    {x.issue_id ? toolbar : null}
+    {x.issue_id && issueDetail ? toolbar : null}
     {compact && <a href={workspaceHref('/explore/conversations/' + encodeURIComponent(id))} className="border-b px-4 py-2 text-xs text-link underline">{t('nest.fullConversation')}</a>}
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", issueView && "max-w-5xl")}>

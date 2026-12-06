@@ -336,7 +336,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取会话绑定的 Issue
+         * 读取会话绑定的问题
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["get-conversation-issue"];
@@ -660,10 +660,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 分页读取 Issue */
+        /** 分页读取问题 */
         get: operations["list-issues"];
         put?: never;
-        /** 创建 Issue，可绑定已有会话 */
+        /** 创建问题，可绑定已有会话 */
         post: operations["create-issue"];
         delete?: never;
         options?: never;
@@ -679,13 +679,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取 Issue 及当前正文
+         * 读取问题及当前正文
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["get-issue"];
         put?: never;
         post?: never;
-        /** 删除 Issue 和绑定会话 */
+        /** 删除问题和绑定会话 */
         delete: operations["delete-issue"];
         options?: never;
         head?: never;
@@ -721,7 +721,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 关闭 Issue */
+        /** 关闭问题 */
         post: operations["close-issue"];
         delete?: never;
         options?: never;
@@ -775,7 +775,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 重开 Issue */
+        /** 重开问题 */
         post: operations["reopen-issue"];
         delete?: never;
         options?: never;
@@ -791,13 +791,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页读取 Issue Updates
+         * 分页读取问题更新
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["list-issue-updates"];
         put?: never;
         /**
-         * 发布 Issue Update 并引用原消息
+         * 发布问题更新并引用原消息
          * @description 仅绑定会话的协调 Agent 可调用。
          */
         post: operations["publish-issue-update"];
@@ -815,7 +815,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取指定 Issue Update
+         * 读取指定问题更新
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["get-issue-update"];
@@ -825,7 +825,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * 修改原 Issue Update
+         * 修改原问题更新
          * @description 仅绑定会话的协调 Agent 可调用。
          */
         patch: operations["edit-issue-update"];
@@ -839,7 +839,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页读取 Issue 正文历史
+         * 分页读取问题正文历史
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["list-issue-versions"];
@@ -859,7 +859,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取指定 Issue 正文版本
+         * 读取指定问题正文版本
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["get-issue-version"];
@@ -1178,8 +1178,8 @@ export interface paths {
         get: operations["list-views"];
         put?: never;
         /**
-         * 创建事项视图或保存个人导航配置
-         * @description 事项提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * 创建问题视图或保存个人导航配置
+         * @description 保存问题视图时提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["save-view"];
         delete?: never;
@@ -1491,7 +1491,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取会话绑定的 Issue
+         * 读取会话绑定的问题
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["workspace-get-conversation-issue"];
@@ -1815,10 +1815,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 分页读取 Issue */
+        /** 分页读取问题 */
         get: operations["workspace-list-issues"];
         put?: never;
-        /** 创建 Issue，可绑定已有会话 */
+        /** 创建问题，可绑定已有会话 */
         post: operations["workspace-create-issue"];
         delete?: never;
         options?: never;
@@ -1834,13 +1834,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取 Issue 及当前正文
+         * 读取问题及当前正文
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["workspace-get-issue"];
         put?: never;
         post?: never;
-        /** 删除 Issue 和绑定会话 */
+        /** 删除问题和绑定会话 */
         delete: operations["workspace-delete-issue"];
         options?: never;
         head?: never;
@@ -1876,7 +1876,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 关闭 Issue */
+        /** 关闭问题 */
         post: operations["workspace-close-issue"];
         delete?: never;
         options?: never;
@@ -1930,7 +1930,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 重开 Issue */
+        /** 重开问题 */
         post: operations["workspace-reopen-issue"];
         delete?: never;
         options?: never;
@@ -1946,13 +1946,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页读取 Issue Updates
+         * 分页读取问题更新
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["workspace-list-issue-updates"];
         put?: never;
         /**
-         * 发布 Issue Update 并引用原消息
+         * 发布问题更新并引用原消息
          * @description 仅绑定会话的协调 Agent 可调用。
          */
         post: operations["workspace-publish-issue-update"];
@@ -1970,7 +1970,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取指定 Issue Update
+         * 读取指定问题更新
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["workspace-get-issue-update"];
@@ -1980,7 +1980,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * 修改原 Issue Update
+         * 修改原问题更新
          * @description 仅绑定会话的协调 Agent 可调用。
          */
         patch: operations["workspace-edit-issue-update"];
@@ -1994,7 +1994,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页读取 Issue 正文历史
+         * 分页读取问题正文历史
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["workspace-list-issue-versions"];
@@ -2014,7 +2014,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取指定 Issue 正文版本
+         * 读取指定问题正文版本
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["workspace-get-issue-version"];
@@ -2233,8 +2233,8 @@ export interface paths {
         get: operations["workspace-list-views"];
         put?: never;
         /**
-         * 创建事项视图或保存个人导航配置
-         * @description 事项提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * 创建问题视图或保存个人导航配置
+         * @description 保存问题视图时提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["workspace-save-view"];
         delete?: never;
@@ -6879,7 +6879,7 @@ export interface operations {
                 before?: number;
                 /** @description all, waiting */
                 execution?: string;
-                /** @description 可选父 Issue 编号 */
+                /** @description 可选父问题编号 */
                 parent_issue_id?: number;
                 /** @description all, mine, participating */
                 scope?: string;
@@ -9849,7 +9849,7 @@ export interface operations {
                 kind: "issue" | "navigation";
             };
             header?: {
-                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -9926,7 +9926,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -13927,7 +13927,7 @@ export interface operations {
                 before?: number;
                 /** @description all, waiting */
                 execution?: string;
-                /** @description 可选父 Issue 编号 */
+                /** @description 可选父问题编号 */
                 parent_issue_id?: number;
                 /** @description all, mine, participating */
                 scope?: string;
@@ -16524,7 +16524,7 @@ export interface operations {
                 kind: "issue" | "navigation";
             };
             header?: {
-                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -16603,7 +16603,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {

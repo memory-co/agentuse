@@ -25,7 +25,7 @@
   <path d="M701 354L828 373" class="flow" marker-end="url(#green-arrow)" marker-start="url(#green-arrow)" />
   <rect x="40" y="140" width="224" height="88" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
   <text x="58" y="174" class="name">内置网页</text>
-  <text x="58" y="202" class="body">探索 · 事项 · 会话</text>
+  <text x="58" y="202" class="body">探索 · 问题 · 会话</text>
   <rect x="40" y="246" width="224" height="88" rx="12" fill="#f4f7fb" stroke="#d7e1ed" />
   <text x="58" y="280" class="name">应用后端</text>
   <text x="58" y="308" class="body">SDK · Go / Node / Python</text>

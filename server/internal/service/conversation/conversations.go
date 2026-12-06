@@ -381,7 +381,7 @@ func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		return sdk.Reply{}, err
 	}
 	if len(toAgentIDs) > 0 && ss.IssueStatus == "closed" {
-		return sdk.Reply{}, fmt.Errorf("%w: 请先重开 Issue 再派发工作", ErrConversationState)
+		return sdk.Reply{}, fmt.Errorf("%w: 请先重开问题再派发工作", ErrConversationState)
 	}
 	toUserIDs, err = recipientIDs(toUserIDs)
 	if err != nil {

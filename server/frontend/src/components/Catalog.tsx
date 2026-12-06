@@ -10,8 +10,8 @@ import type { HelpSection } from '@/lib/workspace';
 
 export type CatalogView<T> = { id: string; label: string; matches: (item: T) => boolean };
 
-export function SplitContent({ list, detail, detailLabel, helpSection, onClose }: {
-  list: ReactNode; detail?: ReactNode; detailLabel?: string; helpSection?: HelpSection; onClose?: () => void;
+export function SplitContent({ list, detail, detailLabel, detailNavigation, helpSection, onClose }: {
+  list: ReactNode; detail?: ReactNode; detailLabel?: string; detailNavigation?: ReactNode; helpSection?: HelpSection; onClose?: () => void;
 }) {
   const t = useT();
   const close = useRef<HTMLButtonElement>(null);
@@ -21,7 +21,10 @@ export function SplitContent({ list, detail, detailLabel, helpSection, onClose }
     <div className={cn('min-h-0 min-w-0 overflow-auto', open && 'hidden lg:block')}>{list}</div>
     {open && <section aria-label={detailLabel} className="flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
       <header className="workspace-pane-header flex-nowrap justify-between">
-        <h2 className="truncate text-sm font-semibold">{detailLabel}</h2>
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="truncate text-sm font-semibold">{detailLabel}</h2>
+          {detailNavigation}
+        </div>
         {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
         <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
       </header>

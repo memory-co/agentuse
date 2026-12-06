@@ -85,7 +85,7 @@ helm upgrade --install agentuse ./deploy/helm/agentuse --set-string adminEmail=y
 
 ### 3. 选择开启哪些 harness
 
-在设备下启用要用的 harness。到「Agent」创建 Agent，选择设备和 harness，再到「探索」选 Agent 并发起会话。进度和回复会实时显示。会话和 Issue 可以分别创建，也可以一对一绑定。
+在设备下启用要用的 harness。到「Agent」创建 Agent，选择设备和 harness，再到「探索」选 Agent 并发起会话。进度和回复会实时显示。会话和问题可以分别创建，也可以一对一绑定。
 
 ### Workspace
 

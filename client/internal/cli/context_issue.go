@@ -50,7 +50,7 @@ func runContextIssue(ctx context.Context, path, run string, args []string) error
 		fs.StringVar(&updateID, "update", "", "修改已有 Update 的 ID")
 		fs.StringVar(&ids, "messages", "", "引用消息 ID，逗号分隔")
 	default:
-		return command.UsageErr("未知 Issue 命令 %s", op)
+		return command.UsageErr("未知的 context issue 子命令 %s", op)
 	}
 	if err := command.Parse(fs, args[1:]); err != nil {
 		return err
@@ -82,7 +82,7 @@ func runContextIssue(ctx context.Context, path, run string, args []string) error
 	}
 	id := detail.Issue.ID
 	if id == 0 {
-		return fmt.Errorf("当前协作会话没有关联 Issue")
+		return fmt.Errorf("当前协作会话没有关联问题")
 	}
 	messageIDs := []string{}
 	for entry := range strings.SplitSeq(ids, ",") {

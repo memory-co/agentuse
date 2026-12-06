@@ -4,7 +4,7 @@
 
 原生 session 仍由执行设备上的 Harness 管理。Client 通过适配器把各 Harness 支持的执行进展、提问和结果呈现在同一个网页界面，用户的回答再送回发起提问的 Harness。
 
-当同一件事需要多个人参与、多个 Agent 接力，或用户把从探索开始的对话绑定到事项时，就需要一份大家都能接着看的记录。**Conversation 就是工作区里这条可以共同继续的对话。** 各 Agent 使用自己的原生 session，参与者从探索或事项进入时，看到的是同一条对话里的发言和结果。
+当同一件事需要多个人参与、多个 Agent 接力，或用户把从探索开始的对话绑定到问题时，就需要一份大家都能接着看的记录。**Conversation 就是工作区里这条可以共同继续的对话。** 各 Agent 使用自己的原生 session，参与者从探索或问题进入时，看到的是同一条对话里的发言和结果。
 
 ### 1. 系统拓扑
 
@@ -26,9 +26,9 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 - **最多两层。** 顶层可在创建时选择 `single` 直接执行，或 `collaborative` 协调。只有顶层协作会话中已校验的 Agent 可以创建 `single` 子会话。Server 从来源写入 `parent_conversation_id` 和 `parent_agent_id`。一个子会话对应一个独立目标，澄清或返工可以继续使用它。
 - **按轮回报。** 一轮包含创建者 Agent 的委派时，Server 在该轮收束后向父会话写一条 `child_conversation` 通知，指定子会话和轮次。只有用户直接对话的一轮留在子会话。委派与用户输入同轮时，该轮仍回报一次。
-- **协调者审核后决定下一步。** 协调者按轮次读取子会话，目标达成可标记完成，需要修正就发补充消息。子结果先保存，父通知可补送并按轮次去重。如果父会话绑定的事项已关闭，通知仍写入父历史，暂不派发给 Agent。
+- **协调者审核后决定下一步。** 协调者按轮次读取子会话，目标达成可标记完成，需要修正就发补充消息。子结果先保存，父通知可补送并按轮次去重。如果父会话绑定的问题已关闭，通知仍写入父历史，暂不派发给 Agent。
 
-事项和会话可以先各自创建，再建立关联。会话响应提供关联的 `issue_id`。事项关闭后，绑定的会话暂停新的派发。[事项服务及绑定接口](../issueService/readme.md)
+问题和会话可以先各自创建，再建立关联。会话响应提供关联的 `issue_id`。问题关闭后，绑定的会话暂停新的派发。[问题服务及绑定接口](../issueService/readme.md)
 
 ### 4. 数据库表
 
@@ -61,7 +61,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 ### 相关文档
 
-- [探索使用说明](../../server/explorer/use/readme.md) · [探索的数据结构](../../server/explorer/schema/readme.md) · [事项使用说明](../../server/issues/use/readme.md)
+- [探索使用说明](../../server/explorer/use/readme.md) · [探索的数据结构](../../server/explorer/schema/readme.md) · [问题使用说明](../../server/issues/use/readme.md)
 - [会话 API、SDK 和字段手册](../../server/conversations.md) · [会话文件](../../server/conversation-files.md)
 - [设备设计与 Harness](../deviceService/readme.md)
 - [历史设计 · 共享会话](../../../designs/v3/server-conversation.md) · [历史设计 · 嵌套协作](../../../designs/v3/server-conversation-nest.md)

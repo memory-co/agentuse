@@ -21,7 +21,7 @@ const contextUsage = `context —— 执行身份、状态、文件与对话协�
   context attachment download PATH  下载到 workspace 内的对应相对路径
   context attachment download --id ID 下载消息引用的固定版本
   context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
-  context issue help                查看 Issue 正文版本和 Update 操作
+  context issue help                查看问题正文版本和更新操作
   context conversation help         查看当前对话可用的协作命令
   context --help                    查看可用能力
 `

@@ -24,10 +24,10 @@
   <rect x="679" y="112" width="401" height="110" rx="14" fill="#eef1ff" stroke="#a6aff2"/>
   <text x="700" y="146" class="name blue">Default 工作空间</text>
   <text x="700" y="174" class="body">成员角色 · 管理员</text>
-  <text x="700" y="198" class="small">会话、事项、Agent、设备和文件</text>
+  <text x="700" y="198" class="small">会话、问题、Agent、设备和文件</text>
   <rect x="679" y="242" width="401" height="110" rx="14" fill="#ecfaf2" stroke="#9ed5ba"/>
   <text x="700" y="276" class="name green">Research 工作空间</text>
   <text x="700" y="304" class="body">成员角色 · 普通成员</text>
-  <text x="700" y="328" class="small">会话、事项、Agent、设备和文件</text>
+  <text x="700" y="328" class="small">会话、问题、Agent、设备和文件</text>
   <text x="40" y="393" class="body">访问资源时，Server 先读取目标空间的成员角色，再检查该资源的权限。</text>
 </svg>

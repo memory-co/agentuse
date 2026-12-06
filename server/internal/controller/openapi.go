@@ -254,11 +254,11 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("DELETE", "/api/assets/{id}", "delete-asset-reference", "Remove an asset reference", "catalog", user, nil, nil, 204, s.handleDropAsset)
 	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
-	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
+	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
 		viewKind, query("key", "可选视图键，例如 mobile 或 desktop"), viewActor)
-	saveView := bind("POST", "/api/views", "save-view", "创建事项视图或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
-	saveView.Description = "事项提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
+	saveView := bind("POST", "/api/views", "save-view", "创建问题视图或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
+	saveView.Description = "保存问题视图时提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
 	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)
@@ -270,23 +270,23 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
-	bind("GET", "/api/issues", "list-issues", "分页读取 Issue", "issue", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList, issuePageCursor, &huma.Param{Name: "parent_issue_id", In: "query", Description: "可选父 Issue 编号", Schema: &huma.Schema{Type: "integer"}}, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"))
-	bind("POST", "/api/issues", "create-issue", "创建 Issue，可绑定已有会话", "issue", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
-	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取 Issue 及当前正文", "issue", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "删除 Issue 和绑定会话", "issue", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
+	bind("GET", "/api/issues", "list-issues", "分页读取问题", "issue", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList, issuePageCursor, &huma.Param{Name: "parent_issue_id", In: "query", Description: "可选父问题编号", Schema: &huma.Schema{Type: "integer"}}, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"))
+	bind("POST", "/api/issues", "create-issue", "创建问题，可绑定已有会话", "issue", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
+	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取问题及当前正文", "issue", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "删除问题和绑定会话", "issue", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
 	bind("PUT", "/api/issues/{issue_id}/conversation", "bind-issue-conversation", "Bind a conversation and Issue once", "issue", user, agentuse.BindIssueConversation{}, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("POST", "/api/issues/{issue_id}/close", "close-issue", "关闭 Issue", "issue", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("POST", "/api/issues/{issue_id}/reopen", "reopen-issue", "重开 Issue", "issue", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("POST", "/api/issues/{issue_id}/close", "close-issue", "关闭问题", "issue", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("POST", "/api/issues/{issue_id}/reopen", "reopen-issue", "重开问题", "issue", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
 	bind("PATCH", "/api/issues/{issue_id}/body", "edit-issue-body", "基于当前正文版本修改正文", "issue", conversation, agentuse.IssueBodyRequest{}, agentuse.IssueVersion{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/versions", "list-issue-versions", "分页读取 Issue 正文历史", "issue", conversation, nil, agentuse.IssueVersionPage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/versions/{version}", "get-issue-version", "读取指定 Issue 正文版本", "issue", conversation, nil, agentuse.IssueVersion{}, 200, s.handleIssue)
-	bind("GET", "/api/conversations/{id}/issue", "get-conversation-issue", "读取会话绑定的 Issue", "issue", conversation, nil, agentuse.IssueDetail{}, 200, s.handleConversationIssue)
+	bind("GET", "/api/issues/{issue_id}/versions", "list-issue-versions", "分页读取问题正文历史", "issue", conversation, nil, agentuse.IssueVersionPage{}, 200, s.handleIssue, issuePageCursor)
+	bind("GET", "/api/issues/{issue_id}/versions/{version}", "get-issue-version", "读取指定问题正文版本", "issue", conversation, nil, agentuse.IssueVersion{}, 200, s.handleIssue)
+	bind("GET", "/api/conversations/{id}/issue", "get-conversation-issue", "读取会话绑定的问题", "issue", conversation, nil, agentuse.IssueDetail{}, 200, s.handleConversationIssue)
 	bind("GET", "/api/issues/{issue_id}/messages", "list-issue-source-messages", "读取最近会话消息 ID 和简短预览", "issue", conversation, nil, []agentuse.IssueUpdateSource{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取 Issue Updates", "issue", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定 Issue Update", "issue", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
+	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取问题更新", "issue", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
+	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定问题更新", "issue", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
 	issueCoordinator := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅绑定会话的协调 Agent 可调用。"}
-	bind("POST", "/api/issues/{issue_id}/updates", "publish-issue-update", "发布 Issue Update 并引用原消息", "issue", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 201, s.handleIssue)
-	bind("PATCH", "/api/issues/{issue_id}/updates/{update_id}", "edit-issue-update", "修改原 Issue Update", "issue", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 200, s.handleIssue)
+	bind("POST", "/api/issues/{issue_id}/updates", "publish-issue-update", "发布问题更新并引用原消息", "issue", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 201, s.handleIssue)
+	bind("PATCH", "/api/issues/{issue_id}/updates/{update_id}", "edit-issue-update", "修改原问题更新", "issue", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 200, s.handleIssue)
 
 	bind("GET", "/api/conversations", "list-conversations", "列出顶层对话或指定父对话的直接子对话", "conversation", conversation, nil, []agentuse.Conversation{}, 200, s.handleListConversations, query("parent_conversation_id", "父对话 ID；由 Agent 创建子对话，返回的 parent_agent_id 固定记录发起者"))
 	bind("POST", "/api/conversations", "create-conversation", "创建会话，可同时发送首条消息", "conversation", conversation, agentuse.CreateConversationRequest{}, agentuse.CreateConversationResponse{}, 201, s.handleCreateConversation)

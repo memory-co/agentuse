@@ -23,7 +23,7 @@ import (
 
 const pageSize = 20
 
-var ErrConflict = errors.New("Issue 正文版本已变化，请重新读取")
+var ErrConflict = errors.New("问题正文版本已变化，请重新读取")
 
 type Service struct {
 	DB            *gorm.DB
@@ -48,7 +48,7 @@ func notFound(err error) error {
 	return err
 }
 
-var ErrBinding = errors.New("Issue 或会话已绑定")
+var ErrBinding = errors.New("问题或会话已绑定")
 
 func (s *Service) notify(ctx context.Context, record models.Issue) {
 	if record.ConversationID != "" {
@@ -61,7 +61,7 @@ func (s *Service) notify(ctx context.Context, record models.Issue) {
 func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
-		return sdk.IssueDetail{}, fmt.Errorf("Issue 标题不能为空")
+		return sdk.IssueDetail{}, fmt.Errorf("问题标题不能为空")
 	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -189,7 +189,7 @@ func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, convers
 		return v, true, nil
 	}
 	if closed && v.Status != sdk.ConversationIdle && v.Status != sdk.ConversationResolved {
-		return v, true, fmt.Errorf("%w: 请在会话空闲后关闭 Issue", conversation.ErrConversationState)
+		return v, true, fmt.Errorf("%w: 请在会话空闲后关闭问题", conversation.ErrConversationState)
 	}
 	if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
 		return v, true, err
