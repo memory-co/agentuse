@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func TestContextOutputAttributionFilteringAndUploadLifetime(t *testing.T) {
@@ -21,8 +22,9 @@ func TestContextOutputAttributionFilteringAndUploadLifetime(t *testing.T) {
 	ctx := context.Background()
 	user := sdk.New(f.e.ts.URL, f.token)
 	device := sdk.New(f.e.ts.URL, f.key)
-	if _, err := user.UploadAttachment(ctx, "", f.conversation.ID, "input.txt", strings.NewReader("input")); err != nil {
-		t.Fatal(err)
+	input, err := user.UploadAttachment(ctx, "", f.conversation.ID, "input.txt", strings.NewReader("input"))
+	if err != nil || input.Source != "user" || input.CreatedByRunID != "" || input.DeviceID != "" {
+		t.Fatal(input, err)
 	}
 	seq := int64(0)
 	report := func(p protocol.ConversationMessage, event any) {
@@ -58,14 +60,33 @@ func TestContextOutputAttributionFilteringAndUploadLifetime(t *testing.T) {
 		}
 	}
 	device.RunID = one
+	var firstOutput sdk.Attachment
 	for i := 0; i < 2; i++ {
 		output, err := device.UploadAttachment(ctx, "", f.conversation.ID, "report.txt", strings.NewReader("output"))
-		if err != nil || output.CreatedByRunID != one || output.CreatedByAgentID != f.agent || output.Source != "device" {
+		if err != nil || output.CreatedByRunID != one || output.CreatedByAgentID != f.agent || output.Source != "device" || output.DeviceID != f.d.ID {
 			t.Fatal(output, err)
 		}
+		if i == 0 {
+			firstOutput = *output
+		}
+	}
+	// Replacing the path head must not change the earlier Run's pinned version.
+	overwrite := "/api/conversations/" + f.conversation.ID + "/files/" + firstOutput.RelativePath
+	if status := f.e.code(f.token, http.MethodPut, overwrite, "new head"); status != http.StatusNoContent {
+		t.Fatal("overwrite output path", status)
 	}
 	device.Token = second.Access.Token
 	device.RunID = two
+	temporary, err := device.UploadAttachment(ctx, "", f.conversation.ID, "temporary.txt", strings.NewReader("discarded output"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := user.DeleteAttachment(ctx, "", f.conversation.ID, temporary.ID); err != nil {
+		t.Fatal("delete output before it is pinned by a reply", err)
+	}
+	if outputs, err := device.AllRunAttachments(ctx, "", f.conversation.ID, two); err != nil || len(outputs) != 0 {
+		t.Fatal("deleted output still attached to the run", outputs, err)
+	}
 	if _, err := device.UploadAttachment(ctx, "", f.conversation.ID, "other.txt", strings.NewReader("other run")); err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +116,22 @@ func TestContextOutputAttributionFilteringAndUploadLifetime(t *testing.T) {
 	}
 	if outputs, err = user.AllRunAttachments(ctx, "", f.conversation.ID, one); err != nil || len(outputs) != 2 {
 		t.Fatal("historical outputs unreadable", outputs, err)
+	}
+	detail, err := user.GetConversation(ctx, "", f.conversation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pinned bool
+	for _, message := range detail.Messages {
+		if message.AuthorRole != sdk.RoleAgentMsg || message.ReplyToMessageID != first.MessageID {
+			continue
+		}
+		for _, file := range message.Attachments {
+			pinned = pinned || (file.ID == firstOutput.ID && file.Version == firstOutput.Version && file.CreatedByRunID == one)
+		}
+	}
+	if !pinned {
+		t.Fatal("the reply did not retain the output version produced by the run")
 	}
 	foreign, _, err := f.e.st.ConversationService.CreateConversation(ctx, f.u, "", "elsewhere", "", nil, nil, "", nil)
 	if err != nil {
@@ -154,6 +191,29 @@ func TestContextOutputAttributionFilteringAndUploadLifetime(t *testing.T) {
 	files, err := user.AllAttachments(ctx, "", f.conversation.ID)
 	if err != nil || len(files) != 5 {
 		t.Fatal("failed upload published a file", files, err)
+	}
+	if status := f.e.code(f.token, http.MethodDelete, "/api/devices/"+f.d.ID, nil); status != http.StatusNoContent {
+		t.Fatal("delete producing device", status)
+	}
+	file, err := user.GetAttachment(ctx, "", f.conversation.ID, firstOutput.ID)
+	if err != nil || file.Source != "device" || file.DeviceID != "" || file.CreatedByRunID != one || file.CreatedByAgentID != f.agent {
+		t.Fatal("run attribution after device deletion", file, err)
+	}
+	stream, err := user.DownloadAttachment(ctx, "", f.conversation.ID, firstOutput.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(stream)
+	stream.Close()
+	if err != nil || string(content) != "output" {
+		t.Fatal("wrong pinned output after device deletion", string(content), err)
+	}
+	if status := f.e.code(f.token, http.MethodDelete, "/api/conversations/"+f.conversation.ID, nil); status != http.StatusNoContent {
+		t.Fatal("delete conversation with run file outputs", status)
+	}
+	var remaining int64
+	if err := f.e.st.DB.Model(&models.RunFileOutput{}).Where("run_id IN ?", []string{one, two}).Count(&remaining).Error; err != nil || remaining != 0 {
+		t.Fatal("run file outputs remained after conversation deletion", remaining, err)
 	}
 }
 

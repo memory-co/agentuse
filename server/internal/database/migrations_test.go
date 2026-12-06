@@ -201,7 +201,7 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	if err := db.db.Create(&models.File{WorkspaceID: "default", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/blobs/" + digest)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	attachment := models.FileUse{ID: "long-path", WorkspaceID: "default", ScopeKind: "conversation", ScopeID: "root", Path: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Version: 1, Filename: "file.txt", ContentType: "text/plain", FileSHA256: &digest, CreatedBy: "Alice", Source: "user", CreatedAt: 1}
+	attachment := models.FileUse{ID: "long-path", WorkspaceID: "default", ScopeKind: "conversation", ScopeID: "root", Path: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Version: 1, Filename: "file.txt", ContentType: "text/plain", FileSHA256: &digest, CreatedBy: "Alice", CreatedAt: 1}
 	if err = db.db.Create(&attachment).Error; err != nil {
 		t.Fatal("long Unicode path was truncated or rejected", err)
 	}

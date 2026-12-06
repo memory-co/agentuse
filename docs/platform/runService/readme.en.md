@@ -18,9 +18,12 @@ Events are deduplicated by `event_seq` within a device and native session. Recon
 | --- | --- | --- |
 | [`runs`](../../../server/internal/database/models/runs.go) | `id` is the Run ID. Links include `conversation_id`, `first_message_id`, and optional `result_message_id` | Native session, execution identity, state, and result |
 | [`run_inputs`](../../../server/internal/database/models/run_inputs.go) | `(run_id, input_id)`, with `message_id` pointing to the source message | Accepted-input relationship between Message and Run |
+| [`run_file_outputs`](../../../server/internal/database/models/run_file_outputs.go) | `file_use_id`, associated with `workspace_id` and `run_id` | Pins each output file version to the Run that produced it |
 | [`run_events`](../../../server/internal/database/models/run_events.go) | `id` and unique `(device_id, session_id, event_seq)` | Reported public events and raw payloads |
 | [`run_requests`](../../../server/internal/database/models/run_requests.go) | `request_id`, linked by `run_id` | Native approvals, questions, and user answers |
 | [`run_controls`](../../../server/internal/database/models/run_controls.go) | `seq`, linked by `run_id` | Answers, cancellation, and other controls sent to the Client |
+
+The Client publishes output into the conversation file tree. The Server records the Run and fixed file version in the same transaction. Run output listings and reply attachments use this link. Later writes to the same path get their own version IDs. [File service](../fileService/readme.en.md)
 
 ### 3. APIs
 

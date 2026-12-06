@@ -274,8 +274,3 @@ func (s Scope) RemoveUse(ctx context.Context, tx *gorm.DB, id string) error {
 func (s Scope) Clear(ctx context.Context, tx *gorm.DB) error {
 	return s.Uses(ctx, tx).Delete(&models.FileUse{}).Error
 }
-
-func DetachDevice(ctx context.Context, tx *gorm.DB, device string) error {
-	return tx.WithContext(ctx).Model(&models.FileUse{}).
-		Where("device_id=?", device).Update("device_id", nil).Error
-}

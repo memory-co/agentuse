@@ -39,7 +39,8 @@ func (s *Service) messageAttachments(ctx context.Context, q *gorm.DB, conversati
 func mustAttachmentJSON(files []sdk.Attachment) []byte { data, _ := json.Marshal(files); return data }
 func (s *Service) attachRunOutputs(ctx context.Context, tx *gorm.DB, run sdk.Run, message string) error {
 	files := []sdk.Attachment{}
-	rows, err := database.Rows(ctx, tx, database.AttachmentCols+database.AttachmentScope+` AND f.run_id=? ORDER BY f.created_at,f.id`, workspace.ID(ctx), run.ConversationID, run.ID)
+	rows, err := database.Rows(ctx, tx, database.AttachmentCols+database.AttachmentScope+database.AttachmentRunClause+
+		` ORDER BY f.created_at,f.id`, workspace.ID(ctx), run.ConversationID, run.ID)
 	if err != nil {
 		return err
 	}

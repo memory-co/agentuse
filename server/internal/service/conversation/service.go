@@ -45,6 +45,7 @@ type Service struct {
 
 type runService interface {
 	AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
+	AddFileOutput(ctx context.Context, tx *gorm.DB, runID, fileUseID string) error
 	ApplyClientEvent(ctx context.Context, device string, envelope protocol.ClientEvent, consumer run.ExecutionEventConsumer) error
 	DeleteConversationExecution(ctx context.Context, tx *gorm.DB, id string) error
 	DispatchedTarget(ctx context.Context, q *gorm.DB, device, conversation, message, agent string) (run.MessageTarget, error)
@@ -54,6 +55,7 @@ type runService interface {
 	EventsForRun(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.ConversationEvent, error)
 	LinkRunReply(ctx context.Context, tx *gorm.DB, run, message string) error
 	QuestionsIn(ctx context.Context, q *gorm.DB, where string, args ...any) ([]agentuse.Question, error)
+	RemoveFileOutput(ctx context.Context, tx *gorm.DB, fileUseID string) error
 	RunsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.Run, error)
 	RunSummariesIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.Run, error)
 	RunIn(ctx context.Context, q *gorm.DB, conversation, id string) (agentuse.Run, error)

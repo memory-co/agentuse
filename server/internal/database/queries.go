@@ -16,7 +16,15 @@ const BrowserWorkspacePrincipalSelect = `SELECT u.id,m.role FROM users u JOIN wo
 
 const FileUseBlobJoin = `JOIN file blob ON blob.workspace_id=f.workspace_id AND blob.sha256=f.file_sha256`
 
-const AttachmentCols = `SELECT f.id,f.scope_id,f.filename,f.content_type,blob.size_bytes,f.file_sha256,f.created_by,f.source,COALESCE(f.device_id,''),f.created_at,COALESCE(f.run_id,''),COALESCE((SELECT r.agent_id FROM runs r WHERE r.id=f.run_id AND r.workspace_id=f.workspace_id),''),f.path,f.workspace_id,f.version FROM file_use f ` + FileUseBlobJoin
+const AttachmentCols = `SELECT f.id,f.scope_id,f.filename,f.content_type,blob.size_bytes,f.file_sha256,f.created_by,
+	CASE WHEN r.id IS NULL THEN 'user' ELSE 'device' END,COALESCE(d.id,''),f.created_at,
+	COALESCE(r.id,''),COALESCE(r.agent_id,''),f.path,f.workspace_id,f.version
+	FROM file_use f ` + FileUseBlobJoin + `
+	LEFT JOIN run_file_outputs o ON o.file_use_id=f.id AND o.workspace_id=f.workspace_id
+	LEFT JOIN runs r ON r.id=o.run_id AND r.workspace_id=o.workspace_id AND r.conversation_id=f.scope_id
+	LEFT JOIN devices d ON d.id=r.device_id AND d.workspace_id=r.workspace_id`
+
+const AttachmentRunClause = ` AND r.id=?`
 
 const AttachmentScope = ` WHERE f.workspace_id=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL`
 

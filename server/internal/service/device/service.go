@@ -24,7 +24,6 @@ type Service struct {
 }
 
 type conversationService interface {
-	DetachDeviceAttachments(ctx context.Context, tx *gorm.DB, device string) error
 	NotifyDeviceConversations(context.Context, string)
 	RetireDeviceMessages(ctx context.Context, tx *gorm.DB, id, reason string) error
 }

@@ -157,6 +157,10 @@ func (s *Service) RunInputs(ctx context.Context, conversation string) ([]agentus
 
 // Execution tables deliberately have no cascading database foreign keys.
 func (s *Service) DeleteConversationExecution(ctx context.Context, tx *gorm.DB, id string) error {
+	if _, err := database.Exec(ctx, tx, `DELETE FROM run_file_outputs
+		WHERE workspace_id=? AND run_id IN (SELECT id FROM runs WHERE conversation_id=?)`, workspace.ID(ctx), id); err != nil {
+		return err
+	}
 	for _, query := range []string{
 		`DELETE FROM run_controls WHERE conversation_id=?`, `DELETE FROM run_requests WHERE conversation_id=?`,
 		`DELETE FROM run_events WHERE conversation_id=?`, `DELETE FROM run_inputs WHERE run_id IN (SELECT id FROM runs WHERE conversation_id=?)`, `DELETE FROM runs WHERE conversation_id=?`,

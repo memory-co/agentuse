@@ -60,10 +60,7 @@ func (s *Service) PutConversationFile(ctx context.Context, a AttachmentAccess, c
 	metadata := attachment.Attachment{
 		ID: s.NewAttachmentID(), ConversationID: conversation, RelativePath: name, Filename: path.Base(name),
 		ContentType: "application/octet-stream", SHA256: digest, SizeBytes: size,
-		CreatedBy: a.User.ID, CreatedAt: s.Now().Unix(), Source: "user", DeviceID: a.DeviceID, CreatedByRunID: a.RunID,
-	}
-	if a.DeviceID != "" {
-		metadata.Source = "device"
+		CreatedBy: a.User.ID, CreatedAt: s.Now().Unix(),
 	}
 	if err := s.commitAttachment(ctx, a, &metadata, staged, false, expected); err != nil {
 		return 0, err
@@ -72,7 +69,7 @@ func (s *Service) PutConversationFile(ctx context.Context, a AttachmentAccess, c
 }
 
 func (s *Service) fileDeletion(a AttachmentAccess, path string) *models.FileUse {
-	return &models.FileUse{ID: s.NewAttachmentID(), Path: models.Text(path), CreatedBy: a.User.ID, CreatedAt: s.Now().Unix(), Source: "user"}
+	return &models.FileUse{ID: s.NewAttachmentID(), Path: models.Text(path), CreatedBy: a.User.ID, CreatedAt: s.Now().Unix()}
 }
 
 func (s *Service) DeleteConversationFile(ctx context.Context, a AttachmentAccess, conversation, path string, expected *int64) (int64, error) {

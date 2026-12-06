@@ -18,9 +18,12 @@
 | --- | --- | --- |
 | [`runs`](../../../server/internal/database/models/runs.go) | `id` 即 `run_id`，关联 `conversation_id`、`first_message_id` 和可空的 `result_message_id` | 原生 session、执行身份、状态和结果 |
 | [`run_inputs`](../../../server/internal/database/models/run_inputs.go) | `(run_id, input_id)`，`message_id` 指向原消息 | 已受理的 Message 与 Run 关联 |
+| [`run_file_outputs`](../../../server/internal/database/models/run_file_outputs.go) | `file_use_id`，关联 `workspace_id`、`run_id` | 固定每个 Run 产出的文件版本 |
 | [`run_events`](../../../server/internal/database/models/run_events.go) | `id`，`(device_id, session_id, event_seq)` 唯一 | 已上报的公共事件和原始载荷 |
 | [`run_requests`](../../../server/internal/database/models/run_requests.go) | `request_id`，关联 `run_id` | 执行器的审批、提问及用户回答 |
 | [`run_controls`](../../../server/internal/database/models/run_controls.go) | `seq`，关联 `run_id` | 发给 Client 的回答、取消等控制记录 |
+
+Client 将产物发布到会话文件树。Server 在同一事务中记录 Run 与固定文件版本的关系。按 Run 查询产物和归档到回复里的附件都使用这个关系。后来写入同一路径时，新内容有自己的版本 ID。[文件服务](../fileService/readme.md)
 
 ### 3. 接口
 

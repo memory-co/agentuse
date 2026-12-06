@@ -123,8 +123,7 @@ func (s *Service) commitAttachment(ctx context.Context, a AttachmentAccess, v *a
 		}
 		use := models.FileUse{
 			ID: v.ID, Path: models.Text(v.RelativePath), Filename: v.Filename, ContentType: v.ContentType,
-			CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, Source: v.Source,
-			DeviceID: optionalString(v.DeviceID), RunID: optionalString(v.CreatedByRunID),
+			CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt,
 		}
 		if err := s.Files.PutUse(ctx, tx, scope, &use, src, v.SHA256, v.SizeBytes, expected); err != nil {
 			return err
@@ -132,20 +131,23 @@ func (s *Service) commitAttachment(ctx context.Context, a AttachmentAccess, v *a
 		if _, err := s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {
 			return err
 		}
+		if a.DeviceID != "" {
+			if err := s.RunService.AddFileOutput(ctx, tx, a.RunID, v.ID); err != nil {
+				return err
+			}
+		}
 		v.Version = use.Version
 		return nil
 	})
 	if err == nil {
+		v.Source = "user"
+		if a.DeviceID != "" {
+			v.Source = "device"
+			v.DeviceID, v.CreatedByRunID, v.CreatedByAgentID = a.DeviceID, a.RunID, a.SourceAgentID
+		}
 		s.publishAttachmentsChanged(ctx, v.ConversationID)
 	}
 	return err
-}
-
-func optionalString(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
 }
 
 func (s *Service) publishAttachmentsChanged(ctx context.Context, conversation string) {
@@ -177,7 +179,7 @@ func (s *Service) ListAttachments(ctx context.Context, conversation, cursor stri
 	filter := " AND " + fileservice.CurrentVersion
 	args := []any{workspace.ID(ctx), conversation}
 	if run != "" {
-		filter = " AND f.run_id=?"
+		filter = database.AttachmentRunClause
 		args = append(args, run)
 	}
 	args = append(args, after.Time, after.Time, after.ID, limit+1)
@@ -241,6 +243,11 @@ func (s *Service) DeleteAttachment(ctx context.Context, a AttachmentAccess, conv
 		}
 		if head.ID == id {
 			if err := scope.DeletePath(ctx, tx, s.fileDeletion(a, v.RelativePath), nil); err != nil {
+				return err
+			}
+		}
+		if v.CreatedByRunID != "" {
+			if err := s.RunService.RemoveFileOutput(ctx, tx, id); err != nil {
 				return err
 			}
 		}

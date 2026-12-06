@@ -16,7 +16,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/attachment"
-	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	conversationservice "github.com/memory-co/agentuse/server/internal/service/conversation"
 )
@@ -242,18 +241,7 @@ func (s *Server) handleUploadAttachment(w http.ResponseWriter, r *http.Request) 
 		s.attachmentErr(w, err)
 		return
 	}
-	v := attachment.Attachment{RelativePath: requestedPath, ID: s.service.ConversationService.NewAttachmentID(), ConversationID: r.PathValue("id"), Filename: filename, ContentType: ctype, SizeBytes: size, SHA256: digest, CreatedBy: a.User.ID, Source: "user", CreatedAt: time.Now().Unix()}
-	if a.DeviceID != "" {
-		v.Source = "device"
-		v.DeviceID = a.DeviceID
-		v.CreatedByRunID = a.RunID
-	}
-	if a.RunID != "" {
-		v.CreatedByRunID = a.RunID
-		if run, e := s.service.RunService.GetRun(r.Context(), agentuse.User{Role: agentuse.RoleAdmin}, v.ConversationID, a.RunID); e == nil {
-			v.CreatedByAgentID = run.AgentID
-		}
-	}
+	v := attachment.Attachment{RelativePath: requestedPath, ID: s.service.ConversationService.NewAttachmentID(), ConversationID: r.PathValue("id"), Filename: filename, ContentType: ctype, SizeBytes: size, SHA256: digest, CreatedBy: a.User.ID, CreatedAt: time.Now().Unix()}
 	err = s.service.ConversationService.PublishAttachment(r.Context(), a, &v, tmp)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {

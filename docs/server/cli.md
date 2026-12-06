@@ -154,7 +154,7 @@ agentuse-server start \
 
 `start` 在前台运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。长期部署可由 systemd、容器或其他进程管理器托管。
 
-Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。v4 的基线为 `0001_v4_workspace_files`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
+Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。v4 的基线为 `0001_v4_run_file_outputs`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
 
 数据库与会话文件、Skill 包需一起规划备份；文件后端位于 `--files-dir` 或配置的 OSS、S3 空间。仅备份 SQLite 不包含文件字节。
 

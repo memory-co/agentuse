@@ -24,9 +24,11 @@ Server 默认使用本地存储，也可以配置阿里云 OSS。沿用现有 [f
 | `file_use` | `path`、`path_hash`、`version` | 规范相对路径、用于索引的路径摘要、从 1 起递增的版本号 |
 | `file_use` | `workspace_id`、`file_sha256` | 复合外键，指向同一工作区的 `file`。删除记录的摘要为空 |
 | `file_use` | `filename`、`content_type` | 此版本显示的文件名和类型 |
-| `file_use` | `created_at`、`created_by`、`source`、`device_id`、`run_id` | 版本来源。设备和 Run 字段仅在适用时填写 |
+| `file_use` | `created_at`、`created_by` | 版本的创建时间和创建者 |
 
 路径版本的唯一键为 `(workspace_id, scope_kind, scope_id, path_hash, version)`。按同一个键读取时也核对完整 `path`。通过 `(workspace_id, file_sha256)` 索引检查有哪些引用。路径沿用现有相对路径校验，禁止绝对路径和越出业务目录。
+
+Run 产出的文件版本仍属于会话文件树。[执行服务](../runService/readme.md)在 `run_file_outputs` 中引用固定的 `file_use.id`，会话接口据此提供产物归属。
 
 ### 路径、版本与引用
 

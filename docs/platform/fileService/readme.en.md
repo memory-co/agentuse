@@ -24,9 +24,11 @@ One [`file`](../../../server/internal/database/models/file.go) can have many [`f
 | `file_use` | `path`, `path_hash`, `version` | Canonical relative path, indexed path digest, and sequence starting at 1. |
 | `file_use` | `workspace_id`, `file_sha256` | Composite foreign key to a file in the same workspace. Deletion markers have a null digest. |
 | `file_use` | `filename`, `content_type` | Display name and media type for this revision. |
-| `file_use` | `created_at`, `created_by`, `source`, `device_id`, `run_id` | Version provenance. Device and Run fields apply where relevant. |
+| `file_use` | `created_at`, `created_by` | Version creation time and actor. |
 
 The path version is unique on `(workspace_id, scope_kind, scope_id, path_hash, version)`. Reads also compare the full `path`. The `(workspace_id, file_sha256)` index supports reference checks. Reuse the relative-path validation that keeps paths within their business file tree.
+
+A version produced by a Run still belongs to the conversation file tree. The [Execution service](../runService/readme.en.md) records its `file_use.id` in `run_file_outputs`. The conversation API uses that link to derive output attribution.
 
 ### Paths, versions, and references
 

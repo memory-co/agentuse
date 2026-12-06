@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const InitialMigration = "0001_v4_workspace_files"
+const InitialMigration = "0001_v4_run_file_outputs"
 
 // V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {
@@ -45,7 +45,7 @@ func initializeV4(db *gorm.DB) error {
 	tableModels := []any{
 		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
 		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
-		&models.Skill{}, &models.SkillVersion{}, &models.File{}, &models.FileUse{}, &models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
+		&models.Skill{}, &models.SkillVersion{}, &models.File{}, &models.FileUse{}, &models.Run{}, &models.RunFileOutput{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
 		&models.AssetReference{}, &models.View{}, &models.TransactionLock{},
 	}
@@ -57,7 +57,8 @@ func initializeV4(db *gorm.DB) error {
 		if db.Dialector.Name() == "mysql" {
 			query = query.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 		}
-		if _, ok := model.(*models.FileUse); ok {
+		switch model.(type) {
+		case *models.FileUse, *models.RunFileOutput:
 			config := *query.Config
 			config.DisableForeignKeyConstraintWhenMigrating = false
 			query.Config = &config

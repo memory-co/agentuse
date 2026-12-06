@@ -216,9 +216,6 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, id string) 
 			return err
 		}
 	}
-	if err := s.ConversationService.DetachDeviceAttachments(ctx, tx, id); err != nil {
-		return err
-	}
 	if _, err := database.Exec(ctx, tx, q, args...); err != nil {
 		return err
 	}

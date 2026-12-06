@@ -14,9 +14,6 @@ type FileUse struct {
 	ContentType string  `gorm:"size:255;not null"`
 	CreatedAt   int64   `gorm:"autoCreateTime:false;not null"`
 	CreatedBy   string  `gorm:"size:128;not null"`
-	Source      string  `gorm:"size:16;not null;check:file_use_source,source IN ('user','device')"`
-	DeviceID    *string `gorm:"size:128;index"`
-	RunID       *string `gorm:"size:128;index"`
 }
 
 func (FileUse) TableName() string { return "file_use" }
