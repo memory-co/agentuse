@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import type { components } from '@/api/schema';
+import { queryClient, workspacesKey } from '@/lib/query';
 
 export const defaultWorkspace = 'default';
+export const defaultItemCode = 'issue';
+export const defaultItemName = '问题';
 const lastWorkspaceKey = 'agentuse.workspace';
 const businessResource = /^\/api\/(agents|assets|browser|conversations|devices|explore|harnesses|issues|models|skills|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/(default|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=\/|$)/;
@@ -10,6 +14,11 @@ export type HelpSection = typeof helpSections[number];
 export const helpTopics = ['use', 'api', 'schema', 'faq'] as const;
 export type HelpTopicID = typeof helpTopics[number];
 const navigationEvent = 'agentuse:navigate';
+
+function itemCode(id: string) {
+  return queryClient.getQueryData<components['schemas']['Workspace'][]>(workspacesKey)
+    ?.find(workspace => workspace.workspace_id === id)?.item_code || defaultItemCode;
+}
 
 export function helpRoute(path: string) {
   const [section, help, topic, extra] = workspaceRoute(path).split('/');
@@ -22,7 +31,7 @@ function isWorkspacePath(path: string) {
   const prefix = workspacePrefix.exec(path)?.[0];
   if (!prefix) return false;
   const route = path.slice(prefix.length + 1);
-  return route === '' || workspacePage.test(route);
+  return route === '' || workspacePage.test(workspaceRoute(path));
 }
 
 function previousWorkspacePage(path: string) {
@@ -42,15 +51,30 @@ export function currentWorkspaceID() {
 }
 
 export function workspaceRoute(path: string) {
-  return path.replace(workspacePrefix, '').replace(/^\//, '');
+  const id = workspacePrefix.exec(path)?.[1] ?? currentWorkspaceID();
+  const route = path.replace(workspacePrefix, '').replace(/^\//, '');
+  const segment = route.split(/[/?]/, 1)[0];
+  return (segment === itemCode(id) || segment === defaultItemCode) ? 'issues' + route.slice(segment.length) : route;
 }
 
 export function workspaceAPIPath(path: string, id = currentWorkspaceID()) {
-  return businessResource.test(path) ? `/api/workspaces/${id}${path.slice(4)}` : path;
+  if (!businessResource.test(path)) return path;
+  return `/api/workspaces/${id}${itemPath(path.slice(4), id)}`;
+}
+
+function itemPath(path: string, id: string) {
+  return path.replace(/^\/issues(?=\/|\?|$)/, '/' + itemCode(id));
 }
 
 export function workspaceHref(route: string, id = currentWorkspaceID()) {
-  return `/${id}${route.replace(/^\/explore(?=\/|\?|$)/, '/explorer')}`;
+  return `/${id}${itemPath(route.replace(/^\/explore(?=\/|\?|$)/, '/explorer'), id)}`;
+}
+
+export function canonicalItemHref(path: string) {
+  const id = workspacePrefix.exec(path)?.[1];
+  const route = workspaceRoute(path);
+  if (id && /^issues(?=\/|\?|$)/.test(route)) return workspaceHref('/' + route, id);
+  return path;
 }
 
 export function helpBackHref(section: HelpSection) {

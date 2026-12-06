@@ -4,7 +4,7 @@ const docs = new URL('https://github.com/memory-co/agentuse/blob/main/docs/');
 const routes = new Map([
   ['platform/viewService/readme.md', '/settings/design/view'],
   ['platform/conversationService/readme.md', '/settings/design/conversation'],
-  ['platform/issueService/readme.md', '/settings/design/issue'],
+  ['platform/itemService/readme.md', '/settings/design/item'],
   ['platform/fileService/readme.md', '/settings/design/file'],
   ['platform/assetService/readme.md', '/settings/design/asset'],
   ['platform/runService/readme.md', '/settings/design/run'],

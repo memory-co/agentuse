@@ -18,11 +18,13 @@
 
 同一 Client 可以用同一 Server 地址接入多个工作空间。每个接入有独立的设备 ID、凭据和 WebSocket，Server 从认证后的设备身份确定空间。本机执行容量由同一个 Client 进程统一管理。[设备服务与多空间接入](../deviceService/readme.md)
 
+工作区管理员在常规设置中配置条目名称和代码，代码作为 URL 的路径段。[条目服务](../itemService/readme.md)
+
 ### 3. 数据库表
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`，创建者 `created_by` | 工作空间标识、显示名称和创建记录 |
+| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`，创建者 `created_by` | 工作空间身份、创建记录、条目代码和名称 |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | 账号的成员资格和空间角色 |
 
 `workspace_members.user_id` 关联实例级账号。账号身份和凭据由用户服务管理。[用户服务](../userService/readme.md)

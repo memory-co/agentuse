@@ -10,10 +10,10 @@ import { ErrorState, Loading } from '@/components/Shared';
 import { PageHelp } from '@/components/PageHelp';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { featureHelp } from '@/help/content';
-import { useLocale, useT } from '@/lib/i18n';
+import { ItemNameContext, useLocale, useT } from '@/lib/i18n';
 import { destinations, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
 import { createQueryClient } from '@/lib/query';
-import { currentWorkspaceID, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
+import { canonicalItemHref, currentWorkspaceID, defaultItemCode, defaultItemName, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
 import { useWorkspaces, type Workspace } from '@/services/workspaces';
@@ -52,6 +52,7 @@ export function App({ initialActivation }: { initialActivation: LoginActivation 
 
 function WorkspaceGate({ me }: { me: User }) {
   const t = useT();
+  const locale = useLocale();
   const workspaces = useWorkspaces();
   const workspaceID = useWorkspaceID();
   const atRoot = useAppPath().split('?')[0] === '/';
@@ -75,9 +76,13 @@ function WorkspaceGate({ me }: { me: User }) {
       <ProfileMenu me={me} workspaces={workspaces.data} canCreate={me.role === 'admin'} />
     </div>
   </div>;
+  const name = active.item_name || defaultItemName;
+  const itemName = locale === 'en' && active.item_code === defaultItemCode && name === defaultItemName ? 'Issue' : name;
   return <WorkspaceScope key={JSON.stringify([active.workspace_id, me.id])}>
+    <ItemNameContext.Provider value={itemName}>
       <Shell me={{ ...me, role: active.role }} instanceAdmin={me.role === 'admin'} workspace={active} workspaces={workspaces.data} />
-    </WorkspaceScope>;
+    </ItemNameContext.Provider>
+  </WorkspaceScope>;
 }
 
 function WorkspaceScope({ children }: { children: ReactNode }) {
@@ -94,6 +99,10 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const locale = useLocale();
   const mobile = useNavigationSurface() === 'mobile';
   const url = useAppPath();
+  const canonicalURL = canonicalItemHref(url);
+  useEffect(() => {
+    if (canonicalURL !== url) navigate(canonicalURL, { replace: true });
+  }, [canonicalURL, url]);
   const help = helpRoute(url.split('?')[0]);
   const backHref = help ? helpBackHref(help.section) : undefined;
   const [pathname, query] = (backHref ?? url).split('?');
@@ -135,7 +144,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
           </Button>}
           {current && round === undefined ? <ConversationTitle key={current.id} conversation={current}
             onDeleted={() => navigate(workspaceHref(current.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />
-            : <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>}
+            : <span className="min-w-0 flex-1 truncate text-base leading-6 font-semibold">{current?.title || t('nav.explore')}</span>}
         </>} />}
       </Explore>;
   }
@@ -165,7 +174,7 @@ function DesktopNavigation({ section, account }: { section: Destination; account
     <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto">
       {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
         className="grid w-full shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
-        <Icon className="size-[17px]" strokeWidth={1.75} /><span>{t(label)}</span>
+        <Icon className="size-[17px]" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
       </a>)}
     </div>
     <div className="flex w-full shrink-0 flex-col items-center gap-0.5">

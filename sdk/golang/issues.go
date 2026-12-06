@@ -13,7 +13,6 @@ type Issue struct {
 	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ID             int64  `json:"issue_id"`
 	ConversationID string `json:"conversation_id,omitempty"`
-	ParentID       int64  `json:"parent_issue_id,omitempty"`
 	Title          string `json:"title"`
 	Status         string `json:"status" enum:"open,closed"`
 	Version        int64  `json:"version"`
@@ -62,7 +61,6 @@ type CreateIssueRequest struct {
 	ConversationID string `json:"conversation_id,omitempty"`
 	Title          string `json:"title"`
 	Body           string `json:"body,omitempty"`
-	ParentID       int64  `json:"parent_issue_id,omitempty"`
 }
 
 type IssueBodyRequest struct {

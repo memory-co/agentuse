@@ -8,11 +8,10 @@ import (
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	issueservice "github.com/memory-co/agentuse/server/internal/service/issue"
+	itemservice "github.com/memory-co/agentuse/server/internal/service/item"
 )
 
-func issueID(r *http.Request) (int64, error) {
-	raw := r.PathValue("issue_id")
+func issueID(raw string) (int64, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id < 10000000 || id > 99999999 || strconv.FormatInt(id, 10) != raw {
 		return 0, database.ErrNotFound
@@ -40,20 +39,15 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	parent, err := issueCursor(r, "parent_issue_id")
-	if err != nil {
-		s.serviceErr(w, err)
-		return
-	}
 	q := r.URL.Query()
-	filter := issueservice.ListFilter{Scope: q.Get("scope"), Status: q.Get("status"), Execution: q.Get("execution")}
+	filter := itemservice.ListFilter{Scope: q.Get("scope"), Status: q.Get("status"), Execution: q.Get("execution")}
 	if (filter.Scope != "" && filter.Scope != "all" && filter.Scope != "mine" && filter.Scope != "participating") ||
 		(filter.Status != "" && filter.Status != "all" && filter.Status != "open" && filter.Status != "closed") ||
 		(filter.Execution != "" && filter.Execution != "all" && filter.Execution != "waiting") {
 		writeErr(w, 400, "invalid issue filter")
 		return
 	}
-	out, err := s.service.IssueService.List(r.Context(), currentUser(r), parent, before, filter)
+	out, err := s.service.ItemService.List(r.Context(), currentUser(r), before, filter)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -67,7 +61,7 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	out, err := s.service.IssueService.Create(r.Context(), currentUser(r), req)
+	out, err := s.service.ItemService.Create(r.Context(), currentUser(r), req)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -76,7 +70,7 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
-	id, err := issueID(r)
+	id, err := issueID(r.PathValue("issue_id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -86,21 +80,21 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 	pattern := strings.Replace(r.Pattern, " /api/workspaces/{workspace_id}/", " /api/", 1)
 	switch pattern {
 	case "GET /api/issues/{issue_id}":
-		out, err = s.service.IssueService.Get(ctx, u, source, id)
+		out, err = s.service.ItemService.Get(ctx, u, source, id)
 	case "PUT /api/issues/{issue_id}/conversation":
 		var input sdk.BindIssueConversation
 		if err = readJSON(r, &input); err == nil {
-			out, err = s.service.IssueService.Bind(ctx, u, id, input)
+			out, err = s.service.ItemService.Bind(ctx, u, id, input)
 		}
 	case "POST /api/issues/{issue_id}/close", "POST /api/issues/{issue_id}/reopen":
-		out, err = s.service.IssueService.SetClosed(ctx, u, id, pattern == "POST /api/issues/{issue_id}/close")
+		out, err = s.service.ItemService.SetClosed(ctx, u, id, pattern == "POST /api/issues/{issue_id}/close")
 	case "DELETE /api/issues/{issue_id}":
 		recursive := r.URL.Query().Get("recursive")
 		if recursive != "" && recursive != "false" && recursive != "true" {
 			writeErr(w, 400, "recursive must be true or false")
 			return
 		}
-		if err = s.service.IssueService.Delete(ctx, u, id, recursive == "true"); err != nil {
+		if err = s.service.ItemService.Delete(ctx, u, id, recursive == "true"); err != nil {
 			s.serviceErr(w, err)
 			return
 		}
@@ -109,12 +103,12 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 	case "PATCH /api/issues/{issue_id}/body":
 		var req sdk.IssueBodyRequest
 		if err = readMessageJSON(r, &req); err == nil {
-			out, err = s.service.IssueService.EditBody(ctx, u, source, id, req)
+			out, err = s.service.ItemService.EditBody(ctx, u, source, id, req)
 		}
 	case "GET /api/issues/{issue_id}/versions":
 		var before int64
 		if before, err = issueCursor(r, "before"); err == nil {
-			out, err = s.service.IssueService.ListVersions(ctx, u, source, id, before)
+			out, err = s.service.ItemService.ListVersions(ctx, u, source, id, before)
 		}
 	case "GET /api/issues/{issue_id}/versions/{version}":
 		var version int64
@@ -123,20 +117,20 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "version must be a positive integer")
 			return
 		}
-		out, err = s.service.IssueService.GetVersion(ctx, u, source, id, version)
+		out, err = s.service.ItemService.GetVersion(ctx, u, source, id, version)
 	case "GET /api/issues/{issue_id}/messages":
-		out, err = s.service.IssueService.Messages(ctx, u, source, id)
+		out, err = s.service.ItemService.Messages(ctx, u, source, id)
 	case "GET /api/issues/{issue_id}/updates":
 		var before int64
 		if before, err = issueCursor(r, "before"); err == nil {
-			out, err = s.service.IssueService.ListUpdates(ctx, u, source, id, before)
+			out, err = s.service.ItemService.ListUpdates(ctx, u, source, id, before)
 		}
 	case "GET /api/issues/{issue_id}/updates/{update_id}":
-		out, err = s.service.IssueService.GetUpdate(ctx, u, source, id, r.PathValue("update_id"))
+		out, err = s.service.ItemService.GetUpdate(ctx, u, source, id, r.PathValue("update_id"))
 	case "POST /api/issues/{issue_id}/updates", "PATCH /api/issues/{issue_id}/updates/{update_id}":
 		var req sdk.IssueUpdateRequest
 		if err = readMessageJSON(r, &req); err == nil {
-			out, err = s.service.IssueService.SaveUpdate(ctx, u, source, id, r.PathValue("update_id"), req)
+			out, err = s.service.ItemService.SaveUpdate(ctx, u, source, id, r.PathValue("update_id"), req)
 		}
 	default:
 		http.NotFound(w, r)
@@ -154,10 +148,36 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConversationIssue(w http.ResponseWriter, r *http.Request) {
-	out, err := s.service.IssueService.ForConversation(r.Context(), currentUser(r), currentSource(r), r.PathValue("id"))
+	out, err := s.service.ItemService.ForConversation(r.Context(), currentUser(r), currentSource(r), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+func (s *Server) handleItemRelations(w http.ResponseWriter, r *http.Request) {
+	id, err := issueID(r.PathValue("issue_id"))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	if r.Method == http.MethodGet {
+		out, err := s.service.ItemService.Related(r.Context(), currentUser(r), id)
+		if err != nil {
+			s.serviceErr(w, err)
+			return
+		}
+		writeJSON(w, 200, out)
+		return
+	}
+	relatedID, err := issueID(r.PathValue("related_id"))
+	if err == nil {
+		err = s.service.ItemService.ChangeRelation(r.Context(), currentUser(r), id, relatedID, r.Method == http.MethodPut)
+	}
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

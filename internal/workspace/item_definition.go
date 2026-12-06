@@ -1,0 +1,26 @@
+package workspace
+
+import "regexp"
+
+const (
+	DefaultItemCode   = "issue"
+	DefaultItemName   = "问题"
+	ItemCodePattern   = "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+	MaxItemCodeLength = 32
+	MaxItemNameLength = 40
+)
+
+var itemCodePattern = regexp.MustCompile(ItemCodePattern)
+
+func ValidItemCode(code string) bool {
+	if len(code) > MaxItemCodeLength || !itemCodePattern.MatchString(code) {
+		return false
+	}
+	switch code {
+	case "agents", "assets", "attachments", "browser", "conversations", "devices", "explore", "explorer",
+		"files", "harnesses", "issues", "item-definition", "members", "models", "more", "runs", "settings",
+		"skills", "upgrades", "users", "views":
+		return false
+	}
+	return true
+}

@@ -11,10 +11,10 @@ const issuePath = (id: number) => ({ issue_id: String(id) });
 
 type IssueFilter = { scope?: 'all' | 'mine' | 'participating'; status?: 'all' | 'open' | 'closed'; execution?: 'waiting' };
 
-export function useIssues(parent?: number, filter?: IssueFilter) {
+export function useIssues(filter?: IssueFilter) {
   return useInfiniteQuery({
-    queryKey: ['issues', 'list', parent, filter],
-    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { before: pageParam, parent_issue_id: parent } }, signal })),
+    queryKey: ['issues', 'list', filter],
+    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { before: pageParam } }, signal })),
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
     refetchOnWindowFocus: false,
@@ -125,6 +125,28 @@ export function useDeleteIssue(id: number) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => apiData(api.DELETE('/api/issues/{issue_id}', { params: { path: issuePath(id) } })),
-    onSuccess: () => { void client.invalidateQueries({ queryKey: ['issues', 'list'] }); },
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['issues'] }); },
+  });
+}
+
+const relationsKey = (id: number) => [...key(id), 'relations'] as const;
+
+export function useItemRelations(id: number) {
+  return useQuery({
+    queryKey: relationsKey(id),
+    queryFn: ({ signal }) => apiData(api.GET('/api/issues/{issue_id}/relations', { params: { path: issuePath(id) }, signal })),
+  });
+}
+
+export function useChangeItemRelation(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ relatedID, link }: { relatedID: number; link: boolean }) => {
+      const options = { params: { path: { ...issuePath(id), related_id: String(relatedID) } } };
+      return link ? apiData(api.PUT('/api/issues/{issue_id}/relations/{related_id}', options))
+        : apiData(api.DELETE('/api/issues/{issue_id}/relations/{related_id}', options));
+    },
+    onSuccess: (_, { relatedID }) => Promise.all([id, relatedID].map(item =>
+      client.invalidateQueries({ queryKey: relationsKey(item) }))),
   });
 }

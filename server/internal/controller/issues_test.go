@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
@@ -17,14 +18,14 @@ func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 	ctx := context.Background()
 	human := sdk.New(f.e.ts.URL, f.token)
 	_, outsider := f.e.user("issue-outsider", sdk.RoleUser)
-	create := func(title string, parent int64) sdk.IssueDetail {
+	create := func(title string) sdk.IssueDetail {
 		t.Helper()
 		conversation, err := human.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "collaborative", Title: title})
 		if err != nil || conversation.Conversation.IssueID != 0 {
 			t.Fatal(conversation, err)
 		}
 		var out sdk.IssueDetail
-		if status := f.e.req(f.token, http.MethodPost, "/api/issues", sdk.CreateIssueRequest{Title: title, Body: "Original scope", ParentID: parent, ConversationID: conversation.Conversation.ID}, &out).StatusCode; status != 201 {
+		if status := f.e.req(f.token, http.MethodPost, "/api/issues", sdk.CreateIssueRequest{Title: title, Body: "Original scope", ConversationID: conversation.Conversation.ID}, &out).StatusCode; status != 201 {
 			t.Fatalf("create issue: %d", status)
 		}
 		if out.Issue.ID < 10000000 || out.Issue.ID > 99999999 || out.Issue.Status != "open" || out.Body.Version != 1 {
@@ -32,16 +33,33 @@ func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 		}
 		return out
 	}
-	root := create("Root", 0)
-	child := create("Child", root.Issue.ID)
+	root := create("First item")
+	other := create("Related item")
 	path := fmt.Sprintf("/api/issues/%d", root.Issue.ID)
-	v, err := human.GetConversation(ctx, "", child.Issue.ConversationID)
-	if err != nil || v.Conversation.Mode != "collaborative" || v.Conversation.ParentConversationID != "" || v.Conversation.IssueID != child.Issue.ID {
-		t.Fatalf("child issue must have its own root: %+v %v", v, err)
+	v, err := human.GetConversation(ctx, "", other.Issue.ConversationID)
+	if err != nil || v.Conversation.Mode != "collaborative" || v.Conversation.ParentConversationID != "" || v.Conversation.IssueID != other.Issue.ID {
+		t.Fatalf("related item must retain its own conversation: %+v %v", v, err)
 	}
-	var list sdk.IssuePage
-	if status := f.e.req(f.token, "GET", fmt.Sprintf("/api/issues?parent_issue_id=%d", root.Issue.ID), nil, &list).StatusCode; status != 200 || len(list.Items) != 1 || list.Items[0].ID != child.Issue.ID {
+	otherPath := fmt.Sprintf("/api/issues/%d", other.Issue.ID)
+	link := path + fmt.Sprintf("/relations/%d", other.Issue.ID)
+	reverse := otherPath + fmt.Sprintf("/relations/%d", root.Issue.ID)
+	for _, endpoint := range []string{link, reverse} {
+		if status := f.e.code(f.token, "PUT", endpoint, nil); status != 204 {
+			t.Fatal(status)
+		}
+	}
+	var list []sdk.Issue
+	if status := f.e.req(f.token, "GET", path+"/relations", nil, &list).StatusCode; status != 200 || len(list) != 1 || list[0].ID != other.Issue.ID {
 		t.Fatal(status, list)
+	}
+	if status := f.e.code(f.token, "DELETE", reverse, nil); status != 204 {
+		t.Fatal(status)
+	}
+	if status := f.e.req(f.token, "GET", path+"/relations", nil, &list).StatusCode; status != 200 || len(list) != 0 {
+		t.Fatal(status, list)
+	}
+	if status := f.e.code(f.token, "PUT", link, nil); status != 204 {
+		t.Fatal(status)
 	}
 	if status := f.e.code(outsider, "GET", path, nil); status != 404 {
 		t.Fatal(status)
@@ -78,8 +96,8 @@ func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 	if status := f.e.code(f.token, "POST", path+"/reopen", nil); status != 200 {
 		t.Fatal(status)
 	}
-	current, err := human.GetIssue(ctx, child.Issue.ID)
-	if err != nil || current.Issue.ParentID != root.Issue.ID || current.Issue.Status != "open" {
+	current, err := human.GetIssue(ctx, other.Issue.ID)
+	if err != nil || current.Issue.Status != "open" {
 		t.Fatal(current, err)
 	}
 	if status := f.e.code(f.token, "DELETE", path, nil); status != 204 {
@@ -91,10 +109,27 @@ func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 	if status := f.e.code(f.token, "GET", path, nil); status != 404 {
 		t.Fatal(status)
 	}
-	current, err = human.GetIssue(ctx, child.Issue.ID)
-	if err != nil || current.Issue.ParentID != 0 {
+	current, err = human.GetIssue(ctx, other.Issue.ID)
+	if err != nil || current.Issue.Status != "open" {
 		t.Fatal(current, err)
 	}
+	if status := f.e.req(f.token, "GET", otherPath+"/relations", nil, &list).StatusCode; status != 200 || len(list) != 0 {
+		t.Fatal(status, list)
+	}
+	var archived models.Issue
+	if err := f.e.st.DB.Take(&archived, "issue_id=?", root.Issue.ID).Error; err != nil || archived.DeletedAt == nil ||
+		archived.ConversationID != root.Issue.ConversationID {
+		t.Fatal(err, archived)
+	}
+	var versions, relations int64
+	if err := f.e.st.DB.Model(&models.IssueVersion{}).Where("issue_id=?", root.Issue.ID).Count(&versions).Error; err != nil || versions != 2 {
+		t.Fatal(err, versions)
+	}
+	if err := f.e.st.DB.Model(&models.ItemRelation{}).Where("item_id=? AND related_item_id=?", min(root.Issue.ID, other.Issue.ID), max(root.Issue.ID, other.Issue.ID)).
+		Count(&relations).Error; err != nil || relations != 1 {
+		t.Fatal(err, relations)
+	}
+
 }
 
 func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {

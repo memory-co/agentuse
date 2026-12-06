@@ -1,8 +1,9 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 
 // 中英文界面。中文界面使用「设备」「执行器」「问题」和「智能体」。
 // 选择记在 localStorage,没选过就跟浏览器语言。服务端返回的错误信息不翻译。
 export type Locale = 'zh' | 'en';
+export const ItemNameContext = createContext<string | undefined>(undefined);
 export const locales: { value: Locale; label: string }[] = [{ value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }];
 
 const zh = {
@@ -13,13 +14,13 @@ const zh = {
   'v4.attention': '需要关注',
   'v4.level': '用量',
   'v4.bind': '绑定会话',
-  'v4.bindIssue': '绑定问题',
+  'v4.bindIssue': '绑定{item}',
   'v4.unbound': '尚未绑定会话',
-  'v4.unboundIssue': '此会话尚未绑定问题',
+  'v4.unboundIssue': '此会话尚未绑定{item}',
   'v4.chooseConversation': '选择未绑定会话',
   'v4.bindHint': '绑定后无法改绑。',
-  'v4.deleteIssue': '删除此问题？',
-  'v4.deleteIssueText': '正文与更新记录将被删除。',
+  'v4.deleteIssue': '删除此{item}？',
+  'v4.deleteIssueText': '条目将从列表隐藏，编号、正文和更新记录会保留。',
   'v4.waiting': '等待回复',
   'v4.createLinked': '新建会话并绑定',
   'v4.workspaceView': '工作区共享',
@@ -53,7 +54,7 @@ const zh = {
   'users.existingAccount': '已有账号',
   'v4.assetSaved': '已收录到资产',
   'nav.explore': "探索",
-  'nav.rail.issues': '问题',
+  'nav.rail.issues': '{item}',
   'nav.rail.agents': '智能体',
   'nav.rail.devices': '设备',
   'nav.assets': "资产",
@@ -126,39 +127,43 @@ const zh = {
   'workspace.identifier': '工作区标识',
   'workspace.identityFixed': '名称和标识在工作区创建后固定。',
   'workspace.unavailable': '当前工作区不可访问',
+  'issue.noRelations': '暂无关联',
+  'issue.addRelation': '添加关联',
+  'issue.removeRelation': '解除关联',
+  'workspace.itemDefinition': '条目定义',
+  'workspace.itemCode': '条目代码',
+  'workspace.itemName': '条目名称',
+  'workspace.itemCodeHint': '代码用于 URL。以小写字母开头，可使用数字和连字符。',
+  'workspace.itemSaved': '条目定义已保存',
   'issue.title': "标题",
   'issue.open': "已打开",
   'issue.closed': "已关闭",
-  'issue.create': "新建问题",
-  'issue.createChild': "新建子问题",
-  'issue.empty': "暂无问题",
+  'issue.create': '新建{item}',
+  'issue.empty': '暂无{item}',
   'issue.body': "目标与验收",
   'issue.bodyPlaceholder': "记录已确认的目标、范围和验收标准",
   'issue.editBody': "编辑正文",
   'issue.saveBody': "保存正文",
   'issue.versions': "正文版本",
   'issue.bodyVersion': "版本",
-  'issue.children': "子问题",
-  'issue.noChildren': "暂无子问题",
-  'issue.related': "关联问题",
-  'issue.properties': "问题属性",
-  'issue.number': "编号",
+  'issue.related': '关联{item}',
+  'issue.properties': '{item}属性',
+  'issue.number': '{item}编号',
   'issue.status': "状态",
   'issue.execution': "执行状态",
   'issue.createdAt': "创建于",
   'issue.updates': "更新",
-  'issue.parent': "父问题",
   'issue.updatedAt': "更新于",
   'issue.updateLink': "链接",
   'issue.sourceMessage': "查看原消息",
   'issue.allUpdates': "全部更新",
   'issue.noUpdates': "暂无已发布的更新",
   'issue.more': "加载更多",
-  'issue.views': "问题视图",
-  'issue.detailsView': "问题",
+  'issue.views': '{item}视图',
+  'issue.detailsView': '{item}',
   'issue.conversationView': "对话",
-  'issue.close': "关闭问题",
-  'issue.reopen': "重新打开问题",
+  'issue.close': '关闭{item}',
+  'issue.reopen': '重新打开{item}',
   'issue.notePlaceholder': "补充备注",
   'issue.sent': "已发送到会话",
 
@@ -338,13 +343,13 @@ const en: Record<Key, string> = {
   'v4.attention': 'Needs attention',
   'v4.level': 'Usage',
   'v4.bind': 'Bind conversation',
-  'v4.bindIssue': 'Bind Issue',
+  'v4.bindIssue': 'Bind {item}',
   'v4.unbound': 'No conversation bound',
-  'v4.unboundIssue': 'This conversation is not bound to an Issue',
+  'v4.unboundIssue': 'This conversation has no linked {item}',
   'v4.chooseConversation': 'Choose an unbound conversation',
   'v4.bindHint': 'The binding cannot be reassigned.',
-  'v4.deleteIssue': 'Delete this Issue?',
-  'v4.deleteIssueText': 'The body and update history will be deleted.',
+  'v4.deleteIssue': 'Delete this {item}?',
+  'v4.deleteIssueText': 'The item is hidden and its ID, body, and updates are retained.',
   'v4.waiting': 'Waiting for a reply',
   'v4.createLinked': 'Create and bind a conversation',
   'v4.workspaceView': 'Shared in workspace',
@@ -378,7 +383,7 @@ const en: Record<Key, string> = {
   'users.existingAccount': 'Existing account',
   'v4.assetSaved': 'Added to assets',
   'nav.explore': "Explore",
-  'nav.rail.issues': 'Issues',
+  'nav.rail.issues': '{item}',
   'nav.rail.agents': 'Agents',
   'nav.rail.devices': 'Devices',
   'nav.assets': "Assets",
@@ -451,39 +456,43 @@ const en: Record<Key, string> = {
   'workspace.identifier': 'Workspace ID',
   'workspace.identityFixed': 'The name and ID are fixed when the workspace is created.',
   'workspace.unavailable': 'This workspace is unavailable',
+  'issue.noRelations': 'No related records',
+  'issue.addRelation': 'Add relation',
+  'issue.removeRelation': 'Remove relation',
+  'workspace.itemDefinition': 'Item definition',
+  'workspace.itemCode': 'Item code',
+  'workspace.itemName': 'Item name',
+  'workspace.itemCodeHint': 'The code is used in URLs. Start with a lowercase letter and use lowercase letters, digits, or hyphens.',
+  'workspace.itemSaved': 'Item definition saved',
   'issue.title': "Title",
   'issue.open': "Open",
   'issue.closed': "Closed",
-  'issue.create': "New issue",
-  'issue.createChild': "New child issue",
-  'issue.empty': "No issues yet",
+  'issue.create': 'New {item}',
+  'issue.empty': 'No {item} records yet',
   'issue.body': "Goals and acceptance",
   'issue.bodyPlaceholder': "Record the agreed goals, scope, and acceptance criteria",
   'issue.editBody': "Edit body",
   'issue.saveBody': "Save body",
   'issue.versions': "Body history",
   'issue.bodyVersion': "Body version",
-  'issue.children': "Child issues",
-  'issue.noChildren': "No child issues",
-  'issue.related': "Related issues",
-  'issue.properties': "Issue properties",
-  'issue.number': "Issue ID",
+  'issue.related': 'Related {item}',
+  'issue.properties': '{item} properties',
+  'issue.number': '{item} ID',
   'issue.status': "Status",
   'issue.execution': "Execution status",
   'issue.createdAt': "Created",
   'issue.updates': "Updates",
-  'issue.parent': "Parent issue",
   'issue.updatedAt': "Updated",
   'issue.updateLink': "Link",
   'issue.sourceMessage': "View source message",
   'issue.allUpdates': "All updates",
   'issue.noUpdates': "No published updates yet",
   'issue.more': "Load more",
-  'issue.views': "Issue views",
-  'issue.detailsView': "Issue",
+  'issue.views': '{item} views',
+  'issue.detailsView': '{item}',
   'issue.conversationView': "Conversation",
-  'issue.close': "Close issue",
-  'issue.reopen': "Reopen issue",
+  'issue.close': 'Close {item}',
+  'issue.reopen': 'Reopen {item}',
   'issue.notePlaceholder': "Add a note",
   'issue.sent': "Sent to conversation",
 
@@ -675,12 +684,17 @@ export function setLocale(l: Locale) {
 /** 按当前语言取文案,{name} 这样的占位换成 vars 里的值。 */
 export function t(key: Key, vars?: Record<string, string | number>) {
   const s = (current === 'zh' ? zh : en)[key] ?? key;
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+  return s.replace(/\{(\w+)\}/g, (placeholder, name) => {
+    if (vars && name in vars) return String(vars[name]);
+    if (name === 'item') return current === 'zh' ? '问题' : 'Issue';
+    return placeholder;
+  });
 }
 
 /** 组件里用：语言一换就重画。 */
 export function useT() {
   useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, getLocale);
-  return t;
+  const item = useContext(ItemNameContext);
+  return useCallback<typeof t>((key, vars) => t(key, item ? { item, ...vars } : vars), [item]);
 }
 export const useLocale = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, getLocale);

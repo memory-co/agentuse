@@ -18,11 +18,13 @@ The browser loads memberships from `GET /api/workspaces`. Deep links use `/{work
 
 One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../deviceService/readme.en.md)
 
+Workspace administrators set the item definition in General settings. The configured code is part of the URL. [Item service](../itemService/readme.en.md)
+
 ### 3. Database tables
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`, with `created_by` identifying the creator | Workspace identity, display name, and creation record |
+| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`, with `created_by` identifying the creator | Workspace identity, creation record, item URL code, and item name |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | Account membership and workspace role |
 
 `workspace_members.user_id` identifies the instance-wide account. The User service manages account identity and credentials. [User service](../userService/readme.en.md)

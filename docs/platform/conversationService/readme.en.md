@@ -28,7 +28,7 @@ A **Round** is a consecutive message range within one conversation. It can span 
 - **One notification per delegated round.** If a round includes work from the creating Agent, the server writes a `child_conversation` notification to the parent when the round settles. A round with only direct user input stays in the child. A round that includes both inputs still reports once.
 - **Review before resolving.** The coordinator reads the fixed child round, then resolves the child or sends a follow-up. The child result commits first and retries can deliver the parent notice without duplicating it. When the parent's bound Issue is closed, the notice is saved in the parent history without dispatching the Agent.
 
-An Issue and a Conversation can start independently and be linked later. The conversation response includes the linked `issue_id`. A closed Issue pauses new dispatches from its conversation. [Issue service and binding API](../issueService/readme.en.md)
+An Issue and a Conversation can start independently and be linked later. The conversation response includes the linked `issue_id`. A closed Issue pauses new dispatches from its conversation. [Item service and binding API](../itemService/readme.en.md)
 
 ### 4. Database tables
 

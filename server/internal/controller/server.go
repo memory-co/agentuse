@@ -16,7 +16,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service"
 	conversationservice "github.com/memory-co/agentuse/server/internal/service/conversation"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
-	issueservice "github.com/memory-co/agentuse/server/internal/service/issue"
+	itemservice "github.com/memory-co/agentuse/server/internal/service/item"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
@@ -100,6 +100,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.Serve
 func (s *Server) routes() {
 	s.mux.HandleFunc("/", s.handleWeb)
 	s.mux.HandleFunc("/api/", s.handleUnknownAPI)
+	s.mux.HandleFunc("/api/workspaces/{workspace_id}/{item_code}", s.handleWorkspaceItemAlias)
+	s.mux.HandleFunc("/api/workspaces/{workspace_id}/{item_code}/{rest...}", s.handleWorkspaceItemAlias)
 	s.mux.HandleFunc("GET /setup.sh", s.handleSetupScript)
 	s.mux.HandleFunc("GET /download/{file}", s.handleDownload)
 
@@ -149,7 +151,7 @@ func (s *Server) serviceErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "不存在")
 		return
 	}
-	if (errors.Is(err, issueservice.ErrConflict) || errors.Is(err, issueservice.ErrBinding)) || errors.Is(err, skillservice.ErrConflict) || errors.Is(err, conversationservice.ErrConversationBusy) || errors.Is(err, runservice.ErrQuestionClosed) || errors.Is(err, conversationservice.ErrConversationState) || errors.Is(err, runservice.ErrRunState) || errors.Is(err, conversationservice.ErrAttachmentReferenced) || errors.Is(err, conversationservice.ErrAttachmentPathConflict) || errors.Is(err, fileservice.ErrExists) {
+	if (errors.Is(err, itemservice.ErrConflict) || errors.Is(err, itemservice.ErrBinding)) || errors.Is(err, skillservice.ErrConflict) || errors.Is(err, conversationservice.ErrConversationBusy) || errors.Is(err, runservice.ErrQuestionClosed) || errors.Is(err, conversationservice.ErrConversationState) || errors.Is(err, runservice.ErrRunState) || errors.Is(err, conversationservice.ErrAttachmentReferenced) || errors.Is(err, conversationservice.ErrAttachmentPathConflict) || errors.Is(err, fileservice.ErrExists) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}

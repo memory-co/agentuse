@@ -28,8 +28,10 @@ export function useBrowserNotifications(userID: string, workspace: string) {
           const notice = JSON.parse(event.data) as BrowserNotice;
           if (notice.type === 'ready') {
             delay = 1000;
+            void refreshWorkspaces();
             refresh([{ resource: 'reset' }]);
           } else if (notice.type === 'changed' && Array.isArray(notice.changes)) {
+            if (notice.changes.some(change => change.resource === 'workspaces')) void refreshWorkspaces();
             refresh(notice.changes);
           }
         } catch { /* Ignore malformed notifications; reconnect reconciles state. */ }

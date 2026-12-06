@@ -51,8 +51,7 @@ export function conversationChangeQueries(id?: string, parent?: string): QueryFi
 
 export function invalidateConversation(queryClient: QueryClient, conversation: ConversationScope) {
   if (conversation.issue_id) {
-    void queryClient.invalidateQueries({ queryKey: ['issues', 'list'] });
-    void queryClient.invalidateQueries({ queryKey: ['issues', 'detail', conversation.issue_id] });
+    void queryClient.invalidateQueries({ queryKey: ['issues'] });
   }
   for (const filter of conversationChangeQueries(conversation.id, conversation.parent_conversation_id)) {
     void queryClient.invalidateQueries(filter);

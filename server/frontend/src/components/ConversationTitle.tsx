@@ -38,7 +38,7 @@ export function ConversationTitle({ conversation, onDeleted }: { conversation: C
 
   return <>
     <Menu.Root modal={false}>
-      <Menu.Trigger ref={trigger} render={<Button variant="ghost" size="sm" className="min-w-0 max-w-full shrink justify-start gap-1.5 px-2 font-semibold data-popup-open:bg-accent" />}>
+      <Menu.Trigger ref={trigger} render={<Button variant="ghost" size="sm" className="min-w-0 max-w-full shrink justify-start gap-1.5 px-2 text-base leading-6 font-semibold data-popup-open:bg-accent" />}>
         <span className="truncate">{conversation.title || t('nav.explore')}</span>
         <ChevronDown className="shrink-0 text-muted-foreground" />
       </Menu.Trigger>

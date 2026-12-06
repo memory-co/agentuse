@@ -22,7 +22,7 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
     {open && <section aria-label={detailLabel} className="flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
       <header className="workspace-pane-header flex-nowrap justify-between">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate text-sm font-semibold">{detailLabel}</h2>
+          <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
           {detailNavigation}
         </div>
         {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}

@@ -1,10 +1,8 @@
-## Manage Issues
+## Manage items
 
-1. Open an Issue from the list or board to review its description, versions, and Updates. Use **New Issue** to start another.
-2. Select **Conversation** next to the title to discuss the work on the same page. If the Issue has no conversation yet, bind an existing one or create and bind a new one. Select **Issue** to return to the description and Updates. Messages sent from the Issue also go into that conversation.
-3. Save filters as personal or workspace views for later use.
+1. Open an item from the list or board to review its goal, body versions, and updates. Use the new-item button to create one. The sidebar shows the workspace's configured name, such as Issue or Requirement.
+2. Select **Conversation** beside the title to view or bind a conversation on the same page. Messages sent from a bound item appear in that conversation.
+3. Open the **Related** tab and enter another item's ID to link it. The items keep their own state and conversations.
+4. Save filters as personal or workspace views for later use.
 
-### Learn about the platform design
-
-- [How views are saved and shared](../../../platform/viewService/readme.en.md)
-- [How Issues bind to conversations](../../../platform/conversationService/readme.en.md)
+[Item service design](../../../platform/itemService/readme.en.md) · [How views are saved and shared](../../../platform/viewService/readme.en.md)

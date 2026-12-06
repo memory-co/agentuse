@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
@@ -39,6 +40,43 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 201, item)
+}
+
+func (s *Server) handleUpdateItemDefinition(w http.ResponseWriter, r *http.Request) {
+	var input sdk.UpdateItemDefinitionRequest
+	if err := readMessageJSON(r, &input); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	item, err := s.service.WorkspaceService.UpdateItemDefinition(r.Context(), currentUser(r).ID, input)
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	s.service.BrowserChanges.Publish(notification.Change{WorkspaceID: item.ID, Resource: "workspaces", ID: item.ID})
+	writeJSON(w, 200, item)
+}
+
+// Aliases reuse the registered issue handlers and their workspace authorization.
+func (s *Server) handleWorkspaceItemAlias(w http.ResponseWriter, r *http.Request) {
+	id, code := r.PathValue("workspace_id"), r.PathValue("item_code")
+	if !s.matchesItemCode(r, id, code) {
+		s.handleUnknownAPI(w, r)
+		return
+	}
+	prefix := "/api/workspaces/" + id + "/"
+	next := r.Clone(r.Context())
+	next.URL.Path = prefix + "issues" + strings.TrimPrefix(r.URL.Path, prefix+code)
+	next.URL.RawPath = ""
+	s.mux.ServeHTTP(w, next)
+}
+
+func (s *Server) matchesItemCode(r *http.Request, id, code string) bool {
+	if s.service == nil || !workspace.ValidItemCode(code) {
+		return false
+	}
+	current, err := s.service.WorkspaceService.ItemCode(r.Context(), id)
+	return err == nil && current == code
 }
 
 func (s *Server) handleWorkspaceMember(w http.ResponseWriter, r *http.Request) {

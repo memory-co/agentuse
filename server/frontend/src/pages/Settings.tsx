@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ErrorState } from '@/components/Shared';
 import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { platformDocs } from '@/help/platform';
@@ -8,9 +10,9 @@ import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
 import { AddMember, Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
-import type { Workspace } from '@/services/workspaces';
+import { useUpdateItemDefinition, type ItemDefinition, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
-import { workspaceHref } from '@/lib/workspace';
+import { defaultItemCode, defaultItemName, workspaceHref } from '@/lib/workspace';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 
 export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
@@ -71,7 +73,7 @@ function SettingsHeader({ title, icon: Icon, leading, action }: {
 function PlatformDesignDocs({ topicID }: { topicID?: string }) {
   const t = useT();
   const topics = platformDocs[useLocale()];
-  const active = topics.find(topic => topic.id === topicID) ?? topics[0];
+  const active = topics.find(topic => topic.id === (topicID === 'issue' ? 'item' : topicID)) ?? topics[0];
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <WorkspaceSidebar className="p-3 pt-4">{close =>
@@ -101,7 +103,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
-    : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} />
+    : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} canEdit={me.role === 'admin'} />
     : <div className="grid gap-3">
       <p className="font-medium">{me.name}</p>
       <p className="break-all text-sm text-muted-foreground">{me.id}</p>
@@ -125,19 +127,57 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   </div>;
 }
 
-function WorkspaceGeneral({ workspace }: { workspace: Workspace }) {
+function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
-  return <div className="grid max-w-lg gap-2">
-    <dl className="divide-y rounded-lg border text-sm">
-      <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
-        <dt className="font-medium">{t('workspace.name')}</dt>
-        <dd className="break-words sm:text-right">{workspace.name}</dd>
-      </div>
-      <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
-        <dt className="font-medium">{t('workspace.identifier')}</dt>
-        <dd className="break-all font-mono sm:text-right">{workspace.workspace_id}</dd>
-      </div>
-    </dl>
-    <p className="text-xs text-muted-foreground">{t('workspace.identityFixed')}</p>
+  return <div className="grid max-w-lg gap-6">
+    <div className="grid gap-2">
+      <dl className="divide-y rounded-lg border text-sm">
+        <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+          <dt className="font-medium">{t('workspace.name')}</dt>
+          <dd className="break-words sm:text-right">{workspace.name}</dd>
+        </div>
+        <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+          <dt className="font-medium">{t('workspace.identifier')}</dt>
+          <dd className="break-all font-mono sm:text-right">{workspace.workspace_id}</dd>
+        </div>
+      </dl>
+      <p className="text-xs text-muted-foreground">{t('workspace.identityFixed')}</p>
+    </div>
+    <ItemDefinitionForm workspace={workspace} canEdit={canEdit} />
   </div>;
+}
+
+function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
+  const t = useT();
+  const update = useUpdateItemDefinition(workspace.workspace_id);
+  const [draft, setDraft] = useState<ItemDefinition>();
+  const current = { item_code: workspace.item_code || defaultItemCode, item_name: workspace.item_name || defaultItemName };
+  const values = draft ?? current;
+  const name = values.item_name.trim();
+  const validCode = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(values.item_code);
+  const changed = values.item_code !== current.item_code || name !== current.item_name;
+  const editable = canEdit && !update.isPending;
+  return <form className="grid gap-3" onSubmit={event => {
+    event.preventDefault();
+    if (editable && changed && name && validCode) {
+      update.mutate({ ...values, item_name: name }, { onSuccess: () => setDraft(undefined) });
+    }
+  }}>
+    <h2 className="text-sm font-semibold">{t('workspace.itemDefinition')}</h2>
+    <label className="grid gap-1.5 text-sm">
+      {t('workspace.itemName')}
+      <Input required maxLength={40} value={values.item_name} readOnly={!editable}
+        onChange={event => setDraft({ ...values, item_name: event.target.value })} />
+    </label>
+    <label className="grid gap-1.5 text-sm">
+      {t('workspace.itemCode')}
+      <Input required maxLength={32} autoCapitalize="none" spellCheck={false} value={values.item_code} readOnly={!editable}
+        onChange={event => setDraft({ ...values, item_code: event.target.value })} />
+    </label>
+    <p className="text-xs text-muted-foreground">{t('workspace.itemCodeHint')}</p>
+    <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-xs">/{workspace.workspace_id}/{values.item_code}</code>
+    {update.isError && <ErrorState error={update.error} />}
+    {update.isSuccess && !changed && <p role="status" className="text-xs text-muted-foreground">{t('workspace.itemSaved')}</p>}
+    {canEdit && <Button className="justify-self-end" size="sm" type="submit" disabled={!editable || !changed || !name || !validCode}>{t('common.save')}</Button>}
+  </form>;
 }

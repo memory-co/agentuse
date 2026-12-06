@@ -35,41 +35,41 @@ export const featureHelp = {
   issues: {
     zh: topics('zh', [
       ['跟踪目标、进展和对话', issueUseZh, 'server/issues/use/readme.md'],
-      ['创建问题并关联会话', `## 接入问题 API
+      ['创建条目并关联会话', `## 接入条目 API
 
-- 用 \`POST /api/workspaces/{workspace_id}/issues\` 创建问题。
-- 用 \`PUT /api/workspaces/{workspace_id}/issues/{issue_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
+- 用 \`POST /api/workspaces/{workspace_id}/{item_code}\` 创建条目，路径使用工作区的条目代码。
+- 用 \`PUT /api/workspaces/{workspace_id}/{item_code}/{issue_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
 
 ${apiDocs.zh}`],
-      ['问题、正文版本、更新和子问题', `## 问题的组成
+      ['条目、正文版本、更新和关联', `## 条目的组成
 
-**问题**有独立编号，状态为开放或关闭。正文修改产生新版本，状态变化独立记录。**更新**可以引用一条或多条原始会话消息，也可以继续修订。
+**条目**有独立编号，状态为开放或关闭。正文修改产生新版本，状态变化独立记录。**更新**可以引用一条或多条原始会话消息，也可以继续修订。
 
-每个问题可以有自己的会话，绑定关系是一对一。子问题之间的关系和执行子会话之间的关系各自独立。`],
+每个条目可以有自己的会话，绑定关系是一对一。条目之间可以关联，各自维护状态和会话。`],
       ['为什么无法绑定已有会话', `## 为什么绑定失败？
 
-确认两者位于同一个工作区，且你可以操作两条记录。问题或会话一旦绑定，就只能继续使用同一对绑定。
+确认两者位于同一个工作区，且你可以操作两条记录。条目或会话一旦绑定，就只能继续使用同一对绑定。
 
-### 为什么问题中没有看到这条更新？
+### 为什么条目中没有看到这条更新？
 
-用户发送的信息先成为会话消息。协调智能体发布更新并关联原消息后，这条更新才会出现在问题中。`],
+用户发送的信息先成为会话消息。协调智能体发布更新并关联原消息后，这条更新才会出现在条目中。`],
     ]),
     en: topics('en', [
       ['Track objectives, progress, and conversations', issueUseEn, 'server/issues/use/readme.en.md'],
-      ['Create Issues and bind conversations', `## Use the Issues API
+      ['Create items and bind conversations', `## Use the item API
 
-- Create an Issue with \`POST /api/workspaces/{workspace_id}/issues\`.
-- Bind it with \`PUT /api/workspaces/{workspace_id}/issues/{issue_id}/conversation\`. Supply a \`conversation_id\` or set \`create_conversation\` to create and bind a new one.
+- Create an item with \`POST /api/workspaces/{workspace_id}/{item_code}\` using the workspace item code.
+- Bind it with \`PUT /api/workspaces/{workspace_id}/{item_code}/{issue_id}/conversation\`. Supply a \`conversation_id\` or set \`create_conversation\` to create and bind a new one.
 
 ${apiDocs.en}`],
-      ['Issues, body versions, Updates, and child Issues', `## What an Issue contains
+      ['Items, body versions, Updates, and relations', `## What an item contains
 
-An Issue has its own number and open or closed status. Editing its description creates a body version. An Update references one or more source messages and can be revised.
+An item has its own number and open or closed status. Editing its description creates a body version. An Update references one or more source messages and can be revised.
 
-Each Issue may bind one conversation. The child Issue hierarchy is separate from execution child conversations.`],
+Each item can bind one conversation. Related items keep their own status and conversations.`],
       ['Troubleshoot failed bindings and missing Updates', `## Why did binding fail?
 
-Make sure you can access both records in the same workspace. A bound Issue or conversation can only keep its existing pairing.
+Make sure you can access both records in the same workspace. A bound item or conversation can only keep its existing pairing.
 
 ### Why did my message not appear in Updates?
 

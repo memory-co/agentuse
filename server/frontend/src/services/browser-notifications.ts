@@ -20,11 +20,11 @@ function queriesForChange(change: Change): QueryFilters[] {
       if (detailOnly) return runs;
       return [
         ...conversationChangeQueries(id, parent), ...runs, { queryKey: ['explore-overview'] }, { queryKey: ['models'] },
-        ...(issueId ? [{ queryKey: ['issues', 'list'] }, { queryKey: ['issues', 'detail', issueId] }] : []),
+        ...(issueId ? [{ queryKey: ['issues'] }] : []),
       ];
     }
     case 'attachments': return id ? [attachmentListQuery(id), { queryKey: ['assets'] }] : [];
-    case 'issues': return [{ queryKey: ['issues', 'list'] }, ...(issueId ? [{ queryKey: ['issues', 'detail', issueId] }] : [])];
+    case 'issues': return [{ queryKey: ['issues'] }];
     case 'agents': return agentChangeQueries(id);
     case 'skills': return skillChangeQueries(id);
     case 'devices': return [deviceChangeQuery];

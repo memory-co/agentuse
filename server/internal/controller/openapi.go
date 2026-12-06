@@ -153,7 +153,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		}
 		api.OpenAPI().AddOperation(op)
 		switch tag {
-		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "issue", "catalog", "asset", "view":
+		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "item", "catalog", "asset", "view":
 			if !strings.HasPrefix(path, "/api/client/") {
 				scopedOperations = append(scopedOperations, workspaceOperation{op, path, handler})
 				handler = workspaceRoute(handler)
@@ -281,23 +281,27 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
-	bind("GET", "/api/issues", "list-issues", "分页读取问题", "issue", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList, issuePageCursor, &huma.Param{Name: "parent_issue_id", In: "query", Description: "可选父问题编号", Schema: &huma.Schema{Type: "integer"}}, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"))
-	bind("POST", "/api/issues", "create-issue", "创建问题，可绑定已有会话", "issue", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
-	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取问题及当前正文", "issue", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "删除问题和绑定会话", "issue", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
-	bind("PUT", "/api/issues/{issue_id}/conversation", "bind-issue-conversation", "Bind a conversation and Issue once", "issue", user, agentuse.BindIssueConversation{}, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("POST", "/api/issues/{issue_id}/close", "close-issue", "关闭问题", "issue", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("POST", "/api/issues/{issue_id}/reopen", "reopen-issue", "重开问题", "issue", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("PATCH", "/api/issues/{issue_id}/body", "edit-issue-body", "基于当前正文版本修改正文", "issue", conversation, agentuse.IssueBodyRequest{}, agentuse.IssueVersion{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/versions", "list-issue-versions", "分页读取问题正文历史", "issue", conversation, nil, agentuse.IssueVersionPage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/versions/{version}", "get-issue-version", "读取指定问题正文版本", "issue", conversation, nil, agentuse.IssueVersion{}, 200, s.handleIssue)
-	bind("GET", "/api/conversations/{id}/issue", "get-conversation-issue", "读取会话绑定的问题", "issue", conversation, nil, agentuse.IssueDetail{}, 200, s.handleConversationIssue)
-	bind("GET", "/api/issues/{issue_id}/messages", "list-issue-source-messages", "读取最近会话消息 ID 和简短预览", "issue", conversation, nil, []agentuse.IssueUpdateSource{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取问题更新", "issue", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定问题更新", "issue", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
+	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList, issuePageCursor, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"))
+	bind("POST", "/api/issues", "create-issue", "创建条目，可绑定已有会话", "item", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
+	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取条目及当前正文", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "归档条目，清理绑定会话", "item", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
+	bind("PUT", "/api/issues/{issue_id}/conversation", "bind-issue-conversation", "Bind a conversation and item once", "item", user, agentuse.BindIssueConversation{}, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("POST", "/api/issues/{issue_id}/close", "close-issue", "关闭条目", "item", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("POST", "/api/issues/{issue_id}/reopen", "reopen-issue", "重开条目", "item", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
+	bind("PATCH", "/api/issues/{issue_id}/body", "edit-issue-body", "基于当前正文版本修改正文", "item", conversation, agentuse.IssueBodyRequest{}, agentuse.IssueVersion{}, 200, s.handleIssue)
+	bind("GET", "/api/issues/{issue_id}/versions", "list-issue-versions", "分页读取条目正文历史", "item", conversation, nil, agentuse.IssueVersionPage{}, 200, s.handleIssue, issuePageCursor)
+	bind("GET", "/api/issues/{issue_id}/versions/{version}", "get-issue-version", "读取指定条目正文版本", "item", conversation, nil, agentuse.IssueVersion{}, 200, s.handleIssue)
+	bind("GET", "/api/conversations/{id}/issue", "get-conversation-issue", "读取会话绑定的问题", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleConversationIssue)
+	bind("GET", "/api/issues/{issue_id}/relations", "list-item-relations", "列出可见的关联条目", "item", user, nil, []agentuse.Issue{}, 200, s.handleItemRelations)
+	bind("PUT", "/api/issues/{issue_id}/relations/{related_id}", "link-item", "关联两个条目", "item", user, nil, nil, 204, s.handleItemRelations)
+	bind("DELETE", "/api/issues/{issue_id}/relations/{related_id}", "unlink-item", "解除两个条目的关联", "item", user, nil, nil, 204, s.handleItemRelations)
+
+	bind("GET", "/api/issues/{issue_id}/messages", "list-issue-source-messages", "读取最近会话消息 ID 和简短预览", "item", conversation, nil, []agentuse.IssueUpdateSource{}, 200, s.handleIssue)
+	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取条目更新", "item", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
+	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定条目更新", "item", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
 	issueCoordinator := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅绑定会话的协调 Agent 可调用。"}
-	bind("POST", "/api/issues/{issue_id}/updates", "publish-issue-update", "发布问题更新并引用原消息", "issue", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 201, s.handleIssue)
-	bind("PATCH", "/api/issues/{issue_id}/updates/{update_id}", "edit-issue-update", "修改原问题更新", "issue", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 200, s.handleIssue)
+	bind("POST", "/api/issues/{issue_id}/updates", "publish-issue-update", "发布条目更新并引用原消息", "item", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 201, s.handleIssue)
+	bind("PATCH", "/api/issues/{issue_id}/updates/{update_id}", "edit-issue-update", "修改原条目更新", "item", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 200, s.handleIssue)
 
 	bind("GET", "/api/conversations", "list-conversations", "列出顶层对话或指定父对话的直接子对话", "conversation", conversation, nil, []agentuse.Conversation{}, 200, s.handleListConversations, query("parent_conversation_id", "父对话 ID；由 Agent 创建子对话，返回的 parent_agent_id 固定记录发起者"))
 	bind("POST", "/api/conversations", "create-conversation", "创建会话，可同时发送首条消息", "conversation", conversation, agentuse.CreateConversationRequest{}, agentuse.CreateConversationResponse{}, 201, s.handleCreateConversation)
@@ -341,6 +345,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		op := *item.operation
 		op.Path = "/api/workspaces/{workspace_id}" + strings.TrimPrefix(op.Path, "/api")
 		op.OperationID = "workspace-" + op.OperationID
+		if strings.HasPrefix(item.path, "/api/issues") {
+			op.Description += " 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。"
+		}
 		op.Parameters = append(append([]*huma.Param{}, op.Parameters...), &huma.Param{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string"}})
 		api.OpenAPI().AddOperation(&op)
 		route := op
@@ -353,6 +360,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	bind("GET", "/api/workspaces", "list-workspaces", "列出账号加入的工作区", "workspace", user, nil, []agentuse.Workspace{}, 200, s.handleListWorkspaces)
 	bind("POST", "/api/workspaces", "create-workspace", "创建工作区", "workspace", admin, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 201, s.handleCreateWorkspace)
+	bind("PUT", "/api/workspaces/{workspace_id}/item-definition", "update-item-definition", "修改工作区条目的名称及 URL 代码", "workspace", apiAccess{security: config.Security}, agentuse.UpdateItemDefinitionRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleUpdateItemDefinition)))
 	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	return api.OpenAPI()

@@ -3,11 +3,12 @@ import { useState, type ReactNode } from 'react';
 import { ChevronDown, GitBranch, ListChecks } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Markdown } from '@/components/Markdown';
-import { CreateIssueForm, IssueLabel, IssueLinks } from '@/pages/Issues';
-import { useEditIssueBody, useIssues, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
+import { IssueLabel, IssueLinks } from '@/pages/Issues';
+import { useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
 import { cn, fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
@@ -37,8 +38,8 @@ export function IssueViewSwitch({ view, onChange }: {
   const t = useT();
   const labels = { issue: t('issue.detailsView'), conversation: t('issue.conversationView') };
   return <div role="group" aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
-    {(['issue', 'conversation'] as const).map(item => <button key={item} type="button" aria-pressed={item === view} onClick={() => onChange(item)}
-      className={cn('rounded-md px-3 py-1.5 text-sm font-medium leading-5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+    {(['issue', 'conversation'] as const).map(item => <button key={item} type="button" aria-pressed={item === view} onClick={() => onChange(item)} title={labels[item]}
+      className={cn('max-w-24 truncate rounded-md px-3 py-1.5 text-sm font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:max-w-40',
         item === view ? 'bg-card text-foreground shadow-xs ring-1 ring-border' : 'text-muted-foreground hover:text-foreground')}>
       {labels[item]}
     </button>)}
@@ -138,25 +139,23 @@ export function IssuePanel({ detail, selectedUpdate, children }: { detail: Issue
 
 function RelatedIssues({ issue }: { issue: Issue }) {
   const t = useT();
-  const children = useIssues(issue.issue_id);
-  const [addingChild, setAddingChild] = useState(false);
-  const childIssues = children.data?.pages.flatMap(p => p.items) ?? [];
-  return <div className="grid min-w-0 gap-5">
-    {issue.parent_issue_id && <section className="grid gap-2">
-      <h3 className="text-sm font-semibold">{t('issue.parent')}</h3>
-      <a href={workspaceHref(`/issues/${issue.parent_issue_id}`)} className="w-fit rounded-md border px-3 py-2 text-sm tabular-nums text-link hover:bg-accent/60">#{issue.parent_issue_id}</a>
-    </section>}
-    <section className="grid gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{t('issue.children')}</h3>
-        <Button size="sm" variant="outline" onClick={() => setAddingChild(true)}>{t('issue.createChild')}</Button>
-      </div>
-      {addingChild && <CreateIssueForm parent={issue.issue_id} onClose={() => setAddingChild(false)} />}
-      {children.isPending ? <Loading /> : children.isError ? <ErrorState error={children.error} /> : childIssues.length
-        ? <IssueLinks issues={childIssues} />
-        : <p className="text-sm text-muted-foreground">{t('issue.noChildren')}</p>}
-      {children.hasNextPage && <Button className="justify-self-center" size="sm" variant="ghost" disabled={children.isFetchingNextPage} onClick={() => void children.fetchNextPage()}>{t('issue.more')}</Button>}
-    </section>
+  const related = useItemRelations(issue.issue_id);
+  const change = useChangeItemRelation(issue.issue_id);
+  const [value, setValue] = useState('');
+  const valid = /^[1-9]\d{7}$/.test(value.trim()) && Number(value) !== issue.issue_id;
+  return <div className="grid min-w-0 gap-3">
+    <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+      event.preventDefault();
+      if (valid && !change.isPending) change.mutate({ relatedID: Number(value), link: true }, { onSuccess: () => setValue('') });
+    }}>
+      <Input className="w-40" aria-label={t('issue.number')} placeholder={t('issue.number')} inputMode="numeric"
+        value={value} onChange={event => setValue(event.target.value)} maxLength={8} />
+      <Button size="sm" variant="outline" type="submit" disabled={!valid || change.isPending}>{t('issue.addRelation')}</Button>
+    </form>
+    {change.isError && <ErrorState error={change.error} />}
+    {related.isPending ? <Loading /> : related.isError ? <ErrorState error={related.error} /> : related.data.length
+      ? <IssueLinks issues={related.data} disabled={change.isPending} onUnlink={relatedID => change.mutate({ relatedID, link: false })} />
+      : <p className="text-sm text-muted-foreground">{t('issue.noRelations')}</p>}
   </div>;
 }
 

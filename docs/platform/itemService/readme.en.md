@@ -1,0 +1,45 @@
+## itemService · Item service
+
+An item records work to deliver, including its objective, acceptance criteria, and confirmed progress. A workspace can call these records Issues or Requirements and use the same body, status, relation, and conversation features.
+
+### Workspace definition and URL
+
+Workspace administrators set `item_code` and `item_name` in **Settings → Workspace → General**. The default is `issue` and 「问题」, displayed as Issue in English. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{workspace_id}/requirement` and a record is `/{workspace_id}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
+
+Codes start with a lowercase letter and can contain lowercase letters, digits, and hyphens up to 32 characters. System route names are reserved. Old `/issues` web links resolve to the configured route. The stable `/api/issues` and workspace-scoped `/issues` APIs remain available for SDK calls.
+
+### Conversations, relations, and deletion
+
+An item and a conversation can start independently and be bound one-to-one within the same workspace and owner. A bound conversation must be idle or resolved before its item closes. Notes and in-flight results can still arrive, and reopening allows new dispatches. [Conversation service](../conversationService/readme.en.md)
+
+Items can be related in either direction, with one row per pair. Each item owns its state, body, and conversation. Access to both is required to link them. Unlinking hides the relation. Soft-deleting an item retains its versions, updates, and relations. Active lists and relation views show available records, and the existing conversation deletion rules continue to apply to bound conversations.
+
+Item IDs are random eight-digit numbers. The primary key prevents collisions, and soft-deleted rows keep their IDs. On upgrade, former parent relationships become ordinary relations, and prior hard-deleted reservations become tombstones.
+
+### Database tables
+
+| Table | Key fields | Responsibility |
+| --- | --- | --- |
+| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`, `item_name` | Workspace URL segment and display name |
+| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `workspace_id`, `conversation_id`, `deleted_at` | Identity, conversation binding, status, and deletion marker |
+| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
+| [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | Body revisions with authors and source messages |
+| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)` | Ordered progress and publication metadata |
+| [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`, `position` | Source messages cited by updates and their ordering |
+
+Body edits use the current version number. An active root collaborative Run can publish updates that cite saved conversation messages.
+
+### API
+
+Use the prefix `/api/workspaces/{workspace_id}`. Substitute the workspace code for `{item_code}`.
+
+| Task | Method and path |
+| --- | --- |
+| Configure the workspace definition | `PUT /item-definition` with `item_code` and `item_name` |
+| Create, list, or read | `POST /{item_code}`, `GET /{item_code}`, `GET /{item_code}/{issue_id}` |
+| Read or change relations | `GET /{item_code}/{issue_id}/relations`, `PUT` or `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
+| Bind or find a conversation | `PUT /{item_code}/{issue_id}/conversation`, `GET /conversations/{id}/issue` |
+| Body, messages, and updates | `/body`, `/versions`, `/messages`, and `/updates` under `/{item_code}/{issue_id}` |
+| Close, reopen, or soft-delete | `POST /{item_code}/{issue_id}/close`, `POST /{item_code}/{issue_id}/reopen`, `DELETE /{item_code}/{issue_id}` |
+
+[Using items](../../server/issues/use/readme.en.md) · [Workspace service](../workspaceService/readme.en.md) · [API reference](../../server/api.md)

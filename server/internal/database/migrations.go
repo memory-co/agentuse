@@ -26,6 +26,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: InitialMigration, Migrate: initializeV4},
 		{ID: "0002_v4_browser_jwt", Migrate: migrateBrowserJWT},
 		{ID: "0003_v4_assets", Migrate: migrateAssets},
+		{ID: "0004_v4_workspace_items", Migrate: migrateItems},
 	}
 }
 
@@ -47,7 +48,7 @@ func initializeV4(db *gorm.DB) error {
 		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
 		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
 		&models.Skill{}, &models.SkillVersion{}, &models.File{}, &models.FileUse{}, &models.Run{}, &models.RunFileOutput{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
-		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
+		&models.Issue{}, &models.ItemRelation{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
 		&models.Asset{}, &models.View{}, &models.TransactionLock{},
 	}
 	for _, model := range tableModels {
@@ -71,7 +72,7 @@ func initializeV4(db *gorm.DB) error {
 	for _, index := range []struct{ name, table, columns string }{
 		{"conversations_workspace_parent", "conversations", "workspace_id,parent_conversation_id,created_at,id"},
 		{"messages_workspace_conversation", "messages", "workspace_id,conversation_id,seq"},
-		{"issues_workspace_parent", "issues", "workspace_id,parent_issue_id,issue_id"},
+		{"issues_workspace_active", "issues", "workspace_id,deleted_at,issue_id"},
 		{"runs_workspace_conversation", "runs", "workspace_id,conversation_id,created_at,id"},
 		{"runs_workspace_updated", "runs", "workspace_id,updated_at"},
 		{"run_events_run_page", "run_events", "conversation_id,run_id,id"},

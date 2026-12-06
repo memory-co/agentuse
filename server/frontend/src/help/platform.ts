@@ -25,8 +25,8 @@ import workspaceTopologyEn from '../../../../docs/platform/workspaceService/topo
 import userZh from '../../../../docs/platform/userService/readme.md?raw';
 import userEn from '../../../../docs/platform/userService/readme.en.md?raw';
 
-import issueZh from '../../../../docs/platform/issueService/readme.md?raw';
-import issueEn from '../../../../docs/platform/issueService/readme.en.md?raw';
+import itemZh from '../../../../docs/platform/itemService/readme.md?raw';
+import itemEn from '../../../../docs/platform/itemService/readme.en.md?raw';
 import fileZh from '../../../../docs/platform/fileService/readme.md?raw';
 import fileEn from '../../../../docs/platform/fileService/readme.en.md?raw';
 import assetZh from '../../../../docs/platform/assetService/readme.md?raw';
@@ -41,7 +41,7 @@ export const platformDocs = {
     { id: 'view', icon: LayoutGrid, title: '视图服务', body: viewZh, source: 'platform/viewService/readme.md' },
     { id: 'conversation', icon: MessagesSquare, title: '会话服务', body: conversationZh, source: 'platform/conversationService/readme.md',
       images: new Map([['./topology.svg', topologyZh], ['./nesting.svg', nestingZh]]) },
-    { id: 'issue', icon: ListChecks, title: '问题服务', body: issueZh, source: 'platform/issueService/readme.md' },
+    { id: 'item', icon: ListChecks, title: '条目服务', body: itemZh, source: 'platform/itemService/readme.md' },
     { id: 'file', icon: Files, title: '文件服务', body: fileZh, source: 'platform/fileService/readme.md' },
     { id: 'asset', icon: Box, title: '资产服务', body: assetZh, source: 'platform/assetService/readme.md' },
     { id: 'run', icon: Activity, title: '执行服务', body: runZh, source: 'platform/runService/readme.md',
@@ -58,7 +58,7 @@ export const platformDocs = {
     { id: 'view', icon: LayoutGrid, title: 'View service', body: viewEn, source: 'platform/viewService/readme.en.md' },
     { id: 'conversation', icon: MessagesSquare, title: 'Conversation service', body: conversationEn, source: 'platform/conversationService/readme.en.md',
       images: new Map([['./topology.en.svg', topologyEn], ['./nesting.en.svg', nestingEn]]) },
-    { id: 'issue', icon: ListChecks, title: 'Issue service', body: issueEn, source: 'platform/issueService/readme.en.md' },
+    { id: 'item', icon: ListChecks, title: 'Item service', body: itemEn, source: 'platform/itemService/readme.en.md' },
     { id: 'file', icon: Files, title: 'File service', body: fileEn, source: 'platform/fileService/readme.en.md' },
     { id: 'asset', icon: Box, title: 'Asset service', body: assetEn, source: 'platform/assetService/readme.en.md' },
     { id: 'run', icon: Activity, title: 'Execution service', body: runEn, source: 'platform/runService/readme.en.md',

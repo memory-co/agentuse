@@ -1,5 +1,5 @@
-// Package issue owns Issue records, body revisions and published Updates.
-package issue
+// Package item owns workspace items, body revisions and published Updates.
+package item
 
 import (
 	"context"
@@ -68,20 +68,12 @@ func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueReq
 		return sdk.IssueDetail{}, err
 	}
 	defer tx.Rollback()
-	if req.ParentID != 0 {
-		if _, _, err = s.lookup(ctx, tx, u, nil, req.ParentID); err != nil {
-			return sdk.IssueDetail{}, err
-		}
-	}
-	id, err := database.ReserveIssueNumber(ctx, tx)
+	id, err := allocateNumber(tx)
 	if err != nil {
 		return sdk.IssueDetail{}, err
 	}
 	now := s.Now().Unix()
 	record := models.Issue{WorkspaceID: workspace.ID(ctx), IssueID: id, Title: models.Text(title), Owner: u.ID, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
-	if req.ParentID != 0 {
-		record.ParentIssueID = &req.ParentID
-	}
 	if req.ConversationID != "" {
 		if _, err := s.checkBinding(ctx, tx, u, record, req.ConversationID); err != nil {
 			return sdk.IssueDetail{}, err
@@ -191,7 +183,7 @@ func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, convers
 	if closed && v.Status != sdk.ConversationIdle && v.Status != sdk.ConversationResolved {
 		return v, true, fmt.Errorf("%w: 请在会话空闲后关闭问题", conversation.ErrConversationState)
 	}
-	if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
+	if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
 		return v, true, err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -246,7 +238,7 @@ func (s *Service) Delete(ctx context.Context, u sdk.User, id int64, recursive bo
 		tx.Rollback()
 		return s.DeleteConversation(ctx, u, record.ConversationID, recursive)
 	}
-	if err := deleteIssue(ctx, tx, id); err != nil {
+	if err := s.archive(ctx, tx, id); err != nil {
 		return err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -256,19 +248,10 @@ func (s *Service) Delete(ctx context.Context, u sdk.User, id int64, recursive bo
 	return nil
 }
 
-func deleteIssue(ctx context.Context, tx *gorm.DB, id int64) error {
-	for _, query := range []string{
-		"UPDATE issues SET parent_issue_id=NULL WHERE parent_issue_id=?",
-		"DELETE FROM issue_update_messages WHERE update_id IN (SELECT update_id FROM issue_updates WHERE issue_id=?)",
-		"DELETE FROM issue_updates WHERE issue_id=?",
-		"DELETE FROM issue_versions WHERE issue_id=?",
-		"DELETE FROM issues WHERE issue_id=?",
-	} {
-		if _, err := database.Exec(ctx, tx, query, id); err != nil {
-			return err
-		}
-	}
-	return nil
+func (s *Service) archive(ctx context.Context, tx *gorm.DB, id int64) error {
+	return tx.WithContext(ctx).Model(&models.Issue{}).
+		Where("workspace_id=? AND issue_id=? AND deleted_at IS NULL", workspace.ID(ctx), id).
+		UpdateColumn("deleted_at", s.Now().Unix()).Error
 }
 
 func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string, recursive bool) error {
@@ -285,7 +268,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 		if v.IssueID == 0 {
 			continue
 		}
-		if err := deleteIssue(ctx, tx, v.IssueID); err != nil {
+		if err := s.archive(ctx, tx, v.IssueID); err != nil {
 			return err
 		}
 	}
@@ -297,7 +280,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 }
 
 func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *run.AgentSource, id int64) (record models.Issue, v sdk.Conversation, err error) {
-	err = notFound(db.WithContext(ctx).Take(&record, "issue_id=? AND workspace_id=?", id, workspace.ID(ctx)).Error)
+	err = notFound(db.WithContext(ctx).Take(&record, "issue_id=? AND workspace_id=? AND deleted_at IS NULL", id, workspace.ID(ctx)).Error)
 	if err != nil {
 		return
 	}
@@ -319,9 +302,6 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 
 func view(r models.Issue) sdk.Issue {
 	out := sdk.Issue{Owner: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
-	if r.ParentIssueID != nil {
-		out.ParentID = *r.ParentIssueID
-	}
 	return out
 }
 
@@ -345,12 +325,9 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 
 type ListFilter struct{ Scope, Status, Execution string }
 
-func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64, filter ListFilter) (sdk.IssuePage, error) {
+func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter ListFilter) (sdk.IssuePage, error) {
 	page := sdk.IssuePage{Items: []sdk.Issue{}}
-	q := s.DB.WithContext(ctx).Table("issues i").Select("i.*, COALESCE(c.created_by,i.owner) AS created_by, COALESCE(c.status,'') AS execution").Joins("LEFT JOIN conversations c ON c.id=i.conversation_id AND c.workspace_id=i.workspace_id").Where("i.workspace_id=?", workspace.ID(ctx))
-	if !u.IsAdmin() {
-		q = q.Where("(i.owner=? OR c.created_by=?)", u.ID, u.ID)
-	}
+	q := s.visibleItems(ctx, s.DB, u)
 	if filter.Scope == "mine" {
 		q = q.Where("COALESCE(c.created_by,i.owner)=?", u.ID)
 	}
@@ -363,20 +340,10 @@ func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64, fi
 	if filter.Execution != "" && filter.Execution != "all" {
 		q = q.Where("c.status=?", filter.Execution)
 	}
-	if parent != 0 {
-		if _, _, err := s.lookup(ctx, s.DB, u, nil, parent); err != nil {
-			return page, err
-		}
-		q = q.Where("i.parent_issue_id=?", parent)
-	}
 	if before != 0 {
 		q = q.Where("i.issue_id<?", before)
 	}
-	var rows []struct {
-		models.Issue
-		CreatedBy string
-		Execution string
-	}
+	var rows []listRow
 	if err := q.Order("i.issue_id DESC").Limit(pageSize + 1).Scan(&rows).Error; err != nil {
 		return page, err
 	}
@@ -385,9 +352,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, parent, before int64, fi
 		page.NextCursor = rows[pageSize-1].IssueID
 	}
 	for _, row := range rows {
-		item := view(row.Issue)
-		item.Owner, item.CreatedBy, item.Execution = row.Owner, row.CreatedBy, row.Execution
-		page.Items = append(page.Items, item)
+		page.Items = append(page.Items, row.view())
 	}
 	return page, nil
 }

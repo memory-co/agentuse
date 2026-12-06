@@ -224,3 +224,57 @@ func TestWorkspaceIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
+	e := newEnv(t, Config{FilesDir: t.TempDir()})
+	_, token := e.user("item-admin", agentuse.RoleAdmin)
+	member, memberToken := e.user("item-member", agentuse.RoleUser)
+	ctx := context.Background()
+	client := agentuse.New(e.ts.URL, token)
+	team, err := client.CreateWorkspace(ctx, agentuse.CreateWorkspaceRequest{Name: "Product"})
+	if err != nil || team.ItemCode != "issue" || team.ItemName != "问题" {
+		t.Fatal(team, err)
+	}
+	root := "/api/workspaces/" + team.ID
+	if status := e.code(token, "PUT", root+"/members/"+member.ID, agentuse.WorkspaceMemberRequest{Role: "user"}); status != 204 {
+		t.Fatal(status)
+	}
+	req := agentuse.UpdateItemDefinitionRequest{ItemCode: "requirement", ItemName: "需求"}
+	if status := e.code(memberToken, "PUT", root+"/item-definition", req); status != 403 {
+		t.Fatal(status)
+	}
+	for _, bad := range []string{"assets", "members", "settings", "issues", "item-definition", "bad/path", "BadCode", "bad-"} {
+		if status := e.code(token, "PUT", root+"/item-definition", agentuse.UpdateItemDefinitionRequest{ItemCode: bad, ItemName: req.ItemName}); status != 400 {
+			t.Fatal(bad, status)
+		}
+	}
+	saved, err := client.UpdateItemDefinition(ctx, team.ID, req)
+	if err != nil || saved.ItemName != req.ItemName || saved.ItemCode != req.ItemCode || saved.Name != team.Name {
+		t.Fatal(saved, err)
+	}
+	list, err := agentuse.New(e.ts.URL, memberToken).ListWorkspaces(ctx)
+	if err != nil || len(list) != 2 || list[0].ItemCode != "issue" || list[1].ItemCode != req.ItemCode {
+		t.Fatal(err, list)
+	}
+	var created agentuse.IssueDetail
+	if status := e.req(token, "POST", root+"/requirement", agentuse.CreateIssueRequest{Title: "Product design"}, &created).StatusCode; status != 201 {
+		t.Fatal(status)
+	}
+	id := strconv.FormatInt(created.Issue.ID, 10)
+	for _, prefix := range []string{root + "/requirement", root + "/issues"} {
+		if status := e.code(token, "GET", prefix+"/"+id, nil); status != 200 {
+			t.Fatal(prefix, status)
+		}
+	}
+	for _, path := range []string{root + "/issue/" + id, "/api/workspaces/default/requirement/" + id, root + "/requirement/" + id + "/unknown"} {
+		if status := e.code(token, "GET", path, nil); status != 404 {
+			t.Fatal(path, status)
+		}
+	}
+	if status := e.code(token, "OPTIONS", root+"/requirement/"+id, nil); status != 405 {
+		t.Fatal(status)
+	}
+	if status := e.code(token, "GET", "/api/workspaces/default/issue", nil); status != 200 {
+		t.Fatal(status)
+	}
+}

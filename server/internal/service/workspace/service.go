@@ -5,9 +5,11 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	scope "github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -32,7 +34,7 @@ func (s *Service) Role(ctx context.Context, id, user string) (string, error) {
 func (s *Service) List(ctx context.Context, user string) ([]sdk.Workspace, error) {
 	items := []sdk.Workspace{}
 	err := s.DB.WithContext(ctx).Table("workspaces w").
-		Select("w.id, w.name, m.role, w.created_at").
+		Select("w.id, w.name, m.role, w.created_at, w.item_code, w.item_name").
 		Joins("JOIN workspace_members m ON m.workspace_id=w.id").
 		Where("m.user_id=?", user).Order("w.name,w.id").Scan(&items).Error
 	return items, err
@@ -51,7 +53,8 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 	if err != nil {
 		return sdk.Workspace{}, err
 	}
-	record := models.Workspace{ID: uuid.NewString(), Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix()}
+	record := models.Workspace{ID: uuid.NewString(), Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
+		ItemCode: scope.DefaultItemCode, ItemName: scope.DefaultItemName}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Workspace{}, err
@@ -63,7 +66,51 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
-	return sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin}, tx.Commit().Error
+	return workspaceView(record), tx.Commit().Error
+}
+
+func workspaceView(record models.Workspace) sdk.Workspace {
+	return sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin,
+		ItemCode: record.ItemCode, ItemName: record.ItemName}
+}
+
+func (s *Service) ItemCode(ctx context.Context, workspaceID string) (string, error) {
+	var record models.Workspace
+	err := s.DB.WithContext(ctx).Select("item_code").Take(&record, "id=?", workspaceID).Error
+	return record.ItemCode, err
+}
+
+func (s *Service) UpdateItemDefinition(ctx context.Context, actor string, req sdk.UpdateItemDefinitionRequest) (sdk.Workspace, error) {
+	if !scope.ValidItemCode(req.ItemCode) {
+		return sdk.Workspace{}, errors.New("条目代码须以小写字母开头，最多 32 个字符，可包含数字和连字符，且不能与系统路径冲突")
+	}
+	req.ItemName = strings.TrimSpace(req.ItemName)
+	if !utf8.ValidString(req.ItemName) || req.ItemName == "" || utf8.RuneCountInString(req.ItemName) > scope.MaxItemNameLength ||
+		strings.IndexFunc(req.ItemName, unicode.IsControl) >= 0 {
+		return sdk.Workspace{}, errors.New("条目名称须包含 1–40 个可显示字符")
+	}
+	id := scope.ID(ctx)
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return sdk.Workspace{}, err
+	}
+	defer tx.Rollback()
+	var membership models.WorkspaceMember
+	if err := tx.Take(&membership, "workspace_id=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			err = database.ErrNotFound
+		}
+		return sdk.Workspace{}, err
+	}
+	var record models.Workspace
+	if err := tx.Take(&record, "id=?", id).Error; err != nil {
+		return sdk.Workspace{}, err
+	}
+	record.ItemCode, record.ItemName = req.ItemCode, req.ItemName
+	if err := tx.Model(&record).Select("item_code", "item_name").Updates(&record).Error; err != nil {
+		return sdk.Workspace{}, err
+	}
+	return workspaceView(record), tx.Commit().Error
 }
 
 func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string) error {

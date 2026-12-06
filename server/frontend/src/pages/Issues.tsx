@@ -25,26 +25,30 @@ export function IssueLabel({ issue }: { issue: Issue }) {
   return <StatusBadge tone={issue.status === 'closed' ? 'muted' : 'ok'}>{t(issue.status === 'closed' ? 'issue.closed' : 'issue.open')}</StatusBadge>;
 }
 
-export function IssueLinks({ issues }: { issues: Issue[] }) {
+export function IssueLinks({ issues, onUnlink, disabled }: {
+  issues: Issue[]; onUnlink: (id: number) => void; disabled: boolean;
+}) {
+  const t = useT();
   return <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-border">
-    {issues.map(issue => <li key={issue.issue_id}>
+    {issues.map(issue => <li key={issue.issue_id} className="flex items-center gap-1 pr-2">
       <a href={workspaceHref(`/issues/${issue.issue_id}`)} className="flex min-h-12 flex-wrap items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">#{issue.issue_id}</span>
         <span className="min-w-0 flex-1 break-words text-sm font-medium">{issue.title || `#${issue.issue_id}`}</span>
         <IssueLabel issue={issue} />
       </a>
+      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onUnlink(issue.issue_id)}>{t('issue.removeRelation')}</Button>
     </li>)}
   </ul>;
 }
 
-export function CreateIssueForm({ parent, onClose }: { parent?: number; onClose: () => void }) {
+function CreateIssueForm({ onClose }: { onClose: () => void }) {
   const t = useT();
   const create = useCreateIssue();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   function submit(event: FormEvent) {
     event.preventDefault();
-    create.mutate({ title, body, parent_issue_id: parent }, { onSuccess: ({ issue }) => {
+    create.mutate({ title, body }, { onSuccess: ({ issue }) => {
       onClose();
       navigate(workspaceHref(`/issues/${issue.issue_id}`));
     } });
@@ -59,7 +63,7 @@ export function CreateIssueForm({ parent, onClose }: { parent?: number; onClose:
     {create.isError && <ErrorState error={create.error} />}
     <div className="flex justify-end gap-2">
       <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-      <Button type="submit" disabled={create.isPending || !title.trim()}>{t(parent ? 'issue.createChild' : 'issue.create')}</Button>
+      <Button type="submit" disabled={create.isPending || !title.trim()}>{t('issue.create')}</Button>
     </div>
   </form>;
 }
@@ -92,7 +96,7 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
   const view = views.find(view => view.id === selected) ?? views[0];
   const statusOptions = { all: t('v4.all'), open: t('issue.open'), closed: t('issue.closed') };
   const issueStatus = status ?? view.status;
-  const list = useIssues(undefined, { scope: view.scope, status: issueStatus, execution: view.execution });
+  const list = useIssues({ scope: view.scope, status: issueStatus, execution: view.execution });
   const detail = useIssue(id ?? 0);
   const rows = list.data?.pages.flatMap(page => page.items) ?? [];
   const exit = () => { navigate(workspaceHref('/issues')); };
