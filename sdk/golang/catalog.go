@@ -41,28 +41,3 @@ type CreateAssetReference struct {
 	ConversationID string `json:"conversation_id,omitempty"`
 	AttachmentID   string `json:"attachment_id,omitempty"`
 }
-
-type IssueView struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Owner     string `json:"owner"`
-	Public    bool   `json:"public"`
-	Scope     string `json:"scope" enum:"all,mine,participating"`
-	Status    string `json:"status" enum:"all,open,closed"`
-	Layout    string `json:"layout" enum:"list,board"`
-	Execution string `json:"execution,omitempty" enum:"waiting"`
-}
-
-type SaveIssueView struct {
-	Name      string `json:"name"`
-	Public    bool   `json:"public"`
-	Scope     string `json:"scope" enum:"all,mine,participating"`
-	Status    string `json:"status" enum:"all,open,closed"`
-	Layout    string `json:"layout" enum:"list,board"`
-	Execution string `json:"execution,omitempty" enum:"waiting"`
-}
-
-// NavigationView stores ordered destination IDs for a single presentation.
-type NavigationView struct {
-	Items []string `json:"items" nullable:"false"`
-}

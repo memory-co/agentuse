@@ -31,10 +31,15 @@ Both navigation views belong to the signed-in account and are available across d
 
 | Action | Method | Path |
 | --- | --- | --- |
-| List or save Issue views | `GET` / `POST` | `/api/workspaces/{workspace_id}/issues/views` |
-| Read or save one navigation view | `GET` / `PUT` | `/api/workspaces/{workspace_id}/views/navigation/{surface}` |
+| Read views | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`, with an optional `key` filter |
+| Save a view | `POST` | `/api/workspaces/{workspace_id}/views` |
 
-Save navigation with an ordered list such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
+Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
+
+- **Issues** use `kind: "issue"` with a name, sharing scope, and filter configuration. The Server assigns a UUID. Members can read their own views and workspace-shared views.
+- **Navigation** uses `kind: "navigation"` with `key: "mobile"` or `key: "desktop"` for the signed-in account. Supply an ordered list in `config`, such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
+
+Features that add saved views can register their own `kind` and configuration validation and use these same endpoints.
 
 ### Related docs
 

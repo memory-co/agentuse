@@ -1,12 +1,17 @@
-// Package view owns saved issue views and personal navigation preferences.
+// Package view owns the workspace-scoped storage and visibility of saved views.
 package view
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -14,71 +19,100 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var ErrInvalid = errors.New("invalid view configuration")
+var ErrInvalid = errors.New("invalid view kind, key, or configuration")
 
 type Service struct{ DB *gorm.DB }
 
-const navigationKind = "navigation"
-
-var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets"}
-
-func defaultNavigation(surface string) ([]string, error) {
-	switch surface {
-	case "mobile":
-		return []string{"explore", "agents"}, nil
-	case "desktop":
-		return slices.Clone(desktopItems), nil
-	default:
+func (s *Service) List(ctx context.Context, owner, kind, key string) ([]sdk.View, error) {
+	spec, ok := kinds[kind]
+	if !ok {
 		return nil, ErrInvalid
 	}
-}
-
-func (s *Service) Navigation(ctx context.Context, userID, surface string) (sdk.NavigationView, error) {
-	items, err := defaultNavigation(surface)
-	if err != nil {
-		return sdk.NavigationView{}, err
-	}
-	key := navigationRow(ctx, userID, surface)
-	var row models.View
-	err = s.DB.WithContext(ctx).Where(&key).Take(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return sdk.NavigationView{Items: items}, nil
-	}
-	if err != nil {
-		return sdk.NavigationView{}, err
-	}
-	var result sdk.NavigationView
-	err = json.Unmarshal([]byte(row.Config), &result)
-	return result, err
-}
-
-func (s *Service) SaveNavigation(ctx context.Context, userID, surface string, input sdk.NavigationView) (sdk.NavigationView, error) {
-	if _, err := defaultNavigation(surface); err != nil {
-		return sdk.NavigationView{}, err
-	}
-	if input.Items == nil || len(input.Items) > len(desktopItems) || (surface == "desktop" && len(input.Items) != len(desktopItems)) {
-		return sdk.NavigationView{}, ErrInvalid
-	}
-	seen := make(map[string]bool, len(input.Items))
-	for _, item := range input.Items {
-		if seen[item] || !slices.Contains(desktopItems, item) {
-			return sdk.NavigationView{}, ErrInvalid
+	if key != "" && spec.defaults != nil {
+		if _, ok := spec.defaults[key]; !ok {
+			return nil, ErrInvalid
 		}
-		seen[item] = true
 	}
-	payload, err := json.Marshal(input)
-	if err != nil {
-		return sdk.NavigationView{}, err
+	query := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=?", workspace.ID(ctx), kind)
+	if spec.shareable {
+		query = query.Where("(owner=? OR public=?)", owner, true)
+	} else {
+		query = query.Where("owner=?", owner)
 	}
-	row := navigationRow(ctx, userID, surface)
-	row.Config = models.JSON(payload)
-	err = s.DB.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "kind"}, {Name: "owner"}, {Name: "view_key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"config"}),
-	}).Create(&row).Error
-	return input, err
+	if key != "" {
+		query = query.Where("view_key=?", key)
+	}
+	var rows []models.View
+	if err := query.Order("name,view_key,owner").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	views := make([]sdk.View, 0, len(rows))
+	saved := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		config, err := spec.normalize(row.ViewKey, json.RawMessage(row.Config))
+		if err != nil {
+			return nil, fmt.Errorf("invalid stored configuration for %s view %q", kind, row.ViewKey)
+		}
+		views = append(views, savedView(row, config))
+		saved[row.ViewKey] = true
+	}
+	for _, slot := range slices.Sorted(maps.Keys(spec.defaults)) {
+		if !saved[slot] && (key == "" || key == slot) {
+			config, err := json.Marshal(spec.defaults[slot])
+			if err != nil {
+				return nil, err
+			}
+			views = append(views, sdk.View{Kind: kind, Key: slot, Owner: owner, Config: config})
+		}
+	}
+	return views, nil
 }
 
-func navigationRow(ctx context.Context, userID, surface string) models.View {
-	return models.View{WorkspaceID: workspace.ID(ctx), Kind: navigationKind, Owner: userID, ViewKey: surface}
+// Save creates a named view or replaces the current user's view in a fixed slot.
+func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (sdk.View, bool, error) {
+	spec, ok := kinds[input.Kind]
+	if !ok || (input.Public && !spec.shareable) {
+		return sdk.View{}, false, ErrInvalid
+	}
+
+	key, name := input.Key, strings.TrimSpace(input.Name)
+	generatedKey := spec.defaults == nil
+	if generatedKey {
+		if key != "" || name == "" || utf8.RuneCountInString(name) > 80 {
+			return sdk.View{}, false, ErrInvalid
+		}
+		key = uuid.NewString()
+	} else if _, ok := spec.defaults[key]; !ok || name != "" {
+		return sdk.View{}, false, ErrInvalid
+	}
+
+	config, err := spec.normalize(key, input.Config)
+	if err != nil {
+		return sdk.View{}, false, err
+	}
+	row := models.View{
+		WorkspaceID: workspace.ID(ctx), Kind: input.Kind, Owner: owner, ViewKey: key,
+		Name: name, Public: input.Public, Config: models.JSON(config),
+	}
+	query := s.DB.WithContext(ctx)
+	if !generatedKey {
+		query = query.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "kind"}, {Name: "owner"}, {Name: "view_key"}},
+			DoUpdates: clause.AssignmentColumns([]string{"config"}),
+		})
+	}
+	if err := query.Create(&row).Error; err != nil {
+		return sdk.View{}, false, err
+	}
+	return savedView(row, config), generatedKey, nil
+}
+
+func PersonalKind(kind string) bool {
+	spec, ok := kinds[kind]
+	return ok && !spec.shareable
+}
+
+func savedView(row models.View, config json.RawMessage) sdk.View {
+	return sdk.View{Kind: row.Kind, Key: row.ViewKey, Owner: row.Owner, Name: row.Name, Public: row.Public, Config: config}
 }

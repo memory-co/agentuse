@@ -1,17 +1,56 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
+import type { components } from '@/api/schema';
 import { orderedNavigation, type NavigationSurface } from '@/lib/navigation';
+
+type DTO = components['schemas'];
+type IssueConfig = DTO['IssueViewConfig'];
+type IssueViewSettings = IssueConfig & Pick<DTO['View'], 'name' | 'public'>;
+export type SavedIssueView = IssueViewSettings & { id: string };
+
+function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string) {
+  return apiData(api.GET('/api/views', { params: { query: { kind, key } }, signal }));
+}
+
+function issueView(view: DTO['View']): SavedIssueView {
+  if (view.kind !== 'issue' || !('scope' in view.config)) throw new Error('Invalid Issue view');
+  return { ...view.config, id: view.key, name: view.name, public: view.public };
+}
+
+const issueViews = ['views', 'issue'] as const;
+
+export function useSavedIssueViews() {
+  return useQuery({
+    queryKey: issueViews,
+    queryFn: async ({ signal }) => (await listViews('issue', signal)).map(issueView),
+  });
+}
+
+export function useSaveIssueView() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ name, public: shared, ...config }: IssueViewSettings) =>
+      issueView(await apiData(api.POST('/api/views', { body: { kind: 'issue', name, public: shared, config } }))),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: issueViews }),
+  });
+}
+
+function navigationConfig(view: DTO['View'] | undefined) {
+  if (!view || view.kind !== 'navigation' || !('items' in view.config)) throw new Error('Invalid navigation view');
+  return view.config;
+}
 
 export function useNavigationView(surface: NavigationSurface) {
   const queryClient = useQueryClient();
-  const key = ['navigation-view', surface] as const;
-  const params = { path: { surface } };
+  const key = ['views', 'navigation', surface] as const;
   const view = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => apiData(api.GET('/api/views/navigation/{surface}', { params, signal })),
+    queryFn: async ({ signal }) => navigationConfig((await listViews('navigation', signal, surface))[0]),
   });
   const save = useMutation({
-    mutationFn: (items: string[]) => apiData(api.PUT('/api/views/navigation/{surface}', { params, body: { items } })),
+    mutationFn: async (items: string[]) => navigationConfig(await apiData(
+      api.POST('/api/views', { body: { kind: 'navigation', key: surface, config: { items } } })
+    )),
     onSuccess: async saved => {
       await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData(key, saved);

@@ -867,24 +867,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/views": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List personal and workspace shared Issue views */
-        get: operations["list-issue-views"];
-        put?: never;
-        /** Save a personal or workspace shared Issue view */
-        post: operations["save-issue-view"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/login/email": {
         parameters: {
             query?: never;
@@ -1181,24 +1163,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/views/navigation/{surface}": {
+    "/api/views": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        /** 按类型读取工作区视图 */
+        get: operations["list-views"];
+        put?: never;
         /**
-         * 读取个人导航视图
-         * @description 仅操作当前登录账号和工作空间的导航；surface 为 mobile 或 desktop。
+         * 创建事项视图或保存个人导航配置
+         * @description 事项提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
-        get: operations["get-navigation-view"];
-        /**
-         * 保存个人导航视图的入口顺序
-         * @description 仅操作当前登录账号和工作空间的导航；surface 为 mobile 或 desktop。
-         */
-        put: operations["save-navigation-view"];
-        post?: never;
+        post: operations["save-view"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2056,24 +2035,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/views": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List personal and workspace shared Issue views */
-        get: operations["workspace-list-issue-views"];
-        put?: never;
-        /** Save a personal or workspace shared Issue view */
-        post: operations["workspace-save-issue-view"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/workspaces/{workspace_id}/members/{id}": {
         parameters: {
             query?: never;
@@ -2270,24 +2231,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/views/navigation/{surface}": {
+    "/api/workspaces/{workspace_id}/views": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        /** 按类型读取工作区视图 */
+        get: operations["workspace-list-views"];
+        put?: never;
         /**
-         * 读取个人导航视图
-         * @description 仅操作当前登录账号和工作空间的导航；surface 为 mobile 或 desktop。
+         * 创建事项视图或保存个人导航配置
+         * @description 事项提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
-        get: operations["workspace-get-navigation-view"];
-        /**
-         * 保存个人导航视图的入口顺序
-         * @description 仅操作当前登录账号和工作空间的导航；surface 为 mobile 或 desktop。
-         */
-        put: operations["workspace-save-navigation-view"];
-        post?: never;
+        post: operations["workspace-save-view"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2697,15 +2655,11 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        IssueView: {
+        IssueViewConfig: {
             /** @enum {string} */
             execution?: "waiting";
-            id: string;
             /** @enum {string} */
             layout: "list" | "board";
-            name: string;
-            owner: string;
-            public: boolean;
             /** @enum {string} */
             scope: "all" | "mine" | "participating";
             /** @enum {string} */
@@ -2769,7 +2723,7 @@ export interface components {
             runs: number;
             usage: components["schemas"]["RunUsage"];
         };
-        NavigationView: {
+        NavigationViewConfig: {
             items: string[];
         };
         PublishAgentVersionRequest: {
@@ -2878,17 +2832,13 @@ export interface components {
              */
             output_tokens: number | null;
         } | null;
-        SaveIssueView: {
+        SaveView: {
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            key?: string;
             /** @enum {string} */
-            execution?: "waiting";
-            /** @enum {string} */
-            layout: "list" | "board";
-            name: string;
-            public: boolean;
-            /** @enum {string} */
-            scope: "all" | "mine" | "participating";
-            /** @enum {string} */
-            status: "all" | "open" | "closed";
+            kind: "issue" | "navigation";
+            name?: string;
+            public?: boolean;
         };
         ServerRelease: {
             available: boolean;
@@ -2990,6 +2940,15 @@ export interface components {
         UserToken: {
             token: string;
             user: components["schemas"]["User"];
+        };
+        View: {
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            key: string;
+            /** @enum {string} */
+            kind: "issue" | "navigation";
+            name: string;
+            owner: string;
+            public: boolean;
         };
         Workspace: {
             /** Format: int64 */
@@ -8101,164 +8060,6 @@ export interface operations {
             };
         };
     };
-    "list-issue-views": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IssueView"][];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    "save-issue-view": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveIssueView"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IssueView"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
     "email-login": {
         parameters: {
             query?: never;
@@ -9937,13 +9738,19 @@ export interface operations {
             };
         };
     };
-    "get-navigation-view": {
+    "list-views": {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                surface: string;
+            query: {
+                /** @description 可选视图键，例如 mobile 或 desktop */
+                key?: string;
+                /** @description 视图类型 */
+                kind: "issue" | "navigation";
             };
+            header?: {
+                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                "X-Agentuse-User"?: string;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -9954,7 +9761,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NavigationView"];
+                    "application/json": components["schemas"]["View"][];
                 };
             };
             /** @description Bad Request */
@@ -10013,18 +9820,19 @@ export interface operations {
             };
         };
     };
-    "save-navigation-view": {
+    "save-view": {
         parameters: {
             query?: never;
-            header?: never;
-            path: {
-                surface: string;
+            header?: {
+                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                "X-Agentuse-User"?: string;
             };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NavigationView"];
+                "application/json": components["schemas"]["SaveView"];
             };
         };
         responses: {
@@ -10034,7 +9842,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NavigationView"];
+                    "application/json": components["schemas"]["View"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["View"];
                 };
             };
             /** @description Bad Request */
@@ -15281,168 +15098,6 @@ export interface operations {
             };
         };
     };
-    "workspace-list-issue-views": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IssueView"][];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    "workspace-save-issue-view": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SaveIssueView"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IssueView"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
     "set-workspace-member": {
         parameters: {
             query?: never;
@@ -16731,12 +16386,19 @@ export interface operations {
             };
         };
     };
-    "workspace-get-navigation-view": {
+    "workspace-list-views": {
         parameters: {
-            query?: never;
-            header?: never;
+            query: {
+                /** @description 可选视图键，例如 mobile 或 desktop */
+                key?: string;
+                /** @description 视图类型 */
+                kind: "issue" | "navigation";
+            };
+            header?: {
+                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                "X-Agentuse-User"?: string;
+            };
             path: {
-                surface: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -16749,7 +16411,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NavigationView"];
+                    "application/json": components["schemas"]["View"][];
                 };
             };
             /** @description Bad Request */
@@ -16808,19 +16470,21 @@ export interface operations {
             };
         };
     };
-    "workspace-save-navigation-view": {
+    "workspace-save-view": {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。 */
+                "X-Agentuse-User"?: string;
+            };
             path: {
-                surface: string;
                 workspace_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NavigationView"];
+                "application/json": components["schemas"]["SaveView"];
             };
         };
         responses: {
@@ -16830,7 +16494,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NavigationView"];
+                    "application/json": components["schemas"]["View"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["View"];
                 };
             };
             /** @description Bad Request */

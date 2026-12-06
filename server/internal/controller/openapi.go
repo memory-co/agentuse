@@ -81,6 +81,11 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
+	viewConfig := &huma.Schema{OneOf: []*huma.Schema{schema(agentuse.IssueViewConfig{}), schema(agentuse.NavigationViewConfig{})}}
+	for _, dto := range []any{agentuse.View{}, agentuse.SaveView{}} {
+		component := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref)
+		component.Properties["config"] = viewConfig
+	}
 	jsonResponse := func(status int, v any) *huma.Response {
 		r := &huma.Response{Description: http.StatusText(status)}
 		if v != nil {
@@ -240,11 +245,14 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/assets", "list-asset-references", "List workspace repositories and collected artifacts", "catalog", user, nil, []agentuse.AssetReference{}, 200, s.handleAssets)
 	bind("POST", "/api/assets", "create-asset-reference", "Add a repository or a visible conversation attachment", "catalog", user, agentuse.CreateAssetReference{}, agentuse.AssetReference{}, 201, s.handleAssets)
 	bind("DELETE", "/api/assets/{id}", "delete-asset-reference", "Remove an asset reference", "catalog", user, nil, nil, 204, s.handleDropAsset)
-	bind("GET", "/api/issues/views", "list-issue-views", "List personal and workspace shared Issue views", "issue", user, nil, []agentuse.IssueView{}, 200, s.handleIssueViews)
-	bind("POST", "/api/issues/views", "save-issue-view", "Save a personal or workspace shared Issue view", "issue", user, agentuse.SaveIssueView{}, agentuse.IssueView{}, 201, s.handleIssueViews)
-	navigationAccess := apiAccess{wrap: s.personalNavigation, security: config.Security, description: "仅操作当前登录账号和工作空间的导航；surface 为 mobile 或 desktop。"}
-	bind("GET", "/api/views/navigation/{surface}", "get-navigation-view", "读取个人导航视图", "view", navigationAccess, nil, agentuse.NavigationView{}, 200, s.handleNavigationView)
-	bind("PUT", "/api/views/navigation/{surface}", "save-navigation-view", "保存个人导航视图的入口顺序", "view", navigationAccess, agentuse.NavigationView{}, agentuse.NavigationView{}, 200, s.handleNavigationView)
+	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindNavigation}})
+	viewKind.Required = true
+	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作事项视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
+	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
+		viewKind, query("key", "可选视图键，例如 mobile 或 desktop"), viewActor)
+	saveView := bind("POST", "/api/views", "save-view", "创建事项视图或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
+	saveView.Description = "事项提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
+	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)

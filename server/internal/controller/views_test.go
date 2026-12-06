@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"testing"
@@ -16,89 +17,143 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	if !migrator.HasTable(&models.View{}) || migrator.HasTable("issue_views") || migrator.HasTable("navigation_views") {
 		t.Fatal("expected only the unified views table")
 	}
-	_, adminToken := e.user("nav-admin", sdk.RoleAdmin)
+	admin, adminToken := e.user("nav-admin", sdk.RoleAdmin)
 	member, memberToken := e.user("nav-member", sdk.RoleUser)
-	mobile := "/api/workspaces/default/views/navigation/mobile"
-	desktop := "/api/workspaces/default/views/navigation/desktop"
+	const path = "/api/workspaces/default/views"
+	mobile := path + "?kind=navigation&key=mobile"
+	desktop := path + "?kind=navigation&key=desktop"
+	issuePath := path + "?kind=issue"
 	defaultMobile := []string{"explore", "agents"}
 	defaultDesktop := []string{"explore", "issues", "agents", "devices", "models", "assets"}
-	assertView := func(token, method, path string, body any, want []string) {
+
+	assertNavigation := func(got sdk.View, surface string, want []string) {
 		t.Helper()
-		var got sdk.NavigationView
-		status := e.req(token, method, path, body, &got).StatusCode
-		if status != http.StatusOK || !reflect.DeepEqual(got.Items, want) {
-			t.Fatalf("%s %s = %d %v, want 200 %v", method, path, status, got.Items, want)
+		var config sdk.NavigationViewConfig
+		if err := json.Unmarshal(got.Config, &config); err != nil || got.Kind != sdk.ViewKindNavigation ||
+			got.Key != surface || got.Public || !reflect.DeepEqual(config.Items, want) {
+			t.Fatalf("navigation view %s: %+v with items %v, want %v, error %v", surface, got, config.Items, want, err)
 		}
 	}
+	listNavigation := func(token, endpoint, surface string, want []string) {
+		t.Helper()
+		var got []sdk.View
+		status := e.req(token, "GET", endpoint, nil, &got).StatusCode
+		if status != http.StatusOK || len(got) != 1 {
+			t.Fatalf("GET %s = %d %+v", endpoint, status, got)
+		}
+		assertNavigation(got[0], surface, want)
+	}
+	saveNavigation := func(surface string, items []string) {
+		t.Helper()
+		config, err := json.Marshal(sdk.NavigationViewConfig{Items: items})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got sdk.View
+		input := sdk.SaveView{Kind: sdk.ViewKindNavigation, Key: surface, Config: config}
+		if status := e.req(adminToken, "POST", path, input, &got).StatusCode; status != http.StatusOK || got.Owner != admin.ID {
+			t.Fatalf("POST navigation = %d %+v", status, got)
+		}
+		assertNavigation(got, surface, items)
+	}
 
-	assertView(adminToken, "GET", mobile, nil, defaultMobile)
-	assertView(adminToken, "GET", desktop, nil, defaultDesktop)
+	listNavigation(adminToken, mobile, "mobile", defaultMobile)
+	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	pinned := []string{"agents", "explore", "assets"}
 	reordered := []string{"agents", "explore", "issues", "devices", "models", "assets"}
-	assertView(adminToken, "PUT", mobile, sdk.NavigationView{Items: pinned}, pinned)
-	assertView(adminToken, "GET", desktop, nil, defaultDesktop)
-	assertView(adminToken, "PUT", desktop, sdk.NavigationView{Items: reordered}, reordered)
-	assertView(adminToken, "GET", mobile, nil, pinned)
-	assertView(memberToken, "GET", mobile, nil, defaultMobile)
+	saveNavigation("mobile", pinned)
+	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
+	saveNavigation("desktop", reordered)
+	listNavigation(adminToken, mobile, "mobile", pinned)
+	listNavigation(memberToken, mobile, "mobile", defaultMobile)
+	var navigation []sdk.View
+	if status := e.req(adminToken, "GET", path+"?kind=navigation", nil, &navigation).StatusCode; status != http.StatusOK || len(navigation) != 2 {
+		t.Fatalf("list both navigation slots = %d %+v", status, navigation)
+	}
 
-	issuePath := "/api/workspaces/default/issues/views"
-	var personal, shared sdk.IssueView
-	for _, saved := range []struct {
-		name   string
-		public bool
-		view   *sdk.IssueView
-	}{{"Mobile", false, &personal}, {"Desktop", true, &shared}} {
-		input := sdk.SaveIssueView{Name: saved.name, Public: saved.public, Scope: "mine", Status: "open", Layout: "board", Execution: "waiting"}
-		if got := e.req(adminToken, "POST", issuePath, input, saved.view).StatusCode; got != http.StatusCreated ||
-			saved.view.ID == "" || saved.view.Name != input.Name || saved.view.Public != input.Public ||
-			saved.view.Scope != input.Scope || saved.view.Status != input.Status || saved.view.Layout != input.Layout || saved.view.Execution != input.Execution {
-			t.Fatalf("save issue view = %d %+v", got, saved.view)
-		}
-	}
-	assertIssues := func(token, path string, want []sdk.IssueView) {
+	const issueConfig = `{"scope":"mine","status":"open","layout":"board","execution":"waiting"}`
+	saveIssue := func(name string, shared bool) sdk.View {
 		t.Helper()
-		var got []sdk.IssueView
-		if status := e.req(token, "GET", path, nil, &got).StatusCode; status != http.StatusOK || !reflect.DeepEqual(got, want) {
-			t.Fatalf("GET %s = %d %+v, want 200 %+v", path, status, got, want)
+		input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: name, Public: shared, Config: json.RawMessage(issueConfig)}
+		var got sdk.View
+		if status := e.req(adminToken, "POST", path, input, &got).StatusCode; status != http.StatusCreated ||
+			got.Kind != sdk.ViewKindIssue || got.Key == "" || got.Owner != admin.ID ||
+			got.Name != name || got.Public != shared || string(got.Config) != issueConfig {
+			t.Fatalf("POST issue view = %d %+v", status, got)
+		}
+		return got
+	}
+	personal := saveIssue("Mobile", false)
+	shared := saveIssue("Desktop", true)
+	assertIssues := func(token, endpoint string, want []sdk.View) {
+		t.Helper()
+		var got []sdk.View
+		if status := e.req(token, "GET", endpoint, nil, &got).StatusCode; status != http.StatusOK || !reflect.DeepEqual(got, want) {
+			t.Fatalf("GET %s = %d %+v, want 200 %+v", endpoint, status, got, want)
 		}
 	}
-	assertIssues(adminToken, issuePath, []sdk.IssueView{shared, personal})
-	assertIssues(memberToken, issuePath, []sdk.IssueView{shared})
-	assertView(adminToken, "GET", desktop, nil, reordered)
+	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
+	assertIssues(memberToken, issuePath, []sdk.View{shared})
+	assertIssues(memberToken, issuePath+"&key="+personal.Key, []sdk.View{})
+	assertIssues(memberToken, issuePath+"&key="+shared.Key, []sdk.View{shared})
 
 	ctx := context.Background()
-	admin := sdk.New(e.ts.URL, adminToken)
-	team, err := admin.CreateWorkspace(ctx, sdk.CreateWorkspaceRequest{Name: "Navigation team"})
+	api := sdk.New(e.ts.URL, adminToken)
+	team, err := api.CreateWorkspace(ctx, sdk.CreateWorkspaceRequest{Name: "Navigation team"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var teamMobile sdk.NavigationView
-	if err := admin.WithWorkspace(team.ID).Request(ctx, "", "GET", "/api/views/navigation/mobile", nil, &teamMobile); err != nil ||
-		!reflect.DeepEqual(teamMobile.Items, defaultMobile) {
-		t.Fatalf("another workspace's mobile view = %v, err = %v", teamMobile.Items, err)
+	var teamMobile []sdk.View
+	if err := api.WithWorkspace(team.ID).Request(ctx, "", "GET", "/api/views?kind=navigation&key=mobile", nil, &teamMobile); err != nil || len(teamMobile) != 1 {
+		t.Fatalf("another workspace's mobile view = %+v, err = %v", teamMobile, err)
 	}
-	assertIssues(adminToken, "/api/workspaces/"+team.ID+"/issues/views", []sdk.IssueView{})
+	assertNavigation(teamMobile[0], "mobile", defaultMobile)
+	assertIssues(adminToken, "/api/workspaces/"+team.ID+"/views?kind=issue", []sdk.View{})
 
-	for _, invalid := range []struct{ path, body string }{
-		{mobile, `{}`},
-		{mobile, `{"items":["explore","explore"]}`},
-		{mobile, `{"items":["settings"]}`},
-		{desktop, `{"items":["explore"]}`},
-		{"/api/views/navigation/tablet", `{"items":["explore"]}`},
+	for _, input := range []string{
+		`{"kind":"navigation","key":"mobile","config":{}}`,
+		`{"kind":"navigation","key":"mobile","config":{"items":["explore","explore"]}}`,
+		`{"kind":"navigation","key":"mobile","config":{"items":["settings"]}}`,
+		`{"kind":"navigation","key":"desktop","config":{"items":["explore"]}}`,
+		`{"kind":"navigation","key":"tablet","config":{"items":["explore"]}}`,
+		`{"kind":"navigation","key":"mobile","public":true,"config":{"items":[]}}`,
+		`{"kind":"issue","name":"View","config":{"items":[]}}`,
+		`{"kind":"issue","key":"mobile","name":"View","config":` + issueConfig + `}`,
+		`{"kind":"unknown","config":{}}`,
 	} {
-		if got := e.code(adminToken, "PUT", invalid.path, invalid.body); got != http.StatusBadRequest {
-			t.Errorf("PUT %s %s = %d, want 400", invalid.path, invalid.body, got)
+		if got := e.code(adminToken, "POST", path, input); got != http.StatusBadRequest {
+			t.Errorf("POST %s = %d, want 400", input, got)
 		}
 	}
-	if got := e.req(adminToken, "PUT", mobile, sdk.NavigationView{Items: defaultMobile}, nil, actAsHeader, member.ID).StatusCode; got != http.StatusForbidden {
-		t.Errorf("PUT as another member = %d, want 403", got)
+	if status := e.code(adminToken, "GET", path+"?kind=unknown", nil); status != http.StatusBadRequest {
+		t.Errorf("unknown view kind = %d, want 400", status)
 	}
-	if got := e.code("", "GET", mobile, nil); got != http.StatusUnauthorized {
-		t.Errorf("GET as anonymous = %d, want 401", got)
+	if status := e.req(adminToken, "GET", mobile, nil, nil, actAsHeader, member.ID).StatusCode; status != http.StatusForbidden {
+		t.Errorf("GET navigation as another member = %d, want 403", status)
 	}
-	assertView(adminToken, "GET", mobile, nil, pinned)
-	assertView(adminToken, "PUT", mobile, sdk.NavigationView{Items: []string{}}, []string{})
-	assertView(adminToken, "GET", mobile, nil, []string{})
-	assertView(adminToken, "GET", desktop, nil, reordered)
-	assertIssues(adminToken, issuePath, []sdk.IssueView{shared, personal})
+	if status := e.req(adminToken, "POST", path, `{"kind":"navigation","key":"mobile","config":{"items":[]}}`, nil, actAsHeader, member.ID).StatusCode; status != http.StatusForbidden {
+		t.Errorf("POST navigation as another member = %d, want 403", status)
+	}
+	if status := e.code("", "GET", mobile, nil); status != http.StatusUnauthorized {
+		t.Errorf("GET as anonymous = %d, want 401", status)
+	}
+
+	listNavigation(adminToken, mobile, "mobile", pinned)
+	saveNavigation("mobile", []string{})
+	listNavigation(adminToken, mobile, "mobile", []string{})
+	listNavigation(adminToken, desktop, "desktop", reordered)
+	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
+
+	const existingConfig = `{"scope":"all","status":"all","layout":"list"}`
+	existing := models.View{
+		WorkspaceID: "default", Kind: sdk.ViewKindIssue, Owner: member.ID,
+		ViewKey: "236d6b0f-7daf-4232-9c53-a91bf3cf620d", Name: "Existing view",
+		Config: models.JSON(`{"scope":"all","status":"all","layout":"list","execution":""}`),
+	}
+	if err := e.st.DB.Create(&existing).Error; err != nil {
+		t.Fatal(err)
+	}
+	assertIssues(memberToken, issuePath+"&key="+existing.ViewKey, []sdk.View{{
+		Kind: existing.Kind, Key: existing.ViewKey, Owner: existing.Owner, Name: existing.Name, Config: json.RawMessage(existingConfig),
+	}})
 }

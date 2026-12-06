@@ -15,7 +15,7 @@ import { HelpLink } from '@/components/PageHelp';
 import { CompactIssueProperties, IssuePanel } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
-import { useSavedIssueViews, useSaveIssueView, type SavedIssueView } from '@/services/catalog';
+import { useSavedIssueViews, useSaveIssueView, type SavedIssueView } from '@/services/views';
 import { useDeleteIssue, useIssue, useIssueState } from '@/services/issues';
 import { fmtTime, cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';

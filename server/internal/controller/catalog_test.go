@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -58,14 +59,15 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	}
 
 	for _, public := range []bool{false, true} {
-		var view sdk.IssueView
-		request := sdk.SaveIssueView{Name: "View", Public: public, Scope: "mine", Status: "open", Layout: "board", Execution: "waiting"}
-		if err := admin.Request(ctx, "", "POST", "/api/issues/views", request, &view); err != nil || view.Execution != "waiting" {
+		var view sdk.View
+		request := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: "View", Public: public,
+			Config: json.RawMessage(`{"scope":"mine","status":"open","layout":"board","execution":"waiting"}`)}
+		if err := admin.Request(ctx, "", "POST", "/api/views", request, &view); err != nil || view.Kind != sdk.ViewKindIssue {
 			t.Fatal(view, err)
 		}
 	}
-	var views []sdk.IssueView
-	if err := regular.Request(ctx, "", "GET", "/api/issues/views", nil, &views); err != nil || len(views) != 1 || !views[0].Public {
+	var views []sdk.View
+	if err := regular.Request(ctx, "", "GET", "/api/views?kind=issue", nil, &views); err != nil || len(views) != 1 || !views[0].Public {
 		t.Fatal(views, err)
 	}
 	overview := sdk.ExploreOverview{}

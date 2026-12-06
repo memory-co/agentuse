@@ -5,7 +5,6 @@ import type { components } from '@/api/schema';
 type DTO = components['schemas'];
 export type AssetReference = DTO['AssetReference'];
 export type ModelUsage = DTO['ModelUsage'];
-export type SavedIssueView = DTO['IssueView'];
 
 export function useExploreOverview(enabled: boolean) {
   return useQuery({
@@ -37,17 +36,5 @@ export function useDropAsset() {
   return useMutation({
     mutationFn: (id: string) => apiData(api.DELETE('/api/assets/{id}', { params: { path: { id } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['assets'] }),
-  });
-}
-
-export function useSavedIssueViews() {
-  return useQuery({ queryKey: ['issues', 'views'], queryFn: ({ signal }) => apiData(api.GET('/api/issues/views', { signal })) });
-}
-
-export function useSaveIssueView() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: DTO['SaveIssueView']) => apiData(api.POST('/api/issues/views', { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['issues', 'views'] }),
   });
 }

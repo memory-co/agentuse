@@ -31,10 +31,15 @@
 
 | 场景 | 方法 | 路径 |
 | --- | --- | --- |
-| 列出或保存事项视图 | `GET` / `POST` | `/api/workspaces/{workspace_id}/issues/views` |
-| 读取或保存一端的导航 | `GET` / `PUT` | `/api/workspaces/{workspace_id}/views/navigation/{surface}` |
+| 读取视图 | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`，可加 `key` 筛选 |
+| 保存视图 | `POST` | `/api/workspaces/{workspace_id}/views` |
 
-保存导航时提交 `{"items":["explore","agents"]}` 这类有序列表。手机可保存空列表，仍可从「更多」进入全部功能。桌面提交六个入口的完整顺序。
+读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
+
+- **事项**填写 `kind: "issue"`、名称、共享范围和筛选配置，Server 分配 UUID。读取时能看到自己的视图和工作区公共视图。
+- **导航**填写 `kind: "navigation"`，以 `key: "mobile"` 或 `key: "desktop"` 定位当前账号的配置，`config` 里提交 `{"items":["explore","agents"]}` 这类有序列表。手机可保存空列表，仍可从「更多」进入全部功能。桌面提交六个入口的完整顺序。
+
+新增可保存视图的模块时，为它注册 `kind` 和配置校验即可沿用这组接口。
 
 ### 相关文档
 
