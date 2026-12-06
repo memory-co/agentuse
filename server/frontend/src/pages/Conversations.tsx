@@ -1,5 +1,5 @@
 import { workspaceHref } from '@/lib/workspace';
-import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } from '@/components/IssuePanel';
+import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { Markdown } from '@/components/Markdown';
@@ -24,7 +24,7 @@ import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useChildren, useConversation,
   type ConversationScope,
 } from '@/services/conversations';
-import type { IssueDetail } from '@/services/issues';
+import { useIssue, type IssueDetail } from '@/services/issues';
 import { useAnswerRunRequest, useCancelRun, useRunDetails } from '@/services/runs';
 import { useCurrentUser } from '@/services/session';
 import type { Message, Question, Conversation, ConversationStatus, ConversationRound, Run, Attachment } from '@/lib/types';
@@ -80,8 +80,8 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
 }
 
 /** Conversation messages, nested conversations and files. */
-export function ConversationView({ id, header, selectedRound, selectedMessage, issueDetail, selectedUpdate, compact = false, onDeleted }: {
-  id: string; header?: ReactNode; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted?: () => void;
+export function ConversationView({ id, header, selectedRound, selectedMessage, issueDetail, selectedUpdate, view, onDeleted }: {
+  id: string; header?: ReactNode; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; view?: IssueConversationView; onDeleted?: () => void;
 }) {
   const t = useT();
   const sender = useCurrentUser().data?.id;
@@ -91,6 +91,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [conversationView, setConversationView] = useState<IssueConversationView>('conversation');
+  const activeView = view ?? conversationView;
+  const issueView = activeView === 'issue';
   const resourcesOverlay = useIsMobile(1024);
   const resourcesId = useId();
   const resourcesTrigger = useRef<HTMLButtonElement>(null);
@@ -113,6 +116,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   };
 
   const q = useConversation(id, selectedRound);
+  const issueId = q.data?.conversation.issue_id;
+  const linkedIssue = useIssue(issueView && !issueDetail ? issueId ?? 0 : 0);
+  const detail = issueDetail ?? linkedIssue.data;
   const reply = useMutation({
     mutationFn: async ({ conversation, prompt, targets, users }: {
       conversation: ConversationScope; prompt: string; targets: string[]; users: string[];
@@ -126,11 +132,15 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const { settled, closed, statusLabel: actionLabel, deleteText, resolve, remove } = useConversationActions(id, q.data?.conversation);
   const bottom = useRef<HTMLDivElement>(null);
   const count = q.data?.messages.length ?? 0;
-  const issueView = !!issueDetail && !compact;
-  const paneHeader = (viewSwitch?: ReactNode, action?: ReactNode) => header &&
+  const paneHeader = (action?: ReactNode) => header &&
     <header className="workspace-pane-header flex-nowrap">
-      <div className="flex min-w-0 items-center gap-2">{header}</div>
-      {viewSwitch}
+      <div className="flex min-w-0 items-center gap-2">
+        {header}
+        <IssueViewSwitch view={activeView} onChange={next => {
+          setConversationView(next);
+          if (next === 'issue') setResourcesOpen(false);
+        }} />
+      </div>
       {action}
     </header>;
   useEffect(() => {
@@ -153,13 +163,13 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     ? recentMessages.find(message => message.author_role === 'agent' && message.to_agent_ids.length > 0)?.to_agent_ids
     : undefined);
   const meta = t(`nest.${x.mode}`);
-  const statusAction = issueDetail && selectedRound === undefined && (settled || closed) && (
+  const statusAction = detail && selectedRound === undefined && (settled || closed) && (
     <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
       {closed ? <RotateCcw /> : <CircleCheck />}{actionLabel}
     </Button>
   );
-  const issueProperties = issueView && issueDetail && {
-    issue: issueDetail.issue,
+  const issueProperties = issueView && detail && {
+    issue: detail.issue,
     mode: meta,
     statusAction,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
@@ -171,7 +181,6 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       {issueDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
         <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
       </Button>}
-      {!issueDetail && !x.issue_id && selectedRound === undefined && <IssueBinding conversationId={id} />}
       {!issueView && statusAction}
       {issueDetail && selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={deleteText} action={t('common.delete')} onConfirm={() => remove.mutate(x, { onSuccess: onDeleted })}>
         <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('conversation.delete')}><Trash2 /></Button>
@@ -193,30 +202,33 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     </SheetContent>
   </Sheet> : resourcesButton;
   return <>
-   {paneHeader(x.issue_id ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} /> : undefined, resourcesAction)}
+   {paneHeader(!issueView || detail ? resourcesAction : undefined)}
    <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-    {x.issue_id && issueDetail ? toolbar : null}
-    {compact && <a href={workspaceHref('/explore/conversations/' + encodeURIComponent(id))} className="border-b px-4 py-2 text-xs text-link underline">{t('nest.fullConversation')}</a>}
+    {issueDetail && toolbar}
+    {issueView && !detail ? issueId
+      ? <div className="p-4">{linkedIssue.isError ? <ErrorState error={linkedIssue.error} /> : <Loading />}</div>
+      : <IssueBinding conversationId={id} />
+    : (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", issueView && "max-w-5xl")}>
-        {!x.issue_id && toolbar}
+        {!issueDetail && !x.issue_id && toolbar}
 
-        {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
+        {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
-        {issueView && issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
+        {issueView && detail ? <IssuePanel detail={detail} selectedUpdate={selectedUpdate}>
           {issueProperties && <CompactIssueProperties {...issueProperties} />}
         </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles} spacious={!!header} />
-        {!compact && q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
+        {q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
         </div>)}
         <div ref={bottom} />
       </div>
-    </div>
-    {selectedRound === undefined && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", issueView && "max-w-5xl")}>
+    </div>)}
+    {selectedRound === undefined && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", issueView && "max-w-5xl", issueView && !detail && "hidden")}>
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
       {issueView && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
-      <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status ?? ''}`} initialTargets={x.issue_status === 'closed' ? [] : initialTargets} agents={x.issue_status === 'closed' ? [] : agents.data ?? []} users={[...new Set([x.user_id, x.created_by, ...messages.flatMap(m => [m.author_user_id, ...m.to_user_ids])].filter((value): value is string => !!value))]} placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')} busy={reply.isPending} onSend={(prompt,targets,users)=>reply.mutateAsync({conversation:x,prompt,targets,users})}/>
+      <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`} initialTargets={x.issue_status === 'closed' ? [] : initialTargets} agents={x.issue_status === 'closed' ? [] : agents.data ?? []} users={[...new Set([x.user_id, x.created_by, ...messages.flatMap(m => [m.author_user_id, ...m.to_user_ids])].filter((value): value is string => !!value))]} placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')} busy={reply.isPending} onSend={(prompt,targets,users)=>reply.mutateAsync({conversation:x,prompt,targets,users})}/>
 
     </div>}
    </div>

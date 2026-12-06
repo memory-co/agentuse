@@ -11,6 +11,6 @@ On mobile, tap **Explore** in the bottom bar and open the menu in the upper-left
 
 - **Inbox** shows conversations you started or own in the current workspace.
 - **Overview** shows the status of your conversations in this workspace and the token activity reported for them.
-- To track a longer-term goal, bind the conversation to an Issue. You can switch back to the conversation from the Issue detail.
+- To track a longer-term goal, select **Issue** next to the conversation title. Enter an Issue number to bind it, or view the Issue already bound to the conversation. Select **Conversation** to return to the messages.
 
 [Read the design for conversations, rounds, and runs](../../../platform/conversationService/readme.en.md)

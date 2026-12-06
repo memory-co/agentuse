@@ -12,7 +12,7 @@ import { useCreateIssue, useIssues, type Issue } from '@/services/issues';
 import { Confirm } from '@/components/Shared';
 import { PageViews, SplitContent, type CatalogView } from '@/components/Catalog';
 import { HelpLink } from '@/components/PageHelp';
-import { CompactIssueProperties, IssuePanel, IssueViewSwitch } from '@/components/IssuePanel';
+import { CompactIssueProperties, IssuePanel, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
 import { useSavedIssueViews, useSaveIssueView, type SavedIssueView } from '@/services/views';
@@ -66,8 +66,11 @@ export function CreateIssueForm({ parent, onClose }: { parent?: number; onClose:
 
 type IssueView = Pick<SavedIssueView, 'id' | 'name' | 'public' | 'scope' | 'status' | 'layout'> & { execution?: 'waiting' };
 
-export function Issues({ id, compact = false, update }: { id?: number; compact?: boolean; update?: string }) {
+export function Issues({ id, initialView, update }: { id?: number; initialView: IssueConversationView; update?: string }) {
   const t = useT();
+  const [selection, setSelection] = useState({ id, initialView, view: initialView });
+  const detailView = selection.id === id && selection.initialView === initialView ? selection.view : initialView;
+  if (selection.id !== id || selection.initialView !== initialView) setSelection({ id, initialView, view: initialView });
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState('mine');
   const [layout, setLayout] = useState<IssueView['layout']>('list');
@@ -118,11 +121,11 @@ export function Issues({ id, compact = false, update }: { id?: number; compact?:
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={view.id} onSelect={filter} personal={labels(false)} shared={labels(true)} />
     <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
-      detailNavigation={detail.data?.issue.conversation_id ?
-        <IssueViewSwitch issueId={detail.data.issue.issue_id} conversationId={detail.data.issue.conversation_id} issueView={!compact} insideIssue /> : undefined}
+      detailNavigation={<IssueViewSwitch view={detailView} onChange={view => setSelection({ id, initialView, view })} />}
       detail={id ? detail.isPending ? <Loading /> : detail.isError ? <ErrorState error={detail.error} />
-        : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={id}
-          issueDetail={detail.data} compact={compact} selectedUpdate={update} onDeleted={exit} />
+        : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={detail.data.issue.conversation_id}
+          issueDetail={detail.data} view={detailView} selectedUpdate={update} onDeleted={exit} />
+        : detailView === 'conversation' ? <IssueBinding key={id} issueId={id} />
         : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} /> : undefined}
       list={<section className="grid">
         <header className="workspace-pane-header justify-between">
@@ -208,7 +211,6 @@ function UnboundIssue({ detail, update, onDeleted }: { detail: NonNullable<Retur
   const closed = detail.issue.status === 'closed';
   return <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <IssueBinding issueId={detail.issue.issue_id} />
       <Confirm title={t('v4.deleteIssue')} description={t('v4.deleteIssueText')} action={t('common.delete')}
         onConfirm={() => remove.mutate(undefined, { onSuccess: onDeleted })}><Button size="sm" variant="ghost">{t('common.delete')}</Button></Confirm>
       <span className="text-xs text-muted-foreground">{t('v4.unbound')}</span>

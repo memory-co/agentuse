@@ -29,21 +29,20 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
   </article>;
 }
 
-export function IssueViewSwitch({ issueId, conversationId, issueView, insideIssue }: {
-  issueId: number; conversationId: string; issueView: boolean; insideIssue?: boolean;
+export type IssueConversationView = 'issue' | 'conversation';
+
+export function IssueViewSwitch({ view, onChange }: {
+  view: IssueConversationView; onChange: (view: IssueConversationView) => void;
 }) {
   const t = useT();
-  const views = [
-    { href: workspaceHref(`/issues/${issueId}`), label: t('issue.detailsView'), current: issueView },
-    { href: workspaceHref(insideIssue ? `/issues/${issueId}?view=conversation` : `/explore/conversations/${conversationId}`), label: t('issue.conversationView'), current: !issueView },
-  ];
-  return <nav aria-label={t('issue.views')} className="inline-flex shrink-0 items-center divide-x">
-    {views.map(({ href, label, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined}
+  const labels = { issue: t('issue.detailsView'), conversation: t('issue.conversationView') };
+  return <div role="group" aria-label={t('issue.views')} className="inline-flex shrink-0 items-center divide-x">
+    {(['issue', 'conversation'] as const).map(item => <button key={item} type="button" aria-pressed={item === view} onClick={() => onChange(item)}
       className={cn('inline-flex min-h-9 items-center whitespace-nowrap px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-        current ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground')}>
-      {label}
-    </a>)}
-  </nav>;
+        item === view ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground')}>
+      {labels[item]}
+    </button>)}
+  </div>;
 }
 
 type IssuePropertiesProps = {
