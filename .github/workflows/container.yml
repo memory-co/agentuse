@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      release-assets:
-        type: boolean
-        default: false
+      release-tag:
+        type: string
+        default: ''
 
 concurrency:
   group: container-${{ github.ref }}
@@ -23,20 +23,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.release-tag && format('refs/tags/{0}', inputs.release-tag) || github.ref }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Resolve binary version
         id: version
         env:
-          RELEASE_ASSETS: ${{ inputs.release-assets }}
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          if [[ "$RELEASE_ASSETS" == true ]]; then
-            [[ "$GITHUB_REF_TYPE" == tag ]]
-            printf 'value=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$(git rev-parse HEAD)" ]]
+            printf 'value=%s\n' "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           else
             printf 'value=%s\n' "$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
           fi
+          printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -52,9 +54,11 @@ jobs:
           images: ghcr.io/${{ github.repository }}-server
           flavor: latest=false
           tags: |
-            type=ref,event=branch
-            type=ref,event=tag
-            type=sha,format=long
+            type=ref,event=branch,enable=${{ inputs.release-tag == '' }}
+            type=ref,event=tag,enable=${{ inputs.release-tag == '' }}
+            type=raw,value=${{ inputs.release-tag }},enable=${{ inputs.release-tag != '' }}
+            type=raw,value=sha-${{ steps.version.outputs.sha }}
+          labels: org.opencontainers.image.revision=${{ steps.version.outputs.sha }}
 
       - uses: docker/build-push-action@v6
         with:
@@ -68,7 +72,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Test release image and export both architectures
-        if: inputs.release-assets
+        if: inputs.release-tag != ''
         env:
           IMAGE: ghcr.io/${{ github.repository }}-server:${{ steps.version.outputs.value }}
           RELEASE_TAG: ${{ steps.version.outputs.value }}
@@ -88,8 +92,12 @@ jobs:
           docker run -d --name agentuse-release-smoke --pull never --platform linux/amd64 --read-only \
             -p 127.0.0.1::8080 -v "$volume:/data" "$IMAGE"
           address=$(docker port agentuse-release-smoke 8080/tcp)
-          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 --max-time 10 "http://$address/" -o "$RUNNER_TEMP/agentuse-index.html"
-          grep -q 'AgentUse' "$RUNNER_TEMP/agentuse-index.html"
+          if ! curl -fsS --noproxy '*' --retry 30 --retry-all-errors --retry-delay 1 --max-time 5 "http://$address/" -o "$RUNNER_TEMP/agentuse-index.html"; then
+            docker inspect --format '::error::Server container state: {{.State.Status}}, exit: {{.State.ExitCode}}' agentuse-release-smoke
+            docker logs agentuse-release-smoke 2>&1 | sed '/管理员 API 令牌\|管理员设置密码链接/d' | tail -20
+            exit 1
+          fi
+          grep -Fq '<title>agentuse</title>' "$RUNNER_TEMP/agentuse-index.html"
           docker logs agentuse-release-smoke 2>&1 | grep '管理员设置密码链接' > /dev/null
           docker run --rm --pull never --platform linux/amd64 "$IMAGE" version | grep -F "$RELEASE_TAG"
           for client in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
@@ -97,7 +105,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@v4
-        if: inputs.release-assets
+        if: inputs.release-tag != ''
         with:
           name: release-images
           path: image-assets/*.tar.gz

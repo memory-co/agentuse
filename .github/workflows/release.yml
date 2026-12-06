@@ -4,27 +4,33 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Git tag to release. Leave blank to refresh the latest OSS mirror.
+        type: string
+        required: false
 
 jobs:
   images:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.tag != ''
     uses: ./.github/workflows/container.yml
     with:
-      release-assets: true
+      release-tag: ${{ inputs.tag || github.ref_name }}
     permissions:
       contents: read
       packages: write
 
   binaries:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           fetch-depth: 0
 
       - name: Set up Go
@@ -72,14 +78,16 @@ jobs:
 
   release:
     needs: [binaries, images]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -114,7 +122,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.repository == 'memory-co/agentuse' &&
           (needs.release.result == 'success' ||
-           (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
+           (github.event_name == 'workflow_dispatch' && inputs.tag == '' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     environment: oss
     permissions:
@@ -131,9 +139,10 @@ jobs:
       - name: Download and verify published release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          MIRROR_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.tag == '' }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$MIRROR_LATEST" == true ]]; then
             RELEASE_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
           fi
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
