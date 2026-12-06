@@ -215,7 +215,7 @@ func (s *Service) Versions(ctx context.Context, user sdk.User, id string) ([]sdk
 	}
 	rows := []sdk.AssetVersion{}
 	err = s.DB.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
-		Select("f.id,f.version,f.filename,f.content_type,blob.size_bytes,blob.sha256,f.created_by,f.created_at").
+		Select("f.id,f.version,f.filename,f.content_type,storage_file.size_bytes,storage_file.sha256,f.created_by,f.created_at").
 		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=? AND f.path=?", item.WorkspaceID, models.AssetScopeKind, id, models.AssetContentPath).
 		Order("f.version DESC").Scan(&rows).Error
 	for i := range rows {

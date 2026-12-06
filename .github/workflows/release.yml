@@ -6,11 +6,20 @@ on:
   workflow_dispatch:
 
 jobs:
-  release:
+  images:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/container.yml
+    with:
+      release-assets: true
+    permissions:
+      contents: read
+      packages: write
+
+  binaries:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     env:
       RELEASE_TAG: ${{ github.ref_name }}
     steps:
@@ -41,10 +50,64 @@ jobs:
       - name: Build
         run: make release "VERSION=$RELEASE_TAG"
 
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.4
+
+      - name: Package and validate release chart
+        run: |
+          version="${RELEASE_TAG#v}"
+          helm lint deploy/helm/agentuse --strict
+          helm package deploy/helm/agentuse --destination dist --version "$version" --app-version "$RELEASE_TAG"
+          chart="dist/agentuse-$version.tgz"
+          helm lint "$chart" --strict
+          helm template agentuse "$chart" | grep -F "image: \"ghcr.io/$GITHUB_REPOSITORY-server:$RELEASE_TAG\""
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-binaries-and-chart
+          path: dist/agentuse-*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [binaries, images]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify release assets
+        working-directory: dist
+        run: |
+          for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+            test -s "agentuse-$platform"
+            test -s "agentuse-server-$platform"
+          done
+          test -s "agentuse-${RELEASE_TAG#v}.tgz"
+          for arch in amd64 arm64; do
+            gzip -t "agentuse-server-image-linux-$arch.tar.gz"
+          done
+          sha256sum agentuse-* > SHA256SUMS
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$RELEASE_TAG" dist/* --title "$RELEASE_TAG" --generate-notes
+        run: |
+          notes="docs/releases/$RELEASE_TAG.md"
+          args=(--verify-tag --title "$RELEASE_TAG" --generate-notes)
+          if [[ -f "$notes" ]]; then args+=(--notes-file "$notes"); fi
+          gh release create "$RELEASE_TAG" dist/* "${args[@]}"
 
   mirror:
     needs: release

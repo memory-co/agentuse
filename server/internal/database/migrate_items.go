@@ -69,7 +69,7 @@ func migrateItems(db *gorm.DB) error {
 			WHERE NOT EXISTS (SELECT 1 FROM issues i WHERE i.issue_id=n.issue_id)`, time.Now().Unix()).Error; err != nil {
 			return err
 		}
-		if err := m.DropTable("issue_numbers"); err != nil {
+		if err := db.Exec("DROP TABLE issue_numbers").Error; err != nil {
 			return err
 		}
 	}

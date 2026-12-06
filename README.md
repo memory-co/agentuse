@@ -65,19 +65,27 @@ public_url: https://agentuse.example.com
 
 > **v4 从空库启动。** 使用新的数据库和文件存储，首次启动会创建 Default 工作区。设备需要重新注册。[数据库说明](docs/server/database.md)
 
-## Kubernetes 部署
+## 容器与 Kubernetes 部署
 
-Server 镜像 `ghcr.io/memory-co/agentuse-server:main` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。GHCR 包为私有时，先按部署指南配置 `imagePullSecrets`。克隆仓库后，选择下面一种安装方式。[镜像拉取配置](docs/server/kubernetes.md#镜像拉取权限)
+Server 镜像 `ghcr.io/memory-co/agentuse-server:v0.3.0` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。公开 Release 同时提供可直接导入 Docker 的镜像归档。[版本下载](https://github.com/memory-co/agentuse/releases/tag/v0.3.0)
 
 ```bash
-# Kubernetes YAML，AGENTUSE_ADMIN_EMAIL 可选
-kubectl apply -f deploy/kubernetes.yaml
-
-# 或 Helm
-helm upgrade --install agentuse ./deploy/helm/agentuse --set-string adminEmail=you@example.com
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.0/agentuse-server-image-linux-amd64.tar.gz
+docker load -i agentuse-server-image-linux-amd64.tar.gz
+docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
+  ghcr.io/memory-co/agentuse-server:v0.3.0
+docker logs agentuse
 ```
 
-默认使用单副本和 PVC。在本机执行 `kubectl port-forward svc/agentuse 8080:8080` 后，可通过 `http://localhost:8080` 访问。首次设置密码的链接在 `kubectl logs deploy/agentuse` 中。接入远程设备前，需设置设备能访问的公开地址。[Kubernetes 部署指南](docs/server/kubernetes.md) · [Helm 配置](deploy/helm/agentuse/values.yaml)
+arm64 环境下载 `agentuse-server-image-linux-arm64.tar.gz`。有 GHCR 拉取权限时，可以直接运行上面的 `docker run`。
+
+```bash
+helm upgrade --install agentuse \
+  https://github.com/memory-co/agentuse/releases/download/v0.3.0/agentuse-0.3.0.tgz \
+  --namespace agentuse --create-namespace
+```
+
+首次设置密码的链接在 Server 日志中。Helm 默认使用单副本和 PVC，首次访问可用 `kubectl -n agentuse port-forward svc/agentuse 8080:8080`。私有镜像可配置 `imagePullSecrets`，或从公开 Release 导入镜像后启动。[镜像导入、拉取权限与部署指南](docs/server/kubernetes.md) · [Helm 配置](deploy/helm/agentuse/values.yaml)
 
 ### 2. 接入一台电脑
 

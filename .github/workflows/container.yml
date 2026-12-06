@@ -3,8 +3,12 @@ name: Container image
 on:
   push:
     branches: [main]
-    tags: ['v[0-9]*']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release-assets:
+        type: boolean
+        default: false
 
 concurrency:
   group: container-${{ github.ref }}
@@ -24,7 +28,15 @@ jobs:
 
       - name: Resolve binary version
         id: version
-        run: printf 'value=%s\n' "$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE_ASSETS: ${{ inputs.release-assets }}
+        run: |
+          if [[ "$RELEASE_ASSETS" == true ]]; then
+            [[ "$GITHUB_REF_TYPE" == tag ]]
+            printf 'value=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            printf 'value=%s\n' "$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: docker/setup-buildx-action@v3
 
@@ -54,3 +66,41 @@ jobs:
           build-args: VERSION=${{ steps.version.outputs.value }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Test release image and export both architectures
+        if: inputs.release-assets
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}-server:${{ steps.version.outputs.value }}
+          RELEASE_TAG: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "$IMAGE"
+          mkdir -p image-assets
+          for arch in amd64 arm64; do
+            docker pull --platform "linux/$arch" "$IMAGE"
+            docker image save --platform "linux/$arch" "$IMAGE" | gzip -n > "image-assets/agentuse-server-image-linux-$arch.tar.gz"
+          done
+          docker image rm "$IMAGE"
+          docker load -i image-assets/agentuse-server-image-linux-amd64.tar.gz
+
+          volume=$(docker volume create)
+          trap 'docker rm -f agentuse-release-smoke >/dev/null 2>&1 || true; docker volume rm "$volume" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name agentuse-release-smoke --pull never --platform linux/amd64 --read-only \
+            -p 127.0.0.1::8080 -v "$volume:/data" "$IMAGE"
+          address=$(docker port agentuse-release-smoke 8080/tcp)
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 --max-time 10 "http://$address/" -o "$RUNNER_TEMP/agentuse-index.html"
+          grep -q 'AgentUse' "$RUNNER_TEMP/agentuse-index.html"
+          docker logs agentuse-release-smoke 2>&1 | grep '管理员设置密码链接' > /dev/null
+          docker run --rm --pull never --platform linux/amd64 "$IMAGE" version | grep -F "$RELEASE_TAG"
+          for client in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+            curl -fsSI "http://$address/download/agentuse-$client" > /dev/null
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.release-assets
+        with:
+          name: release-images
+          path: image-assets/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

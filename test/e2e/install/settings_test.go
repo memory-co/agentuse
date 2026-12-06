@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,10 +39,14 @@ func TestServerPublicURLSettings(t *testing.T) {
 	}
 	write("https://file.example.com")
 	start("https://file.example.com", nil, nil)
+	initialized, err := os.ReadFile(path)
+	if err != nil || !bytes.Contains(initialized, []byte("jwtKey:")) {
+		t.Fatal("first startup must persist a JWT key", err)
+	}
 	start("https://env.example.com", nil, []string{"AGENTUSE_PUBLIC_URL=https://env.example.com"})
 	start("https://flag.example.com", []string{"--public-url", "https://flag.example.com"}, []string{"AGENTUSE_PUBLIC_URL=https://env.example.com"})
 	start("http://127.0.0.1:", []string{"--public-url", ""}, nil)
-	if data, err := os.ReadFile(path); err != nil || string(data) != "public_url: https://file.example.com\n" {
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, initialized) {
 		t.Fatal("temporary overrides must not rewrite settings", err)
 	}
 	write("https://updated.example.com")

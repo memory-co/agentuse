@@ -1,16 +1,30 @@
-# Kubernetes 部署
+# 容器与 Kubernetes 部署
 
 AgentUse Server 镜像支持 Linux amd64 和 arm64，包含管理网页以及 Linux 和 macOS 的 amd64、arm64 Client。设备注册命令仍从 Server 获取 `setup.sh` 和对应的 Client 安装包。
 
-GitHub Actions 将镜像发布到 `ghcr.io/memory-co/agentuse-server`。默认使用随仓库更新的 `:main`。也可固定到已发布的版本标签或 `:sha-<完整提交哈希>`。私有镜像需要在部署命名空间配置 `imagePullSecrets`。
+每个 GitHub Release 包含同版本的 GHCR 镜像、镜像归档和 Helm chart，文件校验值见 Release 的 `SHA256SUMS`。开发镜像使用 `:main`。
+
+## Docker 启动
+
+下面的示例从公开 Release 导入 amd64 镜像。arm64 环境使用 `agentuse-server-image-linux-arm64.tar.gz`。
+
+```bash
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.0/agentuse-server-image-linux-amd64.tar.gz
+docker load -i agentuse-server-image-linux-amd64.tar.gz
+docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
+  ghcr.io/memory-co/agentuse-server:v0.3.0
+docker logs agentuse
+```
+
+有 GHCR 拉取权限时，也可以直接运行同一条 `docker run` 命令。首次登录使用日志中的管理员设置链接。需要远程设备接入时，通过 `AGENTUSE_PUBLIC_URL` 设置设备可以访问的地址。
 
 ## 安装
 
-需要 Kubernetes 1.23+ 及可用的默认 StorageClass，或自行提供可绑定的卷。先克隆仓库，再从仓库根目录执行下列命令之一。
+需要 Kubernetes 1.23+ 及可用的默认 StorageClass，或自行提供可绑定的卷。
 
 ### 原生 YAML
 
-可选在 `deploy/kubernetes.yaml` 中预设 `AGENTUSE_ADMIN_EMAIL`，或通过一次性设置链接填写邮箱。可按需调整镜像标签、PVC 大小或 `storageClassName`。如需接入远程设备，将 `AGENTUSE_PUBLIC_URL` 设置为设备可访问的地址。
+克隆仓库后，可在 `deploy/kubernetes.yaml` 中预设 `AGENTUSE_ADMIN_EMAIL`，或通过一次性设置链接填写邮箱。可按需调整镜像标签、PVC 大小或 `storageClassName`。如需接入远程设备，将 `AGENTUSE_PUBLIC_URL` 设置为设备可访问的地址。
 
 ```bash
 kubectl create namespace agentuse
@@ -20,8 +34,9 @@ kubectl apply -n agentuse -f deploy/kubernetes.yaml
 ### Helm
 
 ```bash
-helm upgrade --install agentuse ./deploy/helm/agentuse \
-  --namespace agentuse --create-namespace --set-string adminEmail=you@example.com
+helm upgrade --install agentuse \
+  https://github.com/memory-co/agentuse/releases/download/v0.3.0/agentuse-0.3.0.tgz \
+  --namespace agentuse --create-namespace
 ```
 
 常用参数见 [values.yaml](../../deploy/helm/agentuse/values.yaml)。下面的示例开启 Ingress，并使用命名空间内已有的 TLS Secret。
@@ -52,14 +67,16 @@ kubectl -n agentuse port-forward svc/agentuse 8080:8080
 
 GHCR 初次发布时默认将镜像包设为私有。包管理员可以在 GitHub 的 Package settings 中将可见性设为 Public，允许集群匿名拉取。[GitHub Packages 可见性说明](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 
-对私有镜像，先在部署命名空间创建镜像拉取 Secret。GHCR 凭据需有 `read:packages` 和对应包的读取权限。将 Secret 名称填入 Helm 的 `imagePullSecrets`，例如 `[{name: ghcr}]`。使用原生 YAML 时填在 Deployment 的 `spec.template.spec.imagePullSecrets`。
+对私有镜像，先在部署命名空间创建镜像拉取 Secret。GHCR 凭据需有 `read:packages` 和对应包的读取权限。将 Secret 名称填入 Helm 的 `imagePullSecrets`，例如 `--set 'imagePullSecrets[0].name=ghcr'`。使用原生 YAML 时填在 Deployment 的 `spec.template.spec.imagePullSecrets`。
+
+使用公开 Release 的镜像归档时，可预载到每个执行 Server Pod 的节点并保留默认的 `IfNotPresent`。也可导入镜像后推送到集群可拉取的仓库，再通过 `image.repository` 和 `image.tag` 选用它。
 
 ## 存储与更新
 
 - 部署使用单副本和 `Recreate`，更新期间旧 Pod 先退出，随后新 Pod 接管。同一 PVC 保存 `/data/.agentuse` 下的 SQLite 数据库、附件、Skill 文件及设备证书和签名材料。备份和迁移时应一起保留这些数据。
 - Helm 支持通过 `persistence.existingClaim` 使用已有 PVC。Chart 创建的 PVC 在 Helm 卸载时保留，重装可引用该 PVC。使用原生 YAML 时，如需保留数据，只删除 Deployment 和 Service。
 - 可通过 Helm 的 `envFrom` 或原生 Deployment 的 `envFrom` 引用已有 Secret 或 ConfigMap，配置 `AGENTUSE_DB_DRIVER`、`AGENTUSE_DB` 或 S3 文件后端。即使数据库及文件都外置，仍需保留 PVC 上的设备证书及签名材料。[数据库配置](database.md) · [S3 存储](cli.md#s3-存储)
-- 使用原生 YAML 时，修改镜像标签后重新 `kubectl apply`。使用 Helm 时，带上现有 values 文件，更新 `image.tag` 后执行 `helm upgrade`。如果继续使用 `:main`，镜像更新后用 `kubectl -n agentuse rollout restart deploy/agentuse` 重新拉取。
+- 使用原生 YAML 时，修改镜像标签后重新 `kubectl apply`。使用 Helm 时，带上现有 values 文件，换成新版 chart 的下载地址后执行 `helm upgrade`。如使用 `:main` 开发镜像，设置 `image.pullPolicy=Always` 后可重新启动 Deployment 拉取更新。
 
 ## 自行构建
 

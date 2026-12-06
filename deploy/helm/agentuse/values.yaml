@@ -1,14 +1,14 @@
 image:
   repository: ghcr.io/memory-co/agentuse-server
   tag: ""
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
 
 imagePullSecrets: []
 
 # Defaults to the Ingress address when enabled, or http://localhost:8080.
 publicURL: ""
 
-# Required on an empty database. Set this to the administrator's email address.
+# Optional. If empty, the first administrator enters an email on the setup page.
 adminEmail: ""
 
 service:

@@ -38,10 +38,7 @@ func migrateBrowserJWT(db *gorm.DB) error {
 			return err
 		}
 	}
-	if m.HasTable("browser_sessions") {
-		return m.DropTable("browser_sessions")
-	}
-	return nil
+	return db.Exec("DROP TABLE IF EXISTS browser_sessions").Error
 }
 
 func initializeV4(db *gorm.DB) error {

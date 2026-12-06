@@ -235,7 +235,7 @@ func (s Scope) UsedBytes(ctx context.Context, db *gorm.DB) (int64, error) {
 	var used int64
 	err := db.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
 		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=?", s.WorkspaceID, s.Kind, s.ID).
-		Select("COALESCE(SUM(blob.size_bytes),0)").Scan(&used).Error
+		Select("COALESCE(SUM(storage_file.size_bytes),0)").Scan(&used).Error
 	return used, err
 }
 

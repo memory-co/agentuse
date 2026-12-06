@@ -40,8 +40,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: server
-          image: ghcr.io/memory-co/agentuse-server:main
-          imagePullPolicy: Always
+          image: ghcr.io/memory-co/agentuse-server:v0.3.0
+          imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
