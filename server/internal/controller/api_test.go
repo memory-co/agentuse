@@ -89,11 +89,7 @@ func TestLoginUsesEmailAndIssuesABrowserSession(t *testing.T) {
 	}
 
 	const password = "新密码 +%\";$()&!"
-	ctx := context.Background()
-	if err := e.st.UserService.SetPassword(ctx, alice.ID, password); err != nil {
-		t.Fatal(err)
-	}
-	resp := e.req("", "POST", "/api/login/email", emailLoginBody{Email: alice.Email, Password: password}, nil,
+	resp := e.req("", "POST", "/api/login/email", emailLoginBody{Email: alice.Email, Password: e.oneTimePasswords[alice.ID], NewPassword: password}, nil,
 		"Content-Type", "application/json", "X-Forwarded-Proto", "https")
 	session := cookie(resp)
 	if resp.StatusCode != http.StatusOK || session == nil || session.Secure || !session.HttpOnly || session.Value == password || session.Value == token {
@@ -129,7 +125,7 @@ func TestUsersAPI(t *testing.T) {
 	var created agentuse.CreatedUser
 	if r := e.req(adminTok, "POST", "/api/users", agentuse.CreateUserRequest{ID: "u_1", Name: "alice", Email: "alice@example.test"}, &created); r.StatusCode != http.StatusCreated ||
 		created.User.Role != agentuse.RoleUser || created.User.Email != "alice@example.test" ||
-		created.LoginURL != "https://agentuse.example.com/default/explorer" || created.OneTimePassword == "" {
+		!strings.HasPrefix(created.LoginURL, "https://agentuse.example.com/default/explorer#") || created.OneTimePassword == "" {
 		t.Fatalf("create: %d", r.StatusCode)
 	}
 	if c := e.code(adminTok, "POST", "/api/users", map[string]string{"name": "no-email"}); c != http.StatusBadRequest {

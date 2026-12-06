@@ -47,13 +47,13 @@ GitHub 无法访问时，也可以从 OSS 获取安装脚本和最新镜像版�
 curl -fsSL https://agentuse.oss-cn-beijing.aliyuncs.com/install.sh | bash
 ```
 
-安装结束时可填写管理员邮箱和密码，脚本会后台启动 Server。也可跳过并手动启动。
+安装完成后，在 Server 主机上启动服务。
 
 ```bash
 agentuse-server start --admin-email you@example.com
 ```
 
-将示例邮箱换成实际管理员邮箱。首次手动启动后，在 `http://localhost:8080` 输入邮箱和日志中的一次性密码，并设置常用密码。CLI 和 SDK 使用日志中单独打印的 API 令牌。
+将示例邮箱换成实际管理员邮箱。首次启动时，打开日志中的设置密码链接，在网页设置常用密码。CLI 和 SDK 使用日志中单独打印的 API 令牌。忘记网页密码时，可用 `agentuse-server start --reset-admin-password` 生成新链接。
 
 放到公网 / 反向代理后面时，在 Server 主机的 `~/.agentuse/settings.yaml` 配置公开地址：
 
@@ -77,7 +77,7 @@ kubectl apply -f deploy/kubernetes.yaml
 helm upgrade --install agentuse ./deploy/helm/agentuse --set-string adminEmail=you@example.com
 ```
 
-默认使用单副本和 PVC。在本机执行 `kubectl port-forward svc/agentuse 8080:8080` 后，可通过 `http://localhost:8080` 访问。首次登录的一次性密码在 `kubectl logs deploy/agentuse` 中。接入远程设备前，需设置设备能访问的公开地址。[Kubernetes 部署指南](docs/server/kubernetes.md) · [Helm 配置](deploy/helm/agentuse/values.yaml)
+默认使用单副本和 PVC。在本机执行 `kubectl port-forward svc/agentuse 8080:8080` 后，可通过 `http://localhost:8080` 访问。首次设置密码的链接在 `kubectl logs deploy/agentuse` 中。接入远程设备前，需设置设备能访问的公开地址。[Kubernetes 部署指南](docs/server/kubernetes.md) · [Helm 配置](deploy/helm/agentuse/values.yaml)
 
 ### 2. 接入一台电脑
 
@@ -99,7 +99,7 @@ helm upgrade --install agentuse ./deploy/helm/agentuse --set-string adminEmail=y
 
 ```
 # 服务端
-agentuse-server start [--admin-email EMAIL] [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [-reset-admin-token]
+agentuse-server start [--admin-email EMAIL] [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--reset-admin-password] [--reset-admin-token]
 agentuse-server login -server URL -token 管理员令牌     # 之后的管理命令都走 HTTP API
 agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
 agentuse-server user list [-json]

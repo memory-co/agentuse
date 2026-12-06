@@ -6,6 +6,7 @@ package e2eutil
 
 import (
 	"bytes"
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -17,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
 const module = "github.com/memory-co/agentuse"
@@ -179,6 +182,14 @@ func Env(home string, kv ...string) []string {
 		env = append(env, e)
 	}
 	return append(append(env, "HOME="+home, "AGENTUSE_UI_ADDR="), kv...)
+}
+
+// MustCreateUser provisions an account before tests act on its behalf.
+func MustCreateUser(t *testing.T, ctx context.Context, client *agentuse.Client, id string) {
+	t.Helper()
+	if _, err := client.CreateUser(ctx, agentuse.CreateUserRequest{ID: id, Name: id, Email: id + "@example.test"}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // MustRun 跑一个命令到结束，返回合并的输出;失败就 Fatal。

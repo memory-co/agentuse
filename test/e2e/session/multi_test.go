@@ -76,6 +76,7 @@ func TestMultiAgentSession(t *testing.T) {
 	fake := e2eutil.Binary(t, "fakeharness")
 	c := agentuse.New(srv.URL, srv.AdminToken)
 	user := "alice"
+	e2eutil.MustCreateUser(t, ctx, c, user)
 	homeA, homeB := t.TempDir(), t.TempDir()
 	dA := runDaemonForMulti(t, c, user, homeA, cli, fake, false)
 	dB := runDaemonForMulti(t, c, user, homeB, cli, fake, false)
@@ -224,6 +225,7 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 	c := agentuse.New(srv.URL, srv.AdminToken)
 	user := "alice"
+	e2eutil.MustCreateUser(t, ctx, c, user)
 	cli := e2eutil.Binary(t, "agentuse")
 	fake := e2eutil.Binary(t, "fakeharness")
 	d := runDaemonForMulti(t, c, user, t.TempDir(), cli, fake, true)

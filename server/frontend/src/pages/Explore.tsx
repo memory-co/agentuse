@@ -15,8 +15,8 @@ import type { Conversation, ConversationStatus } from '@/lib/types';
 
 const statuses: ConversationStatus[] = ['idle', 'pending', 'running', 'waiting', 'resolved'];
 
-export function Explore({ children, conversationHeader, active, onCreated }: {
-  children?: ReactNode; conversationHeader?: ReactNode; active?: string; onCreated: (id: string) => void;
+export function Explore({ children, active, onCreated }: {
+  children?: ReactNode; active?: string; onCreated: (id: string) => void;
 }) {
   const t = useT();
   const [overview, setOverview] = useState(false);
@@ -50,12 +50,12 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
         </ul>
     </>}</WorkspaceSidebar>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="workspace-pane-header flex-nowrap">
-        {conversationHeader ?? <span className="text-sm font-semibold">{t('nav.explore')}</span>}
-      </header>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-        {children ?? (showOverview ? <Overview conversations={conversations} /> : <NewConversation onCreated={onCreated} />)}
-      </div>
+      {children ?? <>
+        <header className="workspace-pane-header flex-nowrap"><span className="text-sm font-semibold">{t('nav.explore')}</span></header>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+          {showOverview ? <Overview conversations={conversations} /> : <NewConversation onCreated={onCreated} />}
+        </div>
+      </>}
     </div>
   </div>;
 }

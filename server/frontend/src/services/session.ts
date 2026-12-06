@@ -19,20 +19,28 @@ export function useCurrentUser() {
   }, queryClient);
 }
 
-function refreshSession() {
-  void queryClient.invalidateQueries({ queryKey: currentUserKey, exact: true });
+export type LoginActivation = { email: string; password: string };
+
+export function takeLoginActivation(): LoginActivation | null {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const email = fragment.get('email');
+  const password = fragment.get('otp');
+  if (!email || !password) return null;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  return { email, password };
 }
 
-export function useEmailLogin(onChangeRequired: () => void) {
+export function useEmailLogin(onChangeRequired: () => void, onSignedIn?: () => void) {
   return useMutation({
     mutationFn: (body: { email: string; password: string; new_password?: string }) =>
       apiData(api.POST('/api/login/email', { body })),
-    onSuccess: result => {
+    onSuccess: async result => {
       if (result.password_change_required) {
         onChangeRequired();
         return;
       }
-      refreshSession();
+      await queryClient.invalidateQueries({ queryKey: currentUserKey, exact: true });
+      onSignedIn?.();
     },
     gcTime: 0,
   });

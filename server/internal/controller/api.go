@@ -154,7 +154,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, agentuse.CreatedUser{
 		UserToken:       agentuse.UserToken{User: u, Token: token},
 		OneTimePassword: password,
-		LoginURL:        s.cfg.PublicURL + "/" + workspace.ID(ctx) + "/explorer",
+		LoginURL:        userservice.ActivationURL(s.cfg.PublicURL+"/"+workspace.ID(ctx)+"/explorer", u.Email, password),
 	})
 }
 

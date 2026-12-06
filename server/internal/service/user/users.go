@@ -29,14 +29,14 @@ func (e duplicateNameError) Error() string { return fmt.Sprintf("用户名 %q �
 func (s *Service) CreateUser(ctx context.Context, id, name, email, role string) (agentuse.User, string, string, error) {
 	password := identity.NewToken("otp_")
 	hash := identity.HashSecret(password)
-	u, token, err := s.createUser(ctx, id, name, email, role, &hash, nil)
+	u, token, err := s.createUser(ctx, id, name, email, role, hash)
 	if err != nil {
 		return agentuse.User{}, "", "", err
 	}
 	return u, token, password, nil
 }
 
-func (s *Service) createUser(ctx context.Context, id, name, email, role string, oneTimeHash, passwordHash *string) (agentuse.User, string, error) {
+func (s *Service) createUser(ctx context.Context, id, name, email, role string, oneTimeHash string) (agentuse.User, string, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return agentuse.User{}, "", err
@@ -67,7 +67,7 @@ func (s *Service) createUser(ctx context.Context, id, name, email, role string, 
 	}
 	account := models.User{
 		ID: u.ID, Name: u.Name, Role: instanceRole, Email: email, TokenHash: identity.HashSecret(token),
-		OneTimePasswordHash: oneTimeHash, PasswordHash: passwordHash, CreatedAt: u.CreatedAt,
+		OneTimePasswordHash: &oneTimeHash, CreatedAt: u.CreatedAt,
 	}
 	err = tx.Create(&account).Error
 	if err != nil {

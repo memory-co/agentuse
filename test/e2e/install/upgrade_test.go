@@ -81,9 +81,8 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	close(ready)
 	const password = "upgrade-test-password"
 	pidfile := filepath.Join(home, "server.pid")
-	start := exec.Command(installed, "start", "--addr", "127.0.0.1:0", "--admin-email", "admin@example.test", "--admin-password-stdin", "--pid-file", pidfile)
+	start := exec.Command(installed, "start", "--addr", "127.0.0.1:0", "--admin-email", "admin@example.test", "--pid-file", pidfile)
 	start.Env = e2eutil.Env(home)
-	start.Stdin = strings.NewReader(password)
 	process := e2eutil.Start(t, start)
 	var address string
 	pattern := regexp.MustCompile(`agentuse 服务已启动: (http://\S+)`)
@@ -99,6 +98,7 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 		t.Fatal("startup did not provide an API token")
 	}
 	token := match[1]
+	activateAdmin(t, address, adminActivation(t, process.Output()), password)
 	client := agentuse.New(address, token)
 	ctx := context.Background()
 	conversation, err := client.CreateConversation(ctx, "", agentuse.CreateConversationRequest{Title: "preserved by upgrade"})
@@ -128,11 +128,14 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(pid)) != fmt.Sprint(start.Process.Pid) {
 		t.Fatal("PID changed", string(pid), err)
 	}
-	if got := strings.Count(process.Output(), "已设置管理员登录密码"); got != 1 {
-		t.Fatal("one-shot password setup repeated", process.Output())
+	if got := strings.Count(process.Output(), "管理员设置密码链接(只显示这一次)"); got != 1 {
+		t.Fatal("one-time setup link printed again", process.Output())
 	}
 	if _, err = client.GetConversation(ctx, "", conversation.Conversation.ID); err != nil {
 		t.Fatal("conversation or credential was lost", err)
+	}
+	if code := submitPassword(t, address, "admin@example.test", password, "").StatusCode; code != http.StatusOK {
+		t.Fatalf("browser password was lost: HTTP %d", code)
 	}
 	version := exec.Command(installed, "version")
 	if out := e2eutil.MustRun(t, version); strings.TrimSpace(out) != nextVersion {

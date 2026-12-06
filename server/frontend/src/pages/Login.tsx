@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Languages, LoaderCircle } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -7,16 +7,30 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/Shared';
 import { getLocale, setLocale, useT } from '@/lib/i18n';
-import { useEmailLogin } from '@/services/session';
+import { useEmailLogin, type LoginActivation } from '@/services/session';
 
-export function Login() {
+export function Login({ activation, onSignedIn, onBack }: {
+  activation?: LoginActivation; onSignedIn?: () => void; onBack?: () => void;
+}) {
   const t = useT();
   const [changing, setChanging] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(activation?.email ?? '');
+  const [password, setPassword] = useState(activation?.password ?? '');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const login = useEmailLogin(() => setChanging(true));
+  const login = useEmailLogin(() => setChanging(true), onSignedIn);
+  const checkedLink = useRef<LoginActivation>();
+  const verify = login.mutate;
+  useEffect(() => {
+    if (!activation || checkedLink.current === activation) return;
+    checkedLink.current = activation;
+    setChanging(false);
+    setEmail(activation.email);
+    setPassword(activation.password);
+    setNewPassword('');
+    setConfirmPassword('');
+    verify(activation, { onError: () => setPassword('') });
+  }, [activation, verify]);
   const mismatch = changing && !!confirmPassword && confirmPassword !== newPassword;
   const ready = !!password && !!email.trim() && !login.isPending
     && (!changing || (!!newPassword && newPassword === confirmPassword));
@@ -32,6 +46,7 @@ export function Login() {
     setNewPassword('');
     setConfirmPassword('');
     login.reset();
+    onBack?.();
   }
 
   return <div className="relative flex min-h-dvh items-center justify-center bg-muted/40 p-4">

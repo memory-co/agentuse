@@ -132,7 +132,7 @@ func (s *Server) handleInviteUser(w http.ResponseWriter, r *http.Request) {
 		s.passwordError(w, err)
 		return
 	}
-	loginURL := s.cfg.PublicURL + "/" + workspace.ID(r.Context()) + "/explorer"
+	loginURL := userservice.ActivationURL(s.cfg.PublicURL+"/"+workspace.ID(r.Context())+"/explorer", u.Email, password)
 	writeJSON(w, http.StatusCreated, userInvitation{User: u, OneTimePassword: password, LoginURL: loginURL})
 }
 

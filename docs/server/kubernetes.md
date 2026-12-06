@@ -46,7 +46,7 @@ kubectl -n agentuse logs deploy/agentuse
 kubectl -n agentuse port-forward svc/agentuse 8080:8080
 ```
 
-首次启动日志包含管理员邮箱和一次性密码。默认公开地址为 `http://localhost:8080`，适合本机转发测试。实际接入设备时使用配置的公开地址登录，再复制设备注册命令。
+首次启动日志包含管理员设置密码链接。默认公开地址为 `http://localhost:8080`，适合本机转发测试。实际接入设备时使用配置的公开地址登录，再复制设备注册命令。
 
 ## 镜像拉取权限
 

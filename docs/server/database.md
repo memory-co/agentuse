@@ -82,4 +82,4 @@ CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/serv
 
 测试覆盖并发初始化、迁移重入与未知版本、约束、消息派发、accepted、最终结果、失败回滚、父子会话、文件路径和并发配额。CI 对三种数据库分别执行这些用例及无 CGO 构建。
 
-升级记录表由 `0001_v4_schema` 初始化。表结构和约束见 [自升级文档](upgrades.md)。
+升级记录表由 `0001_v4_required_user_email` 初始化。表结构和约束见 [自升级文档](upgrades.md)。

@@ -30,9 +30,11 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 事项和会话可独立创建，绑定要求工作区和所有者一致，绑定后是一对一关系。事项是否开放约束绑定会话能否继续派活，执行进度由投递和 Run 独立决定。子事项层级与执行子会话层级也各自独立。
 
+绑定通过可空且唯一的 [`issues.conversation_id`](../../../server/internal/database/models/issues.go) 保存。读取会话时，Server [反查关联事项](../../../server/internal/database/queries.go)，在响应中返回 `issue_id`。
+
 ### 4. 数据库表
 
-以下是 v4 基线 `0001_v4_schema` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
+以下是 v4 基线 `0001_v4_required_user_email` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |

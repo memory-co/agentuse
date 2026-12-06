@@ -36,6 +36,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 		c := agentuse.New(server.URL, server.AdminToken)
+		e2eutil.MustCreateUser(t, ctx, c, "client-user")
 		d, e := c.CreateDevice(ctx, "client-user", "client machine")
 		if e != nil {
 			t.Fatal(e)
@@ -196,6 +197,7 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 	os.MkdirAll(filepath.Dir(cfg), 0700)
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"claude": map[string]any{"command": fake}, "codex": map[string]any{"command": fake}}})
 	c := agentuse.New(server.URL, server.AdminToken)
+	e2eutil.MustCreateUser(t, ctx, c, "native-user")
 	d, e := c.CreateDevice(ctx, "native-user", "shared workspace")
 	if e != nil {
 		t.Fatal(e)

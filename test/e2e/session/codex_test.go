@@ -39,6 +39,7 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 	cli := e2eutil.Binary(t, "agentuse")
 	c := agentuse.New(server.URL, server.AdminToken)
 	user := "codex-steer-test"
+	e2eutil.MustCreateUser(t, ctx, c, user)
 	home := t.TempDir()
 	cfg := filepath.Join(home, "endpoints.yaml")
 	d, err := c.CreateDevice(ctx, user, "codex test machine")

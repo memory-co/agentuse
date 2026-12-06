@@ -10,8 +10,8 @@
 
 ### Login and credentials
 
-1. Every account requires an email address. A workspace administrator enters the member's email. The Server creates the account and membership, then returns a one-time password for the administrator to share. Email addresses are unique on the Server and matched case-insensitively.
-2. On first sign-in, the member enters the email and one-time password, then chooses a new password. The Server stores the new password hash, clears the one-time password hash, and creates a browser session in one transaction.
+1. Every account requires an email address. Email addresses are unique on the Server and matched case-insensitively. A workspace administrator enters the member's email, and the Server creates the account and membership and returns a password setup link.
+2. The member opens the link and chooses a password. The browser reads the one-time password from the URL fragment and clears the fragment. The Server stores the new password hash, clears the one-time password hash, and creates a browser session in one transaction.
 3. The browser uses an HttpOnly session cookie. Signing out revokes that session. SDK and API clients use separate `Authorization: Bearer <token>` credentials.
 
 ### Database tables

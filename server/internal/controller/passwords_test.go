@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -25,8 +26,16 @@ func TestInviteAndActivateEmailAccount(t *testing.T) {
 	resp := post(admin, path, invite, &result)
 	if resp.StatusCode != http.StatusCreated || resp.Header.Get("Cache-Control") != "no-store" ||
 		result.User.Email != "alice@example.com" || result.OneTimePassword == "" ||
-		!strings.HasSuffix(result.LoginURL, "/default/explorer") || strings.Contains(result.LoginURL, result.OneTimePassword) {
+		!strings.Contains(result.LoginURL, "/default/explorer#") {
 		t.Fatalf("invitation response: %d, email %q", resp.StatusCode, result.User.Email)
+	}
+	link, err := url.Parse(result.LoginURL)
+	if err != nil || link.RawQuery != "" {
+		t.Fatal("unexpected invitation URL")
+	}
+	fragment, err := url.ParseQuery(link.Fragment)
+	if err != nil || fragment.Get("email") != result.User.Email || fragment.Get("otp") != result.OneTimePassword {
+		t.Fatal("invitation credentials must be in the URL fragment")
 	}
 	if code := post(admin, path, invite, nil).StatusCode; code != http.StatusConflict {
 		t.Fatalf("duplicate email should conflict: %d", code)

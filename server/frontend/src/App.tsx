@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
 import { useWorkspaces, type Workspace } from '@/services/workspaces';
 import { useConversation } from '@/services/conversations';
-import { useCurrentUser } from '@/services/session';
+import { takeLoginActivation, useCurrentUser, type LoginActivation } from '@/services/session';
 import { useNavigationView } from '@/services/views';
 import { Agents } from '@/pages/Agents';
 import { Assets } from '@/pages/Assets';
@@ -31,8 +31,20 @@ import { Models } from '@/pages/Models';
 import { MobileSettingsMenu, Settings, type SettingsSection } from '@/pages/Settings';
 
 // 进门先问 GET /api/me:401 显示登录页，否则是壳。admin 和普通用户共用这一套，只是导航项不同。
-export function App() {
+export function App({ initialActivation }: { initialActivation: LoginActivation | null }) {
   const me = useCurrentUser();
+  const [activation, setActivation] = useState(initialActivation);
+  useEffect(() => {
+    const handleActivation = () => {
+      const next = takeLoginActivation();
+      if (next) setActivation(next);
+    };
+    window.addEventListener('hashchange', handleActivation);
+    return () => window.removeEventListener('hashchange', handleActivation);
+  }, []);
+  if (activation) {
+    return <Login activation={activation} onSignedIn={() => setActivation(null)} onBack={() => setActivation(null)} />;
+  }
   if (me.isPending) return <div className="flex min-h-dvh items-center justify-center"><Loading /></div>;
   if (!me.data) return <Login />;
   return <WorkspaceGate key={me.data.id} me={me.data} />;
@@ -115,16 +127,16 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     case 'more': content = <MorePage />; break;
     case 'settings': content = <Settings section={settingsSection} designTopic={subpage} me={me} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
     default:
-      content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated} conversationHeader={conversationId ? <>
-        {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
-          render={<a href={workspaceHref('/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
-          <ArrowLeft />{t('nest.parent')}
-        </Button>}
-        {current && round === undefined ? <ConversationTitle key={current.id} conversation={current}
-          onDeleted={() => navigate(workspaceHref(current.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />
-          : <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>}
-      </> : undefined}>
-        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined} />}
+      content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated}>
+        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined} header={<>
+          {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}
+            render={<a href={workspaceHref('/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
+            <ArrowLeft />{t('nest.parent')}
+          </Button>}
+          {current && round === undefined ? <ConversationTitle key={current.id} conversation={current}
+            onDeleted={() => navigate(workspaceHref(current.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />
+            : <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>}
+        </>} />}
       </Explore>;
   }
   const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';

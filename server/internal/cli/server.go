@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -29,7 +28,7 @@ import (
 const serverUsage = `agentuse-server —— agentuse 服务端
 
 用法:
-  agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--admin-email EMAIL] [--reset-admin-token | --admin-password-stdin] [-pid-file 路径]
+  agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--admin-email EMAIL] [--reset-admin-password] [--reset-admin-token] [-pid-file 路径]
   agentuse-server login -server URL -token 管理员 API 令牌
   agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
   agentuse-server user list [-json]
@@ -87,7 +86,7 @@ func runStart(args []string) error {
 func serverRestartArgs(fs *flag.FlagSet) []string {
 	args := []string{"start"}
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name != "admin-password-stdin" && f.Name != "reset-admin-token" {
+		if f.Name != "reset-admin-token" && f.Name != "reset-admin-password" {
 			args = append(args, "--"+f.Name+"="+f.Value.String())
 		}
 	})
@@ -123,7 +122,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	conversationMax := fs.Int64("attachment-conversation-max-bytes", envInt("AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES", 1<<30), "会话附件总字节上限")
 	adminEmail := fs.String("admin-email", os.Getenv("AGENTUSE_ADMIN_EMAIL"), "首次启动时使用的管理员邮箱")
 	resetAdmin := fs.Bool("reset-admin-token", false, "启动时给管理员换一个新令牌并打印(令牌丢了用)")
-	adminPasswordStdin := fs.Bool("admin-password-stdin", false, "从标准输入读取管理员登录密码，启动时设置；不打印密码")
+	resetAdminPassword := fs.Bool("reset-admin-password", false, "为管理员生成重新设置网页登录密码的链接")
 	pidFile := fs.String("pid-file", "", "将本进程 PID 保存到指定文件，正常退出时删除")
 	selfUpgrade := fs.Bool("self-upgrade", true, "允许原地替换 Server 二进制并重启")
 	if err := command.Parse(fs, args); err != nil {
@@ -141,17 +140,6 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	})
 	if !publicURLFlag && os.Getenv("AGENTUSE_PUBLIC_URL") == "" {
 		*publicURL = settings.PublicURL
-	}
-	var adminPassword string
-	if *adminPasswordStdin {
-		if *resetAdmin {
-			return errors.New("admin-password-stdin 和 reset-admin-token 不能同时使用")
-		}
-		var err error
-		adminPassword, err = readAdminPassword(os.Stdin)
-		if err != nil {
-			return err
-		}
 	}
 	var files *fileservice.Service
 	var fileErr error
@@ -229,7 +217,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err := st.DeviceService.MarkAllDevicesOffline(ctx); err != nil {
 		return err
 	}
-	if err := bootstrapAdmin(ctx, st, base, *adminEmail, *resetAdmin, adminPassword); err != nil {
+	if err := bootstrapAdmin(ctx, st, base, *adminEmail, *resetAdmin, *resetAdminPassword); err != nil {
 		return err
 	}
 	if missing := server.MissingDist(*dist); len(missing) > 0 {
@@ -300,7 +288,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 }
 
 // bootstrapAdmin enrolls the first administrator and supports local credential resets.
-func bootstrapAdmin(ctx context.Context, st *service.Service, base, email string, resetToken bool, password string) error {
+func bootstrapAdmin(ctx context.Context, st *service.Service, base, email string, resetToken, resetPassword bool) error {
 	n, err := st.UserService.CountUsers(ctx)
 	if err != nil {
 		return err
@@ -309,21 +297,16 @@ func bootstrapAdmin(ctx context.Context, st *service.Service, base, email string
 		if strings.TrimSpace(email) == "" {
 			return errors.New("首次启动需要 --admin-email 或 AGENTUSE_ADMIN_EMAIL")
 		}
-		admin, token, oneTime, err := st.UserService.CreateAdmin(ctx, email, password)
+		admin, token, oneTime, err := st.UserService.CreateUser(ctx, "", "admin", email, agentuse.RoleAdmin)
 		if err != nil {
 			return err
 		}
 		log.Printf("已创建管理员 %s (%s)", admin.Name, admin.Email)
 		log.Printf("管理员 API 令牌(只显示这一次): %s", token)
-		if oneTime != "" {
-			log.Printf("管理员一次性密码(只显示这一次): %s", oneTime)
-		} else {
-			log.Printf("已设置管理员登录密码")
-		}
-		log.Printf("登录地址: %s", base)
+		log.Printf("管理员设置密码链接(只显示这一次): %s", userservice.ActivationURL(base+"/", admin.Email, oneTime))
 		return nil
 	}
-	if !resetToken && password == "" {
+	if !resetToken && !resetPassword {
 		return nil
 	}
 	admin, err := st.UserService.FirstAdmin(ctx)
@@ -333,32 +316,22 @@ func bootstrapAdmin(ctx context.Context, st *service.Service, base, email string
 	if email != "" && !strings.EqualFold(strings.TrimSpace(email), admin.Email) {
 		return fmt.Errorf("管理员邮箱与现有账号不匹配")
 	}
-	if password != "" {
-		if err := st.UserService.SetPassword(ctx, admin.ID, password); err != nil {
+	if resetPassword {
+		oneTime, err := st.UserService.ResetOneTimePassword(ctx, admin.ID)
+		if err != nil {
 			return err
 		}
-		log.Printf("已设置管理员登录密码")
-		return nil
+		log.Printf("管理员设置密码链接(只显示这一次): %s", userservice.ActivationURL(base+"/", admin.Email, oneTime))
 	}
-	_, token, err := st.UserService.ResetUserToken(ctx, admin.ID)
-	if err != nil {
-		return err
+	if resetToken {
+		_, token, err := st.UserService.ResetUserToken(ctx, admin.ID)
+		if err != nil {
+			return err
+		}
+		log.Printf("已重置管理员 API 令牌，旧令牌已失效")
+		log.Printf("管理员 API 令牌(只显示这一次): %s", token)
 	}
-	log.Printf("已重置管理员 API 令牌，旧令牌已失效")
-	log.Printf("管理员 API 令牌(只显示这一次): %s", token)
 	return nil
-}
-
-func readAdminPassword(reader io.Reader) (string, error) {
-	raw, err := io.ReadAll(io.LimitReader(reader, 75))
-	if err != nil {
-		return "", err
-	}
-	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
-	if err := userservice.ValidatePassword(password); err != nil {
-		return "", err
-	}
-	return password, nil
 }
 
 func displayAddr(a net.Addr) string {
@@ -448,8 +421,8 @@ func runUserCreate(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("已创建用户 %s(id %s,%s)\n邮箱: %s\n一次性密码: %s\n登录地址: %s\nAPI 令牌: %s\n",
-		res.User.Name, res.User.ID, res.User.Role, res.User.Email, res.OneTimePassword, res.LoginURL, res.Token)
+	fmt.Printf("已创建用户 %s(id %s,%s)\n邮箱: %s\n设置密码链接: %s\nAPI 令牌: %s\n",
+		res.User.Name, res.User.ID, res.User.Role, res.User.Email, res.LoginURL, res.Token)
 	return nil
 }
 

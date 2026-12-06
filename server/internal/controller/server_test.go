@@ -22,10 +22,11 @@ import (
 
 // env 是一个跑在 httptest 上的服务，带一个内存库。
 type env struct {
-	t   *testing.T
-	st  *service.Service
-	srv *Server
-	ts  *httptest.Server
+	t                *testing.T
+	st               *service.Service
+	srv              *Server
+	ts               *httptest.Server
+	oneTimePasswords map[string]string
 }
 
 func newEnv(t *testing.T, cfg Config) *env {
@@ -49,16 +50,17 @@ func newEnv(t *testing.T, cfg Config) *env {
 	ts.Config.Handler = srv
 	ts.Start()
 	t.Cleanup(ts.Close)
-	return &env{t: t, st: st, srv: srv, ts: ts}
+	return &env{t: t, st: st, srv: srv, ts: ts, oneTimePasswords: make(map[string]string)}
 }
 
 // user 建一个用户，返回它的令牌。
 func (e *env) user(name, role string) (agentuse.User, string) {
 	e.t.Helper()
-	u, tok, _, err := e.st.UserService.CreateUser(context.Background(), "", name, name+"@example.test", role)
+	u, tok, oneTime, err := e.st.UserService.CreateUser(context.Background(), "", name, name+"@example.test", role)
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	e.oneTimePasswords[u.ID] = oneTime
 	return u, tok
 }
 
@@ -66,10 +68,13 @@ const testBrowserPassword = "browser test password"
 
 func (e *env) browserSession(u agentuse.User) *http.Cookie {
 	e.t.Helper()
-	if err := e.st.UserService.SetPassword(context.Background(), u.ID, testBrowserPassword); err != nil {
-		e.t.Fatal(err)
+	body := emailLoginBody{Email: u.Email, Password: testBrowserPassword}
+	if oneTime, ok := e.oneTimePasswords[u.ID]; ok {
+		body.Password = oneTime
+		body.NewPassword = testBrowserPassword
+		delete(e.oneTimePasswords, u.ID)
 	}
-	resp := e.req("", http.MethodPost, "/api/login/email", emailLoginBody{Email: u.Email, Password: testBrowserPassword}, nil, "Content-Type", "application/json")
+	resp := e.req("", http.MethodPost, "/api/login/email", body, nil, "Content-Type", "application/json")
 	session := cookie(resp)
 	if resp.StatusCode != http.StatusOK || session == nil {
 		e.t.Fatalf("browser login: %d", resp.StatusCode)

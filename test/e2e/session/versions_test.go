@@ -36,6 +36,7 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 	c := agentuse.New(srv.URL, srv.AdminToken)
 	cli := e2eutil.Binary(t, "agentuse")
 	user := "version-user"
+	e2eutil.MustCreateUser(t, ctx, c, user)
 	home := t.TempDir()
 	backendSource, e := os.ReadFile("../../../harnessctl/tests/fake_backend.py")
 	if e != nil {

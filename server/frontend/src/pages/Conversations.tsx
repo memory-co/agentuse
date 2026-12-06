@@ -3,21 +3,22 @@ import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } 
 import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { Markdown } from '@/components/Markdown';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, LoaderCircle, MessagesSquare, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
+import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, LoaderCircle, MessagesSquare, PanelRight, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
-import { MessageFiles } from '@/components/MessageFiles';
+import { FileIcon, MessageFiles } from '@/components/MessageFiles';
 import { RunEvents } from '@/components/RunEvents';
 import { RunTokenUsage } from '@/components/RunTokenUsage';
-import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { useAgents } from '@/services/agents';
+import { useAttachments } from '@/services/attachments';
 import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useChildren, useConversation,
   type ConversationScope,
@@ -78,8 +79,8 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
 }
 
 /** Conversation messages, nested conversations and files. */
-export function ConversationView({ id, selectedRound, selectedMessage, issueDetail, selectedUpdate, compact = false, onDeleted }: {
-  id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted?: () => void;
+export function ConversationView({ id, header, selectedRound, selectedMessage, issueDetail, selectedUpdate, compact = false, onDeleted }: {
+  id: string; header?: ReactNode; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted?: () => void;
 }) {
   const t = useT();
   const sender = useCurrentUser().data?.id;
@@ -88,11 +89,10 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   const fileDraft = useMessageFiles();
   const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
-  const [childrenOpen, setChildrenOpen] = useState(false);
   const fileReturnFocus = useRef<HTMLElement | null>(null);
   const composer = useRef<HTMLDivElement>(null);
-  const openFiles = (file?: Attachment) => {
-    fileReturnFocus.current = document.activeElement as HTMLElement | null;
+  const openFiles = (file?: Attachment, returnFocus = document.activeElement as HTMLElement | null) => {
+    fileReturnFocus.current = returnFocus;
     if (file) setSelectedFile(file);
     setFilesOpen(true);
   };
@@ -103,7 +103,6 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   };
 
   const q = useConversation(id, selectedRound);
-  const children = useChildren(id, !issueDetail && q.data?.conversation.mode === 'collaborative');
   const reply = useMutation({
     mutationFn: async ({ conversation, prompt, targets, users }: {
       conversation: ConversationScope; prompt: string; targets: string[]; users: string[];
@@ -118,6 +117,8 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
   const bottom = useRef<HTMLDivElement>(null);
   const count = q.data?.messages.length ?? 0;
   const issueView = !!issueDetail && !compact;
+  const paneHeader = (action?: ReactNode) => header &&
+    <header className="workspace-pane-header flex-nowrap">{header}{action}</header>;
   useEffect(() => {
     if (!issueView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
@@ -125,9 +126,9 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
       bottom.current?.scrollIntoView({ block: 'end' });
     }
   }, [count, issueView, selectedMessage, selectedRound]);
-  if (isInvalidConversationRound(selectedRound)) return <ErrorState error={t('nest.invalidRound')} />;
-  if (q.isPending) return <div className="px-6"><Loading /></div>;
-  if (q.isError) return <div className="px-6 py-6"><ErrorState error={q.error} /></div>;
+  if (isInvalidConversationRound(selectedRound)) return <>{paneHeader()}<ErrorState error={t('nest.invalidRound')} /></>;
+  if (q.isPending) return <>{paneHeader()}<div className="px-6"><Loading /></div></>;
+  if (q.isError) return <>{paneHeader()}<div className="px-6 py-6"><ErrorState error={q.error} /></div></>;
   const { conversation: x, messages } = q.data;
   const recentMessages = [...messages].reverse();
   const lastSent = recentMessages.find(message => message.author_role === 'user' && message.author_user_id === sender);
@@ -146,39 +147,38 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
     statusAction,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
-  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b", x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-3")}>
+  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
+    x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
     {x.issue_id
       ? <IssueViewSwitch issueId={x.issue_id} conversationId={id} issueView={issueView} insideIssue={!!issueDetail} />
       : <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-      <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
+      {issueDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
         <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
-      </Button>
-      {!issueDetail && x.mode === 'collaborative' && <Button variant="ghost" size="sm" className="gap-1.5 px-2 xl:hidden" aria-label={t('nest.children')} aria-haspopup="dialog" onClick={() => setChildrenOpen(true)}>
-        <MessagesSquare /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('nest.children')}</span>
-        <span className="text-muted-foreground">{children.data?.length ?? 0}</span>
       </Button>}
+      {!issueDetail && !x.issue_id && selectedRound === undefined && <IssueBinding conversationId={id} />}
       {!issueView && statusAction}
       {issueDetail && selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={deleteText} action={t('common.delete')} onConfirm={() => remove.mutate(x, { onSuccess: onDeleted })}>
         <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('conversation.delete')}><Trash2 /></Button>
       </Confirm>}
     </div>
   </div>;
-  return <div className="flex min-h-0 flex-1 overflow-hidden">
+  return <>
+   {paneHeader(<ConversationResources conversation={x} onOpenFiles={openFiles} />)}
+   <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {x.issue_id ? toolbar : null}
     {compact && <a href={workspaceHref('/explore/conversations/' + encodeURIComponent(id))} className="border-b px-4 py-2 text-xs text-link underline">{t('nest.fullConversation')}</a>}
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn("conversation-column grid grid-cols-1 gap-5 py-5 sm:py-6", issueView && "max-w-5xl")}>
+      <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", issueView && "max-w-5xl")}>
         {!x.issue_id && toolbar}
-        {!x.issue_id && selectedRound === undefined && <IssueBinding conversationId={id} />}
 
         {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
         {issueView && issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
           {issueProperties && <CompactIssueProperties {...issueProperties} />}
-        </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles}/>
+        </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles} spacious={!!header} />
         {!compact && q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
         </div>)}
         <div ref={bottom} />
@@ -195,46 +195,70 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
      <h2 className="mb-5 text-sm font-semibold">{t('issue.properties')}</h2>
      <IssueProperties {...issueProperties} />
    </aside>}
-   {!issueDetail && x.mode === 'collaborative' && <>
-     <aside className="hidden w-[19rem] shrink-0 flex-col border-l xl:flex 2xl:w-[21rem]" aria-label={t('nest.children')} data-conversation-children={id}>
-       <ChildConversations conversations={children.data ?? []} pending={children.isPending} error={children.error} />
-     </aside>
-     <Sheet open={childrenOpen} onOpenChange={setChildrenOpen}>
-       <SheetContent showCloseButton={false} className="p-0 data-[side=right]:w-[90vw]">
-         <SheetTitle className="sr-only">{t('nest.children')}</SheetTitle>
-         <SheetDescription className="sr-only">{t('nest.childrenDescription')}</SheetDescription>
-         <ChildConversations conversations={children.data ?? []} pending={children.isPending} error={children.error} onClose={() => setChildrenOpen(false)} />
-       </SheetContent>
-     </Sheet>
-   </>}
    <FileManager open={filesOpen} onOpenChange={setFilesOpen} conversation={id}
      selected={selectedFile} onSelect={setSelectedFile} onAttach={attachFile} busy={reply.isPending} readOnly={selectedRound !== undefined}
      getReturnFocus={() => fileReturnFocus.current?.isConnected ? fileReturnFocus.current : false}
      referenced={new Set(messages.flatMap(message => message.attachments.map(file => file.id)))} />
-  </div>;
+   </div>
+  </>;
 }
 
-function ChildConversations({ conversations, pending, error, onClose }: {
-  conversations: Conversation[]; pending: boolean; error: unknown; onClose?: () => void;
+function ConversationResources({ conversation, onOpenFiles }: {
+  conversation: Conversation; onOpenFiles: (file?: Attachment, returnFocus?: HTMLElement | null) => void;
 }) {
   const t = useT();
-  return <section className="flex h-full min-h-0 flex-col bg-panel">
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-5">
-      <MessagesSquare className="size-4 text-muted-foreground" />
-      <h2 className="text-sm font-semibold tracking-tight">{t('nest.children')}</h2>
-      <span className="text-xs tabular-nums text-muted-foreground">{conversations.length}</span>
-      {onClose && <Button variant="ghost" size="icon" className="ml-auto size-8" aria-label={t('common.close')} onClick={onClose}><X /></Button>}
-    </header>
-    <div className="min-h-0 flex-1 overflow-y-auto px-4">
-      {pending ? <Loading /> : error ? <ErrorState error={error} /> : conversations.length ? <div className="divide-y">
-        {conversations.map(child => <a key={child.id} className="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-1 py-3 transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" href={workspaceHref(`/conversations/${child.id}`)} onClick={onClose}>
-          <span className="line-clamp-3 break-words text-sm font-medium leading-5">{child.title || child.id}</span>
-          <StatusBadge tone={STATUS_TONE[child.status]}>{statusLabel(child.status)}</StatusBadge>
-          <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </a>)}
-      </div> : <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 px-4 text-center text-muted-foreground"><MessagesSquare className="size-8 opacity-40" /><p className="text-xs leading-6">{t('nest.noChildren')}</p></div>}
-    </div>
-  </section>;
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const collaborative = conversation.mode === 'collaborative';
+  const files = useAttachments(conversation.id, open);
+  const children = useChildren(conversation.id, open && collaborative);
+  const openFiles = (file?: Attachment) => {
+    setOpen(false);
+    onOpenFiles(file, trigger.current);
+  };
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={<Button ref={trigger} variant="ghost" size="icon" className="ml-auto" aria-label={t('conversation.resources')} title={t('conversation.resources')} />}>
+      <PanelRight />
+    </PopoverTrigger>
+    <PopoverContent align="end" sideOffset={10} collisionPadding={12}
+      className="max-h-[min(75dvh,var(--available-height))] w-[22rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-y-auto rounded-xl p-0">
+      <PopoverTitle className="sr-only">{t('conversation.resources')}</PopoverTitle>
+      <section className="p-3">
+        <header className="mb-1 flex items-center justify-between gap-2 px-1">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <FolderOpen className="size-4 text-muted-foreground" />{t('attachment.files')}
+            {files.isSuccess && <span className="text-xs font-normal tabular-nums text-muted-foreground">{files.data.length}</span>}
+          </h2>
+          <Button variant="ghost" size="sm" onClick={() => openFiles()}>{t('attachment.manager')}<ChevronRight /></Button>
+        </header>
+        {files.isPending ? <Loading /> : files.isError ? <ErrorState error={files.error} /> :
+          files.data.length ? <ul>
+            {files.data.slice(0, 4).map(file => <li key={file.id}>
+              <Button variant="ghost" size="sm" className="h-9 w-full min-w-0 justify-start gap-2 px-2 font-normal" title={file.relative_path} onClick={() => openFiles(file)}>
+                <FileIcon mime={file.content_type} /><span className="truncate">{file.filename}</span>
+              </Button>
+            </li>)}
+          </ul> : <p className="px-1 py-2 text-xs text-muted-foreground">{t('attachment.empty')}</p>}
+      </section>
+      {collaborative && <section className="border-t p-3" data-conversation-children={conversation.id}>
+        <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold">
+          <MessagesSquare className="size-4 text-muted-foreground" />{t('nest.children')}
+          {children.isSuccess && <span className="text-xs font-normal tabular-nums text-muted-foreground">{children.data.length}</span>}
+        </h2>
+        {children.isPending ? <Loading /> : children.isError ? <ErrorState error={children.error} /> :
+          children.data.length ? <ul className="max-h-48 space-y-0.5 overflow-y-auto">
+            {children.data.map(child => <li key={child.id}>
+              <a className="grid min-h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-ring"
+                href={workspaceHref(`/conversations/${child.id}`)} onClick={() => setOpen(false)}>
+                <span className="truncate" title={child.title}>{child.title || child.id}</span>
+                <StatusBadge tone={STATUS_TONE[child.status]}>{statusLabel(child.status)}</StatusBadge>
+                <ChevronRight className="size-3.5 text-muted-foreground" />
+              </a>
+            </li>)}
+          </ul> : <p className="px-1 py-2 text-xs text-muted-foreground">{t('nest.noChildren')}</p>}
+      </section>}
+    </PopoverContent>
+  </Popover>;
 }
 
 function RoundStatus({round}:{round:ConversationRound}) {
@@ -246,7 +270,7 @@ function RoundStatus({round}:{round:ConversationRound}) {
  </div>;
 }
 
-function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachment) => void }) {
+function MessageView({ m, onOpenFile, spacious }: { m: Message; onOpenFile: (file: Attachment) => void; spacious: boolean }) {
  const t=useT();
  const targetLabel = (m.author_role === 'user' || m.to_agent_ids.length > 0 || m.to_user_ids.length > 0) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground" data-message-targets={m.id}>
    {m.to_agent_ids.map(agent => <span key={`agent:${agent}`} className="break-all font-medium">@{agent}</span>)}
@@ -269,7 +293,8 @@ function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachm
   </details>;
  }
  if(m.author_role==='user') {
-  return <div className="ml-auto grid min-w-0 max-w-[90%] grid-cols-1 gap-1.5 rounded-xl rounded-br-md bg-muted px-4 py-2.5 text-sm leading-6 sm:max-w-[85%]" title={fmtTime(m.created_at)} data-message-id={m.id}>
+  return <div className={cn("ml-auto grid min-w-0 max-w-[90%] grid-cols-1 gap-1.5 bg-muted px-4 leading-6",
+    spacious ? "rounded-2xl py-3 text-[0.9375rem] sm:max-w-[78%]" : "rounded-xl rounded-br-md py-2.5 text-sm sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id}>
     {targetLabel}<div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</div>
     <MessageFiles files={m.attachments} onOpen={onOpenFile} /><MessageErrors message={m}/>
   </div>;
@@ -279,7 +304,7 @@ function MessageView({ m, onOpenFile }: { m: Message; onOpenFile: (file: Attachm
     <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-3.5" aria-hidden="true" /></span>
     <span className="min-w-0 break-words [overflow-wrap:anywhere]"><span className="font-semibold">@{m.author_agent_id}</span>{m.author_name && <span className="ml-2 text-xs text-muted-foreground">{m.author_name}</span>}</span>
   </div>}
-  <Markdown density="compact">{m.content}</Markdown>
+  <Markdown density={spacious ? 'document' : 'compact'}>{m.content}</Markdown>
   <MessageFiles files={m.attachments} onOpen={onOpenFile} />
   {targetLabel}
   <MessageErrors message={m} />

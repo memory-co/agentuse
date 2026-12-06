@@ -120,7 +120,7 @@ function AddMember() {
           {add.data ? <div className="grid gap-2 pt-2">
             <p>{t('users.invited')}</p>
             <CopyBlock text={t('users.invitation', {
-              url: new URL(add.data.login_url, location.origin).href, email: add.data.user.email, password: add.data.one_time_password,
+              url: new URL(add.data.login_url, location.origin).href, email: add.data.user.email,
             })} />
           </div> : <form className="grid gap-3 pt-2" onSubmit={event => {
             event.preventDefault();

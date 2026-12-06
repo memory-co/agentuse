@@ -42,7 +42,7 @@ func TestConfiguredPublicURL(t *testing.T) {
 	}
 	var user agentuse.CreatedUser
 	resp = e.req(token, "POST", "/api/users", map[string]string{"name": "alice", "email": "alice@example.test"}, &user, headers...)
-	if resp.StatusCode != http.StatusCreated || user.LoginURL != publicURL+"/default/explorer" {
+	if resp.StatusCode != http.StatusCreated || !strings.HasPrefix(user.LoginURL, publicURL+"/default/explorer#") {
 		t.Fatal("login links must use the configured public URL")
 	}
 	req, err := http.NewRequest("GET", e.ts.URL+"/setup.sh", nil)

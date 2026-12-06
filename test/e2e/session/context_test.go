@@ -65,6 +65,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 	os.MkdirAll(filepath.Dir(config), 0700)
 	writeAdapterConfig(t, config, map[string]any{"harnesses": map[string]any{"fake": map[string]any{"command": fake}, "codex": map[string]any{"command": fake}, "claude": map[string]any{"command": fake}}})
 	user := "context-user"
+	e2eutil.MustCreateUser(t, ctx, c, user)
 	device, err := c.CreateDevice(ctx, user, "context machine")
 	if err != nil {
 		t.Fatal(err)

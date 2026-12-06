@@ -66,6 +66,8 @@ func TestClientUpgradeFromDevices(t *testing.T) {
 	srv := e2eutil.StartServer(t, serverBin, serverHome)
 	api := agentuse.New(srv.URL, srv.AdminToken)
 	ctx := context.Background()
+	e2eutil.MustCreateUser(t, ctx, api, "alice")
+	e2eutil.MustCreateUser(t, ctx, api, "bob")
 	device, err := api.CreateDevice(ctx, "alice", "upgrade-client")
 	if err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -94,33 +95,70 @@ func TestBootstrapAdmin(t *testing.T) {
 	log.SetOutput(&logs)
 	defer log.SetOutput(os.Stderr)
 
-	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, ""); err == nil {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, false); err == nil {
 		t.Fatal("created an administrator without an email")
 	}
 	const email = "admin@example.test"
-	if err := bootstrapAdmin(ctx, st, "http://h:1", email, false, ""); err != nil {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", email, false, false); err != nil {
 		t.Fatal(err)
 	}
 	tok := regexp.MustCompile(`令牌\(只显示这一次\): (ut_\w+)`).FindStringSubmatch(logs.String())
-	otp := regexp.MustCompile(`一次性密码\(只显示这一次\): (otp_\w+)`).FindStringSubmatch(logs.String())
-	if tok == nil || otp == nil || !strings.Contains(logs.String(), "登录地址: http://h:1") {
-		t.Fatalf("first start:\n%s", logs.String())
+	activation := func() string {
+		t.Helper()
+		match := regexp.MustCompile(`设置密码链接\(只显示这一次\): (http://\S+)`).FindStringSubmatch(logs.String())
+		if len(match) != 2 {
+			t.Fatal("administrator setup URL missing")
+		}
+		link, err := url.Parse(match[1])
+		if err != nil || link.Host != "h:1" || link.RawQuery != "" {
+			t.Fatal("invalid administrator setup URL")
+		}
+		fields, err := url.ParseQuery(link.Fragment)
+		if err != nil || fields.Get("email") != email || fields.Get("otp") == "" {
+			t.Fatal("missing activation credentials")
+		}
+		return fields.Get("otp")
 	}
+	if tok == nil {
+		t.Fatal("initial API token missing")
+	}
+	otp := activation()
 	if u, err := st.UserService.UserByToken(ctx, tok[1]); err != nil || !u.IsAdmin() || u.Email != email {
 		t.Fatalf("admin: %v %+v", err, u)
 	}
 
-	if session, err := st.UserService.PasswordLogin(ctx, email, otp[1], "chosen password"); err != nil || session == "" {
+	oldSession, err := st.UserService.PasswordLogin(ctx, email, otp, "chosen password")
+	if err != nil || oldSession == "" {
 		t.Fatalf("first sign-in: %v", err)
 	}
 
 	// 再启动：什么都不做
 	logs.Reset()
-	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, ""); err != nil || logs.Len() != 0 {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, false); err != nil || logs.Len() != 0 {
 		t.Fatalf("second start: %v %q", err, logs.String())
 	}
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, true); err != nil {
+		t.Fatal(err)
+	}
+	replacement := activation()
+	if replacement == otp {
+		t.Fatal("reset did not replace the one-time password")
+	}
+	if _, err := st.UserService.PasswordLogin(ctx, email, "chosen password", ""); err == nil {
+		t.Fatal("old administrator password is still valid")
+	}
+	if _, err := st.UserService.UserByBrowserSession(ctx, oldSession); err == nil {
+		t.Fatal("old browser session is still valid")
+	}
+	if _, err := st.UserService.UserByToken(ctx, tok[1]); err != nil {
+		t.Fatal("password reset changed the API token", err)
+	}
+	if session, err := st.UserService.PasswordLogin(ctx, email, replacement, "another chosen password"); err != nil || session == "" {
+		t.Fatalf("sign in after reset: %v", err)
+	}
+	logs.Reset()
 	// -reset-admin-token:旧令牌失效
-	if err := bootstrapAdmin(ctx, st, "http://h:1", "", true, ""); err != nil || !strings.Contains(logs.String(), "已重置") {
+	if err := bootstrapAdmin(ctx, st, "http://h:1", "", true, false); err != nil || !strings.Contains(logs.String(), "已重置") {
 		t.Fatalf("reset: %v %q", err, logs.String())
 	}
 	if _, err := st.UserService.UserByToken(ctx, tok[1]); err == nil {
@@ -133,62 +171,6 @@ func TestDisplayAddr(t *testing.T) {
 		a, _ := net.ResolveTCPAddr("tcp", in)
 		if got := displayAddr(a); got != want {
 			t.Errorf("displayAddr(%s) = %s, want %s", in, got, want)
-		}
-	}
-}
-
-func TestChosenAdminPasswordAndStdin(t *testing.T) {
-	st, err := service.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	ctx := context.Background()
-	var logs bytes.Buffer
-	log.SetOutput(&logs)
-	defer log.SetOutput(os.Stderr)
-	const email = "admin@example.test"
-	first := "新的密码 +%\";$()&!"
-	if err = bootstrapAdmin(ctx, st, "http://h:1", email, false, first); err != nil {
-		t.Fatal(err)
-	}
-	session, err := st.UserService.PasswordLogin(ctx, email, first, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	admin, err := st.UserService.UserByBrowserSession(ctx, session)
-	if err != nil || !admin.IsAdmin() || admin.Email != email {
-		t.Fatal(admin, err)
-	}
-	if strings.Contains(logs.String(), first) || strings.Contains(logs.String(), "otp_") {
-		t.Fatal("chosen password or unused one-time password printed")
-	}
-	if _, err := st.UserService.UserByToken(ctx, first); err == nil {
-		t.Fatal("browser password accepted as API token")
-	}
-	logs.Reset()
-	if err = bootstrapAdmin(ctx, st, "http://h:1", "", false, ""); err != nil || logs.Len() != 0 {
-		t.Fatal(err, logs.String())
-	}
-	second := "another chosen password"
-	if err = bootstrapAdmin(ctx, st, "http://h:1", email, false, second); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = st.UserService.PasswordLogin(ctx, email, first, ""); err == nil {
-		t.Fatal("old password is still valid")
-	}
-	if _, err = st.UserService.UserByBrowserSession(ctx, session); err == nil {
-		t.Fatal("old browser session is still valid")
-	}
-	if newSession, err := st.UserService.PasswordLogin(ctx, email, second, ""); err != nil || newSession == "" {
-		t.Fatal("new password failed", err)
-	}
-	if got, err := readAdminPassword(strings.NewReader(second + "\n")); err != nil || got != second {
-		t.Fatal(got, err)
-	}
-	for _, invalid := range []string{"", "short", "embedded\nnewline", strings.Repeat("a", 73)} {
-		if _, err := readAdminPassword(strings.NewReader(invalid)); err == nil {
-			t.Fatal("invalid chosen password accepted")
 		}
 	}
 }

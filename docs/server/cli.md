@@ -4,17 +4,13 @@
 
 ## 快速开始
 
-`install.sh` 安装完成后可填写管理员邮箱和密码来启动 Server。直接回车或没有交互终端时只安装程序，稍后在服务主机上运行。
+`install.sh` 安装完成后，在 Server 主机上运行下列命令，并换成实际管理员邮箱。
 
 ```bash
 agentuse-server start --admin-email you@example.com
 ```
 
-默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。首次启动时使用实际管理员邮箱。打开 `http://localhost:8080`，用邮箱和日志中的一次性密码登录。CLI 使用日志中单独打印的 API 令牌。
-
-安装时设置密码后，可直接用管理员邮箱和该密码登录。再次安装并输入新密码时，脚本会停止自己管理的进程，设置新密码后重启。旧密码和浏览器会话失效。
-
-脚本管理的 PID 位于 `~/.agentuse/server.pid`，日志位于 `~/.agentuse/server.log`，上次日志保留为 `server.log.previous`。后台进程读取 `~/.agentuse/settings.yaml` 和当前 `AGENTUSE_*` 环境配置；它不是开机自启服务。由 systemd、容器或其他方式启动的既有 Server，需要先通过原管理方式停止，再选择脚本后台启动；脚本不通过端口号或进程名强行终止其他服务。
+默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。首次启动时打开日志中的设置密码链接，在网页设置常用密码。CLI 使用日志中单独打印的 API 令牌。
 
 密码至少 8 个字符，最多 72 字节，且不能含控制字符。
 
@@ -26,7 +22,7 @@ agentuse-server user create alice --email alice@example.com --id alice
 agentuse-server user list
 ```
 
-创建用户会输出登录地址、邮箱、一次性密码和 API 令牌。执行设备的注册与启动见 [Client CLI](../client/cli.md)。
+创建用户会输出邮箱、设置密码链接和 API 令牌。执行设备的注册与启动见 [Client CLI](../client/cli.md)。
 
 生产部署可显式指定持久化目录和用户访问的地址：
 
@@ -99,8 +95,8 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 | `--s3-prefix` | `AGENTUSE_S3_PREFIX` | 空 | S3 对象前缀 |
 | `--admin-email` | `AGENTUSE_ADMIN_EMAIL` | 空 | 首次启动时必填，用来创建管理员账号 |
 | `--reset-admin-token` | — | `false` | 启动时重置最早创建的管理员的 API 令牌并打印新令牌 |
-| `--admin-password-stdin` | — | `false` | 从标准输入设置首位管理员的网页登录密码，与 `--reset-admin-token` 互斥 |
-| `--pid-file` | — | 空 | 保存服务进程 PID，正常退出时删除；安装脚本用它定位自己管理的 Server |
+| `--reset-admin-password` | — | `false` | 打印首位管理员的设置密码链接，并撤销旧网页会话 |
+| `--pid-file` | — | 空 | 保存服务进程 PID，正常退出时删除 |
 | `--self-upgrade` | — | `true` | 允许 Server 原地替换二进制；容器镜像的默认启动参数为 `--self-upgrade=false` |
 
 两个附件容量参数必须是正整数，单位为字节。
@@ -109,13 +105,13 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 
 登录管理页面后，可在新建或重置设备时复制注册命令。将命令粘贴到目标终端运行，即可安装 Client、注册设备并启动后台服务。管理入口支持 HTTP 和 HTTPS，反向代理可通过 HTTP 转发到 Server。Client 可连接配置的 HTTP 地址，使用注册命令中的 Server CA 指纹验证内层 TLS。
 
-也可以在启动时交互设置密码，标准输入仅用于这次设置，后续普通启动保留数据库中的凭据：
+管理员忘记网页密码时，停止 Server，保留原数据库和其他启动参数，再加入这个选项启动。
 
 ```bash
-read -r -s -p '管理员密码: ' ADMIN_PASSWORD; printf '\n'
-printf '%s' "$ADMIN_PASSWORD" | agentuse-server start --admin-email you@example.com --admin-password-stdin
-unset ADMIN_PASSWORD
+agentuse-server start --reset-admin-password
 ```
+
+打开日志中新生成的链接设置常用密码。旧密码、旧设置链接和网页会话会失效，API 令牌有自己的重置命令。
 
 ### Client 二进制分发
 
@@ -151,7 +147,7 @@ agentuse-server start \
 
 `start` 在前台运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。长期部署可由 systemd、容器或其他进程管理器托管。
 
-Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。v4 的基线为 `0001_v4_schema`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
+Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。v4 的基线为 `0001_v4_required_user_email`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
 
 数据库与会话文件、Skill 包需一起规划备份；文件后端位于 `--files-dir` 或配置的 S3 空间。仅备份 SQLite 不包含文件字节。
 
@@ -220,7 +216,7 @@ agentuse-server user create operator --email operator@example.com --role admin
 | `--id` | 自动生成 UUID | 用户 ID，可使用自己业务系统的 ID；最长 128 字符，允许字母、数字及 `. _ - : @` |
 | `--role` | `user` | `user` 或 `admin` |
 
-用户名必须非空且唯一，显式指定的 ID 也必须唯一。成功后输出用户信息、一次性密码、登录地址和 API 令牌。
+用户名必须非空且唯一，显式指定的 ID 也必须唯一。成功后输出用户信息、设置密码链接和 API 令牌。
 
 ## user list
 

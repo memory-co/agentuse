@@ -30,9 +30,11 @@ A **Round** is a consecutive message range within one conversation. It can span 
 
 Issues and Conversations can exist independently. Binding requires the same workspace and owner and creates an exclusive one-to-one relationship. The Issue's open or closed state governs dispatch in the bound conversation. Message dispatch and Runs have their own execution states. Child Issues and execution child conversations form separate hierarchies.
 
+The binding is stored in the nullable, unique [`issues.conversation_id`](../../../server/internal/database/models/issues.go). When reading a Conversation, the Server [looks up the linked Issue](../../../server/internal/database/queries.go) and returns its `issue_id`.
+
 ### 4. Database tables
 
-The table describes the v4 baseline `0001_v4_schema`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
+The table describes the v4 baseline `0001_v4_required_user_email`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
