@@ -66,9 +66,10 @@ func ScanRun(row Scanner) (agentuse.Run, error) {
 	return r, err
 }
 
-func ScanConversation(row Scanner) (agentuse.Conversation, error) {
+func ScanConversation(row Scanner, extra ...any) (agentuse.Conversation, error) {
 	var ss agentuse.Conversation
-	err := row.Scan(&ss.ID, &ss.UserID, &ss.CreatedBy, &ss.ParentConversationID, &ss.ParentAgentID, &ss.Mode, &ss.Title, &ss.Status, &ss.CreatedAt, &ss.UpdatedAt, &ss.IssueID, &ss.IssueStatus, &ss.WorkspaceID)
+	fields := []any{&ss.ID, &ss.UserID, &ss.CreatedBy, &ss.ParentConversationID, &ss.ParentAgentID, &ss.Mode, &ss.Title, &ss.Status, &ss.CreatedAt, &ss.UpdatedAt, &ss.IssueID, &ss.IssueStatus, &ss.WorkspaceID}
+	err := row.Scan(append(fields, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Conversation{}, ErrNotFound
 	}

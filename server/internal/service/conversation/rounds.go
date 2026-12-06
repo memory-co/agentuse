@@ -180,9 +180,13 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		}
 		targets, _ := json.Marshal(recipients)
 		id := uuid.NewString()
+		now := s.Now().Unix()
 		text := fmt.Sprintf("Child conversation %q finished round %d. Review the results, questions, and failures against the child's original objective. Mark the child resolved if the objective is met. Send any follow-up for that same objective, and create a new child for an independent objective.", child.Title, r.Seq)
-		_, err = database.Exec(ctx, tx, `INSERT INTO messages(workspace_id,id,seq,conversation_id,author_role,author_conversation_id,author_round_seq,to_agent_ids,content,created_at) VALUES(?,?,?,?,'child_conversation',?,?,?,?,?)`, workspace.ID(ctx), id, messageSeq, parent.ID, childID, seq, string(targets), text, s.Now().Unix())
+		_, err = database.Exec(ctx, tx, `INSERT INTO messages(workspace_id,id,seq,conversation_id,author_role,author_conversation_id,author_round_seq,to_agent_ids,content,created_at) VALUES(?,?,?,?,'child_conversation',?,?,?,?,?)`, workspace.ID(ctx), id, messageSeq, parent.ID, childID, seq, string(targets), text, now)
 		if err != nil {
+			return err
+		}
+		if err := s.recordInboxMessage(ctx, tx, agentuse.Message{WorkspaceID: parent.WorkspaceID, ConversationID: parent.ID, Seq: messageSeq}); err != nil {
 			return err
 		}
 		// Carry the originating round's authorization ceiling through delayed

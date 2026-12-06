@@ -6,8 +6,7 @@ import { HelpLink } from '@/components/PageHelp';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
-import { useCurrentUser } from '@/services/session';
-import { useConversations } from '@/services/conversations';
+import { useInbox } from '@/services/conversations';
 import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import { useLocale, useT } from '@/lib/i18n';
@@ -20,11 +19,8 @@ export function Explore({ children, active, onCreated }: {
 }) {
   const t = useT();
   const [overview, setOverview] = useState(false);
-  const inbox = useConversations();
-  const user = useCurrentUser().data?.id;
-  const conversations = inbox.data?.filter(item => item.user_id === user || item.created_by === user) ?? [];
-  const current = inbox.data?.find(item => item.id === active);
-  const entries = current && !conversations.some(item => item.id === current.id) ? [current, ...conversations] : conversations;
+  const inbox = useInbox();
+  const entries = inbox.data ?? [];
   const showOverview = overview && !children;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row">
     <WorkspaceSidebar className="p-3 pt-4">{close => <>
@@ -40,11 +36,12 @@ export function Explore({ children, active, onCreated }: {
         {inbox.isPending && <Loading />}
         {inbox.isError && <ErrorState error={inbox.error} />}
         <ul className="space-y-0.5">
-          {entries.map(conversation => <li key={conversation.id}>
+          {entries.map(({ conversation, unread }) => <li key={conversation.id}>
             <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', active === conversation.id && 'bg-accent font-medium')}
               href={workspaceHref('/explore/conversations/' + encodeURIComponent(conversation.id))} onClick={() => close?.()} aria-current={active === conversation.id ? 'page' : undefined}>
-              <span className="min-w-0 flex-1 truncate">{conversation.title || t('nav.new')}</span>
-              {conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 rounded-full bg-primary" />}
+              <span className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}>{conversation.title || t('nav.new')}</span>
+              {unread && <span title={t('conversation.unread')} className="size-2 shrink-0 rounded-full bg-primary"><span className="sr-only">{t('conversation.unread')}</span></span>}
+              {!unread && conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />}
             </a>
           </li>)}
         </ul>
@@ -53,7 +50,7 @@ export function Explore({ children, active, onCreated }: {
       {children ?? <>
         <header className="workspace-pane-header flex-nowrap"><span className="text-sm font-semibold">{t('nav.explore')}</span></header>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-          {showOverview ? <Overview conversations={conversations} /> : <NewConversation onCreated={onCreated} />}
+          {showOverview ? <Overview conversations={entries.map(entry => entry.conversation)} /> : <NewConversation onCreated={onCreated} />}
         </div>
       </>}
     </div>

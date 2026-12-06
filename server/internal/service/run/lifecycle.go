@@ -152,7 +152,7 @@ func (s *Service) DeviceConversationAccess(ctx context.Context, device, conversa
 	return nil
 }
 func (s *Service) CancelRun(ctx context.Context, u agentuse.User, conversation, id string) (agentuse.Run, error) {
-	r, err := s.GetRun(ctx, u, conversation, id)
+	r, err := s.runForControl(ctx, u, conversation, id)
 	if err != nil {
 		return r, err
 	}

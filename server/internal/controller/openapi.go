@@ -305,6 +305,12 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 
 	bind("GET", "/api/conversations", "list-conversations", "列出顶层对话或指定父对话的直接子对话", "conversation", conversation, nil, []agentuse.Conversation{}, 200, s.handleListConversations, query("parent_conversation_id", "父对话 ID；由 Agent 创建子对话，返回的 parent_agent_id 固定记录发起者"))
 	bind("POST", "/api/conversations", "create-conversation", "创建会话，可同时发送首条消息", "conversation", conversation, agentuse.CreateConversationRequest{}, agentuse.CreateConversationResponse{}, 201, s.handleCreateConversation)
+	bind("GET", "/api/conversations/inbox", "list-inbox", "按最近活动列出我的会话与未读状态", "conversation", user, nil, []agentuse.InboxEntry{}, 200, s.handleInbox)
+	bind("PUT", "/api/conversations/{id}/read", "mark-inbox-read", "把当前用户已查看的消息序号标记为已读", "conversation", user, agentuse.ReadInboxRequest{}, nil, 204, s.handleReadInbox)
+	bind("GET", "/api/conversations/{id}/members", "list-conversation-members", "列出会话成员，子会话继承顶层成员", "conversation", user, nil, []agentuse.ConversationMember{}, 200, s.handleConversationMembers)
+	bind("GET", "/api/conversations/{id}/member-candidates", "list-conversation-member-candidates", "会话所有者列出可加入的当前工作区成员", "conversation", user, nil, []agentuse.ConversationPerson{}, 200, s.handleConversationMemberCandidates)
+	bind("PUT", "/api/conversations/{id}/members/{user_id}", "add-conversation-member", "添加会话成员", "conversation", user, nil, nil, 204, s.handleSetConversationMember)
+	bind("DELETE", "/api/conversations/{id}/members/{user_id}", "remove-conversation-member", "移除会话成员", "conversation", user, nil, nil, 204, s.handleSetConversationMember)
 	contextRoute := bind("GET", "/api/conversations/{id}/messages/{message_id}/agents/{agent_id}/context", "get-message-context", "为本地 session 补齐尚未提供的共享消息", "conversation", apiAccess{security: []map[string][]string{{"executionAccess": {}}}}, nil, agentuse.MessageContext{}, 200, s.handleMessageContext)
 	contextRoute.Parameters = append(contextRoute.Parameters, query("session_id", "Client 实际选择的本地 session ID"))
 	bind("GET", "/api/conversations/{id}", "get-conversation", "读取会话快照", "conversation", conversation, nil, agentuse.ConversationDetail{}, 200, s.handleGetConversation, query("round", "可选的正整数会话内轮次；固定返回该轮的消息范围、执行和结果，不混入后续轮次", positiveInteger), query("view", "summary 返回消息和运行摘要，省略时返回完整快照", &huma.Schema{Type: "string", Enum: []any{"summary"}}))

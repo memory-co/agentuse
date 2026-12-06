@@ -14,5 +14,6 @@ var ErrConversationBusy = errors.New("会话还在等 harness 回复")
 var ErrConversationState = errors.New("会话状态不对")
 var ErrConversationScope = errors.New("conversation operation is outside the verified execution scope")
 var ErrConversationChildren = errors.New("conversation has children; use recursive deletion")
+var ErrConversationOwner = errors.New("conversation operation requires ownership")
 
 var ErrAttachmentCapability = errors.New("device 尚不支持附件，请先升级并连接一次")

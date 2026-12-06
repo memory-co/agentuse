@@ -8,6 +8,7 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -65,9 +66,12 @@ func (s *Service) ChangeRelation(ctx context.Context, user sdk.User, id, related
 	defer tx.Rollback()
 	records := make([]models.Issue, 0, 2)
 	for _, itemID := range []int64{id, relatedID} {
-		record, _, err := s.lookup(ctx, tx, user, nil, itemID)
+		record, linked, err := s.lookup(ctx, tx, user, nil, itemID)
 		if err != nil {
 			return err
+		}
+		if linked.ID != "" && !conversation.CanManage(user, linked) {
+			return conversation.ErrConversationOwner
 		}
 		records = append(records, record)
 	}

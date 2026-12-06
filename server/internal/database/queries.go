@@ -88,17 +88,20 @@ const InsertConversationInsert = `INSERT INTO conversations(workspace_id,id,user
 
 const InsertMessageInsert = `INSERT INTO messages (workspace_id,id,seq,conversation_id,author_role,content,created_at) VALUES (?,?,?,?,?,?,?)`
 
-const ConversationCols = `SELECT id,user_id,created_by,COALESCE(parent_conversation_id,''),COALESCE(parent_agent_id,''),mode,title,status,created_at,updated_at, COALESCE((SELECT issue_id FROM issues WHERE conversation_id=conversations.id AND workspace_id=conversations.workspace_id AND deleted_at IS NULL),0),COALESCE((SELECT status FROM issues WHERE conversation_id=conversations.id AND workspace_id=conversations.workspace_id AND deleted_at IS NULL),'') ,workspace_id FROM conversations`
+const ConversationFields = `conversations.id,conversations.user_id,conversations.created_by,COALESCE(conversations.parent_conversation_id,''),COALESCE(conversations.parent_agent_id,''),conversations.mode,conversations.title,conversations.status,conversations.created_at,conversations.updated_at,COALESCE((SELECT issue_id FROM issues WHERE conversation_id=conversations.id AND workspace_id=conversations.workspace_id AND deleted_at IS NULL),0),COALESCE((SELECT status FROM issues WHERE conversation_id=conversations.id AND workspace_id=conversations.workspace_id AND deleted_at IS NULL),''),conversations.workspace_id`
+
+const ConversationCols = `SELECT ` + ConversationFields + ` FROM conversations`
+
+// ConversationMembership uses the root's membership for inherited child access.
+const ConversationMembership = `EXISTS (SELECT 1 FROM conversation_member cm
+	JOIN workspace_members wm ON wm.workspace_id=cm.workspace_id AND wm.user_id=cm.user_id
+	WHERE cm.workspace_id=conversations.workspace_id AND cm.conversation_id=COALESCE(conversations.parent_conversation_id,conversations.id) AND cm.user_id=?)`
 
 const MessageCols = `SELECT id,conversation_id,author_role,content,created_at,COALESCE(author_agent_id,''),CASE WHEN author_role='agent' THEN COALESCE((SELECT name FROM agent_versions WHERE id=messages.author_agent_version_id),'') WHEN author_role='child_conversation' THEN COALESCE((SELECT title FROM conversations WHERE id=messages.author_conversation_id),'') ELSE COALESCE((SELECT name FROM users WHERE id=messages.author_user_id),'') END,to_agent_ids,to_user_ids,COALESCE(author_user_id,''),COALESCE(reply_to_message_id,''),COALESCE(author_agent_version_id,''),seq,attachments,COALESCE(author_conversation_id,''),COALESCE(author_round_seq,0),agent_targets,workspace_id FROM messages`
 
 const GetConversationClause = ` WHERE id = ?`
 
-const GetConversationClause2 = ` AND (user_id = ? OR created_by = ?)`
-
 const ListConversationsClause = ` WHERE parent_conversation_id IS NULL`
-
-const ListConversationsClause2 = ` AND (user_id = ? OR created_by = ?)`
 
 const ListConversationsClause3 = ` ORDER BY updated_at DESC, id DESC LIMIT ?`
 

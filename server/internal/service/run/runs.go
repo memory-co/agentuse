@@ -27,6 +27,17 @@ func (s *Service) GetRun(ctx context.Context, u agentuse.User, conversation, id 
 	return s.RunIn(ctx, s.DB, conversation, id)
 }
 
+func (s *Service) runForControl(ctx context.Context, user agentuse.User, conversationID, id string) (agentuse.Run, error) {
+	conversation, err := s.ConversationService.GetConversation(ctx, user, conversationID)
+	if err != nil {
+		return agentuse.Run{}, err
+	}
+	if !user.IsAdmin() && user.ID != conversation.UserID {
+		return agentuse.Run{}, ErrAccess
+	}
+	return s.RunIn(ctx, s.DB, conversationID, id)
+}
+
 func (s *Service) RunIn(ctx context.Context, q *gorm.DB, conversation, id string) (agentuse.Run, error) {
 	return database.ScanRun(database.Row(ctx, q, nativeRunCols+` WHERE workspace_id=? AND conversation_id=? AND id=?`, workspace.ID(ctx), conversation, id))
 }

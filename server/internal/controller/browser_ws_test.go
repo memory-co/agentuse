@@ -231,4 +231,8 @@ func TestBrowserNotificationsIncludeCommittedClientResults(t *testing.T) {
 	if r := f.e.req(f.token, "GET", "/api/conversations/"+f.conversation.ID, nil, &detail); r.StatusCode != 200 || len(detail.Runs) != 1 || detail.Runs[0].Status != "completed" || detail.Runs[0].Output != "# Done\n\n**Result**" {
 		t.Fatal("committed result missing", r.StatusCode, detail)
 	}
+	var inbox []agentuse.InboxEntry
+	if r := f.e.req(f.token, "GET", "/api/conversations/inbox", nil, &inbox); r.StatusCode != 200 || len(inbox) != 1 || !inbox[0].Unread {
+		t.Fatal("committed Agent reply missing from inbox", r.StatusCode, inbox)
+	}
 }

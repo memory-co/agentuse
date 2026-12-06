@@ -40,8 +40,7 @@ type report struct {
 	usage                  *sdk.RunUsage
 }
 
-// Result summaries contain model/usage only. Access uses the same workspace
-// and owner/creator rules as the conversation detail APIs.
+// Result summaries contain model and usage. Personal usage follows execution ownership.
 func (s *Service) reports(ctx context.Context, user sdk.User, since int64, personal bool, read func(report)) error {
 	query := "SELECT runs.harness,runs.agent_id,runs.status,runs.updated_at,c.user_id,c.created_by," + database.RunResultSummary(s.DB) +
 		" FROM runs JOIN conversations c ON c.id=runs.conversation_id AND c.workspace_id=runs.workspace_id WHERE runs.workspace_id=? AND runs.updated_at>=? AND runs.result IS NOT NULL"
@@ -83,7 +82,7 @@ func (s *Service) Overview(ctx context.Context, user sdk.User) (sdk.ExploreOverv
 		Count  int64
 	}
 	err := s.DB.WithContext(ctx).Table("conversations").Select("status,COUNT(*) AS count").
-		Where("workspace_id=? AND parent_conversation_id IS NULL AND (user_id=? OR created_by=?)", workspace.ID(ctx), user.ID, user.ID).
+		Where("workspace_id=? AND parent_conversation_id IS NULL AND "+database.ConversationMembership, workspace.ID(ctx), user.ID).
 		Group("status").Scan(&counts).Error
 	if err != nil {
 		return result, err

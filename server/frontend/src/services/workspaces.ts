@@ -7,9 +7,10 @@ export type Workspace = components['schemas']['Workspace'];
 
 export type ItemDefinition = components['schemas']['UpdateItemDefinitionRequest'];
 
-export function useWorkspaces() {
+export function useWorkspaces(enabled = true) {
   return useQuery({
     queryKey: key,
+    enabled,
     queryFn: ({ signal }) => apiData(api.GET('/api/workspaces', { signal })),
   }, queryClient);
 }

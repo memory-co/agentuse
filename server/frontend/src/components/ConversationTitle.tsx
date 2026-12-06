@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n';
 import type { Conversation } from '@/lib/types';
-import { useDeleteConversation, useRenameConversation, useSetConversationResolved } from '@/services/conversations';
+import { useCanManageConversation, useDeleteConversation, useRenameConversation, useSetConversationResolved } from '@/services/conversations';
 
 export function useConversationActions(id: string, conversation?: Conversation) {
   const t = useT();
@@ -30,11 +30,13 @@ export function ConversationTitle({ conversation, onDeleted }: { conversation: C
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const [title, setTitle] = useState('');
   const trigger = useRef<HTMLButtonElement>(null);
+  const canManage = useCanManageConversation(conversation);
   const rename = useRenameConversation(conversation.id);
   const { closed, settled, statusLabel, deleteText, resolve, remove } = useConversationActions(conversation.id, conversation);
   const name = title.trim();
   const canSave = !!name && name !== conversation.title && !rename.isPending;
   const label = t('conversation.rename');
+  if (!canManage) return <span className="min-w-0 truncate text-base leading-6 font-semibold">{conversation.title || t('nav.explore')}</span>;
 
   return <>
     <Menu.Root modal={false}>

@@ -30,13 +30,23 @@ A **Round** is a consecutive message range within one conversation. It can span 
 
 An Issue and a Conversation can start independently and be linked later. The conversation response includes the linked `issue_id`. A closed Issue pauses new dispatches from its conversation. [Item service and binding API](../itemService/readme.en.md)
 
+### Conversation members and inbox
+
+The creator owns the top-level conversation and can add or remove members from the same workspace. Members can read the history and files and send messages. Child conversations inherit the root membership. `to_user_ids` selects the recipients of an individual message. The owner and workspace administrators can manage conversation state and execution.
+
+Each member has one inbox entry per top-level conversation. Existing messages are treated as read when a member joins. New messages, committed Agent replies, and child reports written to the parent update the inbox in the transaction that saves the message. Sending a message moves the entry up for the sender too. Incoming messages advance the unread sequence. Streaming output and execution logs remain in the conversation detail.
+
+The browser acknowledges the latest message sequence it displayed. The server advances the user's read cursor monotonically. After committing changes, it sends workspace WebSocket notifications so members can refresh their inboxes. Removing a member deletes that user's inbox entry and revokes access through the membership.
+
 ### 4. Database tables
 
-The table describes the v4 baseline `0001_v4_run_file_outputs`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
+Each table name links to its Go model. The v4 migration adds owner and inbox rows for existing conversations and treats their history as read. [Migration](../../../server/internal/database/migrations_inbox.go)
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
+| [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | Root conversation ownership, membership, and join time |
+| [`inbox`](../../../server/internal/database/models/inbox.go) | `(workspace_id, conversation_id, user_id)` | Last activity in milliseconds, latest incoming message sequence, and read cursor |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |
 | [`conversation_rounds`](../../../server/internal/database/models/conversation_rounds.go) | `(conversation_id, seq)`, `start_message_seq`, `end_message_seq` | Fixed message range and at most one active round per conversation |
 
@@ -52,6 +62,8 @@ Prefix the resource paths below with `/api/workspaces/{workspace_id}`. For reque
 | --- | --- |
 | Create or list conversations | `POST /conversations`, `GET /conversations`. Use `?parent_conversation_id={id}` to list children, or set the parent ID in the create request |
 | Read a conversation or round | `GET /conversations/{id}`, optionally with `?view=summary` or `?round={seq}` |
+| Members | `GET /conversations/{id}/members`. The owner can use `GET /conversations/{id}/member-candidates` and `PUT` or `DELETE /conversations/{id}/members/{user_id}` |
+| Inbox and read state | `GET /conversations/inbox`. Submit the displayed `message_seq` with `PUT /conversations/{id}/read` |
 | Send a message | `POST /conversations/{id}/messages` with explicit recipients and selected attachment IDs |
 | Fill in shared history for a native session | `GET /conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id={session_id}`, called by the Client before submitting the input |
 | Rename, resolve, reopen, or delete | `PATCH /conversations/{id}`, `POST /conversations/{id}/resolve` or `/reopen`, and `DELETE /conversations/{id}`. Deleting a tree with children requires `recursive=true` |

@@ -1,6 +1,6 @@
 ## Start an exploration
 
-1. Open **Workspace** in the avatar menu, select the workspace you want, and then select **Start exploring**. On mobile, the avatar menu is inside Settings in the upper-right corner.
+1. Open **Workspace** in the avatar menu, select the workspace you want, and then select **Start exploring**. On mobile, the avatar is in the upper-right corner.
 2. Choose **Single** to have Agents work in the current conversation. Choose **Collaborative** when you want a coordinating Agent to delegate through child conversations and bring the results together.
 3. Select the Agents that should run. Describe your goal, constraints, and expected result. Attach files if they provide useful context.
 4. Follow progress in the conversation or return to it from your **Inbox**. If an Agent asks a question, reply in the conversation.
@@ -9,7 +9,8 @@
 
 On mobile, tap **Explore** in the bottom bar and open the menu in the upper-left corner to find Inbox and Overview.
 
-- **Inbox** shows conversations you started or own in the current workspace.
+- **Inbox** shows conversations you started or joined in the current workspace. New messages move a conversation up and display an unread dot.
+- As the owner, open **Conversation members** in the title bar to add people from the current workspace. They can open the conversation from their Inbox, read its messages and files, and reply.
 - **Overview** shows the status of your conversations in this workspace and the token activity reported for them.
 - To track a longer-term goal, select **Issue** next to the conversation title. Enter an Issue number to bind it, or view the Issue already bound to the conversation. Select **Conversation** to return to the messages.
 

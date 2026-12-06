@@ -31,8 +31,8 @@ type Service struct {
 	Conversations interface {
 		CreateConversationIn(context.Context, *gorm.DB, sdk.User, string, string, string, []string, []string, string, *run.AgentSource) (sdk.Conversation, *sdk.Reply, error)
 		LookupConversation(context.Context, *gorm.DB, sdk.User, string) (sdk.Conversation, error)
-		DeleteConversationIn(context.Context, *gorm.DB, sdk.User, string, bool) ([]sdk.Conversation, error)
-		FinishDelete(context.Context, []sdk.Conversation)
+		DeleteConversationIn(context.Context, *gorm.DB, sdk.User, string, bool) (*conversation.DeletedConversations, error)
+		FinishDelete(context.Context, *conversation.DeletedConversations)
 		NotifyConversation(context.Context, string)
 	}
 	Runs interface {
@@ -173,6 +173,9 @@ func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, convers
 	if err != nil || v.IssueID == 0 {
 		return v, false, err
 	}
+	if !conversation.CanManage(u, v) {
+		return v, true, conversation.ErrConversationOwner
+	}
 	status := "open"
 	if closed {
 		status = "closed"
@@ -203,6 +206,9 @@ func (s *Service) SetClosed(ctx context.Context, u sdk.User, id int64, closed bo
 	record, v, err := s.lookup(ctx, tx, u, nil, id)
 	if err != nil {
 		return sdk.IssueDetail{}, err
+	}
+	if v.ID != "" && !conversation.CanManage(u, v) {
+		return sdk.IssueDetail{}, conversation.ErrConversationOwner
 	}
 	state := "open"
 	if closed {
@@ -264,7 +270,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 	if err != nil {
 		return err
 	}
-	for _, v := range nodes {
+	for _, v := range nodes.Conversations {
 		if v.IssueID == 0 {
 			continue
 		}
@@ -403,6 +409,9 @@ func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSou
 	record, v, err := s.lookup(ctx, tx, u, source, id)
 	if err != nil {
 		return sdk.IssueVersion{}, err
+	}
+	if source == nil && v.ID != "" && !conversation.CanManage(u, v) {
+		return sdk.IssueVersion{}, conversation.ErrConversationOwner
 	}
 	old, err := versionAt(ctx, tx, id, record.Version)
 	if err != nil {

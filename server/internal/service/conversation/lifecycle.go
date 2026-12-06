@@ -23,8 +23,14 @@ func (s *Service) RenameConversation(ctx context.Context, u agentuse.User, id, t
 	}
 	defer tx.Rollback()
 	conversation, err := s.LookupConversation(ctx, tx, u, id)
-	if err != nil || conversation.Title == title {
+	if err != nil {
 		return conversation, err
+	}
+	if !CanManage(u, conversation) {
+		return conversation, ErrConversationOwner
+	}
+	if conversation.Title == title {
+		return conversation, nil
 	}
 	if _, err = database.Exec(ctx, tx, database.RenameConversationUpdate, title, id); err != nil {
 		return agentuse.Conversation{}, err
@@ -33,7 +39,7 @@ func (s *Service) RenameConversation(ctx context.Context, u agentuse.User, id, t
 		return agentuse.Conversation{}, err
 	}
 	conversation.Title = title
-	s.PublishConversationChange(conversation, "conversations")
+	s.PublishConversationChange(ctx, conversation, "conversations")
 	if conversation.ParentConversationID != "" {
 		s.NotifyConversation(ctx, conversation.ParentConversationID)
 	}
@@ -71,6 +77,9 @@ func (s *Service) setResolved(ctx context.Context, u agentuse.User, id string, r
 	if err != nil {
 		return agentuse.Conversation{}, err
 	}
+	if source == nil && !CanManage(u, ss) {
+		return ss, ErrConversationOwner
+	}
 	if source != nil {
 		if ss.ParentAgentID != source.AgentID {
 			return agentuse.Conversation{}, ErrConversationScope
@@ -99,7 +108,7 @@ func (s *Service) setResolved(ctx context.Context, u agentuse.User, id string, r
 	ss.Status, ss.UpdatedAt = to, now
 	err = tx.Commit().Error
 	if err == nil {
-		s.PublishConversationChange(ss, "conversations")
+		s.PublishConversationChange(ctx, ss, "conversations")
 	}
 	return ss, err
 }

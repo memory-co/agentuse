@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
 
@@ -38,8 +39,8 @@ func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User
 	query := database.ConversationCols + database.GetConversationClause + " AND workspace_id=?"
 	args := []any{id, workspace.ID(ctx)}
 	if !u.IsAdmin() {
-		query += database.GetConversationClause2
-		args = append(args, u.ID, u.ID)
+		query += " AND " + database.ConversationMembership
+		args = append(args, u.ID)
 	}
 	return s.scanConversation(database.Row(ctx, q, query, args...))
 }
@@ -53,8 +54,8 @@ func (s *Service) ListConversations(ctx context.Context, u sdk.User, limit int) 
 	q := database.ConversationCols + database.ListConversationsClause + " AND workspace_id=?"
 	args := []any{workspace.ID(ctx)}
 	if !u.IsAdmin() {
-		q += database.ListConversationsClause2
-		args = append(args, u.ID, u.ID)
+		q += " AND " + database.ConversationMembership
+		args = append(args, u.ID)
 	}
 	return s.listConversations(ctx, q, limit, args...)
 }
@@ -112,10 +113,18 @@ func (s *Service) deleteConversation(ctx context.Context, u sdk.User, id string,
 	return nil
 }
 
-func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.User, id string, recursive bool) ([]sdk.Conversation, error) {
+type DeletedConversations struct {
+	Conversations []sdk.Conversation
+	memberIDs     []string
+}
+
+func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.User, id string, recursive bool) (*DeletedConversations, error) {
 	root, err := s.LookupConversation(ctx, tx, u, id)
 	if err != nil {
 		return nil, err
+	}
+	if !CanManage(u, root) {
+		return nil, ErrConversationOwner
 	}
 	children := []sdk.Conversation{}
 	rows, err := database.Rows(ctx, tx, database.ConversationCols+` WHERE parent_conversation_id=?`, id)
@@ -158,6 +167,19 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 			}
 		}
 	}
+	memberIDs, err := conversationMemberIDs(ctx, tx, root)
+	if err != nil {
+		return nil, err
+	}
+	if root.ParentConversationID == "" {
+		scope := "workspace_id=? AND conversation_id=?"
+		if err := tx.Delete(&models.Inbox{}, scope, root.WorkspaceID, root.ID).Error; err != nil {
+			return nil, err
+		}
+		if err := tx.Delete(&models.ConversationMember{}, scope, root.WorkspaceID, root.ID).Error; err != nil {
+			return nil, err
+		}
+	}
 	for _, v := range nodes {
 		if err = s.deleteConversationContents(ctx, tx, v.ID); err != nil {
 			return nil, err
@@ -166,12 +188,12 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 			return nil, err
 		}
 	}
-	return nodes, nil
+	return &DeletedConversations{Conversations: nodes, memberIDs: memberIDs}, nil
 }
 
-func (s *Service) FinishDelete(ctx context.Context, nodes []sdk.Conversation) {
-	for _, v := range nodes {
-		s.PublishConversationChange(v, "conversations")
+func (s *Service) FinishDelete(ctx context.Context, deleted *DeletedConversations) {
+	for _, v := range deleted.Conversations {
+		s.Changes.Publish(conversationChange(v, "conversations", false), deleted.memberIDs...)
 	}
 }
 
@@ -256,19 +278,19 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	if _, err = database.Exec(ctx, tx, database.InsertConversationInsert, workspace.ID(ctx), v.ID, v.UserID, v.CreatedBy, database.NullIfEmpty(v.ParentConversationID), database.NullIfEmpty(v.ParentAgentID), mode, title, v.CreatedAt, v.UpdatedAt); err != nil {
 		return v, nil, err
 	}
+	if v.ParentConversationID == "" {
+		if err := s.addMember(tx, v, v.UserID, "owner", 0); err != nil {
+			return v, nil, err
+		}
+	}
 	if input == "" && (len(toAgentIDs) > 0 || len(toUserIDs) > 0) {
 		return v, nil, fmt.Errorf("message required when recipients are specified")
 	}
 	var reply *sdk.Reply
 	if input != "" {
-		r, e := s.SendMessageTx(ctx, tx, u, v, input, toAgentIDs, toUserIDs, nil, "")
+		r, e := s.sendMessageTx(ctx, tx, u, v, input, toAgentIDs, toUserIDs, nil, "", source)
 		if e != nil {
 			return v, nil, e
-		}
-		if source != nil {
-			if e = s.setAgentAuthor(ctx, tx, r.Message, source); e != nil {
-				return v, nil, e
-			}
 		}
 		reply = &r
 		v, e = s.LookupConversation(ctx, tx, u, v.ID)
@@ -319,11 +341,8 @@ func (s *Service) SendAgentMessage(ctx context.Context, source runservice.AgentS
 	if err != nil {
 		return sdk.Reply{}, err
 	}
-	r, err := s.SendMessageTx(ctx, tx, source.User, v, input, agents, users, attachments, replyTo)
+	r, err := s.sendMessageTx(ctx, tx, source.User, v, input, agents, users, attachments, replyTo, &source)
 	if err != nil {
-		return r, err
-	}
-	if err = s.setAgentAuthor(ctx, tx, r.Message, &source); err != nil {
 		return r, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -354,13 +373,13 @@ func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation stri
 	if err != nil {
 		return sdk.Reply{}, err
 	}
-	out, err := s.SendMessageTx(ctx, tx, u, ss, input, toAgentIDs, toUserIDs, attachmentIDs, replyToMessageID)
+	out, err := s.sendMessageTx(ctx, tx, u, ss, input, toAgentIDs, toUserIDs, attachmentIDs, replyToMessageID, nil)
 	if err != nil {
 		return out, err
 	}
 	return out, tx.Commit().Error
 }
-func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string) (sdk.Reply, error) {
+func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string, source *runservice.AgentSource) (sdk.Reply, error) {
 	if !utf8.ValidString(input) || (strings.TrimSpace(input) == "" && len(attachmentIDs) == 0) {
 		return sdk.Reply{}, fmt.Errorf("message text or attachments required")
 	}
@@ -379,6 +398,9 @@ func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	toAgentIDs, err := recipientIDs(toAgentIDs)
 	if err != nil {
 		return sdk.Reply{}, err
+	}
+	if len(toAgentIDs) > 0 && source == nil && !CanManage(u, ss) {
+		return sdk.Reply{}, ErrConversationOwner
 	}
 	if len(toAgentIDs) > 0 && ss.IssueStatus == "closed" {
 		return sdk.Reply{}, fmt.Errorf("%w: 请先重开问题再派发工作", ErrConversationState)
@@ -434,6 +456,14 @@ func (s *Service) SendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		}
 	}
 	if err = s.ProjectStatus(ctx, tx, ss.ID, s.Now().Unix()); err != nil {
+		return sdk.Reply{}, err
+	}
+	if source != nil {
+		if err := s.setAgentAuthor(ctx, tx, &m, source); err != nil {
+			return sdk.Reply{}, err
+		}
+	}
+	if err := s.recordInboxMessage(ctx, tx, m); err != nil {
 		return sdk.Reply{}, err
 	}
 	return out, nil

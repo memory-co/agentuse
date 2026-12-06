@@ -26,7 +26,7 @@ export function IssueLabel({ issue }: { issue: Issue }) {
 }
 
 export function IssueLinks({ issues, onUnlink, disabled }: {
-  issues: Issue[]; onUnlink: (id: number) => void; disabled: boolean;
+  issues: Issue[]; onUnlink?: (id: number) => void; disabled: boolean;
 }) {
   const t = useT();
   return <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-border">
@@ -36,7 +36,7 @@ export function IssueLinks({ issues, onUnlink, disabled }: {
         <span className="min-w-0 flex-1 break-words text-sm font-medium">{issue.title || `#${issue.issue_id}`}</span>
         <IssueLabel issue={issue} />
       </a>
-      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onUnlink(issue.issue_id)}>{t('issue.removeRelation')}</Button>
+      {onUnlink && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onUnlink(issue.issue_id)}>{t('issue.removeRelation')}</Button>}
     </li>)}
   </ul>;
 }

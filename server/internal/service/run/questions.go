@@ -43,7 +43,7 @@ func (s *Service) QuestionsIn(ctx context.Context, q *gorm.DB, where string, arg
 }
 
 func (s *Service) ReplyRequest(ctx context.Context, u agentuse.User, conversation, run, request string, answer json.RawMessage) error {
-	r, err := s.GetRun(ctx, u, conversation, run)
+	r, err := s.runForControl(ctx, u, conversation, run)
 	if err != nil {
 		return err
 	}

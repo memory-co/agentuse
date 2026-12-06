@@ -91,6 +91,9 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if status := e.code(aliceToken, "GET", root+"/conversations", nil); status != 404 {
 		t.Fatal(status)
 	}
+	if status := e.code(token, "PUT", root+"/conversations/"+conv.Conversation.ID+"/members/"+alice.ID, nil); status != 404 {
+		t.Fatal("account outside the workspace was added to the conversation", status)
+	}
 	if status := e.req(token, "GET", root+"/conversations", nil, nil, actAsHeader, alice.ID).StatusCode; status != 404 {
 		t.Fatal(status)
 	}

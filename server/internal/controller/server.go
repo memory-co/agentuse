@@ -139,7 +139,7 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 }
 
 func (s *Server) serviceErr(w http.ResponseWriter, err error) {
-	if errors.Is(err, conversationservice.ErrConversationScope) || errors.Is(err, runservice.ErrAccess) {
+	if errors.Is(err, conversationservice.ErrConversationScope) || errors.Is(err, conversationservice.ErrConversationOwner) || errors.Is(err, runservice.ErrAccess) {
 		writeErr(w, 403, err.Error())
 		return
 	}

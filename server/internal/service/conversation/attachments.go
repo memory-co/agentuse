@@ -152,7 +152,7 @@ func (s *Service) commitAttachment(ctx context.Context, a AttachmentAccess, v *a
 
 func (s *Service) publishAttachmentsChanged(ctx context.Context, conversation string) {
 	if record, err := s.GetConversation(ctx, agentuse.User{Role: agentuse.RoleAdmin}, conversation); err == nil {
-		s.PublishConversationChange(record, "attachments")
+		s.PublishConversationChange(ctx, record, "attachments")
 	}
 }
 

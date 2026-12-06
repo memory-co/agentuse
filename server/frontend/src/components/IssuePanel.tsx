@@ -72,7 +72,7 @@ export function IssueProperties({ issue, mode, statusAction, executionStatus }: 
   </dl>;
 }
 
-export function IssuePanel({ detail, selectedUpdate, children }: { detail: IssueDetail; selectedUpdate?: string; children?: ReactNode }) {
+export function IssuePanel({ detail, selectedUpdate, children, readOnly = false }: { detail: IssueDetail; selectedUpdate?: string; children?: ReactNode; readOnly?: boolean }) {
   const t = useT();
   const { issue, body } = detail;
   const id = issue.issue_id;
@@ -89,12 +89,12 @@ export function IssuePanel({ detail, selectedUpdate, children }: { detail: Issue
       <header className="flex flex-wrap items-start gap-x-4 gap-y-1">
         <h1 className="min-w-0 flex-1 basis-64 text-2xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{issue.title || `#${id}`}</h1>
         <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          {!editing && <Button size="sm" variant="ghost" onClick={() => { edit.reset(); setEditing({ body: body.body, base: body.version }); }}>{t('issue.editBody')}</Button>}
+          {!readOnly && !editing && <Button size="sm" variant="ghost" onClick={() => { edit.reset(); setEditing({ body: body.body, base: body.version }); }}>{t('issue.editBody')}</Button>}
           <Button size="sm" variant="ghost" aria-expanded={showVersions} onClick={() => setShowVersions(v => !v)}>{t('issue.versions')}</Button>
         </div>
       </header>
       {children}
-      {editing ? <form className="grid gap-2" onSubmit={event => {
+      {!readOnly && editing ? <form className="grid gap-2" onSubmit={event => {
         event.preventDefault();
         edit.mutate({ body: editing.body, base_version: editing.base }, { onSuccess: () => setEditing(null) });
       }}>
@@ -131,30 +131,30 @@ export function IssuePanel({ detail, selectedUpdate, children }: { detail: Issue
         <IssueUpdates issue={issue} selectedUpdate={selectedUpdate} />
       </TabsContent>
       <TabsContent value="related">
-        <RelatedIssues issue={issue} />
+        <RelatedIssues issue={issue} readOnly={readOnly} />
       </TabsContent>
     </Tabs>
   </div>;
 }
 
-function RelatedIssues({ issue }: { issue: Issue }) {
+function RelatedIssues({ issue, readOnly }: { issue: Issue; readOnly: boolean }) {
   const t = useT();
   const related = useItemRelations(issue.issue_id);
   const change = useChangeItemRelation(issue.issue_id);
   const [value, setValue] = useState('');
   const valid = /^[1-9]\d{7}$/.test(value.trim()) && Number(value) !== issue.issue_id;
   return <div className="grid min-w-0 gap-3">
-    <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+    {!readOnly && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
       event.preventDefault();
       if (valid && !change.isPending) change.mutate({ relatedID: Number(value), link: true }, { onSuccess: () => setValue('') });
     }}>
       <Input className="w-40" aria-label={t('issue.number')} placeholder={t('issue.number')} inputMode="numeric"
         value={value} onChange={event => setValue(event.target.value)} maxLength={8} />
       <Button size="sm" variant="outline" type="submit" disabled={!valid || change.isPending}>{t('issue.addRelation')}</Button>
-    </form>
+    </form>}
     {change.isError && <ErrorState error={change.error} />}
     {related.isPending ? <Loading /> : related.isError ? <ErrorState error={related.error} /> : related.data.length
-      ? <IssueLinks issues={related.data} disabled={change.isPending} onUnlink={relatedID => change.mutate({ relatedID, link: false })} />
+      ? <IssueLinks issues={related.data} disabled={change.isPending} onUnlink={readOnly ? undefined : relatedID => change.mutate({ relatedID, link: false })} />
       : <p className="text-sm text-muted-foreground">{t('issue.noRelations')}</p>}
   </div>;
 }

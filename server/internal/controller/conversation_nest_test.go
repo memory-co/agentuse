@@ -206,6 +206,11 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	member, memberToken := f.e.user("child-inbox-member", sdk.RoleUser)
+	parentPath := "/api/conversations/" + parent.Conversation.ID
+	if code := f.e.code(f.token, "PUT", parentPath+"/members/"+member.ID, nil); code != 204 {
+		t.Fatal("add parent member", code)
+	}
 	accept := func(message, session string) (*sdk.Client, func()) {
 		t.Helper()
 		input, err := f.e.st.RunService.DispatchMessage(ctx, f.d)
@@ -257,7 +262,21 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 	}
 	peer, _ := accept(peerInput.Message.ID, "peer")
 	finishAssignment()
+	var shared sdk.ConversationDetail
+	if code := f.e.req(memberToken, "GET", parentPath, nil, &shared).StatusCode; code != 200 || len(shared.Messages) == 0 {
+		t.Fatal("read shared parent", code)
+	}
+	if code := f.e.code(memberToken, "PUT", parentPath+"/read", sdk.ReadInboxRequest{MessageSeq: shared.Messages[len(shared.Messages)-1].Seq}); code != 204 {
+		t.Fatal("read parent inbox", code)
+	}
+	if code := f.e.code(memberToken, "GET", "/api/conversations/"+id, nil); code != 200 {
+		t.Fatal("child did not inherit parent members", code)
+	}
 	finishChild()
+	var inbox []sdk.InboxEntry
+	if r := f.e.req(memberToken, "GET", "/api/conversations/inbox", nil, &inbox); r.StatusCode != 200 || len(inbox) != 1 || inbox[0].Conversation.ID != parent.Conversation.ID || !inbox[0].Unread {
+		t.Fatal("child report missing from parent's inbox", r.StatusCode, inbox)
+	}
 	first, err := human.GetConversationRound(ctx, "", id, 1)
 	if err != nil || first.Conversation.Status != sdk.ConversationIdle || len(first.Rounds) != 1 || first.Rounds[0].ParentDelivery != "delivered" {
 		t.Fatal("child should be idle when its notification is delivered", first, err)

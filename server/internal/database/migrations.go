@@ -27,6 +27,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0002_v4_browser_jwt", Migrate: migrateBrowserJWT},
 		{ID: "0003_v4_assets", Migrate: migrateAssets},
 		{ID: "0004_v4_workspace_items", Migrate: migrateItems},
+		{ID: "0005_v4_conversation_members_inbox", Migrate: migrateConversationMembers},
 	}
 }
 
