@@ -36,10 +36,10 @@ export function IssueViewSwitch({ view, onChange }: {
 }) {
   const t = useT();
   const labels = { issue: t('issue.detailsView'), conversation: t('issue.conversationView') };
-  return <div role="group" aria-label={t('issue.views')} className="inline-flex shrink-0 items-center divide-x">
+  return <div role="group" aria-label={t('issue.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
     {(['issue', 'conversation'] as const).map(item => <button key={item} type="button" aria-pressed={item === view} onClick={() => onChange(item)}
-      className={cn('inline-flex min-h-9 items-center whitespace-nowrap px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-        item === view ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground')}>
+      className={cn('rounded-md px-3 py-1.5 text-sm font-medium leading-5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        item === view ? 'bg-card text-foreground shadow-xs ring-1 ring-border' : 'text-muted-foreground hover:text-foreground')}>
       {labels[item]}
     </button>)}
   </div>;
