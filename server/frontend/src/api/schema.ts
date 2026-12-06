@@ -896,7 +896,7 @@ export interface paths {
         put?: never;
         /**
          * 使用邮箱和密码登录，或完成首次改密
-         * @description 首次使用一次性密码时返回 password_change_required，不建立会话。带同一凭据及 new_password 再提交后，一次性密码失效，Server 设置 HttpOnly 会话 Cookie。
+         * @description 首次使用一次性密码时返回 password_change_required，不建立会话。带同一凭据及 new_password 再提交后，一次性密码失效，Server 设置 HttpOnly 会话 Cookie。未预设邮箱的初始管理员使用 setup=true，并在设置密码时提交 email。
          */
         post: operations["email-login"];
         delete?: never;
@@ -2583,6 +2583,8 @@ export interface components {
             email: string;
             new_password?: string;
             password: string;
+            /** @description Claim the initial administrator created without an email using its one-time password. */
+            setup?: boolean;
         };
         EmailLoginResult: {
             password_change_required: boolean;

@@ -150,7 +150,7 @@ cat <<EOF
 
 装好了。起服务:
 
-  agentuse-server start --admin-email 'you@example.com'$DIST_FLAG
+  agentuse-server start$DIST_FLAG
 
-将邮箱替换为实际管理员邮箱。默认监听 :8080，首次启动会打印设置密码的链接。
+默认监听 :8080。首次启动会打印一次性设置链接，打开后填写管理员邮箱和密码。
 EOF

@@ -184,7 +184,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 
 	emailLogin := bind("POST", "/api/login/email", "email-login", "使用邮箱和密码登录，或完成首次改密", "auth", public, emailLoginBody{}, emailLoginResult{}, 200, s.handleEmailLogin)
-	emailLogin.Description = "首次使用一次性密码时返回 password_change_required，不建立会话。带同一凭据及 new_password 再提交后，一次性密码失效，Server 设置 HttpOnly 会话 Cookie。"
+	emailLogin.Description = "首次使用一次性密码时返回 password_change_required，不建立会话。带同一凭据及 new_password 再提交后，一次性密码失效，Server 设置 HttpOnly 会话 Cookie。未预设邮箱的初始管理员使用 setup=true，并在设置密码时提交 email。"
+	emailLogin.Responses["409"] = jsonResponse(409, apiErrorBody{})
 	emailLogin.Responses["415"] = jsonResponse(415, apiErrorBody{})
 	emailLogin.Responses["429"] = jsonResponse(429, apiErrorBody{})
 	bind("POST", "/api/logout", "logout", "清除登录 cookie", "auth", public, nil, nil, 204, s.handleLogout)

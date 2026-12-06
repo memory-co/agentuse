@@ -50,10 +50,10 @@ curl -fsSL https://agentuse.oss-cn-beijing.aliyuncs.com/install.sh | bash
 安装完成后，在 Server 主机上启动服务。
 
 ```bash
-agentuse-server start --admin-email you@example.com
+agentuse-server start
 ```
 
-将示例邮箱换成实际管理员邮箱。首次启动时，打开日志中的设置密码链接，在网页设置常用密码。CLI 和 SDK 使用日志中单独打印的 API 令牌。忘记网页密码时，可用 `agentuse-server start --reset-admin-password` 生成新链接。
+首次启动时，打开日志中的一次性设置链接，在网页填写管理员邮箱和常用密码。也可通过 `--admin-email` 预先指定邮箱。CLI 和 SDK 使用日志中单独打印的 API 令牌。忘记网页密码时，可用 `agentuse-server start --reset-admin-password` 生成新链接。
 
 放到公网 / 反向代理后面时，在 Server 主机的 `~/.agentuse/settings.yaml` 配置公开地址：
 
@@ -70,7 +70,7 @@ public_url: https://agentuse.example.com
 Server 镜像 `ghcr.io/memory-co/agentuse-server:main` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。GHCR 包为私有时，先按部署指南配置 `imagePullSecrets`。克隆仓库后，选择下面一种安装方式。[镜像拉取配置](docs/server/kubernetes.md#镜像拉取权限)
 
 ```bash
-# Kubernetes YAML，应用前先填写 AGENTUSE_ADMIN_EMAIL
+# Kubernetes YAML，AGENTUSE_ADMIN_EMAIL 可选
 kubectl apply -f deploy/kubernetes.yaml
 
 # 或 Helm

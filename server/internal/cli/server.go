@@ -120,7 +120,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	}
 	maxBytes := fs.Int64("attachment-max-bytes", envInt("AGENTUSE_ATTACHMENT_MAX_BYTES", 100<<20), "单附件字节上限")
 	conversationMax := fs.Int64("attachment-conversation-max-bytes", envInt("AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES", 1<<30), "会话附件总字节上限")
-	adminEmail := fs.String("admin-email", os.Getenv("AGENTUSE_ADMIN_EMAIL"), "首次启动时使用的管理员邮箱")
+	adminEmail := fs.String("admin-email", os.Getenv("AGENTUSE_ADMIN_EMAIL"), "可选：预先绑定管理员邮箱，省略时通过设置链接填写")
 	resetAdmin := fs.Bool("reset-admin-token", false, "启动时给管理员换一个新令牌并打印(令牌丢了用)")
 	resetAdminPassword := fs.Bool("reset-admin-password", false, "为管理员生成重新设置网页登录密码的链接")
 	pidFile := fs.String("pid-file", "", "将本进程 PID 保存到指定文件，正常退出时删除")
@@ -294,14 +294,11 @@ func bootstrapAdmin(ctx context.Context, st *service.Service, base, email string
 		return err
 	}
 	if n == 0 {
-		if strings.TrimSpace(email) == "" {
-			return errors.New("首次启动需要 --admin-email 或 AGENTUSE_ADMIN_EMAIL")
-		}
-		admin, token, oneTime, err := st.UserService.CreateUser(ctx, "", "admin", email, agentuse.RoleAdmin)
+		admin, token, oneTime, err := st.UserService.CreateBootstrapAdmin(ctx, email)
 		if err != nil {
 			return err
 		}
-		log.Printf("已创建管理员 %s (%s)", admin.Name, admin.Email)
+		log.Printf("已创建管理员 %s", admin.Name)
 		log.Printf("管理员 API 令牌(只显示这一次): %s", token)
 		log.Printf("管理员设置密码链接(只显示这一次): %s", userservice.ActivationURL(base+"/", admin.Email, oneTime))
 		return nil

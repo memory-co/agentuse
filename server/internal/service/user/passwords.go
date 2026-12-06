@@ -20,6 +20,8 @@ import (
 )
 
 const (
+	// Reserved for CLI bootstrap and never accepted as a sign-in or invitation address.
+	pendingAdminEmail    = "bootstrap-admin@agentuse.invalid"
 	browserSessionPrefix = "bs_"
 	BrowserSessionAge    = 30 * 24 * time.Hour
 )
@@ -36,7 +38,7 @@ var (
 
 func normalizeEmail(value string) (string, error) {
 	value = strings.TrimSpace(value)
-	if len(value) > 254 {
+	if len(value) > 254 || strings.EqualFold(value, pendingAdminEmail) {
 		return "", ErrInvalidEmail
 	}
 	address, err := mail.ParseAddress(value)
@@ -47,7 +49,13 @@ func normalizeEmail(value string) (string, error) {
 }
 
 func ActivationURL(page, email, password string) string {
-	return page + "#" + url.Values{"email": {email}, "otp": {password}}.Encode()
+	values := url.Values{"otp": {password}}
+	if email == pendingAdminEmail {
+		values.Set("setup", "1")
+	} else {
+		values.Set("email", email)
+	}
+	return page + "#" + values.Encode()
 }
 
 func hashPassword(password string) (string, error) {
@@ -125,6 +133,51 @@ func (s *Service) PasswordLogin(ctx context.Context, email, password, newPasswor
 			return ErrInvalidCredentials
 		}
 		return nil
+	})
+}
+
+// ActivateBootstrapAdmin binds the email, consumes the OTP and creates a browser
+// session in one transaction. Existing invitations cannot use this flow.
+func (s *Service) ActivateBootstrapAdmin(ctx context.Context, email, password, newPassword string) (string, error) {
+	if !strings.HasPrefix(password, "otp_") || len(password) > 72 {
+		return "", ErrInvalidCredentials
+	}
+	hash := identity.HashSecret(password)
+	pending := func(db *gorm.DB) *gorm.DB {
+		return db.Where("email=? AND role=? AND one_time_password_hash=? AND password_hash IS NULL", pendingAdminEmail, agentuse.RoleAdmin, hash)
+	}
+	var account models.User
+	err := pending(s.DB.WithContext(ctx)).Select("id").Take(&account).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", ErrInvalidCredentials
+	}
+	if err != nil {
+		return "", err
+	}
+	if newPassword == "" {
+		return "", ErrPasswordChange
+	}
+	email, err = normalizeEmail(email)
+	if err != nil {
+		return "", err
+	}
+	if newPassword == password {
+		return "", ErrInvalidPassword
+	}
+	passwordHash, err := hashPassword(newPassword)
+	if err != nil {
+		return "", err
+	}
+	return s.startBrowserSession(ctx, account.ID, func(tx *gorm.DB) error {
+		result := pending(tx.Model(&models.User{})).Where("id=?", account.ID).
+			Updates(map[string]any{"email": email, "password_hash": passwordHash, "one_time_password_hash": nil})
+		if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
+			return ErrEmailInUse
+		}
+		if result.Error == nil && result.RowsAffected != 1 {
+			return ErrInvalidCredentials
+		}
+		return result.Error
 	})
 }
 

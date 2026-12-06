@@ -31,13 +31,14 @@ export function Login({ activation, onSignedIn, onBack }: {
     setConfirmPassword('');
     verify(activation, { onError: () => setPassword('') });
   }, [activation, verify]);
+  const setup = activation?.setup === true;
   const mismatch = changing && !!confirmPassword && confirmPassword !== newPassword;
   const ready = !!password && !!email.trim() && !login.isPending
     && (!changing || (!!newPassword && newPassword === confirmPassword));
   const error = login.error;
   const localizedError = error instanceof ApiError
     ? error.status === 401 ? t('login.incorrect') : error.status === 429 ? t('login.tryAgain')
-      : error.status === 400 && changing ? t('login.passwordRules') : undefined
+      : error.status === 400 && changing && !setup ? t('login.passwordRules') : undefined
     : undefined;
 
   function reset() {
@@ -55,24 +56,24 @@ export function Login({ activation, onSignedIn, onBack }: {
       <CardHeader>
         <img src="/agentuse-mark.png" alt="" width={40} height={40} className="mb-2 size-10 rounded-lg grayscale" />
         <CardTitle role="heading" aria-level={1} className="text-xl">{t(changing ? 'login.choosePassword' : 'login.title')}</CardTitle>
-        <CardDescription>{t(changing ? 'login.firstSignIn' : 'login.text')}</CardDescription>
+        <CardDescription>{t(changing ? setup ? 'login.initialAdminSetup' : 'login.firstSignIn' : 'login.text')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="grid gap-4" onSubmit={e => {
           e.preventDefault();
           if (!ready) return;
-          login.mutate({ email: email.trim(), password, new_password: changing ? newPassword : undefined });
+          login.mutate({ email: email.trim(), password, new_password: changing ? newPassword : undefined, setup: setup || undefined });
         }}>
           <div className="grid gap-2">
             <Label htmlFor="login-email">{t('login.email')}</Label>
             <Input id="login-email" name="email" type="email" value={email} onChange={e => setEmail(e.target.value)}
-              autoComplete="username" autoFocus={!changing} required maxLength={254} readOnly={changing || login.isPending} />
+              autoComplete="username" autoFocus={!changing || setup} required maxLength={254} readOnly={(changing && !setup) || login.isPending} />
           </div>
           {changing ? <>
             <div className="grid gap-2">
               <Label htmlFor="new-password">{t('login.newPassword')}</Label>
               <Input id="new-password" name="new-password" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
-                autoComplete="new-password" minLength={8} aria-describedby="password-rules" required autoFocus />
+                autoComplete="new-password" minLength={8} aria-describedby="password-rules" required autoFocus={!setup} />
               <p id="password-rules" className="text-xs text-muted-foreground">{t('login.passwordRules')}</p>
             </div>
             <div className="grid gap-2">

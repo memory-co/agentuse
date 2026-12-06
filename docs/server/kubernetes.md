@@ -10,7 +10,7 @@ GitHub Actions 将镜像发布到 `ghcr.io/memory-co/agentuse-server`。默认�
 
 ### 原生 YAML
 
-编辑 `deploy/kubernetes.yaml`，把 `AGENTUSE_ADMIN_EMAIL` 设为实际管理员邮箱。可按需调整镜像标签、PVC 大小或 `storageClassName`。如需接入远程设备，将 `AGENTUSE_PUBLIC_URL` 设置为设备可访问的地址。
+可选在 `deploy/kubernetes.yaml` 中预设 `AGENTUSE_ADMIN_EMAIL`，或通过一次性设置链接填写邮箱。可按需调整镜像标签、PVC 大小或 `storageClassName`。如需接入远程设备，将 `AGENTUSE_PUBLIC_URL` 设置为设备可访问的地址。
 
 ```bash
 kubectl create namespace agentuse

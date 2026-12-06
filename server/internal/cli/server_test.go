@@ -95,9 +95,6 @@ func TestBootstrapAdmin(t *testing.T) {
 	log.SetOutput(&logs)
 	defer log.SetOutput(os.Stderr)
 
-	if err := bootstrapAdmin(ctx, st, "http://h:1", "", false, false); err == nil {
-		t.Fatal("created an administrator without an email")
-	}
 	const email = "admin@example.test"
 	if err := bootstrapAdmin(ctx, st, "http://h:1", email, false, false); err != nil {
 		t.Fatal(err)

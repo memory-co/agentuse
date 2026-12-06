@@ -31,7 +31,7 @@ func adminActivation(t *testing.T, output string) url.Values {
 		t.Fatal("administrator setup link is invalid")
 	}
 	values, err := url.ParseQuery(link.Fragment)
-	if err != nil || values.Get("email") != "admin@example.test" || values.Get("otp") == "" {
+	if err != nil || values.Get("otp") == "" || (values.Get("email") == "" && values.Get("setup") != "1") {
 		t.Fatal("administrator setup link is missing its activation fragment")
 	}
 	return values
@@ -39,7 +39,12 @@ func adminActivation(t *testing.T, output string) url.Values {
 
 func submitPassword(t *testing.T, address, email, password, next string) *http.Response {
 	t.Helper()
-	body, err := json.Marshal(map[string]string{"email": email, "password": password, "new_password": next})
+	return submitEmailLogin(t, address, map[string]any{"email": email, "password": password, "new_password": next})
+}
+
+func submitEmailLogin(t *testing.T, address string, credentials map[string]any) *http.Response {
+	t.Helper()
+	body, err := json.Marshal(credentials)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,4 +111,52 @@ func TestResetAdminPasswordRequiresNewSignIn(t *testing.T) {
 		t.Fatal("password reset affected the API token")
 	}
 	activateAdmin(t, address, reset, "new administrator password")
+}
+
+func TestBootstrapAdminSetsEmailFromOneTimeLink(t *testing.T) {
+	e2eutil.Skip(t)
+	bin := e2eutil.Binary(t, "agentuse-server")
+	home := t.TempDir()
+	cmd := exec.Command(bin, "start", "--addr", "127.0.0.1:0", "--db", filepath.Join(home, "server.db"))
+	cmd.Env = e2eutil.Env(home)
+	process := e2eutil.Start(t, cmd)
+	var address string
+	e2eutil.WaitFor(t, 10*time.Second, "Server startup without administrator email", func() bool {
+		match := serverAddressPattern.FindStringSubmatch(process.Output())
+		if match == nil {
+			return false
+		}
+		address = match[1]
+		return true
+	})
+	link := adminActivation(t, process.Output())
+	if link.Get("setup") != "1" || link.Has("email") {
+		t.Fatal("expected a setup link with no email")
+	}
+	otp := link.Get("otp")
+	setup := func(email, proof, newPassword string) *http.Response {
+		return submitEmailLogin(t, address, map[string]any{
+			"setup": true, "email": email, "password": proof, "new_password": newPassword,
+		})
+	}
+	const email = "new-admin@example.test"
+	const chosen = "a chosen administrator password"
+	if resp := setup("", otp, ""); resp.StatusCode != http.StatusOK || len(resp.Cookies()) != 0 {
+		t.Fatalf("setup verification: HTTP %d", resp.StatusCode)
+	}
+	if code := setup(email, "otp_wrong", chosen).StatusCode; code != http.StatusUnauthorized {
+		t.Fatalf("setup with invalid OTP: HTTP %d", code)
+	}
+	if code := setup("invalid email", otp, chosen).StatusCode; code != http.StatusBadRequest {
+		t.Fatalf("setup with invalid email: HTTP %d", code)
+	}
+	if resp := setup(email, otp, chosen); resp.StatusCode != http.StatusOK || len(resp.Cookies()) != 1 {
+		t.Fatalf("setting email and password: HTTP %d", resp.StatusCode)
+	}
+	if code := setup("other@example.test", otp, chosen).StatusCode; code != http.StatusUnauthorized {
+		t.Fatalf("setup link replay: HTTP %d", code)
+	}
+	if resp := submitPassword(t, address, email, chosen, ""); resp.StatusCode != http.StatusOK || len(resp.Cookies()) != 1 {
+		t.Fatalf("sign in with newly bound email: HTTP %d", resp.StatusCode)
+	}
 }

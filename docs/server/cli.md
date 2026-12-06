@@ -4,13 +4,13 @@
 
 ## 快速开始
 
-`install.sh` 安装完成后，在 Server 主机上运行下列命令，并换成实际管理员邮箱。
+`install.sh` 安装完成后，在 Server 主机上运行：
 
 ```bash
-agentuse-server start --admin-email you@example.com
+agentuse-server start
 ```
 
-默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。首次启动时打开日志中的设置密码链接，在网页设置常用密码。CLI 使用日志中单独打印的 API 令牌。
+默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。首次启动时打开日志中的设置密码链接，在网页填写管理员邮箱并设置常用密码。CLI 使用日志中单独打印的 API 令牌。
 
 密码至少 8 个字符，最多 72 字节，且不能含控制字符。
 
@@ -93,7 +93,7 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 | `--s3-bucket` | `AGENTUSE_S3_BUCKET` | 空 | S3 bucket，使用 `s3` 后端时必填 |
 | `--s3-region` | `AGENTUSE_S3_REGION` | `us-east-1` | S3 region |
 | `--s3-prefix` | `AGENTUSE_S3_PREFIX` | 空 | S3 对象前缀 |
-| `--admin-email` | `AGENTUSE_ADMIN_EMAIL` | 空 | 首次启动时必填，用来创建管理员账号 |
+| `--admin-email` | `AGENTUSE_ADMIN_EMAIL` | 空 | 可选。省略时在一次性设置链接中填写 |
 | `--reset-admin-token` | — | `false` | 启动时重置最早创建的管理员的 API 令牌并打印新令牌 |
 | `--reset-admin-password` | — | `false` | 打印首位管理员的设置密码链接，并撤销旧网页会话 |
 | `--pid-file` | — | 空 | 保存服务进程 PID，正常退出时删除 |

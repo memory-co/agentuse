@@ -18,6 +18,7 @@ type emailLoginBody struct {
 	Email       string `json:"email"`
 	Password    string `json:"password"`
 	NewPassword string `json:"new_password,omitempty"`
+	Setup       bool   `json:"setup,omitempty" doc:"Claim the initial administrator created without an email using its one-time password."`
 }
 
 type emailLoginResult struct {
@@ -94,7 +95,11 @@ func (s *Server) handleEmailLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, userservice.ErrInvalidCredentials.Error())
 		return
 	}
-	if !s.passwordAttempts.allow(r.RemoteAddr, req.Email) {
+	attemptEmail := req.Email
+	if req.Setup {
+		attemptEmail = ""
+	}
+	if !s.passwordAttempts.allow(r.RemoteAddr, attemptEmail) {
 		writeErr(w, http.StatusTooManyRequests, "try again shortly")
 		return
 	}
@@ -102,7 +107,13 @@ func (s *Server) handleEmailLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-s.passwordChecks }()
-	token, err := s.service.UserService.PasswordLogin(r.Context(), req.Email, req.Password, req.NewPassword)
+	var token string
+	var err error
+	if req.Setup {
+		token, err = s.service.UserService.ActivateBootstrapAdmin(r.Context(), req.Email, req.Password, req.NewPassword)
+	} else {
+		token, err = s.service.UserService.PasswordLogin(r.Context(), req.Email, req.Password, req.NewPassword)
+	}
 	if errors.Is(err, userservice.ErrPasswordChange) {
 		writeJSON(w, http.StatusOK, emailLoginResult{PasswordChangeRequired: true})
 		return

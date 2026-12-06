@@ -27,6 +27,22 @@ func (e duplicateNameError) Error() string { return fmt.Sprintf("用户名 %q �
 
 // CreateUser returns the Web one-time password and separate API token once.
 func (s *Service) CreateUser(ctx context.Context, id, name, email, role string) (agentuse.User, string, string, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return agentuse.User{}, "", "", err
+	}
+	return s.createUserWithOTP(ctx, id, name, email, role)
+}
+
+// CreateBootstrapAdmin creates the first administrator before an email is known.
+func (s *Service) CreateBootstrapAdmin(ctx context.Context, email string) (agentuse.User, string, string, error) {
+	if strings.TrimSpace(email) != "" {
+		return s.CreateUser(ctx, "", "admin", email, agentuse.RoleAdmin)
+	}
+	return s.createUserWithOTP(ctx, "", "admin", pendingAdminEmail, agentuse.RoleAdmin)
+}
+
+func (s *Service) createUserWithOTP(ctx context.Context, id, name, email, role string) (agentuse.User, string, string, error) {
 	password := identity.NewToken("otp_")
 	hash := identity.HashSecret(password)
 	u, token, err := s.createUser(ctx, id, name, email, role, hash)
@@ -37,10 +53,6 @@ func (s *Service) CreateUser(ctx context.Context, id, name, email, role string) 
 }
 
 func (s *Service) createUser(ctx context.Context, id, name, email, role string, oneTimeHash string) (agentuse.User, string, error) {
-	email, err := normalizeEmail(email)
-	if err != nil {
-		return agentuse.User{}, "", err
-	}
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 191 {
 		return agentuse.User{}, "", errors.New("用户名须为 1 到 191 个字符")

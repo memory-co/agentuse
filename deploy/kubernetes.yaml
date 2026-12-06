@@ -51,7 +51,7 @@ spec:
             - name: AGENTUSE_PUBLIC_URL
               value: "http://localhost:8080"
             - name: AGENTUSE_ADMIN_EMAIL
-              value: "" # Fill with the administrator's email before first startup.
+              value: "" # Optional; otherwise set the email using the one-time setup link.
           ports:
             - name: http
               containerPort: 8080

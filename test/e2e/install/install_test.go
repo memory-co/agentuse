@@ -106,7 +106,7 @@ func TestInstall(t *testing.T) {
 	cmd := exec.Command("bash", "-c", line)
 	cmd.Env = e2eutil.Env(home, append(gh.env, "INSTALL_DIR="+installDir)...)
 	out := e2eutil.MustRun(t, cmd)
-	for _, want := range []string{"安装 agentuse v9.9.9", "装好了", "不在 PATH 里", "agentuse-server start --admin-email"} {
+	for _, want := range []string{"安装 agentuse v9.9.9", "装好了", "不在 PATH 里", "agentuse-server start"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("install.sh 输出缺 %q:\n%s", want, out)
 		}

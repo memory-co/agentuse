@@ -19,20 +19,21 @@ export function useCurrentUser() {
   }, queryClient);
 }
 
-export type LoginActivation = { email: string; password: string };
+export type LoginActivation = { email: string; password: string; setup?: boolean };
 
 export function takeLoginActivation(): LoginActivation | null {
   const fragment = new URLSearchParams(location.hash.slice(1));
   const email = fragment.get('email');
   const password = fragment.get('otp');
-  if (!email || !password) return null;
+  const setup = fragment.get('setup') === '1';
+  if (!password || (!email && !setup)) return null;
   history.replaceState(history.state, '', location.pathname + location.search);
-  return { email, password };
+  return { email: setup ? '' : email ?? '', password, setup: setup || undefined };
 }
 
 export function useEmailLogin(onChangeRequired: () => void, onSignedIn?: () => void) {
   return useMutation({
-    mutationFn: (body: { email: string; password: string; new_password?: string }) =>
+    mutationFn: (body: { email: string; password: string; new_password?: string; setup?: boolean }) =>
       apiData(api.POST('/api/login/email', { body })),
     onSuccess: async result => {
       if (result.password_change_required) {
