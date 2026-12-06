@@ -1,7 +1,9 @@
-import { useId, useState } from 'react';
-import { Building2, Check, ChevronDown, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Building2, Check, ChevronRight, Plus } from 'lucide-react';
+import { profileFlyoutPosition } from '@/components/profile-flyout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { ErrorState } from '@/components/Shared';
 import { useT } from '@/lib/i18n';
 import { navigate, workspaceHref } from '@/lib/workspace';
@@ -16,22 +18,21 @@ type WorkspacePickerProps = {
 
 export function WorkspacePicker(options: WorkspacePickerProps) {
   const t = useT();
-  const optionsId = useId();
-  const [expanded, setExpanded] = useState(false);
   const name = options.active?.name;
-  return <div>
-    <Button variant="ghost" size="sm" className="h-9 w-full justify-start gap-2 px-2.5"
+  return <Popover>
+    <PopoverTrigger openOnHover delay={150} closeDelay={120}
       aria-label={name ? t('workspace.switchCurrent', { name }) : t('workspace.switch')}
-      aria-controls={expanded ? optionsId : undefined} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      render={<Button variant="ghost" size="sm" className="h-8 w-full justify-start gap-2 rounded-md px-2.5 data-[popup-open]:bg-accent" />}>
       <Building2 className="text-muted-foreground" />
       <span>{t('workspace.title')}</span>
       <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" title={name}>{name}</span>
-      <ChevronDown className={expanded ? 'rotate-180 text-muted-foreground' : 'text-muted-foreground'} />
-    </Button>
-    {expanded && <div id={optionsId} className="mx-0.5 mt-0.5 rounded-lg border bg-panel p-1">
+      <ChevronRight className="text-muted-foreground" />
+    </PopoverTrigger>
+    <PopoverContent {...profileFlyoutPosition} className="max-h-[min(60dvh,24rem)] w-48 max-w-[calc(100vw-1rem)] overflow-y-auto p-1">
+      <PopoverTitle className="sr-only">{t('workspace.switch')}</PopoverTitle>
       <WorkspaceOptions {...options} />
-    </div>}
-  </div>;
+    </PopoverContent>
+  </Popover>;
 }
 
 function WorkspaceOptions({ active, workspaces, canCreate, onPick }: WorkspacePickerProps) {

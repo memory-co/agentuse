@@ -1,5 +1,6 @@
 import { Menu } from '@base-ui/react/menu';
 import { Check, ChevronRight, Globe } from 'lucide-react';
+import { profileFlyoutPosition } from '@/components/profile-flyout';
 import { Button } from '@/components/ui/button';
 import { locales, setLocale, useLocale, useT, type Locale } from '@/lib/i18n';
 
@@ -16,8 +17,7 @@ export function ProfileLanguageMenu() {
       <ChevronRight className="text-muted-foreground" />
     </Menu.Trigger>
     <Menu.Portal>
-      <Menu.Positioner side="right" align="start" sideOffset={9} collisionPadding={8}
-        collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'start' }} className="isolate z-[60]">
+      <Menu.Positioner {...profileFlyoutPosition} className="isolate z-[60]">
         <Menu.Popup aria-label={t('profile.language')}
           className="min-w-36 origin-(--transform-origin) rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-(--floating-shadow) outline-none">
           <Menu.RadioGroup value={locale} onValueChange={(value: Locale) => setLocale(value)}>
