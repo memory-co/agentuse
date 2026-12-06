@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, CircleHelp } from 'lucide-react';
-import { DocumentArticle, type DocumentTopic } from '@/components/DocumentTopics';
+import { DocumentArticle, DocumentTopicLinks, type DocumentTopic } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { buttonVariants } from '@/components/ui/button';
 import { useT } from '@/lib/i18n';
@@ -29,15 +29,8 @@ export function PageHelp({ page, backHref, section, topicID, topics }: {
   useEffect(() => { heading.current?.focus(); }, []);
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <WorkspaceSidebar slot="help" className="p-3 pt-4">{close =>
-      <nav aria-label={t('help.topics')} className="space-y-0.5">
-        <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('help.topics')}</h2>
-        {topics.map(({ id, icon: Icon, title, summary }) => <a key={id}
-          href={workspaceHref(`/${section}/help/${id}`)} onClick={close} title={summary}
-          aria-current={id === active.id ? 'page' : undefined}
-          className={buttonVariants({ variant: id === active.id ? 'secondary' : 'ghost', size: 'sm', className: 'w-full justify-start max-sm:min-h-9' })}>
-          <Icon strokeWidth={1.75} />{title}
-        </a>)}
-      </nav>
+      <DocumentTopicLinks label={t('help.topics')} activeID={active.id} topics={topics}
+        hrefFor={id => workspaceHref(`/${section}/help/${id}`)} onSelect={close} />
     }</WorkspaceSidebar>
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="workspace-pane-header">

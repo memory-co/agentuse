@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { DocumentTopics } from '@/components/DocumentTopics';
+import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { platformDocs } from '@/help/platform';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,6 @@ import { Upgrades } from '@/pages/Upgrades';
 import { useRenameWorkspace, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
 import { workspaceHref } from '@/lib/workspace';
-import { cn } from '@/lib/utils';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 
 export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
@@ -58,13 +57,38 @@ function SettingsLinks({ groups, active, onSelect }: { groups: SettingsGroup[]; 
   </div>;
 }
 
+function PlatformDesignDocs({ topicID, workspaceName }: { topicID?: string; workspaceName: string }) {
+  const t = useT();
+  const topics = platformDocs[useLocale()];
+  const active = topics.find(topic => topic.id === topicID) ?? topics[0];
+
+  return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
+    <WorkspaceSidebar className="p-3 pt-4">{close =>
+      <DocumentTopicLinks label={t('platform.designTopics')} activeID={active.id} topics={topics}
+        hrefFor={id => workspaceHref('/settings/design/' + id)} onSelect={close} />
+    }</WorkspaceSidebar>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <header className="workspace-pane-header">
+        <a href={workspaceHref('/settings')} className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-muted-foreground' })}>
+          <ArrowLeft />{t('help.back', { page: t('nav.settings') })}
+        </a>
+        <div className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
+          <Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} /><span className="truncate">{workspaceName}</span>
+          <span className="text-muted-foreground" aria-hidden="true">/</span><h1 className="shrink-0 font-semibold">{t('platform.designDocs')}</h1>
+        </div>
+      </header>
+      <DocumentArticle key={active.id} topic={active} />
+    </section>
+  </div>;
+}
+
 export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
   section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
 }) {
   const t = useT();
   const locale = useLocale();
   const { groups, active } = useSettingsNavigation(section, me.role === 'admin', instanceAdmin);
-  const showDesign = active.id === 'design';
+  if (active.id === 'design') return <PlatformDesignDocs topicID={designTopic} workspaceName={workspace.name} />;
   const content = active.id === 'harnesses' ? <Harnesses />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
@@ -83,17 +107,15 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       <div className="workspace-pane-header hidden bg-sidebar text-sm font-semibold sm:flex">{t('nav.settings')}</div>
       <div className="p-2.5 sm:pt-4"><SettingsLinks groups={groups} active={active.id} onSelect={onSelect} /></div>
     </>}</WorkspaceSidebar>
-    <section className={cn('min-h-0 min-w-0 flex-1', showDesign ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
-      <header className={cn("workspace-pane-header justify-between", !showDesign && "hidden sm:flex")}>
+    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
+      <header className="workspace-pane-header hidden justify-between sm:flex">
         <div className="inline-flex items-center gap-2 text-sm font-medium">
           <Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} />{workspace.name}
-          {showDesign && <><span className="text-muted-foreground" aria-hidden="true">/</span><h1 className="font-semibold">{active.label}</h1></>}
         </div>
       </header>
-      {showDesign ? <DocumentTopics label={t('platform.designTopics')} topicID={designTopic} topics={platformDocs[locale]}
-        hrefFor={id => workspaceHref('/settings/design/' + id)} /> : <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:px-8 sm:py-7">
+      <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:px-8 sm:py-7">
         {active.id !== 'members' && <h1 className="text-lg font-semibold tracking-tight">{active.label}</h1>}{content}
-      </div>}
+      </div>
     </section>
   </div>;
 }
