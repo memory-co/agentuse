@@ -105,7 +105,7 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if status := e.code(token, "GET", file.DownloadPath, nil); status != 200 {
 		t.Fatal(status)
 	}
-	stored, _, err := e.st.Files.OpenUse(ctx, e.st.DB, file.SHA256, file.SizeBytes)
+	stored, _, err := e.st.Files.OpenUse(ctx, e.st.DB, team.ID, file.SHA256)
 	if err != nil {
 		t.Fatal(err)
 	}

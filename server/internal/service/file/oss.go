@@ -44,6 +44,10 @@ func (s *OSS) key(key string) string {
 	return s.prefix + "/" + key
 }
 
+func (s *OSS) Location(key string) (string, string) {
+	return "oss", objectLocation("oss", s.bucket.BucketName, s.key(key))
+}
+
 func ossError(err error) error {
 	var serviceErr oss.ServiceError
 	if errors.As(err, &serviceErr) {

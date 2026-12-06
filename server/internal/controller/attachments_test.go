@@ -211,7 +211,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 		t.Fatal(code)
 	}
 	ctx := context.Background()
-	stream, _, err := f.e.st.Files.OpenUse(ctx, f.e.st.DB, a.SHA256, a.SizeBytes)
+	stream, _, err := f.e.st.Files.OpenUse(ctx, f.e.st.DB, a.WorkspaceID, a.SHA256)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 	if err := f.e.st.Files.CollectGarbage(ctx, f.e.st.DB); err != nil {
 		t.Fatal(err)
 	}
-	files, err := f.e.st.Files.List(ctx, "blobs", "sha256")
+	files, err := f.e.st.Files.List(ctx, "blobs", "workspaces")
 	if err != nil || len(files) != 1 || f.e.code(f.token, "GET", copyPath, nil) != 200 {
 		t.Fatal("collection must keep files referenced in another conversation", files, err)
 	}
@@ -251,7 +251,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 	if err := f.e.st.Files.CollectGarbage(ctx, f.e.st.DB); err != nil {
 		t.Fatal(err)
 	}
-	files, err = f.e.st.Files.List(ctx, "blobs", "sha256")
+	files, err = f.e.st.Files.List(ctx, "blobs", "workspaces")
 	if err != nil || len(files) != 0 {
 		t.Fatal("unreferenced blobs remain", files, err)
 	}

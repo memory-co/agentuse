@@ -198,10 +198,10 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	}
 	path := strings.Repeat("路径/", 500) + "file.txt"
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("x")))
-	if err := db.db.Create(&models.File{SHA256: digest, StoragePath: "blobs/" + digest}).Error; err != nil {
+	if err := db.db.Create(&models.File{WorkspaceID: "default", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/blobs/" + digest)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	attachment := models.FileUse{ID: "long-path", WorkspaceID: "default", ScopeKind: "conversation", ScopeID: "root", Path: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Version: 1, Filename: "file.txt", ContentType: "text/plain", SizeBytes: 1, FileSHA256: &digest, CreatedBy: "Alice", Source: "user", CreatedAt: 1}
+	attachment := models.FileUse{ID: "long-path", WorkspaceID: "default", ScopeKind: "conversation", ScopeID: "root", Path: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Version: 1, Filename: "file.txt", ContentType: "text/plain", FileSHA256: &digest, CreatedBy: "Alice", Source: "user", CreatedAt: 1}
 	if err = db.db.Create(&attachment).Error; err != nil {
 		t.Fatal("long Unicode path was truncated or rejected", err)
 	}
@@ -209,6 +209,17 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	if err = db.db.Create(&attachment).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 		t.Fatal("duplicate canonical path accepted", err)
 	}
+	attachment.ID, attachment.WorkspaceID = "cross-workspace", "another"
+	if err = db.db.Create(&attachment).Error; err == nil {
+		t.Fatal("file use can reference another workspace's blob")
+	}
+	if err = db.db.Create(&models.File{WorkspaceID: "another", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/another/" + digest)}).Error; err != nil {
+		t.Fatal("cannot store the same digest in a separate workspace", err)
+	}
+	if err = db.db.Create(&attachment).Error; err != nil {
+		t.Fatal("local workspace reference failed", err)
+	}
+
 }
 
 func TestProjectionErrorsRemainErrors(t *testing.T) {

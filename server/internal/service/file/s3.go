@@ -41,6 +41,10 @@ func (s *S3) key(key string) string {
 	}
 	return s.prefix + "/" + key
 }
+func (s *S3) Location(key string) (string, string) {
+	return "s3", objectLocation("s3", s.bucket, s.key(key))
+}
+
 func s3Error(err error) error {
 	var api smithy.APIError
 	if errors.As(err, &api) {

@@ -28,7 +28,7 @@ func (s *Service) OpenAttachmentFile(ctx context.Context, conversation, id strin
 	if s.Files == nil {
 		return nil, fmt.Errorf("file storage unavailable")
 	}
-	stream, _, err := s.Files.OpenUse(ctx, s.DB, metadata.SHA256, metadata.SizeBytes)
+	stream, _, err := s.Files.OpenUse(ctx, s.DB, metadata.WorkspaceID, metadata.SHA256)
 	return stream, err
 }
 

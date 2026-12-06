@@ -14,13 +14,15 @@ const ListAgentsClause2 = ` ORDER BY name, id`
 const AttachmentConversationSelect3 = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.token_hash=? AND m.workspace_id=?`
 const BrowserWorkspacePrincipalSelect = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND u.auth_version=? AND u.password_hash IS NOT NULL AND m.workspace_id=?`
 
-const AttachmentCols = `SELECT f.id,f.scope_id,f.filename,f.content_type,f.size_bytes,f.file_sha256,f.created_by,f.source,COALESCE(f.device_id,''),f.created_at,COALESCE(f.run_id,''),COALESCE((SELECT r.agent_id FROM runs r WHERE r.id=f.run_id AND r.workspace_id=f.workspace_id),''),f.path,f.workspace_id,f.version FROM file_use f`
+const FileUseBlobJoin = `JOIN file blob ON blob.workspace_id=f.workspace_id AND blob.sha256=f.file_sha256`
+
+const AttachmentCols = `SELECT f.id,f.scope_id,f.filename,f.content_type,blob.size_bytes,f.file_sha256,f.created_by,f.source,COALESCE(f.device_id,''),f.created_at,COALESCE(f.run_id,''),COALESCE((SELECT r.agent_id FROM runs r WHERE r.id=f.run_id AND r.workspace_id=f.workspace_id),''),f.path,f.workspace_id,f.version FROM file_use f ` + FileUseBlobJoin
 
 const AttachmentScope = ` WHERE f.workspace_id=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL`
 
 const GetAttachmentClause = AttachmentScope + ` AND f.id=?`
 
-const ListAttachmentsClause = ` AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT ?`
+const ListAttachmentsClause = ` AND (f.created_at>? OR (f.created_at=? AND f.id>?)) ORDER BY f.created_at,f.id LIMIT ?`
 
 const DeviceCapabilitiesSelect = `SELECT capability FROM device_capabilities WHERE device_id=? ORDER BY capability`
 

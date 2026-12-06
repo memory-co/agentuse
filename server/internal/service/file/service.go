@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/google/uuid"
@@ -20,6 +22,8 @@ type Entry struct {
 	Size int64  `json:"size_bytes"`
 }
 type Backend interface {
+	// Location describes the physical storage address for an internal object key.
+	Location(key string) (kind, address string)
 	Put(context.Context, string, io.ReadSeeker, int64, bool) error
 	Get(context.Context, string) (io.ReadCloser, int64, error)
 	List(context.Context, string) ([]Entry, error)
@@ -107,8 +111,21 @@ func NewLocal(root string) (*Service, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
-	return New(Local{root}), nil
+	absoluteRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	return New(Local{absoluteRoot}), nil
 }
+
+func (l Local) Location(key string) (string, string) {
+	return "local", filepath.Join(l.Root, filepath.FromSlash(key))
+}
+
+func objectLocation(provider, bucket, key string) string {
+	return (&url.URL{Scheme: provider, Host: bucket, Path: "/" + key}).String()
+}
+
 func (l Local) open(key string) (*os.Root, string, error) {
 	base, err := os.OpenRoot(l.Root)
 	if err != nil {

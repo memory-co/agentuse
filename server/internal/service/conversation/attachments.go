@@ -113,8 +113,8 @@ func (s *Service) commitAttachment(ctx context.Context, a AttachmentAccess, v *a
 		if err := assignAttachmentPath(ctx, tx, scope, v, suffix); err != nil {
 			return err
 		}
-		var used int64
-		if err := scope.Uses(ctx, tx).Select("COALESCE(SUM(size_bytes),0)").Scan(&used).Error; err != nil {
+		used, err := scope.UsedBytes(ctx, tx)
+		if err != nil {
 			return err
 		}
 		max := s.conversationAttachmentLimits.ConversationMaxBytes
@@ -123,10 +123,10 @@ func (s *Service) commitAttachment(ctx context.Context, a AttachmentAccess, v *a
 		}
 		use := models.FileUse{
 			ID: v.ID, Path: models.Text(v.RelativePath), Filename: v.Filename, ContentType: v.ContentType,
-			SizeBytes: v.SizeBytes, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, Source: v.Source,
+			CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, Source: v.Source,
 			DeviceID: optionalString(v.DeviceID), RunID: optionalString(v.CreatedByRunID),
 		}
-		if err := s.Files.PutUse(ctx, tx, scope, &use, src, v.SHA256, expected); err != nil {
+		if err := s.Files.PutUse(ctx, tx, scope, &use, src, v.SHA256, v.SizeBytes, expected); err != nil {
 			return err
 		}
 		if _, err := s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {

@@ -13,7 +13,6 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 var (
@@ -38,10 +37,25 @@ const CurrentVersion = `NOT EXISTS (SELECT 1 FROM file_use newer
 	WHERE newer.workspace_id=f.workspace_id AND newer.scope_kind=f.scope_kind AND newer.scope_id=f.scope_id
 	AND newer.path_hash=f.path_hash AND newer.version>f.version)`
 
-const blobPrefix = "blobs/sha256/"
+const blobPrefix = "blobs/workspaces/"
 
-func blobPath(digest string) string {
-	return blobPrefix + digest[:2] + "/" + digest
+func blobKey(workspaceID, digest string) (string, error) {
+	if _, err := Key(workspaceID, "_"); err != nil || !validDigest(digest) {
+		return "", fmt.Errorf("invalid workspace or file digest")
+	}
+	return blobPrefix + workspaceID + "/sha256/" + digest[:2] + "/" + digest, nil
+}
+
+func (s *Service) storedKey(blob models.File) (string, error) {
+	key, err := blobKey(blob.WorkspaceID, blob.SHA256)
+	if err != nil {
+		return "", err
+	}
+	kind, address := s.backend.Location(key)
+	if kind != blob.StorageBackend || address != string(blob.StoragePath) {
+		return "", fmt.Errorf("file storage location does not match the configured backend")
+	}
+	return key, nil
 }
 
 func pathDigest(path string) string {
@@ -79,37 +93,66 @@ func Stage(src io.Reader, maxBytes int64) (*os.File, string, int64, error) {
 
 // PutUse publishes the staged content, then records an immutable revision.
 // Its caller holds the shared database writer lock until commit.
-func (s *Service) PutUse(ctx context.Context, tx *gorm.DB, scope Scope, use *models.FileUse, src io.ReadSeeker, digest string, expected *int64) error {
-	if !validDigest(digest) {
-		return fmt.Errorf("invalid file digest")
+func (s *Service) PutUse(ctx context.Context, tx *gorm.DB, scope Scope, use *models.FileUse, src io.ReadSeeker, digest string, size int64, expected *int64) error {
+	key, err := blobKey(scope.WorkspaceID, digest)
+	if err != nil {
+		return err
 	}
 	if _, err := nextVersion(ctx, tx, scope, use, expected); err != nil {
 		return err
 	}
-	blob := models.File{SHA256: digest, StoragePath: blobPath(digest)}
-	err := s.backend.Put(ctx, blob.StoragePath, src, use.SizeBytes, true)
-	if errors.Is(err, ErrExists) {
-		stream, size, openErr := s.backend.Get(ctx, blob.StoragePath)
-		if openErr != nil {
-			return openErr
+
+	var blob models.File
+	err = tx.WithContext(ctx).Take(&blob, "workspace_id=? AND sha256=?", scope.WorkspaceID, digest).Error
+	newBlob := errors.Is(err, gorm.ErrRecordNotFound)
+	if newBlob {
+		kind, address := s.backend.Location(key)
+		blob = models.File{WorkspaceID: scope.WorkspaceID, SHA256: digest, SizeBytes: size, StorageBackend: kind, StoragePath: models.Text(address)}
+	} else {
+		if err != nil {
+			return err
 		}
-		hash := sha256.New()
-		_, copyErr := io.Copy(hash, stream)
-		closeErr := stream.Close()
-		if copyErr != nil || closeErr != nil {
-			return errors.Join(copyErr, closeErr)
+		if blob.SizeBytes != size {
+			return fmt.Errorf("stored file size differs")
 		}
-		if size != use.SizeBytes || hex.EncodeToString(hash.Sum(nil)) != digest {
-			return fmt.Errorf("stored file failed integrity check")
+		if _, err := s.storedKey(blob); err != nil {
+			return err
 		}
-	} else if err != nil {
+	}
+
+	if err := s.publishBlob(ctx, key, src, digest, size); err != nil {
 		return err
 	}
-	if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&blob).Error; err != nil {
-		return err
+	if newBlob {
+		if err := tx.WithContext(ctx).Create(&blob).Error; err != nil {
+			return err
+		}
 	}
 	use.FileSHA256 = &digest
 	return tx.WithContext(ctx).Create(use).Error
+}
+
+func (s *Service) publishBlob(ctx context.Context, key string, src io.ReadSeeker, digest string, size int64) error {
+	err := s.backend.Put(ctx, key, src, size, true)
+	if !errors.Is(err, ErrExists) {
+		return err
+	}
+	stream, storedSize, err := s.backend.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	if storedSize != size {
+		return fmt.Errorf("stored file size differs")
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, stream); err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != digest {
+		return fmt.Errorf("stored file failed integrity check")
+	}
+	return nil
 }
 
 func nextVersion(ctx context.Context, tx *gorm.DB, scope Scope, use *models.FileUse, expected *int64) (models.FileUse, error) {
@@ -153,17 +196,34 @@ func (s Scope) Resolve(ctx context.Context, db *gorm.DB, path string, version in
 	return use, err
 }
 
-func (s *Service) OpenUse(ctx context.Context, db *gorm.DB, digest string, expectedSize int64) (io.ReadCloser, int64, error) {
+func (s *Service) OpenUse(ctx context.Context, db *gorm.DB, workspaceID, digest string) (io.ReadCloser, int64, error) {
 	var blob models.File
-	if err := db.WithContext(ctx).Take(&blob, "sha256=?", digest).Error; err != nil {
+	err := db.WithContext(ctx).Take(&blob, "workspace_id=? AND sha256=?", workspaceID, digest).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, 0, database.ErrNotFound
+	}
+	if err != nil {
 		return nil, 0, err
 	}
-	stream, size, err := s.backend.Get(ctx, blob.StoragePath)
-	if err == nil && expectedSize != size {
+	key, err := s.storedKey(blob)
+	if err != nil {
+		return nil, 0, err
+	}
+	stream, size, err := s.backend.Get(ctx, key)
+	if err == nil && blob.SizeBytes != size {
 		stream.Close()
 		return nil, 0, fmt.Errorf("stored file size differs")
 	}
 	return stream, size, err
+}
+
+// UsedBytes counts each retained revision against the owning file tree's quota.
+func (s Scope) UsedBytes(ctx context.Context, db *gorm.DB) (int64, error) {
+	var used int64
+	err := db.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
+		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=?", s.WorkspaceID, s.Kind, s.ID).
+		Select("COALESCE(SUM(blob.size_bytes),0)").Scan(&used).Error
+	return used, err
 }
 
 func (s Scope) LivePaths(ctx context.Context, db *gorm.DB) ([]string, error) {

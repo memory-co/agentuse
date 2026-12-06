@@ -76,6 +76,9 @@ func TestOSSStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if kind, path := service.backend.Location("files/report.txt"); kind != "oss" || path != "oss://bucket/prefix/files/report.txt" {
+		t.Fatal("incorrect physical OSS location", kind, path)
+	}
 	ctx := context.Background()
 	if err := service.Put(ctx, "files", "report.txt", strings.NewReader(content), true); err != nil {
 		t.Fatal(err)

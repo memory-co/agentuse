@@ -52,10 +52,10 @@ AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `re
 
 省略或空數組表示本條消息沒有附件。附件必須屬於當前 conversation，最多 64 個；重複 ID 去重。沒有文本時可以只提供附件。Message 的 `attachments` 保存所選文件的元數據快照，最終 AI 回覆同樣記錄該 run 的輸出文件。
 
-目前結構基線為 `0001_v4_file_uses`，由 GORM 和 gormigrate 管理。首次部署 v4 使用空資料庫及新的檔案儲存位置，詳見[資料庫配置與升級](database.md)。
+目前結構基線為 `0001_v4_workspace_files`，由 GORM 和 gormigrate 管理。首次部署 v4 使用空資料庫及新的檔案儲存位置，詳見[資料庫配置與升級](database.md)。
 
 目錄創建、移動、重命名等後續操作列在 [文件樹設計的 TODO](../../designs/v3/conversation-files.md#todo)。
 
 按路径读写使用 `/api/conversations/{id}/files/{path...}`。PUT 追加版本，GET 默认读取当前版本，可传 `?version=N`。DELETE 隐藏路径并保留历史。写入与删除可传 `?expected_version=N`，版本冲突时返回 409。
 
-会话管理文件的访问权限。字节由[文件服务](../platform/fileService/readme.md)按 SHA-256 去重保存在本地、OSS 或 S3，删除会话后只回收无其他引用的内容。
+会话管理文件的访问权限。字节由[文件服务](../platform/fileService/readme.md)在各工作區內按 SHA-256 去重，保存在本地、OSS 或 S3。删除会话后只回收无其他引用的内容。

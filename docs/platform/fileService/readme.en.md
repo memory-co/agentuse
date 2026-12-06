@@ -1,29 +1,32 @@
 ## fileService · File service
 
-A screenshot can appear under several paths, and a report at one path can change every day. The file service separates **stored bytes** from **where those bytes are used, and at which version**. SHA-256 identifies the stored content. Every business path has its own version sequence, so a message can keep opening the exact file that was sent.
+A screenshot can appear under several paths, and a report at one path can change every day. The file service separates **stored bytes** from **where those bytes are used, and at which version**. SHA-256 identifies stored content within a workspace. Every business path has its own version sequence, so a message can keep opening the exact file that was sent.
 
 ### Storage abstraction
 
 The Server uses local storage by default and can use Alibaba Cloud OSS. The [OSS adapter](../../../server/internal/service/file/oss.go) implements the existing [fileService storage interface](../../../server/internal/service/file/service.go). The existing [S3 backend](../../../server/internal/service/file/s3.go) remains available.
 
-Every backend uses the same relative object key, such as `blobs/sha256/3a/<sha256>`. Local storage resolves the key under its configured directory. OSS resolves it under its configured bucket and prefix. The database supplies the business paths. To switch backends, copy the objects using the same keys, verify their contents, then switch the Server configuration.
+Backends store objects under workspace-specific prefixes such as `blobs/workspaces/<workspace_id>/sha256/3a/<sha256>`. The database records the physical location at publication. Local storage records an absolute filesystem path. OSS records `oss://<bucket>/<full-object-key>`, and S3 records `s3://<bucket>/<full-object-key>`. The full object key includes the configured prefix.
+
+The Server checks that the recorded location matches the configured backend before reading or collecting an object. Moving existing files requires copying and verifying the objects and updating both the recorded locations and the Server configuration.
 
 ### Two tables
 
-One [`file`](../../../server/internal/database/models/file.go) can have many [`file_use`](../../../server/internal/database/models/file_use.go) records.
+One [`file`](../../../server/internal/database/models/file.go) can have many [`file_use`](../../../server/internal/database/models/file_use.go) records in the same workspace.
 
 | Table | Fields | Meaning |
 | --- | --- | --- |
-| `file` | `sha256` | Primary key. The Server computes the 64-character lowercase hexadecimal digest from the complete bytes. |
-| `file` | `storage_path` | Unique storage object key. The backend resolves it to its directory or bucket. |
+| `file` | `workspace_id`, `sha256` | Composite primary key. The Server computes the SHA-256 digest from the complete bytes. |
+| `file` | `size_bytes` | Byte length used for read validation and quota accounting. |
+| `file` | `storage_backend`, `storage_path` | Storage backend and absolute filesystem path or object URI. |
 | `file_use` | `id` | Primary key identifying one specific path version. |
 | `file_use` | `workspace_id`, `scope_kind`, `scope_id` | Business file tree, such as one conversation in one workspace. |
 | `file_use` | `path`, `path_hash`, `version` | Canonical relative path, indexed path digest, and sequence starting at 1. |
-| `file_use` | `file_sha256` | Foreign key to `file.sha256`. A deletion entry has no file. Every other entry references existing content. |
-| `file_use` | `filename`, `content_type`, `size_bytes` | Display, download, and quota metadata. |
+| `file_use` | `workspace_id`, `file_sha256` | Composite foreign key to a file in the same workspace. Deletion markers have a null digest. |
+| `file_use` | `filename`, `content_type` | Display name and media type for this revision. |
 | `file_use` | `created_at`, `created_by`, `source`, `device_id`, `run_id` | Version provenance. Device and Run fields apply where relevant. |
 
-The path version is unique on `(workspace_id, scope_kind, scope_id, path_hash, version)`. Reads also compare the full `path`. Index `file_sha256` to find remaining references. Reuse the relative-path validation that keeps paths within their business file tree.
+The path version is unique on `(workspace_id, scope_kind, scope_id, path_hash, version)`. Reads also compare the full `path`. The `(workspace_id, file_sha256)` index supports reference checks. Reuse the relative-path validation that keeps paths within their business file tree.
 
 ### Paths, versions, and references
 
@@ -35,7 +38,7 @@ Within one conversation, A and B denote the digests of two different contents.
 | `reports/result.md` | 2 | B |
 | `exports/result-copy.md` | 1 | A |
 
-Storage holds two objects, A and B. The file tree opens version 2 of `reports/result.md`. An earlier message that attached version 1 still opens A by its original `file_use.id`. A conversation artifact in Assets also pins a version and uses the source conversation's read permissions.
+This workspace stores A and B once each. Another workspace that uploads A gets its own object. The file tree opens version 2 of `reports/result.md`. An earlier message that attached version 1 still opens A by its original `file_use.id`. A conversation artifact in Assets also pins a version and uses the source conversation's read permissions.
 
 - **Write a path.** The first write creates version 1. Later writes append versions. Transactions and the unique constraint allocate versions under concurrency. A write with an expected version returns a conflict if the path has since changed.
 - **Upload attachments.** A batch upload can allocate distinct paths for duplicate filenames. A write explicitly targeting the same logical path appends a version.
@@ -43,9 +46,9 @@ Storage holds two objects, A and B. The file tree opens version 2 of `reports/re
 
 ### Reads, writes, and permissions
 
-On write, stream the content to calculate its digest and size and check permissions and quota. Create the object by digest or reuse a complete object, then register `file` and `file_use` in one database transaction. Cleanup handles objects left by failed transactions. Publishing and reclaiming a digest share a cross-process lock. Cleanup checks references again while holding it. Quotas count the size of retained versions in each file tree.
+On write, stream the content to calculate its digest and size and check permissions and quota. Create or reuse the complete object by workspace and digest, then register `file` and `file_use` in one database transaction. Cleanup handles objects left by failed transactions. Publishing and reclaiming a digest share a cross-process lock. Cleanup checks references again while holding it. Quotas count the size of retained versions in each file tree.
 
-On read, authorize the caller against the workspace and file tree before resolving the path or version ID and opening the object. Knowing a digest or an object key confers no access. Users retain their account permissions, and Clients use permissions granted for the current conversation or Run. Reclaim an object only after all path versions and business references to it are released.
+On read, authorize the caller against the workspace and file tree before resolving the path or version ID and opening the object. Knowing a digest or an object key confers no access. Users retain their account permissions, and Clients use permissions granted for the current conversation or Run. Reclaim an object when its workspace releases all path versions and business references to it.
 
 ### Interfaces and adoption
 

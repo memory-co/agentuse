@@ -71,7 +71,7 @@ func TestConversationSchemaSeparatesConversationsAndNativeSessions(t *testing.T)
 		}
 	}
 	var foreignKeys int
-	if err := st.db.Raw(`SELECT count(*) FROM pragma_foreign_key_list('file_use') WHERE "table"='file' AND "from"='file_sha256' AND "to"='sha256'`).Row().Scan(&foreignKeys); err != nil || foreignKeys != 1 {
+	if err := st.db.Raw(`SELECT count(*) FROM pragma_foreign_key_list('file_use') WHERE "table"='file' AND (("from"='workspace_id' AND "to"='workspace_id') OR ("from"='file_sha256' AND "to"='sha256'))`).Row().Scan(&foreignKeys); err != nil || foreignKeys != 2 {
 		t.Fatal("missing file reference", foreignKeys, err)
 	}
 

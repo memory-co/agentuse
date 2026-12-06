@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,7 +66,7 @@ func TestConversationFileVersionsAndPinnedReferences(t *testing.T) {
 	if err := f.e.st.DB.Model(&models.FileUse{}).Where("file_sha256=?", metadata.SHA256).Count(&uses).Error; err != nil || uses != 2 {
 		t.Fatal("expected two path uses of the same content", uses, err)
 	}
-	if err := f.e.st.DB.Model(&models.File{}).Where("sha256=?", metadata.SHA256).Count(&blobs).Error; err != nil || blobs != 1 {
+	if err := f.e.st.DB.Model(&models.File{}).Where("workspace_id=? AND sha256=?", metadata.WorkspaceID, metadata.SHA256).Count(&blobs).Error; err != nil || blobs != 1 {
 		t.Fatal("expected one stored object", blobs, err)
 	}
 	deleted := f.e.req(f.token, "DELETE", target+"?expected_version=2", nil, nil)
@@ -113,5 +115,76 @@ func TestConversationFileReadsEnforceBusinessAccess(t *testing.T) {
 			}
 			t.Fatal("conversation file bypassed business authorization", err)
 		}
+	}
+}
+
+func TestWorkspaceFileStorageIsolation(t *testing.T) {
+	root := t.TempDir()
+	e := newEnv(t, Config{FilesDir: root})
+	_, token := e.user("file-admin", sdk.RoleAdmin)
+	ctx := context.Background()
+	base := sdk.New(e.ts.URL, token)
+	team, err := base.CreateWorkspace(ctx, sdk.CreateWorkspaceRequest{Name: "Other Files"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upload := func(client *sdk.Client) *sdk.Attachment {
+		t.Helper()
+		conversation, err := client.CreateConversation(ctx, "", sdk.CreateConversationRequest{Title: "Files"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := client.UploadAttachment(ctx, "", conversation.Conversation.ID, "shared.txt", strings.NewReader("same bytes"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+
+	first := upload(base)
+	if stream, _, err := e.st.Files.OpenUse(ctx, e.st.DB, team.ID, first.SHA256); !errors.Is(err, database.ErrNotFound) {
+		if stream != nil {
+			stream.Close()
+		}
+		t.Fatal("file is visible in a workspace that has never stored it", err)
+	}
+
+	other := base.WithWorkspace(team.ID)
+	second := upload(other)
+	if second.SHA256 != first.SHA256 {
+		t.Fatal("same bytes produced different digests")
+	}
+	var files []models.File
+	if err := e.st.DB.Where("sha256=?", first.SHA256).Find(&files).Error; err != nil || len(files) != 2 {
+		t.Fatal("expected an independent file row in each workspace", files, err)
+	}
+	for _, file := range files {
+		want := filepath.Join(root, "blobs", "workspaces", file.WorkspaceID, "sha256", file.SHA256[:2], file.SHA256)
+		if file.StorageBackend != "local" || string(file.StoragePath) != want || file.SizeBytes != int64(len("same bytes")) {
+			t.Fatalf("unexpected recorded file location or size: %+v", file)
+		}
+		if body, err := os.ReadFile(want); err != nil || string(body) != "same bytes" {
+			t.Fatal(want, string(body), err)
+		}
+	}
+
+	if err := base.DeleteAttachment(ctx, "", first.ConversationID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Files.CollectGarbage(ctx, e.st.DB); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		_, err := os.Stat(string(file.StoragePath))
+		if file.WorkspaceID == first.WorkspaceID && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("garbage collection left the unreferenced file", err)
+		}
+		if file.WorkspaceID == second.WorkspaceID && err != nil {
+			t.Fatal("garbage collection touched another workspace", err)
+		}
+	}
+	if code := e.code(token, "GET", second.DownloadPath, nil); code != 200 {
+		t.Fatal("other workspace lost its file", code)
 	}
 }

@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const InitialMigration = "0001_v4_file_uses"
+const InitialMigration = "0001_v4_workspace_files"
 
 // V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {

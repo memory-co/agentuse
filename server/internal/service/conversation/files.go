@@ -35,7 +35,7 @@ func (s *Service) OpenConversationFile(ctx context.Context, a AttachmentAccess, 
 	if err != nil {
 		return nil, 0, err
 	}
-	return s.Files.OpenUse(ctx, s.DB, *use.FileSHA256, use.SizeBytes)
+	return s.Files.OpenUse(ctx, s.DB, use.WorkspaceID, *use.FileSHA256)
 }
 
 func (s *Service) PutConversationFile(ctx context.Context, a AttachmentAccess, conversation, name string, source io.Reader, expected *int64) (int64, error) {
