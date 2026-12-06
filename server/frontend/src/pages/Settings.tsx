@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -127,22 +127,28 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   </div>;
 }
 
+const settingsCard = 'divide-y rounded-xl border bg-card text-card-foreground';
+const settingsRow = 'grid items-center gap-x-6 gap-y-2 px-4 py-3.5 text-sm @lg:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] @lg:px-5';
+
 function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
-  return <div className="grid max-w-lg gap-6">
-    <div className="grid gap-2">
-      <dl className="divide-y rounded-lg border text-sm">
-        <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+  return <div className="@container mx-auto grid max-w-3xl gap-8">
+    <section className="grid gap-3">
+      <div className="space-y-1">
+        <h2 className="text-sm font-semibold">{t('workspace.title')}</h2>
+        <p className="text-xs text-muted-foreground">{t('workspace.identityFixed')}</p>
+      </div>
+      <dl className={settingsCard}>
+        <div className={settingsRow}>
           <dt className="font-medium">{t('workspace.name')}</dt>
-          <dd className="break-words sm:text-right">{workspace.name}</dd>
+          <dd className="break-words text-muted-foreground @lg:text-right">{workspace.name}</dd>
         </div>
-        <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+        <div className={settingsRow}>
           <dt className="font-medium">{t('workspace.identifier')}</dt>
-          <dd className="break-all font-mono sm:text-right">{workspace.workspace_id}</dd>
+          <dd className="break-all font-mono text-muted-foreground @lg:text-right">{workspace.workspace_id}</dd>
         </div>
       </dl>
-      <p className="text-xs text-muted-foreground">{t('workspace.identityFixed')}</p>
-    </div>
+    </section>
     <ItemDefinitionForm workspace={workspace} canEdit={canEdit} />
   </div>;
 }
@@ -150,6 +156,7 @@ function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdi
 function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
   const update = useUpdateItemDefinition(workspace.workspace_id);
+  const fieldID = useId();
   const [draft, setDraft] = useState<ItemDefinition>();
   const current = { item_code: workspace.item_code || defaultItemCode, item_name: workspace.item_name || defaultItemName };
   const values = draft ?? current;
@@ -164,20 +171,29 @@ function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canE
     }
   }}>
     <h2 className="text-sm font-semibold">{t('workspace.itemDefinition')}</h2>
-    <label className="grid gap-1.5 text-sm">
-      {t('workspace.itemName')}
-      <Input required maxLength={40} value={values.item_name} readOnly={!editable}
-        onChange={event => setDraft({ ...values, item_name: event.target.value })} />
-    </label>
-    <label className="grid gap-1.5 text-sm">
-      {t('workspace.itemCode')}
-      <Input required maxLength={32} autoCapitalize="none" spellCheck={false} value={values.item_code} readOnly={!editable}
-        onChange={event => setDraft({ ...values, item_code: event.target.value })} />
-    </label>
-    <p className="text-xs text-muted-foreground">{t('workspace.itemCodeHint')}</p>
-    <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-xs">/{workspace.workspace_id}/{values.item_code}</code>
+    <div className={settingsCard}>
+      <div className={settingsRow}>
+        <label className="font-medium" htmlFor={`${fieldID}-name`}>{t('workspace.itemName')}</label>
+        <Input id={`${fieldID}-name`} required maxLength={40} value={values.item_name} readOnly={!editable}
+          onChange={event => setDraft({ ...values, item_name: event.target.value })} />
+      </div>
+      <div className={settingsRow}>
+        <div className="space-y-1">
+          <label className="font-medium" htmlFor={`${fieldID}-code`}>{t('workspace.itemCode')}</label>
+          <p id={`${fieldID}-hint`} className="text-xs text-muted-foreground">{t('workspace.itemCodeHint')}</p>
+        </div>
+        <div className="grid min-w-0 gap-1.5">
+          <Input id={`${fieldID}-code`} aria-describedby={`${fieldID}-hint`} required maxLength={32}
+            autoCapitalize="none" spellCheck={false} value={values.item_code} readOnly={!editable}
+            onChange={event => setDraft({ ...values, item_code: event.target.value })} />
+          <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground @lg:justify-self-end">/{workspace.workspace_id}/{values.item_code}</code>
+        </div>
+      </div>
+    </div>
     {update.isError && <ErrorState error={update.error} />}
-    {update.isSuccess && !changed && <p role="status" className="text-xs text-muted-foreground">{t('workspace.itemSaved')}</p>}
-    {canEdit && <Button className="justify-self-end" size="sm" type="submit" disabled={!editable || !changed || !name || !validCode}>{t('common.save')}</Button>}
+    {canEdit && <div className="flex items-center justify-end gap-3">
+      {update.isSuccess && !changed && <p role="status" className="text-xs text-muted-foreground">{t('workspace.itemSaved')}</p>}
+      <Button size="sm" type="submit" disabled={!editable || !changed || !name || !validCode}>{t('common.save')}</Button>
+    </div>}
   </form>;
 }
