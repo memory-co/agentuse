@@ -5,11 +5,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/service/file"
 )
 
 // Device identity can be removed while published attachments remain available.
 func (s *Service) DetachDeviceAttachments(ctx context.Context, tx *gorm.DB, device string) error {
-	_, err := database.Exec(ctx, tx, `UPDATE attachments SET device_id=NULL WHERE device_id=?`, device)
-	return err
+	return file.DetachDevice(ctx, tx, device)
 }

@@ -50,7 +50,7 @@ func (c *ExecutionContext) conversationAttachments(ctx context.Context) ([]sdk.A
 }
 
 func (c *ExecutionContext) attachmentMetadata(a sdk.Attachment) ContextAttachment {
-	out := ContextAttachment{ID: a.ID, RelativePath: a.RelativePath, Name: a.Filename, MIMEType: a.ContentType, SizeBytes: a.SizeBytes, SHA256: a.SHA256, Direction: "input", ConversationID: c.ConversationID,
+	out := ContextAttachment{ID: a.ID, Version: a.Version, RelativePath: a.RelativePath, Name: a.Filename, MIMEType: a.ContentType, SizeBytes: a.SizeBytes, SHA256: a.SHA256, Direction: "input", ConversationID: c.ConversationID,
 		DownloadPath: "/api/conversations/" + url.PathEscape(c.ConversationID) + "/attachments/" + url.PathEscape(a.ID) + "/content"}
 	if a.CreatedByRunID != "" {
 		out.Direction = "output"
@@ -87,19 +87,41 @@ func (c *ExecutionContext) DownloadAttachment(ctx context.Context, path string) 
 		if file.RelativePath != relative {
 			continue
 		}
-		client, err := c.client()
-		if err != nil {
-			return ContextAttachment{}, err
-		}
-		local, err := materializeAttachment(ctx, client, c.ConversationID, c.Workspace, file, nil)
-		if err != nil {
-			return ContextAttachment{}, err
-		}
-		out := c.attachmentMetadata(file)
-		out.LocalPath = local
-		return out, nil
+		return c.materializeContextAttachment(ctx, file)
 	}
 	return ContextAttachment{}, fmt.Errorf("会话中没有路径为 %q 的附件", relative)
+}
+
+func (c *ExecutionContext) DownloadAttachmentByID(ctx context.Context, id string) (ContextAttachment, error) {
+	if !attachment.ValidID(id, "at_") {
+		return ContextAttachment{}, fmt.Errorf("附件 ID 不合法")
+	}
+	if c.EndpointID == endpoint.LocalID {
+		return ContextAttachment{}, fmt.Errorf("本地调试没有 Server，无法下载附件")
+	}
+	client, err := c.client()
+	if err != nil {
+		return ContextAttachment{}, err
+	}
+	file, err := client.GetAttachment(ctx, "", c.ConversationID, id)
+	if err != nil {
+		return ContextAttachment{}, err
+	}
+	return c.materializeContextAttachment(ctx, *file)
+}
+
+func (c *ExecutionContext) materializeContextAttachment(ctx context.Context, file sdk.Attachment) (ContextAttachment, error) {
+	client, err := c.client()
+	if err != nil {
+		return ContextAttachment{}, err
+	}
+	local, err := materializeAttachment(ctx, client, c.ConversationID, c.Workspace, file, nil)
+	if err != nil {
+		return ContextAttachment{}, err
+	}
+	out := c.attachmentMetadata(file)
+	out.LocalPath = local
+	return out, nil
 }
 
 func (c *ExecutionContext) UploadAttachment(ctx context.Context, path string) (ContextAttachment, error) {

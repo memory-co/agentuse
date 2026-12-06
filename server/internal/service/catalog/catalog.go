@@ -167,7 +167,7 @@ func (s *Service) Assets(ctx context.Context, user sdk.User) ([]sdk.AssetReferen
 	query := s.DB.WithContext(ctx).Table("asset_references a").
 		Select("a.id,a.kind,a.name,a.owner,a.url,a.conversation_id,a.attachment_id,a.created_at,COALESCE(f.filename,'') AS filename").
 		Joins("LEFT JOIN conversations c ON a.conversation_id=c.id AND a.workspace_id=c.workspace_id").
-		Joins("LEFT JOIN attachments f ON f.id=a.attachment_id AND f.conversation_id=c.id AND f.workspace_id=a.workspace_id").
+		Joins("LEFT JOIN file_use f ON f.id=a.attachment_id AND f.scope_kind='conversation' AND f.scope_id=c.id AND f.workspace_id=a.workspace_id AND f.file_sha256 IS NOT NULL").
 		Where("a.workspace_id=?", workspace.ID(ctx))
 	if user.IsAdmin() {
 		query = query.Where("(a.kind='repository' OR f.id IS NOT NULL)")
@@ -180,6 +180,11 @@ func (s *Service) Assets(ctx context.Context, user sdk.User) ([]sdk.AssetReferen
 
 func (s *Service) AddAsset(ctx context.Context, user sdk.User, input sdk.CreateAssetReference) (sdk.AssetReference, error) {
 	item := sdk.AssetReference{ID: uuid.NewString(), Kind: input.Kind, Name: strings.TrimSpace(input.Name), Owner: user.ID, CreatedAt: s.Now().Unix()}
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return item, err
+	}
+	defer tx.Rollback()
 	switch input.Kind {
 	case "repository":
 		value, err := url.Parse(strings.TrimSpace(input.URL))
@@ -191,9 +196,9 @@ func (s *Service) AddAsset(ctx context.Context, user sdk.User, input sdk.CreateA
 		if input.URL != "" {
 			return item, ErrInvalid
 		}
-		query := s.DB.WithContext(ctx).Table("attachments f").Select("f.filename").
-			Joins("JOIN conversations c ON c.id=f.conversation_id AND c.workspace_id=f.workspace_id").
-			Where("f.workspace_id=? AND f.conversation_id=? AND f.id=?", workspace.ID(ctx), input.ConversationID, input.AttachmentID)
+		query := tx.WithContext(ctx).Table("file_use f").Select("f.filename").
+			Joins("JOIN conversations c ON c.id=f.scope_id AND c.workspace_id=f.workspace_id").
+			Where("f.workspace_id=? AND f.scope_id=? AND f.id=? AND f.scope_kind='conversation' AND f.file_sha256 IS NOT NULL", workspace.ID(ctx), input.ConversationID, input.AttachmentID)
 		if !user.IsAdmin() {
 			query = query.Where("(c.user_id=? OR c.created_by=?)", user.ID, user.ID)
 		}
@@ -214,7 +219,10 @@ func (s *Service) AddAsset(ctx context.Context, user sdk.User, input sdk.CreateA
 		return item, ErrInvalid
 	}
 	row := models.AssetReference{ID: item.ID, WorkspaceID: workspace.ID(ctx), Kind: item.Kind, Name: item.Name, Owner: item.Owner, URL: models.Text(item.URL), ConversationID: item.ConversationID, AttachmentID: item.AttachmentID, CreatedAt: item.CreatedAt}
-	return item, s.DB.WithContext(ctx).Create(&row).Error
+	if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
+		return item, err
+	}
+	return item, tx.Commit().Error
 }
 
 func (s *Service) DropAsset(ctx context.Context, user sdk.User, id string) error {
@@ -230,4 +238,18 @@ func (s *Service) DropAsset(ctx context.Context, user sdk.User, id string) error
 		return database.ErrNotFound
 	}
 	return nil
+}
+
+func (s *Service) ReferencesAttachment(ctx context.Context, tx *gorm.DB, conversation, id string) (bool, error) {
+	var count int64
+	err := tx.WithContext(ctx).Model(&models.AssetReference{}).
+		Where("workspace_id=? AND conversation_id=? AND attachment_id=?", workspace.ID(ctx), conversation, id).
+		Count(&count).Error
+	return count > 0, err
+}
+
+func (s *Service) RemoveConversationAssets(ctx context.Context, tx *gorm.DB, conversation string) error {
+	return tx.WithContext(ctx).
+		Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), conversation).
+		Delete(&models.AssetReference{}).Error
 }

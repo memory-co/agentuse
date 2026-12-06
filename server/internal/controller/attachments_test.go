@@ -10,7 +10,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -176,12 +175,10 @@ func TestAttachmentsLifecycle(t *testing.T) {
 	if e.code(f.token, "DELETE", f.path()+"/"+first.ID, nil) != 204 || e.code(f.token, "GET", first.DownloadPath, nil) != 404 {
 		t.Fatal("delete")
 	}
-	if stream, _, err := e.st.Files.Get(context.Background(), "workspaces", "default/conversations/"+first.ConversationID+"/"+first.RelativePath); !os.IsNotExist(err) {
-		if stream != nil {
-			stream.Close()
-		}
-		t.Fatal("file not removed", err)
+	if e.code(f.token, "GET", "/api/conversations/"+first.ConversationID+"/files/"+first.RelativePath, nil) != 404 {
+		t.Fatal("deleted attachment path remains visible")
 	}
+
 	if e.code(f.token, "DELETE", "/api/conversations/"+f.conversation.ID, nil) != 204 {
 		t.Fatal("conversation delete")
 	}
@@ -214,7 +211,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 		t.Fatal(code)
 	}
 	ctx := context.Background()
-	stream, _, err := f.e.st.Files.Get(ctx, "workspaces", "default/conversations/"+f.conversation.ID+"/"+a.RelativePath)
+	stream, _, err := f.e.st.Files.OpenUse(ctx, f.e.st.DB, a.SHA256, a.SizeBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,15 +223,37 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 	if err = f.e.st.Files.Put(ctx, "skills", "retained/version/skill.zip", strings.NewReader("keep"), true); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.e.st.Files.Put(ctx, "workspaces", "default/conversations/"+f.conversation.ID+"/extra/report.txt", strings.NewReader("raw"), true); err != nil {
+	if code := f.e.code(f.token, "PUT", "/api/conversations/"+f.conversation.ID+"/files/extra/report.txt", "raw"); code != 204 {
+		t.Fatal(code)
+	}
+
+	copyConversation, _, err := f.e.st.ConversationService.CreateConversation(ctx, f.u, "", "copy", "", nil, nil, "", nil)
+	if err != nil {
 		t.Fatal(err)
+	}
+	copyPath := "/api/conversations/" + copyConversation.ID + "/files/copied.txt"
+	if code := f.e.code(f.token, "PUT", copyPath, "data"); code != 204 {
+		t.Fatal(code)
 	}
 	if code := f.e.code(f.token, "DELETE", "/api/conversations/"+f.conversation.ID, nil); code != 204 {
 		t.Fatal(code)
 	}
-	files, err := f.e.st.Files.List(ctx, "conversations", f.conversation.ID)
+	if err := f.e.st.Files.CollectGarbage(ctx, f.e.st.DB); err != nil {
+		t.Fatal(err)
+	}
+	files, err := f.e.st.Files.List(ctx, "blobs", "sha256")
+	if err != nil || len(files) != 1 || f.e.code(f.token, "GET", copyPath, nil) != 200 {
+		t.Fatal("collection must keep files referenced in another conversation", files, err)
+	}
+	if code := f.e.code(f.token, "DELETE", "/api/conversations/"+copyConversation.ID, nil); code != 204 {
+		t.Fatal(code)
+	}
+	if err := f.e.st.Files.CollectGarbage(ctx, f.e.st.DB); err != nil {
+		t.Fatal(err)
+	}
+	files, err = f.e.st.Files.List(ctx, "blobs", "sha256")
 	if err != nil || len(files) != 0 {
-		t.Fatal("conversation prefix remains", files, err)
+		t.Fatal("unreferenced blobs remain", files, err)
 	}
 	retained, _, err := f.e.st.Files.Get(ctx, "skills", "retained/version/skill.zip")
 	if err != nil {

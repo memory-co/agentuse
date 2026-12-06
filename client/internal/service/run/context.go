@@ -22,7 +22,7 @@ const ContextInstructions = `# Execution context tools
 Call context directly; no Server, conversation or session ID is needed:
 - context status: query execution identity and status; messages are delivered through the native harness input channel.
 - context attachment list: fetch the current attachment list for the entire conversation from Server, including files from earlier messages and runs. Listing does not download files.
-- context attachment download PATH: download a file by its conversation-relative path, for example user_input/screenshot.png. Use relative_path from the attachment list or message; no file ID is needed. The file is verified and saved at <workspace>/<relative_path>. Reuse that path in later turns. The command returns the local absolute path, name and MIME type; use your native image or file tools to read it.
+- context attachment download PATH: download the current version for a conversation-relative path. For an attachment listed in a message, use context attachment download --id ID to fetch the version pinned to that message. The file is verified and saved at <workspace>/<relative_path>. The command returns the local absolute path, name and MIME type.
 - Create output files inside the workspace, for example reports/report.txt. user_input/ is reserved for user uploads. context attachment upload FILE publishes a file to the conversation at the same workspace-relative path and associates it with this run. If Server assigns a different path to avoid a conflict, use the returned relative_path and local_path.
 - Before telling the user that an output file is available, upload it and cite the returned download_path. A local workspace path is not a browser download link. Uploading does not send a reply or finish execution.
 - In a collaborative root conversation, use context conversation agents, create --agents IDS MESSAGE, list, read CHILD_ID [--round N], send CHILD_ID --agents IDS MESSAGE to coordinate direct children. create accepts --mode single; child conversations always execute directly.
@@ -59,6 +59,7 @@ type ExecutionContext struct {
 
 type ContextAttachment struct {
 	ID             string `json:"id"`
+	Version        int64  `json:"version"`
 	RelativePath   string `json:"relative_path"`
 	Direction      string `json:"direction"`
 	ConversationID string `json:"conversation_id"`

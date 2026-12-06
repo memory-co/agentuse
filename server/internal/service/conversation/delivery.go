@@ -62,9 +62,9 @@ and context attachment download PATH --conversation %[1]s.
 	}
 
 	if len(out.Attachments) > 0 {
-		instructions += "\n# Current message attachments\nFiles are fetched on demand. Use context attachment download PATH with a conversation-relative path below to save a file into the workspace before reading it.\n"
+		instructions += "\n# Current message attachments\nFiles are fetched on demand. Use context attachment download --id ID to save the exact file version into the workspace before reading it.\n"
 		for _, file := range out.Attachments {
-			instructions += fmt.Sprintf("- %s\n", file.RelativePath)
+			instructions += fmt.Sprintf("- %s (version %d, ID %s)\n", file.RelativePath, file.Version, file.ID)
 		}
 	}
 	// History is assembled by Server after Client selects its actual local session.

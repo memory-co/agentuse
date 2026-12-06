@@ -172,7 +172,6 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 func (s *Service) FinishDelete(ctx context.Context, nodes []sdk.Conversation) {
 	for _, v := range nodes {
 		s.PublishConversationChange(v, "conversations")
-		s.CleanupFiles(ctx, v.ID)
 	}
 }
 
@@ -446,7 +445,13 @@ func (s *Service) deleteConversationContents(ctx context.Context, tx *gorm.DB, i
 	if err := s.RunService.DeleteConversationExecution(ctx, tx, id); err != nil {
 		return err
 	}
-	for _, query := range []string{`DELETE FROM conversation_rounds WHERE conversation_id=?`, `DELETE FROM attachments WHERE conversation_id=?`, `DELETE FROM messages WHERE conversation_id=?`} {
+	if err := s.AssetReferences.RemoveConversationAssets(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := conversationFileScope(ctx, id).Clear(ctx, tx); err != nil {
+		return err
+	}
+	for _, query := range []string{`DELETE FROM conversation_rounds WHERE conversation_id=?`, `DELETE FROM messages WHERE conversation_id=?`} {
 		if _, err := database.Exec(ctx, tx, query, id); err != nil {
 			return err
 		}

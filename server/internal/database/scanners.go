@@ -23,7 +23,7 @@ func ScanAgent(row Scanner) (agentuse.Agent, error) {
 
 func ScanAttachment(row Scanner) (attachment.Attachment, error) {
 	var a attachment.Attachment
-	err := row.Scan(&a.ID, &a.ConversationID, &a.Filename, &a.ContentType, &a.SizeBytes, &a.SHA256, &a.CreatedBy, &a.Source, &a.DeviceID, &a.CreatedAt, &a.CreatedByRunID, &a.CreatedByAgentID, &a.RelativePath, &a.WorkspaceID, &a.LegacyStorage)
+	err := row.Scan(&a.ID, &a.ConversationID, &a.Filename, &a.ContentType, &a.SizeBytes, &a.SHA256, &a.CreatedBy, &a.Source, &a.DeviceID, &a.CreatedAt, &a.CreatedByRunID, &a.CreatedByAgentID, &a.RelativePath, &a.WorkspaceID, &a.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}

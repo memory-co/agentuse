@@ -151,8 +151,8 @@ func TestServerDoesNotImportHarnessExecution(t *testing.T) {
 	}
 }
 
-// File storage is a reusable byte backend; conversation and skill owners apply
-// authorization, quotas, metadata transactions and lifecycle policy above it.
+// File storage owns immutable objects and path versions. Its callers own
+// permissions, quotas, and when to remove business references.
 func TestServerFileStorageDoesNotImportBusinessLayers(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service", "file")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -165,8 +165,14 @@ func TestServerFileStorageDoesNotImportBusinessLayers(t *testing.T) {
 		}
 		for _, im := range file.Imports {
 			value, _ := strconv.Unquote(im.Path.Value)
+			switch value {
+			case "github.com/memory-co/agentuse/internal/attachment",
+				"github.com/memory-co/agentuse/server/internal/database",
+				"github.com/memory-co/agentuse/server/internal/database/models":
+				continue
+			}
 			if value == "database/sql" || strings.HasPrefix(value, "github.com/memory-co/agentuse/") {
-				t.Errorf("generic file storage %s imports business dependency %s", path, value)
+				t.Errorf("file storage %s imports a business dependency %s", path, value)
 			}
 		}
 		return nil

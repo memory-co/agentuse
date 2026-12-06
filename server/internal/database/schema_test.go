@@ -47,10 +47,10 @@ func TestConversationSchemaSeparatesConversationsAndNativeSessions(t *testing.T)
 	if err := st.db.Table("schema_migrations").Where("id=?", InitialMigration).Count(&versions).Error; err != nil || versions != 1 {
 		t.Fatal(versions, err)
 	}
-	if err := st.db.Raw("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('sessions','works','work_run_tokens','run_notifications','message_agents')").Row().Scan(&oldTables); err != nil || oldTables != 0 {
+	if err := st.db.Raw("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('sessions','works','work_run_tokens','run_notifications','message_agents','attachments')").Row().Scan(&oldTables); err != nil || oldTables != 0 {
 		t.Fatal("old Server table exists", oldTables, err)
 	}
-	for _, table := range []string{"messages", "attachments", "run_inputs", "runs", "run_events", "run_requests", "run_controls"} {
+	for _, table := range []string{"messages", "run_inputs", "runs", "run_events", "run_requests", "run_controls"} {
 		var ownership, native, legacy int
 		wantOwnership := 1
 		if table == "run_inputs" {
@@ -63,11 +63,16 @@ func TestConversationSchemaSeparatesConversationsAndNativeSessions(t *testing.T)
 			t.Fatal("old native session alias exists", table, err)
 		}
 		wantNative := 1
-		if table == "messages" || table == "attachments" || table == "run_inputs" {
+		if table == "messages" || table == "run_inputs" {
 			wantNative = 0
 		}
 		if err := st.db.Raw("SELECT count(*) FROM pragma_table_info(?) WHERE name='session_id'", table).Row().Scan(&native); err != nil || native != wantNative {
 			t.Fatal("incorrect Client session reference", table, err)
 		}
 	}
+	var foreignKeys int
+	if err := st.db.Raw(`SELECT count(*) FROM pragma_foreign_key_list('file_use') WHERE "table"='file' AND "from"='file_sha256' AND "to"='sha256'`).Row().Scan(&foreignKeys); err != nil || foreignKeys != 1 {
+		t.Fatal("missing file reference", foreignKeys, err)
+	}
+
 }

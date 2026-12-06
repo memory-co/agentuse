@@ -28,23 +28,21 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 - **按轮回报。** 一轮包含创建者 Agent 的委派时，Server 在该轮收束后向父会话写一条 `child_conversation` 通知，指定子会话和轮次。只有用户直接对话的一轮留在子会话。委派与用户输入同轮时，该轮仍回报一次。
 - **协调者审核后决定下一步。** 协调者按轮次读取子会话，目标达成可标记完成，需要修正就发补充消息。子结果先保存，父通知可补送并按轮次去重。如果父会话绑定的事项已关闭，通知仍写入父历史，暂不派发给 Agent。
 
-事项和会话可独立创建，绑定要求工作区和所有者一致，绑定后是一对一关系。事项是否开放约束绑定会话能否继续派活，执行进度由投递和 Run 独立决定。子事项层级与执行子会话层级也各自独立。
-
-绑定通过可空且唯一的 [`issues.conversation_id`](../../../server/internal/database/models/issues.go) 保存。读取会话时，Server [反查关联事项](../../../server/internal/database/queries.go)，在响应中返回 `issue_id`。
+事项和会话可以先各自创建，再建立关联。会话响应提供关联的 `issue_id`。事项关闭后，绑定的会话暂停新的派发。[事项服务及绑定接口](../issueService/readme.md)
 
 ### 4. 数据库表
 
-以下是 v4 基线 `0001_v4_required_user_email` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
+以下是 v4 基线 `0001_v4_file_uses` 的核心表与关联。点击表名可查看对应的 Go 模型，版本变更见[迁移定义](../../../server/internal/database/migrations.go)。
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |
 | [`conversation_rounds`](../../../server/internal/database/models/conversation_rounds.go) | `(conversation_id, seq)`。`start_message_seq`、`end_message_seq` | 固定轮次的消息区间，每条会话最多一个活动轮次 |
-| [`attachments`](../../../server/internal/database/models/attachments.go) | `id`、`conversation_id`、`relative_path` | 会话文件元数据，字节由文件存储管理 |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`，可空且唯一的 `conversation_id` | 可选的一对一绑定及事项开关状态 |
 
 父通知落在 `messages`，用 `(conversation_id, author_conversation_id, author_round_seq)` 保证同一子轮次最多写一次。消息派发目标与受理关系分别保存在 `messages.agent_targets` 和 `run_inputs`。
+
+消息附件固定引用一个文件版本，文件记录、路径版本和字节存储由[文件服务](../fileService/readme.md)管理。
 
 ### 5. 接口
 
@@ -57,8 +55,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | 发消息 | `POST /conversations/{id}/messages`，显式提交收件人及选用的附件 |
 | 为本地 session 补齐共享历史 | `GET /conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id={session_id}`，由 Client 在提交本次输入前调用 |
 | 重命名、结束、重开或删除 | `PATCH /conversations/{id}`、`POST /conversations/{id}/resolve` 或 `/reopen`、`DELETE /conversations/{id}`。删除带子会话的树需显式传 `recursive=true` |
-| 读写会话文件 | `GET / POST /conversations/{id}/attachments`、`GET / PUT /conversations/{id}/files/{path...}` |
-| 绑定事项 | `PUT /issues/{issue_id}/conversation`、`GET /conversations/{id}/issue` |
+| 读写会话文件 | `GET / POST /conversations/{id}/attachments`、`GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
 协调者使用 `context conversation create`、`read CHILD_ID --round N`、`send` 和 `resolve CHILD_ID --round N` 调用同一套会话接口。Client 用 `/api/client/ws` 投递和上报，浏览器用工作区的 `/browser/ws` 接收资源变更通知。
 

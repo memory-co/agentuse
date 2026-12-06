@@ -1,18 +1,16 @@
 ## fileService · 文件服务
 
-> 设计稿。当前附件表和接口仍按现有实现运行。
-
 同一张截图可以从不同路径被使用，同一路径下的报告也可能每天更新。文件服务把**存了什么**和**哪里在用、用的是哪个版本**分开。物理内容按 SHA-256 去重。每个业务路径独立记录版本，消息能一直打开当时发出的那一版。
 
 ### 存储抽象
 
-Server 默认使用本地存储，也可以配置阿里云 OSS。沿用现有 [fileService 存储接口](../../../server/internal/service/file/service.go) 的读、写和删除能力，增加 OSS 适配。现有 [S3 后端](../../../server/internal/service/file/s3.go) 可沿用。
+Server 默认使用本地存储，也可以配置阿里云 OSS。沿用现有 [fileService 存储接口](../../../server/internal/service/file/service.go) 的读、写和删除能力，通过 [OSS 适配器](../../../server/internal/service/file/oss.go) 接入。现有 [S3 后端](../../../server/internal/service/file/s3.go) 可沿用。
 
 所有后端使用统一的相对对象键，例如 `blobs/sha256/3a/<sha256>`。本地以配置的存储目录为根，OSS 以配置的 Bucket 和前缀为根。业务路径从数据库读取。切换后端时，先按对象键复制并校验内容，再切换 Server 配置。
 
 ### 两张表
 
-原 [`attachments` 表](../../../server/internal/database/models/attachments.go) 拆成 `file` 和 `file_use`。一个 `file` 可以对应多个 `file_use`。
+一个 [`file`](../../../server/internal/database/models/file.go) 可以对应多个 [`file_use`](../../../server/internal/database/models/file_use.go)。
 
 | 表 | 字段 | 含义 |
 | --- | --- | --- |
@@ -53,11 +51,13 @@ Server 默认使用本地存储，也可以配置阿里云 OSS。沿用现有 [f
 
 | fileService 操作 | 输入与结果 |
 | --- | --- |
-| `Put` | 业务文件树、路径、字节流及可选预期版本，返回写入的 `file_use` |
+| `PutUse` | 业务文件树、路径、字节流及可选预期版本，返回写入的 `file_use` |
 | `Resolve` / `OpenUse` | 按路径解析当前或指定版本，或按版本 ID 打开固定内容 |
-| `List` / `ListVersions` | 列出文件树当前可见路径，或查询某一路径的历史版本 |
+| `LivePaths` / `ListVersions` | 列出文件树当前可见路径，或查询某一路径的历史版本 |
 | `DeletePath` | 删除业务路径，返回该路径的删除版本 |
 
 首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。现有 `/conversations/{id}/attachments` 用于附件上传、列表和按 ID 下载，`/conversations/{id}/files/{path...}` 用于按路径读写。两类入口都由会话服务授权后调用 fileService。消息里的附件 ID 对应固定版本，文件管理器按路径浏览最新版本。
 
-如需保留已有附件，将旧表中的内容和元数据分别迁入两张表，每条原路径从版本 1 开始，沿用旧附件 ID 作为 `file_use.id`。切换前校验摘要、大小及消息和资产的引用。当前实现见 [会话文件与消息附件](../../server/conversation-files.md)。
+路径接口支持 `GET ?version=N` 读取历史版本。`PUT` 和 `DELETE` 可提交 `?expected_version=N`，成功时在响应头 `X-File-Version` 返回新版本号。附件列表默认显示当前路径，按 `run_id` 筛选时列出该 Run 的固定输出版本。按附件 ID 删除会移除未被引用的版本，按路径删除则隐藏当前文件，并保留固定版本。
+
+v4 以空数据库和新的文件存储启动。Server 每小时检查并回收无引用的物理对象。见[会话文件与消息附件](../../server/conversation-files.md)和[存储配置](../../server/cli.md)。

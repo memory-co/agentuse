@@ -89,8 +89,12 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 | `--dist` | `AGENTUSE_DIST` | `~/.agentuse/dist` | 各平台 Client 二进制所在目录 |
 | `--attachment-max-bytes` | `AGENTUSE_ATTACHMENT_MAX_BYTES` | `104857600`，100 MiB | 单个附件的最大字节数 |
 | `--attachment-conversation-max-bytes` | `AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES` | `1073741824`，1 GiB | 每个会话全部附件的最大总字节数 |
-| `--files-backend` | `AGENTUSE_FILES_BACKEND` | `local` | 会话文件和 skill 包的存储后端：`local` 或 `s3` |
+| `--files-backend` | `AGENTUSE_FILES_BACKEND` | `local` | 会话文件和 skill 包的存储后端：`local`、`oss` 或 `s3` |
 | `--files-dir` | `AGENTUSE_FILES_DIR` | `~/.agentuse/files` | `local` 后端的根目录 |
+| `--oss-endpoint` | `AGENTUSE_OSS_ENDPOINT` | 无 | 阿里云 OSS 区域 Endpoint |
+| `--oss-region` | `AGENTUSE_OSS_REGION` | 无 | OSS 签名地域，例如 `cn-hangzhou` |
+| `--oss-bucket` | `AGENTUSE_OSS_BUCKET` | 无 | OSS Bucket |
+| `--oss-prefix` | `AGENTUSE_OSS_PREFIX` | 空 | OSS 对象前缀 |
 | `--s3-endpoint` | `AGENTUSE_S3_ENDPOINT` | 空 | S3 兼容服务地址；省略时使用 AWS S3 默认地址 |
 | `--s3-bucket` | `AGENTUSE_S3_BUCKET` | 空 | S3 bucket，使用 `s3` 后端时必填 |
 | `--s3-region` | `AGENTUSE_S3_REGION` | `us-east-1` | S3 region |
@@ -144,14 +148,15 @@ agentuse-server start \
   --s3-prefix production
 ```
 
+使用阿里云 OSS 时指定 `--files-backend oss`，并配置 Endpoint、地域和 Bucket。凭据由环境变量 `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET` 提供，临时凭据同时设置 `OSS_SESSION_TOKEN`。为使 OSS 的禁止覆盖和回收规则生效，使用关闭版本控制的私有 Bucket。
 
 ### 启停与数据库
 
 `start` 在前台运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。长期部署可由 systemd、容器或其他进程管理器托管。
 
-Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。v4 的基线为 `0001_v4_required_user_email`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
+Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。v4 的基线为 `0001_v4_file_uses`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
 
-数据库与会话文件、Skill 包需一起规划备份；文件后端位于 `--files-dir` 或配置的 S3 空间。仅备份 SQLite 不包含文件字节。
+数据库与会话文件、Skill 包需一起规划备份；文件后端位于 `--files-dir` 或配置的 OSS、S3 空间。仅备份 SQLite 不包含文件字节。
 
 ## 管理命令的地址与凭据
 

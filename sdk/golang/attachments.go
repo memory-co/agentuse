@@ -19,7 +19,7 @@ import (
 
 type Attachment struct {
 	WorkspaceID      string `json:"workspace_id,omitempty"`
-	LegacyStorage    bool   `json:"-"`
+	Version          int64  `json:"version"`
 	RelativePath     string `json:"relative_path"`
 	CreatedByAgentID string `json:"created_by_agent_id,omitempty"`
 	CreatedByRunID   string `json:"created_by_run_id,omitempty"`

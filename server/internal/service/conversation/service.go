@@ -3,7 +3,6 @@ package conversation
 import (
 	"context"
 	"log"
-	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -36,9 +35,12 @@ type Service struct {
 	DeviceService interface {
 		CheckRuntime(context.Context, *gorm.DB, string, string) error
 	}
+	AssetReferences interface {
+		ReferencesAttachment(context.Context, *gorm.DB, string, string) (bool, error)
+		RemoveConversationAssets(context.Context, *gorm.DB, string) error
+	}
 	Files                        *fileservice.Service
 	conversationAttachmentLimits conversationAttachmentLimits
-	conversationFilesMu          sync.RWMutex
 }
 
 type runService interface {

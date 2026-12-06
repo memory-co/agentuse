@@ -18,6 +18,7 @@ class Attachment(_AttachmentOptional):
     id: str
     conversation_id: str
     relative_path: str
+    version: int
     filename: str
     content_type: str
     size_bytes: int

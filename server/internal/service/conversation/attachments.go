@@ -3,13 +3,13 @@ package conversation
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/memory-co/agentuse/internal/workspace"
+	"io"
 
 	"github.com/memory-co/agentuse/internal/identity"
 
@@ -18,6 +18,8 @@ import (
 	"github.com/memory-co/agentuse/internal/attachment"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
+	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
 )
 
 func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a AttachmentAccess, id string, upload bool) (agentuse.Conversation, error) {
@@ -99,47 +101,57 @@ func (s *Service) AttachmentConversation(ctx context.Context, a AttachmentAccess
 	return s.attachmentConversation(ctx, s.DB, a, id, upload)
 }
 
-// CommitAttachment serializes authorization, quota and metadata with publishing the file.
-func (s *Service) CommitAttachment(ctx context.Context, a AttachmentAccess, v *attachment.Attachment, max int64, publish func() error) error {
-	tx, err := database.Begin(ctx, s.DB)
-	if err != nil {
-		return err
+func (s *Service) commitAttachment(ctx context.Context, a AttachmentAccess, v *attachment.Attachment, src io.ReadSeeker, suffix bool, expected *int64) error {
+	if s.Files == nil {
+		return fmt.Errorf("file storage unavailable")
 	}
-	defer tx.Rollback()
-	if _, err = s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {
-		return err
-	}
-	if err = s.assignAttachmentPath(ctx, tx, v); err != nil {
-		return err
-	}
-	var used int64
-	if err = database.Row(ctx, tx, database.CommitAttachmentSelect, v.ConversationID).Scan(&used); err != nil {
-		return err
-	}
-	if v.SizeBytes > max || used > max-v.SizeBytes {
-		return ErrAttachmentQuota
-	}
-	if _, err = s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {
-		return err
-	}
-	if err = publish(); err != nil {
-		return err
-	}
-	if _, err = s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {
-		return err
-	}
-	pathHash := sha256.Sum256([]byte(v.RelativePath))
-	_, err = database.Exec(ctx, tx, database.CommitAttachmentInsert, workspace.ID(ctx), v.ID, v.ConversationID, v.Filename, v.ContentType, v.SizeBytes, v.SHA256, v.CreatedBy, v.Source, database.NullIfEmpty(v.DeviceID), v.CreatedAt, database.NullIfEmpty(v.CreatedByRunID), v.RelativePath, hex.EncodeToString(pathHash[:]))
-	if err != nil {
-		return err
-	}
-	err = tx.Commit().Error
-	if err == nil {
-		if ss, e := s.GetConversation(ctx, agentuse.User{Role: agentuse.RoleAdmin}, v.ConversationID); e == nil {
-			s.PublishConversationChange(ss, "attachments")
+	scope := conversationFileScope(ctx, v.ConversationID)
+	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
+		if _, err := s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {
+			return err
 		}
+		if err := assignAttachmentPath(ctx, tx, scope, v, suffix); err != nil {
+			return err
+		}
+		var used int64
+		if err := scope.Uses(ctx, tx).Select("COALESCE(SUM(size_bytes),0)").Scan(&used).Error; err != nil {
+			return err
+		}
+		max := s.conversationAttachmentLimits.ConversationMaxBytes
+		if v.SizeBytes > max || used > max-v.SizeBytes {
+			return ErrAttachmentQuota
+		}
+		use := models.FileUse{
+			ID: v.ID, Path: models.Text(v.RelativePath), Filename: v.Filename, ContentType: v.ContentType,
+			SizeBytes: v.SizeBytes, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, Source: v.Source,
+			DeviceID: optionalString(v.DeviceID), RunID: optionalString(v.CreatedByRunID),
+		}
+		if err := s.Files.PutUse(ctx, tx, scope, &use, src, v.SHA256, expected); err != nil {
+			return err
+		}
+		if _, err := s.attachmentConversation(ctx, tx, a, v.ConversationID, true); err != nil {
+			return err
+		}
+		v.Version = use.Version
+		return nil
+	})
+	if err == nil {
+		s.publishAttachmentsChanged(ctx, v.ConversationID)
 	}
 	return err
+}
+
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func (s *Service) publishAttachmentsChanged(ctx context.Context, conversation string) {
+	if record, err := s.GetConversation(ctx, agentuse.User{Role: agentuse.RoleAdmin}, conversation); err == nil {
+		s.PublishConversationChange(record, "attachments")
+	}
 }
 
 func (s *Service) NewAttachmentID() string { return identity.NewID("at_") }
@@ -162,7 +174,14 @@ func (s *Service) ListAttachments(ctx context.Context, conversation, cursor stri
 			return out, ErrAttachmentCursor
 		}
 	}
-	rows, err := database.Rows(ctx, s.DB, database.AttachmentCols+database.ListAttachmentsClause, workspace.ID(ctx), conversation, run, run, after.Time, after.Time, after.ID, limit+1)
+	filter := " AND " + fileservice.CurrentVersion
+	args := []any{workspace.ID(ctx), conversation}
+	if run != "" {
+		filter = " AND f.run_id=?"
+		args = append(args, run)
+	}
+	args = append(args, after.Time, after.Time, after.ID, limit+1)
+	rows, err := database.Rows(ctx, s.DB, database.AttachmentCols+database.AttachmentScope+filter+database.ListAttachmentsClause, args...)
 	if err != nil {
 		return out, err
 	}
@@ -192,42 +211,50 @@ func (s *Service) ListAttachments(ctx context.Context, conversation, cursor stri
 	return out, nil
 }
 
-func (s *Service) deleteAttachment(ctx context.Context, a AttachmentAccess, conversation, id string) error {
-	tx, err := database.Begin(ctx, s.DB)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err = s.attachmentConversation(ctx, tx, a, conversation, false); err != nil {
-		return err
-	}
-	var referenced int
-	if err = database.Row(ctx, tx, database.AttachmentReferences(s.DB), conversation, id).Scan(&referenced); err != nil {
-		return err
-	}
-	if referenced > 0 {
-		return ErrAttachmentReferenced
-	}
-
-	r, err := database.Exec(ctx, tx, database.DeleteAttachmentDelete, workspace.ID(ctx), conversation, id)
-	if err != nil {
-		return err
-	}
-	if r == 0 {
-		return database.ErrNotFound
-	}
-	err = tx.Commit().Error
-	if err == nil {
-		if ss, e := s.GetConversation(ctx, agentuse.User{Role: agentuse.RoleAdmin}, conversation); e == nil {
-			s.PublishConversationChange(ss, "attachments")
+func (s *Service) DeleteAttachment(ctx context.Context, a AttachmentAccess, conversation, id string) error {
+	scope := conversationFileScope(ctx, conversation)
+	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
+		if _, err := s.attachmentConversation(ctx, tx, a, conversation, false); err != nil {
+			return err
 		}
+		v, err := database.ScanAttachment(database.Row(ctx, tx, database.AttachmentCols+database.GetAttachmentClause, scope.WorkspaceID, conversation, id))
+		if err != nil {
+			return err
+		}
+		var referenced int
+		if err := database.Row(ctx, tx, database.AttachmentReferences(s.DB), conversation, id).Scan(&referenced); err != nil {
+			return err
+		}
+		if referenced > 0 {
+			return ErrAttachmentReferenced
+		}
+		pinned, err := s.AssetReferences.ReferencesAttachment(ctx, tx, conversation, id)
+		if err != nil {
+			return err
+		}
+		if pinned {
+			return ErrAttachmentReferenced
+		}
+		head, err := scope.Resolve(ctx, tx, v.RelativePath, 0)
+		if err != nil && !errors.Is(err, database.ErrNotFound) {
+			return err
+		}
+		if head.ID == id {
+			if err := scope.DeletePath(ctx, tx, s.fileDeletion(a, v.RelativePath), nil); err != nil {
+				return err
+			}
+		}
+		return scope.RemoveUse(ctx, tx, id)
+	})
+	if err == nil {
+		s.publishAttachmentsChanged(ctx, conversation)
 	}
 	return err
 }
 
 func (s *Service) AttachmentExists(ctx context.Context, conversation, id string) (bool, error) {
-	var n int
-	err := database.Row(ctx, s.DB, database.AttachmentExistsSelect, workspace.ID(ctx), conversation, id).Scan(&n)
+	var n int64
+	err := conversationFileScope(ctx, conversation).Uses(ctx, s.DB).Where("id=? AND file_sha256 IS NOT NULL", id).Count(&n).Error
 	return n > 0, err
 }
 

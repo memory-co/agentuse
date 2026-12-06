@@ -234,11 +234,18 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	getPackage := bind("GET", "/api/skills/{id}/versions/{version_id}/package", "download-skill-package", "下载固定版本的 skill ZIP", "skill", packageAccess, nil, nil, 200, s.handleSkillPackage)
 	binaryResponse(getPackage, "application/zip")
 
-	getFile := bind("GET", "/api/conversations/{id}/files/{path...}", "download-conversation-file", "读取会话文件，路径可包含子目录", "file", attachment, nil, nil, 200, s.handleConversationFile)
+	getFile := bind("GET", "/api/conversations/{id}/files/{path...}", "download-conversation-file", "读取当前或指定版本的会话文件", "file", attachment, nil, nil, 200, s.handleConversationFile, versionQuery("version", "读取指定的路径版本，省略时读取当前版本", 1))
 	binaryResponse(getFile, "application/octet-stream")
-	putFile := bind("PUT", "/api/conversations/{id}/files/{path...}", "upload-conversation-file", "写入会话文件，路径可包含子目录", "file", attachment, nil, nil, 204, s.handleConversationFile)
+	expectedVersion := versionQuery("expected_version", "要求当前路径版本匹配；0 表示从未创建，省略时不检查版本", 0)
+	putFile := bind("PUT", "/api/conversations/{id}/files/{path...}", "upload-conversation-file", "在指定会话路径追加文件版本", "file", attachment, nil, nil, 204, s.handleConversationFile, expectedVersion)
 	putFile.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/octet-stream": {Schema: binary}}}
-	putFile.Responses["503"] = jsonResponse(503, apiErrorBody{})
+	deleteFile := bind("DELETE", "/api/conversations/{id}/files/{path...}", "delete-conversation-file", "隐藏会话文件路径并保留历史版本", "file", attachmentDelete, nil, nil, 204, s.handleConversationFile, expectedVersion)
+	for _, operation := range []*huma.Operation{putFile, deleteFile} {
+		operation.Responses["204"].Headers = map[string]*huma.Param{"X-File-Version": {Description: "新写入的路径版本", Schema: &huma.Schema{Type: "integer"}}}
+		operation.Responses["409"] = jsonResponse(409, apiErrorBody{})
+		operation.Responses["503"] = jsonResponse(503, apiErrorBody{})
+	}
+	putFile.Responses["413"] = jsonResponse(413, apiErrorBody{})
 
 	bind("GET", "/api/explore/overview", "get-explore-overview", "Personal conversation and token activity", "catalog", user, nil, agentuse.ExploreOverview{}, 200, s.handleOverview)
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
@@ -339,4 +346,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	return api.OpenAPI()
+}
+
+func versionQuery(name, description string, minimum float64) *huma.Param {
+	return &huma.Param{Name: name, In: "query", Description: description, Schema: &huma.Schema{Type: "integer", Minimum: &minimum}}
 }

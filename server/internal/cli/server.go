@@ -102,11 +102,15 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	dist := fs.String("dist", command.EnvOr("AGENTUSE_DIST", defaultDist()), "各平台 agentuse 二进制所在目录(agentuse-<os>-<arch>)")
 	home, _ := os.UserHomeDir()
 	filesDir := fs.String("files-dir", command.EnvOr("AGENTUSE_FILES_DIR", filepath.Join(home, ".agentuse", "files")), "fileService 本地存储目录")
-	filesBackend := fs.String("files-backend", command.EnvOr("AGENTUSE_FILES_BACKEND", "local"), "fileService 后端: local|s3")
+	filesBackend := fs.String("files-backend", command.EnvOr("AGENTUSE_FILES_BACKEND", "local"), "fileService 后端: local|oss|s3")
 	s3Endpoint := fs.String("s3-endpoint", os.Getenv("AGENTUSE_S3_ENDPOINT"), "S3 兼容服务地址")
 	s3Bucket := fs.String("s3-bucket", os.Getenv("AGENTUSE_S3_BUCKET"), "S3 bucket")
 	s3Region := fs.String("s3-region", command.EnvOr("AGENTUSE_S3_REGION", "us-east-1"), "S3 region")
 	s3Prefix := fs.String("s3-prefix", os.Getenv("AGENTUSE_S3_PREFIX"), "S3 对象前缀")
+	ossEndpoint := fs.String("oss-endpoint", os.Getenv("AGENTUSE_OSS_ENDPOINT"), "阿里云 OSS 服务地址")
+	ossRegion := fs.String("oss-region", os.Getenv("AGENTUSE_OSS_REGION"), "阿里云 OSS 地域")
+	ossBucket := fs.String("oss-bucket", os.Getenv("AGENTUSE_OSS_BUCKET"), "阿里云 OSS bucket")
+	ossPrefix := fs.String("oss-prefix", os.Getenv("AGENTUSE_OSS_PREFIX"), "阿里云 OSS 对象前缀")
 	envInt := func(key string, def int64) int64 {
 		v := os.Getenv(key)
 		if v == "" {
@@ -146,10 +150,15 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	switch *filesBackend {
 	case "local":
 		files, fileErr = fileservice.NewLocal(*filesDir)
+	case "oss":
+		files, fileErr = fileservice.NewOSS(fileservice.OSSConfig{
+			Endpoint: *ossEndpoint, Region: *ossRegion, Bucket: *ossBucket, Prefix: *ossPrefix,
+			AccessKey: os.Getenv("OSS_ACCESS_KEY_ID"), SecretKey: os.Getenv("OSS_ACCESS_KEY_SECRET"), Token: os.Getenv("OSS_SESSION_TOKEN"),
+		})
 	case "s3":
 		files, fileErr = fileservice.NewS3(fileservice.S3Config{Endpoint: *s3Endpoint, Region: *s3Region, Bucket: *s3Bucket, Prefix: *s3Prefix, AccessKey: os.Getenv("AWS_ACCESS_KEY_ID"), SecretKey: os.Getenv("AWS_SECRET_ACCESS_KEY")})
 	default:
-		return errors.New("files-backend 必须是 local 或 s3")
+		return errors.New("files-backend 必须是 local、oss 或 s3")
 	}
 	if fileErr != nil {
 		return fileErr

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/attachment"
+	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
@@ -27,7 +28,7 @@ func (s *Service) messageAttachments(ctx context.Context, q *gorm.DB, conversati
 			continue
 		}
 		seen[id] = true
-		file, err := database.ScanAttachment(database.Row(ctx, q, database.AttachmentCols+` WHERE conversation_id=? AND id=?`, conversation, id))
+		file, err := database.ScanAttachment(database.Row(ctx, q, database.AttachmentCols+database.GetAttachmentClause, workspace.ID(ctx), conversation, id))
 		if err != nil {
 			return nil, err
 		}
@@ -38,7 +39,7 @@ func (s *Service) messageAttachments(ctx context.Context, q *gorm.DB, conversati
 func mustAttachmentJSON(files []sdk.Attachment) []byte { data, _ := json.Marshal(files); return data }
 func (s *Service) attachRunOutputs(ctx context.Context, tx *gorm.DB, run sdk.Run, message string) error {
 	files := []sdk.Attachment{}
-	rows, err := database.Rows(ctx, tx, database.AttachmentCols+` WHERE conversation_id=? AND created_by_run_id=? ORDER BY created_at,id`, run.ConversationID, run.ID)
+	rows, err := database.Rows(ctx, tx, database.AttachmentCols+database.AttachmentScope+` AND f.run_id=? ORDER BY f.created_at,f.id`, workspace.ID(ctx), run.ConversationID, run.ID)
 	if err != nil {
 		return err
 	}

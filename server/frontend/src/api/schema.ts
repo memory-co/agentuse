@@ -308,17 +308,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取会话文件，路径可包含子目录
+         * 读取当前或指定版本的会话文件
          * @description 设备密钥只能访问已授权的会话文件。设备上传必须通过 X-Agentuse-Run 指定本设备在该会话的活动 run。
          */
         get: operations["download-conversation-file"];
         /**
-         * 写入会话文件，路径可包含子目录
+         * 在指定会话路径追加文件版本
          * @description 设备密钥只能访问已授权的会话文件。设备上传必须通过 X-Agentuse-Run 指定本设备在该会话的活动 run。
          */
         put: operations["upload-conversation-file"];
         post?: never;
-        delete?: never;
+        /**
+         * 隐藏会话文件路径并保留历史版本
+         * @description 仅用户可删除附件，设备密钥不能删除。
+         */
+        delete: operations["delete-conversation-file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1476,17 +1480,21 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取会话文件，路径可包含子目录
+         * 读取当前或指定版本的会话文件
          * @description 设备密钥只能访问已授权的会话文件。设备上传必须通过 X-Agentuse-Run 指定本设备在该会话的活动 run。
          */
         get: operations["workspace-download-conversation-file"];
         /**
-         * 写入会话文件，路径可包含子目录
+         * 在指定会话路径追加文件版本
          * @description 设备密钥只能访问已授权的会话文件。设备上传必须通过 X-Agentuse-Run 指定本设备在该会话的活动 run。
          */
         put: operations["workspace-upload-conversation-file"];
         post?: never;
-        delete?: never;
+        /**
+         * 隐藏会话文件路径并保留历史版本
+         * @description 仅用户可删除附件，设备密钥不能删除。
+         */
+        delete: operations["workspace-delete-conversation-file"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2335,6 +2343,8 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
             source: string;
+            /** Format: int64 */
+            version: number;
             workspace_id?: string;
         };
         AttachmentPage: {
@@ -4984,7 +4994,10 @@ export interface operations {
     };
     "download-conversation-file": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 读取指定的路径版本，省略时读取当前版本 */
+                version?: number;
+            };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Agent"?: string;
@@ -5081,7 +5094,10 @@ export interface operations {
     };
     "upload-conversation-file": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 要求当前路径版本匹配；0 表示从未创建，省略时不检查版本 */
+                expected_version?: number;
+            };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Agent"?: string;
@@ -5109,6 +5125,109 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
+                    /** @description 新写入的路径版本 */
+                    "X-File-Version"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-conversation-file": {
+        parameters: {
+            query?: {
+                /** @description 要求当前路径版本匹配；0 表示从未创建，省略时不检查版本 */
+                expected_version?: number;
+            };
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    /** @description 新写入的路径版本 */
+                    "X-File-Version"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -11979,7 +12098,10 @@ export interface operations {
     };
     "workspace-download-conversation-file": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 读取指定的路径版本，省略时读取当前版本 */
+                version?: number;
+            };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Agent"?: string;
@@ -12077,7 +12199,10 @@ export interface operations {
     };
     "workspace-upload-conversation-file": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 要求当前路径版本匹配；0 表示从未创建，省略时不检查版本 */
+                expected_version?: number;
+            };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Agent"?: string;
@@ -12106,6 +12231,110 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
+                    /** @description 新写入的路径版本 */
+                    "X-File-Version"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-delete-conversation-file": {
+        parameters: {
+            query?: {
+                /** @description 要求当前路径版本匹配；0 表示从未创建，省略时不检查版本 */
+                expected_version?: number;
+            };
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                path: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    /** @description 新写入的路径版本 */
+                    "X-File-Version"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;

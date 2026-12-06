@@ -19,6 +19,7 @@ const contextUsage = `context —— 执行身份、状态、文件与对话协�
   context status                    查询执行身份和状态
   context attachment list [--conversation ID|parent] 列出附件
   context attachment download PATH  下载到 workspace 内的对应相对路径
+  context attachment download --id ID 下载消息引用的固定版本
   context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
   context issue help                查看 Issue 正文版本和 Update 操作
   context conversation help         查看当前对话可用的协作命令
@@ -30,6 +31,7 @@ const humanContextUsage = `agentuse context —— 访问或进入本机执行�
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] status
   agentuse context [--path CONTEXT_JSON] attachment list
   agentuse context [--path CONTEXT_JSON] attachment download PATH
+  agentuse context [--path CONTEXT_JSON] attachment download --id ID
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] attachment upload FILE
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] conversation COMMAND
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] enter
@@ -108,7 +110,7 @@ func contextCommand(args []string, bound bool) error {
 		showHelp(os.Stdout)
 		return nil
 	}
-	attachmentConversation := ""
+	attachmentConversation, attachmentID := "", ""
 	if rest[0] == "attachment" {
 		kept := []string{rest[0]}
 		for i := 1; i < len(rest); i++ {
@@ -125,6 +127,12 @@ func contextCommand(args []string, bound bool) error {
 				attachmentConversation = rest[i]
 			} else if strings.HasPrefix(arg, "--conversation=") {
 				attachmentConversation = strings.TrimPrefix(arg, "--conversation=")
+			} else if arg == "--id" {
+				i++
+				if i == len(rest) || rest[i] == "" {
+					return command.UsageErr("--id 缺少附件 ID")
+				}
+				attachmentID = rest[i]
 			} else if strings.HasPrefix(arg, "-") {
 				return command.UsageErr("未知 attachment 参数 %s", arg)
 			} else {
@@ -142,6 +150,9 @@ func contextCommand(args []string, bound bool) error {
 		if len(rest) < 2 {
 			return command.UsageErr("context attachment list | download PATH | upload FILE")
 		}
+		if attachmentID != "" && (rest[1] != "download" || len(rest) != 2) {
+			return command.UsageErr("使用 context attachment download --id ID 下载固定版本")
+		}
 		switch rest[1] {
 		case "list":
 			if len(rest) != 2 {
@@ -151,7 +162,7 @@ func contextCommand(args []string, bound bool) error {
 			if rest[1] == "upload" && attachmentConversation != "" {
 				return command.UsageErr("只能上传到当前 conversation")
 			}
-			if len(rest) != 3 {
+			if len(rest) != 3 && attachmentID == "" {
 				return command.UsageErr("context attachment %s 需要一个文件路径", rest[1])
 			}
 		default:
@@ -194,7 +205,12 @@ func contextCommand(args []string, bound bool) error {
 			}
 			return json.NewEncoder(os.Stdout).Encode(map[string]any{"attachments": files})
 		case "download":
-			file, err := selected.DownloadAttachment(ctx, rest[2])
+			var file runservice.ContextAttachment
+			if attachmentID != "" {
+				file, err = selected.DownloadAttachmentByID(ctx, attachmentID)
+			} else {
+				file, err = selected.DownloadAttachment(ctx, rest[2])
+			}
 			if err != nil {
 				return err
 			}

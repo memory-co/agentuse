@@ -28,7 +28,7 @@
 
 新會話和後續消息使用相同流程。上傳或發送失敗時保留草稿和已成功上傳的文件，重試會複用這些文件。已經被消息引用的附件會保留到對話刪除時一起清理；未關聯消息的文件可以從文件管理器刪除。點擊“添加到消息”會關閉彈層並返回輸入框；關閉或按 Escape 則回到原先打開文件的按鈕，已有草稿不會丟失。
 
-消息仍記錄本次選定的附件，Client 不提前下載。`context attachment list` 直接查詢整個 conversation 的 Server 附件，`context attachment download PATH` 按 conversation 相對路徑選擇文件，保存到 workspace/<relative_path>；先前或其他 run 的文件同樣可下載，不另設本地路徑映射。
+消息仍記錄本次選定的附件，Client 不提前下載。`context attachment list` 直接查詢整個 conversation 的 Server 附件，`context attachment download PATH` 按 conversation 相對路徑選擇文件，保存到 workspace/<relative_path>；先前或其他 run 的文件同樣可下載。從消息取回當時發送的版本時，使用 `context attachment download --id ID`。
 
 ## AI 輸出
 
@@ -38,7 +38,7 @@ AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `re
 
 ## API
 
-上傳仍使用 `POST /api/conversations/{id}/attachments`，multipart 可提供 `path` 指定相對路徑；用戶路徑始終位於 `user_input/` 下。Attachment 返回 `relative_path`。
+上傳仍使用 `POST /api/conversations/{id}/attachments`，multipart 可提供 `path` 指定相對路徑；用戶路徑始終位於 `user_input/` 下。Attachment 返回 `relative_path` 和 `version`。消息和资产通过附件 ID 固定到该版本。
 
 消息通過 `POST /api/conversations/{id}/messages` 的 `attachment_ids` 選擇文件：
 
@@ -52,8 +52,10 @@ AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `re
 
 省略或空數組表示本條消息沒有附件。附件必須屬於當前 conversation，最多 64 個；重複 ID 去重。沒有文本時可以只提供附件。Message 的 `attachments` 保存所選文件的元數據快照，最終 AI 回覆同樣記錄該 run 的輸出文件。
 
-目前結構基線為 `0001_v4_required_user_email`，由 GORM 和 gormigrate 管理。首次部署 v4 使用空資料庫及新的檔案儲存位置，詳見[資料庫配置與升級](database.md)。
+目前結構基線為 `0001_v4_file_uses`，由 GORM 和 gormigrate 管理。首次部署 v4 使用空資料庫及新的檔案儲存位置，詳見[資料庫配置與升級](database.md)。
 
 目錄創建、移動、重命名等後續操作列在 [文件樹設計的 TODO](../../designs/v3/conversation-files.md#todo)。
 
-附件字节统一使用 fileService 的 conversations/<conversation_id>/<relative_path>，与通用对话文件使用相同的本地/S3 后端。消息引用的元数据属于 conversation 业务；不再配置独立 attachments-dir。通用 PUT 无法覆盖已登记的附件，删除对话仅清理对应 conversations 前缀。
+按路径读写使用 `/api/conversations/{id}/files/{path...}`。PUT 追加版本，GET 默认读取当前版本，可传 `?version=N`。DELETE 隐藏路径并保留历史。写入与删除可传 `?expected_version=N`，版本冲突时返回 409。
+
+会话管理文件的访问权限。字节由[文件服务](../platform/fileService/readme.md)按 SHA-256 去重保存在本地、OSS 或 S3，删除会话后只回收无其他引用的内容。

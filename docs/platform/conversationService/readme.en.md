@@ -28,23 +28,21 @@ A **Round** is a consecutive message range within one conversation. It can span 
 - **One notification per delegated round.** If a round includes work from the creating Agent, the server writes a `child_conversation` notification to the parent when the round settles. A round with only direct user input stays in the child. A round that includes both inputs still reports once.
 - **Review before resolving.** The coordinator reads the fixed child round, then resolves the child or sends a follow-up. The child result commits first and retries can deliver the parent notice without duplicating it. When the parent's bound Issue is closed, the notice is saved in the parent history without dispatching the Agent.
 
-Issues and Conversations can exist independently. Binding requires the same workspace and owner and creates an exclusive one-to-one relationship. The Issue's open or closed state governs dispatch in the bound conversation. Message dispatch and Runs have their own execution states. Child Issues and execution child conversations form separate hierarchies.
-
-The binding is stored in the nullable, unique [`issues.conversation_id`](../../../server/internal/database/models/issues.go). When reading a Conversation, the Server [looks up the linked Issue](../../../server/internal/database/queries.go) and returns its `issue_id`.
+An Issue and a Conversation can start independently and be linked later. The conversation response includes the linked `issue_id`. A closed Issue pauses new dispatches from its conversation. [Issue service and binding API](../issueService/readme.en.md)
 
 ### 4. Database tables
 
-The table describes the v4 baseline `0001_v4_required_user_email`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
+The table describes the v4 baseline `0001_v4_file_uses`. Each table name links to its Go model. See the [migrations](../../../server/internal/database/migrations.go) for schema changes.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |
 | [`conversation_rounds`](../../../server/internal/database/models/conversation_rounds.go) | `(conversation_id, seq)`, `start_message_seq`, `end_message_seq` | Fixed message range and at most one active round per conversation |
-| [`attachments`](../../../server/internal/database/models/attachments.go) | `id`, `conversation_id`, `relative_path` | Conversation file metadata. The file store holds the bytes |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id` and nullable, unique `conversation_id` | Optional one-to-one binding and Issue state |
 
 The parent notice is a row in `messages`. The unique key `(conversation_id, author_conversation_id, author_round_seq)` allows one notice per child round. Pinned dispatch targets live in `messages.agent_targets`, and accepted relationships live in `run_inputs`.
+
+Message attachments pin a file revision. The [file service](../fileService/readme.en.md) owns the file records, path versions, and storage.
 
 ### 5. APIs
 
@@ -57,8 +55,7 @@ Prefix the resource paths below with `/api/workspaces/{workspace_id}`. For reque
 | Send a message | `POST /conversations/{id}/messages` with explicit recipients and selected attachment IDs |
 | Fill in shared history for a native session | `GET /conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id={session_id}`, called by the Client before submitting the input |
 | Rename, resolve, reopen, or delete | `PATCH /conversations/{id}`, `POST /conversations/{id}/resolve` or `/reopen`, and `DELETE /conversations/{id}`. Deleting a tree with children requires `recursive=true` |
-| Read or write conversation files | `GET / POST /conversations/{id}/attachments`, `GET / PUT /conversations/{id}/files/{path...}` |
-| Bind an Issue | `PUT /issues/{issue_id}/conversation`, `GET /conversations/{id}/issue` |
+| Read or write conversation files | `GET / POST /conversations/{id}/attachments`, `GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
 The coordinator uses `context conversation create`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/browser/ws`.
 

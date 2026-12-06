@@ -29,7 +29,7 @@ Server 对话接口统一使用 `/api/conversations`。旧的 `/api/sessions`、
 | GET / POST | `/api/conversations/{id}/attachments` | 列出 / 上传附件 |
 | GET / DELETE | `/api/conversations/{id}/attachments/{attachment_id}` | 附件元数据 / 删除未引用附件 |
 | GET | `/api/conversations/{id}/attachments/{attachment_id}/content` | 下载附件内容 |
-| GET / PUT | `/api/conversations/{id}/files/{path...}` | 按路径读写通用 conversation 文件 |
+| GET / PUT / DELETE | `/api/conversations/{id}/files/{path...}` | 按路径读取、写入或隐藏版本化会话文件 |
 
 父会话与子会话都可在完整会话页的标题旁重命名。接口仅接受有该会话权限的用户凭据，去除标题首尾空白后保存并返回会话对象。重命名只更新 `title`。
 
@@ -148,7 +148,7 @@ Go 类型为 `Conversation`、`ConversationRound`、`ConversationDetail`、`Conv
 
 ## 存储与更新
 
-数据库基线 `0001_v4_required_user_email` 使用 `conversations` 表。消息、附件、投递、run、事件、请求和控制记录使用 `conversation_id`。原生执行归属继续使用 `session_id`。
+数据库基线 `0001_v4_file_uses` 使用 `conversations` 表。消息、投递、run、事件、请求和控制记录使用 `conversation_id`。原生执行归属继续使用 `session_id`。会话文件通过 `file_use` 的作用域关联会话，见[文件服务](../platform/fileService/readme.md)。
 
 创建对话省略 prompt 即创建空对话。创建或发消息包含 Agent 收件人时，成功结果额外含 `round`，可保留 `round.seq` 用于固定读取/等待。mode 只接受 single/collaborative；不接受 input、defer_start 或旧消息字段；向原生 harness 投递的输入格式由 Client 负责。
 

@@ -14,19 +14,13 @@ const ListAgentsClause2 = ` ORDER BY name, id`
 const AttachmentConversationSelect3 = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.token_hash=? AND m.workspace_id=?`
 const BrowserWorkspacePrincipalSelect = `SELECT u.id,m.role FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND u.auth_version=? AND u.password_hash IS NOT NULL AND m.workspace_id=?`
 
-const CommitAttachmentSelect = `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE conversation_id=?`
+const AttachmentCols = `SELECT f.id,f.scope_id,f.filename,f.content_type,f.size_bytes,f.file_sha256,f.created_by,f.source,COALESCE(f.device_id,''),f.created_at,COALESCE(f.run_id,''),COALESCE((SELECT r.agent_id FROM runs r WHERE r.id=f.run_id AND r.workspace_id=f.workspace_id),''),f.path,f.workspace_id,f.version FROM file_use f`
 
-const CommitAttachmentInsert = `INSERT INTO attachments(workspace_id,id,conversation_id,filename,content_type,size_bytes,sha256,created_by,source,device_id,created_at,created_by_run_id,relative_path,path_hash,legacy_storage) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`
+const AttachmentScope = ` WHERE f.workspace_id=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL`
 
-const AttachmentCols = `SELECT id,conversation_id,filename,content_type,size_bytes,sha256,created_by,source,COALESCE(device_id,''),created_at,COALESCE(created_by_run_id,''),COALESCE((SELECT agent_id FROM runs r WHERE r.id=attachments.created_by_run_id),''),relative_path,workspace_id,legacy_storage FROM attachments`
+const GetAttachmentClause = AttachmentScope + ` AND f.id=?`
 
-const GetAttachmentClause = ` WHERE workspace_id=? AND conversation_id=? AND id=?`
-
-const ListAttachmentsClause = ` WHERE workspace_id=? AND conversation_id=? AND (?='' OR created_by_run_id=?) AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT ?`
-
-const DeleteAttachmentDelete = `DELETE FROM attachments WHERE workspace_id=? AND conversation_id=? AND id=?`
-
-const AttachmentExistsSelect = `SELECT COUNT(*) FROM attachments WHERE workspace_id=? AND conversation_id=? AND id=?`
+const ListAttachmentsClause = ` AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT ?`
 
 const DeviceCapabilitiesSelect = `SELECT capability FROM device_capabilities WHERE device_id=? ORDER BY capability`
 

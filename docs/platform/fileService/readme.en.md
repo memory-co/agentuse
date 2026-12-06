@@ -1,18 +1,16 @@
 ## fileService · File service
 
-> Design proposal. The existing attachment table and APIs still use their current implementation.
-
 A screenshot can appear under several paths, and a report at one path can change every day. The file service separates **stored bytes** from **where those bytes are used, and at which version**. SHA-256 identifies the stored content. Every business path has its own version sequence, so a message can keep opening the exact file that was sent.
 
 ### Storage abstraction
 
-The Server uses local storage by default and can use Alibaba Cloud OSS. The OSS adapter extends the existing [fileService storage interface](../../../server/internal/service/file/service.go). The existing [S3 backend](../../../server/internal/service/file/s3.go) remains available.
+The Server uses local storage by default and can use Alibaba Cloud OSS. The [OSS adapter](../../../server/internal/service/file/oss.go) implements the existing [fileService storage interface](../../../server/internal/service/file/service.go). The existing [S3 backend](../../../server/internal/service/file/s3.go) remains available.
 
 Every backend uses the same relative object key, such as `blobs/sha256/3a/<sha256>`. Local storage resolves the key under its configured directory. OSS resolves it under its configured bucket and prefix. The database supplies the business paths. To switch backends, copy the objects using the same keys, verify their contents, then switch the Server configuration.
 
 ### Two tables
 
-The existing [`attachments` table](../../../server/internal/database/models/attachments.go) splits into `file` and `file_use`. One `file` can have many `file_use` records.
+One [`file`](../../../server/internal/database/models/file.go) can have many [`file_use`](../../../server/internal/database/models/file_use.go) records.
 
 | Table | Fields | Meaning |
 | --- | --- | --- |
@@ -53,11 +51,13 @@ On read, authorize the caller against the workspace and file tree before resolvi
 
 | fileService operation | Input and result |
 | --- | --- |
-| `Put` | File tree, path, byte stream, and optional expected version. Returns the written `file_use`. |
+| `PutUse` | File tree, path, byte stream, and optional expected version. Returns the written `file_use`. |
 | `Resolve` / `OpenUse` | Resolve a path at the latest or a specified version, or open content by its fixed version ID. |
-| `List` / `ListVersions` | List visible paths or the historical versions of a path. |
+| `LivePaths` / `ListVersions` | List visible paths or the historical versions of a path. |
 | `DeletePath` | Remove a logical path and return its deletion version. |
 
 Start with conversation attachments and conversation files. Identify a file tree by `scope_kind=conversation` and the conversation ID. Keep `/conversations/{id}/attachments` for uploads, listing, and downloads by ID, and `/conversations/{id}/files/{path...}` for path-based reads and writes. The conversation service authorizes both entry points before calling fileService. Messages pin attachment versions, and the file manager browses the latest paths.
 
-If existing attachments are retained, move the bytes and metadata to the two tables, start each original path at version 1, and preserve the attachment ID as `file_use.id`. Verify digests, sizes, and message and asset references before switching reads. See the [current conversation files and attachments behavior](../../server/conversation-files.md).
+The path endpoint accepts `GET ?version=N` to read a historical version. `PUT` and `DELETE` accept `?expected_version=N` and return the new version in `X-File-Version`. Listing attachments shows current paths. Filtering by `run_id` lists the output versions from that Run. Deleting an attachment by ID removes an unreferenced revision. Deleting by path hides the current file and retains pinned versions.
+
+v4 initializes an empty database and a new file store. The Server checks for unreferenced blobs hourly. See [conversation files](../../server/conversation-files.md) and [storage configuration](../../server/cli.md).

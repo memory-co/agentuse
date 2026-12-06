@@ -124,7 +124,7 @@ export interface ClientOptions {
   fetch?: typeof fetch;
 }
 
-export interface Attachment { relative_path:string;
+export interface Attachment { relative_path:string; version:number;
  created_by_run_id?:string;created_by_agent_id?:string;
  id: string; conversation_id: string; filename: string; content_type: string; size_bytes: number; sha256: string;
  created_by: string; source: 'user' | 'device'; device_id?: string; created_at: number; download_path: string;

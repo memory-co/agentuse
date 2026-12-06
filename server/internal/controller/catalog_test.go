@@ -47,6 +47,16 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 			}
 		}
 	}
+	if err := admin.DeleteAttachment(ctx, "", conversation.Conversation.ID, file.ID); !sdk.IsStatus(err, 409) {
+		t.Fatal("an asset must pin its file revision", err)
+	}
+	if code := e.code(adminToken, "DELETE", teamPath+"/conversations/"+conversation.Conversation.ID+"/files/"+file.RelativePath, nil); code != 204 {
+		t.Fatal("a path can be hidden while an asset retains its revision", code)
+	}
+	if code := e.code(adminToken, "GET", file.DownloadPath, nil); code != 200 {
+		t.Fatal("asset revision was lost after the path was hidden", code)
+	}
+
 	var visible []sdk.AssetReference
 	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 1 || visible[0].Kind != "repository" {
 		t.Fatal(visible, err)

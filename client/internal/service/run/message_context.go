@@ -37,9 +37,9 @@ func completeMessagesText(messages []agentuse.CompleteMessage) string {
 			fmt.Fprintf(&b, "> %s\n", line)
 		}
 		if len(m.Attachments) > 0 {
-			b.WriteString("\nAttachments (use context attachment download PATH to save into the workspace):\n")
+			b.WriteString("\nAttachments (use context attachment download --id ID for a pinned version, or context attachment download PATH for the current version):\n")
 			for _, a := range m.Attachments {
-				fmt.Fprintf(&b, "- %s\n", a.RelativePath)
+				fmt.Fprintf(&b, "- %s (version %d, ID %s)\n", a.RelativePath, a.Version, a.ID)
 			}
 		}
 	}

@@ -68,6 +68,7 @@ func New(db *database.DB) *Service {
 		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceid.ID(ctx), Resource: "issues", IssueID: id}, owner)
 	}}
 	s.ConversationService.IssueLifecycle = s.IssueService
+	s.ConversationService.AssetReferences = s.Catalog
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
 	s.AgentService.DeviceService, s.AgentService.ConversationService = s.DeviceService, s.ConversationService
@@ -113,6 +114,9 @@ func (s *Service) ConfigureFiles(files *file.Service) {
 	s.Files, s.ConversationService.Files, s.Skills.Files = files, files, files
 }
 func (s *Service) Run(ctx context.Context) {
+	if s.Files != nil {
+		go s.collectFiles(ctx)
+	}
 	if err := s.ConversationService.ReconcileRoundNotifications(ctx); err != nil {
 		s.Log.Printf("round notification reconciliation: %v", err)
 	}
@@ -127,6 +131,21 @@ func (s *Service) Run(ctx context.Context) {
 				s.Log.Printf("round notification reconciliation: %v", err)
 			}
 			s.notifier.KickAll()
+		}
+	}
+}
+
+func (s *Service) collectFiles(ctx context.Context) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if err := s.Files.CollectGarbage(ctx, s.DB); err != nil && ctx.Err() == nil {
+				s.Log.Printf("file service garbage collection: %v", err)
+			}
 		}
 	}
 }

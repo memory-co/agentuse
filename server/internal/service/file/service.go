@@ -1,4 +1,4 @@
-// Package file stores bytes in isolated business namespaces, without database metadata.
+// Package file provides byte storage and immutable revisions for business file paths.
 package file
 
 import (
