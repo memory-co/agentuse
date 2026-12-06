@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, Settings as SettingsIcon } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { MobileNavigation, MorePage } from '@/components/MobileNavigation';
 import { MobilePageMenu, PageMenuScope } from '@/components/MobilePageMenu';
 import { ProfileMenu } from '@/components/ProfileMenu';
@@ -149,7 +149,8 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
       </Explore>;
   }
   const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';
-  const account = <ProfileMenu me={me} workspace={workspace} workspaces={workspaces} canCreate={instanceAdmin} />;
+  const account = <ProfileMenu me={me} workspace={workspace} workspaces={workspaces} canCreate={instanceAdmin}
+    settingsActive={section === 'settings'} />;
 
   return <PageMenuScope activeSidebar={help ? 'help' : 'page'}>
     <div className="relative isolate flex h-dvh min-w-0 flex-col overflow-hidden bg-background sm:flex-row sm:bg-canvas">
@@ -177,17 +178,6 @@ function DesktopNavigation({ section, account }: { section: Destination; account
         <Icon className="size-[17px]" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
       </a>)}
     </div>
-    <div className="flex w-full shrink-0 flex-col items-center gap-0.5">
-      <ShellSettingsLink active={section === 'settings'} />
-      {account}
-    </div>
+    {account}
   </nav>;
-}
-
-function ShellSettingsLink({ active }: { active: boolean }) {
-  const t = useT();
-  return <a href={workspaceHref('/settings')} aria-current={active ? 'page' : undefined} aria-label={t('nav.settings')} title={t('nav.settings')}
-    className="grid w-full place-items-center gap-1 rounded-md py-1.5 text-[10px] text-muted-foreground hover:bg-accent aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
-    <SettingsIcon className="size-4" /><span>{t('nav.settings')}</span>
-  </a>;
 }

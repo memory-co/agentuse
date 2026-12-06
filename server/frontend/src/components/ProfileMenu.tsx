@@ -20,7 +20,7 @@ type ProfileMenuProps = {
   me: User; workspace?: Workspace; workspaces: Workspace[]; canCreate: boolean;
 };
 
-export function ProfileMenu({ me, workspace, workspaces, canCreate }: ProfileMenuProps) {
+export function ProfileMenu({ me, workspace, workspaces, canCreate, settingsActive }: ProfileMenuProps & { settingsActive?: boolean }) {
   const t = useT();
   const mobile = useNavigationSurface() === 'mobile';
   const [open, setOpen] = useState(false);
@@ -40,8 +40,12 @@ export function ProfileMenu({ me, workspace, workspaces, canCreate }: ProfileMen
           {avatar}<PopoverTitle className="min-w-0 truncate font-semibold">{me.name || me.id}</PopoverTitle>
         </div>
         <WorkspacePicker {...workspaceOptions} />
-        <ProfileLanguageMenu />
       </>}
+      {workspace && <a href={workspaceHref('/settings')} onClick={close} aria-current={settingsActive ? 'page' : undefined}
+        className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-8 w-full justify-start gap-2 rounded-md px-2.5 aria-[current=page]:bg-nav-active max-sm:min-h-9' })}>
+        <Settings className="text-muted-foreground" aria-hidden="true" />{t('nav.settings')}
+      </a>}
+      {mobile ? <MobileProfileLanguage /> : <ProfileLanguageMenu />}
       <div className="mt-0.5 border-t pt-1">
         <Button size="sm" variant="ghost" className="w-full justify-start max-sm:min-h-9" disabled={logout.isPending} onClick={() => logout.mutate()}><LogOut />{t('nav.logout')}</Button>
       </div>
@@ -51,7 +55,6 @@ export function ProfileMenu({ me, workspace, workspaces, canCreate }: ProfileMen
 
 function MobileProfileOptions({ me, workspace, workspaces, canCreate, onSelect }: ProfileMenuProps & { onSelect: () => void }) {
   const t = useT();
-  const locale = useLocale();
   const identity = <>
     <ProfileAvatar name={me.name.trim() || me.id} />
     <span className="grid min-w-0 flex-1">
@@ -77,17 +80,18 @@ function MobileProfileOptions({ me, workspace, workspaces, canCreate, onSelect }
         <WorkspaceOptions active={workspace} workspaces={workspaces} canCreate={canCreate} onPick={onSelect} />
       </div>
     </details>
-    {workspace && <a href={workspaceHref('/settings')} onClick={onSelect}
-      className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-9 w-full justify-start gap-2 px-2.5' })}>
-      <Settings className="text-muted-foreground" />{t('nav.settings')}
-    </a>}
-    <div role="group" aria-label={t('profile.language')} className="flex flex-wrap items-center justify-between gap-1 px-2.5">
-      <span className="flex items-center gap-2"><Globe className="size-4 text-muted-foreground" aria-hidden="true" />{t('profile.language')}</span>
-      <div className="flex items-center gap-0.5">
-        {locales.map(language => <Button key={language.value} size="sm" variant={locale === language.value ? 'secondary' : 'ghost'}
-          className="min-h-9" aria-pressed={locale === language.value} lang={language.value === 'zh' ? 'zh-CN' : 'en'}
-          onClick={() => setLocale(language.value)}>{language.label}</Button>)}
-      </div>
-    </div>
   </>;
+}
+
+function MobileProfileLanguage() {
+  const t = useT();
+  const locale = useLocale();
+  return <div role="group" aria-label={t('profile.language')} className="flex flex-wrap items-center justify-between gap-1 px-2.5">
+    <span className="flex items-center gap-2"><Globe className="size-4 text-muted-foreground" aria-hidden="true" />{t('profile.language')}</span>
+    <div className="flex items-center gap-0.5">
+      {locales.map(language => <Button key={language.value} size="sm" variant={locale === language.value ? 'secondary' : 'ghost'}
+        className="min-h-9" aria-pressed={locale === language.value} lang={language.value === 'zh' ? 'zh-CN' : 'en'}
+        onClick={() => setLocale(language.value)}>{language.label}</Button>)}
+    </div>
+  </div>;
 }
