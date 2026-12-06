@@ -174,6 +174,11 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     statusAction,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
+  const columnWidth = cn(
+    issueView && 'max-w-5xl',
+    issueProperties && 'lg:max-w-none',
+    header && !resourcesOverlay && resourcesOpen && 'max-w-none',
+  );
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
     x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
     {!x.issue_id && <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
@@ -211,7 +216,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       : <IssueBinding conversationId={id} />
     : (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", issueView && "max-w-5xl")}>
+      <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", columnWidth)}>
         {!issueDetail && !x.issue_id && toolbar}
 
         {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
@@ -225,7 +230,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
         <div ref={bottom} />
       </div>
     </div>)}
-    {selectedRound === undefined && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", issueView && "max-w-5xl", issueView && !detail && "hidden")}>
+    {selectedRound === undefined && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", columnWidth, issueView && !detail && "hidden")}>
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
       {issueView && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`} initialTargets={x.issue_status === 'closed' ? [] : initialTargets} agents={x.issue_status === 'closed' ? [] : agents.data ?? []} users={[...new Set([x.user_id, x.created_by, ...messages.flatMap(m => [m.author_user_id, ...m.to_user_ids])].filter((value): value is string => !!value))]} placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')} busy={reply.isPending} onSend={(prompt,targets,users)=>reply.mutateAsync({conversation:x,prompt,targets,users})}/>
