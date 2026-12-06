@@ -124,7 +124,7 @@ export function Issues({ id, compact = false, update }: { id?: number; compact?:
         : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} /> : undefined}
       list={<section className="grid">
         <header className="workspace-pane-header justify-between">
-          <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.issues')} / </span>{view.name}</h1>
+          <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.rail.issues')} / </span>{view.name}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <HelpLink section="issues" />
             <Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>

@@ -39,18 +39,18 @@ export const featureHelp = {
 - 用 \`PUT /api/workspaces/{workspace_id}/issues/{issue_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
 
 ${apiDocs.zh}`],
-      ['事项、正文版本、Updates 和子事项', `## 事项的组成
+      ['事项、正文版本、更新和子事项', `## 事项的组成
 
-**事项**有独立编号和开关状态。正文修改产生新版本，状态变化独立记录。**Update** 可以引用一条或多条原始会话消息，也可以继续修订。
+**事项**有独立编号和开关状态。正文修改产生新版本，状态变化独立记录。**更新**可以引用一条或多条原始会话消息，也可以继续修订。
 
 每个事项可以有自己的会话，绑定关系是一对一。子事项之间的关系和执行子会话之间的关系各自独立。`],
       ['为什么无法绑定已有会话', `## 为什么绑定失败？
 
 确认两者位于同一个工作区，且你可以操作两条记录。事项或会话一旦绑定，就只能继续使用同一对绑定。
 
-### 为什么更新没有出现在 Updates？
+### 为什么事项中没有看到这条更新？
 
-用户发送的信息先成为会话消息。协调 Agent 发布关联原消息的 Update 后，才会出现在事项中。`],
+用户发送的信息先成为会话消息。协调智能体发布更新并关联原消息后，这条更新才会出现在事项中。`],
     ]),
     en: topics('en', [
       ['Track objectives, progress, and conversations', issueUseEn, 'server/issues/use/readme.en.md'],
@@ -78,18 +78,18 @@ It appears in the conversation first. Updates are published by the coordinating 
     zh: topics('zh', [
       ['配置和使用一个智能体', `## 创建智能体
 
-1. 确认工作区已有在线设备和启用的 Harness。
-2. 在智能体页面新建 Agent，选择设备与 Harness，填写指令，并按需要选择固定的 Skill 版本。
-3. 打开探索，在发送消息时选中这个 Agent。以后可以从详情打开历史版本，并以旧配置为基础发布新版。`],
-      ['通过 API 创建并发布配置', `## 接入 Agent API
+1. 确认工作区已有在线设备和启用的执行器。
+2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择技能版本。
+3. 打开探索，在发送消息时选中这个智能体。以后可以从详情打开历史版本，并以旧配置为基础发布新版。`],
+      ['通过 API 创建并发布配置', `## 接入智能体 API
 
-- \`POST /api/workspaces/{workspace_id}/agents\` 创建 Agent。
+- \`POST /api/workspaces/{workspace_id}/agents\` 创建智能体。
 - \`POST /api/workspaces/{workspace_id}/agents/{id}/versions\` 发布配置版本。
 
 ${apiDocs.zh}`],
-      ['Agent 身份和固定配置版本', `## Agent 与 AgentVersion
+      ['智能体身份和固定配置版本', `## 智能体与配置版本
 
-**Agent** 的 ID 用来选择收件人。**AgentVersion** 保存该版本的设备、Harness、模型配置、指令和 Skill 版本。执行记录可以追溯到派发时使用的版本。`],
+智能体 ID 用来选择收件人。配置版本（**AgentVersion**）保存该版本的设备、执行器、模型配置、指令和技能版本。执行记录可以追溯到派发时使用的版本。`],
       ['运行时选项为空时怎么检查', `## 为什么选不到运行时？
 
 确认当前工作区里有你可用的设备，且 Client 已报告所需的执行器。在 **设备** 页打开设备详情并启用它，再回到智能体配置。`],

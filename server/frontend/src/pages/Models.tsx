@@ -42,7 +42,7 @@ export function Models() {
     detail={item => <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">{state(item)}<span className="text-sm text-muted-foreground">{item.harness}</span></div>
       <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 text-sm">
-        <div><dt className="text-muted-foreground">Agent</dt><dd className="break-words">{item.agents.join(', ') || '—'}</dd></div>
+        <div><dt className="text-muted-foreground">{t('nav.rail.agents')}</dt><dd className="break-words">{item.agents.join(', ') || '—'}</dd></div>
         <div><dt className="text-muted-foreground">{t('v4.runs')}</dt><dd>{number(item.report?.runs)}</dd></div>
         <div><dt className="text-muted-foreground">{t('run.tokenInput')}</dt><dd>{number(item.report?.usage?.input_tokens)}</dd></div>
         <div><dt className="text-muted-foreground">{t('run.tokenOutput')}</dt><dd>{number(item.report?.usage?.output_tokens)}</dd></div>

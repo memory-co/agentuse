@@ -58,7 +58,6 @@ export function Agents({ me }: { me: User }) {
  const [editing,setEditing] = useState<Agent|null>(null);
  const [historyID,setHistoryID] = useState('');
  const history = useAgentVersions(historyID);
- const label = (zh:string,en:string)=> t('nav.language')==='English'?zh:en;
  function load(a:Agent,v?:AgentVersion){setEditorOpen(true);setEditing(a);setForm({id:a.id,name:v?.name??a.name,description:v?.description??a.description,runtime:rtKey({device_id:v?.device_id??a.device_id??'',harness:v?.harness??a.harness}),model:v?.model??a.model??'',instructions:v?.instructions??a.instructions??'',skills:(v?.skills??a.skills??[]).map(s=>s.skill_version_id)});}
  const save = useSaveAgent();
  const del = useDeleteAgent();
@@ -71,8 +70,8 @@ export function Agents({ me }: { me: User }) {
  const entries = agents.data ?? [];
  const harnesses = [...new Set(entries.map(agent => agent.harness))].filter(Boolean).sort();
  return <>
-  <Catalog title={t('nav.agents')} helpSection="agents" entries={entries} identify={agent => agent.id} name={name}
-    empty={agents.isPending ? <Loading /> : agents.isError ? <ErrorState error={agents.error} /> : undefined}
+  <Catalog title={t('nav.rail.agents')} helpSection="agents" entries={entries} identify={agent => agent.id} name={name}
+    empty={agents.isPending ? <Loading /> : agents.isError ? <ErrorState error={agents.error} /> : entries.length === 0 ? t('agents.empty') : undefined}
     badges={agent => <span className="block text-xs font-normal text-muted-foreground">@{agent.id}</span>}
     actions={<Button size="sm" onClick={() => { save.reset(); setForm(empty); setEditing(null); setEditorOpen(true); }}>{t('agents.newTitle')}</Button>}
     personal={[{ id: 'mine', label: t('v4.mine'), matches: agent => agent.user_id === me.id }]}
@@ -89,43 +88,43 @@ export function Agents({ me }: { me: User }) {
         <p>{agent.description}</p><p>{devices.data?.find(device => device.id === agent.device_id)?.name || agent.device_id} · {agent.harness}</p>
         {agent.model && <p>{t('run.model')} · {agent.model}</p>}
       </div>
-      {!!agent.skills?.length && <div><h3 className="mb-2 font-medium">Skills</h3><ul className="space-y-1 text-sm">
+      {!!agent.skills?.length && <div><h3 className="mb-2 font-medium">{t('agents.skills')}</h3><ul className="space-y-1 text-sm">
         {agent.skills?.map(skill => <li key={skill.skill_version_id}>{skills.data?.find(item => item.id === skill.skill_id)?.current_version.name ?? skill.skill_id}</li>)}
       </ul></div>}
       <div className="flex flex-wrap gap-1">
-        {(me.role === 'admin' || agent.user_id === me.id) && <><Button variant="outline" size="sm" onClick={() => { save.reset(); load(agent); }}>{label('编辑', 'Edit')}</Button>
+        {(me.role === 'admin' || agent.user_id === me.id) && <><Button variant="outline" size="sm" onClick={() => { save.reset(); load(agent); }}>{t('common.edit')}</Button>
           <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(agent.id)}>
             <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('common.delete')}><Trash2 /></Button>
           </Confirm></>}
-        <Button variant="outline" size="sm" aria-expanded={historyID === agent.id} onClick={() => setHistoryID(historyID === agent.id ? '' : agent.id)}>{label('历史版本', 'History')}</Button>
+        <Button variant="outline" size="sm" aria-expanded={historyID === agent.id} onClick={() => setHistoryID(historyID === agent.id ? '' : agent.id)}>{t('agents.history')}</Button>
       </div>
       {del.isError && <ErrorState error={del.error} />}
       {historyID === agent.id && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> : <div className="grid gap-2">
         {history.data.map(version => <details key={version.id} className="rounded-md border p-2 text-sm">
           <summary>v{version.version} · {version.name} · {new Date(version.created_at * 1000).toLocaleString()}</summary>
           <pre className="my-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(version, null, 2)}</pre>
-          {(me.role === 'admin' || agent.user_id === me.id) && <Button variant="outline" size="sm" onClick={() => load(agent, version)}>{label('以此配置发布新版本', 'Use this configuration')}</Button>}
+          {(me.role === 'admin' || agent.user_id === me.id) && <Button variant="outline" size="sm" onClick={() => load(agent, version)}>{t('agents.useVersion')}</Button>}
         </details>)}
       </div>)}
     </section>}
   />
   <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="sm:max-w-3xl">
-    <DialogTitle>{editing ? label('发布 Agent 新版本', 'Publish Agent version') : t('agents.newTitle')}</DialogTitle>
+    <DialogTitle>{editing ? t('agents.publishTitle') : t('agents.newTitle')}</DialogTitle>
     <DialogDescription>{t('agents.newText')}</DialogDescription>
   <form className="grid gap-3" onSubmit={e=>{e.preventDefault();submit();}}>
    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.5fr)]">
-    <Input aria-label="Agent ID" placeholder={t('agents.idPlaceholder')} value={form.id} disabled={!!editing} onChange={e=>setForm({...form,id:e.target.value})}/>
+    <Input aria-label={t('agents.id')} placeholder={t('agents.idPlaceholder')} value={form.id} disabled={!!editing} onChange={e=>setForm({...form,id:e.target.value})}/>
     <Input aria-label={t('common.name')} placeholder={t('agents.namePlaceholder')} required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/>
     <RuntimeSelect className="min-w-0" value={form.runtime} onChange={runtime=>setForm({...form,runtime})} devices={devices.data} userId={editing?.user_id??me.id}/>
    </div>
    <Input aria-label={t('common.description')} placeholder={t('common.description')} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/>
-   <Input aria-label="Model" placeholder={label('Model（可选）','Model (optional)')} value={form.model} onChange={e=>setForm({...form,model:e.target.value})}/>
-   <Textarea aria-label="AGENTS.md" placeholder="AGENTS.md" rows={6} value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})}/>
-   <Popover><PopoverTrigger render={<Button type="button" variant="outline" className="w-fit justify-start" />}>Skills · {form.skills.length}</PopoverTrigger><PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]"><Command><CommandInput placeholder={label('搜索 skill 和版本','Search skills and versions')}/><CommandList><CommandEmpty>{label('没有可用 skill','No skills available')}</CommandEmpty>{versions.data?.filter(v=>skills.data?.find(s=>s.id===v.skill_id)?.user_id===(editing?.user_id??me.id)).map(v=><CommandItem key={v.id} value={`${v.name} v${v.version} ${v.id}`} onSelect={()=>setForm(f=>({...f,skills:f.skills.includes(v.id)?f.skills.filter(id=>id!==v.id):[...f.skills.filter(id=>versions.data?.find(x=>x.id===id)?.skill_id!==v.skill_id),v.id]}))}><span className="mr-2">{form.skills.includes(v.id)?'✓':'○'}</span>{v.name} · v{v.version} <span className="ml-2 text-xs text-muted-foreground">{v.skill_id.slice(0,8)}</span></CommandItem>)}</CommandList></Command></PopoverContent></Popover>
+   <Input aria-label={t('run.model')} placeholder={t('agents.optionalModel')} value={form.model} onChange={e=>setForm({...form,model:e.target.value})}/>
+   <Textarea aria-label={t('agents.instructions')} placeholder="AGENTS.md" rows={6} value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})}/>
+   <Popover><PopoverTrigger render={<Button type="button" variant="outline" className="w-fit justify-start" />}>{t('agents.skillCount', { count: form.skills.length })}</PopoverTrigger><PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]"><Command><CommandInput placeholder={t('agents.searchSkills')}/><CommandList><CommandEmpty>{t('agents.noSkills')}</CommandEmpty>{versions.data?.filter(v=>skills.data?.find(s=>s.id===v.skill_id)?.user_id===(editing?.user_id??me.id)).map(v=><CommandItem key={v.id} value={`${v.name} v${v.version} ${v.id}`} onSelect={()=>setForm(f=>({...f,skills:f.skills.includes(v.id)?f.skills.filter(id=>id!==v.id):[...f.skills.filter(id=>versions.data?.find(x=>x.id===id)?.skill_id!==v.skill_id),v.id]}))}><span className="mr-2">{form.skills.includes(v.id)?'✓':'○'}</span>{v.name} · v{v.version} <span className="ml-2 text-xs text-muted-foreground">{v.skill_id.slice(0,8)}</span></CommandItem>)}</CommandList></Command></PopoverContent></Popover>
    {form.skills.map(id=><div key={id} className="text-sm">{versions.data?.find(v=>v.id===id)?.name??id} · v{versions.data?.find(v=>v.id===id)?.version??'?'} <Button variant="ghost" type="button" onClick={()=>setForm({...form,skills:form.skills.filter(x=>x!==id)})}>×</Button></div>)}
    {versions.isError&&<ErrorState error={versions.error}/>}
    {save.isError&&<ErrorState error={save.error}/>}
-   <div className="flex gap-2"><Button type="submit" disabled={!form.runtime||save.isPending||versions.isPending}>{editing?label('发布新版本','Publish version'):t('common.create')}</Button><Button type="button" variant="outline" onClick={()=>setEditorOpen(false)}>{t('common.cancel')}</Button></div>
+   <div className="flex gap-2"><Button type="submit" disabled={!form.runtime||save.isPending||versions.isPending}>{editing?t('agents.publish'):t('common.create')}</Button><Button type="button" variant="outline" onClick={()=>setEditorOpen(false)}>{t('common.cancel')}</Button></div>
   </form>
   </DialogContent></Dialog>
  </>;
