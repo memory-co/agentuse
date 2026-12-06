@@ -10,7 +10,7 @@
 2. **受理。** Client 上报 `accepted` 时带回实际的 `run_id` 和 `input_id`，Server 写入 `runs` 和 `run_inputs`。如图，一条 M1 可进入不同 Agent 的 R1、R2，R1 也可以继续受理 M2。适配器的受理结果决定补充输入进入哪个 Run。
 3. **交互与完成。** Client 在原生 `session_id` 下上报执行事件。用户可以回答原生提问或请求取消，执行终态以 Client 的 `result` 为准。需要生成最终回复时，runService 保存结果，conversationService 写入回复，两者在同一事务提交。`runs.result_message_id` 指向回复，回复的 `reply_to_message_id` 指向首条输入。
 
-同一设备和原生 session 下，事件按 `event_seq` 去重。断线重连时沿用原输入标识，并根据已保存的收据恢复。一次会话轮次可以包含多个 Run。[设备连接与运行容量](../deviceService/readme.md)
+同一设备和原生 session 下，事件按 `event_seq` 去重。断线重连时沿用原输入标识，并根据已保存的收据恢复。一次会话轮次可以包含多个 Run。[设备连接与运行容量](../deviceService/readme.md) · [本机命令和事件协议](../harnessctl/readme.md)
 
 ### 2. 数据库表
 

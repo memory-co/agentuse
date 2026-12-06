@@ -4,7 +4,7 @@
 
 These documents describe the platform’s design and invariants. Open them under **Settings → Platform → Design docs**.
 
-| 服务 | 简体中文 | English |
+| 主题 | 简体中文 | English |
 | --- | --- | --- |
 | `viewService` | [视图服务](viewService/readme.md) | [View service](viewService/readme.en.md) |
 | `conversationService` | [会话服务](conversationService/readme.md) | [Conversation service](conversationService/readme.en.md) |
@@ -12,5 +12,6 @@ These documents describe the platform’s design and invariants. Open them under
 | `fileService` | [文件服务](fileService/readme.md) | [File service](fileService/readme.en.md) |
 | `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
 | `deviceService` | [设备服务](deviceService/readme.md) | [Device service](deviceService/readme.en.md) |
+| `harnessctl` | [执行器协议](harnessctl/readme.md) | [Harness protocol](harnessctl/readme.en.md) |
 | `workspaceService` | [工作空间服务](workspaceService/readme.md) | [Workspace service](workspaceService/readme.en.md) |
 | `agentService` | [智能体服务](agentService/readme.md) | [Agent service](agentService/readme.en.md) |

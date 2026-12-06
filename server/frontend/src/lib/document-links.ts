@@ -8,6 +8,7 @@ const routes = new Map([
   ['platform/fileService/readme.md', '/settings/design/file'],
   ['platform/runService/readme.md', '/settings/design/run'],
   ['platform/deviceService/readme.md', '/settings/design/device'],
+  ['platform/harnessctl/readme.md', '/settings/design/harnessctl'],
   ['platform/workspaceService/readme.md', '/settings/design/workspace'],
   ['platform/userService/readme.md', '/settings/design/user'],
   ['platform/agentService/readme.md', '/settings/design/agent'],

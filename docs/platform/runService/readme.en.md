@@ -10,7 +10,7 @@ When someone sends an Agent a message, the input may wait for dispatch or join w
 2. **Acceptance.** The Client reports the actual `run_id` and `input_id` with `accepted`. The server writes `runs` and `run_inputs`. In the diagram, M1 enters R1 and R2 through different Agents, and R1 also accepts M2. The adapter's acceptance determines which Run gets the follow-up.
 3. **Interaction and completion.** The Client reports execution events under its native `session_id`. Users can answer native requests or request cancellation. The Client's `result` establishes the terminal state. When the run produces a reply, runService saves the result and conversationService writes the reply in one transaction. `runs.result_message_id` points to the reply, whose `reply_to_message_id` points to the first input.
 
-Events are deduplicated by `event_seq` within a device and native session. Reconnection reuses input identities and recovers from saved receipts. A conversation round can include several Runs. [Device connections and capacity](../deviceService/readme.en.md)
+Events are deduplicated by `event_seq` within a device and native session. Reconnection reuses input identities and recovers from saved receipts. A conversation round can include several Runs. [Device connections and capacity](../deviceService/readme.en.md) · [Local command and event protocol](../harnessctl/readme.en.md)
 
 ### 2. Database tables
 
