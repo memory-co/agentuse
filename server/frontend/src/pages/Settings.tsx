@@ -1,18 +1,15 @@
 import { useState } from 'react';
-import { ArrowUpCircle, BookOpen, Building2, ChevronDown, ChevronRight, Globe, ListOrdered, LogOut, Settings2, Settings as SettingsIcon, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DocumentTopics } from '@/components/DocumentTopics';
-import { ProfileAvatar } from '@/components/ProfileMenu';
-import { WorkspaceOptions } from '@/components/WorkspacePicker';
+import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { platformDocs } from '@/help/platform';
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/Shared';
 import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
 import { Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
-import { useLogout } from '@/services/session';
 import { useRenameWorkspace, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
 import { workspaceHref } from '@/lib/workspace';
@@ -61,63 +58,6 @@ function SettingsLinks({ groups, active, onSelect }: { groups: SettingsGroup[]; 
   </div>;
 }
 
-export function MobileSettingsMenu({ displayed, section, me, workspace, workspaces, instanceAdmin }: {
-  displayed: boolean; section?: string; me: User; workspace: Workspace; workspaces: Workspace[]; instanceAdmin: boolean;
-}) {
-  const t = useT();
-  const locale = useLocale();
-  const logout = useLogout();
-  const [open, setOpen] = useState(false);
-  const { groups, active } = useSettingsNavigation(section, me.role === 'admin', instanceAdmin);
-  const close = () => setOpen(false);
-  const profileActive = displayed && active.id === 'profile';
-  const links = groups.map(group => ({ ...group, pages: group.pages.filter(page => page.id !== 'profile') }));
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button size="icon-lg" variant="outline" className={cn('size-11 rounded-full', displayed && 'bg-accent')}
-      aria-label={t('nav.settings')} title={t('nav.settings')} />}>
-      <SettingsIcon className="size-5" strokeWidth={1.9} />
-    </PopoverTrigger>
-    <PopoverContent align="end" sideOffset={8} className="max-h-[min(80dvh,var(--available-height))] w-72 max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-2xl p-2">
-      <PopoverTitle className="sr-only">{t('nav.settings')}</PopoverTitle>
-      <a href={workspaceHref('/settings/profile')} onClick={close} aria-current={profileActive ? 'page' : undefined}
-        className="flex min-h-12 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-accent">
-        <ProfileAvatar name={me.name.trim() || me.id} />
-        <span className="grid min-w-0 flex-1">
-          <span className="truncate font-semibold">{me.name || me.id}</span>
-          <span className="truncate text-xs text-muted-foreground">{me.email}</span>
-        </span>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </a>
-      <details className="group rounded-lg open:bg-muted/50">
-        <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 text-sm hover:bg-accent focus-visible:outline-ring [&::-webkit-details-marker]:hidden"
-          aria-label={t('workspace.switchCurrent', { name: workspace.name })}>
-          <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>{t('workspace.title')}</span>
-          <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{workspace.name}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
-        </summary>
-        <div className="px-1 pb-1 [&_button]:min-h-9">
-          <WorkspaceOptions active={workspace} workspaces={workspaces} canCreate={instanceAdmin} onPick={close} />
-        </div>
-      </details>
-      <div className="border-y py-2">
-        <SettingsLinks groups={links} active={displayed ? active.id : undefined} onSelect={close} />
-      </div>
-      <div role="group" aria-label={t('profile.language')} className="flex flex-wrap items-center justify-between gap-1 px-2.5">
-        <span className="flex items-center gap-2"><Globe className="size-4 text-muted-foreground" aria-hidden="true" />{t('profile.language')}</span>
-        <div className="flex items-center gap-0.5">
-          {locales.map(language => <Button key={language.value} size="sm" variant={locale === language.value ? 'secondary' : 'ghost'}
-            className="min-h-9" aria-pressed={locale === language.value} lang={language.value === 'zh' ? 'zh-CN' : 'en'}
-            onClick={() => setLocale(language.value)}>{language.label}</Button>)}
-        </div>
-      </div>
-      <Button size="sm" variant="ghost" className="min-h-9 w-full justify-start" disabled={logout.isPending} onClick={() => logout.mutate()}>
-        <LogOut />{t('nav.logout')}
-      </Button>
-    </PopoverContent>
-  </Popover>;
-}
-
 export function Settings({ section, designTopic, me, instanceAdmin, workspace }: {
   section?: string; designTopic?: string; me: User; instanceAdmin: boolean; workspace: Workspace;
 }) {
@@ -139,10 +79,10 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       </select>
     </div>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    <aside className="workspace-subnav hidden sm:block">
-      <div className="workspace-pane-header bg-sidebar text-sm font-semibold">{t('nav.settings')}</div>
-      <div className="p-2.5 pt-4"><SettingsLinks groups={groups} active={active.id} /></div>
-    </aside>
+    <WorkspaceSidebar>{onSelect => <>
+      <div className="workspace-pane-header hidden bg-sidebar text-sm font-semibold sm:flex">{t('nav.settings')}</div>
+      <div className="p-2.5 sm:pt-4"><SettingsLinks groups={groups} active={active.id} onSelect={onSelect} /></div>
+    </>}</WorkspaceSidebar>
     <section className={cn('min-h-0 min-w-0 flex-1', showDesign ? 'flex flex-col overflow-hidden' : 'overflow-auto')}>
       <header className={cn("workspace-pane-header justify-between", !showDesign && "hidden sm:flex")}>
         <div className="inline-flex items-center gap-2 text-sm font-medium">

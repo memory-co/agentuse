@@ -28,7 +28,7 @@ import { Explore } from '@/pages/Explore';
 import { Issues } from '@/pages/Issues';
 import { Login } from '@/pages/Login';
 import { Models } from '@/pages/Models';
-import { MobileSettingsMenu, Settings, type SettingsSection } from '@/pages/Settings';
+import { Settings, type SettingsSection } from '@/pages/Settings';
 
 // 进门先问 GET /api/me:401 显示登录页，否则是壳。admin 和普通用户共用这一套，只是导航项不同。
 export function App({ initialActivation }: { initialActivation: LoginActivation | null }) {
@@ -145,9 +145,8 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   return <PageMenuScope>
     <div className="relative isolate flex h-dvh min-w-0 flex-col overflow-hidden bg-background sm:flex-row sm:bg-canvas">
       {mobile ? <header className="flex shrink-0 items-center justify-between px-3.5 pb-2 pt-[max(.5rem,env(safe-area-inset-top))]">
-        <div><MobilePageMenu showPageLinks={!help && section !== 'settings' && section !== 'more'} /></div>
-        <MobileSettingsMenu displayed={section === 'settings'} section={settingsSection}
-          me={me} workspace={workspace} workspaces={workspaces} instanceAdmin={instanceAdmin} />
+        <div><MobilePageMenu showPageLinks={!help && section !== 'more'} /></div>
+        {account}
       </header> : <DesktopNavigation section={section} account={account} />}
       <main id="main-content" tabIndex={-1} className={cn('workspace-frame', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>
         {/* Keep drafts and view state available when returning from Help. */}
