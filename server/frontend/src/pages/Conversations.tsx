@@ -90,14 +90,14 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const fileDraft = useMessageFiles();
   const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
-  const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [conversationView, setConversationView] = useState<IssueConversationView>('conversation');
   const activeView = view ?? conversationView;
   const issueView = activeView === 'issue';
-  const resourcesOverlay = useIsMobile(1024);
-  const resourcesId = useId();
-  const resourcesTrigger = useRef<HTMLButtonElement>(null);
-  const resourcesPane = useRef<HTMLDivElement>(null);
+  const sidebarOverlay = useIsMobile(1024);
+  const sidebarId = useId();
+  const sidebarTrigger = useRef<HTMLButtonElement>(null);
+  const sidebarPane = useRef<HTMLDivElement>(null);
   const fileReturnFocus = useRef<HTMLElement | null>(null);
   const composer = useRef<HTMLDivElement>(null);
   const openFiles = (file?: Attachment, returnFocus = document.activeElement as HTMLElement | null) => {
@@ -110,9 +110,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     fileReturnFocus.current = composer.current?.querySelector('textarea') ?? fileReturnFocus.current;
     setFilesOpen(false);
   };
-  const closeResources = () => {
-    setResourcesOpen(false);
-    resourcesTrigger.current?.focus();
+  const closeSidebar = () => {
+    setSidebarOpen(false);
+    if (!sidebarOverlay) sidebarTrigger.current?.focus();
   };
 
   const q = useConversation(id, selectedRound);
@@ -136,10 +136,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     <header className="workspace-pane-header flex-nowrap">
       <div className="flex min-w-0 items-center gap-2">
         {header}
-        <IssueViewSwitch view={activeView} onChange={next => {
-          setConversationView(next);
-          if (next === 'issue') setResourcesOpen(false);
-        }} />
+        <IssueViewSwitch view={activeView} onChange={setConversationView} />
       </div>
       {action}
     </header>;
@@ -151,8 +148,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     }
   }, [count, issueView, selectedMessage, selectedRound]);
   useEffect(() => {
-    if (resourcesOpen && !resourcesOverlay) resourcesPane.current?.focus({ preventScroll: true });
-  }, [resourcesOpen, resourcesOverlay]);
+    if (sidebarOpen && !sidebarOverlay) sidebarPane.current?.focus({ preventScroll: true });
+  }, [sidebarOpen, sidebarOverlay]);
   if (isInvalidConversationRound(selectedRound)) return <>{paneHeader()}<ErrorState error={t('nest.invalidRound')} /></>;
   if (q.isPending) return <>{paneHeader()}<div className="px-6"><Loading /></div></>;
   if (q.isError) return <>{paneHeader()}<div className="px-6 py-6"><ErrorState error={q.error} /></div></>;
@@ -174,10 +171,12 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     statusAction,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
+  const hasSidebar = !!header && (!issueView || !!issueProperties);
+  const dockedSidebar = hasSidebar && !sidebarOverlay;
   const columnWidth = cn(
     issueView && 'max-w-5xl',
-    issueProperties && 'lg:max-w-none',
-    header && !resourcesOverlay && resourcesOpen && 'max-w-none',
+    !header && issueProperties && 'lg:max-w-none',
+    dockedSidebar && sidebarOpen && 'max-w-none',
   );
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
     x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
@@ -192,22 +191,30 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       </Confirm>}
     </div>
   </div>;
-  const resourcesLabel = t('conversation.resources');
-  const resourcesButton = <Button ref={resourcesTrigger} variant={resourcesOpen ? 'secondary' : 'ghost'} size="icon" className="ml-auto shrink-0"
-    aria-label={resourcesLabel} title={resourcesLabel}
-    aria-expanded={resourcesOverlay ? undefined : resourcesOpen} aria-controls={resourcesOverlay ? undefined : resourcesId}
-    onClick={resourcesOverlay ? undefined : () => setResourcesOpen(open => !open)}><PanelRight /></Button>;
-  const resourcesAction = resourcesOverlay ? <Sheet open={resourcesOpen} onOpenChange={setResourcesOpen}>
-    <SheetTrigger render={resourcesButton} />
+  const sidebarLabel = t(issueView ? 'issue.properties' : 'conversation.resources');
+  const issueSidebar = issueProperties && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+    <h2 className="mb-5 text-sm font-semibold">{sidebarLabel}</h2>
+    <IssueProperties {...issueProperties} />
+  </div>;
+  const sidebarContent = issueView ? issueSidebar : <ConversationResources conversation={x} open={sidebarOpen}
+    onOpenChild={closeSidebar} onOpenFiles={(file, trigger) => {
+      if (sidebarOverlay) setSidebarOpen(false);
+      openFiles(file, sidebarOverlay ? sidebarTrigger.current : trigger);
+    }} />;
+  const sidebarButton = <Button ref={sidebarTrigger} variant={sidebarOpen ? 'secondary' : 'ghost'} size="icon" className="ml-auto shrink-0"
+    aria-label={sidebarLabel} title={sidebarLabel}
+    aria-expanded={sidebarOverlay ? undefined : sidebarOpen} aria-controls={sidebarOverlay ? undefined : sidebarId}
+    onClick={sidebarOverlay ? undefined : () => setSidebarOpen(open => !open)}><PanelRight /></Button>;
+  const sidebarAction = sidebarOverlay ? <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
+    <SheetTrigger render={sidebarButton} />
     <SheetContent showCloseButton={false} className="gap-0 pt-[env(safe-area-inset-top)] outline-none data-[side=right]:w-[min(22rem,calc(100%-2rem))]"
-      finalFocus={() => filesOpen ? false : resourcesTrigger.current ?? false}>
-      <SheetTitle className="sr-only">{resourcesLabel}</SheetTitle>
-      <ConversationResources conversation={x} open={resourcesOpen} onOpenChild={() => setResourcesOpen(false)}
-        onOpenFiles={file => { setResourcesOpen(false); openFiles(file, resourcesTrigger.current); }} />
+      finalFocus={() => filesOpen ? false : sidebarTrigger.current ?? false}>
+      <SheetTitle className="sr-only">{sidebarLabel}</SheetTitle>
+      {sidebarContent}
     </SheetContent>
-  </Sheet> : resourcesButton;
+  </Sheet> : sidebarButton;
   return <>
-   {paneHeader(!issueView || detail ? resourcesAction : undefined)}
+   {paneHeader(hasSidebar ? sidebarAction : undefined)}
    <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {issueDetail && toolbar}
@@ -223,7 +230,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
         {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
         {issueView && detail ? <IssuePanel detail={detail} selectedUpdate={selectedUpdate}>
-          {issueProperties && <CompactIssueProperties {...issueProperties} />}
+          {!header && issueProperties && <CompactIssueProperties {...issueProperties} />}
         </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles} spacious={!!header} />
         {q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x}/>)}
         </div>)}
@@ -237,17 +244,16 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
 
     </div>}
    </div>
-   {issueProperties && <aside className="hidden min-h-0 w-64 shrink-0 overflow-y-auto border-l bg-panel/70 px-5 py-5 lg:block xl:w-72 2xl:w-80" aria-label={t('issue.properties')}>
-     <h2 className="mb-5 text-sm font-semibold">{t('issue.properties')}</h2>
-     <IssueProperties {...issueProperties} />
+   {!header && issueSidebar && <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-l bg-panel/70 lg:flex xl:w-72 2xl:w-80" aria-label={sidebarLabel}>
+     {issueSidebar}
    </aside>}
-   {header && !resourcesOverlay && <aside id={resourcesId} aria-label={resourcesLabel}
-     ref={pane => { if (pane) pane.inert = !resourcesOpen; }}
+   {dockedSidebar && <aside id={sidebarId} aria-label={sidebarLabel} aria-hidden={!sidebarOpen}
+     ref={pane => { if (pane) pane.inert = !sidebarOpen; }}
      className={cn('min-h-0 shrink-0 overflow-hidden motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out',
-       resourcesOpen ? 'w-72 xl:w-80' : 'w-0')}
-     onKeyDown={event => { if (event.key === 'Escape') closeResources(); }}>
-     <div ref={resourcesPane} tabIndex={-1} className="flex h-full w-72 flex-col border-l bg-panel outline-none xl:w-80">
-       <ConversationResources conversation={x} open={resourcesOpen} onOpenChild={closeResources} onOpenFiles={openFiles} />
+       sidebarOpen ? 'w-72 xl:w-80' : 'w-0')}
+     onKeyDown={event => { if (event.key === 'Escape') closeSidebar(); }}>
+     <div ref={sidebarPane} tabIndex={-1} className="flex h-full w-72 flex-col border-l bg-panel outline-none xl:w-80">
+       {sidebarContent}
      </div>
    </aside>}
    <FileManager open={filesOpen} onOpenChange={setFilesOpen} conversation={id}
