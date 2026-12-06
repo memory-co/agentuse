@@ -6,8 +6,8 @@
 
 ### 1. 初始化和成员角色
 
-- v4 从空库初始化，并创建 ID 为 `default`、初始名称为 `Default` 的工作空间。额外的工作空间由实例管理员创建，创建者同时成为新空间的首位管理员。工作空间可以改名，链接继续使用稳定的 ID。
-- 一个账号通过 `workspace_members` 加入多个工作空间。`admin` 和 `user` 是成员在该空间里的角色。工作空间管理员可以改名、添加或移除成员以及调整角色。移除或降级后，空间必须仍有一名管理员。
+- v4 从空库初始化，并创建 ID 为 `default`、名称为 `Default` 的工作空间。额外的工作空间由实例管理员创建，创建者同时成为新空间的首位管理员。工作空间名称和链接使用的 ID 均在创建时确定。
+- 一个账号通过 `workspace_members` 加入多个工作空间。`admin` 和 `user` 是成员在该空间里的角色。工作空间管理员可以添加或移除成员以及调整角色。移除或降级后，空间必须仍有一名管理员。
 - 实例角色用于创建工作空间和实例级运维。访问空间内的业务接口时，Server 先确认调用者在该空间的成员资格和角色，再检查具体资源的所有者或参与者权限。
 
 ### 2. 数据归属和连接
@@ -32,8 +32,7 @@
 | --- | --- |
 | 列出当前账号加入的空间 | `GET /api/workspaces` |
 | 创建空间 | `POST /api/workspaces`，需要实例管理员权限 |
-| 重命名空间 | `PATCH /api/workspaces/{workspace_id}` |
 | 添加现有账号或调整角色 | `PUT /api/workspaces/{workspace_id}/members/{id}` |
 | 移除成员 | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
 
-改名和成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md) · [用户服务](../userService/readme.md)
+成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md) · [用户服务](../userService/readme.md)

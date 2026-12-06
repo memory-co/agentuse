@@ -6,8 +6,8 @@
 
 ### 1. Initialization and membership
 
-- A fresh v4 database starts with a workspace whose ID is `default` and whose initial name is `Default`. An instance administrator can create another workspace and becomes its first administrator. Renaming a workspace preserves the ID used in links.
-- An account joins workspaces through `workspace_members`. The `admin` and `user` roles are specific to each membership. Workspace administrators can rename their workspace, add or remove members, and update member roles. Each workspace needs at least one administrator after a removal or downgrade.
+- A fresh v4 database starts with a workspace named `Default` whose ID is `default`. An instance administrator can create another workspace and becomes its first administrator. The name and the ID used in links are fixed at creation.
+- An account joins workspaces through `workspace_members`. The `admin` and `user` roles are specific to each membership. Workspace administrators can add or remove members and update member roles. Each workspace needs at least one administrator after a removal or downgrade.
 - The instance role governs workspace creation and instance-wide administration. For a workspace API request, the Server resolves membership and role before checking access to the requested resource.
 
 ### 2. Record ownership and connections
@@ -32,8 +32,7 @@ One Client can register with multiple workspaces on the same Server URL. Each re
 | --- | --- |
 | List the current account's workspaces | `GET /api/workspaces` |
 | Create a workspace | `POST /api/workspaces`, requires an instance administrator |
-| Rename a workspace | `PATCH /api/workspaces/{workspace_id}` |
 | Add an existing account or change its role | `PUT /api/workspaces/{workspace_id}/members/{id}` |
 | Remove a member | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
 
-Renaming and membership management require the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md) · [User service](../userService/readme.en.md)
+Membership management requires the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md) · [User service](../userService/readme.en.md)

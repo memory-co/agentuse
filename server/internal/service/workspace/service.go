@@ -106,27 +106,3 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 	}
 	return tx.Commit().Error
 }
-
-func (s *Service) Rename(ctx context.Context, id, actor, name string) (sdk.Workspace, error) {
-	name, err := validName(name)
-	if err != nil {
-		return sdk.Workspace{}, err
-	}
-	tx, err := database.Begin(ctx, s.DB)
-	if err != nil {
-		return sdk.Workspace{}, err
-	}
-	defer tx.Rollback()
-	var current models.WorkspaceMember
-	if err = tx.Take(&current, "workspace_id=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
-		return sdk.Workspace{}, database.ErrNotFound
-	}
-	var record models.Workspace
-	if err = tx.Take(&record, "id=?", id).Error; err != nil {
-		return sdk.Workspace{}, err
-	}
-	if err = tx.Model(&record).Update("name", name).Error; err != nil {
-		return sdk.Workspace{}, err
-	}
-	return sdk.Workspace{ID: id, Name: name, Role: sdk.RoleAdmin, CreatedAt: record.CreatedAt}, tx.Commit().Error
-}

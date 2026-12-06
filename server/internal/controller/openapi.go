@@ -342,7 +342,6 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	bind("GET", "/api/workspaces", "list-workspaces", "列出账号加入的工作区", "workspace", user, nil, []agentuse.Workspace{}, 200, s.handleListWorkspaces)
 	bind("POST", "/api/workspaces", "create-workspace", "创建工作区", "workspace", admin, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 201, s.handleCreateWorkspace)
-	bind("PATCH", "/api/workspaces/{workspace_id}", "rename-workspace", "重命名工作区", "workspace", apiAccess{security: config.Security}, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleRenameWorkspace)))
 	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	return api.OpenAPI()

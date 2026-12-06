@@ -1,16 +1,13 @@
-import { useState } from 'react';
 import { ArrowLeft, ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { platformDocs } from '@/help/platform';
-import { Input } from '@/components/ui/input';
-import { ErrorState } from '@/components/Shared';
 import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
 import { Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
-import { useRenameWorkspace, type Workspace } from '@/services/workspaces';
+import type { Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
 import { workspaceHref } from '@/lib/workspace';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
@@ -93,7 +90,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
-    : active.id === 'general' ? <WorkspaceGeneral key={workspace.workspace_id} workspace={workspace} admin={me.role === 'admin'} />
+    : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} />
     : <div className="grid gap-3">
       <p className="font-medium">{me.name}</p>
       <p className="break-all text-sm text-muted-foreground">{me.id}</p>
@@ -120,18 +117,19 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   </div>;
 }
 
-function WorkspaceGeneral({ workspace, admin }: { workspace: Workspace; admin: boolean }) {
+function WorkspaceGeneral({ workspace }: { workspace: Workspace }) {
   const t = useT();
-  const [name, setName] = useState(workspace.name);
-  const rename = useRenameWorkspace(workspace.workspace_id);
-  return <form className="grid max-w-lg gap-3" onSubmit={event => {
-    event.preventDefault();
-    if (name.trim()) rename.mutate(name.trim());
-  }}>
-    <label className="grid gap-2 text-sm">{t('workspace.name')}
-      <Input maxLength={191} value={name} readOnly={!admin} onChange={event => setName(event.target.value)} />
-    </label>
-    {admin && <Button type="submit" size="sm" className="w-fit" disabled={rename.isPending || !name.trim() || name.trim() === workspace.name}>{t('workspace.rename')}</Button>}
-    {rename.isError && <ErrorState error={rename.error} />}
-  </form>;
+  return <div className="grid max-w-lg gap-2">
+    <dl className="divide-y rounded-lg border text-sm">
+      <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+        <dt className="font-medium">{t('workspace.name')}</dt>
+        <dd className="break-words sm:text-right">{workspace.name}</dd>
+      </div>
+      <div className="grid gap-1 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-4">
+        <dt className="font-medium">{t('workspace.identifier')}</dt>
+        <dd className="break-all font-mono sm:text-right">{workspace.workspace_id}</dd>
+      </div>
+    </dl>
+    <p className="text-xs text-muted-foreground">{t('workspace.identityFixed')}</p>
+  </div>;
 }

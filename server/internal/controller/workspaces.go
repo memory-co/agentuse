@@ -56,17 +56,3 @@ func (s *Server) handleWorkspaceMember(w http.ResponseWriter, r *http.Request) {
 	s.service.BrowserChanges.Publish(notification.Change{WorkspaceID: workspace.ID(r.Context()), Resource: "users", ID: r.PathValue("id")})
 	w.WriteHeader(204)
 }
-
-func (s *Server) handleRenameWorkspace(w http.ResponseWriter, r *http.Request) {
-	var req sdk.CreateWorkspaceRequest
-	if err := readJSON(r, &req); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	item, err := s.service.WorkspaceService.Rename(r.Context(), workspace.ID(r.Context()), currentUser(r).ID, req.Name)
-	if err != nil {
-		s.serviceErr(w, err)
-		return
-	}
-	writeJSON(w, 200, item)
-}

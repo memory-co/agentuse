@@ -124,8 +124,14 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if status := e.code(token, "PUT", members+alice.ID, map[string]string{"role": "admin"}); status != 204 {
 		t.Fatal(status)
 	}
-	if status := e.code(aliceToken, "PATCH", root, map[string]string{"name": "Renamed"}); status != 200 {
-		t.Fatal(status)
+	for _, caller := range []string{token, aliceToken} {
+		if status := e.code(caller, http.MethodPatch, root, map[string]string{"name": "Renamed"}); status != http.StatusNotFound {
+			t.Fatal("workspace rename endpoint must be absent", status)
+		}
+	}
+	items, err = sdk.ListWorkspaces(ctx)
+	if err != nil || len(items) != 2 || items[1].ID != team.ID || items[1].Name != team.Name {
+		t.Fatalf("workspace identity changed: %+v, %v", items, err)
 	}
 	if status := e.code(aliceToken, "POST", "/api/workspaces", map[string]string{"name": "Not allowed"}); status != 403 {
 		t.Fatal(status)
