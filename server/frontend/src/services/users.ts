@@ -13,11 +13,11 @@ export function useUsers(enabled = true) {
   });
 }
 
-export function useCreateUser() {
+export function useInviteUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, name, role }: Pick<User, 'id' | 'name' | 'role'>) =>
-      apiData(api.POST('/api/users', { body: { id: id.trim(), name: name.trim(), role } })),
+    mutationFn: ({ email, role }: { email: string; role: User['role'] }) =>
+      apiData(api.POST('/api/users/invitations', { body: { email: email.trim(), role } })),
     onSuccess: () => { void queryClient.invalidateQueries(userChangeQuery); },
     gcTime: 0,
   });

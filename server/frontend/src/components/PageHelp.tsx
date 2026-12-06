@@ -8,11 +8,14 @@ import { workspaceHref, type HelpSection, type HelpTopicID } from '@/lib/workspa
 
 export type HelpTopic = DocumentTopic<HelpTopicID>;
 
-export function HelpLink({ section, className }: { section: HelpSection; className?: string }) {
+export function HelpLink({ section, className, iconOnly, onClick }: {
+  section: HelpSection; className?: string; iconOnly?: boolean; onClick?: () => void;
+}) {
   const t = useT();
-  return <a href={workspaceHref(`/${section}/help/use`)}
-    className={buttonVariants({ variant: 'ghost', size: 'sm', className: cn('ml-auto shrink-0 text-muted-foreground', className) })}>
-    <CircleHelp />{t('help.label')}
+  return <a href={workspaceHref(`/${section}/help/use`)} onClick={onClick}
+    aria-label={iconOnly ? t('help.label') : undefined} title={iconOnly ? t('help.label') : undefined}
+    className={buttonVariants({ variant: 'ghost', size: iconOnly ? 'icon-sm' : 'sm', className: cn('ml-auto shrink-0 text-muted-foreground', className) })}>
+    <CircleHelp />{!iconOnly && t('help.label')}
   </a>;
 }
 

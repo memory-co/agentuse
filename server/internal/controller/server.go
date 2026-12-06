@@ -35,10 +35,12 @@ type Config struct {
 }
 
 type Server struct {
-	cfg     Config
-	service *service.Service
-	log     *log.Logger
-	mux     *http.ServeMux
+	cfg              Config
+	service          *service.Service
+	log              *log.Logger
+	mux              *http.ServeMux
+	passwordAttempts passwordAttempts
+	passwordChecks   chan struct{}
 }
 
 const (
@@ -58,7 +60,7 @@ func New(st *service.Service, cfg Config) *Server {
 		cfg.AttachmentConversationMaxBytes = defaultAttachmentConversationMaxBytes
 	}
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")
-	s := &Server{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux()}
+	s := &Server{cfg: cfg, log: cfg.Logger, mux: http.NewServeMux(), passwordChecks: make(chan struct{}, 8)}
 	s.service = st
 	if st != nil {
 		st.Log = cfg.Logger

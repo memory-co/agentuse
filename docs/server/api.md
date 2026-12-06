@@ -59,7 +59,7 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
   "$AGENTUSE_SERVER/api/me"
 ```
 
-令牌只在可信客户端或网站后端保存。网页登录入口为 `POST /api/login`，其 `token` 字段也接受安装时设置的管理员密码；退出为 `POST /api/logout`。管理 CLI 的凭据配置见 [Server CLI](cli.md#管理命令的地址与凭据)。
+令牌只在可信客户端或网站后端保存。网页通过 `POST /api/login/email` 提交邮箱和密码，通过 `POST /api/logout` 退出。尚未配置邮箱的已有账号可通过 `POST /api/login` 提交原密码或令牌，再在个人资料设置邮箱登录。[邮箱邀请和首次登录](../platform/userService/readme.md#登录和凭据) · [Server CLI](cli.md#管理命令的地址与凭据)
 
 ## 设备与执行器
 

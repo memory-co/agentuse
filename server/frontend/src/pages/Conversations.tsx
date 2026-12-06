@@ -1,6 +1,7 @@
 import { workspaceHref } from '@/lib/workspace';
 import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
+import { useConversationActions } from '@/components/ConversationTitle';
 import { Markdown } from '@/components/Markdown';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
@@ -19,7 +20,7 @@ import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { useAgents } from '@/services/agents';
 import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useChildren, useConversation,
-  useDeleteConversation, useSetConversationResolved, type ConversationScope,
+  type ConversationScope,
 } from '@/services/conversations';
 import type { IssueDetail } from '@/services/issues';
 import { useAnswerRunRequest, useCancelRun, useRunDetails } from '@/services/runs';
@@ -78,7 +79,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
 
 /** Conversation messages, nested conversations and files. */
 export function ConversationView({ id, selectedRound, selectedMessage, issueDetail, selectedUpdate, compact = false, onDeleted }: {
-  id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted: () => void;
+  id: string; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; compact?: boolean; onDeleted?: () => void;
 }) {
   const t = useT();
   const sender = useCurrentUser().data?.id;
@@ -113,8 +114,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
     },
     onSuccess: fileDraft.clear,
   });
-  const del = useDeleteConversation();
-  const resolve = useSetConversationResolved(id);
+  const { settled, closed, statusLabel: actionLabel, deleteText, resolve, remove } = useConversationActions(id, q.data?.conversation);
   const bottom = useRef<HTMLDivElement>(null);
   const count = q.data?.messages.length ?? 0;
   const issueView = !!issueDetail && !compact;
@@ -135,11 +135,9 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
     ? recentMessages.find(message => message.author_role === 'agent' && message.to_agent_ids.length > 0)?.to_agent_ids
     : undefined);
   const meta = t(`nest.${x.mode}`);
-  const settled = x.status === 'idle' || x.status === 'resolved';
-  const closed = x.issue_id ? x.issue_status === 'closed' : x.status === 'resolved';
-  const statusAction = selectedRound === undefined && (settled || closed) && (
+  const statusAction = issueDetail && selectedRound === undefined && (settled || closed) && (
     <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
-      {closed ? <><RotateCcw />{t(x.issue_id ? 'issue.reopen' : 'conversation.reopen')}</> : <><CircleCheck />{t(x.issue_id ? 'issue.close' : 'conversation.resolve')}</>}
+      {closed ? <RotateCcw /> : <CircleCheck />}{actionLabel}
     </Button>
   );
   const issueProperties = issueView && issueDetail && {
@@ -161,7 +159,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
         <span className="text-muted-foreground">{children.data?.length ?? 0}</span>
       </Button>}
       {!issueView && statusAction}
-      {selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={t(x.mode==='collaborative'?'nest.deleteTree':'conversation.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(x, { onSuccess: onDeleted })}>
+      {issueDetail && selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={deleteText} action={t('common.delete')} onConfirm={() => remove.mutate(x, { onSuccess: onDeleted })}>
         <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('conversation.delete')}><Trash2 /></Button>
       </Confirm>}
     </div>
@@ -176,7 +174,7 @@ export function ConversationView({ id, selectedRound, selectedMessage, issueDeta
         {!x.issue_id && selectedRound === undefined && <IssueBinding conversationId={id} />}
 
         {selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
-        {(del.isError||resolve.isError) && <ErrorState error={del.error||resolve.error}/>}
+        {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
         {issueView && issueDetail ? <IssuePanel detail={issueDetail} selectedUpdate={selectedUpdate}>
           {issueProperties && <CompactIssueProperties {...issueProperties} />}

@@ -157,6 +157,53 @@ func TestInstanceUsersMigrationPreservesLoginAndMembership(t *testing.T) {
 	}
 }
 
+func TestEmailLoginMigrationKeepsExistingAccount(t *testing.T) {
+	config := backendConfig(t)
+	db, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	account := models.User{ID: "legacy", Name: "Legacy", Role: "admin", TokenHash: identity.HashSecret("legacy-token"), CreatedAt: 1}
+	if err := db.db.Create(&account).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Migrator().DropIndex(&models.User{}, "users_email"); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"ALTER TABLE users DROP COLUMN email",
+		"ALTER TABLE users DROP COLUMN one_time_password_hash",
+		"ALTER TABLE users DROP COLUMN password_hash",
+		"DROP TABLE browser_sessions",
+	} {
+		if err := db.db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id=?", emailLoginMigration).Error; err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	reopened, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.db.Take(&account, "id=?", account.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if account.Email != nil || account.OneTimePasswordHash != nil || account.PasswordHash != nil {
+		t.Fatal("migration must leave existing accounts unenrolled")
+	}
+	if u, err := ScanUser(Row(context.Background(), reopened.db, UserByTokenSelect, identity.HashSecret("legacy-token"))); err != nil || u.ID != account.ID {
+		t.Fatalf("legacy API token no longer resolves the account: %+v %v", u, err)
+	}
+	if !reopened.db.Migrator().HasTable(&models.BrowserSession{}) {
+		t.Fatal("browser session table missing after migration")
+	}
+}
+
 func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {

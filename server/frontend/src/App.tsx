@@ -4,7 +4,7 @@ import { ArrowLeft, Settings as SettingsIcon } from 'lucide-react';
 import { MobileNavigation, MorePage } from '@/components/MobileNavigation';
 import { MobilePageMenu, PageMenuScope } from '@/components/MobilePageMenu';
 import { ProfileMenu } from '@/components/ProfileMenu';
-import { ConversationRename } from '@/components/ConversationRename';
+import { ConversationTitle } from '@/components/ConversationTitle';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
 import { PageHelp } from '@/components/PageHelp';
@@ -120,11 +120,11 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
           render={<a href={workspaceHref('/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id))} />}>
           <ArrowLeft />{t('nest.parent')}
         </Button>}
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>
-        {current && round === undefined && <ConversationRename key={current.id} conversation={current} />}
+        {current && round === undefined ? <ConversationTitle key={current.id} conversation={current}
+          onDeleted={() => navigate(workspaceHref(current.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />
+          : <span className="min-w-0 flex-1 truncate text-sm font-semibold">{current?.title || t('nav.explore')}</span>}
       </> : undefined}>
-        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined}
-          onDeleted={() => navigate(workspaceHref(current?.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />}
+        {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined} />}
       </Explore>;
   }
   const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';

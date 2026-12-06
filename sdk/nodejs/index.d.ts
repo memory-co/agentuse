@@ -5,7 +5,7 @@ export declare class AgentuseError extends Error {
   constructor(status: number, message: string);
 }
 
-export interface User { id: string; name: string; role: "admin" | "user"; created_at: number; }
+export interface User { id: string; name: string; email?: string; role: "admin" | "user"; created_at: number; }
 export interface UserToken { user: User; token: string; login_url: string; }
 
 export interface Harness {

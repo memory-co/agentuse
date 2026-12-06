@@ -68,7 +68,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	config.CreateHooks = nil
 	config.Info.Description = "AgentUse Server API。登录管理页面后可使用 cookie 在文档中调试，也可通过 Authorize 输入 Bearer token。Server 对话统一使用 /api/conversations 和 conversation_id；session_id 表示 Client 本地执行会话。设备入口使用 device 命名。消息用 to_agent_ids 和 to_user_ids 指定收件人；只有 Agent 收件人触发执行，实际 run_id 由 Client accepted 返回。"
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
-		"cookieAuth":      {Type: "apiKey", In: "cookie", Name: cookieName, Description: "POST /api/login 或登录链接设置的 HttpOnly cookie"},
+		"cookieAuth":      {Type: "apiKey", In: "cookie", Name: cookieName, Description: "邮箱登录或原有账号登录时设置的 HttpOnly cookie"},
 		"bearerAuth":      {Type: "http", Scheme: "bearer", Description: "用户令牌 ut_…，或安装时设置的管理员密码"},
 		"executionAccess": {Type: "http", Scheme: "bearer", Description: "Server 经认证 WS 下发的 at1 输入／run 票据；准备期仅固定配置和源消息，accepted 后限活动 run，终态或超时失效"},
 	}
@@ -183,7 +183,14 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		op.Responses["415"] = jsonResponse(415, apiErrorBody{})
 	}
 
-	bind("POST", "/api/login", "login", "登录并设置会话 cookie", "auth", public, loginBody{}, agentuse.User{}, 200, s.handleLogin)
+	bind("POST", "/api/login", "login", "尚未配置邮箱的账号使用原凭据登录", "auth", public, loginBody{}, agentuse.User{}, 200, s.handleLogin)
+	emailLogin := bind("POST", "/api/login/email", "email-login", "使用邮箱和密码登录，或完成首次改密", "auth", public, emailLoginBody{}, emailLoginResult{}, 200, s.handleEmailLogin)
+	emailLogin.Description = "首次使用一次性密码时返回 password_change_required，不建立会话。带同一凭据及 new_password 再提交后，一次性密码失效，Server 设置 HttpOnly 会话 Cookie。"
+	emailLogin.Responses["415"] = jsonResponse(415, apiErrorBody{})
+	emailLogin.Responses["429"] = jsonResponse(429, apiErrorBody{})
+	setupPassword := bind("POST", "/api/me/password", "setup-password", "为当前尚未配置邮箱的账号设置邮箱和密码", "auth", user, setupPasswordBody{}, nil, 204, s.handleSetUpPassword)
+	setupPassword.Responses["415"] = jsonResponse(415, apiErrorBody{})
+	setupPassword.Responses["429"] = jsonResponse(429, apiErrorBody{})
 	bind("POST", "/api/logout", "logout", "清除登录 cookie", "auth", public, nil, nil, 204, s.handleLogout)
 	bind("GET", "/api/browser/ws", "browser-notifications", "Browser change notifications over WebSocket; fetch data through HTTP APIs", "browser", apiAccess{security: config.Security}, nil, nil, 101, s.handleBrowserWS, query("as", "Acting user ID; administrators only. Authentication uses the login cookie."))
 	bind("GET", "/api/me", "get-current-user", "读取当前用户", "auth", user, nil, agentuse.User{}, 200, s.handleMe)
@@ -195,6 +202,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	startUpgrade.Description = "仅管理员可调用。立即返回升级记录；升级独立于请求运行，同一实例同时只执行一个升级。轮询记录查看状态，新版本成功启动后确认成功。"
 	bind("GET", "/api/users", "list-users", "列出用户", "user", admin, nil, []agentuse.User{}, 200, s.handleListUsers)
 	bind("POST", "/api/users", "create-user", "创建用户并返回登录令牌", "user", admin, agentuse.CreateUserRequest{}, agentuse.UserToken{}, 201, s.handleCreateUser)
+	inviteUser := bind("POST", "/api/users/invitations", "invite-user", "按邮箱创建工作区成员并返回一次性密码", "user", admin, inviteUserBody{}, userInvitation{}, 201, s.handleInviteUser)
+	inviteUser.Responses["415"] = jsonResponse(415, apiErrorBody{})
 	bind("POST", "/api/users/{id}/token", "reset-user-token", "重置用户登录令牌", "user", admin, nil, agentuse.UserToken{}, 200, s.handleResetUserToken)
 	bind("GET", "/api/harnesses", "list-harnesses", "列出设备上报的 harness", "harness", user, nil, []agentuse.Harness{}, 200, s.handleListHarnesses)
 	bind("GET", "/api/agents", "list-agents", "列出可见的 Agent", "agent", conversation, nil, []agentuse.Agent{}, 200, s.handleListAgents)

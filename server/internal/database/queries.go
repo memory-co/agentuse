@@ -103,15 +103,16 @@ const MessagesClause = ` WHERE conversation_id = ? ORDER BY seq`
 
 const ResetUserTokenUpdate = `UPDATE users SET token_hash = ? WHERE id = ?`
 
-const GetUserSelect = `SELECT id, name, role, created_at FROM users WHERE id = ?`
+const GetUserSelect = `SELECT id, name, role, created_at, email FROM users WHERE id = ?`
 
-const FirstAdminSelect = `SELECT id, name, role, created_at FROM users WHERE role = ? ORDER BY created_at, id LIMIT 1`
+const FirstAdminSelect = `SELECT id, name, role, created_at, email FROM users WHERE role = ? ORDER BY created_at, id LIMIT 1`
 
-const UserByTokenSelect = `SELECT id, name, role, created_at FROM users WHERE token_hash = ?`
+const UserByTokenSelect = `SELECT id, name, role, created_at, email FROM users WHERE token_hash = ?`
+
+const UserByBrowserSessionSelect = `SELECT u.id, u.name, u.role, u.created_at, u.email FROM browser_sessions s
+JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`
 
 const CountUsersSelect = `SELECT COUNT(*) FROM users`
-
-const ListUsersSelect = `SELECT id, name, role, created_at FROM users ORDER BY created_at, name`
 
 const RenameConversationUpdate = `UPDATE conversations SET title = ? WHERE id = ?`
 

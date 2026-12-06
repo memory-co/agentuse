@@ -19,14 +19,41 @@ export function useCurrentUser() {
   }, queryClient);
 }
 
-export function useLogin(token: string, onLogin: () => void) {
+function refreshSession() {
+  void queryClient.invalidateQueries({ queryKey: currentUserKey, exact: true });
+}
+
+export function useLogin(onLogin: () => void) {
   return useMutation({
-    mutationFn: () => apiData(api.POST('/api/login', { body: { token: token.trim() } })),
+    mutationFn: (token: string) => apiData(api.POST('/api/login', { body: { token: token.trim() } })),
     onSuccess: () => {
       onLogin();
-      void queryClient.invalidateQueries({ queryKey: currentUserKey, exact: true });
+      refreshSession();
     },
-    onError: () => {},
+    gcTime: 0,
+  });
+}
+
+export function useEmailLogin(onLogin: () => void, onChangeRequired: () => void) {
+  return useMutation({
+    mutationFn: (body: { email: string; password: string; new_password?: string }) =>
+      apiData(api.POST('/api/login/email', { body })),
+    onSuccess: result => {
+      if (result.password_change_required) {
+        onChangeRequired();
+        return;
+      }
+      onLogin();
+      refreshSession();
+    },
+    gcTime: 0,
+  });
+}
+
+export function useSetUpPassword() {
+  return useMutation({
+    mutationFn: (body: { email: string; password: string }) => apiData(api.POST('/api/me/password', { body })),
+    onSuccess: refreshSession,
     gcTime: 0,
   });
 }

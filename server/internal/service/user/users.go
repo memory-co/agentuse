@@ -22,9 +22,17 @@ import (
 
 var userIDRe = regexp.MustCompile(`^[A-Za-z0-9._:@-]{1,128}$`)
 
+type duplicateNameError string
+
+func (e duplicateNameError) Error() string { return fmt.Sprintf("用户名 %q 已存在", string(e)) }
+
 // CreateUser 建用户，返回用户和登录令牌(只此一次能拿到明文)。
 // id 由调用方给(接入方自己的 user id);为空时生成一个 UUID。
 func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentuse.User, string, error) {
+	return s.createUser(ctx, id, name, role, "", "")
+}
+
+func (s *Service) createUser(ctx context.Context, id, name, role, email, oneTimeHash string) (agentuse.User, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > 191 {
 		return agentuse.User{}, "", errors.New("用户名须为 1 到 191 个字符")
@@ -38,7 +46,7 @@ func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentu
 	if role != agentuse.RoleAdmin && role != agentuse.RoleUser {
 		return agentuse.User{}, "", fmt.Errorf("未知角色 %q", role)
 	}
-	u := agentuse.User{ID: id, Name: name, Role: role, CreatedAt: s.Now().Unix()}
+	u := agentuse.User{ID: id, Name: name, Email: email, Role: role, CreatedAt: s.Now().Unix()}
 	token := identity.NewToken("ut_")
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -50,15 +58,22 @@ func (s *Service) CreateUser(ctx context.Context, id, name, role string) (agentu
 		instanceRole = agentuse.RoleUser
 	}
 	account := models.User{ID: u.ID, Name: u.Name, Role: instanceRole, TokenHash: identity.HashSecret(token), CreatedAt: u.CreatedAt}
+	if email != "" {
+		account.Email = &email
+		account.OneTimePasswordHash = &oneTimeHash
+	}
 	err = tx.Create(&account).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
 			var existing int64
 			tx.Rollback()
+			if email != "" && s.DB.WithContext(ctx).Model(&models.User{}).Where("email=?", email).Count(&existing).Error == nil && existing > 0 {
+				return agentuse.User{}, "", ErrEmailInUse
+			}
 			if s.DB.WithContext(ctx).Model(&models.User{}).Where("id=?", id).Count(&existing).Error == nil && existing > 0 {
 				return agentuse.User{}, "", fmt.Errorf("用户 id %q 已存在", id)
 			}
-			return agentuse.User{}, "", fmt.Errorf("用户名 %q 已存在", name)
+			return agentuse.User{}, "", duplicateNameError(name)
 		}
 		return agentuse.User{}, "", err
 	}
@@ -119,6 +134,12 @@ func (s *Service) FirstAdmin(ctx context.Context) (agentuse.User, error) {
 }
 
 func (s *Service) UserByToken(ctx context.Context, token string) (agentuse.User, error) {
+	if strings.HasPrefix(token, browserSessionPrefix) {
+		u, err := database.ScanUser(database.Row(ctx, s.DB, database.UserByBrowserSessionSelect, identity.HashSecret(token), s.Now().Unix()))
+		if !errors.Is(err, database.ErrNotFound) {
+			return u, err
+		}
+	}
 	return database.ScanUser(database.Row(ctx, s.DB,
 		database.UserByTokenSelect, identity.HashSecret(token)))
 }
@@ -130,7 +151,7 @@ func (s *Service) CountUsers(ctx context.Context) (int, error) {
 }
 
 func (s *Service) ListUsers(ctx context.Context) ([]agentuse.User, error) {
-	rows, err := database.Rows(ctx, s.DB, `SELECT u.id,u.name,m.role,u.created_at FROM users u
+	rows, err := database.Rows(ctx, s.DB, `SELECT u.id,u.name,m.role,u.created_at,u.email FROM users u
  JOIN workspace_members m ON m.user_id=u.id WHERE m.workspace_id=? ORDER BY u.created_at,u.name`, workspace.ID(ctx))
 	if err != nil {
 		return nil, err

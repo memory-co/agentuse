@@ -17,6 +17,7 @@ import (
 
 const InitialMigration = "0001_v4_schema"
 const instanceUsersMigration = "0002_instance_users"
+const emailLoginMigration = "0003_email_login"
 
 // V4 starts on an empty database. Pre-v4 migration histories are never replayed.
 func migrations() []*gormigrate.Migration {
@@ -26,7 +27,32 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0000_v4_schema_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
 		{ID: instanceUsersMigration, Migrate: removeUserWorkspaceColumn},
+		{ID: emailLoginMigration, Migrate: addEmailLogin},
 	}
+}
+
+func addEmailLogin(db *gorm.DB) error {
+	migrator := db.Migrator()
+	for _, field := range []string{"Email", "OneTimePasswordHash", "PasswordHash"} {
+		if !migrator.HasColumn(&models.User{}, field) {
+			if err := migrator.AddColumn(&models.User{}, field); err != nil {
+				return err
+			}
+		}
+	}
+	if !migrator.HasIndex(&models.User{}, "users_email") {
+		if err := migrator.CreateIndex(&models.User{}, "users_email"); err != nil {
+			return err
+		}
+	}
+	if !migrator.HasTable(&models.BrowserSession{}) {
+		query := db
+		if db.Dialector.Name() == "mysql" {
+			query = query.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+		}
+		return query.Migrator().CreateTable(&models.BrowserSession{})
+	}
+	return nil
 }
 
 func removeUserWorkspaceColumn(db *gorm.DB) error {

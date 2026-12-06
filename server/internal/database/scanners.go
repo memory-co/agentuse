@@ -114,7 +114,9 @@ func ScanMessage(row Scanner) (agentuse.Message, error) {
 
 func ScanUser(row Scanner) (agentuse.User, error) {
 	var u agentuse.User
-	err := row.Scan(&u.ID, &u.Name, &u.Role, &u.CreatedAt)
+	var email sql.NullString
+	err := row.Scan(&u.ID, &u.Name, &u.Role, &u.CreatedAt, &email)
+	u.Email = email.String
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.User{}, ErrNotFound
 	}

@@ -340,11 +340,17 @@ func bootstrapAdmin(ctx context.Context, st *service.Service, base string, reset
 				return err
 			}
 		}
-		log.Printf("已设置管理员登录密码，旧登录凭据已失效；请在 %s 输入新密码登录", base)
+		if u.Email == "" {
+			log.Printf("已设置管理员登录密码，旧登录凭据已失效；请在 %s 使用原有登录凭据入口", base)
+		} else {
+			log.Printf("已更新管理员 API 凭据。网页继续使用邮箱和常用密码登录")
+		}
 		return nil
 	}
 	log.Printf("管理员登录令牌(只显示这一次): %s", token)
-	log.Printf("登录链接: %s/login?token=%s", base, token)
+	if u.Email == "" {
+		log.Printf("登录链接: %s/login?token=%s", base, token)
+	}
 	log.Printf("令牌丢了: agentuse-server start -reset-admin-token")
 	return nil
 }
@@ -491,6 +497,9 @@ func runUserToken(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s(id %s)的新登录令牌: %s(旧令牌已失效)\n登录链接: %s\n", res.User.Name, res.User.ID, res.Token, res.LoginURL)
+	fmt.Printf("%s(id %s)的新用户令牌: %s(旧令牌已失效)\n", res.User.Name, res.User.ID, res.Token)
+	if res.LoginURL != "" {
+		fmt.Printf("登录链接: %s\n", res.LoginURL)
+	}
 	return nil
 }

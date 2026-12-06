@@ -30,6 +30,10 @@ func requestToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
 	}
+	return cookieToken(r)
+}
+
+func cookieToken(r *http.Request) string {
 	if c, err := r.Cookie(cookieName); err == nil {
 		token, err := url.QueryUnescape(c.Value)
 		if err == nil {
@@ -118,7 +122,7 @@ func (s *Server) setCookie(w http.ResponseWriter, token string, maxAge int) {
 // handleLoginLink:GET /login?token=… 是服务启动时打印的登录链接。
 func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
 	tok := r.URL.Query().Get("token")
-	if _, err := s.service.UserService.UserByToken(r.Context(), tok); err != nil {
+	if u, err := s.service.UserService.UserByToken(r.Context(), tok); err != nil || u.Email != "" {
 		http.Redirect(w, r, "/?login=invalid", http.StatusFound)
 		return
 	}
@@ -133,7 +137,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.service.UserService.UserByToken(r.Context(), strings.TrimSpace(req.Token))
-	if err != nil {
+	if err != nil || u.Email != "" {
 		writeErr(w, http.StatusUnauthorized, "令牌无效")
 		return
 	}
@@ -142,6 +146,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if token := cookieToken(r); token != "" {
+		if err := s.service.UserService.EndBrowserSession(r.Context(), token); err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not end browser session")
+			return
+		}
+	}
 	s.setCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -197,7 +207,11 @@ func (s *Server) handleResetUserToken(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, agentuse.UserToken{User: u, Token: token, LoginURL: s.cfg.PublicURL + "/login?token=" + token})
+	loginURL := ""
+	if u.Email == "" {
+		loginURL = s.cfg.PublicURL + "/login?token=" + token
+	}
+	writeJSON(w, http.StatusOK, agentuse.UserToken{User: u, Token: token, LoginURL: loginURL})
 }
 
 func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {

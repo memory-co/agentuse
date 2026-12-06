@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
+import { ChartNoAxesColumnIncreasing, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { HelpLink } from '@/components/PageHelp';
@@ -28,11 +28,13 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
   const showOverview = overview && !children;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row">
     <WorkspaceSidebar className="p-3 pt-4">{close => <>
-        <div className="mb-4 flex gap-1">
+        <div className="mb-4 flex items-center gap-1">
           <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={!overview && !children ? 'secondary' : 'ghost'} size="sm"
             onClick={() => { setOverview(false); close?.(); }}><Plus />{t('v4.start')}</Button>
-          <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={showOverview ? 'secondary' : 'ghost'} size="sm"
-            onClick={() => { setOverview(true); close?.(); }}>{t('v4.overview')}</Button>
+          <HelpLink section="explorer" iconOnly onClick={close} />
+          <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={showOverview ? 'secondary' : 'ghost'} size="icon-sm"
+            aria-label={t('v4.usage')} title={t('v4.usage')} aria-current={showOverview ? 'page' : undefined}
+            onClick={() => { setOverview(true); close?.(); }}><ChartNoAxesColumnIncreasing /></Button>
         </div>
         <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('v4.inbox')}</h2>
         {inbox.isPending && <Loading />}
@@ -50,7 +52,6 @@ export function Explore({ children, conversationHeader, active, onCreated }: {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="workspace-pane-header flex-nowrap">
         {conversationHeader ?? <span className="text-sm font-semibold">{t('nav.explore')}</span>}
-        <HelpLink section="explorer" />
       </header>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         {children ?? (showOverview ? <Overview conversations={conversations} /> : <NewConversation onCreated={onCreated} />)}
