@@ -24,10 +24,6 @@ export function Users({ me }: { me: User }) {
   const filtered = members.filter(member => [member.name, member.id, member.email].some(value => value?.toLowerCase().includes(query)));
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   return <section className="grid gap-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-lg font-semibold tracking-tight">{t('workspace.members')}</h1>
-      <AddMember />
-    </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs font-medium tabular-nums text-muted-foreground">{t('users.memberCount', { count: filtered.length })}</span>
       <div className="relative w-full sm:w-64">
@@ -86,7 +82,7 @@ function MemberRole({ value, onChange, disabled }: { value: Role; onChange: (val
   </Select>;
 }
 
-function AddMember() {
+export function AddMember() {
   const t = useT();
   const add = useInviteUser();
   const change = useChangeWorkspaceMember(useWorkspaceID());

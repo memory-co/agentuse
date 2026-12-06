@@ -32,7 +32,7 @@ export function Upgrades() {
   return <div className="grid min-w-0 gap-5 [overflow-wrap:anywhere]" data-upgrades-page>
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base"><ArrowUpCircle className="size-5" /><h1>{t('upgrade.title')}</h1></CardTitle>
+        <CardTitle className="flex items-center gap-2 text-base"><ArrowUpCircle className="size-5" /><h2>{t('upgrade.title')}</h2></CardTitle>
         <CardDescription>{t('upgrade.description')}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">

@@ -1,11 +1,12 @@
-import { ArrowLeft, ArrowUpCircle, BookOpen, Building2, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { platformDocs } from '@/help/platform';
 import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
-import { Users } from '@/pages/Users';
+import { AddMember, Users } from '@/pages/Users';
 import { Upgrades } from '@/pages/Upgrades';
 import type { Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
@@ -54,7 +55,20 @@ function SettingsLinks({ groups, active, onSelect }: { groups: SettingsGroup[]; 
   </div>;
 }
 
-function PlatformDesignDocs({ topicID, workspaceName }: { topicID?: string; workspaceName: string }) {
+function SettingsHeader({ title, icon: Icon, leading, action }: {
+  title: string; icon: LucideIcon; leading?: ReactNode; action?: ReactNode;
+}) {
+  return <header className="workspace-pane-header flex-nowrap">
+    {leading}
+    <h1 className="mr-auto flex min-w-0 items-center gap-2 text-sm font-semibold">
+      <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
+      <span className="truncate">{title}</span>
+    </h1>
+    {action}
+  </header>;
+}
+
+function PlatformDesignDocs({ topicID }: { topicID?: string }) {
   const t = useT();
   const topics = platformDocs[useLocale()];
   const active = topics.find(topic => topic.id === topicID) ?? topics[0];
@@ -65,15 +79,11 @@ function PlatformDesignDocs({ topicID, workspaceName }: { topicID?: string; work
         hrefFor={id => workspaceHref('/settings/design/' + id)} onSelect={close} />
     }</WorkspaceSidebar>
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="workspace-pane-header">
-        <a href={workspaceHref('/settings')} className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-muted-foreground' })}>
+      <SettingsHeader title={t('platform.designDocs')} icon={BookOpen} leading={
+        <a href={workspaceHref('/settings')} className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'shrink-0 text-muted-foreground' })}>
           <ArrowLeft />{t('help.back', { page: t('nav.settings') })}
         </a>
-        <div className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
-          <Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} /><span className="truncate">{workspaceName}</span>
-          <span className="text-muted-foreground" aria-hidden="true">/</span><h1 className="shrink-0 font-semibold">{t('platform.designDocs')}</h1>
-        </div>
-      </header>
+      } />
       <DocumentArticle key={active.id} topic={active} />
     </section>
   </div>;
@@ -85,7 +95,8 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   const t = useT();
   const locale = useLocale();
   const { groups, active } = useSettingsNavigation(section, me.role === 'admin', instanceAdmin);
-  if (active.id === 'design') return <PlatformDesignDocs topicID={designTopic} workspaceName={workspace.name} />;
+  if (active.id === 'design') return <PlatformDesignDocs topicID={designTopic} />;
+  const isMembers = active.id === 'members';
   const content = active.id === 'harnesses' ? <Harnesses />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'server' ? <Upgrades />
@@ -104,14 +115,11 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       <div className="workspace-pane-header hidden bg-sidebar text-sm font-semibold sm:flex">{t('nav.settings')}</div>
       <div className="p-2.5 sm:pt-4"><SettingsLinks groups={groups} active={active.id} onSelect={onSelect} /></div>
     </>}</WorkspaceSidebar>
-    <section className="min-h-0 min-w-0 flex-1 overflow-auto">
-      <header className="workspace-pane-header hidden justify-between sm:flex">
-        <div className="inline-flex items-center gap-2 text-sm font-medium">
-          <Building2 className="size-4 text-muted-foreground" strokeWidth={1.75} />{workspace.name}
-        </div>
-      </header>
-      <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:px-8 sm:py-7">
-        {active.id !== 'members' && <h1 className="text-lg font-semibold tracking-tight">{active.label}</h1>}{content}
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <SettingsHeader title={isMembers ? t('workspace.members') : active.label} icon={active.icon}
+        action={isMembers ? <AddMember /> : undefined} />
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div className="mx-auto max-w-5xl p-4 sm:px-8 sm:py-7">{content}</div>
       </div>
     </section>
   </div>;
