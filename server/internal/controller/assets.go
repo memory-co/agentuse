@@ -1,0 +1,141 @@
+package controller
+
+import (
+	"errors"
+	"mime"
+	"net/http"
+	"strconv"
+
+	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/service/asset"
+	"github.com/memory-co/agentuse/server/internal/service/file"
+)
+
+func (s *Server) writeAsset(w http.ResponseWriter, status int, result any, err error) {
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.Is(err, asset.ErrInvalid):
+		writeErr(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, file.ErrVersionConflict):
+		writeErr(w, http.StatusConflict, "资产已有新版本，请刷新后再发布")
+	case errors.Is(err, file.ErrTooLarge), errors.As(err, &tooLarge):
+		writeErr(w, http.StatusRequestEntityTooLarge, "文件超过大小限制")
+	case errors.Is(err, asset.ErrStorageUnavailable):
+		writeErr(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, database.ErrNotFound):
+		writeErr(w, http.StatusNotFound, "资产、会话或文件版本不存在")
+	case err != nil:
+		s.log.Printf("asset: %v", err)
+		writeErr(w, http.StatusInternalServerError, "资产操作失败")
+	case status == http.StatusNoContent:
+		w.WriteHeader(status)
+	default:
+		writeJSON(w, status, result)
+	}
+}
+
+func (s *Server) handleAssets(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		result, err := s.service.AssetService.List(r.Context(), currentUser(r))
+		s.writeAsset(w, 200, result, err)
+		return
+	}
+	var input sdk.CreateAsset
+	if err := readMessageJSON(r, &input); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	result, err := s.service.AssetService.Collect(r.Context(), currentUser(r), input)
+	s.writeAsset(w, 201, result, err)
+}
+
+func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if r.Method == http.MethodDelete {
+		s.writeAsset(w, 204, nil, s.service.AssetService.Delete(r.Context(), currentUser(r), id))
+		return
+	}
+	result, err := s.service.AssetService.Get(r.Context(), currentUser(r), id)
+	s.writeAsset(w, 200, result, err)
+}
+
+func (s *Server) handleAssetVersions(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		s.handleAssetUpload(w, r)
+		return
+	}
+	result, err := s.service.AssetService.Versions(r.Context(), currentUser(r), r.PathValue("id"))
+	s.writeAsset(w, 200, result, err)
+}
+
+func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "multipart/form-data" {
+		writeErr(w, 415, "需要 multipart/form-data")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.AttachmentMaxBytes+(1<<20))
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			s.writeAsset(w, 0, nil, err)
+		} else {
+			writeErr(w, 400, "multipart 格式不合法")
+		}
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	files := r.MultipartForm.File["file"]
+	if len(files) != 1 || len(r.MultipartForm.File) != 1 {
+		writeErr(w, 400, "必须上传一个 file")
+		return
+	}
+	id := r.PathValue("id")
+	field := "name"
+	if id != "" {
+		field = "base_version"
+	}
+	fields := r.MultipartForm.Value
+	if len(fields) > 1 || (len(fields) == 1 && len(fields[field]) != 1) {
+		writeErr(w, 400, "未知或重复的 multipart 字段")
+		return
+	}
+	var base int64
+	if id != "" {
+		base, err = strconv.ParseInt(r.PostFormValue(field), 10, 64)
+		if err != nil || base <= 0 {
+			writeErr(w, 400, "base_version 必须是正整数")
+			return
+		}
+	}
+	src, err := files[0].Open()
+	if err != nil {
+		s.writeAsset(w, 0, nil, err)
+		return
+	}
+	defer src.Close()
+	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, r.PostFormValue("name"),
+		files[0].Filename, src, s.cfg.AttachmentMaxBytes)
+	s.writeAsset(w, 201, result, err)
+}
+
+func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
+	version, err := strconv.ParseInt(r.PathValue("version"), 10, 64)
+	if err != nil || version <= 0 {
+		writeErr(w, 404, "文件版本不存在")
+		return
+	}
+	use, stream, size, err := s.service.AssetService.OpenVersion(r.Context(), currentUser(r), r.PathValue("id"), version)
+	if err != nil {
+		s.writeAsset(w, 0, nil, err)
+		return
+	}
+	defer stream.Close()
+	w.Header().Set("Content-Type", use.ContentType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": use.Filename}))
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = s.copyResource(w, r, stream)
+}

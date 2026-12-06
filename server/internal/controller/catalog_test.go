@@ -33,19 +33,24 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, input := range []sdk.CreateAssetReference{
-		{Kind: "repository", Name: "Repository", URL: "https://example.test/repository"},
-		{Kind: "artifact", ConversationID: conversation.Conversation.ID, AttachmentID: file.ID},
-	} {
-		var saved sdk.AssetReference
-		if err := admin.Request(ctx, "", "POST", "/api/assets", input, &saved); err != nil || saved.ID == "" {
-			t.Fatal(saved, err)
-		}
-		if input.Kind == "artifact" {
-			if err := regular.Request(ctx, "", "POST", "/api/assets", input, nil); !sdk.IsStatus(err, 404) {
-				t.Fatal(err)
-			}
-		}
+	input := sdk.CreateAsset{Kind: "artifact", ConversationID: conversation.Conversation.ID, AttachmentID: file.ID}
+	var saved sdk.Asset
+	if err := admin.Request(ctx, "", "POST", "/api/assets", input, &saved); err != nil || saved.CurrentVersion != 1 || saved.Name != file.Filename {
+		t.Fatal(saved, err)
+	}
+	if err := regular.Request(ctx, "", "POST", "/api/assets", input, nil); !sdk.IsStatus(err, 404) {
+		t.Fatal(err)
+	}
+	var versions []sdk.AssetVersion
+	if err := admin.Request(ctx, "", "GET", "/api/assets/"+saved.ID+"/versions", nil, &versions); err != nil ||
+		len(versions) != 1 || versions[0].SHA256 != file.SHA256 || versions[0].ID == file.ID {
+		t.Fatal(versions, err)
+	}
+	if err := regular.Request(ctx, "", "GET", "/api/assets/"+saved.ID+"/versions", nil, nil); !sdk.IsStatus(err, 404) {
+		t.Fatal(err)
+	}
+	if code := e.code(adminToken, "GET", "/api/workspaces/default/assets/"+saved.ID+"/versions/1/content", nil); code != 404 {
+		t.Fatal("a different workspace must not serve asset content", code)
 	}
 	if err := admin.DeleteAttachment(ctx, "", conversation.Conversation.ID, file.ID); !sdk.IsStatus(err, 409) {
 		t.Fatal("an asset must pin its file revision", err)
@@ -57,11 +62,11 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 		t.Fatal("asset revision was lost after the path was hidden", code)
 	}
 
-	var visible []sdk.AssetReference
-	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 1 || visible[0].Kind != "repository" {
+	var visible []sdk.Asset
+	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 0 {
 		t.Fatal(visible, err)
 	}
-	if err := regular.Request(ctx, "", "DELETE", "/api/assets/"+visible[0].ID, nil, nil); !sdk.IsStatus(err, 404) {
+	if err := regular.Request(ctx, "", "DELETE", "/api/assets/"+saved.ID, nil, nil); !sdk.IsStatus(err, 404) {
 		t.Fatal(err)
 	}
 	if err := sdk.New(e.ts.URL, adminToken).Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 0 {
@@ -83,5 +88,11 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	overview := sdk.ExploreOverview{}
 	if err := regular.Request(ctx, "", "GET", "/api/explore/overview", nil, &overview); err != nil || len(overview.Conversations) != 0 || len(overview.Activity) != 26*7 {
 		t.Fatal(overview, err)
+	}
+	if err := admin.DeleteConversation(ctx, "", conversation.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.Request(ctx, "", "GET", "/api/assets/"+saved.ID, nil, nil); !sdk.IsStatus(err, 404) {
+		t.Fatal("deleting the source conversation must clear collected assets", err)
 	}
 }

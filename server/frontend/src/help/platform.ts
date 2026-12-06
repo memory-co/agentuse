@@ -1,4 +1,4 @@
-import { Activity, Building2, Files, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Terminal, UserRound } from 'lucide-react';
+import { Activity, Box, Building2, Files, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Terminal, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
@@ -29,6 +29,8 @@ import issueZh from '../../../../docs/platform/issueService/readme.md?raw';
 import issueEn from '../../../../docs/platform/issueService/readme.en.md?raw';
 import fileZh from '../../../../docs/platform/fileService/readme.md?raw';
 import fileEn from '../../../../docs/platform/fileService/readme.en.md?raw';
+import assetZh from '../../../../docs/platform/assetService/readme.md?raw';
+import assetEn from '../../../../docs/platform/assetService/readme.en.md?raw';
 import agentZh from '../../../../docs/platform/agentService/readme.md?raw';
 import agentEn from '../../../../docs/platform/agentService/readme.en.md?raw';
 import harnessZh from '../../../../docs/platform/harnessctl/readme.md?raw';
@@ -41,6 +43,7 @@ export const platformDocs = {
       images: new Map([['./topology.svg', topologyZh], ['./nesting.svg', nestingZh]]) },
     { id: 'issue', icon: ListChecks, title: '问题服务', body: issueZh, source: 'platform/issueService/readme.md' },
     { id: 'file', icon: Files, title: '文件服务', body: fileZh, source: 'platform/fileService/readme.md' },
+    { id: 'asset', icon: Box, title: '资产服务', body: assetZh, source: 'platform/assetService/readme.md' },
     { id: 'run', icon: Activity, title: '执行服务', body: runZh, source: 'platform/runService/readme.md',
       images: new Map([['./execution.svg', executionZh]]) },
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
@@ -57,6 +60,7 @@ export const platformDocs = {
       images: new Map([['./topology.en.svg', topologyEn], ['./nesting.en.svg', nestingEn]]) },
     { id: 'issue', icon: ListChecks, title: 'Issue service', body: issueEn, source: 'platform/issueService/readme.en.md' },
     { id: 'file', icon: Files, title: 'File service', body: fileEn, source: 'platform/fileService/readme.en.md' },
+    { id: 'asset', icon: Box, title: 'Asset service', body: assetEn, source: 'platform/assetService/readme.en.md' },
     { id: 'run', icon: Activity, title: 'Execution service', body: runEn, source: 'platform/runService/readme.en.md',
       images: new Map([['./execution.en.svg', executionEn]]) },
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',

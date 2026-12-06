@@ -11,7 +11,7 @@ A view describes how to filter and present the resources in a feature. **Created
 | Agents | Created by me, All, and per-Harness views | Presets generated from the current data |
 | Devices | My devices, All, and connection states | Built-in filters |
 | Models | Used by me, All, Run failures, and Not reported | Built-in filters |
-| Assets | My assets, All, and filters for Skills, repositories, and artifacts | Built-in filters |
+| Assets | My assets, All, and filters for Skills and file assets | Built-in filters |
 | Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
 A personal Issue view is visible to its creator. A shared view exposes the configuration within the workspace. The Server still queries the Issues each viewer can access. For example, **Created by me** applies to the person using the view. The list reflects current Issue data and execution status.

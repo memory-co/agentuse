@@ -10,6 +10,7 @@ These documents describe the platform’s design and invariants. Open them under
 | `conversationService` | [会话服务](conversationService/readme.md) | [Conversation service](conversationService/readme.en.md) |
 | `issueService` | [问题服务](issueService/readme.md) | [Issue service](issueService/readme.en.md) |
 | `fileService` | [文件服务](fileService/readme.md) | [File service](fileService/readme.en.md) |
+| `assetService` | [资产服务](assetService/readme.md) | [Asset service](assetService/readme.en.md) |
 | `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
 | `deviceService` | [设备服务](deviceService/readme.md) | [Device service](deviceService/readme.en.md) |
 | `harnessctl` | [执行器协议](harnessctl/readme.md) | [Harness protocol](harnessctl/readme.en.md) |

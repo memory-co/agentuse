@@ -1,0 +1,57 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, apiData, multipartBody } from '@/api/client';
+import type { components } from '@/api/schema';
+
+type DTO = components['schemas'];
+export type Asset = DTO['Asset'];
+export type AssetVersion = DTO['AssetVersion'];
+
+const assetKey = ['assets'] as const;
+
+export function useAssets() {
+  return useQuery({ queryKey: assetKey, queryFn: ({ signal }) => apiData(api.GET('/api/assets', { signal })) });
+}
+
+export function useAssetVersions(id: string) {
+  return useQuery({
+    queryKey: [...assetKey, id, 'versions'],
+    queryFn: ({ signal }) => apiData(api.GET('/api/assets/{id}/versions', { params: { path: { id } }, signal })),
+  });
+}
+
+export function useAddAsset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DTO['CreateAsset']) => apiData(api.POST('/api/assets', { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
+  });
+}
+
+export function useUploadAsset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { file: File; name: string }) =>
+      apiData(api.POST('/api/assets/upload', { body, bodySerializer: multipartBody })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
+  });
+}
+
+export function usePublishAssetVersion(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { file: File; base_version: number }) => apiData(api.POST('/api/assets/{id}/versions', {
+      params: { path: { id } },
+      body,
+      bodySerializer: ({ file, base_version }) => multipartBody({ file, base_version: String(base_version) }),
+    })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
+  });
+}
+
+export function useDropAsset(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiData(api.DELETE('/api/assets/{id}', { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
+  });
+}

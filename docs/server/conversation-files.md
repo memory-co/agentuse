@@ -38,7 +38,7 @@ AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `re
 
 ## API
 
-上傳仍使用 `POST /api/conversations/{id}/attachments`，multipart 可提供 `path` 指定相對路徑；用戶路徑始終位於 `user_input/` 下。Attachment 返回 `relative_path` 和 `version`。消息和资产通过附件 ID 固定到该版本。
+上傳仍使用 `POST /api/conversations/{id}/attachments`，multipart 可提供 `path` 指定相對路徑；用戶路徑始終位於 `user_input/` 下。Attachment 返回 `relative_path` 和 `version`。消息通过附件 ID 固定到该版本。收录到 [资产](../platform/assetService/readme.md) 时，該版本的內容登記為資產的首個版本。
 
 消息通過 `POST /api/conversations/{id}/messages` 的 `attachment_ids` 選擇文件：
 

@@ -21,23 +21,3 @@ type ModelUsage struct {
 	Agents     []string `json:"agents" nullable:"false"`
 	Usage      RunUsage `json:"usage"`
 }
-
-type AssetReference struct {
-	ID             string `json:"id"`
-	Kind           string `json:"kind" enum:"repository,artifact"`
-	Name           string `json:"name"`
-	Owner          string `json:"owner"`
-	URL            string `json:"url,omitempty"`
-	ConversationID string `json:"conversation_id,omitempty"`
-	AttachmentID   string `json:"attachment_id,omitempty"`
-	Filename       string `json:"filename,omitempty"`
-	CreatedAt      int64  `json:"created_at"`
-}
-
-type CreateAssetReference struct {
-	Kind           string `json:"kind" enum:"repository,artifact"`
-	Name           string `json:"name"`
-	URL            string `json:"url,omitempty"`
-	ConversationID string `json:"conversation_id,omitempty"`
-	AttachmentID   string `json:"attachment_id,omitempty"`
-}

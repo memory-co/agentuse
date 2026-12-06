@@ -153,7 +153,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		}
 		api.OpenAPI().AddOperation(op)
 		switch tag {
-		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "issue", "catalog", "view":
+		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "issue", "catalog", "asset", "view":
 			if !strings.HasPrefix(path, "/api/client/") {
 				scopedOperations = append(scopedOperations, workspaceOperation{op, path, handler})
 				handler = workspaceRoute(handler)
@@ -249,9 +249,20 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 
 	bind("GET", "/api/explore/overview", "get-explore-overview", "Personal conversation and token activity", "catalog", user, nil, agentuse.ExploreOverview{}, 200, s.handleOverview)
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
-	bind("GET", "/api/assets", "list-asset-references", "List workspace repositories and collected artifacts", "catalog", user, nil, []agentuse.AssetReference{}, 200, s.handleAssets)
-	bind("POST", "/api/assets", "create-asset-reference", "Add a repository or a visible conversation attachment", "catalog", user, agentuse.CreateAssetReference{}, agentuse.AssetReference{}, 201, s.handleAssets)
-	bind("DELETE", "/api/assets/{id}", "delete-asset-reference", "Remove an asset reference", "catalog", user, nil, nil, 204, s.handleDropAsset)
+	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的文件资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets)
+	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
+	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
+	multipart(uploadAsset, map[string]*huma.Schema{"file": binary, "name": {Type: "string", Description: "可选，默认使用文件名"}})
+	uploadAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
+	bind("GET", "/api/assets/{id}", "get-asset", "读取资产及当前版本", "asset", user, nil, agentuse.Asset{}, 200, s.handleAsset)
+	bind("DELETE", "/api/assets/{id}", "delete-asset", "删除资产及其版本引用", "asset", user, nil, nil, 204, s.handleAsset)
+	bind("GET", "/api/assets/{id}/versions", "list-asset-versions", "列出固定资产版本", "asset", user, nil, []agentuse.AssetVersion{}, 200, s.handleAssetVersions)
+	publishAsset := bind("POST", "/api/assets/{id}/versions", "publish-asset-version", "发布文件资产的新版本", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetVersions)
+	multipart(publishAsset, map[string]*huma.Schema{"file": binary, "base_version": {Type: "integer", Description: "必须匹配当前版本，否则返回 409"}})
+	publishAsset.RequestBody.Content["multipart/form-data"].Schema.Required = []string{"file", "base_version"}
+	publishAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
+	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", user, nil, nil, 200, s.handleAssetContent)
+	binaryResponse(assetContent, "*/*")
 	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
 	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}

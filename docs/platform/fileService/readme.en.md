@@ -40,7 +40,7 @@ Within one conversation, A and B denote the digests of two different contents.
 | `reports/result.md` | 2 | B |
 | `exports/result-copy.md` | 1 | A |
 
-This workspace stores A and B once each. Another workspace that uploads A gets its own object. The file tree opens version 2 of `reports/result.md`. An earlier message that attached version 1 still opens A by its original `file_use.id`. A conversation artifact in Assets also pins a version and uses the source conversation's read permissions.
+This workspace stores A and B once each. Another workspace that uploads A gets its own object. The file tree opens version 2 of `reports/result.md`. An earlier message that attached version 1 still opens A by its original `file_use.id`. When the [asset service](../assetService/readme.en.md) collects an attachment, it registers a version of those bytes in the asset scope and follows the source conversation's read permissions.
 
 - **Write a path.** The first write creates version 1. Later writes append versions. Transactions and the unique constraint allocate versions under concurrency. A write with an expected version returns a conflict if the path has since changed.
 - **Upload attachments.** A batch upload can allocate distinct paths for duplicate filenames. A write explicitly targeting the same logical path appends a version.
@@ -57,6 +57,7 @@ On read, authorize the caller against the workspace and file tree before resolvi
 | fileService operation | Input and result |
 | --- | --- |
 | `PutUse` | File tree, path, byte stream, and optional expected version. Returns the written `file_use`. |
+| `LinkUse` | Append a revision in another scope for existing bytes in the same workspace |
 | `Resolve` / `OpenUse` | Resolve a path at the latest or a specified version, or open content by its fixed version ID. |
 | `LivePaths` / `ListVersions` | List visible paths or the historical versions of a path. |
 | `DeletePath` | Remove a logical path and return its deletion version. |

@@ -132,6 +132,19 @@ func (s *Service) PutUse(ctx context.Context, tx *gorm.DB, scope Scope, use *mod
 	return tx.WithContext(ctx).Create(use).Error
 }
 
+// LinkUse records a revision for already stored bytes within the same workspace.
+// Like PutUse, it runs under the shared writer lock.
+func (s Scope) LinkUse(ctx context.Context, tx *gorm.DB, use *models.FileUse, source models.FileUse) error {
+	if source.WorkspaceID != s.WorkspaceID || source.FileSHA256 == nil {
+		return database.ErrNotFound
+	}
+	if _, err := nextVersion(ctx, tx, s, use, nil); err != nil {
+		return err
+	}
+	use.FileSHA256, use.Filename, use.ContentType = source.FileSHA256, source.Filename, source.ContentType
+	return tx.WithContext(ctx).Create(use).Error
+}
+
 func (s *Service) publishBlob(ctx context.Context, key string, src io.ReadSeeker, digest string, size int64) error {
 	err := s.backend.Put(ctx, key, src, size, true)
 	if !errors.Is(err, ErrExists) {
@@ -273,4 +286,10 @@ func (s Scope) RemoveUse(ctx context.Context, tx *gorm.DB, id string) error {
 
 func (s Scope) Clear(ctx context.Context, tx *gorm.DB) error {
 	return s.Uses(ctx, tx).Delete(&models.FileUse{}).Error
+}
+
+// ClearScopes releases file revisions for the selected scope IDs in a workspace.
+func ClearScopes(ctx context.Context, tx *gorm.DB, workspaceID, kind string, ids *gorm.DB) error {
+	return tx.WithContext(ctx).Where("workspace_id=? AND scope_kind=? AND scope_id IN (?)", workspaceID, kind, ids).
+		Delete(&models.FileUse{}).Error
 }

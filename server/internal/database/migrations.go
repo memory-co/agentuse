@@ -25,6 +25,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0000_v4_schema_bootstrap", Migrate: func(*gorm.DB) error { return nil }},
 		{ID: InitialMigration, Migrate: initializeV4},
 		{ID: "0002_v4_browser_jwt", Migrate: migrateBrowserJWT},
+		{ID: "0003_v4_assets", Migrate: migrateAssets},
 	}
 }
 
@@ -47,7 +48,7 @@ func initializeV4(db *gorm.DB) error {
 		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
 		&models.Skill{}, &models.SkillVersion{}, &models.File{}, &models.FileUse{}, &models.Run{}, &models.RunFileOutput{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.IssueNumber{}, &models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
-		&models.AssetReference{}, &models.View{}, &models.TransactionLock{},
+		&models.Asset{}, &models.View{}, &models.TransactionLock{},
 	}
 	for _, model := range tableModels {
 		query := db.Session(&gorm.Session{NewDB: true})

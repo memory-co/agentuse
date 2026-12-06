@@ -18,6 +18,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/service/agent"
+	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/catalog"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/device"
@@ -43,6 +44,7 @@ type Service struct {
 	WorkspaceService    *workspace.Service
 	DeviceService       *device.Service
 	AgentService        *agent.Service
+	AssetService        *asset.Service
 	ConversationService *conversation.Service
 	RunService          *run.Service
 	IssueService        *issue.Service
@@ -68,7 +70,8 @@ func New(db *database.DB) *Service {
 		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceid.ID(ctx), Resource: "issues", IssueID: id}, owner)
 	}}
 	s.ConversationService.IssueLifecycle = s.IssueService
-	s.ConversationService.AssetReferences = s.Catalog
+	s.AssetService = &asset.Service{DB: s.DB, Now: now, Conversations: s.ConversationService}
+	s.ConversationService.AssetReferences = s.AssetService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
 	s.AgentService.DeviceService, s.AgentService.ConversationService = s.DeviceService, s.ConversationService
@@ -112,6 +115,7 @@ func (s *Service) SetNotifier(n notification.Client) {
 }
 func (s *Service) ConfigureFiles(files *file.Service) {
 	s.Files, s.ConversationService.Files, s.Skills.Files = files, files, files
+	s.AssetService.Files = files
 }
 func (s *Service) Run(ctx context.Context) {
 	if s.Files != nil {

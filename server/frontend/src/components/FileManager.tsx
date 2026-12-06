@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Attachment } from '@/lib/types';
 import { toast } from 'sonner';
-import { useAddAsset } from '@/services/catalog';
+import { useAddAsset } from '@/services/assets';
 import { attachmentPreviewKind, useAttachmentPreview, useAttachments, useDeleteAttachment, useDownloadAttachment } from '@/services/attachments';
 
 interface FileNode { name: string; path: string; children: Map<string, FileNode>; file?: Attachment }

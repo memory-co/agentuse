@@ -3,6 +3,8 @@ import type { HelpTopic } from '@/components/PageHelp';
 import type { Locale } from '@/lib/i18n';
 import { helpTopics, type HelpSection } from '@/lib/workspace';
 import { exploreHelp } from './explore';
+import assetUseZh from '../../../../docs/server/assets/use/readme.md?raw';
+import assetUseEn from '../../../../docs/server/assets/use/readme.en.md?raw';
 import issueUseZh from '../../../../docs/server/issues/use/readme.md?raw';
 import issueUseEn from '../../../../docs/server/issues/use/readme.en.md?raw';
 import deviceSchemaZh from '../../../../docs/server/devices/schema/readme.md?raw';
@@ -188,44 +190,32 @@ An Agent configuration names the model, but no matching execution has been repor
   },
   assets: {
     zh: topics('zh', [
-      ['收录 Skill、代码库和会话制品', `## 添加资产
+      ['添加文件资产并发布版本', assetUseZh, 'server/assets/use/readme.md'],
+      ['接入资产和版本 API', `## 接入文件资产
 
-点 **添加资产** 可以上传 Skill ZIP、登记代码库 URL，或选中会话里已有的文件。也可以从会话的文件管理器直接把文件收录为制品。
+使用 [资产服务文档](../../../platform/assetService/readme.md) 查看上传、收录、发布和下载的接口。
 
-需要复用 Skill 时，在智能体配置里选择对应的 Skill 版本。`],
-      ['集成资产和 Skill API', `## 接入资产管理
+${apiDocs.zh}`, 'server/assets/use/readme.md'],
+      ['资产与文件版本', `## 资产与版本
 
-- 用 \`GET /api/workspaces/{workspace_id}/assets\` 列出代码库和制品引用。
-- 用 \`POST /api/workspaces/{workspace_id}/assets\` 新增引用。
-- 用 \`POST /api/workspaces/{workspace_id}/skills\` 上传 Skill 的首个 ZIP 版本。
+资产记录名称、所有者和来源。每次发布都会生成一个可独立下载的文件版本。会话中的文件后来有更新时，已收录的版本仍保留。`],
+      ['文件资产的访问权限', `## 为什么看不到收录的资产？
 
-${apiDocs.zh}`],
-      ['区分 Skill 版本、仓库引用和制品引用', `## 资产类型
-
-**Skill** 保存可发布的 ZIP 版本。**代码库**保存名字和仓库地址。**制品**记录原会话与附件的 ID，从资产详情可以跳回原会话。`],
-      ['排查制品文件打不开的问题', `## 为什么制品无法下载？
-
-下载仍使用原会话附件的访问权限。检查当前账号是否能打开原会话，以及附件是否仍在。删除资产里的引用只会移除这条收藏记录。`],
+从会话收录的资产沿用来源会话的权限。直接上传的资产对工作区成员可见，所有者与工作区管理员可发布和删除。`],
     ]),
     en: topics('en', [
-      ['Collect Skills, repositories, and conversation artifacts', `## Add an asset
+      ['Add file assets and publish versions', assetUseEn, 'server/assets/use/readme.en.md'],
+      ['Integrate with the asset and version APIs', `## Use the asset API
 
-Choose **Add asset** to upload a Skill ZIP, register a repository URL, or select an existing conversation file. The conversation file manager can also add a file as an artifact.
+See the [Asset service design](../../../platform/assetService/readme.en.md) for upload, collection, publication, and download endpoints.
 
-Select a specific Skill version in the Agent configuration to reuse it.`],
-      ['Integrate with the Assets and Skills APIs', `## Use the asset APIs
+${apiDocs.en}`, 'server/assets/use/readme.en.md'],
+      ['Assets and file revisions', `## Assets and versions
 
-- \`GET /api/workspaces/{workspace_id}/assets\` lists repository and artifact references.
-- \`POST /api/workspaces/{workspace_id}/assets\` adds a reference.
-- \`POST /api/workspaces/{workspace_id}/skills\` uploads the first ZIP version of a Skill.
+An asset has a name, owner, and optional source. Each publication creates an individually downloadable file version. Later changes to a conversation file leave the collected version available.`],
+      ['File asset permissions', `## Why can’t I see a collected asset?
 
-${apiDocs.en}`],
-      ['Distinguish Skill versions, repository links, and artifact references', `## Asset types
-
-A **Skill** stores publishable ZIP versions. A **repository** stores a name and URL. An **artifact** records the source conversation and attachment IDs, so you can return to the original conversation from its detail page.`],
-      ['Troubleshoot artifact downloads', `## Why cannot I download an artifact?
-
-Downloads follow access permissions on the source conversation attachment. Check that you can open the original conversation and that the attachment is still there. Removing a reference from Assets removes the saved reference only.`],
+Assets collected from a conversation follow that conversation's permissions. Direct uploads are visible to workspace members, and asset owners and workspace administrators can publish and delete.`],
     ]),
   },
 } satisfies Record<HelpSection, Record<Locale, readonly [HelpTopic, ...HelpTopic[]]>>;
