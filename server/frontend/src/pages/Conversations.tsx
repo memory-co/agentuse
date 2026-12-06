@@ -14,7 +14,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { FileIcon, MessageFiles } from '@/components/MessageFiles';
 import { RunEvents } from '@/components/RunEvents';
 import { RunTokenUsage } from '@/components/RunTokenUsage';
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
@@ -94,7 +94,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const resourcesOverlay = useIsMobile(1024);
   const resourcesId = useId();
   const resourcesTrigger = useRef<HTMLButtonElement>(null);
-  const resourcesHeading = useRef<HTMLHeadingElement>(null);
+  const resourcesPane = useRef<HTMLDivElement>(null);
   const fileReturnFocus = useRef<HTMLElement | null>(null);
   const composer = useRef<HTMLDivElement>(null);
   const openFiles = (file?: Attachment, returnFocus = document.activeElement as HTMLElement | null) => {
@@ -137,7 +137,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     }
   }, [count, issueView, selectedMessage, selectedRound]);
   useEffect(() => {
-    if (resourcesOpen && !resourcesOverlay) resourcesHeading.current?.focus({ preventScroll: true });
+    if (resourcesOpen && !resourcesOverlay) resourcesPane.current?.focus({ preventScroll: true });
   }, [resourcesOpen, resourcesOverlay]);
   if (isInvalidConversationRound(selectedRound)) return <>{paneHeader()}<ErrorState error={t('nest.invalidRound')} /></>;
   if (q.isPending) return <>{paneHeader()}<div className="px-6"><Loading /></div></>;
@@ -183,12 +183,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     onClick={resourcesOverlay ? undefined : () => setResourcesOpen(open => !open)}><PanelRight /></Button>;
   const resourcesAction = resourcesOverlay ? <Sheet open={resourcesOpen} onOpenChange={setResourcesOpen}>
     <SheetTrigger render={resourcesButton} />
-    <SheetContent showCloseButton={false} className="gap-0 outline-none data-[side=right]:w-[min(22rem,calc(100%-2rem))]"
+    <SheetContent showCloseButton={false} className="gap-0 pt-[env(safe-area-inset-top)] outline-none data-[side=right]:w-[min(22rem,calc(100%-2rem))]"
       finalFocus={() => filesOpen ? false : resourcesTrigger.current ?? false}>
-      <header className="workspace-pane-header flex-nowrap pt-[max(.5rem,env(safe-area-inset-top))]">
-        <SheetTitle className="text-sm font-semibold">{resourcesLabel}</SheetTitle>
-        <SheetClose render={<Button variant="ghost" size="icon" className="ml-auto" aria-label={t('common.close')} />}><X /></SheetClose>
-      </header>
+      <SheetTitle className="sr-only">{resourcesLabel}</SheetTitle>
       <ConversationResources conversation={x} open={resourcesOpen} onOpenChild={() => setResourcesOpen(false)}
         onOpenFiles={file => { setResourcesOpen(false); openFiles(file, resourcesTrigger.current); }} />
     </SheetContent>
@@ -230,11 +227,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
      className={cn('min-h-0 shrink-0 overflow-hidden motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out',
        resourcesOpen ? 'w-72 xl:w-80' : 'w-0')}
      onKeyDown={event => { if (event.key === 'Escape') closeResources(); }}>
-     <div className="flex h-full w-72 flex-col border-l bg-panel xl:w-80">
-       <header className="flex min-h-11 shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5">
-         <h2 ref={resourcesHeading} tabIndex={-1} className="text-sm font-semibold outline-none">{resourcesLabel}</h2>
-         <Button variant="ghost" size="icon-sm" aria-label={t('common.close')} onClick={closeResources}><X /></Button>
-       </header>
+     <div ref={resourcesPane} tabIndex={-1} className="flex h-full w-72 flex-col border-l bg-panel outline-none xl:w-80">
        <ConversationResources conversation={x} open={resourcesOpen} onOpenChild={closeResources} onOpenFiles={openFiles} />
      </div>
    </aside>}
