@@ -81,15 +81,14 @@ func Load(ctx context.Context, db *database.DB, now time.Time, options Options) 
 			return err
 		}
 		renewed, err := validate(material, now)
-		encryptExisting := !record.Encrypted && len(options.Key) != 0
-		if err != nil || (!renewed && !encryptExisting) {
+		if err != nil || !renewed {
 			return err
 		}
 		updated, err := pack(material, options.Key)
 		if err != nil {
 			return err
 		}
-		return tx.Model(&record).Updates(map[string]any{"encrypted": updated.Encrypted, "payload": updated.Payload}).Error
+		return tx.Model(&record).UpdateColumn("payload", updated.Payload).Error
 	})
 	if err != nil {
 		return Material{}, fmt.Errorf("server security: %w", err)
@@ -156,6 +155,9 @@ func pack(material Material, key []byte) (models.ServerSecurity, error) {
 func unpack(record models.ServerSecurity, key []byte) (Material, error) {
 	if record.Version != recordVersion {
 		return Material{}, errors.New("unsupported server security record version")
+	}
+	if !record.Encrypted && len(key) != 0 {
+		return Material{}, errors.New("expected an encrypted server security record for the configured AGENTUSE_SECURITY_KEY")
 	}
 	raw := record.Payload
 	if record.Encrypted {

@@ -88,7 +88,8 @@ func TestServerSecurityImportsExistingInstallation(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalLeaf := append([]byte(nil), legacy.Identity.Certificate...)
-	imported, err := Load(ctx, db, now, Options{LoadLegacy: func() (Material, error) { return legacy, nil }})
+	key := RandomKey()
+	imported, err := Load(ctx, db, now, Options{Key: key, LoadLegacy: func() (Material, error) { return legacy, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +97,6 @@ func TestServerSecurityImportsExistingInstallation(t *testing.T) {
 	if !bytes.Equal(originalLeaf, imported.Identity.Certificate) {
 		t.Fatal("valid transport certificate changed on import")
 	}
-	key := RandomKey()
 	rotated, err := Load(ctx, db, now.AddDate(1, 0, -7), Options{Key: key})
 	if err != nil {
 		t.Fatal(err)
@@ -107,13 +107,23 @@ func TestServerSecurityImportsExistingInstallation(t *testing.T) {
 	}
 	var record models.ServerSecurity
 	if err = db.Connection().First(&record).Error; err != nil || !record.Encrypted {
-		t.Fatal("adding an encryption key should encrypt the existing identity", err)
+		t.Fatal("import and renewal must keep the identity encrypted", err)
 	}
 	if err = db.Connection().Model(&record).UpdateColumn("payload", []byte("corrupted")).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err = Load(ctx, db, now, Options{Key: key, RecoverMissing: true}); err == nil {
 		t.Fatal("corrupted state was silently replaced")
+	}
+	plaintext, err := pack(legacy, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Connection().Model(&record).Updates(map[string]any{"encrypted": false, "payload": plaintext.Payload}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Load(ctx, db, now, Options{Key: key}); err == nil {
+		t.Fatal("plaintext replacement bypassed the configured encryption key")
 	}
 }
 

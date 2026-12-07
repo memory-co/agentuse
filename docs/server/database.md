@@ -57,7 +57,7 @@ MySQL 的 DDL 会隐式提交，不能承诺失败时整批回滚。迁移失败
 
 [`server_security`](../../server/internal/database/models/server_security.go) 保存每个 Server 数据库的一套安全材料，包括设备 CA 及其私钥、通道证书及私钥、执行票据签名密钥和浏览器 JWT 签名密钥。重建 Server 时从同一数据库读取它们。通道证书临近到期时会用原 CA 更新，启动日志中的 `ServerID` 保持一致。
 
-- **SQLite。** 默认在数据库文件内保存全部材料，无需单独的密钥文件。Server 把 SQLite 数据文件限制为仅服务进程账号可访问。按私密数据管理数据库备份。可选 `AGENTUSE_SECURITY_KEY` 加密表内材料。加密后恢复备份时也要提供原加密密钥。
+- **SQLite。** 默认在数据库文件内保存全部材料，无需单独的密钥文件。Server 把 SQLite 数据文件限制为仅服务进程账号可访问。按私密数据管理数据库备份。也可以在首次写入安全记录前设置 `AGENTUSE_SECURITY_KEY`。启用加密后，恢复备份时也要提供原加密密钥。
 - **MySQL 和 PostgreSQL。** 表内材料采用 AES-256-GCM 加密。数据库备份和 `AGENTUSE_SECURITY_KEY` 分开保管，恢复时一起提供。启动时缺密钥、解密失败或记录损坏会报错。
 
 从 v0.3.1 升级前，备份数据库和当前实例的 `~/.agentuse/security/identity.json`、`~/.agentuse/security/access-signing.key`、`~/.agentuse/settings.yaml`。首次启动时保留这三个旧文件，或用 `--security-import-dir` 指定包含它们的旧 `.agentuse` 目录。导入会保留当前 CA 和签名密钥，旧文件仅在数据库尚未存储安全材料时读取。确认启动日志的 `ServerID` 和当前设备信任的指纹一致后，再移除部署对旧密钥目录的依赖。鉴权未过期、未撤销的设备、执行票据和网页会话可继续使用。
