@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"log"
 	"net"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/memory-co/agentuse/internal/testdb"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/security"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	server "github.com/memory-co/agentuse/server/internal/controller"
@@ -220,6 +222,7 @@ func TestServerUsageErrors(t *testing.T) {
 
 func TestStartUsesSelectedBackendAndMigratesBeforeListening(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AGENTUSE_SECURITY_KEY", base64.RawURLEncoding.EncodeToString(security.RandomKey()))
 	driver, dsn := testdb.Config(t)
 	if driver == "sqlite" {
 		dsn = filepath.Join(t.TempDir(), "server.db")

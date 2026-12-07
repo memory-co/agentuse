@@ -12,6 +12,21 @@ import (
 	"github.com/memory-co/agentuse/server/internal/security"
 )
 
+func TestSecurityKeyRequiredForExternalDatabases(t *testing.T) {
+	t.Setenv("AGENTUSE_SECURITY_KEY", "")
+	if err := os.Unsetenv("AGENTUSE_SECURITY_KEY"); err != nil {
+		t.Fatal(err)
+	}
+	if key, err := securityKey("sqlite"); err != nil || len(key) != 0 {
+		t.Fatal("SQLite should work with only its database file", err)
+	}
+	for _, driver := range []string{"mysql", "postgres"} {
+		if _, err := securityKey(driver); err == nil {
+			t.Fatalf("%s accepted a missing encryption key", driver)
+		}
+	}
+}
+
 func TestLegacySecurityFilesAreImportedWithoutChanges(t *testing.T) {
 	root := t.TempDir()
 	directory := filepath.Join(root, "security")
