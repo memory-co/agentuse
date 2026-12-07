@@ -67,13 +67,13 @@ public_url: https://agentuse.example.com
 
 ## 容器与 Kubernetes 部署
 
-Server 镜像 `ghcr.io/memory-co/agentuse-server:v0.3.1` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。公开 Release 同时提供可直接导入 Docker 的镜像归档。[版本下载](https://github.com/memory-co/agentuse/releases/tag/v0.3.1)
+Server 镜像 `ghcr.io/memory-co/agentuse-server:v0.3.2` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。公开 Release 同时提供可直接导入 Docker 的镜像归档。[版本下载](https://github.com/memory-co/agentuse/releases/tag/v0.3.2)
 
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.1/agentuse-server-image-linux-amd64.tar.gz
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.2/agentuse-server-image-linux-amd64.tar.gz
 docker load -i agentuse-server-image-linux-amd64.tar.gz
 docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.3.1
+  ghcr.io/memory-co/agentuse-server:v0.3.2
 docker logs agentuse
 ```
 
@@ -81,7 +81,7 @@ arm64 环境下载 `agentuse-server-image-linux-arm64.tar.gz`。有 GHCR 拉取�
 
 ```bash
 helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.3.1/agentuse-0.3.1.tgz \
+  https://github.com/memory-co/agentuse/releases/download/v0.3.2/agentuse-0.3.2.tgz \
   --namespace agentuse --create-namespace
 ```
 

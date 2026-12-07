@@ -9,10 +9,10 @@ AgentUse Server 镜像支持 Linux amd64 和 arm64，包含管理网页以及 Li
 下面的示例从公开 Release 导入 amd64 镜像。arm64 环境使用 `agentuse-server-image-linux-arm64.tar.gz`。
 
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.1/agentuse-server-image-linux-amd64.tar.gz
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.2/agentuse-server-image-linux-amd64.tar.gz
 docker load -i agentuse-server-image-linux-amd64.tar.gz
 docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.3.1
+  ghcr.io/memory-co/agentuse-server:v0.3.2
 docker logs agentuse
 ```
 
@@ -35,7 +35,7 @@ kubectl apply -n agentuse -f deploy/kubernetes.yaml
 
 ```bash
 helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.3.1/agentuse-0.3.1.tgz \
+  https://github.com/memory-co/agentuse/releases/download/v0.3.2/agentuse-0.3.2.tgz \
   --namespace agentuse --create-namespace
 ```
 
@@ -72,8 +72,6 @@ GHCR 初次发布时默认将镜像包设为私有。包管理员可以在 GitHu
 使用公开 Release 的镜像归档时，可预载到每个执行 Server Pod 的节点并保留默认的 `IfNotPresent`。也可导入镜像后推送到集群可拉取的仓库，再通过 `image.repository` 和 `image.tag` 选用它。
 
 ## 存储与更新
-
-以下无 PVC 部署选项适用于支持 `server_security` 的 Server 和 Chart。本文下载示例中的 `v0.3.1` 仍使用 PVC 保存安全材料。
 
 - 部署使用单副本和 `Recreate`，更新期间旧 Pod 先退出，随后新 Pod 接管。默认 PVC 保存 `/data/.agentuse` 下的 SQLite 数据库和本地文件。设备信任根和签名密钥随数据库保存。
 - Helm 支持通过 `persistence.existingClaim` 使用已有 PVC。Chart 创建的 PVC 在 Helm 卸载时保留，重装可引用该 PVC。使用原生 YAML 时，如需保留数据，只删除 Deployment 和 Service。
