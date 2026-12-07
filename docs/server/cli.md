@@ -72,9 +72,7 @@ security:
 
 设备 WS 内层 TLS 1.3 默认开启，外层为 HTTP 或 HTTPS 都可使用。已有 HTTPS/WSS 的部署可设 `ws_encryption: false`；此时公开地址必须为 HTTPS，Client 仍校验实际 WSS。准备窗口默认 30 分钟，run 授权默认 24 小时；期限不会因心跳、补充输入或重连延长。浏览器不使用设备证书。
 
-Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agentuse/security/`；备份和多实例部署必须同时保留或共享该目录及数据库。已经注册的证书设备升级后可继续连接。待注册的旧安装码需要在页面重置后换成设备私钥。
-
-文件不存在或缺少 `jwtKey` 时，Server 自动生成 32 字节随机密钥，以无填充 base64url 写入配置文件。重启会沿用原密钥。备份时保留此配置，多实例共用数据库时也使用同一个 `jwtKey`。替换密钥会让已有的网页登录凭据失效。
+Server 的设备 CA、通道身份、执行签名密钥和网页 JWT 签名密钥保存在数据库的 `server_security` 表。SQLite 默认只需保留数据库文件。MySQL 和 PostgreSQL 使用 `AGENTUSE_SECURITY_KEY` 加密该记录。已有安装首次升级时导入 `settings.yaml` 的旧 `jwtKey` 和 `security/` 中的旧文件。设备持有自己的私钥，Server 按数据库中的证书登记和吊销状态验证连接。 [安全材料备份与迁移](database.md#服务端安全身份)
 
 修改后重启 Server 生效。公开地址按 `--public-url`、`AGENTUSE_PUBLIC_URL`、配置中的 `public_url`、本机监听地址的顺序选取。参数和环境变量对公开地址的覆盖仅在本次启动生效。YAML 格式错误或出现未知字段时，Server 会报告文件路径和错误。
 
@@ -85,6 +83,9 @@ Server 的私有 CA、通道身份及 HMAC 签名材料持久保存在 `~/.agent
 | `--addr` | `AGENTUSE_ADDR` | `:8080` | HTTP 监听地址，兼用于 WebSocket |
 | `--db-driver` | `AGENTUSE_DB_DRIVER` | `sqlite` | 数据库类型：`sqlite`、`mysql`、`postgres` |
 | `--db` | `AGENTUSE_DB` | `~/.agentuse/server.db` | SQLite 文件路径或所选数据库 DSN；SQLite 的 `:memory:` 为临时库 |
+| — | `AGENTUSE_SECURITY_KEY` | SQLite 可省略 | 32 字节随机加密密钥，使用无填充 base64url，MySQL 和 PostgreSQL 必填 |
+| `--security-import-dir` | `AGENTUSE_SECURITY_IMPORT_DIR` | `~/.agentuse` | 首次迁移时包含旧 `settings.yaml` 和 `security/` 的目录 |
+| `--recover-server-security` | — | `false` | 原安全记录缺失且旧资料无法恢复时，一次性授权补齐丢失的材料 |
 | `--public-url` | `AGENTUSE_PUBLIC_URL` | `settings.yaml` 中的 `public_url`，否则本机监听地址 | 用户和 Client 访问 Server 的公开地址，反向代理部署时填代理的完整地址，如 `https://agentuse.example.com` |
 | `--dist` | `AGENTUSE_DIST` | `~/.agentuse/dist` | 各平台 Client 二进制所在目录 |
 | `--attachment-max-bytes` | `AGENTUSE_ATTACHMENT_MAX_BYTES` | `104857600`，100 MiB | 单个附件的最大字节数 |

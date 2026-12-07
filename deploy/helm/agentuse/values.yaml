@@ -23,9 +23,19 @@ ingress:
   tlsSecretName: ""
 
 persistence:
+  enabled: true
   size: 10Gi
   storageClassName: null
   existingClaim: ""
+
+database:
+  driver: "" # Set to mysql or postgres when persistence is disabled.
+
+files:
+  backend: "" # Set to oss or s3 when persistence is disabled.
+
+security:
+  existingSecret: "" # Optional Secret with an AGENTUSE_SECURITY_KEY entry.
 
 # Additional Server environment from existing ConfigMaps or Secrets.
 envFrom: []

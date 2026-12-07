@@ -1,3 +1,14 @@
+{{- $persistent := not (eq .Values.persistence.enabled false) }}
+{{- $databaseDriver := (default dict .Values.database).driver }}
+{{- $filesBackend := (default dict .Values.files).backend }}
+{{- if not $persistent }}
+  {{- if not (has $databaseDriver (list "mysql" "postgres")) }}
+    {{- fail "persistence.enabled=false requires database.driver=mysql or postgres" }}
+  {{- end }}
+  {{- if not (has $filesBackend (list "oss" "s3")) }}
+    {{- fail "persistence.enabled=false requires files.backend=oss or s3" }}
+  {{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -41,6 +52,21 @@ spec:
           env:
             - name: AGENTUSE_PUBLIC_URL
               value: {{ include "agentuse.publicURL" . | quote }}
+            {{- with $databaseDriver }}
+            - name: AGENTUSE_DB_DRIVER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $filesBackend }}
+            - name: AGENTUSE_FILES_BACKEND
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with (default dict .Values.security).existingSecret }}
+            - name: AGENTUSE_SECURITY_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: AGENTUSE_SECURITY_KEY
+            {{- end }}
             {{- with .Values.adminEmail }}
             - name: AGENTUSE_ADMIN_EMAIL
               value: {{ . | quote }}
@@ -69,5 +95,9 @@ spec:
               mountPath: /data
       volumes:
         - name: data
+          {{- if $persistent }}
           persistentVolumeClaim:
             claimName: {{ default (printf "%s-data" .Release.Name) .Values.persistence.existingClaim | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

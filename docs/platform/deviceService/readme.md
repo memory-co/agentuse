@@ -18,7 +18,17 @@
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
 
-### 3. 数据库表
+### 3. 服务端身份与设备凭据
+
+**设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
+
+Server 在 `server_security` 保存一套实例级安全材料，所有工作区共用。记录包含设备 CA 和私钥、通道证书和私钥、执行票据签名密钥以及浏览器 JWT 签名密钥。SQLite 默认将其保存在数据库文件中。MySQL 和 PostgreSQL 使用从部署 Secret 注入的 `AGENTUSE_SECURITY_KEY` 加密记录。设备证书的登记和吊销状态在 `device_certificates` 中，按设备所属工作区管理。 [数据库与密钥配置](../../server/database.md#服务端安全身份)
+
+Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
+
+从使用本地文件的版本升级时，首次启动应导入正在使用的 `identity.json`、`access-signing.key` 和 `jwtKey`，并核对启动日志的 `ServerID`。已有数据库缺少安全记录且旧材料不完整，或已加密记录无法解密时，Server 停止启动。恢复原材料可以保留设备信任。若原 CA 私钥已经丢失，需要为受影响的设备重新登记。 [迁移与恢复步骤](../../server/database.md#服务端安全身份)
+
+### 4. 数据库表
 
 以下是 v4 中的核心表。点击表名可查看 Go 定义。
 
@@ -28,8 +38,9 @@
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、原生程序版本与接入包版本 `harness_revision` |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
+| [`server_security`](../../../server/internal/database/models/server_security.go) | 固定 `id = 1`，Server 实例级 | 设备 CA、通道证书及各自的私钥、执行签名密钥、JWT 签名密钥 |
 
-### 4. 接口
+### 5. 接口
 
 管理接口加前缀 `/api/workspaces/{workspace_id}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
 

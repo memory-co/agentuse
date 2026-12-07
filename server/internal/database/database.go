@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"time"
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/memory-co/agentuse/internal/privatefile"
 	sqlite3 "github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/gormlite"
 	"gorm.io/driver/mysql"
@@ -51,6 +53,9 @@ func OpenConfig(config Config) (*DB, error) {
 			absolute, err := filepath.Abs(path)
 			if err != nil {
 				return nil, err
+			}
+			if err := protectSQLiteFiles(absolute); err != nil {
+				return nil, fmt.Errorf("database: secure SQLite files: %w", err)
 			}
 			dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
 		}
@@ -111,6 +116,25 @@ func OpenConfig(config Config) (*DB, error) {
 		return nil, fmt.Errorf("database: migrate: %w", err)
 	}
 	return &DB{db: db}, nil
+}
+
+func protectSQLiteFiles(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = privatefile.Protect(path); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		if err := privatefile.Protect(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *DB) Close() error {

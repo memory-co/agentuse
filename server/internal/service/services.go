@@ -3,20 +3,19 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
+	"log"
+	"net/url"
+	"time"
+
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/securews"
 	workspaceid "github.com/memory-co/agentuse/internal/workspace"
-	"log"
-	"net/url"
-	"path/filepath"
-	"time"
-
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/server/internal/security"
 	"github.com/memory-co/agentuse/server/internal/service/agent"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/catalog"
@@ -56,6 +55,18 @@ type Service struct {
 }
 
 func New(db *database.DB) *Service {
+	material, err := security.NewMaterial(time.Now())
+	if err != nil {
+		panic(err)
+	}
+	s, err := NewWithSecurity(db, SecurityConfig{}, material)
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func NewWithSecurity(db *database.DB, config SecurityConfig, material security.Material) (*Service, error) {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
 	s.Catalog = &catalog.Service{DB: s.DB, Now: now}
@@ -84,10 +95,11 @@ func New(db *database.DB) *Service {
 	}}
 	s.AgentService.Skills, s.RunService.Skills = s.Skills, s.Skills
 	s.SetNotifier(notification.DiscardClient{})
-	if err := s.ConfigureSecurity(SecurityConfig{}); err != nil {
-		panic(err)
+	if err := s.ConfigureSecurity(config, material); err != nil {
+		s.UpgradeService.Close()
+		return nil, err
 	}
-	return s
+	return s, nil
 }
 func Open(path string) (*Service, error) {
 	db, err := database.Open(path)
@@ -155,8 +167,6 @@ func (s *Service) collectFiles(ctx context.Context) {
 }
 
 type SecurityConfig struct {
-	Directory      string
-	BrowserJWTKey  []byte
 	PublicURL      string
 	WSEncryption   *bool
 	PrepareTimeout time.Duration
@@ -170,24 +180,9 @@ type SecurityState struct {
 	WSEncryption bool
 }
 
-func (s *Service) ConfigureSecurity(config SecurityConfig) error {
-	var id *securews.Identity
-	var key []byte
-	var err error
-	if config.Directory == "" {
-		id, err = securews.NewIdentity(s.Now())
-		key = make([]byte, 32)
-		if err == nil {
-			_, err = rand.Read(key)
-		}
-	} else {
-		id, err = securews.LoadIdentity(config.Directory, s.Now())
-		if err == nil {
-			key, err = access.LoadKey(filepath.Join(config.Directory, "access-signing.key"))
-		}
-	}
-	if err != nil {
-		return err
+func (s *Service) ConfigureSecurity(config SecurityConfig, material security.Material) error {
+	if material.Identity == nil {
+		return fmt.Errorf("Server identity is required")
 	}
 	encrypted := true
 	if config.WSEncryption != nil {
@@ -199,7 +194,7 @@ func (s *Service) ConfigureSecurity(config SecurityConfig) error {
 			return fmt.Errorf("disabling WS inner encryption requires an HTTPS public_url")
 		}
 	}
-	signer, err := access.New(key, securews.ServerID(id.CA))
+	signer, err := access.New(material.ExecutionKey, securews.ServerID(material.Identity.CA))
 	if err != nil {
 		return err
 	}
@@ -212,18 +207,11 @@ func (s *Service) ConfigureSecurity(config SecurityConfig) error {
 	if config.PrepareTimeout < time.Second || config.RunTimeout < time.Second {
 		return fmt.Errorf("security access timeouts must be positive")
 	}
-	browserKey := config.BrowserJWTKey
-	if len(browserKey) == 0 {
-		browserKey = make([]byte, user.BrowserJWTKeySize)
-		if _, err := rand.Read(browserKey); err != nil {
-			return err
-		}
-	}
-	if err := s.UserService.ConfigureBrowserJWT(browserKey); err != nil {
+	if err := s.UserService.ConfigureBrowserJWT(material.BrowserKey); err != nil {
 		return err
 	}
-	s.Security = &SecurityState{Identity: id, WSEncryption: encrypted}
-	s.DeviceService.Identity = id
+	s.Security = &SecurityState{Identity: material.Identity, WSEncryption: encrypted}
+	s.DeviceService.Identity = material.Identity
 	s.ConversationService.AccessSigner = signer
 	s.RunService.AccessSigner = signer
 	s.ConversationService.PrepareTimeout = config.PrepareTimeout

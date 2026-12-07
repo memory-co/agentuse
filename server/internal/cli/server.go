@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/internal/command"
+	"github.com/memory-co/agentuse/internal/securews"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	server "github.com/memory-co/agentuse/server/internal/controller"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/hub"
+	"github.com/memory-co/agentuse/server/internal/security"
 	"github.com/memory-co/agentuse/server/internal/service"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
 	upgradeservice "github.com/memory-co/agentuse/server/internal/service/upgrade"
@@ -39,7 +41,8 @@ const serverUsage = `agentuse-server —— agentuse 服务端
 
 start 是服务进程，只有它读写数据库。其余命令带用户令牌调 HTTP API，用户管理需要管理员权限,
 服务地址和令牌按 -server/-token 参数 → AGENTUSE_SERVER/AGENTUSE_TOKEN → login 存的配置 的顺序找。
-start 从 ~/.agentuse/settings.yaml 读取 public_url 和 jwtKey；缺少 jwtKey 时自动生成并保存。
+start 从 ~/.agentuse/settings.yaml 读取 public_url 和通信配置。服务端身份和签名密钥存储在数据库中。
+MySQL 和 PostgreSQL 需要通过 AGENTUSE_SECURITY_KEY 提供稳定的加密密钥。
 `
 
 // Main 是服务端的 agentuse-server。
@@ -86,7 +89,7 @@ func runStart(args []string) error {
 func serverRestartArgs(fs *flag.FlagSet) []string {
 	args := []string{"start"}
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name != "reset-admin-token" && f.Name != "reset-admin-password" {
+		if f.Name != "reset-admin-token" && f.Name != "reset-admin-password" && f.Name != "recover-server-security" {
 			args = append(args, "--"+f.Name+"="+f.Value.String())
 		}
 	})
@@ -101,6 +104,9 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	publicURL := fs.String("public-url", os.Getenv("AGENTUSE_PUBLIC_URL"), "公开访问地址或反向代理地址；覆盖 ~/.agentuse/settings.yaml 的 public_url")
 	dist := fs.String("dist", command.EnvOr("AGENTUSE_DIST", defaultDist()), "各平台 agentuse 二进制所在目录(agentuse-<os>-<arch>)")
 	home, _ := os.UserHomeDir()
+	settingsDir := filepath.Join(home, ".agentuse")
+	importDir := fs.String("security-import-dir", command.EnvOr("AGENTUSE_SECURITY_IMPORT_DIR", settingsDir), "旧版 settings.yaml 和 security/ 所在目录")
+	recoverSecurity := fs.Bool("recover-server-security", false, "数据库没有安全记录且旧材料已丢失时，明确生成缺失的密钥")
 	filesDir := fs.String("files-dir", command.EnvOr("AGENTUSE_FILES_DIR", filepath.Join(home, ".agentuse", "files")), "fileService 本地存储目录")
 	filesBackend := fs.String("files-backend", command.EnvOr("AGENTUSE_FILES_BACKEND", "local"), "fileService 后端: local|oss|s3")
 	s3Endpoint := fs.String("s3-endpoint", os.Getenv("AGENTUSE_S3_ENDPOINT"), "S3 兼容服务地址")
@@ -132,7 +138,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}
-	settings, err := loadStartSettings(filepath.Join(home, ".agentuse", "settings.yaml"))
+	settings, err := loadStartSettings(filepath.Join(settingsDir, "settings.yaml"))
 	if err != nil {
 		return err
 	}
@@ -144,6 +150,10 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	})
 	if !publicURLFlag && os.Getenv("AGENTUSE_PUBLIC_URL") == "" {
 		*publicURL = settings.PublicURL
+	}
+	key, err := securityKey(*dbDriver)
+	if err != nil {
+		return err
 	}
 	var files *fileservice.Service
 	var fileErr error
@@ -177,7 +187,6 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		return err
 	}
 	defer db.Close()
-	st := service.New(db)
 	ctx, stop := command.SignalContext()
 	defer stop()
 	ln, err := net.Listen("tcp", *addr)
@@ -190,7 +199,6 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		base = "http://" + displayAddr(ln.Addr())
 	}
 	sec := service.SecurityConfig{
-		Directory: filepath.Join(home, ".agentuse", "security"), BrowserJWTKey: settings.JWTKey,
 		PublicURL: base, WSEncryption: settings.Security.WSEncryption,
 	}
 	for _, setting := range []struct {
@@ -209,9 +217,19 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		}
 	}
 
-	if err = st.ConfigureSecurity(sec); err != nil {
+	material, err := security.Load(ctx, db, time.Now(), security.Options{
+		Key: key, RecoverMissing: *recoverSecurity,
+		LoadLegacy: func() (security.Material, error) { return loadLegacySecurity(*importDir) },
+	})
+	if err != nil {
 		return err
 	}
+	st, err := service.NewWithSecurity(db, sec, material)
+	if err != nil {
+		return err
+	}
+	defer func() { st.UpgradeService.Close() }()
+	log.Printf("ServerID: %s", securews.ServerID(material.Identity.CA))
 	if *pidFile != "" {
 		if err := os.MkdirAll(filepath.Dir(*pidFile), 0o700); err != nil {
 			return err
@@ -289,7 +307,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		}
 		close(shutdownDone)
 	}()
-	log.Printf("agentuse 服务已启动: %s (数据库 %s)", base, *dbPath)
+	log.Printf("agentuse 服务已启动: %s (数据库 %s)", base, *dbDriver)
 	err = hs.Serve(ln)
 	stop()
 	<-shutdownDone

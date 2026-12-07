@@ -8,6 +8,7 @@ Server 使用 GORM 访问元数据数据库，用 gormigrate 管理有版本的�
 |---|---|---|---|
 | `--db-driver` | `AGENTUSE_DB_DRIVER` | `sqlite` | `sqlite`、`mysql`、`postgres` |
 | `--db` | `AGENTUSE_DB` | `~/.agentuse/server.db` | SQLite 文件路径，或所选数据库的 DSN |
+| — | `AGENTUSE_SECURITY_KEY` | SQLite 可省略 | 外部数据库必填，32 字节随机密钥的无填充 base64url 编码 |
 
 SQLite 不需要外部服务：
 
@@ -18,7 +19,9 @@ agentuse-server start --admin-email you@example.com --db /data/agentuse/server.d
 
 `:memory:` 创建临时 SQLite 数据库，进程退出后不保留数据。切换数据库驱动时，必须同时设置对应的 DSN；Server 不会创建 MySQL 或 PostgreSQL 数据库。
 
-MySQL 示例（先创建 `agentuse` 数据库）：
+为 MySQL 或 PostgreSQL 部署设置一个稳定的 `AGENTUSE_SECURITY_KEY`。可用 `openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'` 生成一次，保存到部署的 Secret 或环境配置后再启动。
+
+MySQL 示例（先创建 `agentuse` 数据库，并注入该密钥）：
 
 ```bash
 export AGENTUSE_DB_DRIVER=mysql
@@ -50,6 +53,17 @@ v4 是重置版，使用全新的空数据库与文件存储前缀。首次启�
 
 MySQL 的 DDL 会隐式提交，不能承诺失败时整批回滚。迁移失败时 Server 停止启动，记录已完成版本；需要处理失败原因后重试，不自动删除表或数据。
 
+## 服务端安全身份
+
+[`server_security`](../../server/internal/database/models/server_security.go) 保存每个 Server 数据库的一套安全材料，包括设备 CA 及其私钥、通道证书及私钥、执行票据签名密钥和浏览器 JWT 签名密钥。重建 Server 时从同一数据库读取它们。通道证书临近到期时会用原 CA 更新，启动日志中的 `ServerID` 保持一致。
+
+- **SQLite。** 默认在数据库文件内保存全部材料，无需单独的密钥文件。Server 把 SQLite 数据文件限制为仅服务进程账号可访问。按私密数据管理数据库备份。可选 `AGENTUSE_SECURITY_KEY` 加密表内材料。加密后恢复备份时也要提供原加密密钥。
+- **MySQL 和 PostgreSQL。** 表内材料采用 AES-256-GCM 加密。数据库备份和 `AGENTUSE_SECURITY_KEY` 分开保管，恢复时一起提供。启动时缺密钥、解密失败或记录损坏会报错。
+
+从 v0.3.1 升级前，备份数据库和当前实例的 `~/.agentuse/security/identity.json`、`~/.agentuse/security/access-signing.key`、`~/.agentuse/settings.yaml`。首次启动时保留这三个旧文件，或用 `--security-import-dir` 指定包含它们的旧 `.agentuse` 目录。导入会保留当前 CA 和签名密钥，旧文件仅在数据库尚未存储安全材料时读取。确认启动日志的 `ServerID` 和当前设备信任的指纹一致后，再移除部署对旧密钥目录的依赖。鉴权未过期、未撤销的设备、执行票据和网页会话可继续使用。
+
+已有数据库缺少安全记录且旧材料不全时，Server 会停止启动。先尝试恢复当前实例的原材料。确认找不回缺失项才一次性使用 `--recover-server-security`，它会补齐缺失项。若重新生成了 CA，信任旧 CA 的设备需要重新注册。若需回到旧二进制，使用升级前的数据库和旧安全材料备份。
+
 ## 事务与数据规则
 
 跨业务操作共享同一个 GORM 事务，结果、最终消息及轮次边界一起提交，通知在提交后发出。本次保留原先元数据事务串行执行的语义：SQLite 使用单连接和 `BEGIN IMMEDIATE`；MySQL/PostgreSQL 在事务开始时锁定 `store_locks` 的固定行。锁由数据库管理，覆盖多个连接，不依赖进程内互斥锁。
@@ -65,7 +79,7 @@ MySQL 的 DDL 会隐式提交，不能承诺失败时整批回滚。迁移失败
 普通测试默认使用 SQLite：
 
 ```bash
-CGO_ENABLED=0 go test ./server/internal/database ./server/internal/service/test ./server/internal/controller
+CGO_ENABLED=0 go test ./server/internal/database ./server/internal/security ./server/internal/service/test ./server/internal/controller
 ```
 
 外部数据库使用同一套测试，每个测试自动创建独立数据库并清理，因此测试账号还需要创建、删除数据库的权限：
@@ -73,11 +87,11 @@ CGO_ENABLED=0 go test ./server/internal/database ./server/internal/service/test 
 ```bash
 AGENTUSE_TEST_DB_DRIVER=mysql \
 AGENTUSE_TEST_DB_DSN='root:password@tcp(127.0.0.1:3306)/agentuse' \
-CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/service/test ./server/internal/controller
+CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/security ./server/internal/service/test ./server/internal/controller
 
 AGENTUSE_TEST_DB_DRIVER=postgres \
 AGENTUSE_TEST_DB_DSN='postgres://postgres:password@127.0.0.1:5432/agentuse?sslmode=disable' \
-CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/service/test ./server/internal/controller
+CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/security ./server/internal/service/test ./server/internal/controller
 ```
 
 测试覆盖并发初始化、迁移重入与未知版本、约束、消息派发、accepted、最终结果、失败回滚、父子会话、文件路径和并发配额。CI 对三种数据库分别执行这些用例及无 CGO 构建。

@@ -200,40 +200,9 @@ func LoadIdentity(directory string, now time.Time) (*Identity, error) {
 	if err = json.Unmarshal(raw, &id); err != nil {
 		return nil, err
 	}
-	if _, err = Roots(id.CA); err != nil {
+	if changed, err := id.ValidateAndRenewServer(now); err != nil {
 		return nil, err
-	}
-	ca, err := Certificate(id.CA)
-	if err != nil {
-		return nil, err
-	}
-	key, err := privateKey(id.CAKey)
-	if err != nil {
-		return nil, err
-	}
-	if !key.Public().(ed25519.PublicKey).Equal(ca.PublicKey) {
-		return nil, fmt.Errorf("Server CA key mismatch")
-	}
-	if err = ca.CheckSignatureFrom(ca); err != nil {
-		return nil, err
-	}
-	if !now.Before(ca.NotAfter) || now.Before(ca.NotBefore) {
-		return nil, fmt.Errorf("Server CA expired or not yet valid")
-	}
-	if _, err = tls.X509KeyPair(id.Certificate, id.PrivateKey); err != nil {
-		return nil, err
-	}
-	leaf, err := Certificate(id.Certificate)
-	if err != nil {
-		return nil, err
-	}
-	if err = leaf.CheckSignatureFrom(ca); err != nil {
-		return nil, err
-	}
-	if !now.Before(leaf.NotAfter.Add(-30 * 24 * time.Hour)) {
-		if err = id.renewServer(now); err != nil {
-			return nil, err
-		}
+	} else if changed {
 		if err = writePrivate(path, &id); err != nil {
 			return nil, err
 		}
@@ -242,6 +211,48 @@ func LoadIdentity(directory string, now time.Time) (*Identity, error) {
 		return nil, err
 	}
 	return &id, nil
+}
+
+// ValidateAndRenewServer checks stored identity material and renews only the
+// transport certificate near expiry. The original CA bytes and key are kept.
+func (id *Identity) ValidateAndRenewServer(now time.Time) (bool, error) {
+	ca, err := Certificate(id.CA)
+	if err != nil {
+		return false, err
+	}
+	key, err := privateKey(id.CAKey)
+	if err != nil {
+		return false, err
+	}
+	if !key.Public().(ed25519.PublicKey).Equal(ca.PublicKey) {
+		return false, fmt.Errorf("Server CA key mismatch")
+	}
+	if err = ca.CheckSignatureFrom(ca); err != nil {
+		return false, err
+	}
+	if !now.Before(ca.NotAfter) || now.Before(ca.NotBefore) {
+		return false, fmt.Errorf("Server CA expired or not yet valid")
+	}
+	if _, err = tls.X509KeyPair(id.Certificate, id.PrivateKey); err != nil {
+		return false, err
+	}
+	leaf, err := Certificate(id.Certificate)
+	if err != nil {
+		return false, err
+	}
+	if err = leaf.CheckSignatureFrom(ca); err != nil {
+		return false, err
+	}
+	if !now.Before(leaf.NotAfter.Add(-30 * 24 * time.Hour)) {
+		if err = id.renewServer(now); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	trust := x509.NewCertPool()
+	trust.AddCert(ca)
+	_, err = leaf.Verify(x509.VerifyOptions{Roots: trust, DNSName: "agentuse", CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
+	return false, err
 }
 
 func writePrivate(path string, value any) error {

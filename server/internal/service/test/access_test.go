@@ -13,6 +13,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/testdb"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/security"
 )
 
 func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
@@ -162,11 +163,15 @@ func TestLateOrMissingCredentialPreservesFactsWithoutGrant(t *testing.T) {
 func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	directory := t.TempDir()
-	if err := s.ConfigureSecurity(service.SecurityConfig{Directory: directory}); err != nil {
+	key := security.RandomKey()
+	material, err := security.Load(ctx, s.Database, s.Now(), security.Options{Key: key, RecoverMissing: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", nil)
+	if err := s.ConfigureSecurity(service.SecurityConfig{}, material); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +198,11 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	other := service.New(s.Database)
 	defer other.UpgradeService.Close()
 	other.Now = s.Now
-	if err = other.ConfigureSecurity(service.SecurityConfig{Directory: directory}); err != nil {
+	material, err = security.Load(ctx, other.Database, other.Now(), security.Options{Key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = other.ConfigureSecurity(service.SecurityConfig{}, material); err != nil {
 		t.Fatal(err)
 	}
 	grant, err := other.RunService.RecoverAccess(ctx, d.ID, id)

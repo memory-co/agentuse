@@ -11,6 +11,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/security"
 	"github.com/memory-co/agentuse/server/internal/service"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
 )
@@ -30,7 +31,11 @@ func newService(t *testing.T) *service.Service {
 	t.Cleanup(func() { s.Close() })
 	now := time.Unix(1_000_000, 0)
 	s.Now = func() time.Time { now = now.Add(time.Second); return now }
-	if err := s.ConfigureSecurity(service.SecurityConfig{}); err != nil {
+	material, err := security.NewMaterial(s.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfigureSecurity(service.SecurityConfig{}, material); err != nil {
 		t.Fatal(err)
 	}
 	return s

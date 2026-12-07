@@ -40,8 +40,8 @@ func TestServerPublicURLSettings(t *testing.T) {
 	write("https://file.example.com")
 	start("https://file.example.com", nil, nil)
 	initialized, err := os.ReadFile(path)
-	if err != nil || !bytes.Contains(initialized, []byte("jwtKey:")) {
-		t.Fatal("first startup must persist a JWT key", err)
+	if err != nil || !bytes.Equal(initialized, []byte("public_url: https://file.example.com\n")) {
+		t.Fatal("first startup must leave the settings file unchanged", err)
 	}
 	start("https://env.example.com", nil, []string{"AGENTUSE_PUBLIC_URL=https://env.example.com"})
 	start("https://flag.example.com", []string{"--public-url", "https://flag.example.com"}, []string{"AGENTUSE_PUBLIC_URL=https://env.example.com"})

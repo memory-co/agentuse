@@ -73,9 +73,12 @@ GHCR 初次发布时默认将镜像包设为私有。包管理员可以在 GitHu
 
 ## 存储与更新
 
-- 部署使用单副本和 `Recreate`，更新期间旧 Pod 先退出，随后新 Pod 接管。同一 PVC 保存 `/data/.agentuse` 下的 SQLite 数据库、附件、Skill 文件及设备证书和签名材料。备份和迁移时应一起保留这些数据。
+以下无 PVC 部署选项适用于支持 `server_security` 的 Server 和 Chart。本文下载示例中的 `v0.3.1` 仍使用 PVC 保存安全材料。
+
+- 部署使用单副本和 `Recreate`，更新期间旧 Pod 先退出，随后新 Pod 接管。默认 PVC 保存 `/data/.agentuse` 下的 SQLite 数据库和本地文件。设备信任根和签名密钥随数据库保存。
 - Helm 支持通过 `persistence.existingClaim` 使用已有 PVC。Chart 创建的 PVC 在 Helm 卸载时保留，重装可引用该 PVC。使用原生 YAML 时，如需保留数据，只删除 Deployment 和 Service。
-- 可通过 Helm 的 `envFrom` 或原生 Deployment 的 `envFrom` 引用已有 Secret 或 ConfigMap，配置 `AGENTUSE_DB_DRIVER`、`AGENTUSE_DB` 或 S3 文件后端。即使数据库及文件都外置，仍需保留 PVC 上的设备证书及签名材料。[数据库配置](database.md) · [S3 存储](cli.md#s3-存储)
+- 可通过 `envFrom` 配置数据库 DSN 和 OSS 或 S3 文件后端。MySQL/PostgreSQL 还需要从 Secret 注入 `AGENTUSE_SECURITY_KEY`，可通过 `envFrom` 或 `security.existingSecret` 引用。数据库和文件都外置后，可以设置 `persistence.enabled=false`，并用 `database.driver` 选 `mysql` 或 `postgres`，`files.backend` 选 `oss` 或 `s3`。Chart 会挂载 `emptyDir` 作为临时工作目录。 [数据库配置](database.md) · [S3 存储](cli.md#s3-存储)
+- 已有 `v0.3.1` 安装应先保留当前 Pod 的旧安全材料并完成首次导入，再切换到 `emptyDir`。用新 Pod 启动日志核对 `ServerID`，设备可以使用原证书自动重连。 [迁移步骤](database.md#服务端安全身份)
 - 使用原生 YAML 时，修改镜像标签后重新 `kubectl apply`。使用 Helm 时，带上现有 values 文件，换成新版 chart 的下载地址后执行 `helm upgrade`。如使用 `:main` 开发镜像，设置 `image.pullPolicy=Always` 后可重新启动 Deployment 拉取更新。
 
 ## 自行构建
