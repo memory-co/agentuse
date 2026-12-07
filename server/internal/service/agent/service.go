@@ -21,5 +21,5 @@ type Service struct {
 }
 
 type deviceService interface {
-	CheckRuntime(ctx context.Context, q *gorm.DB, deviceID, harness string) error
+	CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceID, harness string) error
 }

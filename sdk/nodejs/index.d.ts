@@ -42,7 +42,9 @@ export interface DeviceHarness {
   updated_at: number;
 }
 
+export type DeviceVisibility = "private" | "workspace";
 export interface Device {
+  visibility: DeviceVisibility;
  capabilities: string[];
   id: string;
   user_id: string;
@@ -178,7 +180,8 @@ export declare class Client {
   listDevices(user: UserId): Promise<Device[]>;
   latestClientRelease(user: UserId): Promise<{ version: string }>;
   upgradeDevice(user: UserId, deviceId: string): Promise<ClientUpgrade>;
-  createDevice(user: UserId, name?: string): Promise<Device>;
+  createDevice(user: UserId, name?: string, visibility?: DeviceVisibility): Promise<Device>;
+  updateDeviceVisibility(user: UserId, deviceId: string, visibility: DeviceVisibility): Promise<void>;
   resetDevice(user: UserId, deviceId: string): Promise<Device>;
   setDeviceHarness(user: UserId, deviceId: string, harness: string, enabled: boolean): Promise<Device>;
   deleteDevice(user: UserId, deviceId: string): Promise<void>;

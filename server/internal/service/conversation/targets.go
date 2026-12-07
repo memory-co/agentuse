@@ -32,7 +32,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, privateOwn
 		if a.Visibility != agentuse.AgentVisibilityWorkspace && (privateOwner == "" || a.UserID != privateOwner) {
 			return database.ErrNotFound
 		}
-		if err = s.DeviceService.CheckRuntime(ctx, tx, a.DeviceID, a.Harness); err != nil {
+		if err = s.DeviceService.CheckRuntime(ctx, tx, a.UserID, a.DeviceID, a.Harness); err != nil {
 			return err
 		}
 		targets[id] = run.MessageTarget{AgentVersionID: a.CurrentVersionID, DeviceID: a.DeviceID, Harness: a.Harness, AccessLimit: access.Limit(ctx)}

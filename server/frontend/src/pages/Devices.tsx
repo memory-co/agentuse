@@ -8,15 +8,17 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Confirm, CopyBlock, Empty, ErrorState, Loading, StatusBadge } from '@/components/Shared';
+import { VisibilitySelect } from '@/components/VisibilitySelect';
 import {
   canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevices,
-  useResetDevice, useSetDeviceHarness, useUpgradeDevice,
+  useResetDevice, useSetDeviceHarness, useUpdateDeviceVisibility, useUpgradeDevice,
 } from '@/services/devices';
 import type { Device, User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
 const TONE = { pending: 'warn', online: 'ok', offline: 'muted' } as const;
+const canManageDevice = (me: User, device: Device) => me.role === 'admin' || device.user_id === me.id;
 
 function hasNewerRelease(current: string | undefined, latest: string | undefined) {
   const stable = /^v?(\d+)\.(\d+)\.(\d+)$/;
@@ -30,10 +32,11 @@ function hasNewerRelease(current: string | undefined, latest: string | undefined
 export function Devices({ me }: { me: User }) {
   const t = useT();
   const devices = useDevices(true);
-  const canUpgrade = devices.data?.some(canUpgradeDevice) ?? false;
+  const canUpgrade = devices.data?.some(device => canManageDevice(me, device) && canUpgradeDevice(device)) ?? false;
   const latest = useClientRelease(canUpgrade);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
+  const [visibility, setVisibility] = useState<Device['visibility']>('private');
   const [createdId, setCreatedId] = useState<string>();
   const [setupCommands, setSetupCommands] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -66,6 +69,7 @@ export function Devices({ me }: { me: User }) {
       if (add.isPending) return;
       if (open) {
         setName('');
+        setVisibility('private');
         setCreatedId(undefined);
         add.reset();
       }
@@ -78,10 +82,17 @@ export function Devices({ me }: { me: User }) {
           <DialogDescription>{createdCommand ? t('devices.runSetup') : created ? label(created) : t('devices.addText')}</DialogDescription>
         </DialogHeader>
         {createdId ? createdCommand && <CopyBlock text={createdCommand} copyLabel={t('devices.copySetup')} />
-          : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate(name); }}>
+          : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate({ name, visibility }); }}>
             <label className="grid gap-1.5 text-sm">{t('common.name')}
               <Input placeholder={t('devices.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
             </label>
+            <div className="space-y-1.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t('agents.visibility')}</span>
+                <VisibilitySelect value={visibility} onChange={setVisibility} disabled={add.isPending} />
+              </div>
+              <p className="text-muted-foreground">{t('devices.visibilityHint')}</p>
+            </div>
             {add.isError && <ErrorState error={add.error} />}
             <Button type="submit" className="justify-self-end" disabled={add.isPending}>{t('devices.add')}</Button>
           </form>}
@@ -89,6 +100,7 @@ export function Devices({ me }: { me: User }) {
     </Dialog>}
     columns={[
       { key: 'status', label: t('issue.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
+      { key: 'visibility', label: t('agents.visibility'), value: device => t(`agents.visibility.${device.visibility}`) },
       { key: 'version', label: t('v4.version'), value: device => device.client_version || '—' },
       { key: 'owner', label: t('v4.owner'), value: device => device.user_id === me.id ? t('v4.me') : device.user_id },
       { key: 'seen', label: t('v4.lastSeen'), value: device => device.last_seen_at ? fmtTime(device.last_seen_at) : '—' },
@@ -103,6 +115,8 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
   const reset = useResetDevice(d.id, onSetup);
   const upgrade = useUpgradeDevice(d.id);
   const toggle = useSetDeviceHarness(d.id);
+  const updateVisibility = useUpdateDeviceVisibility(d.id);
+  const canManage = canManageDevice(me, d);
   const setHarnessEnabled = (harness: string, enabled: boolean) => toggle.mutate({ harness, enabled }, {
     onSuccess: () => toast.success(enabled ? t('devices.enabled') : t('devices.disabled')),
   });
@@ -118,7 +132,7 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
         </div>
         <CardDescription className="break-words text-xs tabular-nums [overflow-wrap:anywhere]">{meta}</CardDescription>
       </div>
-      <div className="flex flex-wrap gap-2">
+      {canManage && <div className="flex flex-wrap gap-2">
         {canUpgradeDevice(d) && hasNewerRelease(d.client_version, latest) &&
           <Button variant="outline" size="sm" disabled={upgrade.isPending || isDeviceUpgrading(d)} onClick={() => upgrade.mutate()}>
             <ArrowUpCircle />{t('devices.upgradeTo', { version: latest! })}
@@ -129,32 +143,38 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
         <Confirm title={t('devices.deleteTitle')} description={t('devices.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(undefined, { onSuccess: onDelete })}>
           <Button variant="ghost" size="sm" className="text-destructive" disabled={del.isPending}><Trash2 />{t('common.delete')}</Button>
         </Confirm>
-      </div>
+      </div>}
     </CardHeader>
     <CardContent>
       {reset.isError && <ErrorState error={reset.error} />}
       {upgrade.isError && <ErrorState error={upgrade.error} />}
       {del.isError && <ErrorState error={del.error} />}
       {toggle.isError && <ErrorState error={toggle.error} />}
-      {releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-sm text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
+      {updateVisibility.isError && <ErrorState error={updateVisibility.error} />}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-medium">{t('agents.visibility')}</span>
+        {canManage ? <VisibilitySelect value={d.visibility} disabled={updateVisibility.isPending} onChange={value => updateVisibility.mutate(value)} />
+          : t(`agents.visibility.${d.visibility}`)}
+      </div>
+      {canManage && releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-sm text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
       {d.client_upgrade && <div className="mb-2 space-y-1 text-sm">
         <StatusBadge tone={d.client_upgrade.status === 'failed' ? 'bad' : isDeviceUpgrading(d) ? 'run' : 'ok'}>
           {t(`devices.upgrade.${d.client_upgrade.status}`, { version: d.client_upgrade.target_version })}
         </StatusBadge>
         {d.client_upgrade.error && <p className="break-words text-destructive">{d.client_upgrade.error}</p>}
       </div>}
-      {d.status === 'online' && !d.client_version && <p className="mb-2 text-sm text-muted-foreground">{t('devices.upgradeLegacy')}</p>}
+      {canManage && d.status === 'online' && !d.client_version && <p className="mb-2 text-sm text-muted-foreground">{t('devices.upgradeLegacy')}</p>}
       {d.status === 'pending' ? setupCommand ? <div className="grid min-w-0 gap-3">
         <div className="space-y-1">
           <h3 className="text-sm font-medium">{t('devices.setupTitle')}</h3>
           <p className="text-sm text-muted-foreground">{t('devices.runSetup')}</p>
         </div>
         <CopyBlock text={setupCommand} copyLabel={t('devices.copySetup')} />
-      </div> : <p className="text-sm text-muted-foreground">{t('devices.awaitImport')}</p> : d.harnesses.length ? <div>
-        <p className="mb-2 text-sm text-muted-foreground">{t('devices.pickHarnesses')}</p>
+      </div> : canManage && <p className="text-sm text-muted-foreground">{t('devices.awaitImport')}</p> : d.harnesses.length ? <div>
+        {canManage && <p className="mb-2 text-sm text-muted-foreground">{t('devices.pickHarnesses')}</p>}
         <div className="divide-y">
           {d.harnesses.map(a => <label key={a.harness} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-            <Switch checked={a.enabled} disabled={!a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
+            <Switch checked={a.enabled} disabled={!canManage || !a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
             <span className="font-medium">{a.harness}</span>
             <span className="min-w-0 break-words text-xs text-muted-foreground">{a.version}{!a.available && t('devices.notDetected')}</span>
           </label>)}

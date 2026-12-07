@@ -13,7 +13,6 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
 func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth securews.Authentication) (agentuse.Device, []byte, error) {
@@ -68,7 +67,7 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 	}
 	d, err := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, stored.ID)
 	if err == nil && firstEnrollment {
-		s.Changes.Publish(notification.Change{WorkspaceID: d.WorkspaceID, Resource: "devices", ID: d.ID}, d.UserID)
+		s.publishChange(d)
 	}
 	return d, raw, err
 }

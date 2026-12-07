@@ -33,7 +33,7 @@ type Service struct {
 		BrowserWorkspacePrincipal(context.Context, *gorm.DB, string) (string, string, error)
 	}
 	DeviceService interface {
-		CheckRuntime(context.Context, *gorm.DB, string, string) error
+		CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceID, harness string) error
 	}
 	AssetReferences interface {
 		ReferencesAttachment(context.Context, *gorm.DB, string, string) (bool, error)

@@ -192,8 +192,16 @@ func (c *Client) UpgradeDevice(ctx context.Context, user, deviceID string) (Clie
 
 // CreateDevice 添加一台 device,返回的 SetupCommand 给用户复制到自己电脑上跑。name 可为空。
 func (c *Client) CreateDevice(ctx context.Context, user, name string) (*Device, error) {
+	return c.CreateConfiguredDevice(ctx, user, CreateDeviceRequest{Name: name})
+}
+
+func (c *Client) CreateConfiguredDevice(ctx context.Context, user string, req CreateDeviceRequest) (*Device, error) {
 	var d Device
-	return &d, c.do(ctx, user, "POST", "/api/devices", map[string]string{"name": name}, &d)
+	return &d, c.do(ctx, user, "POST", "/api/devices", req, &d)
+}
+
+func (c *Client) UpdateDeviceVisibility(ctx context.Context, user, deviceID string, visibility DeviceVisibility) error {
+	return c.do(ctx, user, "PATCH", "/api/devices/"+esc(deviceID)+"/visibility", UpdateDeviceVisibilityRequest{Visibility: visibility}, nil)
 }
 
 func (c *Client) ResetDevice(ctx context.Context, user, deviceID string) (*Device, error) {

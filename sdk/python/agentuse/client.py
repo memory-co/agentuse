@@ -252,9 +252,12 @@ class Client:
     def upgrade_device(self, user, device_id):
         return self._request("POST", f"/api/devices/{_q(device_id)}/upgrade", user)
 
-    def create_device(self, user, name=None):
+    def create_device(self, user, name=None, visibility=None):
         """添加一台 device,返回的 setup_command 给用户复制到自己电脑上跑。"""
-        return self._request("POST", "/api/devices", user, _drop_none(name=name))
+        return self._request("POST", "/api/devices", user, _drop_none(name=name, visibility=visibility))
+
+    def update_device_visibility(self, user, device_id, visibility):
+        self._request("PATCH", f"/api/devices/{_q(device_id)}/visibility", user, {"visibility": visibility})
 
     def reset_device(self, user, device_id):
         return self._request("POST", f"/api/devices/{_q(device_id)}/reset", user)

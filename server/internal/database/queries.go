@@ -1,10 +1,6 @@
 // SQL used by the server metadata services. Native execution facts are client-owned.
 package database
 
-const CheckRuntimeSelect = `SELECT 1 FROM device_harnesses WHERE device_id = ? AND harness = ? AND user_id = ? AND workspace_id = ?`
-
-const RuntimeErrSelect = `SELECT available, enabled FROM device_harnesses WHERE device_id = ? AND harness = ?`
-
 const AgentCols = `SELECT id,user_id,name,device_id,harness,description,created_at,updated_at,current_version_id,version,COALESCE(model,''),instructions,workspace_id,visibility FROM (SELECT a.workspace_id,a.id,a.user_id,v.name,v.device_id AS device_id,v.harness,v.description,a.created_at,a.updated_at,a.current_version_id,v.version,v.model,v.instructions,a.visibility FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.deleted_at IS NULL) AS agent_snapshot`
 const GetAgentClause = ` WHERE id = ?`
 const GetAgentClause2 = ` AND user_id = ?`
@@ -34,7 +30,7 @@ const ListAttachmentsClause = ` AND (f.created_at>? OR (f.created_at=? AND f.id>
 
 const DeviceCapabilitiesSelect = `SELECT capability FROM device_capabilities WHERE device_id=? ORDER BY capability`
 
-const CreateDeviceInsert = `INSERT INTO devices (workspace_id,id, user_id, name, public_key_hash, status, created_at) VALUES (?,?, ?, ?, ?, ?, ?)`
+const CreateDeviceInsert = `INSERT INTO devices (workspace_id, id, user_id, name, public_key_hash, status, created_at, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 
 const ResetDeviceSetupSelect = `SELECT 1 FROM devices WHERE id=?`
 
@@ -42,7 +38,7 @@ const ResetDeviceSetupClause = ` AND user_id=?`
 
 const ResetDeviceSetupUpdate = `UPDATE devices SET public_key_hash=?,setup_token=NULL,key_hash=NULL,status=?,client_version='' WHERE id=?`
 
-const DeviceCols = `SELECT id, user_id, name, status, last_seen_at, created_at, client_version, workspace_id FROM devices`
+const DeviceCols = `SELECT id, user_id, name, status, last_seen_at, created_at, client_version, workspace_id, visibility FROM devices`
 
 const GetDeviceClause = ` WHERE id = ?`
 
@@ -65,8 +61,6 @@ const DeleteDeviceDelete = `DELETE FROM devices WHERE id = ?`
 const DeleteDeviceClause = ` AND user_id = ?`
 
 const DeleteDeviceDelete2 = "DELETE FROM"
-
-const DeleteDeviceSelect = "SELECT 1 FROM"
 
 const DeviceConnectedDelete = `DELETE FROM device_capabilities WHERE device_id=?`
 

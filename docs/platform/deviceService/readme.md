@@ -12,6 +12,10 @@
 
 ### 2. 在线、可用和启用
 
+**使用范围。** 设备默认仅所有者可用于配置智能体（`private`）。设为工作区可用（`workspace`）后，同工作区成员可以将自己的智能体配置到这台设备已启用的 Harness 上。设备所有者和工作区管理员可以修改使用范围、重置凭据、启停 Harness、升级和删除设备。
+
+改回私有后，其他成员已绑定该设备的智能体无法再提交新任务，需更换设备或等待设备重新共享。已提交的任务继续按原版本执行。设备使用范围与智能体使用范围独立，设备所有者仍可通过自己的共享智能体提供执行能力。 [智能体服务](../agentService/readme.md)
+
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
 **Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性和版本，并保留启用设置。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置和 Client 的内置执行器目录来自适配器包的 manifest。
@@ -34,7 +38,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态和 Client 版本 |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、使用范围 `visibility`、`public_key_hash`、`credential_generation`、连接状态和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、原生程序版本与接入包版本 `harness_revision` |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
@@ -47,6 +51,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 场景 | 方法与路径 |
 | --- | --- |
 | 列出或登记设备 | `GET /devices`、`POST /devices` |
+| 修改使用范围 | `PATCH /devices/{id}/visibility` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
 | 读取或启停 Harness | `GET /harnesses`、`PUT /devices/{id}/harnesses/{harness}` |
 | 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |

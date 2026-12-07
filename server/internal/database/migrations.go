@@ -30,7 +30,16 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0005_v4_conversation_members_inbox", Migrate: migrateConversationMembers},
 		{ID: "0006_v4_agent_visibility", Migrate: migrateAgentVisibility},
 		{ID: "0007_v4_server_security", Migrate: migrateServerSecurity},
+		{ID: "0008_v4_device_visibility", Migrate: migrateDeviceVisibility},
 	}
+}
+
+func migrateDeviceVisibility(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasColumn(&models.Device{}, "Visibility") {
+		return nil
+	}
+	return m.AddColumn(&models.Device{}, "Visibility")
 }
 
 func migrateServerSecurity(db *gorm.DB) error {

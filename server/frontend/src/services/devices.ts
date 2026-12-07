@@ -52,11 +52,20 @@ async function publishDeviceSetup(queryClient: QueryClient, device: DeviceDTO, r
 export function useCreateDevice(receiveCommand: ReceiveSetupCommand) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (name: string) => {
-      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim() } }));
+    mutationFn: async ({ name, visibility }: { name: string; visibility: Device['visibility'] }) => {
+      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), visibility } }));
       await publishDeviceSetup(queryClient, device, receiveCommand);
     },
     onSuccess: () => { void refresh(queryClient); },
+  });
+}
+
+export function useUpdateDeviceVisibility(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (visibility: Device['visibility']) =>
+      apiData(api.PATCH('/api/devices/{id}/visibility', { params: { path: { id } }, body: { visibility } })),
+    onSuccess: () => refresh(queryClient),
   });
 }
 

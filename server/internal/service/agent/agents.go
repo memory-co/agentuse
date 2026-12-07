@@ -55,11 +55,7 @@ func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id
 	c.DeviceID = strings.TrimSpace(c.DeviceID)
 	c.Harness = strings.TrimSpace(c.Harness)
 	c.Model = strings.TrimSpace(c.Model)
-	var one int
-	if err = database.Row(ctx, tx, database.CheckRuntimeSelect, c.DeviceID, c.Harness, user, workspace.ID(ctx)).Scan(&one); err != nil {
-		return fmt.Errorf("device/harness is not registered for this user")
-	}
-	if err = s.DeviceService.CheckRuntime(ctx, tx, c.DeviceID, c.Harness); err != nil {
+	if err = s.DeviceService.CheckRuntime(ctx, tx, user, c.DeviceID, c.Harness); err != nil {
 		return err
 	}
 	var count int

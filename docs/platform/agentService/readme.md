@@ -12,7 +12,7 @@
 
 ### 2. 与设备、技能和执行的关系
 
-- **设备与 Harness。** 发布时校验智能体所有者在该工作区的设备和已启用的 Harness。设备服务维护连接和可用状态。更换设备时发布新配置，历史版本保留原设备和 Harness。[设备服务](../deviceService/readme.md)
+- **设备与 Harness。** 智能体可以使用其所有者的设备或同工作区共享设备。发布版本及提交新任务时，Server 校验设备使用权限和 Harness 的可用与启用状态。更换设备时发布新配置，历史版本保留原设备和 Harness。[设备服务](../deviceService/readme.md)
 - **技能。** 每个智能体版本按顺序引用具体的 `skill_version_id`。技能独立发布，升级技能依赖需要发布新的智能体版本。
 - **会话与执行。** 消息保存时固定目标的 `agent_version_id`、`device_id` 和 `harness`。Client 用执行授权读取固定配置。删除智能体后，它从可选目标中移除，历史版本仍可用于追溯。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
 

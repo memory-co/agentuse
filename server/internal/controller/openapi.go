@@ -276,10 +276,11 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)
 	bind("POST", "/api/devices/{id}/upgrade", "upgrade-device", "请求在线设备升级 Client", "device", user, nil, agentuse.ClientUpgrade{}, 202, s.handleUpgradeDevice)
-	createDevice := bind("POST", "/api/devices", "create-device", "创建设备并返回私钥正文和注册命令", "device", user, createDeviceBody{}, deviceView{}, 201, s.handleCreateDevice)
+	createDevice := bind("POST", "/api/devices", "create-device", "创建设备并返回私钥正文和注册命令", "device", user, agentuse.CreateDeviceRequest{}, deviceView{}, 201, s.handleCreateDevice)
 	createDevice.RequestBody.Required = false
 	bind("DELETE", "/api/devices/{id}", "delete-device", "删除设备并断开连接", "device", user, nil, nil, 204, s.handleDeleteDevice)
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
+	bind("PATCH", "/api/devices/{id}/visibility", "update-device-visibility", "设置设备使用范围", "device", user, agentuse.UpdateDeviceVisibilityRequest{}, nil, 204, s.handleUpdateDeviceVisibility)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList, issuePageCursor, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"))

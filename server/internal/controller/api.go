@@ -264,14 +264,17 @@ func (s *Server) writeDeviceSetup(w http.ResponseWriter, status int, device agen
 }
 
 func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
-	ds, err := s.service.DeviceService.ListDevices(r.Context(), currentUser(r))
+	u := currentUser(r)
+	ds, err := s.service.DeviceService.ListDevices(r.Context(), u)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
 	}
 	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
 		for i := range ds {
-			ds[i].ClientUpgrade = transport.ClientUpgrade(ds[i].ID)
+			if u.IsAdmin() || ds[i].UserID == u.ID {
+				ds[i].ClientUpgrade = transport.ClientUpgrade(ds[i].ID)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, ds)
@@ -311,19 +314,32 @@ func (s *Server) handleUpgradeDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateDevice(w http.ResponseWriter, r *http.Request) {
-	var req createDeviceBody
+	var req agentuse.CreateDeviceRequest
 	if r.ContentLength != 0 {
 		if err := readJSON(r, &req); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
-	d, err := s.service.DeviceService.CreateDevice(r.Context(), currentUser(r).ID, req.Name)
+	d, err := s.service.DeviceService.CreateConfiguredDevice(r.Context(), currentUser(r).ID, req)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
 	}
 	s.writeDeviceSetup(w, http.StatusCreated, d)
+}
+
+func (s *Server) handleUpdateDeviceVisibility(w http.ResponseWriter, r *http.Request) {
+	var req agentuse.UpdateDeviceVisibilityRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.service.DeviceService.UpdateVisibility(r.Context(), currentUser(r), r.PathValue("id"), req.Visibility); err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {

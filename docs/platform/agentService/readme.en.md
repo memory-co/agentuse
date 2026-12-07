@@ -12,7 +12,7 @@ Agents default to `private`, which limits use to the owner in their own conversa
 
 ### 2. Devices, skills, and execution
 
-- **Device and harness.** Publishing checks that the Agent's owner has the device and an enabled harness in the workspace. The Device service tracks connection state and availability. Switching devices requires publishing a new configuration. Historical versions retain their original device and harness. [Device service](../deviceService/readme.en.md)
+- **Device and harness.** An Agent can run on a device belonging to its owner or a shared device in the workspace. Publishing versions and submitting new tasks checks device access and whether the harness is available and enabled. Switching devices requires publishing a new configuration. Historical versions retain their original device and harness. [Device service](../deviceService/readme.en.md)
 - **Skills.** Each Agent version holds an ordered list of specific `skill_version_id` references. Skills are published independently. Updating a skill dependency requires publishing a new Agent version.
 - **Conversations and execution.** When saving a message, the Server pins each target's `agent_version_id`, `device_id`, and `harness`. The Client reads the pinned configuration using its execution credentials. Deleting an Agent removes it from recipient selection and keeps its versions available for tracing past execution. [Conversation service](../conversationService/readme.en.md) · [Execution service](../runService/readme.en.md)
 

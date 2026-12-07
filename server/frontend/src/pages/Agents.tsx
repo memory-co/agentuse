@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
+import { VisibilitySelect } from '@/components/VisibilitySelect';
 import type { Agent, AgentVersion, User, Device } from '@/lib/types';
 import { t, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -21,24 +22,10 @@ type Runtime = { device_id: string; harness: string };
 const rtKey = (r: Runtime) => `${r.device_id}/${r.harness}`;
 const parseRt = (k: string): Runtime => { const i = k.indexOf('/'); return { device_id: k.slice(0, i), harness: k.slice(i + 1) }; };
 const runtimesOf = (devices: Device[] | undefined, userId: string) =>
-  (devices || []).filter(d => d.user_id === userId).flatMap(d => d.harnesses.filter(h => h.available && h.enabled).map(h => ({
+  (devices || []).filter(d => d.user_id === userId || d.visibility === 'workspace').flatMap(d => d.harnesses.filter(h => h.available && h.enabled).map(h => ({
     key: rtKey({ device_id: d.id, harness: h.harness }),
     label: `${d.name} · ${h.harness}${d.status === 'online' ? '' : t('agents.offline')}`,
   })));
-
-function VisibilitySelect({ value, onChange, disabled }: { value: Agent['visibility']; onChange: (value: Agent['visibility']) => void; disabled?: boolean }) {
-  const t = useT();
-  const items = [
-    { value: 'private' as const, label: t('agents.visibility.private') },
-    { value: 'workspace' as const, label: t('agents.visibility.workspace') },
-  ];
-  return <Select value={value} items={items} onValueChange={next => { if (next) onChange(next); }} disabled={disabled}>
-    <SelectTrigger aria-label={t('agents.visibility')} className="w-full sm:w-auto"><SelectValue /></SelectTrigger>
-    <SelectContent alignItemWithTrigger={false}>
-      {items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
-    </SelectContent>
-  </Select>;
-}
 
 function RuntimeSelect({ value, onChange, devices, userId, className }: { value: string; onChange: (v: string) => void; devices?: Device[]; userId: string; className?: string }) {
   const t = useT();

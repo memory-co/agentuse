@@ -18,6 +18,10 @@ A **harness is a local execution integration**, such as Codex, Claude, or Pi. Th
 
 **Reset and deletion** both revoke certificates and disconnect the device. Reset keeps its ID, replaces the public-key fingerprint, and advances the credential generation. The Client must register again. Deletion removes the device, harness, and capability records. Historical Agent versions still reference the old device. Switching devices requires publishing a new Agent version. [Agent service](../agentService/readme.en.md)
 
+**Visibility.** Devices default to `private`, so only the owner can select them when configuring an Agent. With `workspace` visibility, members can configure their own Agents to run on enabled harnesses on the device. The owner and workspace admins can change visibility, reset credentials, toggle harnesses, upgrade, and delete the device.
+
+Switching back to `private` blocks new tasks from Agents configured on the device by other members until they switch devices or the device is shared again. Submitted tasks retain their pinned versions. Agent visibility is independent, so the device owner can still provide execution through their own shared Agents. [Agent service](../agentService/readme.en.md)
+
 ### 3. Server identity and device credentials
 
 **Devices trust the Server's CA.** At enrollment, the Client checks the CA fingerprint from its registration command and saves the trust root. On reconnect, it checks `ServerID` and verifies the transport certificate signed by that CA. The Server checks the device certificate against the recorded device ID, public-key fingerprint, credential generation, validity, and revocation status. After enrollment, the Client holds its own private key. [Enrollment and authentication](../../../designs/v3/client-server-security.md)
@@ -34,7 +38,7 @@ These are the core v4 tables. Each table name links to its Go definition.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, and Client version |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `visibility`, `public_key_hash`, `credential_generation`, connection state, and Client version |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`, `enabled`, native program version, and integration revision `harness_revision` |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
@@ -47,6 +51,7 @@ Prefix management paths with `/api/workspaces/{workspace_id}`. Users manage thei
 | Scenario | Method and path |
 | --- | --- |
 | List or provision a device | `GET /devices`, `POST /devices` |
+| Change visibility | `PATCH /devices/{id}/visibility` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
 | Read or toggle harnesses | `GET /harnesses`, `PUT /devices/{id}/harnesses/{harness}` |
 | Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |

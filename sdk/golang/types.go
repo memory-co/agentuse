@@ -72,7 +72,7 @@ type CreateAgentRequest struct {
 	Skills       []SkillRef      `json:"skills"`
 	ID           string          `json:"id,omitempty"` // 全局唯一;空 = 服务生成 ag_xxx
 	Name         string          `json:"name"`
-	DeviceID     string          `json:"device_id"` // 运行时：自己的某台 device + 它上报过的某个 harness
+	DeviceID     string          `json:"device_id"` // 运行时：自己的设备或工作区共享设备 + 已启用的 harness
 	Harness      string          `json:"harness"`
 	Description  string          `json:"description,omitempty"`
 	Visibility   AgentVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
@@ -82,21 +82,38 @@ type UpdateAgentVisibilityRequest struct {
 	Visibility AgentVisibility `json:"visibility" enum:"private,workspace"`
 }
 
+type DeviceVisibility string
+
+const (
+	DeviceVisibilityPrivate   DeviceVisibility = "private"
+	DeviceVisibilityWorkspace DeviceVisibility = "workspace"
+)
+
+type CreateDeviceRequest struct {
+	Name       string           `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
+	Visibility DeviceVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
+}
+
+type UpdateDeviceVisibilityRequest struct {
+	Visibility DeviceVisibility `json:"visibility" enum:"private,workspace"`
+}
+
 type Device struct {
-	WorkspaceID    string          `json:"workspace_id,omitempty"`
-	ClientVersion  string          `json:"client_version,omitempty"`
-	ClientUpgrade  *ClientUpgrade  `json:"client_upgrade,omitempty"`
-	Capabilities   []string        `json:"capabilities"`
-	ID             string          `json:"id"`
-	UserID         string          `json:"user_id"`
-	Name           string          `json:"name"`
-	Status         string          `json:"status" enum:"pending,online,offline"`
-	LastSeenAt     *int64          `json:"last_seen_at"`
-	CreatedAt      int64           `json:"created_at"`
-	Harnesses      []DeviceHarness `json:"harnesses"`
-	SetupToken     string          `json:"setup_token,omitempty" doc:"OpenSSH private key body returned by device creation and reset."`
-	SetupServerPin string          `json:"setup_server_pin,omitempty" doc:"Server CA fingerprint returned with the registration command."`
-	SetupCommand   string          `json:"setup_command,omitempty" doc:"Registration command containing the device key, returned by creation and reset."`
+	WorkspaceID    string           `json:"workspace_id,omitempty"`
+	ClientVersion  string           `json:"client_version,omitempty"`
+	ClientUpgrade  *ClientUpgrade   `json:"client_upgrade,omitempty"`
+	Capabilities   []string         `json:"capabilities"`
+	ID             string           `json:"id"`
+	UserID         string           `json:"user_id"`
+	Name           string           `json:"name"`
+	Visibility     DeviceVisibility `json:"visibility" enum:"private,workspace"`
+	Status         string           `json:"status" enum:"pending,online,offline"`
+	LastSeenAt     *int64           `json:"last_seen_at"`
+	CreatedAt      int64            `json:"created_at"`
+	Harnesses      []DeviceHarness  `json:"harnesses"`
+	SetupToken     string           `json:"setup_token,omitempty" doc:"OpenSSH private key body returned by device creation and reset."`
+	SetupServerPin string           `json:"setup_server_pin,omitempty" doc:"Server CA fingerprint returned with the registration command."`
+	SetupCommand   string           `json:"setup_command,omitempty" doc:"Registration command containing the device key, returned by creation and reset."`
 }
 
 type ClientUpgrade struct {
