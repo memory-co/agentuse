@@ -26,7 +26,7 @@ Switching back to `private` blocks new tasks from Agents configured on the devic
 
 **Devices trust the Server's CA.** At enrollment, the Client checks the CA fingerprint from its registration command and saves the trust root. On reconnect, it checks `ServerID` and verifies the transport certificate signed by that CA. The Server checks the device certificate against the recorded device ID, public-key fingerprint, credential generation, validity, and revocation status. After enrollment, the Client holds its own private key. [Enrollment and authentication](../../../designs/v3/client-server-security.md)
 
-The Server stores one set of security material in `server_security` for the installation across all workspaces. The record includes the device CA and its private key, the transport certificate and its private key, the execution signing key, and the browser JWT signing key. SQLite stores these in the database file by default. MySQL and PostgreSQL encrypt the record using `AGENTUSE_SECURITY_KEY` injected from the deployment Secret. The `device_certificates` table tracks registration and revocation in each device's workspace. [Database and key configuration](../../server/database.md#服务端安全身份)
+The configuration service stores the instance's device CA, transport identity, and signing keys under `server.security` in `settings`. The device service tracks device certificate registration and revocation in `device_certificates` within each device's workspace. [Configuration service](../settingService/readme.en.md)
 
 On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
 
@@ -42,7 +42,6 @@ These are the core v4 tables. Each table name links to its Go definition.
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`, `enabled`, native program version, and integration revision `harness_revision` |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
-| [`server_security`](../../../server/internal/database/models/server_security.go) | Server-wide singleton `id = 1` | Device CA, transport certificate and their private keys, execution signing key, browser JWT signing key |
 
 ### 5. APIs
 

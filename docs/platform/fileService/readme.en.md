@@ -56,11 +56,11 @@ On read, authorize the caller against the workspace and file tree before resolvi
 
 | fileService operation | Input and result |
 | --- | --- |
-| `PutUse` | File tree, path, byte stream, and optional expected version. Returns the written `file_use`. |
-| `LinkUse` | Append a revision in another scope for existing bytes in the same workspace |
-| `Resolve` / `OpenUse` | Resolve a path at the latest or a specified version, or open content by its fixed version ID. |
-| `LivePaths` / `ListVersions` | List visible paths or the historical versions of a path. |
-| `DeletePath` | Remove a logical path and return its deletion version. |
+| [`PutUse`](../../../server/internal/service/file/uses.go#L96) | File tree, path, byte stream, and optional expected version. Returns the written `file_use`. |
+| [`LinkUse`](../../../server/internal/service/file/uses.go#L137) | Append a revision in another scope for existing bytes in the same workspace |
+| [`Resolve`](../../../server/internal/service/file/uses.go#L204) / [`OpenUse`](../../../server/internal/service/file/uses.go#L212) | Resolve a path at the latest or a specified version, or open content by its fixed version ID. |
+| [`LivePaths`](../../../server/internal/service/file/uses.go#L242) / [`ListVersions`](../../../server/internal/service/file/uses.go#L250) | List visible paths or the historical versions of a path. |
+| [`DeletePath`](../../../server/internal/service/file/uses.go#L258) | Remove a logical path and return its deletion version. |
 
 Start with conversation attachments and conversation files. Identify a file tree by `scope_kind=conversation` and the conversation ID. Keep `/conversations/{id}/attachments` for uploads, listing, and downloads by ID, and `/conversations/{id}/files/{path...}` for path-based reads and writes. The conversation service authorizes both entry points before calling fileService. Messages pin attachment versions, and the file manager browses the latest paths.
 

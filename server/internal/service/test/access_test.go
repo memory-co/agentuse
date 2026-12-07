@@ -14,6 +14,7 @@ import (
 	"github.com/memory-co/agentuse/internal/testdb"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/security"
+	"github.com/memory-co/agentuse/server/internal/service/setting"
 )
 
 func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
@@ -164,7 +165,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
 	key := security.RandomKey()
-	material, err := security.Load(ctx, s.Database, s.Now(), security.Options{Key: key, RecoverMissing: true})
+	material, err := (setting.Service{DB: s.Database}).LoadSecurity(ctx, s.Now(), setting.SecurityOptions{Key: key, RecoverMissing: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +199,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	other := service.New(s.Database)
 	defer other.UpgradeService.Close()
 	other.Now = s.Now
-	material, err = security.Load(ctx, other.Database, other.Now(), security.Options{Key: key})
+	material, err = (setting.Service{DB: other.Database}).LoadSecurity(ctx, other.Now(), setting.SecurityOptions{Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}

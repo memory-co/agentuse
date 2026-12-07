@@ -56,11 +56,11 @@ Run 产出的文件版本仍属于会话文件树。[执行服务](../runService
 
 | fileService 操作 | 输入与结果 |
 | --- | --- |
-| `PutUse` | 业务文件树、路径、字节流及可选预期版本，返回写入的 `file_use` |
-| `LinkUse` | 复用同一工作区的已有物理内容，为另一业务范围追加版本 |
-| `Resolve` / `OpenUse` | 按路径解析当前或指定版本，或按版本 ID 打开固定内容 |
-| `LivePaths` / `ListVersions` | 列出文件树当前可见路径，或查询某一路径的历史版本 |
-| `DeletePath` | 删除业务路径，返回该路径的删除版本 |
+| [`PutUse`](../../../server/internal/service/file/uses.go#L96) | 业务文件树、路径、字节流及可选预期版本，返回写入的 `file_use` |
+| [`LinkUse`](../../../server/internal/service/file/uses.go#L137) | 复用同一工作区的已有物理内容，为另一业务范围追加版本 |
+| [`Resolve`](../../../server/internal/service/file/uses.go#L204) / [`OpenUse`](../../../server/internal/service/file/uses.go#L212) | 按路径解析当前或指定版本，或按版本 ID 打开固定内容 |
+| [`LivePaths`](../../../server/internal/service/file/uses.go#L242) / [`ListVersions`](../../../server/internal/service/file/uses.go#L250) | 列出文件树当前可见路径，或查询某一路径的历史版本 |
+| [`DeletePath`](../../../server/internal/service/file/uses.go#L258) | 删除业务路径，返回该路径的删除版本 |
 
 首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。现有 `/conversations/{id}/attachments` 用于附件上传、列表和按 ID 下载，`/conversations/{id}/files/{path...}` 用于按路径读写。两类入口都由会话服务授权后调用 fileService。消息里的附件 ID 对应固定版本，文件管理器按路径浏览最新版本。
 

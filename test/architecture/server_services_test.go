@@ -52,7 +52,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"skills": "skill", "skill_versions": "skill",
 		"server_upgrades": "upgrade", "asset": "asset", "views": "view",
 		"issues": "item", "item_relations": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
-		"workspaces": "workspace",
+		"workspaces": "workspace", "settings": "setting",
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
@@ -62,7 +62,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
 		"Skill": "skills", "SkillVersion": "skill_versions",
-		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces",
+		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
@@ -187,7 +187,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"user": {}, "device": {}, "agent": {"skill": true},
 		"conversation": {"run": true, "file": true, "device": true}, "run": {"skill": true}, "item": {"conversation": true, "run": true},
-		"skill": {"file": true}, "asset": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {},
+		"skill": {"file": true}, "asset": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "setting": {"file": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

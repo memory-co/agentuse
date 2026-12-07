@@ -31,6 +31,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0006_v4_agent_visibility", Migrate: migrateAgentVisibility},
 		{ID: "0007_v4_server_security", Migrate: migrateServerSecurity},
 		{ID: "0008_v4_device_visibility", Migrate: migrateDeviceVisibility},
+		{ID: "0009_v4_settings", Migrate: migrateSettings},
 	}
 }
 
@@ -40,16 +41,6 @@ func migrateDeviceVisibility(db *gorm.DB) error {
 		return nil
 	}
 	return m.AddColumn(&models.Device{}, "Visibility")
-}
-
-func migrateServerSecurity(db *gorm.DB) error {
-	if db.Migrator().HasTable(&models.ServerSecurity{}) {
-		return nil
-	}
-	if db.Dialector.Name() == "mysql" {
-		db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
-	}
-	return db.Migrator().CreateTable(&models.ServerSecurity{})
 }
 
 func migrateAgentVisibility(db *gorm.DB) error {

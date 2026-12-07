@@ -26,7 +26,7 @@
 
 **设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
 
-Server 在 `server_security` 保存一套实例级安全材料，所有工作区共用。记录包含设备 CA 和私钥、通道证书和私钥、执行票据签名密钥以及浏览器 JWT 签名密钥。SQLite 默认将其保存在数据库文件中。MySQL 和 PostgreSQL 使用从部署 Secret 注入的 `AGENTUSE_SECURITY_KEY` 加密记录。设备证书的登记和吊销状态在 `device_certificates` 中，按设备所属工作区管理。 [数据库与密钥配置](../../server/database.md#服务端安全身份)
+配置服务在 `settings` 的 `server.security` 中保存实例共用的设备 CA、通道身份和签名密钥。设备服务在 `device_certificates` 中按设备所在工作区管理证书登记和吊销。 [配置服务](../settingService/readme.md)
 
 Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
 
@@ -42,7 +42,6 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、原生程序版本与接入包版本 `harness_revision` |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
-| [`server_security`](../../../server/internal/database/models/server_security.go) | 固定 `id = 1`，Server 实例级 | 设备 CA、通道证书及各自的私钥、执行签名密钥、JWT 签名密钥 |
 
 ### 5. 接口
 

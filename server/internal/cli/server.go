@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -20,9 +19,9 @@ import (
 	server "github.com/memory-co/agentuse/server/internal/controller"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/hub"
-	"github.com/memory-co/agentuse/server/internal/security"
 	"github.com/memory-co/agentuse/server/internal/service"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/setting"
 	upgradeservice "github.com/memory-co/agentuse/server/internal/service/upgrade"
 	userservice "github.com/memory-co/agentuse/server/internal/service/user"
 )
@@ -41,7 +40,7 @@ const serverUsage = `agentuse-server —— agentuse 服务端
 
 start 是服务进程，只有它读写数据库。其余命令带用户令牌调 HTTP API，用户管理需要管理员权限,
 服务地址和令牌按 -server/-token 参数 → AGENTUSE_SERVER/AGENTUSE_TOKEN → login 存的配置 的顺序找。
-start 从 ~/.agentuse/settings.yaml 读取 public_url 和通信配置。服务端身份和签名密钥存储在数据库中。
+start 从参数、环境变量和 ~/.agentuse/settings.yaml 读取启动配置。服务端身份和签名密钥存储在数据库中。
 MySQL 和 PostgreSQL 需要通过 AGENTUSE_SECURITY_KEY 提供稳定的加密密钥。
 `
 
@@ -53,17 +52,6 @@ func Main(args []string) int {
 		{Name: "user", Run: runUser},
 		{Name: "upgrade", Run: runUpgrade},
 	})
-}
-
-func defaultDB() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".agentuse", "server.db")
-}
-
-// defaultDist 是 install.sh 放各平台 agentuse 的目录。
-func defaultDist() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".agentuse", "dist")
 }
 
 func runStart(args []string) error {
@@ -86,141 +74,53 @@ func runStart(args []string) error {
 	return nil
 }
 
-func serverRestartArgs(fs *flag.FlagSet) []string {
-	args := []string{"start"}
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name != "reset-admin-token" && f.Name != "reset-admin-password" && f.Name != "recover-server-security" {
-			args = append(args, "--"+f.Name+"="+f.Value.String())
-		}
-	})
-	return args
-}
-
 func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)) error {
-	fs := command.NewFlags("agentuse-server start")
-	addr := fs.String("addr", command.EnvOr("AGENTUSE_ADDR", ":8080"), "监听地址")
-	dbDriver := fs.String("db-driver", command.EnvOr("AGENTUSE_DB_DRIVER", "sqlite"), "元数据数据库：sqlite、mysql 或 postgres")
-	dbPath := fs.String("db", command.EnvOr("AGENTUSE_DB", defaultDB()), "SQLite 文件路径，或 MySQL/PostgreSQL DSN")
-	publicURL := fs.String("public-url", os.Getenv("AGENTUSE_PUBLIC_URL"), "公开访问地址或反向代理地址；覆盖 ~/.agentuse/settings.yaml 的 public_url")
-	dist := fs.String("dist", command.EnvOr("AGENTUSE_DIST", defaultDist()), "各平台 agentuse 二进制所在目录(agentuse-<os>-<arch>)")
-	home, _ := os.UserHomeDir()
-	settingsDir := filepath.Join(home, ".agentuse")
-	importDir := fs.String("security-import-dir", command.EnvOr("AGENTUSE_SECURITY_IMPORT_DIR", settingsDir), "旧版 settings.yaml 和 security/ 所在目录")
-	recoverSecurity := fs.Bool("recover-server-security", false, "数据库没有安全记录且旧材料已丢失时，明确生成缺失的密钥")
-	filesDir := fs.String("files-dir", command.EnvOr("AGENTUSE_FILES_DIR", filepath.Join(home, ".agentuse", "files")), "fileService 本地存储目录")
-	filesBackend := fs.String("files-backend", command.EnvOr("AGENTUSE_FILES_BACKEND", "local"), "fileService 后端: local|oss|s3")
-	s3Endpoint := fs.String("s3-endpoint", os.Getenv("AGENTUSE_S3_ENDPOINT"), "S3 兼容服务地址")
-	s3Bucket := fs.String("s3-bucket", os.Getenv("AGENTUSE_S3_BUCKET"), "S3 bucket")
-	s3Region := fs.String("s3-region", command.EnvOr("AGENTUSE_S3_REGION", "us-east-1"), "S3 region")
-	s3Prefix := fs.String("s3-prefix", os.Getenv("AGENTUSE_S3_PREFIX"), "S3 对象前缀")
-	ossEndpoint := fs.String("oss-endpoint", os.Getenv("AGENTUSE_OSS_ENDPOINT"), "阿里云 OSS 服务地址")
-	ossRegion := fs.String("oss-region", os.Getenv("AGENTUSE_OSS_REGION"), "阿里云 OSS 地域")
-	ossBucket := fs.String("oss-bucket", os.Getenv("AGENTUSE_OSS_BUCKET"), "阿里云 OSS bucket")
-	ossPrefix := fs.String("oss-prefix", os.Getenv("AGENTUSE_OSS_PREFIX"), "阿里云 OSS 对象前缀")
-	envInt := func(key string, def int64) int64 {
-		v := os.Getenv(key)
-		if v == "" {
-			return def
-		}
-		n, e := strconv.ParseInt(v, 10, 64)
-		if e != nil {
-			return -1
-		}
-		return n
-	}
-	maxBytes := fs.Int64("attachment-max-bytes", envInt("AGENTUSE_ATTACHMENT_MAX_BYTES", 100<<20), "单附件字节上限")
-	conversationMax := fs.Int64("attachment-conversation-max-bytes", envInt("AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES", 1<<30), "会话附件总字节上限")
-	adminEmail := fs.String("admin-email", os.Getenv("AGENTUSE_ADMIN_EMAIL"), "可选：预先绑定管理员邮箱，省略时通过设置链接填写")
-	resetAdmin := fs.Bool("reset-admin-token", false, "启动时给管理员换一个新令牌并打印(令牌丢了用)")
-	resetAdminPassword := fs.Bool("reset-admin-password", false, "为管理员生成重新设置网页登录密码的链接")
-	pidFile := fs.String("pid-file", "", "将本进程 PID 保存到指定文件，正常退出时删除")
-	selfUpgrade := fs.Bool("self-upgrade", true, "允许原地替换 Server 二进制并重启")
-	if err := command.Parse(fs, args); err != nil {
-		return err
-	}
-	settings, err := loadStartSettings(filepath.Join(settingsDir, "settings.yaml"))
-	if err != nil {
-		return err
-	}
-	publicURLFlag := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "public-url" {
-			publicURLFlag = true
-		}
-	})
-	if !publicURLFlag && os.Getenv("AGENTUSE_PUBLIC_URL") == "" {
-		*publicURL = settings.PublicURL
-	}
-	key, err := securityKey(*dbDriver)
+	cfg, err := setting.LoadStartup(args)
 	if err != nil {
 		return err
 	}
 	var files *fileservice.Service
-	var fileErr error
-	switch *filesBackend {
+	switch cfg.Files.Backend {
 	case "local":
-		files, fileErr = fileservice.NewLocal(*filesDir)
+		files, err = fileservice.NewLocal(cfg.Files.Directory)
 	case "oss":
-		files, fileErr = fileservice.NewOSS(fileservice.OSSConfig{
-			Endpoint: *ossEndpoint, Region: *ossRegion, Bucket: *ossBucket, Prefix: *ossPrefix,
-			AccessKey: os.Getenv("OSS_ACCESS_KEY_ID"), SecretKey: os.Getenv("OSS_ACCESS_KEY_SECRET"), Token: os.Getenv("OSS_SESSION_TOKEN"),
-		})
+		files, err = fileservice.NewOSS(cfg.Files.OSS)
 	case "s3":
-		files, fileErr = fileservice.NewS3(fileservice.S3Config{Endpoint: *s3Endpoint, Region: *s3Region, Bucket: *s3Bucket, Prefix: *s3Prefix, AccessKey: os.Getenv("AWS_ACCESS_KEY_ID"), SecretKey: os.Getenv("AWS_SECRET_ACCESS_KEY")})
+		files, err = fileservice.NewS3(cfg.Files.S3)
 	default:
 		return errors.New("files-backend 必须是 local、oss 或 s3")
 	}
-	if fileErr != nil {
-		return fileErr
-	}
-	if *maxBytes <= 0 || *conversationMax <= 0 || *maxBytes > (1<<63-1)-(1<<20) {
-		return errors.New("附件容量必须是有效正整数")
+	if err != nil {
+		return err
 	}
 
-	if *dbDriver == "sqlite" && *dbPath != ":memory:" {
-		if err := os.MkdirAll(filepath.Dir(*dbPath), 0o700); err != nil {
+	if cfg.Database.Driver == "sqlite" && cfg.Database.DSN != ":memory:" {
+		if err := os.MkdirAll(filepath.Dir(cfg.Database.DSN), 0o700); err != nil {
 			return err
 		}
 	}
-	db, err := database.OpenConfig(database.Config{Driver: *dbDriver, DSN: *dbPath})
+	db, err := database.OpenConfig(cfg.Database)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	ctx, stop := command.SignalContext()
 	defer stop()
-	ln, err := net.Listen("tcp", *addr)
+	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
-	base := strings.TrimRight(*publicURL, "/")
+	base := strings.TrimRight(cfg.PublicURL, "/")
 	if base == "" {
 		base = "http://" + displayAddr(ln.Addr())
 	}
 	sec := service.SecurityConfig{
-		PublicURL: base, WSEncryption: settings.Security.WSEncryption,
+		PublicURL: base, WSEncryption: cfg.WSEncryption,
+		PrepareTimeout: cfg.PrepareTimeout, RunTimeout: cfg.RunTimeout,
 	}
-	for _, setting := range []struct {
-		name, value string
-		target      *time.Duration
-	}{
-		{"prepare_timeout", settings.Security.PrepareTimeout, &sec.PrepareTimeout},
-		{"run_timeout", settings.Security.RunTimeout, &sec.RunTimeout},
-	} {
-		if setting.value != "" {
-			duration, e := time.ParseDuration(setting.value)
-			if e != nil || duration < time.Second {
-				return fmt.Errorf("security.%s must be a positive duration of at least 1s", setting.name)
-			}
-			*setting.target = duration
-		}
-	}
-
-	material, err := security.Load(ctx, db, time.Now(), security.Options{
-		Key: key, RecoverMissing: *recoverSecurity,
-		LoadLegacy: func() (security.Material, error) { return loadLegacySecurity(*importDir) },
-	})
+	settings := setting.Service{DB: db}
+	material, err := settings.LoadSecurity(ctx, time.Now(), cfg.Security)
 	if err != nil {
 		return err
 	}
@@ -230,29 +130,29 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	}
 	defer func() { st.UpgradeService.Close() }()
 	log.Printf("ServerID: %s", securews.ServerID(material.Identity.CA))
-	if *pidFile != "" {
-		if err := os.MkdirAll(filepath.Dir(*pidFile), 0o700); err != nil {
+	if cfg.PIDFile != "" {
+		if err := os.MkdirAll(filepath.Dir(cfg.PIDFile), 0o700); err != nil {
 			return err
 		}
 		pid := []byte(strconv.Itoa(os.Getpid()) + "\n")
-		if err := os.WriteFile(*pidFile, pid, 0o600); err != nil {
+		if err := os.WriteFile(cfg.PIDFile, pid, 0o600); err != nil {
 			return err
 		}
 		defer func() {
-			if saved, err := os.ReadFile(*pidFile); err == nil && string(saved) == string(pid) {
-				_ = os.Remove(*pidFile)
+			if saved, err := os.ReadFile(cfg.PIDFile); err == nil && string(saved) == string(pid) {
+				_ = os.Remove(cfg.PIDFile)
 			}
 		}()
 	}
 	if err := st.DeviceService.MarkAllDevicesOffline(ctx); err != nil {
 		return err
 	}
-	if err := bootstrapAdmin(ctx, st, base, *adminEmail, *resetAdmin, *resetAdminPassword); err != nil {
+	if err := bootstrapAdmin(ctx, st, base, cfg.AdminEmail, cfg.ResetAdminToken, cfg.ResetAdminPassword); err != nil {
 		return err
 	}
-	if missing := server.MissingDist(*dist); len(missing) > 0 {
+	if missing := server.MissingDist(cfg.DistDir); len(missing) > 0 {
 		log.Printf("警告: %s 里缺这些平台的 agentuse 二进制: %s;这些平台的电脑跑 setup.sh 会下载失败(重跑 install.sh,或 make dist 后用 -dist dist)",
-			*dist, strings.Join(missing, ", "))
+			cfg.DistDir, strings.Join(missing, ", "))
 	}
 
 	svc := st
@@ -267,8 +167,8 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	}
 	hostname, _ := os.Hostname()
 	restartRequests := make(chan upgradeservice.Restart)
-	upgradeConfig := upgradeservice.Config{Context: ctx, Root: filepath.Join(home, ".agentuse", "upgrades"), Executable: executable, DistDir: *dist, Instance: hostname, Log: log.Default()}
-	if *selfUpgrade {
+	upgradeConfig := upgradeservice.Config{Context: ctx, Root: filepath.Join(cfg.StateDir, "upgrades"), Executable: executable, DistDir: cfg.DistDir, Instance: hostname, Log: log.Default()}
+	if cfg.SelfUpgrade {
 		upgradeConfig.Restart = func(callCtx context.Context, plan upgradeservice.Restart) error {
 			select {
 			case restartRequests <- plan:
@@ -281,7 +181,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err = svc.ConfigureUpgrade(upgradeConfig); err != nil {
 		return err
 	}
-	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, PublicURL: base, DistDir: *dist, AttachmentMaxBytes: *maxBytes, AttachmentConversationMaxBytes: *conversationMax})
+	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, PublicURL: base, DistDir: cfg.DistDir, AttachmentMaxBytes: cfg.AttachmentMaxBytes, AttachmentConversationMaxBytes: cfg.AttachmentConversationMaxBytes})
 	go svc.Run(ctx)
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
 	shutdownDone := make(chan struct{})
@@ -299,15 +199,15 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 			_ = hs.Close()
 		}
 		if plan != nil {
-			argv := serverRestartArgs(fs)
-			if _, port, _ := net.SplitHostPort(*addr); port == "0" {
+			argv := cfg.RestartArgs
+			if _, port, _ := net.SplitHostPort(cfg.Addr); port == "0" {
 				argv = append(argv, "--addr="+ln.Addr().String())
 			}
 			onRestart(*plan, argv)
 		}
 		close(shutdownDone)
 	}()
-	log.Printf("agentuse 服务已启动: %s (数据库 %s)", base, *dbDriver)
+	log.Printf("agentuse 服务已启动: %s (数据库 %s)", base, cfg.Database.Driver)
 	err = hs.Serve(ln)
 	stop()
 	<-shutdownDone

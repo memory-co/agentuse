@@ -1,4 +1,4 @@
-package cli
+package setting
 
 import (
 	"bytes"
@@ -11,9 +11,14 @@ import (
 )
 
 type startSettings struct {
+	Addr      string `yaml:"addr"`
 	PublicURL string `yaml:"public_url"`
 	JWTKey    string `yaml:"jwtKey"` // Imported from older installations.
-	Security  struct {
+	Database  struct {
+		Driver string `yaml:"driver"`
+		DSN    string `yaml:"dsn"`
+	} `yaml:"database"`
+	Security struct {
 		WSEncryption   *bool  `yaml:"ws_encryption"`
 		PrepareTimeout string `yaml:"prepare_timeout"`
 		RunTimeout     string `yaml:"run_timeout"`

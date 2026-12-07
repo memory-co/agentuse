@@ -15,4 +15,5 @@ These documents describe the platform’s design and invariants. Open them under
 | `deviceService` | [设备服务](deviceService/readme.md) | [Device service](deviceService/readme.en.md) |
 | `harnessctl` | [执行器协议](harnessctl/readme.md) | [Harness protocol](harnessctl/readme.en.md) |
 | `workspaceService` | [工作空间服务](workspaceService/readme.md) | [Workspace service](workspaceService/readme.en.md) |
+| `settingService` | [配置服务](settingService/readme.md) | [Configuration service](settingService/readme.en.md) |
 | `agentService` | [智能体服务](agentService/readme.md) | [Agent service](agentService/readme.en.md) |
