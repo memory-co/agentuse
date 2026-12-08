@@ -4,6 +4,7 @@
 
 ```sh
 A=/path/to/agy/harnessctl
+"$A" models --cwd /path/to/workspace
 "$A" init /tmp/agy-events.jsonl --cwd /path/to/workspace
 printf '%s' 'Your prompt' | "$A" send /tmp/agy-events.jsonl
 "$A" status /tmp/agy-events.jsonl

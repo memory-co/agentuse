@@ -622,7 +622,7 @@ def public_status(state, config):
 
 
 def parser():
-    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply')
+    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models')
     sub = p.add_subparsers(dest='verb', required=True)
     for verb in ('init', 'send', 'cancel', 'status', 'reply'):
         sp = sub.add_parser(verb)
@@ -637,6 +637,7 @@ def parser():
         if verb == 'reply':
             sp.add_argument('request_id')
             sp.add_argument('answer', nargs='?', help='omitted: read UTF-8 stdin to EOF')
+    sub.add_parser('models', help='list available native models').add_argument('--cwd')
     return p
 
 
@@ -760,6 +761,16 @@ def launch(events, backend, config):
     raise Rejected('runtime initialization timed out; inspect status before retrying')
 
 
+def working_directory(value):
+    try:
+        cwd = Path(value or os.getcwd()).expanduser().resolve(strict=True)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise Rejected(str(exc), 2) from exc
+    if not cwd.is_dir():
+        raise Rejected('cwd must be a directory', 2)
+    return cwd
+
+
 def initialize_session(events, backend, args):
     import resources
     import shutil
@@ -780,12 +791,7 @@ def initialize_session(events, backend, args):
         raise Rejected('existing event file/resources have no adapter state; refusing to overwrite them', 2)
     if args.model is not None and not args.model.strip():
         raise Rejected('model must be nonempty', 2)
-    try:
-        cwd = Path(args.cwd or os.getcwd()).expanduser().resolve(strict=True)
-    except OSError as exc:
-        raise Rejected(str(exc), 2) from exc
-    if not cwd.is_dir():
-        raise Rejected('cwd must be a directory', 2)
+    cwd = working_directory(args.cwd)
     stage = directory/('.init-'+identity())
     write_json(marker, dict(stage=stage.name))
     created = False
@@ -829,6 +835,10 @@ def main(backend):
             Runtime(events, backend, config).run()
             return 0
         args = parser().parse_args()
+        if args.verb == 'models':
+            result = backend.models(working_directory(args.cwd))
+            sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8'))
+            return 0
         content = body(args.prompt) if args.verb == 'send' else body(args.answer) if args.verb == 'reply' else None
         events = args.events.expanduser().resolve()
         directory = Path(str(events) + '.d')

@@ -118,11 +118,11 @@ class ProtocolTests(unittest.TestCase):
             self.stop(event)
         self.temp.cleanup()
 
-    def test_five_commands_only(self):
+    def test_public_commands(self):
         for adapter in ADAPTERS:
             result=self.call(adapter,'--help')
             self.assertEqual(result.returncode,0)
-            self.assertIn('{init,send,cancel,status,reply}',result.stdout)
+            self.assertIn('{init,send,cancel,status,reply,models}',result.stdout)
             for verb in ('start','doctor','close'):
                 self.assertEqual(self.call(adapter,verb,self.root/'absent').returncode,2)
             for flag in ('--delivery','--if-idle','--resume','--id','--backend-arg','--run-id'):

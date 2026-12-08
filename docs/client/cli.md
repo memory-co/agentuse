@@ -188,7 +188,7 @@ agentuse harnesses [--config FILE] [--json]
 
 Client 使用启动时的适配器和可用性快照。安装、升级或启停 harness 后，重启 Client，再在 Server 页面确认设备上报并启用对应 harness。
 
-自定义适配器放在配置目录下的 `harness/<name>/local/`，需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
+自定义适配器放在配置目录下的 `harness/<name>/local/`，需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
 
 ## context：执行身份、状态与文件
 
@@ -202,7 +202,7 @@ context attachment upload ./report.pdf
 context --help
 ```
 
-`context` 由 Client 提供给原生程序及其工具子进程使用，业务绑定随执行环境继承；harnessctl 负责原生执行和实际 run，context 在需要时通过它的公共 status 确认当前执行。context 不属于 harnessctl 的五个命令，也不接管消息投递。职责、调用链及各命令的作用范围见 [与 harnessctl 的关系](context.md#與-harnessctl-的關係)。
+`context` 由 Client 提供给原生程序及其工具子进程使用，业务绑定随执行环境继承。harnessctl 负责原生执行和实际 run，context 在需要时通过它的公共 status 确认当前执行。职责、调用链及各命令的作用范围见 [与 harnessctl 的关系](context.md#與-harnessctl-的關係)。
 
 `status` 只输出执行身份、状态和工作目录，不包含输入正文或输入列表。`attachment list` 直接查詢整個 conversation 的 Server 附件；`download` 按 `relative_path` 選擇文件，下載、校驗並保存到 workspace/<relative_path>，返回本地路徑和 MIME 類型；两者由守护进程解析当前活动 run 并使用其有效授权。下載不使用附件 ID，從其他目錄調用時也保存到 context 綁定的 workspace。圖片再用原生工具讀取。`upload` 自动关联当前 conversation/run，返回附件元数据和可在回复中引用的 `download_path`，Server 用户可直接查看或下载。所有结果为 JSON。
 

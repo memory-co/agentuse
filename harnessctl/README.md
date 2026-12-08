@@ -1,10 +1,10 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。必须先 init，send 只提交正文。内置适配器有 Codex 0.4.2、Claude Code 0.4.1、Antigravity CLI（agy）0.1.0 和 Pi 0.1.0。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.3、Claude Code 0.4.2、Antigravity CLI（agy）0.1.1 和 Pi 0.1.1。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
-协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
+协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply、models**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
 
 ## 1. 独立分发包
 
@@ -32,7 +32,7 @@ harnessctl/
 
 **每个 `harness/<name>/` 目录就是一个分发包。** 单独复制其中一个目录即可运行，不依赖父目录、其他适配器、AgentUse 模块或服务。入口只加载包内 lib，不使用包外符号链接或运行时下载补齐依赖。包按只读使用，运行状态保存在调用方的事件文件旁边。
 
-当前依赖 Linux、Python 3.9+ 标准库以及用户安装并配置认证的原生 CLI（`codex`、`claude`、`agy` 或 `pi`）。原生 CLI 自身的依赖仍需满足。manifest 声明 harnessctl/3、五个命令、stdin 支持、平台、基础依赖和实测后端版本。认证沿用原生 CLI 的配置和继承环境。
+当前依赖 Linux、Python 3.9+ 标准库以及用户安装并配置认证的原生 CLI（`codex`、`claude`、`agy` 或 `pi`）。原生 CLI 自身的依赖仍需满足。manifest 声明 harnessctl/3、支持的命令、stdin 支持、平台、基础依赖和实测后端版本。认证沿用原生 CLI 的配置和继承环境。
 
 ## 2. 公开命令
 
@@ -43,6 +43,7 @@ harnessctl send   <events.jsonl> [<prompt>]
 harnessctl cancel <events.jsonl>
 harnessctl status <events.jsonl>
 harnessctl reply  <events.jsonl> <request_id> [<answer>]
+harnessctl models [--cwd DIR]
 ```
 
 --skills-dir 可重复出现，每次指定一个查找根目录，例如 `--skills-dir /skills/common --skills-dir /skills/reviewer`。send 不接受 cwd、model 或资源配置参数；未初始化的地址必须先 init。
@@ -54,6 +55,45 @@ init 成功时 stdout 为空，表示配置和资源快照已持久化，不启�
 send、cancel、reply 是动作命令，受理后快速返回，成功时 stdout 为空，错误信息写 stderr；不等待模型或执行完成。status 返回一行 JSON。send 需要启动本地运行进程时，可能等待几秒完成本机就绪握手，但不等待模型回答。
 
 退出码：0 初始化、受理或查询成功；1 运行、文件、后端或恢复错误；2 参数、输入或绑定冲突；4 地址不存在、请求已过期/已回复或失效。退出码 0 不保证模型已消费输入，也不表示执行成功。超时/连接中断可能发生在受理之后，因此不能据此盲目重发；本版不提供调用方幂等键，不自动重放不确定输入。
+
+### 2.1 models · 列出可用模型
+
+```text
+harnessctl models [--cwd DIR]
+```
+
+`models` 是当前适配器的只读查询，可以在 `init` 前调用。它使用执行设备上当前操作系统账号的原生配置、继承环境和认证，返回指定工作目录下原生 CLI 可以发现并选择的全部模型。`--cwd` 省略时使用调用进程的工作目录，解析规则与 `init --cwd` 一致。模型能否在实际执行时使用仍由原生服务根据当时的权限、额度和服务状态决定。
+
+查询允许短暂启动原生 CLI 读取目录。适配器给原生查询 15 秒，并在结束时回收进程。查询无需事件地址，也不会发送 prompt 或写入执行事件。agy 通过临时 ACP 会话查询，原生版本支持 `session/close` 时会显式关闭。
+
+#### 输出
+
+成功退出码为 `0`，stdout 输出一行 UTF-8 JSON。
+
+```json
+{"models":[{"id":"provider/model-a","name":"Model A","description":"适合日常开发"},{"id":"provider/model-b","name":"Model B"}],"default_model":"provider/model-a"}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `models` | 按原生选择器顺序返回，分页由适配器取完。同一适配器中相同 `id` 只返回一次，保留首次出现的位置。 |
+| `models[].id` | 可原样传入同一适配器的 `init --model`。有些适配器使用原生 ID，有些使用 `provider/model` 区分不同供应商的同名模型。 |
+| `models[].name` | 原生显示名称，缺省时使用 `id`。 |
+| `models[].description` | 原生描述，可省略。 |
+| `default_model` | 可确认的默认选择，必须是列表中的一个 `id`。无法确认时为 `null`。这里的默认值对应省略 `init --model` 时的选择。 |
+
+原生 CLI 成功返回空目录时输出 `{"models":[],"default_model":null}`。认证失败、原生接口不支持、超时或目录读取不完整时返回 `1`，诊断写 stderr，stdout 留空。参数无效或工作目录不存在时返回 `2`。适配器使用原生查询结果，目录缺失时按查询失败处理。
+
+#### 原生接入
+
+| 适配器 | 模型目录来源 |
+| --- | --- |
+| Codex | 初始化 app-server 后调用 `model/list`，沿 `nextCursor` 取完默认选择器中的所有页。公开 `id` 取可传入原生模型配置的 `model` 字段。 [Codex app-server](https://developers.openai.com/codex/app-server/) |
+| Claude Code | 使用现有 stream-json 控制通道，在首次用户输入前从 `initialize` 的成功响应读取 `models`，使用条目的 `value` 作为模型选择值。原生查询未报告当前默认模型，`default_model` 为 `null`。 [初始化响应的读取方式](https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.337/sdk.mjs) |
+| Antigravity CLI（agy） | 使用 ACP 临时 `session/new` 查询模型选择器。`configOptions` 对应 `session/set_config_option` 和选项的 `value`，旧版 `models.availableModels` 对应 `session/set_model` 和选项的 `modelId`。 [ACP 会话配置](https://agentclientprotocol.com/protocol/v1/session-config-options) |
+| Pi | 在 JSONL RPC 中调用 `get_available_models`，用原生模型的 `provider/id` 作为选择值。默认值可与 `get_state` 返回的模型核对。 [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md#get_available_models) |
+
+该命令作为 `harnessctl/3` 的可选扩展。适配器验证原生查询后，在 `manifest.json` 的 `commands` 中声明 `models`，调用方据此发现能力。原生版本的差异由适配器处理。实现验收覆盖分页、同名模型、空目录、查询失败和超时，并验证返回的 ID 可以用于 `init --model`、查询期间没有执行事件。
 
 ## 3. stdin 输入
 
@@ -262,10 +302,10 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.4.2-linux.tar.gz.sha256
-sha256sum -c harnessctl-claudecode-0.4.1-linux.tar.gz.sha256
-sha256sum -c harnessctl-agy-0.1.0-linux.tar.gz.sha256
-sha256sum -c harnessctl-pi-0.1.0-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.4.3-linux.tar.gz.sha256
+sha256sum -c harnessctl-claudecode-0.4.2-linux.tar.gz.sha256
+sha256sum -c harnessctl-agy-0.1.1-linux.tar.gz.sha256
+sha256sum -c harnessctl-pi-0.1.1-linux.tar.gz.sha256
 ```
 
 每个压缩包只包含对应的独立适配器目录，使用固定时间和属主元数据，可重复构建。安装/解压不自动执行代码。测试仅复制独立目录到仓库外，并隐藏其他适配器；除现有 stdin、忙时补充、取消、回复、失联和独立归档验证外，还必须覆盖：

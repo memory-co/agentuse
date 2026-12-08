@@ -1,6 +1,6 @@
 {
   "name": "pi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -22,7 +22,8 @@
     "send",
     "cancel",
     "status",
-    "reply"
+    "reply",
+    "models"
   ],
   "stdin": [
     "send",

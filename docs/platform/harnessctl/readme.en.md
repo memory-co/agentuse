@@ -8,7 +8,7 @@ The canonical absolute path to `events.jsonl` identifies a local harness session
 
 ### Commands and execution events
 
-`harnessctl/3` exposes `init`, `send`, `status`, `reply`, and `cancel`. The Client reads execution facts from append-only JSONL. `accepted` records the adapter-confirmed `input_id` and `run_id`. One Run can accept multiple inputs. `message` stores complete text, `request` tracks approvals and questions, and `result` records the terminal outcome and the inputs it covers. Those four event types are durable. `log` carries disposable progress and diagnostic information. Read `result` to determine the outcome of a send.
+`harnessctl/3` exposes `init`, `send`, `status`, `reply`, and `cancel`. Adapters that advertise `models` can list selectable models for the current account and working directory before `init`. The returned IDs can be passed to `init --model`. The Client reads execution facts from append-only JSONL. `accepted` records the adapter-confirmed `input_id` and `run_id`. One Run can accept multiple inputs. `message` stores complete text, `request` tracks approvals and questions, and `result` records the terminal outcome and the inputs it covers. Those four event types are durable. `log` carries disposable progress and diagnostic information. Read `result` to determine the outcome of a send.
 
 ### How harnessctl compares with ACP
 

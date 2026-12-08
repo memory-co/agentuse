@@ -1,6 +1,6 @@
 {
   "name": "claudecode",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -22,7 +22,8 @@
     "send",
     "cancel",
     "status",
-    "reply"
+    "reply",
+    "models"
   ],
   "stdin": [
     "send",

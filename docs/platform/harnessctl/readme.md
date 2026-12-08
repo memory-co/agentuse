@@ -8,7 +8,7 @@
 
 ### 命令与执行事实
 
-`harnessctl/3` 提供 `init`、`send`、`status`、`reply` 和 `cancel`。Client 通过追加写入的 JSONL 读取执行事实。`accepted` 记录适配器确认的 `input_id` 和 `run_id`，同一 Run 可以受理多条输入。`message` 保存完整正文，`request` 记录审批和提问的状态，`result` 记录终态及覆盖的输入。前四类事件可靠落盘，`log` 是可丢弃的进度和诊断信息。一次发送的终态以 `result` 为准。
+`harnessctl/3` 提供 `init`、`send`、`status`、`reply` 和 `cancel`。声明 `models` 的适配器可在 `init` 前查询当前账号和工作目录下的可选模型，返回的 ID 可直接用于 `init --model`。Client 通过追加写入的 JSONL 读取执行事实。`accepted` 记录适配器确认的 `input_id` 和 `run_id`，同一 Run 可以受理多条输入。`message` 保存完整正文，`request` 记录审批和提问的状态，`result` 记录终态及覆盖的输入。前四类事件可靠落盘，`log` 是可丢弃的进度和诊断信息。一次发送的终态以 `result` 为准。
 
 ### 和 ACP 的区别
 

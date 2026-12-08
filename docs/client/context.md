@@ -4,7 +4,7 @@ Client 爲每個執行環境提供 `context`。AI 用它查詢執行身份與狀
 
 ## 與 harnessctl 的關係
 
-`context` 是 AgentUse Client 提供給原生模型使用的工具。Client 通過 harnessctl 啓動或恢復 Codex、Claude Code 等原生程序；執行中的 AI 再通過原生 shell 工具調用 `context`。harnessctl 的公開命令仍是 init、send、cancel、status、reply，`context` 不屬於這套命令，也不是獨立適配器包的運行依賴。
+`context` 是 AgentUse Client 提供給原生模型使用的工具。Client 通過 harnessctl 啓動或恢復 Codex、Claude Code 等原生程序，執行中的 AI 再通過原生 shell 工具調用 `context`。harnessctl 的 init、send、cancel、status、reply 管理執行會話。聲明 models 的適配器還可以查詢可用模型。
 
 | 組件 | 負責的上下文 |
 |---|---|

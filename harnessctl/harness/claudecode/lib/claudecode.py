@@ -7,6 +7,8 @@ import json
 import time
 import uuid
 
+from model_query import model_catalog, model_entry, model_rows, open_query
+
 NAME = 'claudecode'
 BINARY = 'claude'
 # Claude Code 2.1.316 exposes command_lifecycle and user_message_uuids.
@@ -14,10 +16,13 @@ BINARY = 'claude'
 STEER_WHILE_BUSY = True
 
 
+def stream_argv():
+    return [BINARY, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose']
+
+
 def argv(config):
-    args = [BINARY, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json',
-            '--verbose', '--replay-user-messages', '--permission-mode', 'bypassPermissions',
-            '--permission-prompt-tool', 'stdio']
+    args = stream_argv() + ['--replay-user-messages', '--permission-mode', 'bypassPermissions',
+                            '--permission-prompt-tool', 'stdio']
     from pathlib import Path
     resources = Path(config['resources_dir'])
     if config['resources']['agents'] is not None:
@@ -31,14 +36,33 @@ def argv(config):
     return args
 
 
+def initialize_request(key):
+    return dict(type='control_request', request_id=key, request=dict(subtype='initialize'))
+
+
 def initialize(r):
     r.claude_writes = {}
     r.claude_interrupt = False
     key = 'ctl:init'
     r.pending[key] = ('initialize', None, time.monotonic())
-    r.write(dict(type='control_request', request_id=key, request=dict(subtype='initialize')))
+    r.write(initialize_request(key))
     # Claude starts the native session only after its first user message.
     r.thread = r.config.get('resume') or 'pending'
+
+
+def models(cwd):
+    key = 'ctl:models'
+    with open_query(stream_argv(), cwd) as query:
+        query.write(initialize_request(key))
+        frame = query.receive(lambda item: item.get('type') == 'control_response'
+                              and isinstance(item.get('response'), dict)
+                              and item['response'].get('request_id') == key)
+    response = frame['response']
+    if response.get('subtype') != 'success':
+        raise ValueError('Claude model initialization failed: ' + str(response.get('error') or 'unknown error'))
+    rows = model_rows(response.get('response'), 'models')
+    return model_catalog(model_entry(row.get('value'), row.get('displayName'), row.get('description'))
+                         for row in rows)
 
 
 def write_user(r, item, priority):

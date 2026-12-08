@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 from time import monotonic
 
+from model_query import model_catalog, model_entry, model_rows, open_query
+
 NAME = 'agy'
 BINARY = 'agy'
 STEER_WHILE_BUSY = False
@@ -24,10 +26,54 @@ def request(r, method, params):
     return key
 
 
+def initialize_params():
+    return dict(protocolVersion=1, clientCapabilities={},
+                clientInfo=dict(name='harnessctl', version='0.1.1'))
+
+
 def initialize(r):
     r.prompt_request = None
-    request(r, 'initialize', dict(protocolVersion=1, clientCapabilities={},
-                                  clientInfo=dict(name='harnessctl', version='0.1.0')))
+    request(r, 'initialize', initialize_params())
+
+
+def model_option(result):
+    options = result.get('configOptions')
+    if options is None:
+        return None
+    option = next((item for item in model_rows(result, 'configOptions')
+                   if item.get('category') == 'model' and item.get('type') == 'select'), None)
+    if option is not None and (not isinstance(option.get('id'), str) or not option['id'].strip()):
+        raise ValueError('agy returned a model selector without a valid ID')
+    return option
+
+
+def model_choices(option):
+    for row in model_rows(option, 'options'):
+        if 'group' in row:
+            yield from model_rows(row, 'options')
+        else:
+            yield row
+
+
+def models(cwd):
+    with open_query([BINARY, 'acp'], cwd) as query:
+        initialized = query.rpc('initialize', initialize_params(), acp=True)
+        if initialized.get('protocolVersion') != 1:
+            raise ValueError('agy did not negotiate ACP v1')
+        result = query.rpc('session/new', dict(cwd=str(cwd), mcpServers=[]), acp=True)
+        option = model_option(result)
+        if option is not None:
+            catalog = model_catalog((model_entry(row.get('value'), row.get('name'), row.get('description'))
+                                     for row in model_choices(option)), option.get('currentValue'))
+        else:
+            native = result.get('models')
+            rows = model_rows(native, 'availableModels')
+            catalog = model_catalog((model_entry(row.get('modelId'), row.get('name'), row.get('description'))
+                                     for row in rows), native.get('currentModelId'))
+        capabilities = initialized.get('agentCapabilities') or {}
+        if (capabilities.get('sessionCapabilities') or {}).get('close') is not None:
+            query.rpc('session/close', dict(sessionId=result['sessionId']), acp=True)
+        return catalog
 
 
 def open_session(r, capabilities):
@@ -175,14 +221,24 @@ def frame(r, f):
         if not native or (r.config.get('resume') and native != r.config['resume']):
             raise RuntimeError('agy did not restore the expected native session')
         r.agy_session = native
-        current = (result.get('models') or {}).get('currentModelId')
+        option = model_option(result)
+        current = (option.get('currentValue') if option is not None
+                   else (result.get('models') or {}).get('currentModelId'))
         model = r.config.get('model')
         if model and model != current:
-            request(r, 'session/set_model', dict(sessionId=native, modelId=model))
+            if option is not None:
+                request(r, 'session/set_config_option', dict(sessionId=native, configId=option['id'], value=model))
+            else:
+                request(r, 'session/set_model', dict(sessionId=native, modelId=model))
         else:
             ready(r, f, current)
     elif method == 'session/set_model':
         ready(r, f, r.config['model'])
+    elif method == 'session/set_config_option':
+        option = model_option(result)
+        if option is None or not isinstance(option.get('currentValue'), str):
+            raise RuntimeError('agy did not confirm the selected model')
+        ready(r, f, option['currentValue'])
 
 
 def ready(r, f, model):

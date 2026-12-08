@@ -1,4 +1,6 @@
 """Codex app-server JSON-RPC adapter."""
+from model_query import NativeRPCError, model_catalog, model_entry, model_rows, open_query
+
 NAME = 'codex'
 BINARY = 'codex'
 STEER_WHILE_BUSY = True
@@ -27,9 +29,47 @@ def open_thread(r):
     r.request('thread/resume' if resume else 'thread/start', params)
 
 
+def initialize_params():
+    return dict(clientInfo=dict(name='harnessctl', version='0.4.3'),
+                capabilities=dict(experimentalApi=True))
+
+
 def initialize(r):
-    r.request('initialize', dict(clientInfo=dict(name='harnessctl', version='0.4.2'),
-                                 capabilities=dict(experimentalApi=True)))
+    r.request('initialize', initialize_params())
+
+
+def models(cwd):
+    entries, catalog_defaults, cursors = [], set(), set()
+    with open_query(argv(dict(model=None)), cwd) as query:
+        query.rpc('initialize', initialize_params())
+        query.write(dict(method='initialized', params={}))
+        cursor = None
+        while True:
+            page = query.rpc('model/list', dict(includeHidden=False, cursor=cursor))
+            for row in model_rows(page, 'data'):
+                if row.get('hidden') is True:
+                    continue
+                entry = model_entry(row.get('model'), row.get('displayName'), row.get('description'))
+                entries.append(entry)
+                if row.get('isDefault') is True:
+                    catalog_defaults.add(entry['id'])
+            cursor = page.get('nextCursor')
+            if cursor is None:
+                break
+            if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                raise ValueError('Codex model/list returned an invalid pagination cursor')
+            cursors.add(cursor)
+        default = None
+        if entries:
+            try:
+                config = query.rpc('config/read', dict(cwd=str(cwd), includeLayers=False)).get('config')
+            except NativeRPCError:
+                config = None
+            if isinstance(config, dict):
+                default = config.get('model')
+                if default is None and len(catalog_defaults) == 1:
+                    default = next(iter(catalog_defaults))
+        return model_catalog(entries, default)
 
 
 def text(value):

@@ -4,6 +4,7 @@ import re
 import subprocess
 from time import monotonic
 
+from model_query import NativeRPCError, model_catalog, model_entry, model_rows, open_query
 from runtime import Rejected, question_answers
 
 NAME = 'pi'
@@ -61,6 +62,39 @@ def command(r, method, **params):
 
 def initialize(r):
     command(r, 'get_state')
+
+
+def query_command(query, kind):
+    query.write(dict(type=kind, id=kind))
+    response = query.receive(lambda item: item.get('type') == 'response'
+                             and item.get('id') == kind and item.get('command') == kind)
+    if response.get('success') is not True:
+        raise NativeRPCError('Pi ' + kind + ': ' + str(response.get('error') or 'native request failed'))
+    return response.get('data')
+
+
+def selection_id(model):
+    if not isinstance(model, dict):
+        return None
+    provider, model_id = model.get('provider'), model.get('id')
+    if isinstance(provider, str) and provider.strip() and isinstance(model_id, str) and model_id.strip():
+        return provider + '/' + model_id
+    return None
+
+
+def models(cwd):
+    with open_query([BINARY, '--mode', 'rpc', '--no-session'], cwd) as query:
+        rows = model_rows(query_command(query, 'get_available_models'), 'models')
+        default = None
+        if rows:
+            try:
+                state = query_command(query, 'get_state')
+            except NativeRPCError:
+                state = None
+            if isinstance(state, dict):
+                default = selection_id(state.get('model'))
+        return model_catalog((model_entry(selection_id(row), row.get('name'), row.get('description'))
+                              for row in rows), default)
 
 
 def start_turn(r, item):

@@ -10,6 +10,7 @@ pi --version
 需要 Pi 1.6.0 或更新的正式版本。适配器通过 Pi 的 JSONL RPC 发送消息，收到 `agent_settled` 后才完成 run，以覆盖 Pi 自动重试、压缩和后续执行。使用 `--model provider/model` 可指定模型。执行结果使用 Pi 实际报告的模型 ID 和 token 用量。
 
 ```sh
+./harnessctl models --cwd /path/to/workspace
 ./harnessctl init /path/to/events.jsonl --cwd /path/to/project --model provider/model
 ./harnessctl send /path/to/events.jsonl '检查当前项目'
 ./harnessctl status /path/to/events.jsonl

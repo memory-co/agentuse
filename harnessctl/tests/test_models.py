@@ -1,0 +1,220 @@
+"""Model discovery through independent harnessctl packages."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+import test_real_resources
+
+ROOT = Path(__file__).resolve().parents[1]
+
+FAKE_NATIVE = '''#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+kind = Path(sys.argv[0]).name
+mode = os.environ.get('TEST_MODE', '')
+assert Path.cwd() == Path(os.environ['TEST_CWD'])
+current = 'main'
+
+def emit(**fields):
+    print(json.dumps(fields), flush=True)
+
+def result(**fields):
+    if kind == 'agy':
+        emit(jsonrpc='2.0', id=key, result=fields)
+    else:
+        emit(id=key, result=fields)
+
+def options():
+    return [dict(id='model-choice', type='select', category='model', currentValue=current,
+                 options=[dict(group='default', name='Default', options=[
+                     dict(value='main', name='Model'), dict(value='alternate', name='Model')])])]
+
+if kind == 'pi':
+    assert '--no-session' in sys.argv
+
+for line in sys.stdin:
+    frame = json.loads(line)
+    key = frame.get('id')
+    method = frame.get('method')
+    with open(os.environ['TEST_LOG'], 'a') as log:
+        print(json.dumps(dict(pid=os.getpid(), frame=frame)), file=log)
+    if mode == 'timeout':
+        time.sleep(60)
+    if kind == 'codex':
+        if method == 'initialize':
+            result()
+        elif method == 'model/list':
+            if mode == 'empty':
+                result(data=[])
+            elif frame['params']['cursor'] is None:
+                result(data=[dict(id='catalog-id', model='main', displayName='Model', isDefault=True),
+                             dict(model='internal', hidden=True)], nextCursor='page2')
+            elif mode == 'error':
+                emit(id=key, error={'message': 'catalog unavailable'})
+            elif mode == 'loop':
+                result(data=[], nextCursor='page2')
+            else:
+                result(data=[dict(model='main', displayName='Duplicate'),
+                             dict(model='alternate', displayName='Model')])
+        elif method == 'config/read':
+            assert frame['params']['cwd'] == os.environ['TEST_CWD']
+            result(config=dict(model='alternate'))
+        else:
+            assert method == 'initialized'
+    elif kind == 'claude':
+        assert frame['request']['subtype'] == 'initialize'
+        catalog = {} if mode == 'error' else dict(models=[dict(value='main', displayName='模型'),
+                                                         dict(value='alternate')])
+        emit(type='control_response', response=dict(request_id=frame['request_id'],
+                                                    subtype='success', response=catalog))
+    elif kind == 'agy':
+        assert frame['jsonrpc'] == '2.0'
+        if method == 'initialize':
+            result(protocolVersion=1, agentCapabilities=dict(sessionCapabilities=dict(close={})))
+        elif method == 'session/new':
+            assert frame['params']['cwd'] == os.environ['TEST_CWD']
+            if mode == 'legacy':
+                result(sessionId='test', models=dict(currentModelId='main', availableModels=[
+                    dict(modelId='main', name='Model'), dict(modelId='alternate', name='Model')]))
+            else:
+                result(sessionId='test', configOptions=options())
+        elif method == 'session/set_config_option':
+            assert frame['params'] == dict(sessionId='test', configId='model-choice', value='alternate')
+            current = 'alternate'
+            result(configOptions=options())
+        elif method == 'session/prompt':
+            assert current == 'alternate'
+            result(stopReason='end_turn')
+        else:
+            assert method == 'session/close'
+            result()
+    else:
+        command = frame['type']
+        if command == 'get_available_models':
+            data = dict(models=[dict(provider='one', id='main', name='Model'),
+                                dict(provider='two', id='main', name='Model')])
+        else:
+            assert command == 'get_state'
+            data = dict(model=dict(provider='two', id='main'))
+        emit(type='response', id=key, command=command, success=True, data=data)
+'''
+
+
+class ModelTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='harnessctl-models-')
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.project = self.root / 'project'
+        self.project.mkdir()
+        self.log = self.root / 'native.jsonl'
+
+    def install(self, adapter):
+        package = self.root / adapter
+        shutil.copytree(ROOT / 'harness' / adapter, package, ignore=shutil.ignore_patterns('__pycache__'))
+        binary = package / ('claude' if adapter == 'claudecode' else adapter)
+        binary.write_text(FAKE_NATIVE)
+        binary.chmod(0o700)
+        self.env = dict(os.environ, PATH=str(package) + os.pathsep + os.environ['PATH'],
+                        TEST_CWD=str(self.project), TEST_LOG=str(self.log), PYTHONIOENCODING='ascii')
+        manifest = json.loads((package / 'manifest.json').read_text())
+        self.assertIn('models', manifest['commands'])
+        return package
+
+    def call(self, package, *args, mode='', cwd=None):
+        return subprocess.run([package / 'harnessctl', *args], cwd=cwd or self.root,
+                              env=dict(self.env, TEST_MODE=mode), timeout=8, capture_output=True,
+                              text=True, encoding='utf-8')
+
+    def query(self, package, *args, **kwargs):
+        response = self.call(package, 'models', *args, **kwargs)
+        self.assertEqual(response.returncode, 0, response.stderr)
+        self.assertEqual(response.stderr, '')
+        self.assertEqual(len(response.stdout.splitlines()), 1)
+        return json.loads(response.stdout)
+
+    def test_discovery_and_init_before_sending(self):
+        expected = {
+            'codex': (['main', 'alternate'], 'alternate'),
+            'claudecode': (['main', 'alternate'], None),
+            'agy': (['main', 'alternate'], 'main'),
+            'pi': (['one/main', 'two/main'], 'two/main'),
+        }
+        for adapter, (ids, default) in expected.items():
+            with self.subTest(adapter=adapter):
+                package = self.install(adapter)
+                catalog = self.query(package, '--cwd', self.project)
+                self.assertEqual(list(self.project.iterdir()), [])
+                self.assertEqual([item['id'] for item in catalog['models']], ids)
+                self.assertEqual(catalog['default_model'], default)
+                self.assertEqual(catalog['models'][0]['name'], '模型' if adapter == 'claudecode' else 'Model')
+                event = self.root / (adapter + '.jsonl')
+                response = self.call(package, 'init', event, '--cwd', self.project, '--model', ids[-1])
+                self.assertEqual(response.returncode, 0, response.stderr)
+                self.assertEqual(event.read_bytes(), b'')
+                status = self.call(package, 'status', event)
+                self.assertEqual(status.returncode, 0, status.stderr)
+                self.assertEqual(json.loads(status.stdout)['model'], ids[-1])
+                if adapter == 'agy':
+                    self.addCleanup(test_real_resources.RealResourceTests.stop, event)
+                    response = self.call(package, 'send', event, 'test')
+                    self.assertEqual(response.returncode, 0, response.stderr)
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        rows = (json.loads(line) for line in event.read_text().splitlines(keepends=True)
+                                if line.endswith('\n'))
+                        results = [row for row in rows if row['type'] == 'result']
+                        if results:
+                            self.assertEqual((results[0]['status'], results[0]['model']),
+                                             ('completed', 'alternate'))
+                            break
+                        time.sleep(.025)
+                    else:
+                        self.fail('agy did not complete execution with a discovered model')
+
+    def test_legacy_agy_uses_native_model_ids_and_closes_query_session(self):
+        package = self.install('agy')
+        catalog = self.query(package, cwd=self.project, mode='legacy')
+        messages = [json.loads(line)['frame'] for line in self.log.read_text().splitlines()]
+        self.assertEqual([frame['method'] for frame in messages], ['initialize', 'session/new', 'session/close'])
+        self.assertEqual([item['id'] for item in catalog['models']], ['main', 'alternate'])
+        self.assertEqual(catalog['default_model'], 'main')
+
+    def test_empty_catalog_and_failed_page(self):
+        package = self.install('codex')
+        self.assertEqual(self.query(package, cwd=self.project, mode='empty'),
+                         dict(models=[], default_model=None))
+        for mode, reason in [('error', 'catalog unavailable'), ('loop', 'pagination cursor')]:
+            response = self.call(package, 'models', cwd=self.project, mode=mode)
+            self.assertEqual((response.returncode, response.stdout), (1, ''))
+            self.assertIn(reason, response.stderr)
+
+    def test_missing_directory_and_missing_catalog(self):
+        package = self.install('claudecode')
+        response = self.call(package, 'models', '--cwd', self.root / 'missing')
+        self.assertEqual((response.returncode, response.stdout), (2, ''))
+        self.assertFalse(self.log.exists())
+        response = self.call(package, 'models', cwd=self.project, mode='error')
+        self.assertEqual((response.returncode, response.stdout), (1, ''))
+        self.assertIn('models list', response.stderr)
+
+    def test_timeout_reaps_native_process(self):
+        package = self.install('codex')
+        helper = package / 'lib/model_query.py'
+        helper.write_text(helper.read_text().replace('QUERY_SECONDS = 15', 'QUERY_SECONDS = .5'))
+        response = self.call(package, 'models', cwd=self.project, mode='timeout')
+        self.assertEqual((response.returncode, response.stdout), (1, ''))
+        self.assertIn('timed out', response.stderr)
+        pid = json.loads(self.log.read_text())['pid']
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
