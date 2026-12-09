@@ -25,10 +25,13 @@ def respond(frame, **data):
     emit('response', id=frame['id'], command=frame['type'], success=True, data=data)
 
 def assistant(text, stop='stop'):
+    thinking = [dict(type='thinking', thinking='Check the source.')] if text == 'intermediate' else []
     message = dict(role='assistant', model='actual-pi-model',
-                   content=[dict(type='text', text=text)], stopReason=stop,
+                   content=thinking+[dict(type='text', text=text)], stopReason=stop,
                    usage=dict(input=10, output=2, cacheRead=5, cacheWrite=1))
     emit('message_start', message=message)
+    if thinking:
+        emit('message_update', assistantMessageEvent=dict(type='thinking_delta', contentIndex=0, delta='Check the source.'))
     emit('message_update', assistantMessageEvent=dict(type='text_delta', delta=text))
     emit('message_end', message=message)
 
@@ -58,6 +61,8 @@ for line in sys.stdin:
         respond(frame, disposition='started')
         if frame['message'] == 'first':
             assistant('intermediate', 'toolUse')
+            emit('tool_execution_start', toolName='read', toolCallId='read-1', args=dict(path='README.md'))
+            emit('tool_execution_end', toolName='read', toolCallId='read-1', isError=False)
             emit('agent_end', messages=[], willRetry=True)
             emit('extension_ui_request', id='select-1', method='select',
                  title='Choose a value', options=['choice A','choice B'])
@@ -115,6 +120,9 @@ class PiTests(unittest.TestCase):
             call('send', 'first')
             first = wait('accepted', text='first')
             request = wait('request', kind='question', state='pending', run_id=first['run_id'])
+            self.assertEqual([row['data']['text'] for row in read() if row['type']=='thinking.process'], ['Check the source.'])
+            trace = wait('pretty.trace', run_id=first['run_id'])
+            self.assertEqual((trace['data']['action_code'], trace['data']['sub_action']), ('read', 'README.md'))
             call('send', 'second')
             second = wait('accepted', text='second')
             self.assertNotEqual(first['run_id'], second['run_id'])

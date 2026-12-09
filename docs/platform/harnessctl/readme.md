@@ -10,6 +10,8 @@
 
 `harnessctl/3` 提供 `init`、`send`、`status`、`reply` 和 `cancel`。声明 `models` 的适配器可在 `init` 前查询当前账号和工作目录下的可选模型，返回的 ID 可直接用于 `init --model`。Client 通过追加写入的 JSONL 读取执行事实。`accepted` 记录适配器确认的 `input_id` 和 `run_id`，同一 Run 可以受理多条输入。`message` 保存完整正文，`request` 记录审批和提问的状态，`result` 记录终态及覆盖的输入。前四类事件可靠落盘，`log` 是可丢弃的进度和诊断信息。一次发送的终态以 `result` 为准。
 
+运行详情的「推理过程」按事件顺序显示公开思考摘要、已完成操作和正文。适配器用 `thinking.process` 上报原生可见的思考片段，用 `pretty.trace` 上报可展开的操作明细。 [事件契约](../../../harnessctl/EVENT.md)
+
 ### 和 ACP 的区别
 
 [Agent Client Protocol（ACP）](https://agentclientprotocol.com/protocol/overview) 面向编辑器等交互客户端与 Agent 的互通，通过持续连接交换 JSON-RPC 消息，常用 stdio。AgentUse 的 Client 通过 `harnessctl/3` 驱动不同本机执行器，并在命令返回后继续从事件文件读取执行进展。

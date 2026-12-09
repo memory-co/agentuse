@@ -7369,6 +7369,8 @@ export interface operations {
                 cursor?: string;
                 /** @description 1–50，每页默认 20 条 */
                 limit?: number;
+                /** @description process 只读取思考摘要、可读操作和正文事件 */
+                view?: "process";
             };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
@@ -15754,6 +15756,8 @@ export interface operations {
                 cursor?: string;
                 /** @description 1–50，每页默认 20 条 */
                 limit?: number;
+                /** @description process 只读取思考摘要、可读操作和正文事件 */
+                view?: "process";
             };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */

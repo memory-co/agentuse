@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
@@ -29,7 +30,7 @@ func (s *Service) authorizeEventRead(ctx context.Context, u agentuse.User, conve
 	return err
 }
 
-func (s *Service) PageEvents(ctx context.Context, u agentuse.User, conversation, runID string, after int64, limit int) (agentuse.RunEventPage, error) {
+func (s *Service) PageEvents(ctx context.Context, u agentuse.User, conversation, runID string, after int64, limit int, processOnly bool) (agentuse.RunEventPage, error) {
 	page := agentuse.RunEventPage{Events: []agentuse.RunEventPreview{}}
 	if after < 0 || limit < 1 || limit > MaxEventPageSize {
 		return page, fmt.Errorf("invalid run event page")
@@ -39,9 +40,13 @@ func (s *Service) PageEvents(ctx context.Context, u agentuse.User, conversation,
 	}
 	// Bound each projection before reading it from the database. One extra
 	// row detects the end of the page without counting or reading the tail.
-	rows, err := database.Rows(ctx, s.DB, `SELECT id,kind,created_at,SUBSTR(payload,1,?) FROM run_events
-		WHERE conversation_id=? AND run_id=? AND id>? ORDER BY id LIMIT ?`,
-		eventPreviewChars+1, conversation, runID, after, limit+1)
+	query := `SELECT id,kind,created_at,SUBSTR(payload,1,?) FROM run_events WHERE conversation_id=? AND run_id=? AND id>?`
+	args := []any{eventPreviewChars + 1, conversation, runID, after}
+	if processOnly {
+		query += ` AND kind IN (?,?,?)`
+		args = append(args, protocol.EventPrettyTrace, protocol.EventThinkingProcess, "message")
+	}
+	rows, err := database.Rows(ctx, s.DB, query+` ORDER BY id LIMIT ?`, append(args, limit+1)...)
 	if err != nil {
 		return page, err
 	}

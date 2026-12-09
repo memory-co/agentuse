@@ -117,7 +117,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx = workspace.WithID(ctx, d.WorkspaceID)
-	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID}); err != nil {
+	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true}); err != nil {
 		return
 	}
 	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)
@@ -270,7 +270,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					Type string `json:"type"`
 				}
 				_ = json.Unmarshal(m.ClientEvent.Event, &event)
-				if err == nil && event.Type == "log" {
+				if protocol.IsProcessEvent(event.Type) || (err == nil && event.Type == "log") {
 					continue
 				}
 				ack := protocol.Message{Type: protocol.TypeAck, ID: m.ID, Status: protocol.AckOK}

@@ -18,6 +18,7 @@ import time
 import uuid
 
 from events import validate_event
+from process_events import OPTIONAL_EVENTS, ProcessTrace
 
 PROTOCOL = 'harnessctl/3'
 IDLE_SECONDS = 60
@@ -82,7 +83,7 @@ def append_event(events, event_type, **fields):
             try:
                 out.write(line.encode('utf8'))
                 out.flush()
-                if event_type != 'log':
+                if event_type not in OPTIONAL_EVENTS:
                     os.fsync(out.fileno())
             except OSError:
                 out.truncate(offset)
@@ -175,6 +176,7 @@ class Runtime:
         self.work_model = None
         self.last_error = None
         self.finishing = None
+        self.trace = ProcessTrace(self)
 
     def emit(self, event_type, **fields):
         fields.setdefault('run_id', self.active_run_id)

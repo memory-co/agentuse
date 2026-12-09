@@ -52,7 +52,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 		return err
 	}
 	switch event.Type {
-	case "accepted", "message", "request", "result", "log":
+	case "accepted", "message", "request", "result", "log", protocol.EventPrettyTrace, protocol.EventThinkingProcess:
 	default:
 		return fmt.Errorf("unknown public event type")
 	}
@@ -149,7 +149,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err = s.ConversationService.SaveMessageError(ctx, tx, prompt.MessageID, prompt.AgentID, nil); err != nil {
 				return err
 			}
-		} else if event.Type != "log" {
+		} else if event.Type != "log" && !protocol.IsProcessEvent(event.Type) {
 			r, err := database.ScanRun(database.Row(ctx, tx, nativeRunCols+` WHERE id=? AND device_id=? AND session_id=? AND conversation_id=? AND agent_id=? AND agent_version_id=?`, event.RunID, device, envelope.SessionID, envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID))
 			if err != nil {
 				return err

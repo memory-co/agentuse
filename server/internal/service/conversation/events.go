@@ -21,7 +21,7 @@ func (s *Service) ReportClientEvent(ctx context.Context, device string, envelope
 type conversationEvents struct{ service *Service }
 
 func detailOnly(event run.ExecutionFacts) bool {
-	return event.Type == "log" || event.Type == "message"
+	return event.Type == "log" || event.Type == "message" || protocol.IsProcessEvent(event.Type)
 }
 
 func (c conversationEvents) Applied(ctx context.Context, tx *gorm.DB, envelope protocol.ClientEvent, event run.ExecutionFacts, completed *agentuse.Run) error {

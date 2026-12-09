@@ -36,6 +36,7 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := runservice.DefaultEventPageSize
 	var after int64
+	var processOnly bool
 	for key, values := range r.URL.Query() {
 		if len(values) != 1 {
 			writeErr(w, http.StatusBadRequest, "invalid "+key)
@@ -56,12 +57,18 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			after = value
+		case "view":
+			if values[0] != "process" {
+				writeErr(w, http.StatusBadRequest, "invalid event view")
+				return
+			}
+			processOnly = true
 		default:
 			writeErr(w, http.StatusBadRequest, "unknown query parameter: "+key)
 			return
 		}
 	}
-	page, err := s.service.RunService.PageEvents(r.Context(), currentUser(r), conversation, r.PathValue("run_id"), after, limit)
+	page, err := s.service.RunService.PageEvents(r.Context(), currentUser(r), conversation, r.PathValue("run_id"), after, limit, processOnly)
 	if err != nil {
 		s.serviceErr(w, err)
 		return

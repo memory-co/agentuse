@@ -324,7 +324,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	resolve.Description = "用户可标记有权限的空闲会话。协调者可使用活动 run 的执行票据标记自己创建的直接子会话，需要指定最新且已回报的轮次。"
 	bind("POST", "/api/conversations/{id}/reopen", "reopen-conversation", "重新打开会话", "conversation", user, nil, agentuse.Conversation{}, 200, s.handleReopenConversation)
 	bind("GET", "/api/conversations/{id}/runs/{run_id}", "get-run", "读取 Client 上报的 run", "run", conversation, nil, agentuse.RunDetail{}, 200, s.handleGetRun, query("view", "metadata 返回运行输出、输入及问题，事件另行分页；省略时返回原有的运行和完整事件", &huma.Schema{Type: "string", Enum: []any{"metadata"}}))
-	bind("GET", "/api/conversations/{id}/runs/{run_id}/events", "list-run-events", "按游标分页读取某次运行的事件", "run", conversation, nil, agentuse.RunEventPage{}, 200, s.handleRunEvents, query("cursor", "上一页的 next_cursor"), query("limit", "1–50，每页默认 20 条", positiveInteger))
+	bind("GET", "/api/conversations/{id}/runs/{run_id}/events", "list-run-events", "按游标分页读取某次运行的事件", "run", conversation, nil, agentuse.RunEventPage{}, 200, s.handleRunEvents,
+		query("cursor", "上一页的 next_cursor"), query("limit", "1–50，每页默认 20 条", positiveInteger),
+		query("view", "process 只读取思考摘要、可读操作和正文事件", &huma.Schema{Type: "string", Enum: []any{"process"}}))
 	eventPayload := bind("GET", "/api/conversations/{id}/runs/{run_id}/events/{event_id}", "download-run-event", "下载单条运行事件的完整 JSON", "run", conversation, nil, nil, 200, s.handleRunEventPayload)
 	binaryResponse(eventPayload, "application/json")
 	bind("POST", "/api/conversations/{id}/runs/{run_id}/cancel", "cancel-run", "发送取消请求，等待 Client 上报结果", "run", user, nil, agentuse.Run{}, 200, s.handleCancelRun)

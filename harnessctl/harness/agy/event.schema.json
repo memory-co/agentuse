@@ -31,9 +31,104 @@
     },
     {
       "$ref": "#/$defs/log"
+    },
+    {
+      "$ref": "#/$defs/prettyTrace"
+    },
+    {
+      "$ref": "#/$defs/thinkingProcess"
     }
   ],
   "$defs": {
+    "prettyTrace": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "pretty.trace"
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "run_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "action_code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sub_action": {
+              "type": "string",
+              "minLength": 1
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "action_code",
+            "action",
+            "sub_action"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "ts",
+        "run_id",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "thinkingProcess": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "thinking.process"
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "run_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "ts",
+        "run_id",
+        "data"
+      ],
+      "additionalProperties": false
+    },
     "option": {
       "type": "object",
       "properties": {

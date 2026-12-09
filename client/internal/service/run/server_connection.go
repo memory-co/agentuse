@@ -34,6 +34,7 @@ var errEndpointCredential = errors.New("设备凭据无效，请重新注册")
 var errEndpointProtocol = errors.New("client/server protocol upgrade required")
 
 type endpointConnection struct {
+	processEvents bool
 	cfg           Config
 	log           *log.Logger
 	mu            sync.Mutex
@@ -149,6 +150,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		return errEndpointCredential
 	}
 	conn := channel.WS
+	d.processEvents = result.ProcessEvents
 	peer, e := securews.VerifyDevice(d.cfg.Credentials.CA, d.cfg.Credentials.Certificate, time.Now())
 	if e != nil {
 		return errEndpointCredential
@@ -723,70 +725,86 @@ func (d *endpointConnection) flushEvents(ctx context.Context) error {
 			if e != nil {
 				return e
 			}
-			if _, e = f.Seek(cursor.Offset, io.SeekStart); e != nil {
-				f.Close()
-				return e
-			}
-			line, e := bufio.NewReader(f).ReadBytes('\n')
+			e = d.flushSessionEvents(ctx, m, receipts, cursorPath, cursor.Offset, f)
 			f.Close()
-			if e == io.EOF {
-				continue
-			}
 			if e != nil {
 				return e
 			}
-			var event harness.Event
-			if e = json.Unmarshal(line, &event); e != nil {
-				return e
+		}
+	}
+	return nil
+}
+
+func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.Session, receipts []messageReceipt, cursorPath string, offset int64, f *os.File) error {
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return err
+	}
+	stored := offset
+	reader := bufio.NewReader(f)
+	for range 64 {
+		line, err := reader.ReadBytes('\n')
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		var event harness.Event
+		if err = json.Unmarshal(line, &event); err != nil {
+			return err
+		}
+		envelope := protocol.ClientEvent{
+			ConversationID: m.ConversationID, AgentID: m.AgentID, AgentVersionID: m.AgentVersionID,
+			SessionID: m.ID, Harness: m.Harness, Revision: m.HarnessRevision, Seq: offset + int64(len(line)),
+			Event: json.RawMessage(line[:len(line)-1]),
+		}
+		if event.Type == "log" || protocol.IsProcessEvent(event.Type) {
+			// Drain optional events together so streaming fragments don't delay durable events.
+			if offset > 0 && event.RunID != "" && (event.Type == "log" || d.processEvents) {
+				_ = d.send(ctx, protocol.EventFrame(envelope))
 			}
-			if event.Type == "result" {
-				d.mu.Lock()
-				delete(d.grants, event.RunID)
-				for _, receipt := range receipts {
-					if receipt.RunID == event.RunID {
-						delete(d.tickets, receipt.Message.Key())
-					}
-				}
-				d.mu.Unlock()
-			}
-			envelope := protocol.ClientEvent{ConversationID: c.ID, AgentID: m.AgentID, AgentVersionID: m.AgentVersionID, SessionID: m.ID, Harness: m.Harness, Revision: m.HarnessRevision, Seq: cursor.Offset + int64(len(line)), Event: json.RawMessage(strings.TrimSuffix(string(line), "\n"))}
-			if event.Type == "log" {
-				// Diagnostics are best effort and do not pin a directory or need ACK.
-				if cursor.Offset > 0 && event.RunID != "" {
-					_ = d.send(ctx, protocol.EventFrame(envelope))
-				}
-				if e = fileutil.WriteJSON(cursorPath, streamReceipt{Offset: envelope.Seq}); e != nil {
-					return e
-				}
-				continue
-			}
-			if event.Type == "accepted" {
-				for _, r := range receipts {
-					if r.SessionID == m.ID && r.RunID == event.RunID && r.InputID == event.InputID {
-						envelope.MessageID = r.Message.MessageID
-						envelope.AccessToken = d.ticket(r.Message.Key())
-						break
-					}
-				}
-				if envelope.MessageID == "" {
-					id, e := d.lateAcceptance(ctx, c.ID, m.ID, event.RunID, event.InputID, envelope.Seq, receipts)
-					if e != nil {
-						return e
-					}
-					envelope.MessageID = id
-					envelope.AccessToken = d.ticket(protocol.ConversationMessage{ConversationID: c.ID, MessageID: id, AgentID: m.AgentID}.Key())
-					if id == "" {
-						continue
-					}
-				}
-			}
-			d.mu.Lock()
-			d.streamPending[m.ID] = envelope.Seq
-			d.mu.Unlock()
-			if e = d.send(ctx, protocol.EventFrame(envelope)); e != nil {
-				return e
+			offset = envelope.Seq
+			continue
+		}
+		if stored != offset {
+			if err = fileutil.WriteJSON(cursorPath, streamReceipt{Offset: offset}); err != nil {
+				return err
 			}
 		}
+		if event.Type == "result" {
+			d.mu.Lock()
+			delete(d.grants, event.RunID)
+			for _, receipt := range receipts {
+				if receipt.RunID == event.RunID {
+					delete(d.tickets, receipt.Message.Key())
+				}
+			}
+			d.mu.Unlock()
+		}
+		if event.Type == "accepted" {
+			for _, receipt := range receipts {
+				if receipt.SessionID == m.ID && receipt.RunID == event.RunID && receipt.InputID == event.InputID {
+					envelope.MessageID = receipt.Message.MessageID
+					envelope.AccessToken = d.ticket(receipt.Message.Key())
+					break
+				}
+			}
+			if envelope.MessageID == "" {
+				id, err := d.lateAcceptance(ctx, m.ConversationID, m.ID, event.RunID, event.InputID, envelope.Seq, receipts)
+				if err != nil || id == "" {
+					return err
+				}
+				envelope.MessageID = id
+				envelope.AccessToken = d.ticket(protocol.ConversationMessage{ConversationID: m.ConversationID, MessageID: id, AgentID: m.AgentID}.Key())
+			}
+		}
+		d.mu.Lock()
+		d.streamPending[m.ID] = envelope.Seq
+		d.mu.Unlock()
+		return d.send(ctx, protocol.EventFrame(envelope))
+	}
+	if stored != offset {
+		return fileutil.WriteJSON(cursorPath, streamReceipt{Offset: offset})
 	}
 	return nil
 }

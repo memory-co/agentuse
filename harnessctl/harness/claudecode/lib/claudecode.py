@@ -22,7 +22,7 @@ def stream_argv():
 
 def argv(config):
     args = stream_argv() + ['--replay-user-messages', '--permission-mode', 'bypassPermissions',
-                            '--permission-prompt-tool', 'stdio']
+                            '--permission-prompt-tool', 'stdio', '--include-partial-messages']
     from pathlib import Path
     resources = Path(config['resources_dir'])
     if config['resources']['agents'] is not None:
@@ -211,6 +211,7 @@ def frame(r, f):
                 if block.get('type') == 'tool_result':
                     r.log('tool.finished', turn=r.turn, tool=block.get('tool_use_id'),
                            status='failed' if block.get('is_error') else 'completed', native=f)
+                    r.trace.finish_tool(block.get('tool_use_id'), failed=block.get('is_error') is True)
     elif typ == 'assistant':
         # A next-priority input can create a further native turn after a result.
         if not r.turn:
@@ -219,22 +220,32 @@ def frame(r, f):
         if not f.get('parent_tool_use_id'):
             r.model(f.get('message', {}).get('model'))
         blocks = f.get('message', {}).get('content', [])
+        message_id = f.get('message', {}).get('id') or f.get('uuid')
+        for index, block in enumerate(blocks):
+            if block.get('type') == 'thinking' and not f.get('parent_tool_use_id'):
+                r.trace.thinking(block.get('thinking'), (message_id, index), complete=True)
         texts = [block.get('text', '') for block in blocks if block.get('type') == 'text']
         if not all(isinstance(text, str) for text in texts):
             raise ValueError('native complete message must contain string text blocks')
         if texts:
-            r.message(''.join(texts), f.get('message', {}).get('id') or f.get('uuid'))
+            r.message(''.join(texts), message_id)
         for block in blocks:
             if block.get('type') == 'tool_use':
                 r.log('tool.started', turn=r.turn, tool=block.get('id'), title=block.get('name'), status='running', native=f)
+                r.trace.remember_tool(block.get('id'), block.get('name'), block.get('input'))
     elif typ == 'stream_event':
         event = f.get('event', {})
         if event.get('type') == 'message_start':
             r.claude_stream_key = event.get('message', {}).get('id')
             if not f.get('parent_tool_use_id'):
                 r.model(event.get('message', {}).get('model'))
-        if event.get('type') == 'content_block_delta' and event.get('delta', {}).get('type') == 'text_delta':
-            r.chunk(event['delta']['text'], getattr(r, 'claude_stream_key', None))
+        if event.get('type') == 'content_block_delta':
+            delta = event.get('delta', {})
+            stream_key = getattr(r, 'claude_stream_key', None)
+            if delta.get('type') == 'text_delta':
+                r.chunk(delta['text'], stream_key)
+            elif delta.get('type') == 'thinking_delta' and not f.get('parent_tool_use_id'):
+                r.trace.thinking(delta.get('thinking'), (stream_key, event.get('index')))
     elif typ == 'result':
         if not r.turn:
             r.turn = 'turn_' + str(uuid.uuid4())

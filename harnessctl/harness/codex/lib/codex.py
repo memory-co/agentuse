@@ -1,5 +1,6 @@
 """Codex app-server JSON-RPC adapter."""
 from model_query import NativeRPCError, model_catalog, model_entry, model_rows, open_query
+from process_events import first_text
 
 NAME = 'codex'
 BINARY = 'codex'
@@ -30,7 +31,7 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.4.3'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.4.4'),
                 capabilities=dict(experimentalApi=True))
 
 
@@ -113,6 +114,26 @@ def decline(r, native):
 
 def before_finished(r, native):
     pass
+
+
+def trace_tool(r, item):
+    key = item.get('id')
+    kind = item.get('type')
+    if kind == 'commandExecution':
+        r.trace.remember_tool(key, kind, action='command', title=item.get('command'))
+    elif kind == 'fileChange':
+        paths = [change['path'] for change in item.get('changes', [])
+                 if isinstance(change, dict) and isinstance(change.get('path'), str)]
+        r.trace.remember_tool(key, kind, action='edit', title=', '.join(paths))
+    elif kind == 'webSearch':
+        action = item.get('action') or {}
+        url = action.get('url') if isinstance(action, dict) else None
+        r.trace.remember_tool(key, kind, action='browse', title=first_text(url, item.get('query')), links=(url,))
+    else:
+        r.trace.remember_tool(key, item.get('tool'), item.get('arguments'))
+    code = item.get('exitCode')
+    r.trace.finish_tool(key, failed=item.get('status') in ('failed', 'declined', 'interrupted')
+                        or (type(code) is int and code != 0))
 
 
 def frame(r, f):
@@ -216,6 +237,8 @@ def frame(r, f):
         r.finished(status, f, error=(turn.get('error') or {}).get('message'))
     elif method == 'item/agentMessage/delta':
         r.chunk(p.get('delta', ''), p.get('itemId'))
+    elif method == 'item/reasoning/summaryTextDelta' and r.turn and p.get('turnId') == r.turn:
+        r.trace.thinking(p.get('delta'), (p.get('itemId'), p.get('summaryIndex')))
     elif method in ('item/started', 'item/completed'):
         item = p.get('item', {})
         if item.get('type') == 'agentMessage' and method == 'item/completed':
@@ -225,6 +248,12 @@ def frame(r, f):
             r.log('tool.started' if method == 'item/started' else 'tool.finished',
                    turn=p.get('turnId'), tool=item.get('id'), title=item.get('command',item.get('type')),
                    status=tool_status(item.get('status'), 'running' if method == 'item/started' else 'unknown'), native=f)
+            if method == 'item/completed' and r.turn and p.get('turnId') == r.turn:
+                trace_tool(r, item)
+        elif (item.get('type') == 'reasoning' and method == 'item/completed'
+              and r.turn and p.get('turnId') == r.turn):
+            for index, summary in enumerate(item.get('summary') or []):
+                r.trace.thinking(summary, (item.get('id'), index), complete=True)
         elif item.get('type') == 'userMessage':
             r.log('input.observed', native=f)
     elif method == 'turn/plan/updated':

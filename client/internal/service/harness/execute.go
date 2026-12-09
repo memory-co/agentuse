@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
@@ -157,7 +158,7 @@ func readEvents(path string, offset *int64) ([]Event, error) {
 			if _, e = uuid.Parse(event.RunID); e != nil {
 				return nil, fmt.Errorf("invalid harnessctl run_id")
 			}
-		case "log":
+		case "log", protocol.EventPrettyTrace, protocol.EventThinkingProcess:
 		default:
 			return nil, fmt.Errorf("unsupported harnessctl event %q", event.Type)
 		}

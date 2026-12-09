@@ -161,7 +161,9 @@ Go 类型为 `Conversation`、`ConversationRound`、`ConversationDetail`、`Conv
 
 网页每个 run 只有一个明确的详情入口。打开 Run 后集中查看已受理输入，展开原消息和附件；输入关联不会在每条消息下面重复显示状态标签。读取单个 run 返回 run、inputs 和 events。
 
-“原始事件”默认显示带图标的紧凑列表，保留事件类型、topic、状态和时间。标题优先展示 `data.title`、`title`、`message`、`text` 等已有字段的原值，长文本截短；点击单条事件才展开完整 JSON。事件的顺序、数量和原始内容保持不变，不将日志改写为动作描述。
+运行详情的「推理过程」使用 `GET /api/conversations/{id}/runs/{run_id}/events?view=process`，按顺序展示 `thinking.process`、`pretty.trace` 和 `message`。连续的思考片段合并为一个区块，同类连续操作合为可展开的一组。 [harnessctl 事件契约](../../harnessctl/EVENT.md)
+
+切换到「原始日志」可按页查看全部事件，包括类型、topic、状态和时间。标题优先使用 `data.title`、`title`、`message`、`text` 等已有字段，展开单条记录可查看 JSON。
 
 Run 的摘要行直接显示执行器、模型和四项 token 用量，点击后查看完整计量、输入和事件。`model` 表示 harnessctl `result.model` 回报的实际执行模型。用户未指定模型时，也会记录 harness 实际使用并回报的默认模型；配置中的别名不会覆盖原生结果。尚未取得结果或未回报模型时为 `null`，页面显示“未知”。失败和取消同样保留已确认的模型。
 

@@ -147,6 +147,20 @@ class ProtocolTests(unittest.TestCase):
             resumed = self.wait(event, 'result', run_id=accepted['run_id'])
             self.assertEqual(resumed['model'], 'resumed-default')
 
+    def test_visible_process_preserves_order_and_avoids_duplicate_snapshots(self):
+        for adapter in ADAPTERS:
+            with self.subTest(adapter=adapter):
+                event = self.send(adapter, 'process-trace')
+                result = self.wait(event, 'result', status='completed')
+                rows = [row for row in self.events(event) if row['type'] in ('thinking.process', 'pretty.trace', 'message')]
+                expected = (['thinking.process', 'thinking.process', 'pretty.trace', 'pretty.trace', 'thinking.process', 'message']
+                            if adapter == 'codex' else ['thinking.process', 'pretty.trace', 'message'])
+                self.assertEqual([row['type'] for row in rows], expected)
+                self.assertEqual({row['run_id'] for row in rows}, {result['run_id']})
+                self.assertEqual(rows[0]['data']['text'].strip(), 'Read the release notes.')
+                self.assertNotIn('PRIVATE_REASONING', json.dumps(rows))
+                self.assertEqual(rows[-1]['text'], 'Reviewed.')
+
     def test_unknown_native_model_is_not_guessed_from_init(self):
         self.env.pop('HARNESSCTL_TEST_MODEL', None)
         for adapter in ADAPTERS:

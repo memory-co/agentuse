@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { ArrowDownToLine, ChevronRight, CircleHelp, FileJson2, FileText, Flag, MessageSquare } from 'lucide-react';
+import { useId, useState } from 'react';
+import { ArrowDownToLine, Brain, ChevronRight, CircleHelp, FileJson2, FileText, Flag, Globe, MessageSquare, Pencil, Search, Terminal, Wrench } from 'lucide-react';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { RunEventPreview } from '@/lib/types';
-import { useDownloadRunEvent, useRunEvents } from '@/services/runs';
+import { useDownloadRunEvent, useRunEventPayload, useRunEvents, useRunProcess } from '@/services/runs';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
@@ -98,29 +99,165 @@ function EventRow({ event, conversationId, runId }: { event: RunEventPreview; co
   </li>;
 }
 
+type TraceRow = { id: string; detail: string; links: string[] };
+type ProcessBlock =
+  | { kind: 'thinking'; id: string; fragments: string[] }
+  | { kind: 'trace'; id: string; action: string; code: string; rows: TraceRow[] }
+  | { kind: 'message'; id: string; text: string }
+  | { kind: 'large'; id: string; eventKind: string };
+
+function webLinks(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((value): value is string => {
+    if (typeof value !== 'string') return false;
+    try {
+      const url = new URL(value);
+      return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }))];
+}
+
+function processBlocks(events: RunEventPreview[]): ProcessBlock[] {
+  const blocks: ProcessBlock[] = [];
+  for (const { id, kind, payload, payload_preview } of events) {
+    const previous = blocks[blocks.length - 1];
+    if (payload_preview) {
+      blocks.push({ kind: 'large', id, eventKind: kind });
+    } else if (kind === 'thinking.process') {
+      const fragment = valueAt(payload, ['data', 'text']);
+      if (typeof fragment !== 'string' || !fragment.length) continue;
+      if (previous?.kind === 'thinking') previous.fragments.push(fragment);
+      else blocks.push({ kind: 'thinking', id, fragments: [fragment] });
+    } else if (kind === 'pretty.trace') {
+      const action = textAt(payload, ['data', 'action']);
+      const detail = textAt(payload, ['data', 'sub_action']);
+      const code = textAt(payload, ['data', 'action_code']);
+      if (!action || !detail || !code) continue;
+      const row = { id, detail, links: webLinks(valueAt(payload, ['data', 'links'])) };
+      if (previous?.kind === 'trace' && previous.action === action && previous.code === code) previous.rows.push(row);
+      else blocks.push({ kind: 'trace', id, action, code, rows: [row] });
+    } else if (kind === 'message') {
+      const text = textAt(payload, ['text']);
+      if (text) blocks.push({ kind: 'message', id, text });
+    }
+  }
+  return blocks;
+}
+
+const traceIcons = new Map<string, typeof FileText>([
+  ['browse', Globe], ['command', Terminal], ['edit', Pencil], ['read', FileText], ['search', Search],
+]);
+const traceLabels = {
+  'Browsed the web': 'run.traceBrowse',
+  'Ran a command': 'run.traceCommand',
+  'Edited files': 'run.traceEdit',
+  'Read files': 'run.traceRead',
+  'Searched': 'run.traceSearch',
+  'Used a tool': 'run.traceTool',
+} as const;
+
+function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
+  conversationId: string; runId: string; id: string; eventKind: string;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const payload = useRunEventPayload(conversationId, runId, id, open);
+  const text = textAt(payload.data, eventKind === 'message' ? ['text']
+    : eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
+  return <details className="rounded-lg border px-3 py-2" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer text-sm">{t('run.processFull')}</summary>
+    {open && (payload.isPending ? <Loading /> : payload.isError ? <ErrorState error={payload.error} />
+      : <p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{text || t('run.noProcess')}</p>)}
+  </details>;
+}
+
+function RunProcess({ conversationId, runId, enabled }: { conversationId: string; runId: string; enabled: boolean }) {
+  const t = useT();
+  const query = useRunProcess(conversationId, runId, enabled);
+  const blocks = processBlocks(query.data?.pages.flatMap(page => page.events) ?? []);
+  if (query.isPending) return <Loading />;
+  if (query.isError && !query.data) return <ErrorState error={query.error} />;
+  return <div className="grid gap-3 pt-2">
+    {blocks.length === 0 && <p className="py-3 text-xs text-muted-foreground">{t('run.noProcess')}</p>}
+    {blocks.map(block => {
+      if (block.kind === 'large') return <LargeProcessEvent key={block.id} {...block} conversationId={conversationId} runId={runId} />;
+      if (block.kind === 'message') return <div key={block.id} className="min-w-0 border-l-2 py-1 pl-3">
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><MessageSquare className="size-3.5" aria-hidden="true" />{t('run.processMessage')}</p>
+        <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{block.text}</p>
+      </div>;
+      if (block.kind === 'thinking') return <section key={block.id} className="min-w-0 rounded-lg bg-muted/50 px-3 py-2.5">
+        <h3 className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Brain className="size-3.5" aria-hidden="true" />{t('run.thinking')}</h3>
+        <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{block.fragments.join('')}</p>
+      </section>;
+      const Icon = traceIcons.get(block.code) ?? Wrench;
+      const label = Object.prototype.hasOwnProperty.call(traceLabels, block.action)
+        ? t(traceLabels[block.action as keyof typeof traceLabels]) : block.action;
+      return <details key={block.id} className="group/trace min-w-0 rounded-lg border">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">· {block.rows.length}</span>
+          <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground group-open/trace:rotate-90" aria-hidden="true" />
+        </summary>
+        <ol className="grid gap-2 border-t px-3 py-2">
+          {block.rows.map(row => <li key={row.id} className="text-sm leading-5 [overflow-wrap:anywhere]">
+            <p>{row.detail}</p>
+            {row.links.map(link => <a key={link} href={link} target="_blank" rel="noopener noreferrer" className="block text-xs text-muted-foreground underline">{link}</a>)}
+          </li>)}
+        </ol>
+      </details>;
+    })}
+    {query.isError && <ErrorState error={query.error} />}
+    {query.hasNextPage && <Button size="sm" variant="outline" className="w-fit" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{t('run.processMore')}</Button>}
+  </div>;
+}
+
 export function RunEvents({ conversationId, runId }: { conversationId: string; runId: string }) {
   const t = useT();
+  const contentId = useId();
   const [expanded, setExpanded] = useState(true);
+  const [tab, setTab] = useState('process');
   const [cursors, setCursors] = useState(['']);
   const cursor = cursors[cursors.length - 1];
-  const page = useRunEvents(conversationId, runId, cursor, expanded);
+  const page = useRunEvents(conversationId, runId, cursor, expanded && tab === 'raw');
   const data = page.data;
   const next = data?.next_cursor;
   const events = data?.events ?? [];
-  return <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)} className="group/events mt-6 min-w-0 border-t pt-4" data-run-events>
-    <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-      <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
-      <span>{t('run.events')}</span><span className="text-xs font-normal tabular-nums text-muted-foreground">{events.length}</span>
-      <ChevronRight className="ml-auto size-3.5 text-muted-foreground transition-transform group-open/events:rotate-90" aria-hidden="true" />
-    </summary>
-    {(next || cursors.length > 1) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <Button size="sm" variant="outline" onClick={() => setCursors(cursors.slice(0, -1))} disabled={cursors.length === 1}>{t('run.eventPrevious')}</Button>
-      <span>{t('run.eventPage', { n: cursors.length })}</span>
-      <Button size="sm" variant="outline" onClick={() => next && setCursors([...cursors, next])} disabled={!next}>{t('run.eventNext')}</Button>
-    </div>}
-    {page.isPending ? <Loading /> : page.isError ? <ErrorState error={page.error} />
-      : events.length ? <ol className="relative mt-3 min-w-0 before:absolute before:bottom-6 before:left-[17px] before:top-6 before:w-px before:bg-border">
-        {events.map(event => <EventRow key={event.id} event={event} conversationId={conversationId} runId={runId} />)}
-      </ol> : <p className="py-4 text-xs text-muted-foreground">{t('run.noEvents')}</p>}
-  </details>;
+  return <section aria-label={t('run.logs')} className="mt-6 min-w-0 border-t pt-4" data-run-events>
+    <Tabs value={tab} onValueChange={value => { setTab(value); setExpanded(true); }}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-run-log-header>
+        <h3 className="flex shrink-0 items-center gap-2 text-sm font-medium">
+          <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
+          {t('run.logs')}
+        </h3>
+        <TabsList aria-label={t('run.logs')}>
+          <TabsTrigger value="raw" className="px-2" onClick={() => setExpanded(true)}>{t('run.events')}</TabsTrigger>
+          <TabsTrigger value="process" className="px-2" onClick={() => setExpanded(true)}>{t('run.process')}</TabsTrigger>
+        </TabsList>
+        <Button type="button" size="icon" variant="ghost" className="ml-auto size-7 shrink-0"
+          aria-label={t(expanded ? 'run.logsCollapse' : 'run.logsExpand')} aria-expanded={expanded}
+          aria-controls={contentId} onClick={() => setExpanded(!expanded)}>
+          <ChevronRight className={cn('size-3.5 text-muted-foreground transition-transform', expanded && 'rotate-90')} aria-hidden="true" />
+        </Button>
+      </div>
+      <div id={contentId} className="min-w-0" hidden={!expanded}>
+        <TabsContent value="process" keepMounted>
+          <RunProcess conversationId={conversationId} runId={runId} enabled={expanded && tab === 'process'} />
+        </TabsContent>
+        <TabsContent value="raw" keepMounted>
+          {(next || cursors.length > 1) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Button size="sm" variant="outline" onClick={() => setCursors(cursors.slice(0, -1))} disabled={cursors.length === 1}>{t('run.eventPrevious')}</Button>
+            <span>{t('run.eventPage', { n: cursors.length })}</span>
+            <Button size="sm" variant="outline" onClick={() => next && setCursors([...cursors, next])} disabled={!next}>{t('run.eventNext')}</Button>
+          </div>}
+          {page.isPending ? <Loading /> : page.isError ? <ErrorState error={page.error} />
+            : events.length ? <ol className="relative mt-3 min-w-0 before:absolute before:bottom-6 before:left-[17px] before:top-6 before:w-px before:bg-border">
+              {events.map(event => <EventRow key={event.id} event={event} conversationId={conversationId} runId={runId} />)}
+            </ol> : <p className="py-4 text-xs text-muted-foreground">{t('run.noEvents')}</p>}
+        </TabsContent>
+      </div>
+    </Tabs>
+  </section>;
 }

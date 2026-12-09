@@ -1,6 +1,6 @@
 {
   "name": "codex",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -37,7 +37,9 @@
       "message",
       "request",
       "result",
-      "log"
+      "log",
+      "pretty.trace",
+      "thinking.process"
     ]
   }
 }

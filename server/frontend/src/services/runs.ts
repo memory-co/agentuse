@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData, saveDownload } from '@/api/client';
 import { invalidateConversation, type ConversationScope } from '@/services/conversations';
 
@@ -33,6 +33,32 @@ export function useRunEvents(conversationId: string, runId: string, cursor: stri
     enabled,
     gcTime: 0,
     refetchOnWindowFocus: false,
+  });
+}
+
+export function useRunProcess(conversationId: string, runId: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...keys.events(conversationId), runId, 'process'],
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/conversations/{id}/runs/{run_id}/events', {
+      params: { path: { id: conversationId, run_id: runId }, query: { view: 'process', limit: 50, cursor: pageParam || undefined } }, signal,
+    })),
+    getNextPageParam: page => page.next_cursor || undefined,
+    enabled,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useRunEventPayload(conversationId: string, runId: string, eventId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.events(conversationId), runId, 'payload', eventId],
+    queryFn: async ({ signal }): Promise<unknown> => JSON.parse(await (await apiData(api.GET(
+      '/api/conversations/{id}/runs/{run_id}/events/{event_id}',
+      { params: { path: { id: conversationId, run_id: runId, event_id: eventId } }, parseAs: 'blob', signal },
+    ))).text()),
+    enabled,
+    gcTime: 0,
   });
 }
 

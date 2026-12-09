@@ -1,4 +1,4 @@
-"""Five public event types, their durable semantics and independent packages."""
+"""Public event types, their durable semantics and independent packages."""
 import ast
 import copy
 import importlib.util
@@ -12,7 +12,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 ADAPTERS=('codex','claudecode','agy','pi')
-TYPES={'accepted','message','request','result','log'}
+TYPES={'accepted','message','request','result','log','pretty.trace','thinking.process'}
 SCHEMA=json.loads((ROOT/'event.schema.json').read_text())
 
 
@@ -24,9 +24,13 @@ def load_contract(adapter):
 
 class EventContractTests(unittest.TestCase):
     def samples(self):
-        return [json.loads(text) for text in re.findall(r'```json\n(.*?)\n```',(ROOT/'EVENT.md').read_text(),re.S)]
+        doc = (ROOT/'EVENT.md').read_text()
+        rows = [json.loads(text) for text in re.findall(r'```json\n(.*?)\n```',doc,re.S)]
+        for text in re.findall(r'```jsonl\n(.*?)\n```', doc, re.S):
+            rows.extend(json.loads(line) for line in text.splitlines() if line.strip())
+        return rows
 
-    def test_only_five_types_and_all_documentation_examples_validate(self):
+    def test_public_types_and_documentation_examples_validate(self):
         variants=[SCHEMA['$defs'][item['$ref'].split('/')[-1]] for item in SCHEMA['oneOf']]
         self.assertEqual({item['properties']['type']['const'] for item in variants},TYPES)
         self.assertEqual({sample['type'] for sample in self.samples()},TYPES)
@@ -44,6 +48,7 @@ class EventContractTests(unittest.TestCase):
             for name in ('EVENT.md','event.schema.json'):
                 self.assertEqual((ROOT/name).read_bytes(),(package/name).read_bytes())
             self.assertEqual((package/'lib/events.py').read_bytes(),(ROOT/'harness/codex/lib/events.py').read_bytes())
+            self.assertEqual((package/'lib/process_events.py').read_bytes(),(ROOT/'harness/codex/lib/process_events.py').read_bytes())
             manifest=json.loads((package/'manifest.json').read_text())
             self.assertEqual(set(manifest['events']['types']),TYPES)
 

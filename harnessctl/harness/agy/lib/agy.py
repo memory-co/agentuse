@@ -28,7 +28,7 @@ def request(r, method, params):
 
 def initialize_params():
     return dict(protocolVersion=1, clientCapabilities={},
-                clientInfo=dict(name='harnessctl', version='0.1.1'))
+                clientInfo=dict(name='harnessctl', version='0.1.2'))
 
 
 def initialize(r):
@@ -154,11 +154,22 @@ def handle_update(r, f):
         content = update.get('content', {})
         if content.get('type') == 'text':
             r.chunk(content['text'])
+    elif kind == 'agent_thought_chunk':
+        content = update.get('content') or {}
+        if content.get('type') == 'text':
+            r.trace.thinking(content.get('text'))
     elif kind in ('tool_call', 'tool_call_update'):
         status = update.get('status')
         topic = 'tool.finished' if status in ('completed', 'failed') else 'tool.started'
         r.log(topic, turn=r.turn, tool=update.get('toolCallId'), title=update.get('title'),
               status=status, native=f)
+        key = update.get('toolCallId')
+        action = {'execute': 'command', 'read': 'read', 'edit': 'edit',
+                  'search': 'search', 'fetch': 'browse'}.get(update.get('kind'))
+        r.trace.remember_tool(key, update.get('name'), update.get('rawInput'),
+                              action=action, title=update.get('title'))
+        if status in ('completed', 'failed'):
+            r.trace.finish_tool(key, failed=status == 'failed')
 
 
 def finish_prompt(r, f):

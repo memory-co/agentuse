@@ -10,6 +10,8 @@ The canonical absolute path to `events.jsonl` identifies a local harness session
 
 `harnessctl/3` exposes `init`, `send`, `status`, `reply`, and `cancel`. Adapters that advertise `models` can list selectable models for the current account and working directory before `init`. The returned IDs can be passed to `init --model`. The Client reads execution facts from append-only JSONL. `accepted` records the adapter-confirmed `input_id` and `run_id`. One Run can accept multiple inputs. `message` stores complete text, `request` tracks approvals and questions, and `result` records the terminal outcome and the inputs it covers. Those four event types are durable. `log` carries disposable progress and diagnostic information. Read `result` to determine the outcome of a send.
 
+The Run details trace shows public reasoning, completed actions, and responses in event order. Adapters emit native visible reasoning fragments as `thinking.process` and expandable action details as `pretty.trace`. [Event contract](../../../harnessctl/EVENT.md)
+
 ### How harnessctl compares with ACP
 
 [Agent Client Protocol (ACP)](https://agentclientprotocol.com/protocol/overview) connects interactive clients such as editors to Agents. It uses JSON-RPC messages over a live connection, commonly stdio. `harnessctl/3` gives the AgentUse Client a stable local execution interface across native harnesses and an event file it can read after the invocation returns.

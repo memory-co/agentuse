@@ -30,6 +30,12 @@ for line in sys.stdin:
         send(id=key, result=dict(sessionId='native-agy'))
     elif method == 'session/prompt':
         prompt = key
+        send(method='session/update', params=dict(sessionId='native-agy',
+            update=dict(sessionUpdate='agent_thought_chunk', content=dict(type='text', text='Check the source.'))))
+        send(method='session/update', params=dict(sessionId='native-agy',
+            update=dict(sessionUpdate='tool_call', toolCallId='read-1', kind='read', title='README.md', status='in_progress')))
+        send(method='session/update', params=dict(sessionId='native-agy',
+            update=dict(sessionUpdate='tool_call_update', toolCallId='read-1', status='completed')))
         send(id=777, method='session/request_permission', params=dict(
             sessionId='native-agy', toolCall=dict(title='Fixture permission'),
             options=[dict(optionId='once', kind='allow_once')]))
@@ -74,6 +80,10 @@ class AgyTests(unittest.TestCase):
             try:
                 call('send', 'first')
                 first = wait(lambda row: row['type']=='request' and row['state']=='pending')
+                thought = wait(lambda row: row['type']=='thinking.process' and row['run_id']==first['run_id'])
+                self.assertEqual(thought['data']['text'], 'Check the source.')
+                trace = wait(lambda row: row['type']=='pretty.trace' and row['run_id']==first['run_id'])
+                self.assertEqual((trace['data']['action_code'], trace['data']['sub_action']), ('read', 'README.md'))
                 call('send', 'second')
                 self.assertEqual(json.loads(call('status'))['queued'], 1)
                 call('reply', first['request_id'], 'allow')

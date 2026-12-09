@@ -103,6 +103,18 @@ for line in sys.stdin:
                 # A child agent's model must not replace the primary response model.
                 emit(dict(type='assistant', parent_tool_use_id='child-tool', message=dict(model='child-model', content=[])))
                 finish()
+            elif text == 'process-trace':
+                emit(dict(type='stream_event', event=dict(type='message_start', message=dict(id='trace-msg'))))
+                emit(dict(type='stream_event', event=dict(type='content_block_delta', index=0,
+                          delta=dict(type='thinking_delta', thinking='Read the release notes. '))))
+                emit(dict(type='assistant', message=dict(id='trace-msg', content=[
+                    dict(type='thinking', thinking='Read the release notes. '),
+                    dict(type='redacted_thinking', data='PRIVATE_REASONING'),
+                    dict(type='tool_use', id='read-tool', name='Read', input=dict(file_path='README.md')),
+                ])))
+                emit(dict(type='user', message=dict(content=[dict(type='tool_result', tool_use_id='read-tool')])))
+                emit(dict(type='assistant', message=dict(id='answer', content=[dict(type='text', text='Reviewed.')])))
+                finish()
             elif text == 'environment':
                 emit(dict(type='assistant',message=dict(content=[dict(type='text',text=os.environ.get('AGENTUSE_RUN',''))])))
                 finish()
@@ -158,6 +170,24 @@ for line in sys.stdin:
             if text.startswith('model:'):
                 emit(dict(method='model/rerouted', params=dict(threadId='native-session', turnId=turn, fromModel='default', toModel=text.split(':', 1)[1], reason='rateLimited')))
                 finish(output=text)
+            elif text == 'process-trace':
+                def summary(item, index, delta):
+                    emit(dict(method='item/reasoning/summaryTextDelta', params=dict(
+                        threadId='native-session', turnId=turn, itemId=item, summaryIndex=index, delta=delta)))
+
+                def completed(item):
+                    emit(dict(method='item/completed', params=dict(threadId='native-session', turnId=turn, item=item)))
+
+                summary('reason-1', 0, 'Read the release notes.')
+                summary('reason-1', 0, '\nCompare both steps.')
+                completed(dict(type='reasoning', id='reason-1',
+                               summary=['Read the release notes.\nCompare both steps.'], content=['PRIVATE_REASONING']))
+                for index, page in enumerate(('install', 'upgrade')):
+                    completed(dict(type='webSearch', id='browse-'+str(index), query=page,
+                                   action=dict(type='openPage', url='https://example.com/'+page)))
+                completed(dict(type='reasoning', id='reason-2', summary=['Both steps match.'], content=[]))
+                completed(dict(type='agentMessage', id='answer', text='Reviewed.'))
+                finish()
             elif text == 'environment':
                 emit(dict(method='item/completed',params=dict(threadId='native-session',turnId=turn,item=dict(type='agentMessage',id='env',text=os.environ.get('AGENTUSE_RUN','')))))
                 finish()

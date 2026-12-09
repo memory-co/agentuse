@@ -175,6 +175,25 @@ func TestRunEventPagesBoundPayloadAndPreserveFullReads(t *testing.T) {
 	if err != nil || res.StatusCode != 200 || string(raw) != string(large) || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment;") {
 		t.Fatal("full event download differs", res.StatusCode, err)
 	}
+
+	report(5, map[string]any{"type": protocol.EventThinkingProcess, "run_id": run, "data": map[string]any{"text": "check"}})
+	report(6, map[string]any{"type": "log", "run_id": run, "message": "diagnostic"})
+	report(7, map[string]any{"type": protocol.EventPrettyTrace, "run_id": run, "data": map[string]any{"action_code": "read", "action": "Read", "sub_action": "README"}})
+	report(8, map[string]any{"type": "message", "run_id": run, "message_id": "answer", "text": "Result"})
+	processPath := eventsPath + "?view=process&limit=2"
+	var process, remainder agentuse.RunEventPage
+	if r := f.e.req(f.token, "GET", processPath, nil, &process); r.StatusCode != 200 ||
+		len(process.Events) != 2 || process.Events[0].Kind != protocol.EventThinkingProcess ||
+		process.Events[1].Kind != protocol.EventPrettyTrace || process.NextCursor == nil {
+		t.Fatalf("invalid process page: %d %+v", r.StatusCode, process)
+	}
+	if r := f.e.req(f.token, "GET", processPath+"&cursor="+*process.NextCursor, nil, &remainder); r.StatusCode != 200 ||
+		len(remainder.Events) != 1 || remainder.Events[0].Kind != "message" || remainder.NextCursor != nil {
+		t.Fatalf("invalid second process page: %d %+v", r.StatusCode, remainder)
+	}
+	if got := f.e.code(otherToken, "GET", processPath, nil); got != 404 {
+		t.Fatal("process events exposed across users", got)
+	}
 }
 
 func TestMessageSubmissionDoesNotDeduplicateUserText(t *testing.T) {

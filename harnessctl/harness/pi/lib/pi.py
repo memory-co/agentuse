@@ -213,6 +213,9 @@ def assistant_end(r, message):
     r.model(message.get('model'))
     r.pi_stop = message.get('stopReason')
     r.pi_error = message.get('errorMessage')
+    for index, block in enumerate(message.get('content', [])):
+        if block.get('type') == 'thinking':
+            r.trace.thinking(block.get('thinking'), (r.pi_message_number, index), complete=True)
     text = ''.join(block['text'] for block in message.get('content', [])
                    if block.get('type') == 'text')
     if text:
@@ -250,11 +253,16 @@ def frame(r, f):
         event = f.get('assistantMessageEvent') or {}
         if event.get('type') == 'text_delta':
             r.chunk(event['delta'], r.pi_message_number)
+        elif event.get('type') == 'thinking_delta':
+            r.trace.thinking(event.get('delta'), (r.pi_message_number, event.get('contentIndex')))
     elif kind == 'message_end' and message.get('role') == 'assistant':
         assistant_end(r, message)
     elif kind in ('tool_execution_start', 'tool_execution_end'):
         topic = 'tool.started' if kind == 'tool_execution_start' else 'tool.finished'
         r.log(topic, tool=f.get('toolName'), tool_call_id=f.get('toolCallId'), is_error=f.get('isError'))
+        r.trace.remember_tool(f.get('toolCallId'), f.get('toolName'), f.get('args'))
+        if kind == 'tool_execution_end':
+            r.trace.finish_tool(f.get('toolCallId'), failed=f.get('isError') is True)
     elif kind == 'agent_settled' and not r.cancelling:
         if f.get('aborted') or r.pi_stop == 'aborted':
             r.finished('cancelled', f)

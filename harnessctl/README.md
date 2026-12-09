@@ -1,6 +1,6 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.3、Claude Code 0.4.2、Antigravity CLI（agy）0.1.1 和 Pi 0.1.1。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.4、Claude Code 0.4.3、Antigravity CLI（agy）0.1.2 和 Pi 0.1.2。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
@@ -261,7 +261,7 @@ state 为 idle、running、awaiting_reply、cancelling 或 failed；queued 仅�
 
 ## 10. 事件和私有文件
 
-公共事件仅有五种，完整格式见 [EVENT.md](EVENT.md)，机器格式为 [event.schema.json](event.schema.json)。各独立包自带相同契约和写前校验器。
+公共事件的完整格式见 [EVENT.md](EVENT.md)，机器格式为 [event.schema.json](event.schema.json)。各独立包自带相同契约和写前校验器。
 
 | 类型 | 用途 | 可靠性 |
 |---|---|---|
@@ -270,6 +270,8 @@ state 为 idle、running、awaiting_reply、cancelling 或 failed；queued 仅�
 | request | 权限/问题请求的 pending/replied/expired 完整快照 | 不能丢，包含统一答案或失效原因 |
 | result | run 的终态、覆盖的 input_ids、原生模型 model、完整输出与计量 | 不能丢，取消/失败也必须表达 |
 | log | 流式增量、工具进度、原生控制及进程诊断 | 可丢、可合并、可限流，不承担业务状态 |
+| pretty.trace | 已完成操作的标题、明细和链接 | 可丢 |
+| thinking.process | 原生执行器提供的可见思考片段或推理摘要 | 可丢 |
 
 文件是 UTF-8 JSONL，只追加。关键事件校验后加锁并 flush/fsync；log 不要求 fsync，其校验或写入失败不改变工作结果。丢掉所有 log 后，仍能重建输入、完整正文、待回复请求及每个 run 的结果。失联恢复按关键事件确认哪些已受理输入仍没有结果，不根据可丢日志猜测，不自动重放。
 
@@ -302,10 +304,10 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.4.3-linux.tar.gz.sha256
-sha256sum -c harnessctl-claudecode-0.4.2-linux.tar.gz.sha256
-sha256sum -c harnessctl-agy-0.1.1-linux.tar.gz.sha256
-sha256sum -c harnessctl-pi-0.1.1-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.4.4-linux.tar.gz.sha256
+sha256sum -c harnessctl-claudecode-0.4.3-linux.tar.gz.sha256
+sha256sum -c harnessctl-agy-0.1.2-linux.tar.gz.sha256
+sha256sum -c harnessctl-pi-0.1.2-linux.tar.gz.sha256
 ```
 
 每个压缩包只包含对应的独立适配器目录，使用固定时间和属主元数据，可重复构建。安装/解压不自动执行代码。测试仅复制独立目录到仓库外，并隐藏其他适配器；除现有 stdin、忙时补充、取消、回复、失联和独立归档验证外，还必须覆盖：

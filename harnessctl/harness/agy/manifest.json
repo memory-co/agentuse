@@ -1,6 +1,6 @@
 {
   "name": "agy",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -36,7 +36,9 @@
       "message",
       "request",
       "result",
-      "log"
+      "log",
+      "pretty.trace",
+      "thinking.process"
     ]
   }
 }
