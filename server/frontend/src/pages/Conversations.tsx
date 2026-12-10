@@ -13,7 +13,7 @@ import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { FileIcon, MessageFiles } from '@/components/MessageFiles';
-import { RunEvents } from '@/components/RunEvents';
+import { RunEvents, RunProcess } from '@/components/RunEvents';
 import { RunTokenUsage } from '@/components/RunTokenUsage';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -499,43 +499,59 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
  const t = useT();
  const locale = useLocale();
  const [open, setOpen] = useState(false);
+ const [processOpen, setProcessOpen] = useState(false);
+ const processId = useId();
  const { Icon, className } = runSummaryStyles[run.status];
  const status = t(`run.status.${run.status}`);
  const elapsed = run.updated_at - run.created_at;
  const summary = run.status === 'completed' && elapsed > 0 ? t('run.workedFor', { duration: runDuration(elapsed, locale) }) : status;
  const detailsLabel = t('mention.detailsFor', { agent: agentName });
- return <div className="min-w-0" data-run-id={run.id}><Dialog open={open} onOpenChange={setOpen}>
-  <DialogTrigger type="button" aria-label={detailsLabel} title={detailsLabel} data-run-summary className={cn(
-    'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-    className,
-   )}>
-    {!inline && <>
-     <Icon className={cn('size-3.5 shrink-0', run.status === 'running' && 'animate-spin')} aria-hidden="true" />
-     <span className="min-w-0 truncate font-medium">{agentName}</span>
-     <span aria-hidden="true">·</span>
-    </>}
-    <span className="min-w-0">{summary}</span>
-    <Info className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
-  </DialogTrigger>
-  <DialogContent showCloseButton={false} className="block max-h-[85dvh] overflow-x-hidden [overflow-wrap:anywhere] sm:max-w-2xl" data-run-detail={run.id}>
-   <div className="flex items-start justify-between gap-3">
-    <div className="min-w-0">
-     <DialogTitle className="font-semibold">{agentName} · {t('run.details')}</DialogTitle>
-     <DialogDescription className="mt-1 text-xs text-muted-foreground">{summary}</DialogDescription>
-    </div>
-    <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
-   </div>
-   <RunTokenUsage usage={run.usage} />
-   <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs">
-    <dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd>
-    <dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd>
-    <dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd>
-    <dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd>
-    <dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd>
-   </dl>
-   {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} canManage={canManage} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
-  </DialogContent>
- </Dialog></div>;
+ const processLabel = t(processOpen ? 'run.processCollapse' : 'run.processExpand');
+ return <div className={inline ? 'contents' : 'min-w-0'} data-run-id={run.id}>
+  <div className="inline-flex min-w-0 max-w-full items-center gap-1">
+    <button type="button" title={processLabel} aria-label={`${summary} · ${processLabel}`} aria-expanded={processOpen}
+      aria-controls={processId} data-run-summary onClick={() => setProcessOpen(value => !value)} className={cn(
+      'inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      className,
+    )}>
+      {!inline && <>
+        <Icon className={cn('size-3.5 shrink-0', run.status === 'running' && 'animate-spin')} aria-hidden="true" />
+        <span className="min-w-0 truncate font-medium">{agentName}</span>
+        <span aria-hidden="true">·</span>
+      </>}
+      <span className="min-w-0">{summary}</span>
+      <ChevronRight className={cn('size-3.5 shrink-0 opacity-70 transition-transform', processOpen && 'rotate-90')} aria-hidden="true" />
+    </button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" />}
+        aria-label={detailsLabel} title={detailsLabel} data-run-details>
+        <Info className="size-3.5" aria-hidden="true" />
+      </DialogTrigger>
+      <DialogContent showCloseButton={false} className="block max-h-[85dvh] overflow-x-hidden [overflow-wrap:anywhere] sm:max-w-2xl" data-run-detail={run.id}>
+       <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+         <DialogTitle className="font-semibold">{agentName} · {t('run.details')}</DialogTitle>
+         <DialogDescription className="mt-1 text-xs text-muted-foreground">{summary}</DialogDescription>
+        </div>
+        <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
+       </div>
+       <RunTokenUsage usage={run.usage} />
+       <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs">
+        <dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd>
+        <dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd>
+        <dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd>
+        <dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd>
+        <dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd>
+       </dl>
+       {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} canManage={canManage} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
+      </DialogContent>
+    </Dialog>
+  </div>
+  <div id={processId} role="region" aria-label={t('run.process')} hidden={!processOpen}
+    className="min-w-0 basis-full pb-2" data-inline-run-process>
+    {processOpen && <RunProcess conversationId={conversation.id} runId={run.id} enabled />}
+  </div>
+ </div>;
 }
 
 function RunDetails({run,messages,round,conversation,canManage,onOpenFile}:RunViewProps){

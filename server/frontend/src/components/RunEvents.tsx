@@ -103,7 +103,6 @@ type TraceRow = { id: string; detail: string; links: string[] };
 type ProcessBlock =
   | { kind: 'thinking'; id: string; fragments: string[] }
   | { kind: 'trace'; id: string; action: string; code: string; rows: TraceRow[] }
-  | { kind: 'message'; id: string; text: string }
   | { kind: 'large'; id: string; eventKind: string };
 
 function webLinks(raw: unknown): string[] {
@@ -121,7 +120,11 @@ function webLinks(raw: unknown): string[] {
 
 function processBlocks(events: RunEventPreview[]): ProcessBlock[] {
   const blocks: ProcessBlock[] = [];
-  for (const { id, kind, payload, payload_preview } of events) {
+  // The harness builds result.output from its message snapshots. Conversation
+  // replies and run details already render that output, so the trace projects
+  // only thinking and tool events. The raw log still contains the snapshots.
+  const traceEvents = events.filter(event => event.kind === 'thinking.process' || event.kind === 'pretty.trace');
+  for (const { id, kind, payload, payload_preview } of traceEvents) {
     const previous = blocks[blocks.length - 1];
     if (payload_preview) {
       blocks.push({ kind: 'large', id, eventKind: kind });
@@ -138,9 +141,6 @@ function processBlocks(events: RunEventPreview[]): ProcessBlock[] {
       const row = { id, detail, links: webLinks(valueAt(payload, ['data', 'links'])) };
       if (previous?.kind === 'trace' && previous.action === action && previous.code === code) previous.rows.push(row);
       else blocks.push({ kind: 'trace', id, action, code, rows: [row] });
-    } else if (kind === 'message') {
-      const text = textAt(payload, ['text']);
-      if (text) blocks.push({ kind: 'message', id, text });
     }
   }
   return blocks;
@@ -164,8 +164,7 @@ function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   const t = useT();
   const [open, setOpen] = useState(false);
   const payload = useRunEventPayload(conversationId, runId, id, open);
-  const text = textAt(payload.data, eventKind === 'message' ? ['text']
-    : eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
+  const text = textAt(payload.data, eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
   return <details className="rounded-lg border px-3 py-2" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-sm">{t('run.processFull')}</summary>
     {open && (payload.isPending ? <Loading /> : payload.isError ? <ErrorState error={payload.error} />
@@ -173,7 +172,7 @@ function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   </details>;
 }
 
-function RunProcess({ conversationId, runId, enabled }: { conversationId: string; runId: string; enabled: boolean }) {
+export function RunProcess({ conversationId, runId, enabled }: { conversationId: string; runId: string; enabled: boolean }) {
   const t = useT();
   const query = useRunProcess(conversationId, runId, enabled);
   const blocks = processBlocks(query.data?.pages.flatMap(page => page.events) ?? []);
@@ -183,10 +182,6 @@ function RunProcess({ conversationId, runId, enabled }: { conversationId: string
     {blocks.length === 0 && <p className="py-3 text-xs text-muted-foreground">{t('run.noProcess')}</p>}
     {blocks.map(block => {
       if (block.kind === 'large') return <LargeProcessEvent key={block.id} {...block} conversationId={conversationId} runId={runId} />;
-      if (block.kind === 'message') return <div key={block.id} className="min-w-0 border-l-2 py-1 pl-3">
-        <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><MessageSquare className="size-3.5" aria-hidden="true" />{t('run.processMessage')}</p>
-        <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{block.text}</p>
-      </div>;
       if (block.kind === 'thinking') return <section key={block.id} className="min-w-0 rounded-lg bg-muted/50 px-3 py-2.5">
         <h3 className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Brain className="size-3.5" aria-hidden="true" />{t('run.thinking')}</h3>
         <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{block.fragments.join('')}</p>

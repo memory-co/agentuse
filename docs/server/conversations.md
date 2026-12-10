@@ -161,7 +161,7 @@ Go 类型为 `Conversation`、`ConversationRound`、`ConversationDetail`、`Conv
 
 网页每个 run 只有一个明确的详情入口。打开 Run 后集中查看已受理输入，展开原消息和附件；输入关联不会在每条消息下面重复显示状态标签。读取单个 run 返回 run、inputs 和 events。
 
-运行详情的「推理过程」使用 `GET /api/conversations/{id}/runs/{run_id}/events?view=process`，按顺序展示 `thinking.process`、`pretty.trace` 和 `message`。连续的思考片段合并为一个区块，同类连续操作合为可展开的一组。 [harnessctl 事件契约](../../harnessctl/EVENT.md)
+对话里点击执行用时可直接展开「推理过程」。页面使用 `GET /api/conversations/{id}/runs/{run_id}/events?view=process`，按顺序展示 `thinking.process` 和 `pretty.trace`。连续的思考片段合并为一个区块，同类连续操作合为可展开的一组。适配器将 `message` 的最终快照汇总到 `result.output`，由会话显示成回复正文。 [harnessctl 事件契约](../../harnessctl/EVENT.md)
 
 切换到「原始日志」可按页查看全部事件，包括类型、topic、状态和时间。标题优先使用 `data.title`、`title`、`message`、`text` 等已有字段，展开单条记录可查看 JSON。
 
