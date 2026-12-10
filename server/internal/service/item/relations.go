@@ -8,32 +8,40 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 type listRow struct {
 	models.Issue
-	CreatedBy string
-	Execution string
+	Execution              string
+	ConversationAccessible bool
 }
 
 func (row listRow) view() sdk.Issue {
 	item := view(row.Issue)
-	item.CreatedBy, item.Execution = row.CreatedBy, row.Execution
+	if row.ConversationAccessible {
+		item.Execution = row.Execution
+	} else {
+		item.ConversationID = ""
+	}
 	return item
 }
 
+const hasItemFollow = `EXISTS (SELECT 1 FROM item_followers f
+	WHERE f.workspace_id=i.workspace_id AND f.item_id=i.issue_id AND f.user_id=?)`
+const hasConversationMembership = `EXISTS (SELECT 1 FROM conversation_member cm
+	WHERE cm.workspace_id=i.workspace_id AND cm.conversation_id=COALESCE(c.parent_conversation_id,c.id) AND cm.user_id=?)`
+
 func (s *Service) visibleItems(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
 	query := db.WithContext(ctx).Table("issues i").
-		Select("i.*, COALESCE(c.created_by,i.owner) AS created_by, COALESCE(c.status,'') AS execution").
 		Joins("LEFT JOIN conversations c ON c.id=i.conversation_id AND c.workspace_id=i.workspace_id").
 		Where("i.workspace_id=? AND i.deleted_at IS NULL", workspace.ID(ctx))
-	if !user.IsAdmin() {
-		query = query.Where("(i.owner=? OR c.created_by=?)", user.ID, user.ID)
+	if user.IsAdmin() {
+		return query.Select("i.*, COALESCE(c.status,'') AS execution, 1 AS conversation_accessible")
 	}
-	return query
+	return query.Select("i.*, COALESCE(c.status,'') AS execution, CASE WHEN "+hasConversationMembership+" THEN 1 ELSE 0 END AS conversation_accessible", user.ID).
+		Where("(i.owner=? OR "+hasConversationMembership+" OR "+hasItemFollow+")", user.ID, user.ID, user.ID)
 }
 
 func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.Issue, error) {
@@ -66,12 +74,12 @@ func (s *Service) ChangeRelation(ctx context.Context, user sdk.User, id, related
 	defer tx.Rollback()
 	records := make([]models.Issue, 0, 2)
 	for _, itemID := range []int64{id, relatedID} {
-		record, linked, err := s.lookup(ctx, tx, user, nil, itemID)
+		record, _, err := s.lookup(ctx, tx, user, nil, itemID)
 		if err != nil {
 			return err
 		}
-		if linked.ID != "" && !conversation.CanManage(user, linked) {
-			return conversation.ErrConversationOwner
+		if !canManageItem(user, record) {
+			return ErrItemOwner
 		}
 		records = append(records, record)
 	}

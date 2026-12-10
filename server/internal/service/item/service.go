@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
+	"log"
 	"strings"
 	"time"
 
@@ -14,9 +14,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/access"
+	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
@@ -38,7 +40,8 @@ type Service struct {
 	Runs interface {
 		AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
 	}
-	NotifyIssue func(context.Context, int64, string)
+	Changes *notification.Broker
+	Log     *log.Logger
 }
 
 func notFound(err error) error {
@@ -53,9 +56,18 @@ var ErrBinding = errors.New("问题或会话已绑定")
 func (s *Service) notify(ctx context.Context, record models.Issue) {
 	if record.ConversationID != "" {
 		s.Conversations.NotifyConversation(ctx, record.ConversationID)
-	} else if s.NotifyIssue != nil {
-		s.NotifyIssue(ctx, record.IssueID, record.Owner)
 	}
+	if !s.Changes.HasSubscribers() {
+		return
+	}
+	var audience []string
+	if err := s.DB.WithContext(ctx).Table("item_followers f").
+		Joins("JOIN workspace_members wm ON wm.workspace_id=f.workspace_id AND wm.user_id=f.user_id").
+		Where("f.workspace_id=? AND f.item_id=?", record.WorkspaceID, record.IssueID).Pluck("f.user_id", &audience).Error; err != nil && s.Log != nil {
+		s.Log.Printf("item %d notification audience: %v", record.IssueID, err)
+	}
+	change := notification.Change{WorkspaceID: record.WorkspaceID, Resource: "issues", IssueID: record.IssueID}
+	s.Changes.Publish(change, append(audience, record.Owner)...)
 }
 
 func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
@@ -125,6 +137,9 @@ func (s *Service) Bind(ctx context.Context, u sdk.User, id int64, input sdk.Bind
 	record, _, err := s.lookup(ctx, tx, u, nil, id)
 	if err != nil {
 		return sdk.IssueDetail{}, err
+	}
+	if !canManageItem(u, record) {
+		return sdk.IssueDetail{}, ErrItemOwner
 	}
 	conversationID := input.ConversationID
 	if input.CreateConversation {
@@ -207,6 +222,9 @@ func (s *Service) SetClosed(ctx context.Context, u sdk.User, id int64, closed bo
 	if err != nil {
 		return sdk.IssueDetail{}, err
 	}
+	if !canManageItem(u, record) {
+		return sdk.IssueDetail{}, ErrItemOwner
+	}
 	if v.ID != "" && !conversation.CanManage(u, v) {
 		return sdk.IssueDetail{}, conversation.ErrConversationOwner
 	}
@@ -240,6 +258,9 @@ func (s *Service) Delete(ctx context.Context, u sdk.User, id int64, recursive bo
 	if err != nil {
 		return err
 	}
+	if !canManageItem(u, record) {
+		return ErrItemOwner
+	}
 	if record.ConversationID != "" {
 		tx.Rollback()
 		return s.DeleteConversation(ctx, u, record.ConversationID, recursive)
@@ -270,6 +291,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 	if err != nil {
 		return err
 	}
+	var archived []models.Issue
 	for _, v := range nodes.Conversations {
 		if v.IssueID == 0 {
 			continue
@@ -277,11 +299,15 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 		if err := s.archive(ctx, tx, v.IssueID); err != nil {
 			return err
 		}
+		archived = append(archived, models.Issue{WorkspaceID: v.WorkspaceID, IssueID: v.IssueID, Owner: v.UserID})
 	}
 	if err := tx.Commit().Error; err != nil {
 		return err
 	}
 	s.Conversations.FinishDelete(ctx, nodes)
+	for _, record := range archived {
+		s.notify(ctx, record)
+	}
 	return nil
 }
 
@@ -296,18 +322,24 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 			return record, v, run.ErrAccess
 		}
 	}
-	if record.ConversationID == "" {
-		if !u.IsAdmin() && u.ID != record.Owner {
-			err = database.ErrNotFound
+	if record.ConversationID != "" {
+		v, err = s.Conversations.LookupConversation(ctx, db, u, record.ConversationID)
+		if err == nil || source != nil || !errors.Is(err, database.ErrNotFound) {
+			return
 		}
+	} else if canManageItem(u, record) {
 		return
 	}
-	v, err = s.Conversations.LookupConversation(ctx, db, u, record.ConversationID)
+	var follows bool
+	follows, err = isFollower(ctx, db, u, record)
+	if err == nil && !follows {
+		err = database.ErrNotFound
+	}
 	return
 }
 
 func view(r models.Issue) sdk.Issue {
-	out := sdk.Issue{Owner: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	out := sdk.Issue{Owner: r.Owner, CreatedBy: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	return out
 }
 
@@ -325,7 +357,9 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 	body, err := versionAt(ctx, s.DB, id, r.Version)
 	item := view(r)
 	item.Execution = v.Status
-	item.CreatedBy = r.Owner
+	if v.ID == "" {
+		item.ConversationID, body.MessageIDs = "", []string{}
+	}
 	return sdk.IssueDetail{Issue: item, Body: body}, err
 }
 
@@ -335,16 +369,19 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 	page := sdk.IssuePage{Items: []sdk.Issue{}}
 	q := s.visibleItems(ctx, s.DB, u)
 	if filter.Scope == "mine" {
-		q = q.Where("COALESCE(c.created_by,i.owner)=?", u.ID)
+		q = q.Where("i.owner=?", u.ID)
 	}
 	if filter.Scope == "participating" {
-		q = q.Where("(c.created_by=? OR i.owner=?)", u.ID, u.ID)
+		q = q.Where("(i.owner=? OR "+hasItemFollow+" OR "+hasConversationMembership+")", u.ID, u.ID, u.ID)
 	}
 	if filter.Status != "" && filter.Status != "all" {
 		q = q.Where("i.status=?", filter.Status)
 	}
 	if filter.Execution != "" && filter.Execution != "all" {
 		q = q.Where("c.status=?", filter.Execution)
+		if !u.IsAdmin() {
+			q = q.Where(hasConversationMembership, u.ID)
+		}
 	}
 	if before != 0 {
 		q = q.Where("i.issue_id<?", before)
@@ -372,10 +409,15 @@ func versionAt(ctx context.Context, db *gorm.DB, id, version int64) (sdk.IssueVe
 }
 
 func (s *Service) GetVersion(ctx context.Context, u sdk.User, source *run.AgentSource, id, version int64) (sdk.IssueVersion, error) {
-	if _, _, err := s.lookup(ctx, s.DB, u, source, id); err != nil {
+	_, conversation, err := s.lookup(ctx, s.DB, u, source, id)
+	if err != nil {
 		return sdk.IssueVersion{}, err
 	}
-	return versionAt(ctx, s.DB, id, version)
+	body, err := versionAt(ctx, s.DB, id, version)
+	if conversation.ID == "" {
+		body.MessageIDs = []string{}
+	}
+	return body, err
 }
 
 func (s *Service) ListVersions(ctx context.Context, u sdk.User, source *run.AgentSource, id, before int64) (sdk.IssueVersionPage, error) {
@@ -410,8 +452,8 @@ func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSou
 	if err != nil {
 		return sdk.IssueVersion{}, err
 	}
-	if source == nil && v.ID != "" && !conversation.CanManage(u, v) {
-		return sdk.IssueVersion{}, conversation.ErrConversationOwner
+	if source == nil && !canManageItem(u, record) {
+		return sdk.IssueVersion{}, ErrItemOwner
 	}
 	old, err := versionAt(ctx, tx, id, record.Version)
 	if err != nil {

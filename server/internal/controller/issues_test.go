@@ -146,6 +146,59 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	}
 	id := issue.Issue.ID
 
+	updateFollower, updateToken := f.e.user("updates-follower", sdk.RoleUser)
+	conversationFollower, conversationToken := f.e.user("conversation-follower", sdk.RoleUser)
+	itemPath := fmt.Sprintf("/api/workspaces/default/issue/%d", id)
+	conversationPath := "/api/conversations/" + root.Conversation.ID
+	status := func(token, method, path string, body any, want int) {
+		t.Helper()
+		if got := f.e.code(token, method, path, body); got != want {
+			t.Fatalf("%s %s: status %d; want %d", method, path, got, want)
+		}
+	}
+	inbox := func(token string, updates, messages int64) map[sdk.ItemFollowLevel]sdk.ItemInboxEntry {
+		t.Helper()
+		var entries []sdk.ItemInboxEntry
+		got := f.e.req(token, "GET", "/api/workspaces/default/issue/inbox", nil, &entries).StatusCode
+		rows := map[sdk.ItemFollowLevel]sdk.ItemInboxEntry{}
+		for _, entry := range entries {
+			if entry.ItemID != id {
+				t.Fatal(entry)
+			}
+			rows[entry.Kind] = entry
+		}
+		if got != 200 || len(entries) != len(rows) || rows[sdk.ItemFollowUpdates].ActivitySeq != updates ||
+			rows[sdk.ItemFollowConversation].ActivitySeq != messages {
+			t.Fatalf("inbox: %d %+v; want %d Update and %d conversation activities", got, entries, updates, messages)
+		}
+		return rows
+	}
+	setFollower := func(token, user string, level sdk.ItemFollowLevel, want int) {
+		t.Helper()
+		status(token, "PUT", itemPath+"/followers/"+user, sdk.SetItemFollowerRequest{Level: level}, want)
+	}
+	status(updateToken, "GET", itemPath, nil, 404)
+	setFollower(f.token, updateFollower.ID, sdk.ItemFollowUpdates, 204)
+	setFollower(f.token, conversationFollower.ID, sdk.ItemFollowConversation, 204)
+	status(f.token, "PUT", conversationPath+"/members/"+conversationFollower.ID, nil, 204)
+	status(updateToken, "GET", itemPath, nil, 200)
+	status(updateToken, "GET", conversationPath, nil, 404)
+	status(updateToken, "POST", itemPath+"/close", nil, 403)
+	setFollower(updateToken, conversationFollower.ID, sdk.ItemFollowUpdates, 403)
+	setFollower(updateToken, updateFollower.ID, "", 400)
+	var followers sdk.ItemFollowers
+	if got := f.e.req(f.token, "GET", itemPath+"/followers", nil, &followers).StatusCode; got != 200 ||
+		len(followers.Followers) != 2 || followers.Creator.UserID != issue.Issue.CreatedBy || followers.Creator.Name == "" || !followers.CanManage {
+		t.Fatal(got, followers, issue.Issue.CreatedBy)
+	}
+	var list sdk.IssuePage
+	if got := f.e.req(updateToken, "GET", "/api/issues?scope=participating", nil, &list).StatusCode; got != 200 ||
+		len(list.Items) != 1 || list.Items[0].ID != id || list.Items[0].ConversationID != "" || list.Items[0].CreatedBy != issue.Issue.CreatedBy {
+		t.Fatal(got, list)
+	}
+	inbox(updateToken, 0, 0)
+	inbox(conversationToken, 0, 0)
+
 	independent, err := human.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "collaborative", Title: "Independent"})
 	if err != nil {
 		t.Fatal(err)
@@ -195,6 +248,9 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	if err != nil || result.PublishedBy != f.agent || len(result.Sources) != 1 || result.Sources[0].MessageID != root.Message.ID {
 		t.Fatal(result, err)
 	}
+	if entry := inbox(updateToken, 1, 0)[sdk.ItemFollowUpdates]; !entry.Unread || entry.ConversationID != "" {
+		t.Fatal(entry)
+	}
 	update.Summary = "Installation and restart verified"
 	revised, err := coordinator.PublishIssueUpdate(ctx, id, result.ID, update)
 	if err != nil || revised.ID != result.ID || revised.PublishedAt != result.PublishedAt || revised.Summary != update.Summary {
@@ -204,7 +260,36 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Summary != update.Summary || page.Items[0].Sources[0].Preview != "Confirm installation" {
 		t.Fatal(page, err)
 	}
+	if _, err := coordinator.PublishIssueUpdate(ctx, id, result.ID, update); err != nil {
+		t.Fatal(err)
+	}
+	inbox(updateToken, 2, 0)
+	visibleUpdates, err := sdk.New(f.e.ts.URL, updateToken).ListIssueUpdates(ctx, id, 0)
+	if err != nil || len(visibleUpdates.Items) != 1 || len(visibleUpdates.Items[0].Sources) != 0 {
+		t.Fatal(visibleUpdates, err)
+	}
+	status(updateToken, "PUT", itemPath+"/inbox/read", sdk.ReadItemInboxRequest{Kind: sdk.ItemFollowUpdates, ActivitySeq: 1}, 204)
+	if !inbox(updateToken, 2, 0)[sdk.ItemFollowUpdates].Unread {
+		t.Fatal("reading an older revision cleared the new update")
+	}
 	report(2, map[string]any{"type": "result", "run_id": runID, "input_ids": []string{"issue-input"}, "status": "completed", "output": "Done"})
+	inbox(updateToken, 2, 0)
+	rows := inbox(conversationToken, 2, 1)
+	if !rows[sdk.ItemFollowUpdates].Unread || !rows[sdk.ItemFollowConversation].Unread ||
+		rows[sdk.ItemFollowConversation].ConversationID != root.Conversation.ID {
+		t.Fatal(rows)
+	}
+	status(conversationToken, "PUT", itemPath+"/inbox/read", sdk.ReadItemInboxRequest{Kind: sdk.ItemFollowConversation, ActivitySeq: 1}, 204)
+	rows = inbox(conversationToken, 2, 1)
+	if !rows[sdk.ItemFollowUpdates].Unread || rows[sdk.ItemFollowConversation].Unread {
+		t.Fatal(rows)
+	}
+	setFollower(conversationToken, conversationFollower.ID, sdk.ItemFollowUpdates, 204)
+	inbox(conversationToken, 2, 0)
+	status(updateToken, "DELETE", itemPath+"/followers/"+updateFollower.ID, nil, 204)
+	inbox(updateToken, 0, 0)
+	status(updateToken, "GET", itemPath, nil, 404)
+
 	if _, err = coordinator.PublishIssueUpdate(ctx, id, result.ID, update); !sdk.IsStatus(err, 403) {
 		t.Fatal(err)
 	}

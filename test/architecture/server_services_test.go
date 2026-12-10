@@ -51,7 +51,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
 		"skills": "skill", "skill_versions": "skill",
 		"server_upgrades": "upgrade", "asset": "asset", "views": "view",
-		"issues": "item", "item_relations": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
+		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
 		"workspaces": "workspace", "settings": "setting",
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
@@ -63,7 +63,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
 		"Skill": "skills", "SkillVersion": "skill_versions",
 		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
-		"Issue": "issues", "ItemRelation": "item_relations", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
+		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
 	paths := []string{}

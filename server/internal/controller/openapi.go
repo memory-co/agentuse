@@ -300,6 +300,12 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/issues/{issue_id}/relations/{related_id}", "link-item", "关联两个条目", "item", user, nil, nil, 204, s.handleItemRelations)
 	bind("DELETE", "/api/issues/{issue_id}/relations/{related_id}", "unlink-item", "解除两个条目的关联", "item", user, nil, nil, 204, s.handleItemRelations)
 
+	bind("GET", "/api/issues/{issue_id}/followers", "list-item-followers", "读取条目的创建人和关注人", "item", user, nil, agentuse.ItemFollowers{}, 200, s.handleItemFollowers)
+	bind("PUT", "/api/issues/{issue_id}/followers/{user_id}", "set-item-follower", "添加关注人或更新通知范围", "item", user, agentuse.SetItemFollowerRequest{}, nil, 204, s.handleItemFollowers)
+	bind("DELETE", "/api/issues/{issue_id}/followers/{user_id}", "remove-item-follower", "取消条目关注", "item", user, nil, nil, 204, s.handleItemFollowers)
+	bind("GET", "/api/issues/inbox", "list-item-inbox", "读取我关注的条目动态", "item", user, nil, []agentuse.ItemInboxEntry{}, 200, s.handleItemInbox)
+	bind("PUT", "/api/issues/{issue_id}/inbox/read", "read-item-inbox", "标记已查看的条目动态", "item", user, agentuse.ReadItemInboxRequest{}, nil, 204, s.handleReadItemInbox)
+
 	bind("GET", "/api/issues/{issue_id}/messages", "list-issue-source-messages", "读取最近会话消息 ID 和简短预览", "item", conversation, nil, []agentuse.IssueUpdateSource{}, 200, s.handleIssue)
 	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取条目更新", "item", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
 	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定条目更新", "item", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)

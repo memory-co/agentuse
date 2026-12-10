@@ -8,7 +8,7 @@ import (
 
 type Issue struct {
 	Owner          string `json:"owner,omitempty"`
-	CreatedBy      string `json:"created_by,omitempty"`
+	CreatedBy      string `json:"created_by"`
 	Execution      string `json:"execution,omitempty" enum:"idle,pending,running,waiting,resolved"`
 	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ID             int64  `json:"issue_id"`
@@ -28,6 +28,49 @@ type IssuePage struct {
 type IssueDetail struct {
 	Issue Issue        `json:"issue"`
 	Body  IssueVersion `json:"body"`
+}
+
+type ItemPerson struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+}
+
+type ItemFollowLevel string
+
+const (
+	ItemFollowUpdates      ItemFollowLevel = "updates"
+	ItemFollowConversation ItemFollowLevel = "conversation"
+)
+
+type ItemFollower struct {
+	ItemPerson
+	Level ItemFollowLevel `json:"level" enum:"updates,conversation"`
+}
+
+type ItemFollowers struct {
+	Creator    ItemPerson     `json:"creator"`
+	Followers  []ItemFollower `json:"followers" nullable:"false"`
+	Candidates []ItemPerson   `json:"candidates" nullable:"false"`
+	CanManage  bool           `json:"can_manage"`
+}
+
+type SetItemFollowerRequest struct {
+	Level ItemFollowLevel `json:"level" enum:"updates,conversation"`
+}
+
+type ItemInboxEntry struct {
+	ItemID         int64           `json:"item_id"`
+	Title          string          `json:"title"`
+	ConversationID string          `json:"conversation_id,omitempty"`
+	Kind           ItemFollowLevel `json:"kind" enum:"updates,conversation"`
+	ActivityAt     int64           `json:"activity_at"`
+	ActivitySeq    int64           `json:"activity_seq"`
+	Unread         bool            `json:"unread"`
+}
+
+type ReadItemInboxRequest struct {
+	Kind        ItemFollowLevel `json:"kind" enum:"updates,conversation"`
+	ActivitySeq int64           `json:"activity_seq"`
 }
 
 type IssueVersion struct {

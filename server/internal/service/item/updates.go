@@ -3,13 +3,14 @@ package item
 import (
 	"context"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -29,7 +30,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 		return sdk.IssueUpdate{}, err
 	}
 	defer tx.Rollback()
-	_, v, err := s.lookup(ctx, tx, u, source, id)
+	item, v, err := s.lookup(ctx, tx, u, source, id)
 	if err != nil {
 		return sdk.IssueUpdate{}, err
 	}
@@ -54,6 +55,18 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 		if err := tx.Take(&record, "issue_id=? AND update_id=?", id, updateID).Error; err != nil {
 			return sdk.IssueUpdate{}, notFound(err)
 		}
+		if string(record.Summary) == req.Summary && record.UpdatedBy == source.AgentID {
+			current := []sdk.IssueUpdate{updateView(record)}
+			if err := loadSources(ctx, tx, v.ID, current); err != nil {
+				return sdk.IssueUpdate{}, err
+			}
+			unchanged := slices.EqualFunc(current[0].Sources, ids, func(source sdk.IssueUpdateSource, id string) bool {
+				return source.MessageID == id
+			})
+			if unchanged {
+				return current[0], tx.Commit().Error
+			}
+		}
 		record.Summary, record.UpdatedBy, record.UpdatedAt = models.Text(req.Summary), source.AgentID, now
 		if err := tx.Model(&record).Select("summary", "updated_by", "updated_at").Updates(&record).Error; err != nil {
 			return sdk.IssueUpdate{}, err
@@ -73,10 +86,13 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	if err := loadSources(ctx, tx, v.ID, out); err != nil {
 		return sdk.IssueUpdate{}, err
 	}
+	if err := s.recordUpdateActivity(ctx, tx, id); err != nil {
+		return sdk.IssueUpdate{}, err
+	}
 	if err := tx.Commit().Error; err != nil {
 		return sdk.IssueUpdate{}, err
 	}
-	s.Conversations.NotifyConversation(ctx, v.ID)
+	s.notify(ctx, item)
 	return out[0], nil
 }
 
@@ -138,7 +154,7 @@ func (s *Service) GetUpdate(ctx context.Context, u sdk.User, source *run.AgentSo
 }
 
 func loadSources(ctx context.Context, db *gorm.DB, conv string, items []sdk.IssueUpdate) error {
-	if len(items) == 0 {
+	if conv == "" || len(items) == 0 {
 		return nil
 	}
 	ids := make([]string, 0, len(items))

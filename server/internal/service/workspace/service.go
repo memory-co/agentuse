@@ -18,8 +18,11 @@ import (
 )
 
 type Service struct {
-	DB  *gorm.DB
-	Now func() time.Time
+	DB            *gorm.DB
+	Now           func() time.Time
+	ItemFollowers interface {
+		RemoveWorkspaceFollower(context.Context, *gorm.DB, string, string) error
+	}
 }
 
 func (s *Service) Role(ctx context.Context, id, user string) (string, error) {
@@ -143,6 +146,11 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 		}
 	}
 	if role == "" {
+		if s.ItemFollowers != nil {
+			if err := s.ItemFollowers.RemoveWorkspaceFollower(ctx, tx, id, user); err != nil {
+				return err
+			}
+		}
 		err = tx.Delete(&models.WorkspaceMember{}, "workspace_id=? AND user_id=?", id, user).Error
 	} else {
 		err = tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "workspace_id"}, {Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).

@@ -16,12 +16,22 @@
 
 条目编号是随机八位数字，碰撞时重新取号，条目表主键负责防重。软删除的记录继续占用原编号。升级会把旧父子关系转成普通关联，并把曾分配但已硬删除的编号保留为已删除记录。
 
+### 创建人和关注人
+
+创建时将发起账号写入 `issues.owner`，API 的 `created_by` 始终取该值。创建人或工作区管理员可添加和移除关注人，每位关注人可以修改自己的通知范围或取消关注。能查看条目的成员可以自行关注。新增关注从后续活动开始。
+
+- `updates` 在发布或编辑进展（Update）时生成提醒。
+- `conversation` 也接收关联会话中新保存的消息提醒，包括智能体回复。有会话访问权限的关注人才会收到这类提醒，自己发送的消息沿用会话收件箱的规则。
+
+关注人可以读取条目和发布的进展。会话正文、引用消息和预览继续按会话权限读取。条目关注提醒在收件箱的「关注动态」中显示，每种活动单独记录未读进度。保存进展或消息时在同一事务内更新收件记录，浏览器通过已有 WebSocket 收到刷新提示。离开工作区时清理该成员的关注记录。
+
 ### 数据库表
 
 | 表 | 关键字段 | 职责 |
 | --- | --- | --- |
 | [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`、`item_name` | 工作区的路径代码和显示名称 |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`、`workspace_id`、`conversation_id`、`deleted_at` | 条目身份、会话绑定、状态和删除标记 |
+| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`、`workspace_id`、`owner`、`conversation_id`、`deleted_at` | 条目身份、创建人、会话绑定、状态和删除标记 |
+| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`、`level` | 每人一条关注记录，保存通知范围及各类活动的未读进度 |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | 正文版本与作者、来源消息 |
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`、`(issue_id, seq)` | 有序进展及发布、编辑记录 |
@@ -37,6 +47,8 @@
 | --- | --- |
 | 配置工作区条目 | `PUT /item-definition`，提交 `item_code` 和 `item_name` |
 | 创建、列表和详情 | `POST /{item_code}`、`GET /{item_code}`、`GET /{item_code}/{issue_id}` |
+| 查询和修改关注 | `GET /{item_code}/{issue_id}/followers`、`PUT` 或 `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
+| 读取和标记关注动态 | `GET /{item_code}/inbox`、`PUT /{item_code}/{issue_id}/inbox/read`，提交 `kind` 和 `activity_seq` |
 | 查询和修改关联 | `GET /{item_code}/{issue_id}/relations`、`PUT` 或 `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
 | 绑定会话与反查 | `PUT /{item_code}/{issue_id}/conversation`、`GET /conversations/{id}/issue` |
 | 正文、消息和进展 | 在 `/{item_code}/{issue_id}` 下使用 `/body`、`/versions`、`/messages` 和 `/updates` |

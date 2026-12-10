@@ -70,5 +70,8 @@ func (s *Service) recordInboxMessage(ctx context.Context, tx *gorm.DB, message s
 		last_incoming_seq=CASE WHEN user_id<>? AND last_incoming_seq<? THEN ? ELSE last_incoming_seq END
 		WHERE workspace_id=? AND conversation_id=?`, now, now,
 		message.AuthorUserID, message.Seq, message.Seq, message.WorkspaceID, message.ConversationID)
-	return err
+	if err != nil || s.IssueLifecycle == nil {
+		return err
+	}
+	return s.IssueLifecycle.RecordConversationActivity(ctx, tx, message)
 }

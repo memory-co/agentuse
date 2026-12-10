@@ -14,7 +14,7 @@ type IssueFilter = { scope?: 'all' | 'mine' | 'participating'; status?: 'all' | 
 export function useIssues(filter?: IssueFilter) {
   return useInfiniteQuery({
     queryKey: ['issues', 'list', filter],
-    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { before: pageParam } }, signal })),
+    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { ...filter, before: pageParam } }, signal })),
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
     refetchOnWindowFocus: false,
@@ -148,5 +148,50 @@ export function useChangeItemRelation(id: number) {
     },
     onSuccess: (_, { relatedID }) => Promise.all([id, relatedID].map(item =>
       client.invalidateQueries({ queryKey: relationsKey(item) }))),
+  });
+}
+
+export type ItemFollowLevel = components['schemas']['SetItemFollowerRequest']['level'];
+
+const followersKey = (id: number) => [...key(id), 'followers'] as const;
+export const itemInboxQuery = { queryKey: ['item-inbox'] as const, exact: true };
+
+export function useItemFollowers(id: number) {
+  return useQuery({
+    queryKey: followersKey(id),
+    queryFn: ({ signal }) => apiData(api.GET('/api/issues/{issue_id}/followers', { params: { path: issuePath(id) }, signal })),
+  });
+}
+
+export function useSetItemFollower(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userID, level }: { userID: string; level?: ItemFollowLevel }) => {
+      const params = { path: { ...issuePath(id), user_id: userID } };
+      return level ? apiData(api.PUT('/api/issues/{issue_id}/followers/{user_id}', { params, body: { level } }))
+        : apiData(api.DELETE('/api/issues/{issue_id}/followers/{user_id}', { params }));
+    },
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: ['issues'] }),
+      client.invalidateQueries(itemInboxQuery),
+    ]),
+  });
+}
+
+export function useItemInbox() {
+  return useQuery({
+    ...itemInboxQuery,
+    queryFn: ({ signal }) => apiData(api.GET('/api/issues/inbox', { signal })),
+  });
+}
+
+export function useReadItemInbox() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, seq, kind }: { id: number; seq: number; kind: ItemFollowLevel }) => apiData(api.PUT('/api/issues/{issue_id}/inbox/read', {
+      params: { path: issuePath(id) },
+      body: { activity_seq: seq, kind },
+    })),
+    onSuccess: () => client.invalidateQueries(itemInboxQuery),
   });
 }

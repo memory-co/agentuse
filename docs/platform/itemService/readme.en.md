@@ -16,12 +16,22 @@ Items can be related in either direction, with one row per pair. Each item owns 
 
 Item IDs are random eight-digit numbers. The primary key prevents collisions, and soft-deleted rows keep their IDs. On upgrade, former parent relationships become ordinary relations, and prior hard-deleted reservations become tombstones.
 
+### Creator and followers
+
+Creation records the initiating account in `issues.owner`. The API returns that account as `created_by`. The creator or a workspace administrator can add and remove followers. Anyone who can read the item may follow it, and each follower can choose their own level or unfollow. New follows receive activity from that point forward.
+
+- `updates` alerts the follower when a progress update is published or edited.
+- `conversation` also alerts the follower when a new message is saved in the linked conversation, including agent replies. Conversation alerts require access to that conversation and skip messages the follower sent.
+
+Followers can read the item and its published updates. Conversation access still controls message content, source references, and previews. Followed activity appears in the inbox with a separate read cursor for each kind of activity. Activity is recorded in the same transaction as the update or message, and the existing browser WebSocket signals clients to refresh. Removing a workspace member clears their follows in that workspace.
+
 ### Database tables
 
 | Table | Key fields | Responsibility |
 | --- | --- | --- |
 | [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`, `item_name` | Workspace URL segment and display name |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `workspace_id`, `conversation_id`, `deleted_at` | Identity, conversation binding, status, and deletion marker |
+| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `workspace_id`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
+| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | Body revisions with authors and source messages |
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)` | Ordered progress and publication metadata |
@@ -37,6 +47,8 @@ Use the prefix `/api/workspaces/{workspace_id}`. Substitute the workspace code f
 | --- | --- |
 | Configure the workspace definition | `PUT /item-definition` with `item_code` and `item_name` |
 | Create, list, or read | `POST /{item_code}`, `GET /{item_code}`, `GET /{item_code}/{issue_id}` |
+| Read or change followers | `GET /{item_code}/{issue_id}/followers`, `PUT` or `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
+| List or mark followed activity as read | `GET /{item_code}/inbox`, `PUT /{item_code}/{issue_id}/inbox/read` with `kind` and `activity_seq` |
 | Read or change relations | `GET /{item_code}/{issue_id}/relations`, `PUT` or `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
 | Bind or find a conversation | `PUT /{item_code}/{issue_id}/conversation`, `GET /conversations/{id}/issue` |
 | Body, messages, and updates | `/body`, `/versions`, `/messages`, and `/updates` under `/{item_code}/{issue_id}` |

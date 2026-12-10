@@ -1,14 +1,15 @@
 import { workspaceHref } from '@/lib/workspace';
 import { useState, type ReactNode } from 'react';
-import { ChevronDown, GitBranch, ListChecks } from 'lucide-react';
+import { ChevronDown, GitBranch, ListChecks, Users } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Loading } from '@/components/Shared';
+import { ItemFollowers } from '@/components/ItemFollowers';
 import { Markdown } from '@/components/Markdown';
 import { IssueLabel, IssueLinks } from '@/pages/Issues';
-import { useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
+import { useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, useItemFollowers, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
 import { cn, fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
@@ -76,6 +77,7 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
   const t = useT();
   const { issue, body } = detail;
   const id = issue.issue_id;
+  const creator = useItemFollowers(id).data?.creator;
   const [editing, setEditing] = useState<{ body: string; base: number } | null>(null);
   const [showVersions, setShowVersions] = useState(false);
   const [pickedVersion, setPickedVersion] = useState<number>();
@@ -93,6 +95,9 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
           <Button size="sm" variant="ghost" aria-expanded={showVersions} onClick={() => setShowVersions(v => !v)}>{t('issue.versions')}</Button>
         </div>
       </header>
+      <div className="flex min-w-0 flex-wrap gap-x-2 text-sm text-muted-foreground">
+        <span>{t('item.creator')}</span><span className="break-all text-foreground">{creator?.name || issue.created_by}</span>
+      </div>
       {children}
       {!readOnly && editing ? <form className="grid gap-2" onSubmit={event => {
         event.preventDefault();
@@ -126,12 +131,18 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
         <TabsTrigger value="related" className="flex-none px-2 after:bg-primary data-active:text-primary">
           <GitBranch className="size-4" />{t('issue.related')}
         </TabsTrigger>
+        <TabsTrigger value="followers" className="flex-none px-2 after:bg-primary data-active:text-primary">
+          <Users className="size-4" />{t('item.followers')}
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="updates">
         <IssueUpdates issue={issue} selectedUpdate={selectedUpdate} />
       </TabsContent>
       <TabsContent value="related">
         <RelatedIssues issue={issue} readOnly={readOnly} />
+      </TabsContent>
+      <TabsContent value="followers">
+        <ItemFollowers key={id} id={id} />
       </TabsContent>
     </Tabs>
   </div>;

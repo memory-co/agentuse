@@ -6,6 +6,7 @@ import { HelpLink } from '@/components/PageHelp';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
+import { useItemInbox, useReadItemInbox } from '@/services/issues';
 import { useInbox } from '@/services/conversations';
 import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -21,6 +22,8 @@ export function Explore({ children, active, onCreated }: {
   const [overview, setOverview] = useState(false);
   const inbox = useInbox();
   const entries = inbox.data ?? [];
+  const itemInbox = useItemInbox();
+  const readItem = useReadItemInbox();
   const showOverview = overview && !children;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:flex-row">
     <WorkspaceSidebar className="p-3 pt-4">{close => <>
@@ -45,6 +48,26 @@ export function Explore({ children, active, onCreated }: {
             </a>
           </li>)}
         </ul>
+        {itemInbox.isError && <ErrorState error={itemInbox.error} />}
+        {readItem.isError && <ErrorState error={readItem.error} />}
+        {!!itemInbox.data?.length && <section className="mt-4">
+          <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('item.followedActivity')}</h2>
+          <ul className="space-y-0.5">
+            {itemInbox.data.map(item => <li key={item.item_id + ":" + item.kind}>
+              <a className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+                href={workspaceHref(item.conversation_id ? '/explore/conversations/' + encodeURIComponent(item.conversation_id) : '/issues/' + item.item_id)}
+                onClick={() => { if (item.unread) readItem.mutate({ id: item.item_id, seq: item.activity_seq, kind: item.kind }); close?.(); }}>
+                <div className="min-w-0 flex-1">
+                  <div className={cn('truncate', item.unread && 'font-semibold')}>{item.title}</div>
+                  <div className="text-xs text-muted-foreground">{t(item.kind === 'updates' ? 'item.updateActivity' : 'item.conversationActivity')}</div>
+                </div>
+                {item.unread && <span title={t('conversation.unread')} className="size-2 shrink-0 rounded-full bg-primary">
+                  <span className="sr-only">{t('conversation.unread')}</span>
+                </span>}
+              </a>
+            </li>)}
+          </ul>
+        </section>}
     </>}</WorkspaceSidebar>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {children ?? <>

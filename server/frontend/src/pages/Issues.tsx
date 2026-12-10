@@ -1,4 +1,4 @@
-import { navigate, workspaceHref } from '@/lib/workspace';
+import { navigate, useWorkspaceID, workspaceHref } from '@/lib/workspace';
 import { useState, type FormEvent } from 'react';
 import { Filter, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,8 @@ import { HelpLink } from '@/components/PageHelp';
 import { CompactIssueProperties, IssuePanel, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
+import { useCurrentUser } from '@/services/session';
+import { useWorkspaces } from '@/services/workspaces';
 import { useSavedIssueViews, useSaveIssueView, type SavedIssueView } from '@/services/views';
 import { useDeleteIssue, useIssue, useIssueState } from '@/services/issues';
 import { fmtTime, cn } from '@/lib/utils';
@@ -98,6 +100,10 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
   const issueStatus = status ?? view.status;
   const list = useIssues({ scope: view.scope, status: issueStatus, execution: view.execution });
   const detail = useIssue(id ?? 0);
+  const user = useCurrentUser().data;
+  const workspaceID = useWorkspaceID();
+  const workspace = useWorkspaces(false).data?.find(item => item.workspace_id === workspaceID);
+  const canManage = workspace?.role === 'admin' || (!!user && user.id === detail.data?.issue.created_by);
   const rows = list.data?.pages.flatMap(page => page.items) ?? [];
   const exit = () => { navigate(workspaceHref('/issues')); };
   const filter = (key: string) => {
@@ -129,8 +135,9 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
       detail={id ? detail.isPending ? <Loading /> : detail.isError ? <ErrorState error={detail.error} />
         : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={detail.data.issue.conversation_id}
           issueDetail={detail.data} view={detailView} selectedUpdate={update} onDeleted={exit} />
-        : detailView === 'conversation' ? <IssueBinding key={id} issueId={id} />
-        : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} /> : undefined}
+        : detailView === 'conversation' ? canManage ? <IssueBinding key={id} issueId={id} />
+          : <p className="p-4 text-sm text-muted-foreground">{t('item.noConversationAccess')}</p>
+        : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} canManage={canManage} /> : undefined}
       list={<section className="grid">
         <header className="workspace-pane-header justify-between">
           <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.rail.issues')} / </span>{view.name}</h1>
@@ -208,20 +215,20 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
   </div>;
 }
 
-function UnboundIssue({ detail, update, onDeleted }: { detail: NonNullable<ReturnType<typeof useIssue>['data']>; update?: string; onDeleted: () => void }) {
+function UnboundIssue({ detail, update, onDeleted, canManage }: { detail: NonNullable<ReturnType<typeof useIssue>['data']>; update?: string; onDeleted: () => void; canManage: boolean }) {
   const t = useT();
   const state = useIssueState(detail.issue.issue_id);
   const remove = useDeleteIssue(detail.issue.issue_id);
   const closed = detail.issue.status === 'closed';
   return <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-    <div className="mb-4 flex flex-wrap items-center gap-2">
+    {canManage && <div className="mb-4 flex flex-wrap items-center gap-2">
       <Confirm title={t('v4.deleteIssue')} description={t('v4.deleteIssueText')} action={t('common.delete')}
         onConfirm={() => remove.mutate(undefined, { onSuccess: onDeleted })}><Button size="sm" variant="ghost">{t('common.delete')}</Button></Confirm>
       <span className="text-xs text-muted-foreground">{t('v4.unbound')}</span>
-    </div>
+    </div>}
     {(state.isError || remove.isError) && <ErrorState error={state.error ?? remove.error} />}
-    <IssuePanel detail={detail} selectedUpdate={update}><CompactIssueProperties issue={detail.issue} mode="—"
-      statusAction={<Button size="sm" variant="ghost" disabled={state.isPending} onClick={() => state.mutate(!closed)}>{t(closed ? 'issue.reopen' : 'issue.close')}</Button>} />
+    <IssuePanel detail={detail} selectedUpdate={update} readOnly={!canManage}><CompactIssueProperties issue={detail.issue} mode="—"
+      statusAction={canManage && <Button size="sm" variant="ghost" disabled={state.isPending} onClick={() => state.mutate(!closed)}>{t(closed ? 'issue.reopen' : 'issue.close')}</Button>} />
     </IssuePanel>
   </div>;
 }

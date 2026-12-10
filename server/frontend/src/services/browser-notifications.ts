@@ -2,6 +2,7 @@ import type { QueryClient, QueryFilters } from '@tanstack/react-query';
 import { agentChangeQueries } from '@/services/agents';
 import { attachmentListQuery } from '@/services/attachments';
 import { conversationChangeQueries, inboxQuery } from '@/services/conversations';
+import { itemInboxQuery } from '@/services/issues';
 import { deviceChangeQuery } from '@/services/devices';
 import { runChangeQueries } from '@/services/runs';
 import { skillChangeQueries } from '@/services/skills';
@@ -16,17 +17,18 @@ function queriesForChange(change: Change): QueryFilters[] {
   const { resource, id, issue_id: issueId, parent_conversation_id: parent, detail_only: detailOnly } = change;
   switch (resource) {
     case 'inbox': return [inboxQuery];
-    case 'conversation_members': return [{ queryKey: ['conversations'] }, inboxQuery, { queryKey: ['explore-overview'] }, { queryKey: ['issues'] }];
+    case 'item_inbox': return [itemInboxQuery];
+    case 'conversation_members': return [{ queryKey: ['conversations'] }, inboxQuery, itemInboxQuery, { queryKey: ['explore-overview'] }, { queryKey: ['issues'] }];
     case 'conversations': {
       const runs = id ? [runChangeQueries(id, !!detailOnly)] : [];
       if (detailOnly) return runs;
       return [
         ...conversationChangeQueries(id, parent), ...runs, { queryKey: ['explore-overview'] }, { queryKey: ['models'] },
-        ...(issueId ? [{ queryKey: ['issues'] }] : []),
+        ...(issueId ? [{ queryKey: ['issues'] }, itemInboxQuery] : []),
       ];
     }
     case 'attachments': return id ? [attachmentListQuery(id), { queryKey: ['assets'] }] : [];
-    case 'issues': return [{ queryKey: ['issues'] }];
+    case 'issues': return [{ queryKey: ['issues'] }, itemInboxQuery];
     case 'agents': return agentChangeQueries(id);
     case 'skills': return skillChangeQueries(id);
     case 'devices': return [deviceChangeQuery];

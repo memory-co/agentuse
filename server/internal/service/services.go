@@ -10,7 +10,6 @@ import (
 
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/securews"
-	workspaceid "github.com/memory-co/agentuse/internal/workspace"
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -77,10 +76,9 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.AgentService = &agent.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.ConversationService = &conversation.Service{DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.RunService = &run.Service{DB: s.DB, Database: db, Now: now}
-	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, NotifyIssue: func(ctx context.Context, id int64, owner string) {
-		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceid.ID(ctx), Resource: "issues", IssueID: id}, owner)
-	}}
+	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService
+	s.WorkspaceService.ItemFollowers = s.ItemService
 	s.AssetService = &asset.Service{DB: s.DB, Now: now, Conversations: s.ConversationService}
 	s.ConversationService.AssetReferences = s.AssetService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
