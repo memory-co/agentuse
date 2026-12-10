@@ -48,12 +48,17 @@ func TestDeviceProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, credentials := enrollPreviewDevice(t, ctx, address, device)
-	control, _, err := securews.Authenticate(ctx, address, credentials)
+	credentialsPath := registerPreviewDevice(t, ctx, address, device)
+	credentials, err := securews.LoadCredentials(credentialsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	control, auth, err := securews.Authenticate(ctx, address, credentials)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer control.Close()
+	id := auth.DeviceID
 	controlHeartbeat := func(id string) {
 		t.Helper()
 		if err := control.Write(ctx, protocol.Message{Type: protocol.TypeHeartbeat, ID: id, FreeSessions: 1}); err != nil {
@@ -65,11 +70,6 @@ func TestDeviceProxy(t *testing.T) {
 		}
 	}
 	controlHeartbeat("before-proxy")
-	credentialsPath := filepath.Join(t.TempDir(), "device.json")
-	if err := credentials.Save(credentialsPath); err != nil {
-		t.Fatal(err)
-	}
-
 	bulkStarted := make(chan struct{}, 4)
 	finishBulk := make(chan struct{})
 	finish := sync.OnceFunc(func() { close(finishBulk) })
@@ -344,30 +344,18 @@ func startPreviewServer(t *testing.T, bin string) (string, string) {
 	return "http://" + address, token
 }
 
-func enrollPreviewDevice(t *testing.T, ctx context.Context, address string, device *sdk.Device) (string, *securews.Credentials) {
+func registerPreviewDevice(t *testing.T, ctx context.Context, address string, device *sdk.Device) string {
 	t.Helper()
-	c, err := securews.ImportDeviceKey(device.SetupToken)
-	if err != nil {
-		t.Fatal(err)
+	home := t.TempDir()
+	config := filepath.Join(home, "endpoints.yaml")
+	cmd := exec.CommandContext(ctx, e2eutil.Binary(t, "agentuse"), "register", "--config", config,
+		"--server", address, "--server-pin", device.SetupServerPin)
+	cmd.Env = e2eutil.Env(home)
+	cmd.Stdin = strings.NewReader(device.SetupToken + "\n")
+	e2eutil.MustRun(t, cmd)
+	paths, err := filepath.Glob(filepath.Join(home, "credentials", "*", "device.json"))
+	if err != nil || len(paths) != 1 {
+		t.Fatal("could not locate registered device credentials", err)
 	}
-	ws, policy, err := securews.ConnectForEnrollment(ctx, address, device.SetupServerPin, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ws.Close()
-	proof, err := c.EnrollmentProof(policy, "test-proxy")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ws.Write(ctx, proof); err != nil {
-		t.Fatal(err)
-	}
-	var result securews.AuthResult
-	if err = ws.Read(ctx, &result); err != nil || result.Type != "enrolled" {
-		t.Fatal("device enrollment failed", err, result.Error)
-	}
-	if _, err = c.SetCertificate(result.Certificate, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	return result.DeviceID, c
+	return paths[0]
 }
