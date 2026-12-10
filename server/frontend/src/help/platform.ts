@@ -35,6 +35,8 @@ import assetZh from '../../../../docs/platform/assetService/readme.md?raw';
 import assetEn from '../../../../docs/platform/assetService/readme.en.md?raw';
 import agentZh from '../../../../docs/platform/agentService/readme.md?raw';
 import agentEn from '../../../../docs/platform/agentService/readme.en.md?raw';
+import proxyZh from '../../../../docs/platform/agentuse-proxy/readme.md?raw';
+import proxyEn from '../../../../docs/platform/agentuse-proxy/readme.en.md?raw';
 import harnessZh from '../../../../docs/platform/harnessctl/readme.md?raw';
 import harnessEn from '../../../../docs/platform/harnessctl/readme.en.md?raw';
 
@@ -51,6 +53,7 @@ export const platformDocs = {
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
     { id: 'harnessctl', icon: Terminal, title: 'harnessctl', body: harnessZh, source: 'platform/harnessctl/readme.md' },
+    { id: 'proxy', icon: Terminal, title: '设备端口代理', body: proxyZh, source: 'platform/agentuse-proxy/readme.md' },
     { id: 'workspace', icon: Building2, title: '工作空间服务', body: workspaceZh, source: 'platform/workspaceService/readme.md',
       images: new Map([['./topology.svg', workspaceTopologyZh]]) },
     { id: 'user', icon: UserRound, title: '用户服务', body: userZh, source: 'platform/userService/readme.md' },
@@ -69,6 +72,7 @@ export const platformDocs = {
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
     { id: 'harnessctl', icon: Terminal, title: 'harnessctl', body: harnessEn, source: 'platform/harnessctl/readme.en.md' },
+    { id: 'proxy', icon: Terminal, title: 'Device port proxy', body: proxyEn, source: 'platform/agentuse-proxy/readme.en.md' },
     { id: 'workspace', icon: Building2, title: 'Workspace service', body: workspaceEn, source: 'platform/workspaceService/readme.en.md',
       images: new Map([['./topology.en.svg', workspaceTopologyEn]]) },
     { id: 'user', icon: UserRound, title: 'User service', body: userEn, source: 'platform/userService/readme.en.md' },

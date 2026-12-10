@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-**设计稿。** `agentuse-proxy/` 放在仓库根目录，与 `harnessctl/` 平级，以 Go 构建为同名二进制，由设备侧独立运行。它把设备上显式选定的本地 Web 服务接到 AgentUse Server。设备主动发起出站连接，因此位于 NAT 后面的设备也能提供预览。
+`agentuse-proxy/` 放在仓库根目录，与 `harnessctl/` 平级，以 Go 构建为同名二进制，由设备侧独立运行。它把设备上显式选定的本地 Web 服务接到 AgentUse Server。设备主动发起出站连接，因此位于 NAT 后面的设备也能提供预览。
 
 ## 1. 进程与通道
 
@@ -21,7 +21,7 @@
 | 访问 | Server 验证访问权限后，为预览上游连接开一个双向流并发送转发名称。Proxy 根据本机映射拨号，并在流内确认拨号结果。确认后，HTTP 请求和响应字节通过这个流传递。 |
 | 断开 | Proxy 退出或连接中断后，Server 撤下该连接的映射并结束其中的流。Proxy 退避重连，重新读取凭据并登记端口。已中断的请求由访问方按自身语义决定是否重试。 |
 
-复用 AgentUse 设备 CA、证书验证和撤销记录。认证握手和签名证明绑定到数据协议标识，数据通道使用加密传输。证书过期、重置或吊销时关闭数据连接。设备凭据由已登记的 Client 维护，Proxy 以同一操作系统用户读取。 [设备服务](../deviceService/readme.md) · [设备证书验证](../../../server/internal/service/device/certificates.go) · [现有认证握手](../../../internal/securews/channel.go)
+复用 AgentUse 设备 CA、证书验证和撤销记录。认证握手和签名证明绑定到数据协议标识，数据通道使用加密传输。证书过期、重置或吊销时关闭数据连接。隧道使用独立的内层 TLS 1.3。设备凭据由已登记的 Client 维护，Proxy 以同一操作系统用户读取。 [设备服务](../deviceService/readme.md) · [设备证书验证](../../../server/internal/service/device/certificates.go) · [现有认证握手](../../../internal/securews/channel.go)
 
 ## 2. 端口与预览权限
 
@@ -34,6 +34,18 @@
 
 使用现有的 [`coder/websocket`](https://github.com/coder/websocket) 建立独立连接，完成设备认证后，用 [`yamux`](https://github.com/hashicorp/yamux) 在加密连接上复用字节流。Server 使用 Go 的 [`httputil.ReverseProxy`](https://pkg.go.dev/net/http/httputil#ReverseProxy)，由预览绑定对应的 Transport 经隧道拨号。连接池按转发和隧道代次隔离，旧连接下线时同时清理空闲连接。
 
-每条数据连接设置心跳、并发流上限和拨号超时。首版由一个 Server 实例接收数据连接并处理对应预览，在线端口、票据和连接均为运行时状态。重连替换旧连接时，按连接实例清理映射，防止旧连接的退出处理移除新映射。Server 重启后，设备自动重连并重新登记，用户可重新打开预览。
+每条数据连接设置心跳、并发流上限和拨号超时。默认接收窗口为每流 4 MiB，单台设备默认最多 16 条转发流，两端均可配置。首版由一个 Server 实例接收数据连接并处理对应预览，在线端口、预览定义、票据和连接均为运行时状态。重连替换旧连接时，按连接实例清理映射，防止旧连接的退出处理移除新映射。Server 重启后，设备自动重连并重新登记，所有者重新启用预览。
 
-验收时验证并发 HTTP 请求、流式响应和 WebSocket Upgrade。覆盖越权访问、未登记端口、证书撤销、预览关闭及断线重连，并确认大流量预览期间 Client 的执行心跳和消息依然可以独立传递。
+## 4. 运行与验证
+
+主站配置独立预览域并接入通配 DNS 和 TLS 后，设备用已注册的凭据启动 `agentuse-proxy`，登录用户在主站的 `/api/workspaces/<workspace_id>/devices/proxy` 管理和打开预览。 [启动参数与部署](../../../agentuse-proxy/README.md)
+
+**本地对照测试。** Konnectivity v0.37.2 实际二进制与 WebSocket + yamux 原型都用 TLS 访问同一 HTTP 服务。在模拟 40 ms RTT 下，每组运行三次取中位数。并发列为四路下载加小请求。CPU 计代理 Server 和设备端的总时间，内存为两端进程合计峰值 RSS。
+
+| 方案 | 单路 | 并发总吞吐 | 小请求 P95 | CPU 核秒/GiB | 峰值 RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Konnectivity gRPC | 114 MiB/s | 206 MiB/s | 87 ms | 12.8 | 172 MiB |
+| WebSocket + yamux，256 KiB | 4.5 MiB/s | 18 MiB/s | 46 ms | 15.6 | 23 MiB |
+| WebSocket + yamux，4 MiB | 80 MiB/s | 228 MiB/s | 52 ms | 7.6 | 73 MiB |
+
+gRPC 在该链路的单路下载更快。4 MiB 窗口的 yamux 在并发预览场景中提高了总吞吐，也减少了小请求延迟和两端资源开销。测试范围为本机与模拟延迟，部署入口、真实公网丢包和不同设备规格需要各自验证。 [Konnectivity v0.37.2](https://github.com/kubernetes-sigs/apiserver-network-proxy/releases/tag/v0.37.2)

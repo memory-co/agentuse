@@ -28,6 +28,7 @@ const module = "github.com/memory-co/agentuse"
 var packages = map[string]string{
 	"agentuse":        module + "/client/cmd/agentuse",
 	"agentuse-server": module + "/server/cmd/agentuse-server",
+	"agentuse-proxy":  module + "/agentuse-proxy",
 	"fakeharness":     module + "/test/e2e/fakeharness",
 }
 

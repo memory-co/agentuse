@@ -18,6 +18,11 @@ type startSettings struct {
 		Driver string `yaml:"driver"`
 		DSN    string `yaml:"dsn"`
 	} `yaml:"database"`
+	Proxy struct {
+		PreviewDomain   string `yaml:"preview_domain"`
+		StreamWindowMiB *int   `yaml:"stream_window_mib"`
+		MaxStreams      *int   `yaml:"max_streams"`
+	} `yaml:"proxy"`
 	Security struct {
 		WSEncryption   *bool  `yaml:"ws_encryption"`
 		PrepareTimeout string `yaml:"prepare_timeout"`

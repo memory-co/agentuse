@@ -1,0 +1,49 @@
+# agentuse-proxy
+
+The standalone Go process opens named device-local HTTP ports to authorized AgentUse workspace users through a dedicated WebSocket.
+
+## Server
+
+Run a single AgentUse Server with an HTTPS public URL and a preview domain under a separate registrable domain. Point wildcard DNS for the preview domain at the Server's HTTPS ingress and configure its wildcard TLS certificate. Route the main host and preview hosts to the same Server instance. Preserve the preview Host header, forward WebSocket upgrades for `/data` and preview paths, and allow streaming response bodies.
+
+```sh
+agentuse-server start \
+  --public-url https://agentuse.example.com \
+  --proxy-preview-domain preview.example.net
+```
+
+The same settings are available in `~/.agentuse/settings.yaml`.
+
+```yaml
+public_url: https://agentuse.example.com
+proxy:
+  preview_domain: preview.example.net
+  stream_window_mib: 4
+  max_streams: 16
+```
+
+Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WINDOW_MIB` and `AGENTUSE_PROXY_MAX_STREAMS`. For Helm deployments, supply the environment variables with `envFrom` and route the wildcard hosts to the existing Server Service. An empty preview domain disables the feature. The supported window range is 1–16 MiB per stream and the limit is 1–64 concurrent TCP streams per device.
+
+## Device
+
+Register the AgentUse Client first. Use the `credentials_file` for this Server and workspace from `~/.agentuse/endpoints.yaml`. Run the proxy under the same operating-system account so it can read the registered credentials.
+
+```sh
+go build -o bin/agentuse-proxy ./agentuse-proxy
+
+bin/agentuse-proxy \
+  --server https://agentuse.example.com \
+  --credentials /path/to/device.json \
+  --forward web=3000 \
+  --forward docs='[::1]:4000'
+```
+
+The default target for a bare port is `127.0.0.1`. Both `--stream-window-mib` and `--max-streams` are configurable on the device. Each receiving endpoint controls its own receive window. Run one proxy process per registered endpoint and pass all the desired forwards to that process.
+
+## Open a preview
+
+Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. The device owner can enable a preview, choose private or workspace visibility, and close it. Users with access open the preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
+
+Preview settings are held in memory. When the device reconnects, its named forwards become available again. After a Server restart, the owner enables the preview again.
+
+[Platform design and benchmark](../docs/platform/agentuse-proxy/readme.en.md)

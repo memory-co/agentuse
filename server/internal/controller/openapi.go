@@ -10,8 +10,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/internal/skillbundle"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 )
 
 // Huma registers documentation routes through the same router as business routes.
@@ -351,6 +353,15 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	for _, code := range []int{400, 401, 403, 426} {
 		ws.Responses[strconv.Itoa(code)] = &huma.Response{Description: http.StatusText(code), Content: map[string]*huma.MediaType{"text/plain": {Schema: &huma.Schema{Type: "string"}}}}
 	}
+	proxyData := bind("GET", proxywire.Path, "connect-device-proxy", "建立独立的设备代理 WebSocket", "proxy", public, nil, nil, 101, s.handleProxyData, &huma.Param{Name: protocol.ProtocolHeader, In: "header", Required: true, Schema: &huma.Schema{Type: "string", Enum: []any{proxywire.Protocol}}})
+	proxyData.Extensions = map[string]any{"x-websocket-protocol": proxywire.Protocol}
+	proxyData.Description = "设备证书认证后使用 TLS 1.3 和 yamux 转发本地 HTTP 端口。"
+	proxyAccess := apiAccess{wrap: func(h http.HandlerFunc) http.HandlerFunc { return workspaceRoute(s.auth(h)) }, security: user.security}
+	bind("GET", proxyDashboard+"/forwards", "list-device-forwards", "列出可用的设备转发与预览", "proxy", proxyAccess, nil, []deviceproxy.Forward{}, 200, s.handleProxyForwards)
+	bind("POST", proxyDashboard+"/previews", "save-device-preview", "创建设备预览或更新其可见性", "proxy", proxyAccess, deviceproxy.SavePreview{}, deviceproxy.Preview{}, 200, s.handleSavePreview)
+	bind("DELETE", proxyDashboard+"/previews/{id}", "remove-device-preview", "关闭设备预览", "proxy", proxyAccess, nil, nil, 204, s.handleRemovePreview)
+	launch := bind("POST", proxyDashboard+"/previews/{id}/open", "open-device-preview", "生成一次性预览启动页", "proxy", proxyAccess, nil, nil, 200, s.handleOpenPreview)
+	launch.Responses["200"].Content = map[string]*huma.MediaType{"text/html": {Schema: &huma.Schema{Type: "string"}}}
 	for _, item := range scopedOperations {
 		op := *item.operation
 		op.Path = "/api/workspaces/{workspace_id}" + strings.TrimPrefix(op.Path, "/api")

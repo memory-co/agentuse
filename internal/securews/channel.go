@@ -105,6 +105,18 @@ func (c *Channel) Write(ctx context.Context, v any) error {
 
 func (c *Channel) Close() { c.WS.CloseNow() }
 
+// Stream takes the negotiated byte stream after authentication. The caller
+// owns framing from this point on and must stop using Channel.Read and Write.
+func (c *Channel) Stream() net.Conn { return c.stream }
+
+type Endpoint struct {
+	Path              string
+	Protocol          string
+	RequireEncryption bool
+}
+
+var executionEndpoint = Endpoint{Path: protocol.WSPath, Protocol: protocol.ExecutionProtocol}
+
 type Challenge struct {
 	GetCA  bool   `json:"get_ca,omitempty"`
 	Server string `json:"server"`
@@ -163,6 +175,11 @@ func signedBytes(domain string, p Policy) []byte {
 // Accept negotiates an authenticated Server policy and (by default) inner TLS.
 // The caller must subsequently validate the device proof against its database.
 func Accept(ctx context.Context, ws *websocket.Conn, id *Identity, encryption bool) (*Channel, Policy, error) {
+	return AcceptEndpoint(ctx, ws, id, executionEndpoint, encryption)
+}
+
+func AcceptEndpoint(ctx context.Context, ws *websocket.Conn, id *Identity, endpoint Endpoint, encryption bool) (*Channel, Policy, error) {
+	encryption = encryption || endpoint.RequireEncryption
 	handshake, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	ws.SetReadLimit(16 << 10)
@@ -173,7 +190,7 @@ func Accept(ctx context.Context, ws *websocket.Conn, id *Identity, encryption bo
 	if !validNonce(challenge.Nonce) {
 		return nil, Policy{}, fmt.Errorf("invalid device challenge")
 	}
-	p := Policy{Server: challenge.Server, ClientNonce: challenge.Nonce, ServerNonce: randomNonce(), Connection: randomNonce(), ServerID: ServerID(id.CA), Protocol: protocol.ExecutionProtocol, Encryption: encryption}
+	p := Policy{Server: challenge.Server, ClientNonce: challenge.Nonce, ServerNonce: randomNonce(), Connection: randomNonce(), ServerID: ServerID(id.CA), Protocol: endpoint.Protocol, Encryption: encryption}
 	key, err := privateKey(id.PrivateKey)
 	if err != nil {
 		return nil, p, err
@@ -204,7 +221,7 @@ func Accept(ctx context.Context, ws *websocket.Conn, id *Identity, encryption bo
 		if e != nil {
 			return nil, p, e
 		}
-		secure := tls.Server(stream, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, ClientCAs: roots, ClientAuth: tls.VerifyClientCertIfGiven, NextProtos: []string{protocol.ExecutionProtocol}})
+		secure := tls.Server(stream, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, ClientCAs: roots, ClientAuth: tls.VerifyClientCertIfGiven, NextProtos: []string{endpoint.Protocol}})
 		if e = secure.HandshakeContext(handshake); e != nil {
 			return nil, p, e
 		}
@@ -241,16 +258,16 @@ func Connect(ctx context.Context, server string, credentials *Credentials) (*Cha
 }
 
 func ConnectWithClient(ctx context.Context, server string, credentials *Credentials, client *http.Client) (*Channel, Policy, error) {
-	return connect(ctx, server, credentials, client, false, "")
+	return connect(ctx, server, credentials, client, false, "", executionEndpoint)
 }
 
 // ConnectForEnrollment learns the public CA from the handshake. A trusted pin
 // is required over HTTP. HTTPS can also establish initial trust via outer TLS.
 func ConnectForEnrollment(ctx context.Context, server, pin string, credentials *Credentials) (*Channel, Policy, error) {
-	return connect(ctx, server, credentials, nil, true, pin)
+	return connect(ctx, server, credentials, nil, true, pin, executionEndpoint)
 }
 
-func connect(ctx context.Context, server string, credentials *Credentials, client *http.Client, enrollment bool, pin string) (*Channel, Policy, error) {
+func connect(ctx context.Context, server string, credentials *Credentials, client *http.Client, enrollment bool, pin string, endpoint Endpoint) (*Channel, Policy, error) {
 	if credentials == nil {
 		return nil, Policy{}, fmt.Errorf("device trust is missing; register again")
 	}
@@ -267,10 +284,10 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 		}
 	}
 
-	address := strings.Replace(strings.Replace(strings.TrimRight(server, "/"), "https://", "wss://", 1), "http://", "ws://", 1) + protocol.WSPath
+	address := strings.Replace(strings.Replace(strings.TrimRight(server, "/"), "https://", "wss://", 1), "http://", "ws://", 1) + endpoint.Path
 	// Reject redirects so HTTPS trust cannot be established through a downgraded
 	// or unrelated endpoint during enrollment.
-	if enrollment {
+	if enrollment || endpoint.RequireEncryption {
 		if client == nil {
 			client = &http.Client{}
 		} else {
@@ -281,7 +298,7 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 	}
 	dialCtx, dialCancel := context.WithTimeout(ctx, 15*time.Second)
 	defer dialCancel()
-	ws, response, err := websocket.Dial(dialCtx, address, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{protocol.ProtocolHeader: []string{protocol.ExecutionProtocol}}, CompressionMode: websocket.CompressionDisabled})
+	ws, response, err := websocket.Dial(dialCtx, address, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{protocol.ProtocolHeader: []string{endpoint.Protocol}}, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		if response != nil {
 			response.Body.Close()
@@ -309,7 +326,7 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 		return nil, Policy{}, err
 	}
 	p := announcement.Policy
-	if p.Server != challenge.Server || p.ClientNonce != challenge.Nonce || !validNonce(p.ServerNonce) || !validNonce(p.Connection) || p.Protocol != protocol.ExecutionProtocol {
+	if p.Server != challenge.Server || p.ClientNonce != challenge.Nonce || !validNonce(p.ServerNonce) || !validNonce(p.Connection) || p.Protocol != endpoint.Protocol || (endpoint.RequireEncryption && !p.Encryption) {
 		return nil, p, fmt.Errorf("invalid Server policy binding")
 	}
 	ca := credentials.CA
@@ -347,7 +364,7 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 		return nil, p, err
 	}
 	if p.Encryption {
-		cfg := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: "agentuse", NextProtos: []string{protocol.ExecutionProtocol}}
+		cfg := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: "agentuse", NextProtos: []string{endpoint.Protocol}}
 		if len(credentials.Certificate) > 0 {
 			pair, e := tls.X509KeyPair(credentials.Certificate, credentials.PrivateKey)
 			if e != nil {
@@ -372,7 +389,11 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 }
 
 func Authenticate(ctx context.Context, server string, credentials *Credentials) (*Channel, AuthResult, error) {
-	c, p, err := Connect(ctx, server, credentials)
+	return AuthenticateEndpoint(ctx, server, credentials, executionEndpoint)
+}
+
+func AuthenticateEndpoint(ctx context.Context, server string, credentials *Credentials, endpoint Endpoint) (*Channel, AuthResult, error) {
+	c, p, err := connect(ctx, server, credentials, nil, false, "", endpoint)
 	if err != nil {
 		return nil, AuthResult{}, err
 	}

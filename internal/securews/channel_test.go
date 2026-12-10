@@ -184,7 +184,7 @@ func TestEnrollmentCanLearnCAThroughVerifiedWSS(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	credentials := &Credentials{}
-	channel, policy, err := connect(ctx, server.URL, credentials, server.Client(), true, "")
+	channel, policy, err := connect(ctx, server.URL, credentials, server.Client(), true, "", executionEndpoint)
 	if err != nil {
 		t.Fatal(err)
 	}

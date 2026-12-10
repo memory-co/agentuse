@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-**Design draft.** The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go binary runs independently on a registered device. It connects explicitly selected local web services to AgentUse Server. The device initiates the outbound connection, so previews can work behind NAT.
+The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go binary runs independently on a registered device. It connects explicitly selected local web services to AgentUse Server. The device initiates the outbound connection, so previews can work behind NAT.
 
 ## 1. Processes and connections
 
@@ -21,7 +21,7 @@
 | Access | After authorizing access, Server opens a bidirectional stream for the upstream connection and sends the forward name. Proxy looks up the address, dials it, and reports the outcome in the stream. On success, the stream carries the HTTP request and response bytes. |
 | Disconnect | When Proxy exits or the connection drops, Server removes its forwards and ends its streams. Proxy reconnects with backoff, reloads credentials, and registers again. The caller decides whether it can retry an interrupted request. |
 
-The data connection uses encryption and reuses the AgentUse device CA, certificate verification, and revocation records. The authentication handshake and signatures bind to the data protocol identifier. An expired, reset, or revoked credential closes the data connection. The registered Client maintains its credentials and Proxy reads them under the same operating-system user. [Device service](../deviceService/readme.en.md) · [Device certificate verification](../../../server/internal/service/device/certificates.go) · [Existing authentication handshake](../../../internal/securews/channel.go)
+The data connection uses inner TLS 1.3 and reuses the AgentUse device CA, certificate verification, and revocation records. The authentication handshake and signatures bind to the data protocol identifier. An expired, reset, or revoked credential closes the data connection. The registered Client maintains its credentials and Proxy reads them under the same operating-system user. [Device service](../deviceService/readme.en.md) · [Device certificate verification](../../../server/internal/service/device/certificates.go) · [Existing authentication handshake](../../../internal/securews/channel.go)
 
 ## 2. Ports and preview access
 
@@ -34,6 +34,18 @@ The data connection uses encryption and reuses the AgentUse device CA, certifica
 
 The separate connection uses [`coder/websocket`](https://github.com/coder/websocket). After device authentication, [`yamux`](https://github.com/hashicorp/yamux) multiplexes byte streams over the encrypted connection. Server uses Go's [`httputil.ReverseProxy`](https://pkg.go.dev/net/http/httputil#ReverseProxy) with a transport that dials through the preview's tunnel. Connection pools are isolated by forward and tunnel generation. When a tunnel closes, Server clears its idle connections.
 
-Each data connection has a heartbeat, a stream concurrency limit, and a dial timeout. In the first version, one Server instance handles a device's data connection and its previews. Active forwards, tickets, and connections are runtime state. When a reconnect replaces a connection, cleanup checks the connection instance so an older connection cannot remove the replacement's mappings. After Server restarts, devices reconnect and register again, and users can reopen their previews.
+Each data connection has a heartbeat, a stream concurrency limit, and a dial timeout. The default receive window is 4 MiB per stream and the default concurrency limit is 16 per device. Both settings are configurable at each endpoint. In the first version, one Server instance handles a device's data connection and its previews. Active forwards, preview definitions, tickets, and connections are runtime state. When a reconnect replaces a connection, cleanup checks the connection instance so an older connection cannot remove the replacement's mappings. After Server restarts, devices reconnect and register again, and owners enable their previews again.
 
-Acceptance testing covers concurrent HTTP requests, streaming responses, WebSocket upgrades, unauthorized access, unregistered ports, revoked credentials, closed previews, and reconnects. It also verifies that high-volume previews leave execution heartbeats and message delivery responsive.
+## 4. Operation and validation
+
+Configure the separate preview domain, wildcard DNS, and TLS on the main Server. Start `agentuse-proxy` with the device's registered credentials. Signed-in users manage and open previews at `/api/workspaces/<workspace_id>/devices/proxy` on the main site. [Startup and deployment](../../../agentuse-proxy/README.md)
+
+**Local benchmark.** The actual Konnectivity v0.37.2 binaries and a WebSocket + yamux prototype accessed the same HTTP service over TLS. Values are medians of three runs with 40 ms simulated RTT. The mixed workload used four downloads plus small requests. CPU and peak RSS cover both the proxy server and device processes.
+
+| Transport | Single download | Mixed throughput | Small request P95 | CPU core-seconds/GiB | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Konnectivity gRPC | 114 MiB/s | 206 MiB/s | 87 ms | 12.8 | 172 MiB |
+| WebSocket + yamux, 256 KiB | 4.5 MiB/s | 18 MiB/s | 46 ms | 15.6 | 23 MiB |
+| WebSocket + yamux, 4 MiB | 80 MiB/s | 228 MiB/s | 52 ms | 7.6 | 73 MiB |
+
+gRPC delivered the faster single download. With a 4 MiB window, yamux delivered higher aggregate throughput and lower latency and resource usage on the mixed preview workload. The tests covered loopback and simulated latency. Production ingress, WAN loss, and device sizing require separate measurements. [Konnectivity v0.37.2](https://github.com/kubernetes-sigs/apiserver-network-proxy/releases/tag/v0.37.2)

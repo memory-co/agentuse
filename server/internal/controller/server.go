@@ -13,6 +13,7 @@ import (
 
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/hub"
+	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	"github.com/memory-co/agentuse/server/internal/service"
 	conversationservice "github.com/memory-co/agentuse/server/internal/service/conversation"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
@@ -25,6 +26,7 @@ type Config struct {
 	FileStore                      *fileservice.Service
 	FilesDir                       string
 	ClientHandler                  http.Handler
+	Proxy                          *deviceproxy.Server
 	AttachmentMaxBytes             int64
 	AttachmentConversationMaxBytes int64
 	// PublicURL 是启动层确定的公开访问地址，写进登录链接、安装命令和 setup.sh。
@@ -95,7 +97,12 @@ func New(st *service.Service, cfg Config) *Server {
 	return s
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Proxy != nil && s.cfg.Proxy.ServePreview(w, r) {
+		return
+	}
+	s.mux.ServeHTTP(w, r)
+}
 
 func (s *Server) routes() {
 	s.mux.HandleFunc("/", s.handleWeb)
@@ -105,6 +112,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /setup.sh", s.handleSetupScript)
 	s.mux.HandleFunc("GET /download/{file}", s.handleDownload)
 
+	s.mux.HandleFunc("GET "+proxyDashboard, workspaceRoute(s.auth(s.handleProxyDashboard)))
+	s.mux.HandleFunc("POST "+proxyDashboard, workspaceRoute(s.auth(s.handleProxyDashboard)))
 	s.registerAPI()
 }
 

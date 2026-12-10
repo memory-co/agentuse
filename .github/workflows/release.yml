@@ -101,6 +101,7 @@ jobs:
           for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
             test -s "agentuse-$platform"
             test -s "agentuse-server-$platform"
+            test -s "agentuse-proxy-$platform"
           done
           test -s "agentuse-${RELEASE_TAG#v}.tgz"
           for arch in amd64 arm64; do

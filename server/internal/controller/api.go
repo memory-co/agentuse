@@ -348,6 +348,9 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
+	if s.cfg.Proxy != nil {
+		s.cfg.Proxy.DropDevice(workspace.ID(r.Context()), id, true)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -356,6 +359,9 @@ func (s *Server) handleResetDevice(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serviceErr(w, err)
 		return
+	}
+	if s.cfg.Proxy != nil {
+		s.cfg.Proxy.DropDevice(workspace.ID(r.Context()), d.ID, false)
 	}
 	s.writeDeviceSetup(w, http.StatusOK, d)
 }

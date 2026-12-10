@@ -19,6 +19,7 @@ import (
 	server "github.com/memory-co/agentuse/server/internal/controller"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/hub"
+	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	"github.com/memory-co/agentuse/server/internal/service"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/setting"
@@ -129,6 +130,12 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		return err
 	}
 	defer func() { st.UpgradeService.Close() }()
+	proxy, err := deviceproxy.New(ctx, deviceproxy.Config{
+		Domain: cfg.ProxyPreviewDomain, PublicURL: base, WindowMiB: cfg.ProxyStreamWindowMiB, MaxStreams: cfg.ProxyMaxStreams,
+	}, st, log.Default())
+	if err != nil {
+		return err
+	}
 	log.Printf("ServerID: %s", securews.ServerID(material.Identity.CA))
 	if cfg.PIDFile != "" {
 		if err := os.MkdirAll(filepath.Dir(cfg.PIDFile), 0o700); err != nil {
@@ -181,7 +188,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err = svc.ConfigureUpgrade(upgradeConfig); err != nil {
 		return err
 	}
-	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, PublicURL: base, DistDir: cfg.DistDir, AttachmentMaxBytes: cfg.AttachmentMaxBytes, AttachmentConversationMaxBytes: cfg.AttachmentConversationMaxBytes})
+	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, Proxy: proxy, PublicURL: base, DistDir: cfg.DistDir, AttachmentMaxBytes: cfg.AttachmentMaxBytes, AttachmentConversationMaxBytes: cfg.AttachmentConversationMaxBytes})
 	go svc.Run(ctx)
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
 	shutdownDone := make(chan struct{})

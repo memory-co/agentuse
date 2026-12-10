@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/internal/command"
+	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 )
@@ -20,6 +21,9 @@ type Startup struct {
 	Addr                           string
 	PublicURL                      string
 	DistDir                        string
+	ProxyPreviewDomain             string
+	ProxyStreamWindowMiB           int
+	ProxyMaxStreams                int
 	Database                       database.Config
 	Files                          FileStorage
 	Security                       SecurityOptions
@@ -80,6 +84,9 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		}
 		return n
 	}
+	fs.StringVar(&cfg.ProxyPreviewDomain, "proxy-preview-domain", os.Getenv("AGENTUSE_PROXY_PREVIEW_DOMAIN"), "独立的设备 HTTP 预览域名")
+	fs.IntVar(&cfg.ProxyStreamWindowMiB, "proxy-stream-window-mib", int(envInt("AGENTUSE_PROXY_STREAM_WINDOW_MIB", proxywire.DefaultWindowMiB)), "设备代理单流接收窗口 MiB")
+	fs.IntVar(&cfg.ProxyMaxStreams, "proxy-max-streams", int(envInt("AGENTUSE_PROXY_MAX_STREAMS", proxywire.DefaultStreams)), "单台设备代理的并发流上限")
 	fs.Int64Var(&cfg.AttachmentMaxBytes, "attachment-max-bytes", envInt("AGENTUSE_ATTACHMENT_MAX_BYTES", 100<<20), "单附件字节上限")
 	fs.Int64Var(&cfg.AttachmentConversationMaxBytes, "attachment-conversation-max-bytes", envInt("AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES", 1<<30), "会话附件总字节上限")
 	fs.StringVar(&cfg.AdminEmail, "admin-email", os.Getenv("AGENTUSE_ADMIN_EMAIL"), "可选：预先绑定管理员邮箱，省略时通过设置链接填写")
@@ -104,12 +111,19 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		{"db-driver", "AGENTUSE_DB_DRIVER", local.Database.Driver, &cfg.Database.Driver},
 		{"db", "AGENTUSE_DB", local.Database.DSN, &cfg.Database.DSN},
 		{"public-url", "AGENTUSE_PUBLIC_URL", local.PublicURL, &cfg.PublicURL},
+		{"proxy-preview-domain", "AGENTUSE_PROXY_PREVIEW_DOMAIN", local.Proxy.PreviewDomain, &cfg.ProxyPreviewDomain},
 	} {
 		if !explicit[option.flag] && os.Getenv(option.env) == "" && option.value != "" {
 			*option.target = option.value
 		}
 	}
 
+	if local.Proxy.StreamWindowMiB != nil && !explicit["proxy-stream-window-mib"] && os.Getenv("AGENTUSE_PROXY_STREAM_WINDOW_MIB") == "" {
+		cfg.ProxyStreamWindowMiB = *local.Proxy.StreamWindowMiB
+	}
+	if local.Proxy.MaxStreams != nil && !explicit["proxy-max-streams"] && os.Getenv("AGENTUSE_PROXY_MAX_STREAMS") == "" {
+		cfg.ProxyMaxStreams = *local.Proxy.MaxStreams
+	}
 	cfg.WSEncryption = local.Security.WSEncryption
 	cfg.PrepareTimeout, err = securityDuration("prepare_timeout", local.Security.PrepareTimeout)
 	if err != nil {
