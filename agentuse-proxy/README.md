@@ -38,11 +38,11 @@ bin/agentuse-proxy \
   --forward docs='[::1]:4000'
 ```
 
-The default target for a bare port is `127.0.0.1`. Both `--stream-window-mib` and `--max-streams` are configurable on the device. Each receiving endpoint controls its own receive window. Run one proxy process per registered endpoint and pass all the desired forwards to that process.
+Repeat `--forward` to map up to 32 named ports from one proxy process and one `/data` connection. The default target for a bare port is `127.0.0.1`. Both `--stream-window-mib` and `--max-streams` are configurable on the device. Each receiving endpoint controls its own receive window.
 
 ## Open a preview
 
-Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. The device owner can enable a preview, choose private or workspace visibility, and close it. Users with access open the preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
+Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. Each forward appears separately. For example, enabling both `web` and `docs` gives you two HTTPS preview hostnames with independent visibility settings. Users with access open each preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
 
 Preview settings are held in memory. When the device reconnects, its named forwards become available again. After a Server restart, the owner enables the preview again.
 

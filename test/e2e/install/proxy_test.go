@@ -111,9 +111,14 @@ func TestDeviceProxy(t *testing.T) {
 	})
 	upstream := httptest.NewServer(mux)
 	defer func() { finish(); upstream.Close() }()
+	docsUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "docs preview ", r.URL.RequestURI())
+	}))
+	defer docsUpstream.Close()
 	startProxy := func() *e2eutil.Proc {
 		return e2eutil.Start(t, exec.Command(proxyBin, "--server", address, "--credentials", credentialsPath,
-			"--forward", "web="+strings.TrimPrefix(upstream.URL, "http://")))
+			"--forward", "web="+strings.TrimPrefix(upstream.URL, "http://"),
+			"--forward", "docs="+strings.TrimPrefix(docsUpstream.URL, "http://")))
 	}
 	worker := startProxy()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -159,7 +164,23 @@ func TestDeviceProxy(t *testing.T) {
 			if resp.StatusCode != 200 {
 				return false
 			}
-			return strings.Contains(body, `"online":true`) == want
+			var forwards []struct {
+				Name   string `json:"name"`
+				Online bool   `json:"online"`
+			}
+			if err := json.Unmarshal([]byte(body), &forwards); err != nil {
+				t.Fatal(err)
+			}
+			online := make(map[string]bool)
+			for _, forward := range forwards {
+				if forward.Online {
+					online[forward.Name] = true
+				}
+			}
+			if want {
+				return len(online) == 2 && online["web"] && online["docs"]
+			}
+			return len(online) == 0
 		})
 	}
 	assertStatus := func(resp *http.Response, want int, body string) {
@@ -188,7 +209,12 @@ func TestDeviceProxy(t *testing.T) {
 	pid := save("web", "private", 200)
 	host := pid + ".preview.example.net"
 	path := previewDashboardPath + "/previews/" + pid
-	open := func(token string, want int) string {
+	docsID := save("docs", "private", 200)
+	if docsID == pid {
+		t.Fatal("two named ports were assigned the same preview")
+	}
+	docsHost := docsID + ".preview.example.net"
+	open := func(path, token string, want int) string {
 		t.Helper()
 		resp, body := request("POST", path+"/open", "", token, previewMainOrigin, "", nil)
 		assertStatus(resp, want, body)
@@ -201,7 +227,7 @@ func TestDeviceProxy(t *testing.T) {
 		}
 		return match[1]
 	}
-	exchange := func(ticket string, want int) *http.Cookie {
+	exchange := func(host, ticket string, want int) *http.Cookie {
 		t.Helper()
 		form := url.Values{"ticket": {ticket}}
 		resp, body := request("POST", "/_agentuse_preview/session", host, "", previewMainOrigin, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
@@ -215,15 +241,29 @@ func TestDeviceProxy(t *testing.T) {
 		}
 		return cookies[0]
 	}
-	open(member.Token, 403)
-	ticket := open(token, 200)
-	ownerCookie := exchange(ticket, 303)
-	exchange(ticket, 403)
+	open(path, member.Token, 403)
+	ticket := open(path, token, 200)
+	ownerCookie := exchange(host, ticket, 303)
+	exchange(host, ticket, 403)
+	docsTicket := open(previewDashboardPath+"/previews/"+docsID, token, 200)
+	exchange(host, docsTicket, 403)
+	docsCookie := exchange(docsHost, docsTicket, 303)
 	resp, body := request("GET", "/app/asset?q=1", host, "debug", "", "", nil, ownerCookie, &http.Cookie{Name: "agentuse_token", Value: "private"})
 	assertStatus(resp, 200, body)
 	if body != "device preview /app/asset?q=1" || len(resp.Cookies()) != 1 || resp.Cookies()[0].Name != "app" {
 		t.Fatal("proxy did not preserve application path, query and only its host cookie", body)
 	}
+	resp, body = request("GET", "/", docsHost, "", "", "", nil, ownerCookie)
+	assertStatus(resp, 403, body)
+	checkDocs := func(path string) {
+		t.Helper()
+		resp, body := request("GET", path, docsHost, "", "", "", nil, docsCookie)
+		assertStatus(resp, 200, body)
+		if body != "docs preview "+path {
+			t.Fatalf("docs preview reached the wrong local port: %q", body)
+		}
+	}
+	checkDocs("/")
 	bulkResult := make(chan error, 4)
 	for range 4 {
 		go func() {
@@ -258,6 +298,7 @@ func TestDeviceProxy(t *testing.T) {
 	}
 	resp, body = request("GET", "/during-download", host, "", "", "", nil, ownerCookie)
 	assertStatus(resp, 200, body)
+	checkDocs("/during-download")
 	controlHeartbeat("during-proxy")
 	finish()
 	for range 4 {
@@ -293,7 +334,7 @@ func TestDeviceProxy(t *testing.T) {
 	if updated := save("web", "workspace", 200); updated != pid {
 		t.Fatal("sharing changed preview id")
 	}
-	memberCookie := exchange(open(member.Token, 200), 303)
+	memberCookie := exchange(host, open(path, member.Token, 200), 303)
 	resp, body = request("GET", "/", host, "", "", "", nil, memberCookie)
 	assertStatus(resp, 200, body)
 	save("web", "private", 200)
@@ -311,6 +352,7 @@ func TestDeviceProxy(t *testing.T) {
 	assertStatus(resp, 204, body)
 	resp, body = request("GET", "/", host, "", "", "", nil, ownerCookie)
 	assertStatus(resp, 403, body)
+	checkDocs("/after-web-closed")
 	if _, err = api.ResetDevice(ctx, "", id); err != nil {
 		t.Fatal(err)
 	}
