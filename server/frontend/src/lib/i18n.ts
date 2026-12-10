@@ -258,7 +258,7 @@ const zh = {
   'run.traceRead': '读取了文件', 'run.traceSearch': '进行了搜索', 'run.traceTool': '使用了工具',
   'run.label': '运行', 'run.id': '运行 ID', 'run.clientSession': '客户端会话', 'run.device': '设备', 'run.inputId': '输入 ID',
   'run.cancel': '取消运行', 'run.cancelPending': '取消请求已发送，等待客户端上报结果',
-  'run.status.running': '运行中', 'run.status.waiting': '等待回答', 'run.status.completed': '已完成', 'run.status.failed': '失败', 'run.status.cancelled': '已取消',
+  'run.status.running': '运行中', 'run.status.waiting': '等待回答', 'run.status.completed': '已完成', 'run.workedFor': '用时 {duration}', 'run.status.failed': '失败', 'run.status.cancelled': '已取消',
   'conversation.status.idle': '已回复', 'conversation.status.pending': '排队中', 'conversation.status.running': '运行中', 'conversation.status.waiting': '等你回答', 'conversation.status.resolved': '已完成',
   'conversation.resolve': '标记完成', 'conversation.reopen': '取消完成', 'conversation.resolved': '已完成 ({n})',
   'nav.tabConversations': '会话',
@@ -268,8 +268,8 @@ const zh = {
 
 
   'mention.users': '用户收件人', 'mention.userId': '输入用户 ID', 'mention.addUser': '添加', 'mention.removeUser': '移除用户', 'mention.userHint': '用户必须已有会话读取权限。只选用户不会启动智能体。', 'mention.recipients': '{agents} 个智能体 · {users} 位用户',
-  'mention.multi': '执行智能体（可多选）', 'mention.multiHint': '最多选择 8 个智能体。留空时仅记录消息。', 'mention.choose': '选择智能体', 'mention.search': '搜索名字或输入智能体 ID', 'mention.remove': '移除目标', 'mention.noMatch': '没有匹配项', 'mention.targets': '发送给 {n} 个智能体', 'mention.note': '未选择收件人，仅记入会话', 'mention.noteOnly': '仅记录 · 无收件人',
-  'mention.steerMessages': '插话消息', 'mention.details': '执行详情', 'mention.detailsFor': '查看 @{agent} 的执行详情', 'mention.cancel': '取消执行', 'mention.shared': '共享对话：@ 选择本次执行者', 'mention.pending': '排队', 'mention.running': '执行中', 'mention.waiting': '等回答', 'mention.succeeded': '已完成', 'mention.failed': '失败', 'mention.cancelled': '已取消', 'mention.delivered': '已送达', 'mention.steer': '插话',
+  'mention.multi': '执行智能体（可多选）', 'mention.multiHint': '最多选择 8 个智能体。留空时仅记录消息。', 'mention.choose': '选择智能体', 'mention.search': '搜索名字或输入智能体 ID', 'mention.remove': '移除目标', 'mention.noMatch': '没有匹配项', 'mention.targets': '发送给 {n} 个智能体', 'mention.note': '未选择收件人，仅记入会话',
+  'mention.steerMessages': '插话消息', 'mention.details': '执行详情', 'mention.detailsFor': '查看 {agent} 的执行详情', 'mention.cancel': '取消执行', 'mention.shared': '共享对话：@ 选择本次执行者', 'mention.pending': '排队', 'mention.running': '执行中', 'mention.waiting': '等回答', 'mention.succeeded': '已完成', 'mention.failed': '失败', 'mention.cancelled': '已取消', 'mention.delivered': '已送达', 'mention.steer': '插话',
   'attachment.manager': '文件管理器',
   'attachment.managerDescription': '按目录浏览当前会话的文件，选择文件预览、下载或添加到消息。',
   'attachment.path': '文件路径',
@@ -605,7 +605,7 @@ const en: Record<Key, string> = {
   'run.traceRead': 'Read files', 'run.traceSearch': 'Searched', 'run.traceTool': 'Used a tool',
   'run.label': 'Run', 'run.id': 'Run ID', 'run.clientSession': 'Client session', 'run.device': 'Device', 'run.inputId': 'Input ID',
   'run.cancel': 'Cancel run', 'run.cancelPending': 'Cancellation requested; waiting for the client to report the result',
-  'run.status.running': 'Running', 'run.status.waiting': 'Waiting for an answer', 'run.status.completed': 'Completed', 'run.status.failed': 'Failed', 'run.status.cancelled': 'Cancelled',
+  'run.status.running': 'Running', 'run.status.waiting': 'Waiting for an answer', 'run.status.completed': 'Completed', 'run.workedFor': 'Worked for {duration}', 'run.status.failed': 'Failed', 'run.status.cancelled': 'Cancelled',
   'conversation.status.idle': 'Replied', 'conversation.status.pending': 'Queued', 'conversation.status.running': 'Running', 'conversation.status.waiting': 'Needs your answer', 'conversation.status.resolved': 'Done',
   'conversation.resolve': 'Mark done', 'conversation.reopen': 'Reopen', 'conversation.resolved': 'Done ({n})',
   'nav.tabConversations': 'Conversations',
@@ -615,8 +615,8 @@ const en: Record<Key, string> = {
 
 
   'mention.users': 'User recipients', 'mention.userId': 'Enter user ID', 'mention.addUser': 'Add', 'mention.removeUser': 'Remove user', 'mention.userHint': 'Users must already have access to this conversation. User recipients do not start agents.', 'mention.recipients': '{agents} agents · {users} users',
-  'mention.multi': 'Agents (select multiple)', 'mention.multiHint': 'Choose up to 8 agents for this message. Without agents, no execution starts.', 'mention.choose': 'Choose agents', 'mention.search': 'Search name or agent id', 'mention.remove': 'Remove target', 'mention.noMatch': 'No matches', 'mention.targets': 'Send to {n} agents', 'mention.note': 'No recipients; save as a note', 'mention.noteOnly': 'Note · No recipients',
-  'mention.steerMessages': 'Follow-up messages', 'mention.details': 'Run details', 'mention.detailsFor': 'View run details for @{agent}', 'mention.cancel': 'Cancel run', 'mention.shared': 'Shared conversation: @ agents for this message', 'mention.pending': 'Queued', 'mention.running': 'Running', 'mention.waiting': 'Waiting for answer', 'mention.succeeded': 'Completed', 'mention.failed': 'Failed', 'mention.cancelled': 'Cancelled', 'mention.delivered': 'Delivered', 'mention.steer': 'Follow-up',
+  'mention.multi': 'Agents (select multiple)', 'mention.multiHint': 'Choose up to 8 agents for this message. Without agents, no execution starts.', 'mention.choose': 'Choose agents', 'mention.search': 'Search name or agent id', 'mention.remove': 'Remove target', 'mention.noMatch': 'No matches', 'mention.targets': 'Send to {n} agents', 'mention.note': 'No recipients; save as a note',
+  'mention.steerMessages': 'Follow-up messages', 'mention.details': 'Run details', 'mention.detailsFor': 'View run details for {agent}', 'mention.cancel': 'Cancel run', 'mention.shared': 'Shared conversation: @ agents for this message', 'mention.pending': 'Queued', 'mention.running': 'Running', 'mention.waiting': 'Waiting for answer', 'mention.succeeded': 'Completed', 'mention.failed': 'Failed', 'mention.cancelled': 'Cancelled', 'mention.delivered': 'Delivered', 'mention.steer': 'Follow-up',
   'attachment.manager': 'File manager',
   'attachment.managerDescription': 'Browse this conversation’s file tree, preview and download files, or attach them to a message.',
   'attachment.path': 'File path',

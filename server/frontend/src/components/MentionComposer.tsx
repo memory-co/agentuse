@@ -86,7 +86,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
               return <label key={agent.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted">
                 <input type="checkbox" checked={selected} disabled={busy || (!selected && targets.length >= 8)}
                   onChange={() => changeTargets(current => current.includes(agent.id) ? current.filter(id => id !== agent.id) : current.length < 8 ? [...current, agent.id] : current)} />
-                <span className="min-w-0 break-words">{agent.name}<span className="ml-1 text-xs text-muted-foreground">@{agent.id}</span></span>
+                <span className="min-w-0 break-words">{agent.name || agent.id}{agent.name && agent.name !== agent.id && <span className="ml-1 text-xs text-muted-foreground">{agent.id}</span>}</span>
               </label>;
             })}
             {!agents.some(agent => `${agent.id} ${agent.name}`.toLowerCase().includes(pickerQuery.toLowerCase())) && <p className="p-2 text-xs text-muted-foreground">{t(agents.length ? 'mention.noMatch' : 'conversation.noAgents')}</p>}
@@ -97,7 +97,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     </div>}
     <div className="flex flex-wrap gap-1 px-2">
       {allowAgents && targets.map(id => <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-2 py-1 text-xs text-accent-foreground">
-        <span className="truncate">@{id}</span>
+        <span className="truncate" title={id}>{agents.find(agent => agent.id === id)?.name || id}</span>
         <button type="button" disabled={busy} aria-label={`${t('mention.remove')} ${id}`} onClick={() => changeTargets(v => v.filter(x => x !== id))}><X className="size-3" /></button>
       </span>)}
       {userTargets.map(id => <span key={`user:${id}`} className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
@@ -146,10 +146,10 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
         }} />
       {options.map((a, i) => <button key={a.id} type="button" role="option" aria-selected={cursor === i}
         className="rounded-md px-2 py-2 text-left text-xs hover:bg-muted aria-selected:bg-muted" onClick={() => pick(a.id)}>
-        <span className="font-medium">@{a.id} · {a.name}</span>
+        <span className="font-medium">{a.name || a.id}{a.name && a.name !== a.id && <span className="ml-1 text-xs text-muted-foreground">{a.id}</span>}</span>
         <span className="block break-all text-muted-foreground">{a.user_id} · {a.harness} · {a.device_id ?? '—'}</span>
       </button>)}
-      {manual && <button type="button" role="option" aria-selected={cursor === ids.length - 1} className="rounded-md p-2 text-left text-xs hover:bg-muted" onClick={() => pick(manual)}>@{manual}</button>}
+      {manual && <button type="button" role="option" aria-selected={cursor === ids.length - 1} className="rounded-md p-2 text-left text-xs hover:bg-muted" onClick={() => pick(manual)}>{manual}</button>}
       {!ids.length && <p className="p-2 text-xs text-muted-foreground">{t('mention.noMatch')}</p>}
     </div>}
     <div className="flex flex-wrap items-center gap-2">

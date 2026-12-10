@@ -7,7 +7,7 @@ import { Markdown } from '@/components/Markdown';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, LoaderCircle, MessagesSquare, PanelRight, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
+import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, Info, LoaderCircle, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -31,7 +31,7 @@ import { useAnswerRunRequest, useCancelRun, useRunDetails } from '@/services/run
 import { useCurrentUser } from '@/services/session';
 import type { Message, Question, Conversation, ConversationStatus, ConversationRound, Run, Attachment } from '@/lib/types';
 import { cn, fmtTime } from '@/lib/utils';
-import { t, useT } from '@/lib/i18n';
+import { t, useLocale, useT } from '@/lib/i18n';
 
 export const STATUS_TONE: Record<ConversationStatus, 'ok' | 'warn' | 'run' | 'muted'> = { idle: 'ok', pending: 'warn', running: 'run', waiting: 'warn', resolved: 'muted' };
 export const statusLabel = (s: ConversationStatus) => t(`conversation.status.${s}`);
@@ -86,7 +86,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   id: string; header?: ReactNode; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; view?: IssueConversationView; onDeleted?: () => void;
 }) {
   const t = useT();
-  const sender = useCurrentUser().data?.id;
+  const currentUser = useCurrentUser().data;
+  const sender = currentUser?.id;
   const queryClient = useQueryClient();
   const agents = useAgents();
   const fileDraft = useMessageFiles();
@@ -165,6 +166,17 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   if (q.isError) return <>{paneHeader()}<div className="px-6 py-6"><ErrorState error={q.error} /></div></>;
   const { conversation: x, messages } = q.data;
   const memberNames = new Map(members.data?.map(member => [member.user_id, member.name]));
+  if (currentUser?.name) memberNames.set(currentUser.id, currentUser.name);
+  const agentNames = new Map(agents.data?.map(agent => [agent.id, agent.name]));
+  const messagesById = new Map(messages.map(message => [message.id, message]));
+  const runsByMessage = new Map<string, Run[]>();
+  for (const run of q.data.runs) {
+    const result = run.result_message_id ? messagesById.get(run.result_message_id) : undefined;
+    const messageId = result?.author_role === 'agent' ? result.id : run.first_message_id;
+    const runs = runsByMessage.get(messageId);
+    if (runs) runs.push(run);
+    else runsByMessage.set(messageId, [run]);
+  }
   const recentMessages = [...messages].reverse();
   const lastSent = recentMessages.find(message => message.author_role === 'user' && message.author_user_id === sender);
   const initialTargets = lastSent?.to_agent_ids ?? (x.parent_conversation_id
@@ -246,9 +258,25 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
 
         {issueView && detail ? <IssuePanel detail={detail} selectedUpdate={selectedUpdate} readOnly={!canManage}>
           {!header && issueProperties && <CompactIssueProperties {...issueProperties} />}
-        </IssuePanel> : messages.map(m=><div id={`message-${m.id}`} key={m.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl", m.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>{x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === m.seq).map(round => <RoundStatus key={round.seq} round={round} />)}<MessageView m={m} onOpenFile={openFiles} spacious={!!header} ownMessage={m.author_user_id === sender} memberNames={memberNames} />
-        {q.data.runs.filter(r=>r.first_message_id===m.id).map(run=><RunView key={run.id} run={run} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x} canManage={canManage}/>)}
-        </div>)}
+        </IssuePanel> : messages.map(message => {
+          const runs = runsByMessage.get(message.id) ?? [];
+          const resultRuns = runs.filter(run => message.author_role === 'agent' && run.result_message_id === message.id);
+          const authorId = message.author_agent_id || message.author_user_id || '';
+          const authorName =
+            (message.author_role === 'agent' && (message.author_name || agentNames.get(authorId))) ||
+            (message.author_role === 'user' && (memberNames.get(authorId) || message.author_name)) ||
+            authorId || t(message.author_role === 'agent' ? 'nav.rail.agents' : 'common.user');
+          const runDetails = (run: Run, inline: boolean) => <RunView key={run.id} run={run} agentName={inline ? authorName : agentNames.get(run.agent_id) || run.agent_id}
+            inline={inline} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x} canManage={canManage} />;
+          return <div id={`message-${message.id}`} key={message.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl",
+            message.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>
+            {x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === message.seq).map(round => <RoundStatus key={round.seq} round={round} />)}
+            <MessageView m={message} authorName={authorName} runDetails={resultRuns.map(run => runDetails(run, true))}
+              isRunResult={resultRuns.length > 0} onOpenFile={openFiles} spacious={!!header}
+              ownMessage={!!sender && message.author_user_id === sender} memberNames={memberNames} agentNames={agentNames} />
+            {runs.filter(run => !resultRuns.includes(run)).map(run => runDetails(run, false))}
+          </div>;
+        })}
         <div ref={bottom} />
       </div>
     </div>)}
@@ -338,16 +366,31 @@ function RoundStatus({round}:{round:ConversationRound}) {
  </div>;
 }
 
-function MessageView({ m, onOpenFile, spacious, ownMessage, memberNames }: {
-  m: Message; onOpenFile: (file: Attachment) => void; spacious: boolean; ownMessage: boolean; memberNames: Map<string, string>;
+function MessageRecipients({ message, memberNames, isRunResult }: {
+  message: Message; memberNames: Map<string, string>; isRunResult: boolean;
 }) {
- const t=useT();
- const targetLabel = (m.author_role === 'user' || m.to_agent_ids.length > 0 || m.to_user_ids.length > 0) && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground" data-message-targets={m.id}>
-   {m.to_agent_ids.map(agent => <span key={`agent:${agent}`} className="break-all font-medium">@{agent}</span>)}
-   {m.to_user_ids.map(user => <span key={`user:${user}`} className="inline-flex min-w-0 max-w-[20ch] items-center gap-1"><UserRound className="size-3 shrink-0" /><span className="truncate" title={user}>{memberNames.get(user) || user}</span></span>)}
-   {m.author_role==='user' && !m.to_agent_ids.length && !m.to_user_ids.length && <span>{t('mention.noteOnly')}</span>}
- </div>;
- if(m.author_role==='child_conversation') {
+  const inlineMentions = new Set(Array.from(message.content.matchAll(/(?:^|[^\p{L}\p{N}_@.+-])@([a-z0-9_-]+)/giu),
+    ([, id]) => id.toLowerCase()));
+  const agents = message.to_agent_ids.filter(id => !inlineMentions.has(id.toLowerCase()));
+  // The execution service automatically addresses a run result to the person
+  // who sent its first input. Explicit user recipients on other messages still appear.
+  const users = isRunResult ? [] : message.to_user_ids;
+  if (!agents.length && !users.length) return null;
+  return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground" data-message-targets={message.id}>
+    {agents.map(id => <span key={`agent:${id}`} className="break-all">@{id}</span>)}
+    {users.map(id => <span key={`user:${id}`} className="min-w-0 [overflow-wrap:anywhere]" title={id}>@{memberNames.get(id) || id}</span>)}
+  </div>;
+}
+
+function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spacious, ownMessage, memberNames, agentNames }: {
+  m: Message; authorName: string; runDetails: ReactNode; isRunResult: boolean;
+  onOpenFile: (file: Attachment) => void; spacious: boolean; ownMessage: boolean;
+  memberNames: Map<string, string>; agentNames: Map<string, string>;
+}) {
+ const t = useT();
+ const recipients = <MessageRecipients message={m} memberNames={memberNames} isRunResult={isRunResult} />;
+ const errors = <MessageErrors message={m} agentNames={agentNames} />;
+ if (m.author_role === 'child_conversation') {
   return <details className="group min-w-0 rounded-md border bg-panel/50" data-child-notification={m.id}>
    <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-xs text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
     <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
@@ -358,33 +401,44 @@ function MessageView({ m, onOpenFile, spacious, ownMessage, memberNames }: {
    <div className="grid gap-3 border-t px-3 py-3">
     <p className="text-sm text-muted-foreground">{t('nest.roundNotice',{n:m.author_round_seq ?? 0})}</p>
     <a className="w-fit text-xs font-medium text-link underline underline-offset-4" href={workspaceHref(`/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`)}>{t('nest.readRound')}</a>
-    {targetLabel}<MessageErrors message={m}/>
+    {recipients}{errors}
    </div>
   </details>;
  }
- if(m.author_role==='user') {
-  return <div className={cn("grid min-w-0 max-w-[90%] grid-cols-1 gap-1.5 bg-muted px-4 leading-6", ownMessage ? "ml-auto" : "mr-auto",
-    spacious ? "rounded-2xl py-3 text-[0.9375rem] sm:max-w-[78%]" : "rounded-xl rounded-br-md py-2.5 text-sm sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id}>
-    {!ownMessage && <span className="break-words text-xs font-medium">{m.author_name || m.author_user_id}</span>}
-    {targetLabel}<div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</div>
-    <MessageFiles files={m.attachments} onOpen={onOpenFile} /><MessageErrors message={m}/>
+ if (m.author_role === 'user') {
+  return <div className={cn("grid min-w-0 max-w-[90%] grid-cols-1 gap-1", ownMessage ? "ml-auto justify-items-end" : "mr-auto justify-items-start",
+    spacious ? "sm:max-w-[78%]" : "sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id}>
+    <span className="max-w-full px-1 text-sm font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+    <div className={cn("grid w-fit min-w-0 max-w-full grid-cols-1 gap-1.5 bg-muted px-4 leading-6",
+      spacious ? "rounded-2xl py-3 text-[0.9375rem]" : "rounded-xl py-2.5 text-sm")}>
+      {recipients}
+      {m.content && <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</div>}
+      <MessageFiles files={m.attachments} onOpen={onOpenFile} />
+      {errors}
+    </div>
   </div>;
  }
  return <div className="grid min-w-0 grid-cols-1 gap-2" title={fmtTime(m.created_at)} data-message-id={m.id}>
-  {m.author_agent_id && <div className="flex min-w-0 items-center gap-2.5 text-sm">
-    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-3.5" aria-hidden="true" /></span>
-    <span className="min-w-0 break-words [overflow-wrap:anywhere]"><span className="font-semibold">@{m.author_agent_id}</span>{m.author_name && <span className="ml-2 text-xs text-muted-foreground">{m.author_name}</span>}</span>
-  </div>}
+  <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-3.5" aria-hidden="true" /></span>
+      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+    </span>
+    {runDetails}
+  </div>
+  {recipients}
   <Markdown density={spacious ? 'document' : 'compact'}>{m.content}</Markdown>
   <MessageFiles files={m.attachments} onOpen={onOpenFile} />
-  {targetLabel}
-  <MessageErrors message={m} />
+  {errors}
  </div>;
 }
 
-function MessageErrors({message}:{message:Message}) {
- const t=useT();
- return Object.entries(message.agent_errors ?? {}).map(([agent,receipt])=><p key={agent} className={cn('break-words text-xs',receipt.uncertain?'text-muted-foreground':'text-destructive')} data-message-error={agent}>@{agent} · {t(receipt.uncertain?'run.unconfirmed':'run.rejected')}：{receipt.error}</p>);
+function MessageErrors({ message, agentNames }: { message: Message; agentNames: Map<string, string> }) {
+ const t = useT();
+ return Object.entries(message.agent_errors ?? {}).map(([agent, receipt]) => <p key={agent}
+   className={cn('break-words text-xs', receipt.uncertain ? 'text-muted-foreground' : 'text-destructive')} data-message-error={agent}>
+   {agentNames.get(agent) || agent} · {t(receipt.uncertain ? 'run.unconfirmed' : 'run.rejected')}：{receipt.error}
+ </p>);
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -429,26 +483,45 @@ const runSummaryStyles = {
   cancelled: { Icon: CircleMinus, className: 'text-muted-foreground' },
 } satisfies Record<Run['status'], { Icon: typeof CircleCheck; className: string }>;
 
-function RunView({run,messages,round,conversation,canManage,onOpenFile}:RunViewProps){
+function runDuration(seconds: number, locale: string) {
+ const units = [
+   ['hour', Math.floor(seconds / 3600)],
+   ['minute', Math.floor(seconds / 60) % 60],
+   ['second', seconds % 60],
+ ] as const;
+ return units.filter(([, count]) => count > 0).map(([unit, count]) =>
+   new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short' }).format(count)).join(' ');
+}
+
+function RunView({ run, agentName, inline, messages, round, conversation, canManage, onOpenFile }: RunViewProps & {
+  agentName: string; inline: boolean;
+}) {
  const t = useT();
+ const locale = useLocale();
  const [open, setOpen] = useState(false);
  const { Icon, className } = runSummaryStyles[run.status];
  const status = t(`run.status.${run.status}`);
- return <section data-run-id={run.id} aria-label={`${t('run.label')} @${run.agent_id}`}><Dialog open={open} onOpenChange={setOpen}>
-  <DialogTrigger type="button" title={t('run.details')} data-run-summary className={cn(
+ const elapsed = run.updated_at - run.created_at;
+ const summary = run.status === 'completed' && elapsed > 0 ? t('run.workedFor', { duration: runDuration(elapsed, locale) }) : status;
+ const detailsLabel = t('mention.detailsFor', { agent: agentName });
+ return <div className="min-w-0" data-run-id={run.id}><Dialog open={open} onOpenChange={setOpen}>
+  <DialogTrigger type="button" aria-label={detailsLabel} title={detailsLabel} data-run-summary className={cn(
     'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
     className,
    )}>
-    <Icon className={cn('size-3.5', run.status === 'running' && 'animate-spin')} aria-hidden="true" />
-    <span className="shrink-0">{status}</span>
-    <span className="min-w-0 truncate">@{run.agent_id}</span>
-    <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
+    {!inline && <>
+     <Icon className={cn('size-3.5 shrink-0', run.status === 'running' && 'animate-spin')} aria-hidden="true" />
+     <span className="min-w-0 truncate font-medium">{agentName}</span>
+     <span aria-hidden="true">·</span>
+    </>}
+    <span className="min-w-0">{summary}</span>
+    <Info className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
   </DialogTrigger>
   <DialogContent showCloseButton={false} className="block max-h-[85dvh] overflow-x-hidden [overflow-wrap:anywhere] sm:max-w-2xl" data-run-detail={run.id}>
    <div className="flex items-start justify-between gap-3">
     <div className="min-w-0">
-     <DialogTitle className="font-semibold">@{run.agent_id} · {t('run.details')}</DialogTitle>
-     <DialogDescription className="mt-1 text-xs text-muted-foreground">{status}</DialogDescription>
+     <DialogTitle className="font-semibold">{agentName} · {t('run.details')}</DialogTitle>
+     <DialogDescription className="mt-1 text-xs text-muted-foreground">{summary}</DialogDescription>
     </div>
     <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
    </div>
@@ -462,7 +535,7 @@ function RunView({run,messages,round,conversation,canManage,onOpenFile}:RunViewP
    </dl>
    {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} canManage={canManage} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
   </DialogContent>
- </Dialog></section>;
+ </Dialog></div>;
 }
 
 function RunDetails({run,messages,round,conversation,canManage,onOpenFile}:RunViewProps){
