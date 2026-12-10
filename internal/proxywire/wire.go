@@ -2,6 +2,8 @@
 package proxywire
 
 import (
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -30,11 +32,60 @@ func Endpoint() securews.Endpoint {
 func ValidName(name string) bool { return namePattern.MatchString(name) }
 
 type Registration struct {
-	Names []string `json:"names"`
+	Names     []string          `json:"names"`
+	Reload    bool              `json:"reload,omitempty"`
+	Revisions map[string]uint64 `json:"revisions,omitempty"`
 }
 
 type Registered struct {
-	OK bool `json:"ok"`
+	OK     bool `json:"ok"`
+	Reload bool `json:"reload,omitempty"`
+}
+
+// Reload messages use length-prefixed JSON on the dedicated yamux control stream.
+const MaxControlFrame = 8 << 10
+
+func WriteControl(w io.Writer, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if len(data) > MaxControlFrame {
+		return errors.New("proxy control frame too large")
+	}
+	var header [4]byte
+	binary.BigEndian.PutUint32(header[:], uint32(len(data)))
+	_, err = w.Write(append(header[:], data...))
+	return err
+}
+
+func ReadControl(r io.Reader, value any) error {
+	var header [4]byte
+	if _, err := io.ReadFull(r, header[:]); err != nil {
+		return err
+	}
+	size := binary.BigEndian.Uint32(header[:])
+	if size == 0 || size > MaxControlFrame {
+		return errors.New("invalid proxy control frame length")
+	}
+	data := make([]byte, size)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return err
+	}
+	return json.Unmarshal(data, value)
+}
+
+func WriteRevision(w io.Writer, revision uint64) error {
+	var data [8]byte
+	binary.BigEndian.PutUint64(data[:], revision)
+	_, err := w.Write(data[:])
+	return err
+}
+
+func ReadRevision(r io.Reader) (uint64, error) {
+	var data [8]byte
+	_, err := io.ReadFull(r, data[:])
+	return binary.BigEndian.Uint64(data[:]), err
 }
 
 func Config(windowMiB, streams int) (*yamux.Config, error) {

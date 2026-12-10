@@ -58,15 +58,8 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tunnel.Close()
-	d := &deviceTunnel{owner: device.owner, session: tunnel, slots: make(chan struct{}, s.maxStreams), targets: make(map[string]*http.Transport, len(registration.Names))}
-	for _, name := range registration.Names {
-		d.targets[name] = d.transport(name)
-	}
-	defer func() {
-		for _, t := range d.targets {
-			t.CloseIdleConnections()
-		}
-	}()
+	d := &deviceTunnel{owner: device.owner, session: tunnel, slots: make(chan struct{}, s.maxStreams)}
+	d.setTargets(ctx, registration)
 
 	key := device.key
 	s.mu.Lock()
@@ -77,6 +70,7 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 	validateCancel()
 	if err != nil {
 		s.mu.Unlock()
+		d.closeTargets()
 		return
 	}
 	old := s.tunnels[key]
@@ -85,14 +79,7 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 	if old != nil {
 		old.session.Close()
 	}
-	go func() {
-		// Only Server opens streams. An authenticated device may not originate
-		// arbitrary server-side TCP connections.
-		if stream, err := tunnel.AcceptStream(); err == nil {
-			stream.Close()
-			cancel()
-		}
-	}()
+	go s.deviceStreams(ctx, cancel, key, d, registration.Reload)
 	<-s.authSlots
 	authSlot = false
 	defer func() {
@@ -101,6 +88,7 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 			delete(s.tunnels, key)
 		}
 		s.mu.Unlock()
+		d.closeTargets()
 	}()
 	ticker := time.NewTicker(checkInterval)
 	defer ticker.Stop()
@@ -157,17 +145,19 @@ func (s *Server) authenticate(ctx context.Context, c *securews.Channel, p secure
 		_ = c.Write(ctx, proxywire.Registered{})
 		return securews.Peer{}, deviceIdentity{}, reg, errors.New("invalid proxy forward registration")
 	}
-	err = c.Write(ctx, proxywire.Registered{OK: true})
+	err = c.Write(ctx, proxywire.Registered{OK: true, Reload: reg.Reload})
 	return cert, deviceIdentity{deviceKey{device.WorkspaceID, device.ID}, device.UserID}, reg, err
 }
 
 func validRegistration(reg proxywire.Registration) bool {
-	if len(reg.Names) == 0 || len(reg.Names) > proxywire.MaxForwards {
+	if len(reg.Names) > proxywire.MaxForwards ||
+		(reg.Reload && len(reg.Revisions) != len(reg.Names)) ||
+		(!reg.Reload && (len(reg.Names) == 0 || len(reg.Revisions) != 0)) {
 		return false
 	}
 	seen := make(map[string]bool, len(reg.Names))
 	for _, name := range reg.Names {
-		if seen[name] || !proxywire.ValidName(name) {
+		if seen[name] || !proxywire.ValidName(name) || (reg.Reload && reg.Revisions[name] == 0) {
 			return false
 		}
 		seen[name] = true
@@ -175,9 +165,9 @@ func validRegistration(reg proxywire.Registration) bool {
 	return true
 }
 
-func (d *deviceTunnel) transport(name string) *http.Transport {
+func (d *deviceTunnel) transport(name string, revision uint64) *http.Transport {
 	return &http.Transport{
-		DialContext:  func(ctx context.Context, _, _ string) (net.Conn, error) { return d.dial(ctx, name) },
+		DialContext:  func(ctx context.Context, _, _ string) (net.Conn, error) { return d.dial(ctx, name, revision) },
 		MaxIdleConns: 2, MaxIdleConnsPerHost: 2, IdleConnTimeout: 15 * time.Second,
 		DisableCompression: true,
 	}
@@ -195,7 +185,7 @@ func (c *limitedConn) Close() error {
 	return err
 }
 
-func (d *deviceTunnel) dial(ctx context.Context, name string) (net.Conn, error) {
+func (d *deviceTunnel) dial(ctx context.Context, name string, revision uint64) (net.Conn, error) {
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -211,14 +201,14 @@ func (d *deviceTunnel) dial(ctx context.Context, name string) (net.Conn, error) 
 		return nil, err
 	}
 	conn := &limitedConn{Conn: stream, release: func() { <-d.slots }}
-	if err = confirmDial(ctx, conn, name); err != nil {
+	if err = confirmDial(ctx, conn, name, revision); err != nil {
 		conn.Close()
 		return nil, err
 	}
 	return conn, nil
 }
 
-func confirmDial(ctx context.Context, c net.Conn, name string) error {
+func confirmDial(ctx context.Context, c net.Conn, name string, revision uint64) error {
 	ctx, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
@@ -228,6 +218,9 @@ func confirmDial(ctx context.Context, c net.Conn, name string) error {
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() { _ = c.SetDeadline(time.Now()); close(done) })
 	err := proxywire.WriteName(c, name)
+	if err == nil && revision != 0 {
+		err = proxywire.WriteRevision(c, revision)
+	}
 	if err == nil {
 		err = proxywire.ReadDialResult(c)
 	}

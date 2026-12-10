@@ -10,9 +10,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +26,7 @@ import (
 	"github.com/memory-co/agentuse/internal/securews"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/test/e2e/e2eutil"
+	"gopkg.in/yaml.v3"
 )
 
 const previewMainOrigin = "https://agentuse.example.test"
@@ -104,9 +108,11 @@ func TestDeviceProxy(t *testing.T) {
 			return
 		}
 		defer ws.CloseNow()
-		typ, body, err := ws.Read(r.Context())
-		if err == nil {
-			_ = ws.Write(r.Context(), typ, body)
+		for {
+			typ, body, err := ws.Read(r.Context())
+			if err != nil || ws.Write(r.Context(), typ, body) != nil {
+				return
+			}
 		}
 	})
 	upstream := httptest.NewServer(mux)
@@ -115,11 +121,36 @@ func TestDeviceProxy(t *testing.T) {
 		fmt.Fprint(w, "docs preview ", r.URL.RequestURI())
 	}))
 	defer docsUpstream.Close()
-	startProxy := func() *e2eutil.Proc {
-		return e2eutil.Start(t, exec.Command(proxyBin, "--server", address, "--credentials", credentialsPath,
-			"--forward", "web="+strings.TrimPrefix(upstream.URL, "http://"),
-			"--forward", "docs="+strings.TrimPrefix(docsUpstream.URL, "http://")))
+	replacement := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "replacement docs ", r.URL.RequestURI())
+	}))
+	defer replacement.Close()
+	configPath := filepath.Join(t.TempDir(), "proxy.yaml")
+	webPort, err := strconv.Atoi(strings.TrimPrefix(upstream.URL, "http://127.0.0.1:"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	docsAddress := strings.TrimPrefix(docsUpstream.URL, "http://")
+	writeConfig := func(forwards map[string]any) {
+		t.Helper()
+		raw, err := yaml.Marshal(map[string]any{"server": address, "credentials": credentialsPath, "forwards": forwards})
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := configPath + ".next"
+		if err = os.WriteFile(next, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Rename(next, configPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	initialForwards := map[string]any{"web": webPort, "docs": docsAddress}
+	writeConfig(initialForwards)
+	startProxy := func() *e2eutil.Proc {
+		return e2eutil.Start(t, exec.Command(proxyBin, "--config", configPath))
+	}
+
 	worker := startProxy()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
@@ -158,7 +189,7 @@ func TestDeviceProxy(t *testing.T) {
 		}
 		return resp, string(raw)
 	}
-	waitOnline := func(want bool) {
+	waitOnline := func(want ...string) {
 		e2eutil.WaitFor(t, 12*time.Second, "proxy forward state", func() bool {
 			resp, body := request("GET", previewDashboardPath+"/forwards", "", token, "", "", nil)
 			if resp.StatusCode != 200 {
@@ -171,16 +202,14 @@ func TestDeviceProxy(t *testing.T) {
 			if err := json.Unmarshal([]byte(body), &forwards); err != nil {
 				t.Fatal(err)
 			}
-			online := make(map[string]bool)
+			var online []string
 			for _, forward := range forwards {
 				if forward.Online {
-					online[forward.Name] = true
+					online = append(online, forward.Name)
 				}
 			}
-			if want {
-				return len(online) == 2 && online["web"] && online["docs"]
-			}
-			return len(online) == 0
+			slices.Sort(online)
+			return slices.Equal(online, want)
 		})
 	}
 	assertStatus := func(resp *http.Response, want int, body string) {
@@ -189,7 +218,7 @@ func TestDeviceProxy(t *testing.T) {
 			t.Fatalf("status %d, want %d: %s", resp.StatusCode, want, body)
 		}
 	}
-	waitOnline(true)
+	waitOnline("docs", "web")
 	save := func(name, visibility string, want int) string {
 		t.Helper()
 		raw, _ := json.Marshal(map[string]string{"device_id": id, "name": name, "visibility": visibility})
@@ -322,13 +351,62 @@ func TestDeviceProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal("preview WebSocket upgrade", err)
 	}
-	if err = ws.Write(ctx, websocket.MessageText, []byte("echo")); err != nil {
-		t.Fatal(err)
+	defer ws.CloseNow()
+	checkWebSocket := func(value string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if err := ws.Write(ctx, websocket.MessageText, []byte(value)); err != nil {
+			t.Fatal(err)
+		}
+		_, message, err := ws.Read(ctx)
+		if err != nil || string(message) != value {
+			t.Fatal("existing preview WebSocket was interrupted", err)
+		}
 	}
-	_, message, err := ws.Read(ctx)
+	checkWebSocket("before reload")
+	writeConfig(map[string]any{"web": webPort, "docs": "192.0.2.5:4000", "status": docsAddress})
+	e2eutil.WaitFor(t, 5*time.Second, "invalid proxy configuration reported", func() bool {
+		return strings.Contains(worker.Output(), "keeping the last valid proxy configuration")
+	})
+	waitOnline("docs", "web")
+	checkDocs("/after-invalid-config")
+	checkWebSocket("after invalid reload")
+
+	writeConfig(map[string]any{"web": webPort, "docs": strings.TrimPrefix(replacement.URL, "http://"), "status": docsAddress})
+	waitOnline("docs", "status", "web")
+	e2eutil.WaitFor(t, 5*time.Second, "changed port reached by same preview", func() bool {
+		response, body := request("GET", "/new-port", docsHost, "", "", "", nil, docsCookie)
+		return response.StatusCode == 200 && body == "replacement docs /new-port"
+	})
+	statusID := save("status", "private", 200)
+	statusHost := statusID + ".preview.example.net"
+	statusCookie := exchange(statusHost, open(previewDashboardPath+"/previews/"+statusID, token, 200), 303)
+	resp, body = request("GET", "/new-forward", statusHost, "", "", "", nil, statusCookie)
+	assertStatus(resp, 200, body)
+	if body != "docs preview /new-forward" {
+		t.Fatal("added port reached wrong target", body)
+	}
+	checkWebSocket("after changed and added forwards")
+
+	writeConfig(map[string]any{"web": webPort})
+	waitOnline("web")
+	resp, body = request("GET", "/", docsHost, "", "", "", nil, docsCookie)
+	assertStatus(resp, 502, body)
+	checkWebSocket("after removed forward")
+	writeConfig(initialForwards)
+	waitOnline("docs", "web")
+	checkDocs("/after-restoring-port")
+	checkWebSocket("after restored forward")
 	ws.CloseNow()
-	if err != nil || string(message) != "echo" {
-		t.Fatal("preview WebSocket round trip", err)
+
+	writeConfig(map[string]any{})
+	waitOnline()
+	writeConfig(initialForwards)
+	waitOnline("docs", "web")
+	checkDocs("/after-empty-forward-list")
+	if strings.Count(worker.Output(), "connected to ") != 1 {
+		t.Fatal("hot reload reconnected the device data channel")
 	}
 
 	if updated := save("web", "workspace", 200); updated != pid {
@@ -341,11 +419,11 @@ func TestDeviceProxy(t *testing.T) {
 	resp, body = request("GET", "/", host, "", "", "", nil, memberCookie)
 	assertStatus(resp, 403, body)
 	worker.Stop()
-	waitOnline(false)
+	waitOnline()
 	resp, body = request("GET", "/", host, "", "", "", nil, ownerCookie)
 	assertStatus(resp, 502, body)
 	worker = startProxy()
-	waitOnline(true)
+	waitOnline("docs", "web")
 	resp, body = request("GET", "/", host, "", "", "", nil, ownerCookie)
 	assertStatus(resp, 200, body)
 	resp, body = request("DELETE", path, "", token, "", "", nil)
@@ -356,7 +434,7 @@ func TestDeviceProxy(t *testing.T) {
 	if _, err = api.ResetDevice(ctx, "", id); err != nil {
 		t.Fatal(err)
 	}
-	waitOnline(false)
+	waitOnline()
 	worker.Stop()
 }
 

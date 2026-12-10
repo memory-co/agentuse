@@ -191,10 +191,10 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 	p := s.previews[id]
 	grant, ok := s.grants[key]
 	allowed := ok && grant.preview == id && time.Now().Before(grant.deadline) && p != nil && p.allows(grant.user)
-	var transport *http.Transport
+	var target *tunnelTarget
 	if allowed {
 		if tunnel := s.tunnels[p.key.deviceKey]; tunnel != nil && tunnel.owner == p.owner {
-			transport = tunnel.targets[p.key.name]
+			target = tunnel.targets[p.key.name]
 		}
 	}
 	s.mu.Unlock()
@@ -202,7 +202,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 		http.Error(w, "preview session invalid or expired", http.StatusForbidden)
 		return
 	}
-	if transport == nil {
+	if target == nil {
 		http.Error(w, "the preview device port is offline", http.StatusBadGateway)
 		return
 	}
@@ -210,10 +210,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 	defer cancel()
 	stop := context.AfterFunc(p.ctx, cancel)
 	defer stop()
+	stopTarget := context.AfterFunc(target.lifetime.ctx, cancel)
+	defer stopTarget()
 	go s.watchAccess(ctx, cancel, key, p, grant.user)
 
 	reverse := httputil.ReverseProxy{
-		Transport: transport,
+		Transport: target.transport,
 		Rewrite: func(req *httputil.ProxyRequest) {
 			req.Out.URL.Scheme = "http"
 			req.Out.URL.Host = "preview"

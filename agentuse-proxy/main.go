@@ -11,9 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,13 +58,15 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	fs := command.NewFlags("agentuse-proxy")
-	server := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "registered AgentUse Server URL")
-	credential := fs.String("credentials", "", "path to the registered device's device.json")
-	window := fs.Int("stream-window-mib", proxywire.DefaultWindowMiB, "maximum receive window per stream in MiB")
-	limit := fs.Int("max-streams", proxywire.DefaultStreams, "maximum concurrent local connections")
+	var defaults settings
+	path := fs.String("config", "", "YAML proxy configuration; forwards reload automatically")
+	fs.StringVar(&defaults.Server, "server", os.Getenv("AGENTUSE_SERVER"), "registered AgentUse Server URL")
+	fs.StringVar(&defaults.Credentials, "credentials", "", "path to the registered device's device.json")
+	fs.IntVar(&defaults.WindowMiB, "stream-window-mib", proxywire.DefaultWindowMiB, "maximum receive window per stream in MiB")
+	fs.IntVar(&defaults.MaxStreams, "max-streams", proxywire.DefaultStreams, "maximum concurrent local connections")
 	showVersion := fs.Bool("version", false, "print the binary version")
-	targets := forwards{}
-	fs.Var(targets, "forward", "NAME=PORT or NAME=LOOPBACK:PORT (repeatable)")
+	defaults.Forwards = make(forwards)
+	fs.Var(defaults.Forwards, "forward", "NAME=PORT or NAME=LOOPBACK:PORT (repeatable)")
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}
@@ -77,27 +77,24 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(version.Version)
 		return nil
 	}
-	u, err := url.Parse(*server)
-	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
-		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return errors.New("a valid --server HTTP(S) URL is required")
-	}
-	if *credential == "" || len(targets) == 0 {
-		return errors.New("--credentials and at least one --forward are required")
-	}
-	config, err := proxywire.Config(*window, *limit)
+	loader := settingsLoader{path: *path, defaults: defaults, flags: fs}
+	cfg, err := loader.load()
 	if err != nil {
 		return err
 	}
-
-	names := make([]string, 0, len(targets))
-	for name := range targets {
-		names = append(names, name)
+	config, err := proxywire.Config(cfg.WindowMiB, cfg.MaxStreams)
+	if err != nil {
+		return err
 	}
-	slices.Sort(names)
+	source := newForwardSource(cfg.Forwards)
+	if *path != "" {
+		watch, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go source.watch(watch, loader, cfg)
+	}
 	backoff := time.Second
 	for ctx.Err() == nil {
-		online, err := connect(ctx, *server, *credential, targets, names, config, *limit)
+		online, err := connect(ctx, cfg, source, config, *path != "")
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -117,12 +114,12 @@ func run(ctx context.Context, args []string) error {
 	return nil
 }
 
-func connect(ctx context.Context, server, credential string, targets forwards, names []string, config *yamux.Config, limit int) (bool, error) {
-	creds, err := securews.LoadCredentials(credential)
+func connect(ctx context.Context, cfg settings, source *forwardSource, config *yamux.Config, reload bool) (bool, error) {
+	creds, err := securews.LoadCredentials(cfg.Credentials)
 	if err != nil {
 		return false, err
 	}
-	c, result, err := securews.AuthenticateEndpoint(ctx, server, creds, proxywire.Endpoint())
+	c, result, err := securews.AuthenticateEndpoint(ctx, cfg.Server, creds, proxywire.Endpoint())
 	if err != nil {
 		return false, err
 	}
@@ -130,7 +127,9 @@ func connect(ctx context.Context, server, credential string, targets forwards, n
 	register, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
 	defer cancel()
 	c.Limit = 8 << 10
-	if err := c.Write(register, proxywire.Registration{Names: names}); err != nil {
+	targets := snapshot(nil, *source.current.Load(), 1)
+	registration := targets.registration(reload)
+	if err := c.Write(register, registration); err != nil {
 		return false, err
 	}
 	var response proxywire.Registered
@@ -147,8 +146,24 @@ func connect(ctx context.Context, server, credential string, targets forwards, n
 	defer tunnel.Close()
 	stop := context.AfterFunc(ctx, func() { tunnel.Close() })
 	defer stop()
-	log.Printf("connected to %s as %s/%s, forwards: %s", server, result.WorkspaceID, result.DeviceID, strings.Join(names, ", "))
-	slots := make(chan struct{}, limit)
+	state := newConnectedForwards(targets, response.Reload)
+	if reload && response.Reload {
+		control, err := tunnel.OpenStream()
+		if err != nil {
+			return false, err
+		}
+		defer control.Close()
+		go func() {
+			if err := state.reload(ctx, tunnel.CloseChan(), source, control); err != nil {
+				log.Printf("proxy configuration channel ended: %v", err)
+				tunnel.Close()
+			}
+		}()
+	} else if reload {
+		log.Print("Server does not support hot reload; configuration changes will apply on reconnect")
+	}
+	log.Printf("connected to %s as %s/%s, forwards: %s", cfg.Server, result.WorkspaceID, result.DeviceID, strings.Join(registration.Names, ", "))
+	slots := make(chan struct{}, cfg.MaxStreams)
 	for {
 		stream, err := tunnel.AcceptStream()
 		if err != nil {
@@ -158,7 +173,7 @@ func connect(ctx context.Context, server, credential string, targets forwards, n
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
-				serveForward(ctx, stream, targets)
+				serveForward(ctx, stream, state)
 			}()
 		default:
 			stream.Close()
@@ -166,7 +181,7 @@ func connect(ctx context.Context, server, credential string, targets forwards, n
 	}
 }
 
-func serveForward(ctx context.Context, stream net.Conn, targets forwards) {
+func serveForward(ctx context.Context, stream net.Conn, targets *connectedForwards) {
 	defer stream.Close()
 	deadline := time.Now().Add(proxywire.DialTimeout)
 	_ = stream.SetDeadline(deadline)
@@ -174,7 +189,7 @@ func serveForward(ctx context.Context, stream net.Conn, targets forwards) {
 	if err != nil {
 		return
 	}
-	address, ok := targets[name]
+	address, ok := targets.lookup(stream, name)
 	if !ok {
 		_ = proxywire.WriteDialResult(stream, false)
 		return

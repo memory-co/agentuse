@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -71,7 +70,7 @@ type forwardKey struct {
 type deviceTunnel struct {
 	owner   string
 	session *yamux.Session
-	targets map[string]*http.Transport
+	targets map[string]*tunnelTarget
 	slots   chan struct{}
 }
 

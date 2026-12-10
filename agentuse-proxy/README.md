@@ -28,6 +28,26 @@ Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WIND
 
 Register the AgentUse Client first. Use the `credentials_file` for this Server and workspace from `~/.agentuse/endpoints.yaml`. Run the proxy under the same operating-system account so it can read the registered credentials.
 
+`proxy.yaml`
+
+```yaml
+server: https://agentuse.example.com
+credentials: /path/to/device.json
+forwards:
+  web: 3000
+  docs: "[::1]:4000"
+```
+
+```sh
+agentuse-proxy --config proxy.yaml
+```
+
+The process checks the file about once per second. Adding, changing, or removing a forward updates its registration over the existing `/data` connection. Unchanged forwards keep their connections and WebSockets. A changed port keeps its preview URL. New requests go to the new port and requests already in progress can finish on the old one. Removing a forward takes its preview offline and closes its streams. Use `forwards: {}` to disable all forwards while keeping the process connected.
+
+Publish the configuration by writing a complete file and renaming it into place. Invalid or missing files leave the last valid configuration in effect. Changes to `server`, `credentials`, `stream_window_mib` or `max_streams` require a restart. Use a Server that supports reload to apply updates on the live connection.
+
+Command-line flags also work for static forwards or to override file values. A `--forward` overrides the file entry with the same name.
+
 ```sh
 go build -o bin/agentuse-proxy ./agentuse-proxy
 
