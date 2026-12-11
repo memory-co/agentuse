@@ -109,7 +109,14 @@ func (s *Service) Snapshot() any {
 	}
 	return map[string]any{"endpoints": eps, "active_sessions": running}
 }
-func (s *Service) Harnesses() any { items, _ := s.Harness.Probe(); return items }
+func (s *Service) Harnesses() any {
+	// The inventory includes downloads that arrived after standalone execution froze its paths.
+	items, err := (harness.Service{Root: s.Harness.Root}).Probe()
+	if err != nil {
+		items, _ = s.Harness.Probe()
+	}
+	return items
+}
 
 func (s *Service) Run(ctx context.Context) error {
 	defer s.Close()

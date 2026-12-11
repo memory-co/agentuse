@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 
 type LocalHarness = { name: string; version?: string; found: boolean; disabled?: boolean };
 
-export function HarnessCatalog({ load }: { load: (signal: AbortSignal) => Promise<{ items: LocalHarness[] }> }) {
+export function HarnessCatalog({ load }: { load: (signal: AbortSignal) => Promise<LocalHarness[]> }) {
   return <Dialog.Root>
     <Dialog.Trigger asChild>
       <Button variant="ghost" className="justify-start" aria-label="本机运行框架">
@@ -25,13 +25,13 @@ export function HarnessCatalog({ load }: { load: (signal: AbortSignal) => Promis
   </Dialog.Root>;
 }
 
-function InstalledHarnesses({ load }: { load: (signal: AbortSignal) => Promise<{ items: LocalHarness[] }> }) {
-  const list = useQuery({ queryKey: ['local-harnesses'], queryFn: ({ signal }) => load(signal) });
+function InstalledHarnesses({ load }: { load: (signal: AbortSignal) => Promise<LocalHarness[]> }) {
+  const list = useQuery({ queryKey: ['installed-harnesses'], queryFn: ({ signal }) => load(signal) });
   if (list.isPending) return <p className="text-sm text-muted-foreground">正在读取…</p>;
   if (list.isError) return <p className="text-sm">读取失败。{list.error.message}</p>;
-  if (!list.data.items.length) return <p className="text-sm text-muted-foreground">本机还没有运行框架。连接 Server 同步，或用 <code>agentuse harnesses --install</code> 导入 ZIP。</p>;
+  if (!list.data.length) return <p className="text-sm text-muted-foreground">本机还没有运行框架。连接 Server 同步，或用 <code>agentuse harnesses --install</code> 导入 ZIP。</p>;
   return <ul className="divide-y rounded-lg border px-2">
-    {list.data.items.map(adapter => <li key={adapter.name} className="flex flex-wrap justify-between gap-2 px-2 py-2.5 text-sm">
+    {list.data.map(adapter => <li key={adapter.name} className="flex flex-wrap justify-between gap-2 px-2 py-2.5 text-sm">
       <span className="font-medium">{adapter.name}</span>
       <span className="text-muted-foreground">{adapter.version || '—'} · {adapter.disabled ? '已禁用' : adapter.found ? '可用' : '依赖未就绪'}</span>
     </li>)}
