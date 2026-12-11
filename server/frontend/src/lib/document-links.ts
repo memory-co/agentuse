@@ -17,6 +17,8 @@ const routes = new Map([
   ['platform/settingService/readme.md', '/settings/design/setting'],
   ['platform/agentService/readme.md', '/settings/design/agent'],
   ['server/devices/schema/readme.md', '/devices/help/schema'],
+  ['server/harnessctl/use/readme.md', '/settings/harnesses/help/use'],
+  ['server/harnessctl/claude-code/readme.md', '/settings/harnesses/help/claude-code'],
   ['server/assets/use/readme.md', '/assets/help/use'],
   ['server/issues/use/readme.md', '/issues/help/use'],
   ['server/explorer/use/readme.md', '/explorer/help/use'],

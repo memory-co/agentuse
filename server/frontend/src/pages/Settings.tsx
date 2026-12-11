@@ -6,6 +6,7 @@ import { ItemIconPicker } from '@/components/ItemIconPicker';
 import { ErrorState } from '@/components/Shared';
 import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
+import { HelpLink } from '@/components/PageHelp';
 import { platformDocs } from '@/help/platform';
 import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
@@ -121,7 +122,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     </>}</WorkspaceSidebar>
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <SettingsHeader title={isMembers ? t('workspace.members') : active.label} icon={active.icon}
-        action={isMembers ? <AddMember /> : undefined} />
+        action={isMembers ? <AddMember /> : active.id === 'harnesses' ? <HelpLink section="harnesses" iconOnly /> : undefined} />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-5xl p-4 sm:px-8 sm:py-7">{content}</div>
       </div>

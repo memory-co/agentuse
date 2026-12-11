@@ -151,7 +151,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
         </>} />}
       </Explore>;
   }
-  const sectionLabel = destinations.find(item => item.id === section)?.label ?? 'nav.explore';
+  const sectionLabel = help?.section === 'harnesses' ? 'nav.harnesses' : destinations.find(item => item.id === section)?.label ?? 'nav.explore';
   const account = <ProfileMenu me={me} workspace={workspace} workspaces={workspaces} canCreate={instanceAdmin}
     settingsActive={section === 'settings'} />;
 

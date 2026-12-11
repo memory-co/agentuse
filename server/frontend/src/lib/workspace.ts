@@ -9,10 +9,11 @@ const lastWorkspaceKey = 'agentuse.workspace';
 const businessResource = /^\/api\/(agents|assets|browser|conversations|devices|explore|harnesses|issues|models|skills|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/(default|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=\/|$)/;
 const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|more|settings|skills|users|harnesses|upgrades)(?:\/|$)/;
-export const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets'] as const;
+const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets', 'harnesses'] as const;
 export type HelpSection = typeof helpSections[number];
 export const helpTopics = ['use', 'api', 'schema', 'faq'] as const;
-export type HelpTopicID = typeof helpTopics[number];
+export const harnessHelpTopics = ['use', 'claude-code'] as const;
+export type HelpTopicID = typeof helpTopics[number] | typeof harnessHelpTopics[number];
 const navigationEvent = 'agentuse:navigate';
 
 function itemCode(id: string) {
@@ -20,11 +21,22 @@ function itemCode(id: string) {
     ?.find(workspace => workspace.workspace_id === id)?.item_code || defaultItemCode;
 }
 
+function helpBase(section: HelpSection) {
+  return section === 'harnesses' ? 'settings/harnesses' : section;
+}
+
+export function helpHref(section: HelpSection, topic: HelpTopicID = 'use') {
+  return workspaceHref(`/${helpBase(section)}/help/${topic}`);
+}
+
 export function helpRoute(path: string) {
-  const [section, help, topic, extra] = workspaceRoute(path).split('/');
-  if (help !== 'help' || extra || !helpSections.includes(section as HelpSection)) return undefined;
-  if (topic && !helpTopics.includes(topic as HelpTopicID)) return undefined;
-  return { section: section as HelpSection, topic: (topic || 'use') as HelpTopicID };
+  const match = /^(.+)\/help(?:\/([^/]*))?\/?$/.exec(workspaceRoute(path));
+  if (!match) return undefined;
+  const section = helpSections.find(value => helpBase(value) === match[1]);
+  if (!section) return undefined;
+  const topics: readonly HelpTopicID[] = section === 'harnesses' ? harnessHelpTopics : helpTopics;
+  const topic = topics.find(value => value === (match[2] || 'use'));
+  return topic ? { section, topic } : undefined;
 }
 
 function isWorkspacePath(path: string) {
@@ -42,8 +54,10 @@ function previousWorkspacePage(path: string) {
   const match = workspacePrefix.exec(path);
   if (!help || !match || !isWorkspacePath(previousPath) || helpRoute(previousPath)) return undefined;
   if (workspacePrefix.exec(previousPath)?.[1] !== match[1]) return undefined;
-  const [section] = workspaceRoute(previousPath).split('/');
-  if (section === help.section || (help.section === 'explorer' && ['explore', 'conversations', ''].includes(section))) return previous;
+  const route = workspaceRoute(previousPath);
+  const base = helpBase(help.section);
+  if (route === base || route.startsWith(base + '/') ||
+    (help.section === 'explorer' && ['explore', 'conversations', ''].includes(route.split('/')[0]))) return previous;
 }
 
 export function currentWorkspaceID() {
@@ -78,7 +92,7 @@ export function canonicalItemHref(path: string) {
 }
 
 export function helpBackHref(section: HelpSection) {
-  return previousWorkspacePage(location.pathname) ?? workspaceHref('/' + section);
+  return previousWorkspacePage(location.pathname) ?? workspaceHref('/' + helpBase(section));
 }
 
 export function subscribeNavigation(change: () => void) {

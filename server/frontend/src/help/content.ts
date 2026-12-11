@@ -1,7 +1,7 @@
 import { BookOpen, Braces, CircleHelp, Plug } from 'lucide-react';
 import type { HelpTopic } from '@/components/PageHelp';
 import type { Locale } from '@/lib/i18n';
-import { helpTopics, type HelpSection } from '@/lib/workspace';
+import { harnessHelpTopics, helpTopics, type HelpSection } from '@/lib/workspace';
 import { exploreHelp } from './explore';
 import assetUseZh from '../../../../docs/server/assets/use/readme.md?raw';
 import assetUseEn from '../../../../docs/server/assets/use/readme.en.md?raw';
@@ -9,6 +9,11 @@ import issueUseZh from '../../../../docs/server/issues/use/readme.md?raw';
 import issueUseEn from '../../../../docs/server/issues/use/readme.en.md?raw';
 import deviceSchemaZh from '../../../../docs/server/devices/schema/readme.md?raw';
 import deviceSchemaEn from '../../../../docs/server/devices/schema/readme.en.md?raw';
+import harnessUseZh from '../../../../docs/server/harnessctl/use/readme.md?raw';
+import harnessUseEn from '../../../../docs/server/harnessctl/use/readme.en.md?raw';
+import harnessClaudeZh from '../../../../docs/server/harnessctl/claude-code/readme.md?raw';
+import harnessClaudeEn from '../../../../docs/server/harnessctl/claude-code/readme.en.md?raw';
+
 
 const titles = {
   zh: ['使用说明', '对接集成', '数据结构', '常见问题'],
@@ -32,6 +37,16 @@ function topics(locale: Locale, articles: readonly [Article, Article, Article, A
 
 export const featureHelp = {
   explorer: exploreHelp,
+  harnesses: {
+    zh: [
+      { id: harnessHelpTopics[0], icon: BookOpen, title: '什么是 harnessctl', body: harnessUseZh, source: 'server/harnessctl/use/readme.md' },
+      { id: harnessHelpTopics[1], icon: Plug, title: '以 Claude Code 为例接入', body: harnessClaudeZh, source: 'server/harnessctl/claude-code/readme.md' },
+    ],
+    en: [
+      { id: harnessHelpTopics[0], icon: BookOpen, title: 'What is harnessctl?', body: harnessUseEn, source: 'server/harnessctl/use/readme.en.md' },
+      { id: harnessHelpTopics[1], icon: Plug, title: 'Integrate Claude Code', body: harnessClaudeEn, source: 'server/harnessctl/claude-code/readme.en.md' },
+    ],
+  },
   issues: {
     zh: topics('zh', [
       ['跟踪目标、进展和对话', issueUseZh, 'server/issues/use/readme.md'],

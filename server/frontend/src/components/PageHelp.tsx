@@ -5,7 +5,7 @@ import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { buttonVariants } from '@/components/ui/button';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { workspaceHref, type HelpSection, type HelpTopicID } from '@/lib/workspace';
+import { helpHref, type HelpSection, type HelpTopicID } from '@/lib/workspace';
 
 export type HelpTopic = DocumentTopic<HelpTopicID>;
 
@@ -13,7 +13,7 @@ export function HelpLink({ section, className, iconOnly, onClick }: {
   section: HelpSection; className?: string; iconOnly?: boolean; onClick?: () => void;
 }) {
   const t = useT();
-  return <a href={workspaceHref(`/${section}/help/use`)} onClick={onClick}
+  return <a href={helpHref(section)} onClick={onClick}
     aria-label={iconOnly ? t('help.label') : undefined} title={iconOnly ? t('help.label') : undefined}
     className={buttonVariants({ variant: 'ghost', size: iconOnly ? 'icon-sm' : 'sm', className: cn('ml-auto shrink-0 text-muted-foreground', className) })}>
     <CircleHelp />{!iconOnly && t('help.label')}
@@ -30,7 +30,7 @@ export function PageHelp({ page, backHref, section, topicID, topics }: {
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <WorkspaceSidebar slot="help" className="p-3 pt-4">{close =>
       <DocumentTopicLinks label={t('help.topics')} activeID={active.id} topics={topics}
-        hrefFor={id => workspaceHref(`/${section}/help/${id}`)} onSelect={close} />
+        hrefFor={id => helpHref(section, id)} onSelect={close} />
     }</WorkspaceSidebar>
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="workspace-pane-header">
