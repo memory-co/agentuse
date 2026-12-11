@@ -3,6 +3,7 @@ import { ChartNoAxesColumnIncreasing, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { HelpLink } from '@/components/PageHelp';
+import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
@@ -69,12 +70,11 @@ export function Explore({ children, active, onCreated }: {
           </ul>
         </section>}
     </>}</WorkspaceSidebar>
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {children ?? <>
         <header className="workspace-pane-header flex-nowrap"><span className="text-sm font-semibold">{t('nav.explore')}</span></header>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-          {showOverview ? <Overview conversations={entries.map(entry => entry.conversation)} /> : <NewConversation onCreated={onCreated} />}
-        </div>
+        {showOverview ? <Overview conversations={entries.map(entry => entry.conversation)} />
+          : <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><NewConversation onCreated={onCreated} /></div>}
       </>}
     </div>
   </div>;
@@ -85,8 +85,8 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
   const locale = useLocale();
   const overview = useExploreOverview(true);
   const [period, setPeriod] = useState<'daily' | 'weekly' | 'total'>('daily');
-  if (overview.isPending) return <Loading />;
-  if (overview.isError) return <ErrorState error={overview.error} />;
+  if (overview.isPending) return <><PaneProgress /><PaneSkeleton variant="detail" /></>;
+  if (overview.isError) return <div className="p-5"><ErrorState error={overview.error} /></div>;
   const { conversations, activity } = overview.data;
   const total = Object.values(conversations).reduce((sum, count) => sum + count, 0);
   const amount = (day: (typeof activity)[number]) => (day.input_tokens ?? 0) + (day.output_tokens ?? 0);
@@ -99,7 +99,7 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
   const date = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'short', day: 'numeric' });
   const hasUsage = activity.some(day => day.input_tokens !== null || day.output_tokens !== null);
   const attention = inbox.filter(item => item.status === 'waiting' || item.status === 'running');
-  return <section className="mx-auto grid w-full max-w-4xl gap-5 p-5 sm:p-8">
+  return <div className="min-h-0 flex-1 overflow-auto"><section className="mx-auto grid w-full max-w-4xl gap-5 p-5 sm:p-8">
     <h1 className="text-2xl font-semibold">{t('v4.myOverview')}</h1>
     <dl aria-label={t('v4.overviewCounts')} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       <div className="rounded-lg border p-4"><dt className="text-xs text-muted-foreground">{t('v4.all')}</dt><dd className="text-2xl tabular-nums">{total}</dd></div>
@@ -145,5 +145,5 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
         </a>
       </li>)}</ul>
     </section>}
-  </section>;
+  </section></div>;
 }

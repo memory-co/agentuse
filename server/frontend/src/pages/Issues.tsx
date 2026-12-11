@@ -10,10 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { ErrorState, Loading, StatusBadge } from '@/components/Shared';
+import { ErrorState, StatusBadge } from '@/components/Shared';
 import { useCreateIssue, useIssues, type Issue } from '@/services/issues';
 import { Confirm } from '@/components/Shared';
 import { PageViews, SplitContent, type CatalogView } from '@/components/Catalog';
+import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
 import { HelpLink } from '@/components/PageHelp';
 import { CompactIssueProperties, IssuePanel, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
@@ -275,14 +276,15 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
         onClick={() => storeHiddenPresets([])}>{t('v4.restoreViews')}</Button>} />
     <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
       detailNavigation={<IssueViewSwitch view={detailView} onChange={view => setSelection({ id, initialView, view })} />}
-      detail={id ? detail.isPending ? <Loading /> : detail.isError ? <ErrorState error={detail.error} />
+      detail={id ? detail.isPending ? <><PaneProgress /><PaneSkeleton variant="detail" /></> : detail.isError ? <ErrorState error={detail.error} />
         : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={detail.data.issue.conversation_id}
           issueDetail={detail.data} view={detailView} selectedUpdate={update} onDeleted={exit} />
         : detailView === 'conversation' ? canManage ? <IssueBinding key={id} issueId={id} />
           : <p className="p-4 text-sm text-muted-foreground">{t('item.noConversationAccess')}</p>
         : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} canManage={canManage} /> : undefined}
       list={<section className="grid">
-        <header className="workspace-pane-header justify-between">
+        <header className="workspace-pane-header relative justify-between">
+          {list.isPending && <PaneProgress />}
           <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.rail.issues')} / </span>{view.name}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <HelpLink section="issues" />
@@ -323,7 +325,7 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
         </div>
         {saved.isError && <ErrorState error={saved.error} />}
         {adding && <div className="p-3"><CreateIssueForm onClose={() => setAdding(false)} /></div>}
-        {list.isPending ? <Loading /> : list.isError ? <ErrorState error={list.error} /> : rows.length === 0
+        {list.isPending ? <PaneSkeleton variant="list" /> : list.isError ? <ErrorState error={list.error} /> : rows.length === 0
           ? <p className="p-4 text-sm text-muted-foreground">{t('issue.empty')}</p>
           : layout === 'list' ? id ? rows.map(row) : <Table className="workspace-table">
             <TableHeader><TableRow>

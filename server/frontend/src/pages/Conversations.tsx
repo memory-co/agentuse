@@ -4,6 +4,7 @@ import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
 import { Markdown } from '@/components/Markdown';
+import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -176,7 +177,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     if (sidebarOpen && !sidebarOverlay) sidebarPane.current?.focus({ preventScroll: true });
   }, [sidebarOpen, sidebarOverlay]);
   if (isInvalidConversationRound(selectedRound)) return <>{paneHeader()}<ErrorState error={t('nest.invalidRound')} /></>;
-  if (q.isPending) return <>{paneHeader()}<div className="px-6"><Loading /></div></>;
+  if (q.isPending) return <>{paneHeader()}<PaneProgress /><PaneSkeleton variant={issueView ? 'detail' : 'conversation'} /></>;
   if (q.isError) return <>{paneHeader()}<div className="px-6 py-6"><ErrorState error={q.error} /></div></>;
   const { conversation: x, messages } = q.data;
   const memberNames = new Map(members.data?.map(member => [member.user_id, member.name]));
@@ -252,6 +253,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     </SheetContent>
   </Sheet> : sidebarButton;
   return <>
+   {issueView && issueId && !detail && linkedIssue.isPending && <PaneProgress />}
    {paneHeader(<div className="ml-auto flex shrink-0 items-center gap-1">
      {!issueView && <ConversationMembers id={rootID} owner={x.user_id === sender} />}
      {hasSidebar && sidebarAction}
@@ -260,7 +262,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {issueDetail && toolbar}
     {issueView && !detail ? issueId
-      ? <div className="p-4">{linkedIssue.isError ? <ErrorState error={linkedIssue.error} /> : <Loading />}</div>
+      ? linkedIssue.isError ? <div className="p-4"><ErrorState error={linkedIssue.error} /></div> : <PaneSkeleton variant="detail" />
       : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-sm text-muted-foreground">{t('v4.unboundIssue')}</p>
     : (
     <div ref={messageScroll} className="conversation-scroll min-h-0 flex-1 overflow-y-auto" onScroll={({ currentTarget }) => {

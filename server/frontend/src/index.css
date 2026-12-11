@@ -124,6 +124,23 @@
   .workspace-pane-header {
     @apply flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b bg-background px-4 py-2;
   }
+  .pane-loading {
+    animation: pane-loading-reveal 120ms ease-out 120ms both;
+  }
+  .pane-progress-segment {
+    animation: pane-progress-travel 1.2s cubic-bezier(.4, 0, .2, 1) 120ms infinite;
+  }
+  @keyframes pane-loading-reveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pane-progress-travel {
+    from { transform: translateX(-65%); }
+    to { transform: translateX(360%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pane-progress-segment { animation: none; }
+  }
   .workspace-table th {
     @apply h-9 bg-panel px-4 text-xs font-medium text-muted-foreground;
   }

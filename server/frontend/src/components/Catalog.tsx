@@ -24,7 +24,7 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
   useEffect(() => { if (open) close.current?.focus(); }, [open]);
   return <div className={cn('grid min-h-0 min-w-0 flex-1 overflow-hidden', open && 'lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]')}>
     <div className={cn('min-h-0 min-w-0 overflow-auto', open && 'hidden lg:block')}>{list}</div>
-    {open && <section aria-label={detailLabel} className="flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
+    {open && <section aria-label={detailLabel} className="relative flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
       <header className="workspace-pane-header flex-nowrap justify-between">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
