@@ -211,11 +211,11 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   };
   const hasSidebar = !!header && (!issueView || !!issueProperties);
   const dockedSidebar = hasSidebar && !sidebarOverlay;
-  const columnWidth = cn(
-    issueView && 'max-w-5xl',
+  const columnWidth = issueView ? cn(
+    'max-w-5xl',
     !header && issueProperties && 'lg:max-w-none',
     dockedSidebar && sidebarOpen && 'max-w-none',
-  );
+  ) : 'max-w-none';
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
     x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
     {!x.issue_id && <p className="text-xs font-medium text-muted-foreground">{meta}</p>}

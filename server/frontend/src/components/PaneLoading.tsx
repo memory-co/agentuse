@@ -1,4 +1,5 @@
 import { useT } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
 export function PaneProgress() {
   const t = useT();
@@ -17,7 +18,7 @@ export function PaneSkeleton({ variant }: { variant: 'conversation' | 'list' | '
     </div>)}
   </div>;
 
-  return <div aria-hidden="true" className="pane-loading conversation-column space-y-4 py-6 sm:py-8">
+  return <div aria-hidden="true" className={cn('pane-loading conversation-column space-y-4 py-6 sm:py-8', variant === 'conversation' && 'max-w-none')}>
     {variant === 'conversation'
       ? <div className="mb-7 ml-auto h-11 w-1/3 rounded-2xl bg-muted/80" />
       : <div className="mb-6 h-5 w-1/3 rounded-full bg-muted" />}
