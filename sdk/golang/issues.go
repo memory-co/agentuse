@@ -4,20 +4,23 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+
+	"github.com/google/uuid"
 )
 
 type Issue struct {
-	Owner          string `json:"owner,omitempty"`
-	CreatedBy      string `json:"created_by"`
-	Execution      string `json:"execution,omitempty" enum:"idle,pending,running,waiting,resolved"`
-	WorkspaceID    string `json:"workspace_id,omitempty"`
-	ID             int64  `json:"issue_id"`
-	ConversationID string `json:"conversation_id,omitempty"`
-	Title          string `json:"title"`
-	Status         string `json:"status" enum:"open,closed"`
-	Version        int64  `json:"version"`
-	CreatedAt      int64  `json:"created_at"`
-	UpdatedAt      int64  `json:"updated_at"`
+	Tags           []ItemTag `json:"tags" nullable:"false"`
+	Owner          string    `json:"owner,omitempty"`
+	CreatedBy      string    `json:"created_by"`
+	Execution      string    `json:"execution,omitempty" enum:"idle,pending,running,waiting,resolved"`
+	WorkspaceID    string    `json:"workspace_id,omitempty"`
+	ID             int64     `json:"issue_id"`
+	ConversationID string    `json:"conversation_id,omitempty"`
+	Title          string    `json:"title"`
+	Status         string    `json:"status" enum:"open,closed"`
+	Version        int64     `json:"version"`
+	CreatedAt      int64     `json:"created_at"`
+	UpdatedAt      int64     `json:"updated_at"`
 }
 
 type IssuePage struct {
@@ -28,6 +31,34 @@ type IssuePage struct {
 type IssueDetail struct {
 	Issue Issue        `json:"issue"`
 	Body  IssueVersion `json:"body"`
+}
+
+type ItemTag struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type AddItemTagRequest struct {
+	Name string `json:"name" maxLength:"64"`
+}
+
+func ValidItemTagID(value string) bool {
+	id, err := uuid.Parse(value)
+	return err == nil && id != uuid.Nil && id.String() == value
+}
+
+func (c *Client) ListItemTags(ctx context.Context) (out []ItemTag, err error) {
+	err = c.do(ctx, "", "GET", "/api/issues/tags", nil, &out)
+	return
+}
+
+func (c *Client) AddItemTag(ctx context.Context, itemID int64, name string) (out ItemTag, err error) {
+	err = c.do(ctx, "", "PUT", fmt.Sprintf("/api/issues/%d/tags", itemID), AddItemTagRequest{Name: name}, &out)
+	return
+}
+
+func (c *Client) RemoveItemTag(ctx context.Context, itemID int64, tagID string) error {
+	return c.do(ctx, "", "DELETE", fmt.Sprintf("/api/issues/%d/tags/%s", itemID, url.PathEscape(tagID)), nil, nil)
 }
 
 type ItemPerson struct {

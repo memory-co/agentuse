@@ -300,6 +300,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		query("created_by", "创建人的账号 ID"), query("follower", "关注人的账号 ID"),
 		query("conversation_member", "关联会话成员的账号 ID"),
 		query("match_any_person", "任一人员条件匹配即可，缺省时要求全部匹配", &huma.Schema{Type: "boolean"}))
+	bind("GET", "/api/issues/tags", "list-item-tags", "列出当前工作区可复用的条目标签", "item", user, nil, []agentuse.ItemTag{}, 200, s.handleItemTags)
+	bind("PUT", "/api/issues/{issue_id}/tags", "add-item-tag", "按名称复用或创建标签并添加到条目", "item", user, agentuse.AddItemTagRequest{}, agentuse.ItemTag{}, 200, s.handleItemTagAssignment)
+	bind("DELETE", "/api/issues/{issue_id}/tags/{tag_id}", "remove-item-tag", "从条目移除标签", "item", user, nil, nil, 204, s.handleItemTagAssignment)
 	bind("GET", "/api/issues/filter-people", "issue-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleIssueFilterPeople)
 	bind("POST", "/api/issues", "create-issue", "创建条目，可绑定已有会话", "item", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
 	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取条目及当前正文", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)

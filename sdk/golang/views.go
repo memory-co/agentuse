@@ -39,7 +39,7 @@ type IssueViewConfig struct {
 }
 
 type IssueFilterCondition struct {
-	Field string `json:"field" enum:"created_by,follower,conversation_member,status,execution"`
+	Field string `json:"field" enum:"created_by,follower,conversation_member,status,execution,tag"`
 	Value string `json:"value"`
 }
 
@@ -55,6 +55,10 @@ func (groups IssueFilterGroups) Valid() bool {
 			switch condition.Field {
 			case "created_by", "follower", "conversation_member":
 				if !identity.ValidUserID(condition.Value) {
+					return false
+				}
+			case "tag":
+				if !ValidItemTagID(condition.Value) {
 					return false
 				}
 			case "status":

@@ -60,7 +60,7 @@ func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.I
 	for _, row := range rows {
 		items = append(items, row.view())
 	}
-	return items, nil
+	return items, s.fillTags(ctx, items)
 }
 
 func (s *Service) ChangeRelation(ctx context.Context, user sdk.User, id, relatedID int64, link bool) error {

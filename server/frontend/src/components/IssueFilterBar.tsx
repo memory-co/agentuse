@@ -13,6 +13,7 @@ const fieldLabels = {
   conversation_member: 'issue.filterConversationMember',
   status: 'issue.status',
   execution: 'issue.execution',
+  tag: 'item.tag',
 } as const;
 const statusOptions = [
   { value: 'open', label: 'issue.open' },
@@ -22,9 +23,10 @@ const executionOptions = [{ value: 'waiting', label: 'v4.waiting' }] as const;
 const emptyCondition: IssueFilterCondition = { field: 'created_by', value: '' };
 const chipClass = 'h-auto min-h-5 max-w-full border-transparent bg-muted font-normal whitespace-normal text-muted-foreground [overflow-wrap:anywhere]';
 
-export function IssueFilterChips({ filters, personNames, showEmpty = false }: {
+export function IssueFilterChips({ filters, personNames, tagNames, showEmpty = false }: {
   filters: IssueViewFilters;
   personNames: ReadonlyMap<string, string>;
+  tagNames: ReadonlyMap<string, string>;
   showEmpty?: boolean;
 }) {
   const t = useT();
@@ -36,7 +38,8 @@ export function IssueFilterChips({ filters, personNames, showEmpty = false }: {
       {group.map(({ field, value }, conditionIndex) => {
         const option = field === 'status' ? statusOptions.find(item => item.value === value)
           : field === 'execution' ? executionOptions.find(item => item.value === value) : undefined;
-        const label = option ? t(option.label) : personNames.get(value) ?? value;
+        const names = field === 'tag' ? tagNames : personNames;
+        const label = option ? t(option.label) : names.get(value) ?? value;
         return <div key={conditionIndex} className="flex min-w-0 max-w-full items-center gap-1">
           {conditionIndex > 0 && <span className="shrink-0">{t('issue.filterAnd')}</span>}
           <Badge variant="outline" className={chipClass}>{t('issue.filterCondition', { label: t(fieldLabels[field]), value: label })}</Badge>
@@ -63,9 +66,10 @@ function FilterSelect<Value extends string>({ label, value, placeholder, options
   </Select>;
 }
 
-export function IssueFilterBar({ filters, personNames, onChange, results, children }: {
+export function IssueFilterBar({ filters, personNames, tagNames, onChange, results, children }: {
   filters: IssueViewFilters;
   personNames: ReadonlyMap<string, string>;
+  tagNames: ReadonlyMap<string, string>;
   onChange: (filters: IssueViewFilters) => void;
   results: ReactNode;
   children: ReactNode;
@@ -76,6 +80,7 @@ export function IssueFilterBar({ filters, personNames, onChange, results, childr
   const fields = (Object.keys(fieldLabels) as IssueFilterCondition['field'][]).map(value => ({ value, label: t(fieldLabels[value]) }));
   const people = Array.from(personNames, ([value, label]) => ({ value, label }));
   const choices = {
+    tag: Array.from(tagNames, ([value, label]) => ({ value, label })),
     created_by: people,
     follower: people,
     conversation_member: people,
@@ -100,7 +105,7 @@ export function IssueFilterBar({ filters, personNames, onChange, results, childr
     <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
       {results}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={t('issue.activeFilters')}>
-        <IssueFilterChips filters={filters} personNames={personNames} />
+        <IssueFilterChips filters={filters} personNames={personNames} tagNames={tagNames} />
         {count > 0 && <Button type="button" size="xs" variant="ghost" className="text-muted-foreground"
           onClick={() => onChange([])}>{t('issue.clearFilters')}</Button>}
       </div>

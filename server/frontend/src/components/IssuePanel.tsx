@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Loading } from '@/components/Shared';
+import { ItemTags } from '@/components/ItemTags';
 import { ItemFollowers } from '@/components/ItemFollowers';
 import { Markdown } from '@/components/Markdown';
 import { IssueLabel, IssueLinks } from '@/pages/Issues';
@@ -49,12 +50,13 @@ export function IssueViewSwitch({ view, onChange }: {
 
 type IssuePropertiesProps = {
   issue: Issue;
+  canManageTags: boolean;
   mode: string;
   statusAction: ReactNode;
   executionStatus?: ReactNode;
 };
 
-function IssueProperties({ issue, mode, statusAction, executionStatus }: IssuePropertiesProps) {
+function IssueProperties({ issue, canManageTags, mode, statusAction, executionStatus }: IssuePropertiesProps) {
   const t = useT();
   return <>
     <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-baseline gap-x-3 gap-y-3.5 text-[0.8125rem] leading-5 [&>dd]:min-w-0 [&>dd]:wrap-break-word [&>dt]:text-muted-foreground">
@@ -72,6 +74,7 @@ function IssueProperties({ issue, mode, statusAction, executionStatus }: IssuePr
       <dt>{t('issue.updatedAt')}</dt>
       <dd><time dateTime={new Date(issue.updated_at * 1000).toISOString()}>{fmtTime(issue.updated_at)}</time></dd>
     </dl>
+    <ItemTags key={issue.issue_id} itemID={issue.issue_id} tags={issue.tags} canManage={canManageTags} />
     <section className="mt-5 grid min-w-0 gap-3 border-t pt-4" aria-label={t('item.followers')}>
       <h3 className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4 text-muted-foreground" />{t('item.followers')}</h3>
       <ItemFollowers key={issue.issue_id} id={issue.issue_id} />

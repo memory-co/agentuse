@@ -340,7 +340,7 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 }
 
 func view(r models.Issue) sdk.Issue {
-	out := sdk.Issue{Owner: r.Owner, CreatedBy: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	out := sdk.Issue{Tags: []sdk.ItemTag{}, Owner: r.Owner, CreatedBy: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	return out
 }
 
@@ -356,12 +356,19 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 		return sdk.IssueDetail{}, err
 	}
 	body, err := versionAt(ctx, s.DB, id, r.Version)
-	item := view(r)
+	if err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	items := []sdk.Issue{view(r)}
+	if err := s.fillTags(ctx, items); err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	item := items[0]
 	item.Execution = v.Status
 	if v.ID == "" {
 		item.ConversationID, body.MessageIDs = "", []string{}
 	}
-	return sdk.IssueDetail{Issue: item, Body: body}, err
+	return sdk.IssueDetail{Issue: item, Body: body}, nil
 }
 
 type ListFilter struct {
@@ -417,7 +424,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 	for _, row := range rows {
 		page.Items = append(page.Items, row.view())
 	}
-	return page, nil
+	return page, s.fillTags(ctx, page.Items)
 }
 
 func issuePeopleConditions(viewer sdk.User, filter sdk.IssuePeopleFilter) []clause.Expression {
@@ -447,6 +454,9 @@ func issueFilterCondition(viewer sdk.User, condition sdk.IssueFilterCondition) c
 			return clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}})
 		}
 		return term
+	case "tag":
+		return clause.Expr{SQL: `EXISTS (SELECT 1 FROM item_tag_assignments a
+			WHERE a.workspace_id=i.workspace_id AND a.item_id=i.issue_id AND a.tag_id=?)`, Vars: value}
 	case "status":
 		return clause.Expr{SQL: "i.status=?", Vars: value}
 	case "execution":

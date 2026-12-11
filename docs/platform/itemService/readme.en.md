@@ -25,6 +25,12 @@ Creation records the initiating account in `issues.owner`. The API returns that 
 
 Followers can read the item and its published updates. Conversation access still controls message content, source references, and previews. Followed activity appears in the inbox with a separate read cursor for each kind of activity. Activity is recorded in the same transaction as the update or message, and the existing browser WebSocket signals clients to refresh. Removing a workspace member clears their follows in that workspace.
 
+### Tags
+
+An item can have multiple tags. Item creators and workspace admins can reuse an existing tag or enter a name to create and apply one from the item properties. The workspace catalog trims surrounding whitespace and treats names as case-insensitive. Removing a tag from an item leaves it available to other items and saved views.
+
+A list condition uses `field: "tag"` and a tag ID. The server applies both item access and the filter before pagination. Add multiple tag conditions to one group to require all of them, or place them in separate OR groups to match any. [View service](../viewService/readme.en.md)
+
 ### Database tables
 
 | Table | Key fields | Responsibility |
@@ -32,6 +38,8 @@ Followers can read the item and its published updates. Conversation access still
 | [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`, `item_name`, `item_icon` | Workspace URL segment, display name, and navigation icon |
 | [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `workspace_id`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
 | [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
+| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`, `(workspace_id, name_key)` | Workspace tag catalog and normalized names |
+| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(workspace_id, item_id, tag_id)` | Many-to-many item assignments |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | Body revisions with authors and source messages |
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)` | Ordered progress and publication metadata |
@@ -49,6 +57,7 @@ Use the prefix `/api/workspaces/{workspace_id}`. Substitute the workspace code f
 | Create, list, or read | `POST /{item_code}`, `GET /{item_code}`, `GET /{item_code}/{issue_id}` |
 | Read or change followers | `GET /{item_code}/{issue_id}/followers`, `PUT` or `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
 | List or mark followed activity as read | `GET /{item_code}/inbox`, `PUT /{item_code}/{issue_id}/inbox/read` with `kind` and `activity_seq` |
+| List and apply tags | `GET /{item_code}/tags`, `PUT /{item_code}/{issue_id}/tags` with `name`, `DELETE /{item_code}/{issue_id}/tags/{tag_id}` |
 | Read or change relations | `GET /{item_code}/{issue_id}/relations`, `PUT` or `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
 | Bind or find a conversation | `PUT /{item_code}/{issue_id}/conversation`, `GET /conversations/{id}/issue` |
 | Body, messages, and updates | `/body`, `/versions`, `/messages`, and `/updates` under `/{item_code}/{issue_id}` |

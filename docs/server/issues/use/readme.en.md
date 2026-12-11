@@ -4,6 +4,7 @@
 2. Select **Conversation** beside the title to view or bind a conversation on the same page. Messages sent from a bound item appear in that conversation.
 3. Open the **Related** tab and enter another item's ID to link it. The items keep their own state and conversations.
 4. View and manage followers below the item properties. On a narrow screen, expand the properties section.
-5. The list shows its active filters. Open **Filter** to add conditions for the creator, follower, conversation member, status, or execution status. An issue matches when it meets all conditions in any one group. Select **Add OR group** to add another group, then select **Done** to apply. Review the groups in the save dialog before saving a view with those filters and the current layout.
+5. The list shows its active filters. Open **Filter** to add conditions for the creator, follower, conversation member, status, execution status, or tag. An issue matches when it meets all conditions in any one group. Select **Add OR group** to add another group, then select **Done** to apply. Review the groups in the save dialog before saving a view with those filters and the current layout.
+6. In the item properties, choose **Add tag** to reuse a tag or create one by name. Select × on a tag to remove it from the item. Put several tags in one filter group to require all of them.
 
 [Item service design](../../../platform/itemService/readme.en.md) · [How views are saved and shared](../../../platform/viewService/readme.en.md)

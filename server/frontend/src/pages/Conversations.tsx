@@ -204,6 +204,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   );
   const issueProperties = issueView && detail && {
     issue: detail.issue,
+    canManageTags: currentUser?.role === 'admin' || sender === detail.issue.created_by,
     mode: meta,
     statusAction,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,

@@ -1,9 +1,10 @@
-import { useQueryClient, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useQueryClient, useInfiniteQuery, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
 import { invalidateConversation } from '@/services/conversations';
 import type { IssueViewFilters } from '@/services/views';
 
+export type ItemTag = components['schemas']['ItemTag'];
 export type Issue = components['schemas']['Issue'];
 export type IssueDetail = components['schemas']['IssueDetail'];
 export type IssueUpdate = components['schemas']['IssueUpdate'];
@@ -27,6 +28,33 @@ export function useIssueFilterPeople() {
   return useQuery({
     queryKey: ['issue-filter-people'],
     queryFn: ({ signal }) => apiData(api.GET('/api/issues/filter-people', { signal })),
+  });
+}
+
+const itemTagsQuery = { queryKey: ['item-tags'] as const, exact: true };
+export const itemTagChangeQueries: QueryFilters[] = [itemTagsQuery, { queryKey: ['issues'] }];
+
+export function useItemTags(enabled = true) {
+  return useQuery({
+    ...itemTagsQuery,
+    queryFn: ({ signal }) => apiData(api.GET('/api/issues/tags', { signal })),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useChangeItemTag(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: { name: string } | { tagID: string }) => {
+      const path = issuePath(id);
+      if ('name' in change) {
+        await apiData(api.PUT('/api/issues/{issue_id}/tags', { params: { path }, body: { name: change.name } }));
+      } else {
+        await apiData(api.DELETE('/api/issues/{issue_id}/tags/{tag_id}', { params: { path: { ...path, tag_id: change.tagID } } }));
+      }
+    },
+    onSuccess: () => Promise.all(itemTagChangeQueries.map(filter => client.invalidateQueries(filter))),
   });
 }
 
