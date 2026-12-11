@@ -3906,8 +3906,7 @@ export interface components {
         };
         UpdateItemDefinitionRequest: {
             item_code: string;
-            /** @enum {string} */
-            item_icon?: "list-checks" | "circle-help" | "list-todo" | "clipboard-list" | "bug" | "lightbulb" | "target" | "flag";
+            item_icon?: string;
             item_name: string;
         };
         User: {
@@ -3942,8 +3941,7 @@ export interface components {
             /** Format: int64 */
             created_at: number;
             item_code: string;
-            /** @enum {string} */
-            item_icon: "list-checks" | "circle-help" | "list-todo" | "clipboard-list" | "bug" | "lightbulb" | "target" | "flag";
+            item_icon: string;
             item_name: string;
             name: string;
             /** @enum {string} */

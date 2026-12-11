@@ -4,7 +4,7 @@
 
 ### 工作区定义与 URL
 
-工作区管理员在 **设置 → 工作区 → 常规** 中保存 `item_code`、`item_name` 和 `item_icon`。默认是 `issue`、「问题」和清单图标（`list-checks`）。图标用于桌面与手机的条目导航。显示名称用于导航、列表和会话中的切换按钮。代码是实际路径段，例如设置为 `requirement` 后，列表地址为 `/{workspace_id}/requirement`，详情为 `/{workspace_id}/requirement/{issue_id}`。修改定义保留所有条目编号和内容。
+工作区管理员在 **设置 → 工作区 → 常规** 中保存 `item_code`、`item_name` 和 `item_icon`。默认是 `issue`、「问题」和清单图标（`list-checks`）。图标用于桌面与手机的条目导航，可在图标网格里分类浏览或搜索本版 Lucide 图标库。显示名称用于导航、列表和会话中的切换按钮。代码是实际路径段，例如设置为 `requirement` 后，列表地址为 `/{workspace_id}/requirement`，详情为 `/{workspace_id}/requirement/{issue_id}`。修改定义保留所有条目编号和内容。
 
 代码以小写字母开头，可包含小写字母、数字和连字符，最多 32 个字符，避开系统保留路径。已有 `/issues` 网页链接会转到当前代码，稳定的 `/api/issues` 接口及工作区下的 `/issues` API 继续服务 SDK。
 

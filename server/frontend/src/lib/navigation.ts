@@ -1,6 +1,6 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
-import { Box, Cpu, createLucideIcon, MonitorSmartphone, Orbit } from 'lucide-react';
-import { defaultItemIcon, itemIcons } from '@/lib/item-icons';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import { Box, Cpu, createLucideIcon, ListChecks, MonitorSmartphone, Orbit } from 'lucide-react';
+import { defaultItemIcon, navigationItemIcon } from '@/lib/item-icons';
 
 export const AgentIcon = createLucideIcon('Agent', [
   ['circle', { cx: '12', cy: '12', r: '9', key: 'outline' }],
@@ -9,7 +9,7 @@ export const AgentIcon = createLucideIcon('Agent', [
 
 export const destinations = [
   { id: 'explore', icon: Orbit, label: 'nav.explore' },
-  { id: 'issues', icon: itemIcons[defaultItemIcon].icon, label: 'nav.rail.issues' },
+  { id: 'issues', icon: ListChecks, label: 'nav.rail.issues' },
   { id: 'agents', icon: AgentIcon, label: 'nav.rail.agents' },
   { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
   { id: 'models', icon: Cpu, label: 'nav.models' },
@@ -19,10 +19,11 @@ export const destinations = [
 export type NavigationEntry = typeof destinations[number];
 export type NavigationSurface = 'mobile' | 'desktop';
 
-export const ItemNavigationIconContext = createContext(itemIcons[defaultItemIcon].icon);
+export const ItemNavigationIconContext = createContext(defaultItemIcon);
 
 export function useDestinations(): NavigationEntry[] {
-  const icon = useContext(ItemNavigationIconContext);
+  const name = useContext(ItemNavigationIconContext);
+  const icon = useMemo(() => navigationItemIcon(name), [name]);
   return destinations.map(entry => entry.id === 'issues' ? { ...entry, icon } : entry);
 }
 

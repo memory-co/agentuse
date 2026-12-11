@@ -37,6 +37,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0011_v4_harness_packages", Migrate: migrateHarnessPackages},
 		{ID: "0012_v4_custom_harness_names", Migrate: migrateCustomHarnessNames},
 		{ID: "0013_v4_workspace_item_icon", Migrate: migrateWorkspaceItemIcon},
+		{ID: "0014_v4_expand_workspace_item_icon", Migrate: migrateWorkspaceItemIconLength},
 	}
 }
 
@@ -46,6 +47,14 @@ func migrateWorkspaceItemIcon(db *gorm.DB) error {
 		return nil
 	}
 	return m.AddColumn(&models.Workspace{}, "ItemIcon")
+}
+
+func migrateWorkspaceItemIconLength(db *gorm.DB) error {
+	// SQLite does not enforce VARCHAR lengths.
+	if db.Dialector.Name() == "sqlite" {
+		return nil
+	}
+	return db.Migrator().AlterColumn(&models.Workspace{}, "ItemIcon")
 }
 
 func migrateHarnessPackages(db *gorm.DB) error {

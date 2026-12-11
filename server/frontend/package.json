@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "icons:generate": "node scripts/generate-item-icons.mjs",
+    "icons:check": "node scripts/generate-item-icons.mjs --check",
     "api:generate": "node scripts/generate-api.mjs",
     "api:check": "node scripts/generate-api.mjs --check",
     "dev": "vite --host 127.0.0.1",

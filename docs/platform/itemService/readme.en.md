@@ -4,7 +4,7 @@ An item records work to deliver, including its objective, acceptance criteria, a
 
 ### Workspace definition and URL
 
-Workspace administrators set `item_code`, `item_name`, and `item_icon` in **Settings → Workspace → General**. Defaults are `issue`, 「问题」 displayed as Issue in English, and the checklist icon (`list-checks`). The icon appears in desktop and mobile item navigation. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{workspace_id}/requirement` and a record is `/{workspace_id}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
+Workspace administrators set `item_code`, `item_name`, and `item_icon` in **Settings → Workspace → General**. Defaults are `issue`, 「问题」 displayed as Issue in English, and the checklist icon (`list-checks`). The icon appears in desktop and mobile item navigation. The picker can browse or search the full Lucide catalog shipped with this version. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{workspace_id}/requirement` and a record is `/{workspace_id}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
 
 Codes start with a lowercase letter and can contain lowercase letters, digits, and hyphens up to 32 characters. System route names are reserved. Old `/issues` web links resolve to the configured route. The stable `/api/issues` and workspace-scoped `/issues` APIs remain available for SDK calls.
 

@@ -13,7 +13,7 @@ import { featureHelp } from '@/help/content';
 import { ItemNameContext, useLocale, useT } from '@/lib/i18n';
 import { destinations, ItemNavigationIconContext, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
 import { createQueryClient } from '@/lib/query';
-import { itemIconName, itemIcons } from '@/lib/item-icons';
+import { itemIconName } from '@/lib/item-icons';
 import { canonicalItemHref, currentWorkspaceID, defaultItemCode, defaultItemName, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
@@ -81,7 +81,7 @@ function WorkspaceGate({ me }: { me: User }) {
   const itemName = locale === 'en' && active.item_code === defaultItemCode && name === defaultItemName ? 'Issue' : name;
   return <WorkspaceScope key={JSON.stringify([active.workspace_id, me.id])}>
     <ItemNameContext.Provider value={itemName}>
-      <ItemNavigationIconContext.Provider value={itemIcons[itemIconName(active.item_icon)].icon}>
+      <ItemNavigationIconContext.Provider value={itemIconName(active.item_icon)}>
         <Shell me={{ ...me, role: active.role }} instanceAdmin={me.role === 'admin'} workspace={active} workspaces={workspaces.data} />
       </ItemNavigationIconContext.Provider>
     </ItemNameContext.Provider>

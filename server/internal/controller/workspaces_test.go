@@ -242,7 +242,7 @@ func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
 	if status := e.code(token, "PUT", root+"/members/"+member.ID, agentuse.WorkspaceMemberRequest{Role: "user"}); status != 204 {
 		t.Fatal(status)
 	}
-	req := agentuse.UpdateItemDefinitionRequest{ItemCode: "requirement", ItemName: "需求", ItemIcon: "clipboard-list"}
+	req := agentuse.UpdateItemDefinitionRequest{ItemCode: "requirement", ItemName: "需求", ItemIcon: "align-horizontal-distribute-center"}
 	if status := e.code(memberToken, "PUT", root+"/item-definition", req); status != 403 {
 		t.Fatal(status)
 	}

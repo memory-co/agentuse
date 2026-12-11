@@ -115,7 +115,7 @@ jobs:
 
       - name: Build
         working-directory: server/frontend
-        run: npm ci && npm run api:check && npm run build
+        run: npm ci && npm run icons:check && npm run api:check && npm run build
 
       - name: Build local frontend
         working-directory: client/frontend

@@ -1,6 +1,11 @@
 package workspace
 
-import "regexp"
+import (
+	_ "embed"
+	"regexp"
+	"slices"
+	"strings"
+)
 
 const (
 	DefaultItemCode   = "issue"
@@ -26,11 +31,12 @@ func ValidItemCode(code string) bool {
 	return true
 }
 
+//go:embed item_icons.txt
+var itemIconCatalog string
+
+var itemIconNames = strings.Fields(itemIconCatalog)
+
 func ValidItemIcon(icon string) bool {
-	switch icon {
-	case DefaultItemIcon, "circle-help", "list-todo", "clipboard-list", "bug", "lightbulb", "target", "flag":
-		return true
-	default:
-		return false
-	}
+	_, found := slices.BinarySearch(itemIconNames, icon)
+	return found
 }
