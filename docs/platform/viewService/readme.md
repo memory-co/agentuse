@@ -22,7 +22,7 @@
 
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |
-| `issue` | 每个保存视图的 UUID | `scope`、`status`、`execution` 筛选条件及 `layout`（列表或看板） |
+| `issue` | 每个保存视图的 UUID | `created_by`、`follower`、`conversation_member`、`match_any_person`、`status`、`execution` 及 `layout`（列表或看板） |
 | `navigation` | `mobile` 或 `desktop` | `items` 有序数组，分别记录手机固定项及电脑完整入口顺序 |
 
 两套导航配置都属于登录账号，在同一个工作区里可以跨设备取回。手机未保存时默认固定「探索」和「智能体」，其余入口可从「更多」进入。电脑未保存时按默认顺序展示全部入口。其他模块如开放自定义视图，可以在同一张表中增加对应的 `kind`。
@@ -38,6 +38,7 @@
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 
 - **问题**填写 `kind: "issue"`、名称、共享范围和筛选配置，Server 分配 UUID。读取时能看到自己的视图和工作区公共视图。
+- 人员条件保存所选账号的 ID。公共视图按同一组账号筛选，条目读取权限仍取决于查看者。设 `match_any_person: true` 时，已填写的人员条件匹配任一个即可，状态与执行状态仍需同时满足。打开历史个人范围视图时，页面以视图所有者的账号填入对应条件。
 - **导航**填写 `kind: "navigation"`，以 `key: "mobile"` 或 `key: "desktop"` 定位当前账号的配置，`config` 里提交 `{"items":["explore","agents"]}` 这类有序列表。手机可保存空列表，仍可从「更多」进入全部功能。桌面提交六个入口的完整顺序。
 
 新增可保存视图的模块时，为它注册 `kind` 和配置校验即可沿用这组接口。

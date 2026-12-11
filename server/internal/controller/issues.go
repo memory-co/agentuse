@@ -40,7 +40,19 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	filter := itemservice.ListFilter{Scope: q.Get("scope"), Status: q.Get("status"), Execution: q.Get("execution")}
+	filter := itemservice.ListFilter{
+		Scope: q.Get("scope"), Status: q.Get("status"), Execution: q.Get("execution"),
+		IssuePeopleFilter: sdk.IssuePeopleFilter{
+			CreatedBy: q.Get("created_by"), Follower: q.Get("follower"), ConversationMember: q.Get("conversation_member"),
+		},
+	}
+	if raw := q.Get("match_any_person"); raw != "" {
+		filter.MatchAnyPerson, err = strconv.ParseBool(raw)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "match_any_person must be a boolean")
+			return
+		}
+	}
 	if (filter.Scope != "" && filter.Scope != "all" && filter.Scope != "mine" && filter.Scope != "participating") ||
 		(filter.Status != "" && filter.Status != "all" && filter.Status != "open" && filter.Status != "closed") ||
 		(filter.Execution != "" && filter.Execution != "all" && filter.Execution != "waiting") {
@@ -53,6 +65,19 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, out)
+}
+
+func (s *Server) handleIssueFilterPeople(w http.ResponseWriter, r *http.Request) {
+	users, err := s.service.UserService.ListUsers(r.Context())
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	people := make([]sdk.ItemPerson, 0, len(users))
+	for _, user := range users {
+		people = append(people, sdk.ItemPerson{UserID: user.ID, Name: user.Name})
+	}
+	writeJSON(w, http.StatusOK, people)
 }
 
 func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {

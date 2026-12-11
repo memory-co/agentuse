@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/memory-co/agentuse/internal/identity"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
@@ -30,10 +31,15 @@ var kinds = map[string]viewKind{
 func issueConfig(_ string, raw json.RawMessage) (json.RawMessage, error) {
 	var input sdk.IssueViewConfig
 	if err := decodeConfig(raw, &input); err != nil ||
-		(input.Scope != "all" && input.Scope != "mine" && input.Scope != "participating") ||
+		(input.Scope != "" && input.Scope != "all" && input.Scope != "mine" && input.Scope != "participating") ||
 		(input.Status != "all" && input.Status != "open" && input.Status != "closed") ||
 		(input.Layout != "list" && input.Layout != "board") || (input.Execution != "" && input.Execution != "waiting") {
 		return nil, ErrInvalid
+	}
+	for _, id := range []string{input.CreatedBy, input.Follower, input.ConversationMember} {
+		if id != "" && !identity.ValidUserID(id) {
+			return nil, ErrInvalid
+		}
 	}
 	return json.Marshal(input)
 }

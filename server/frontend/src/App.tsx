@@ -131,7 +131,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
 
   let content: ReactNode;
   switch (section) {
-    case 'issues': content = <Issues id={issueId} initialView={params.get('view') === 'conversation' ? 'conversation' : 'issue'} update={params.get('update') ?? undefined} />; break;
+    case 'issues': content = <Issues me={me} id={issueId} initialView={params.get('view') === 'conversation' ? 'conversation' : 'issue'} update={params.get('update') ?? undefined} />; break;
     case 'agents': content = <Agents me={me} />; break;
     case 'devices': content = <Devices me={me} />; break;
     case 'models': content = <Models />; break;

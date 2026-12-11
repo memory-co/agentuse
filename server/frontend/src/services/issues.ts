@@ -2,6 +2,7 @@ import { useQueryClient, useInfiniteQuery, useMutation, useQuery } from '@tansta
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
 import { invalidateConversation } from '@/services/conversations';
+import type { IssueViewFilters } from '@/services/views';
 
 export type Issue = components['schemas']['Issue'];
 export type IssueDetail = components['schemas']['IssueDetail'];
@@ -9,15 +10,20 @@ export type IssueUpdate = components['schemas']['IssueUpdate'];
 const key = (id: number) => ['issues', 'detail', id] as const;
 const issuePath = (id: number) => ({ issue_id: String(id) });
 
-type IssueFilter = { scope?: 'all' | 'mine' | 'participating'; status?: 'all' | 'open' | 'closed'; execution?: 'waiting' };
-
-export function useIssues(filter?: IssueFilter) {
+export function useIssues(filter: IssueViewFilters) {
   return useInfiniteQuery({
     queryKey: ['issues', 'list', filter],
     queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { ...filter, before: pageParam } }, signal })),
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
     refetchOnWindowFocus: false,
+  });
+}
+
+export function useIssueFilterPeople() {
+  return useQuery({
+    queryKey: ['issue-filter-people'],
+    queryFn: ({ signal }) => apiData(api.GET('/api/issues/filter-people', { signal })),
   });
 }
 

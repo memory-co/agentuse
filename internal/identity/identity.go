@@ -5,7 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 )
+
+var userIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:@-]{1,128}$`)
+
+// ValidUserID reports whether id uses the account identifier format.
+func ValidUserID(id string) bool { return userIDPattern.MatchString(id) }
 
 // HashSecret returns the stored fingerprint of a password, token or device key.
 func HashSecret(secret string) string {

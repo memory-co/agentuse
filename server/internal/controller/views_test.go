@@ -118,6 +118,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		`{"kind":"navigation","key":"tablet","config":{"items":["explore"]}}`,
 		`{"kind":"navigation","key":"mobile","public":true,"config":{"items":[]}}`,
 		`{"kind":"issue","name":"View","config":{"items":[]}}`,
+		`{"kind":"issue","name":"View","config":{"status":"all","layout":"list","follower":"$me"}}`,
 		`{"kind":"issue","key":"mobile","name":"View","config":` + issueConfig + `}`,
 		`{"kind":"unknown","config":{}}`,
 	} {
@@ -177,4 +178,14 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	assertIssues(adminToken, issuePath, []sdk.View{})
 	assertIssues(memberToken, issuePath+"&key="+shared.Key, []sdk.View{})
 	listNavigation(adminToken, desktop, "desktop", reordered)
+
+	input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: "Explicit filters", Public: true,
+		Config: json.RawMessage(`{"status":"open","layout":"board","created_by":"` + admin.ID + `","follower":"` + member.ID + `","match_any_person":true}`)}
+	var created sdk.View
+	if got := e.req(adminToken, "POST", path, input, &created).StatusCode; got != http.StatusCreated ||
+		string(created.Config) != string(input.Config) {
+		t.Fatalf("Save explicit filters: %d %+v", got, created)
+	}
+	assertIssues(adminToken, issuePath, []sdk.View{created})
+	assertIssues(memberToken, issuePath+"&key="+created.Key, []sdk.View{created})
 }

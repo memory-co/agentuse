@@ -1,5 +1,5 @@
 import { helpRoute, useAppPath, workspaceHref } from '@/lib/workspace';
-import { CompactIssueProperties, IssuePanel, IssueProperties, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
+import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
@@ -231,10 +231,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     </div>
   </div>;
   const sidebarLabel = t(issueView ? 'issue.properties' : 'conversation.resources');
-  const issueSidebar = issueProperties && <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
-    <h2 className="mb-5 text-sm font-semibold">{sidebarLabel}</h2>
-    <IssueProperties {...issueProperties} />
-  </div>;
+  const issueSidebar = issueProperties && <IssuePropertiesPane {...issueProperties} />;
   const sidebarContent = issueView ? issueSidebar : <ConversationResources conversation={x} open={sidebarOpen}
     onOpenChild={closeSidebar} onOpenFiles={(file, trigger) => {
       if (sidebarOverlay) setSidebarOpen(false);

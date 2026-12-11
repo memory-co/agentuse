@@ -54,23 +54,37 @@ type IssuePropertiesProps = {
   executionStatus?: ReactNode;
 };
 
-export function IssueProperties({ issue, mode, statusAction, executionStatus }: IssuePropertiesProps) {
+function IssueProperties({ issue, mode, statusAction, executionStatus }: IssuePropertiesProps) {
   const t = useT();
-  return <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-baseline gap-x-3 gap-y-3.5 text-[0.8125rem] leading-5 [&>dd]:min-w-0 [&>dd]:wrap-break-word [&>dt]:text-muted-foreground">
-    <dt>{t('issue.number')}</dt>
-    <dd className="tabular-nums">#{issue.issue_id}</dd>
-    <dt>{t('issue.status')}</dt>
-    <dd className="flex flex-wrap items-center gap-1.5"><IssueLabel issue={issue} />{statusAction}</dd>
-    {executionStatus && <><dt>{t('issue.execution')}</dt><dd>{executionStatus}</dd></>}
-    <dt>{t('nest.mode')}</dt>
-    <dd>{mode}</dd>
-    <dt>{t('issue.bodyVersion')}</dt>
-    <dd className="tabular-nums">v{issue.version}</dd>
-    <dt>{t('issue.createdAt')}</dt>
-    <dd><time dateTime={new Date(issue.created_at * 1000).toISOString()}>{fmtTime(issue.created_at)}</time></dd>
-    <dt>{t('issue.updatedAt')}</dt>
-    <dd><time dateTime={new Date(issue.updated_at * 1000).toISOString()}>{fmtTime(issue.updated_at)}</time></dd>
-  </dl>;
+  return <>
+    <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-baseline gap-x-3 gap-y-3.5 text-[0.8125rem] leading-5 [&>dd]:min-w-0 [&>dd]:wrap-break-word [&>dt]:text-muted-foreground">
+      <dt>{t('issue.number')}</dt>
+      <dd className="tabular-nums">#{issue.issue_id}</dd>
+      <dt>{t('issue.status')}</dt>
+      <dd className="flex flex-wrap items-center gap-1.5"><IssueLabel issue={issue} />{statusAction}</dd>
+      {executionStatus && <><dt>{t('issue.execution')}</dt><dd>{executionStatus}</dd></>}
+      <dt>{t('nest.mode')}</dt>
+      <dd>{mode}</dd>
+      <dt>{t('issue.bodyVersion')}</dt>
+      <dd className="tabular-nums">v{issue.version}</dd>
+      <dt>{t('issue.createdAt')}</dt>
+      <dd><time dateTime={new Date(issue.created_at * 1000).toISOString()}>{fmtTime(issue.created_at)}</time></dd>
+      <dt>{t('issue.updatedAt')}</dt>
+      <dd><time dateTime={new Date(issue.updated_at * 1000).toISOString()}>{fmtTime(issue.updated_at)}</time></dd>
+    </dl>
+    <section className="mt-5 grid min-w-0 gap-3 border-t pt-4" aria-label={t('item.followers')}>
+      <h3 className="flex items-center gap-2 text-sm font-semibold"><Users className="size-4 text-muted-foreground" />{t('item.followers')}</h3>
+      <ItemFollowers key={issue.issue_id} id={issue.issue_id} />
+    </section>
+  </>;
+}
+
+export function IssuePropertiesPane(props: IssuePropertiesProps) {
+  const t = useT();
+  return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+    <h2 className="mb-5 text-sm font-semibold">{t('issue.properties')}</h2>
+    <IssueProperties {...props} />
+  </div>;
 }
 
 export function IssuePanel({ detail, selectedUpdate, children, readOnly = false }: { detail: IssueDetail; selectedUpdate?: string; children?: ReactNode; readOnly?: boolean }) {
@@ -131,18 +145,12 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
         <TabsTrigger value="related" className="flex-none px-2 after:bg-primary data-active:text-primary">
           <GitBranch className="size-4" />{t('issue.related')}
         </TabsTrigger>
-        <TabsTrigger value="followers" className="flex-none px-2 after:bg-primary data-active:text-primary">
-          <Users className="size-4" />{t('item.followers')}
-        </TabsTrigger>
       </TabsList>
       <TabsContent value="updates">
         <IssueUpdates issue={issue} selectedUpdate={selectedUpdate} />
       </TabsContent>
       <TabsContent value="related">
         <RelatedIssues issue={issue} readOnly={readOnly} />
-      </TabsContent>
-      <TabsContent value="followers">
-        <ItemFollowers key={id} id={id} />
       </TabsContent>
     </Tabs>
   </div>;

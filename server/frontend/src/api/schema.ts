@@ -1189,6 +1189,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/filter-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出当前工作区成员的 ID 和显示名称 */
+        get: operations["issue-filter-people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/inbox": {
         parameters: {
             query?: never;
@@ -2803,6 +2820,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/issues/filter-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出当前工作区成员的 ID 和显示名称
+         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         */
+        get: operations["workspace-issue-filter-people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/issues/inbox": {
         parameters: {
             query?: never;
@@ -3570,12 +3607,16 @@ export interface components {
             version: number;
         };
         IssueViewConfig: {
+            conversation_member?: string;
+            created_by?: string;
             /** @enum {string} */
             execution?: "waiting";
+            follower?: string;
             /** @enum {string} */
             layout: "list" | "board";
+            match_any_person?: boolean;
             /** @enum {string} */
-            scope: "all" | "mine" | "participating";
+            scope?: "all" | "mine" | "participating";
             /** @enum {string} */
             status: "all" | "open" | "closed";
         };
@@ -9333,8 +9374,16 @@ export interface operations {
             query?: {
                 /** @description 上一页的 next_cursor */
                 before?: number;
+                /** @description 关联会话成员的账号 ID */
+                conversation_member?: string;
+                /** @description 创建人的账号 ID */
+                created_by?: string;
                 /** @description all, waiting */
                 execution?: string;
+                /** @description 关注人的账号 ID */
+                follower?: string;
+                /** @description 任一人员条件匹配即可，缺省时要求全部匹配 */
+                match_any_person?: boolean;
                 /** @description all, mine, participating */
                 scope?: string;
                 /** @description all, open, closed */
@@ -11113,6 +11162,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueVersion"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "issue-filter-people": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPerson"][];
                 };
             };
             /** @description Bad Request */
@@ -18888,8 +19014,16 @@ export interface operations {
             query?: {
                 /** @description 上一页的 next_cursor */
                 before?: number;
+                /** @description 关联会话成员的账号 ID */
+                conversation_member?: string;
+                /** @description 创建人的账号 ID */
+                created_by?: string;
                 /** @description all, waiting */
                 execution?: string;
+                /** @description 关注人的账号 ID */
+                follower?: string;
+                /** @description 任一人员条件匹配即可，缺省时要求全部匹配 */
+                match_any_person?: boolean;
                 /** @description all, mine, participating */
                 scope?: string;
                 /** @description all, open, closed */
@@ -20692,6 +20826,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueVersion"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-issue-filter-people": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPerson"][];
                 };
             };
             /** @description Bad Request */

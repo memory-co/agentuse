@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -363,7 +364,10 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 	return sdk.IssueDetail{Issue: item, Body: body}, err
 }
 
-type ListFilter struct{ Scope, Status, Execution string }
+type ListFilter struct {
+	Scope, Status, Execution string
+	sdk.IssuePeopleFilter
+}
 
 func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter ListFilter) (sdk.IssuePage, error) {
 	page := sdk.IssuePage{Items: []sdk.Issue{}}
@@ -373,6 +377,13 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 	}
 	if filter.Scope == "participating" {
 		q = q.Where("(i.owner=? OR "+hasItemFollow+" OR "+hasConversationMembership+")", u.ID, u.ID, u.ID)
+	}
+	if terms := issuePeopleConditions(u, filter.IssuePeopleFilter); len(terms) != 0 {
+		if filter.MatchAnyPerson {
+			q = q.Where(clause.Or(terms...))
+		} else {
+			q = q.Where(clause.And(terms...))
+		}
 	}
 	if filter.Status != "" && filter.Status != "all" {
 		q = q.Where("i.status=?", filter.Status)
@@ -398,6 +409,25 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 		page.Items = append(page.Items, row.view())
 	}
 	return page, nil
+}
+
+func issuePeopleConditions(viewer sdk.User, filter sdk.IssuePeopleFilter) []clause.Expression {
+	var terms []clause.Expression
+	if id := filter.CreatedBy; id != "" {
+		terms = append(terms, clause.Expr{SQL: "i.owner=?", Vars: []any{id}})
+	}
+	if id := filter.Follower; id != "" {
+		terms = append(terms, clause.Expr{SQL: hasItemFollow, Vars: []any{id}})
+	}
+	if id := filter.ConversationMember; id != "" {
+		term := clause.Expr{SQL: hasConversationMembership, Vars: []any{id}}
+		if !viewer.IsAdmin() && id != viewer.ID {
+			terms = append(terms, clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}}))
+		} else {
+			terms = append(terms, term)
+		}
+	}
+	return terms
 }
 
 func versionAt(ctx context.Context, db *gorm.DB, id, version int64) (sdk.IssueVersion, error) {

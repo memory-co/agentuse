@@ -1,30 +1,26 @@
 import { navigate, useWorkspaceID, workspaceHref } from '@/lib/workspace';
 import { useRef, useState, type FormEvent } from 'react';
-import { Copy, Ellipsis, Filter, Plus, Trash2 } from 'lucide-react';
+import { Copy, Ellipsis, Plus, Trash2 } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { ErrorState, StatusBadge } from '@/components/Shared';
-import { useCreateIssue, useIssues, type Issue } from '@/services/issues';
-import { Confirm } from '@/components/Shared';
+import { Confirm, ErrorState, StatusBadge } from '@/components/Shared';
 import { PageViews, SplitContent, type CatalogView } from '@/components/Catalog';
 import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
 import { HelpLink } from '@/components/PageHelp';
-import { CompactIssueProperties, IssuePanel, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
+import { IssueFilterBar, IssueFilterChips } from '@/components/IssueFilterBar';
+import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
-import { useCurrentUser } from '@/services/session';
-import { useWorkspaces } from '@/services/workspaces';
-import { useDeleteIssueView, useSavedIssueViews, useSaveIssueView, type SavedIssueView } from '@/services/views';
-import { useDeleteIssue, useIssue, useIssueState } from '@/services/issues';
+import { useDeleteIssueView, useSavedIssueViews, useSaveIssueView, type IssueViewConfig, type IssueViewFilters, type SavedIssueView } from '@/services/views';
+import { useCreateIssue, useDeleteIssue, useIssue, useIssueFilterPeople, useIssues, useIssueState, type Issue } from '@/services/issues';
 import { fmtTime, cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
+import type { User } from '@/lib/types';
 
 export function IssueLabel({ issue }: { issue: Issue }) {
   const t = useT();
@@ -76,13 +72,18 @@ function CreateIssueForm({ onClose }: { onClose: () => void }) {
 
 type IssueView = Omit<SavedIssueView, 'owner'> & { owner?: string };
 type IssueViewDraft = {
-  config: Pick<IssueView, 'scope' | 'status' | 'layout' | 'execution'>;
+  config: IssueViewConfig;
   name: string;
   title: 'v4.savedView' | 'v4.copyView';
 };
 
-function SaveIssueViewDialog({ draft, onClose, onSaved, finalFocus }: {
+function viewFilters({ created_by, follower, conversation_member, match_any_person, status, execution }: IssueView): IssueViewFilters {
+  return { created_by, follower, conversation_member, match_any_person, status, execution };
+}
+
+function SaveIssueViewDialog({ draft, personNames, onClose, onSaved, finalFocus }: {
   draft: IssueViewDraft;
+  personNames: ReadonlyMap<string, string>;
   onClose: () => void;
   onSaved: (view: SavedIssueView) => void;
   finalFocus: () => HTMLElement | null;
@@ -98,7 +99,7 @@ function SaveIssueViewDialog({ draft, onClose, onSaved, finalFocus }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!trimmedName || save.isPending) return;
-    save.mutate({ ...draft.config, name: trimmedName, public: visibility === 'workspace' }, {
+    save.mutate({ config: draft.config, name: trimmedName, public: visibility === 'workspace' }, {
       onSuccess: saved => {
         setOpen(false);
         onSaved(saved);
@@ -118,6 +119,12 @@ function SaveIssueViewDialog({ draft, onClose, onSaved, finalFocus }: {
           <Input ref={nameInput} value={name} maxLength={80} required autoComplete="off"
             onChange={event => setName(event.target.value)} disabled={save.isPending} />
         </label>
+        <section className="grid min-w-0 gap-1.5" aria-label={t('v4.viewFilters')}>
+          <h3 className="font-medium">{t('v4.viewFilters')}</h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border bg-muted/30 p-2 text-xs text-muted-foreground">
+            <IssueFilterChips filters={draft.config} personNames={personNames} showEmpty />
+          </div>
+        </section>
         <fieldset className="min-w-0 disabled:opacity-50" disabled={save.isPending}>
           <legend className="mb-1.5 font-medium">{t('v4.viewVisibility')}</legend>
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
@@ -168,7 +175,7 @@ function IssueViewMenu({ name, onCopy, onDelete }: {
   </Menu.Root>;
 }
 
-export function Issues({ id, initialView, update }: { id?: number; initialView: IssueConversationView; update?: string }) {
+export function Issues({ me, id, initialView, update }: { me: User; id?: number; initialView: IssueConversationView; update?: string }) {
   const t = useT();
   const [selection, setSelection] = useState({ id, initialView, view: initialView });
   const detailView = selection.id === id && selection.initialView === initialView ? selection.view : initialView;
@@ -176,44 +183,45 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState('mine');
   const [layoutOverride, setLayout] = useState<IssueView['layout']>();
-  const [status, setStatus] = useState<IssueView['status']>();
+  const [filterOverride, setFilterOverride] = useState<IssueViewFilters>();
   const [draft, setDraft] = useState<IssueViewDraft>();
   const [deleting, setDeleting] = useState<IssueView>();
   const saveButton = useRef<HTMLButtonElement>(null);
   const dialogTrigger = useRef<HTMLButtonElement | null>(null);
   const saved = useSavedIssueViews();
   const remove = useDeleteIssueView();
-  const user = useCurrentUser().data;
+  const people = useIssueFilterPeople();
+  const personNames = new Map<string, string>([[me.id, me.name || me.id]]);
+  for (const person of people.data ?? []) personNames.set(person.user_id, person.name || person.user_id);
   const workspaceID = useWorkspaceID();
-  const hiddenPresetsKey = `agentuse.hiddenIssuePresets.${workspaceID}.${user?.id ?? ''}`;
+  const hiddenPresetsKey = `agentuse.hiddenIssuePresets.${workspaceID}.${me.id}`;
   const [hiddenPresets, setHiddenPresets] = useState(() => {
     try { return (localStorage.getItem(hiddenPresetsKey) ?? '').split(',').filter(Boolean); }
     catch { return []; }
   });
-  const allView: IssueView = { id: 'all', name: t('v4.all'), public: true, scope: 'all', status: 'all', layout: 'list' };
+  const allView: IssueView = { id: 'all', name: t('v4.all'), public: true, status: 'all', layout: 'list' };
   const presets: IssueView[] = [
-    { id: 'mine', name: t('v4.mine'), public: false, scope: 'mine', status: 'all', layout: 'list' },
-    { id: 'participating', name: t('v4.participating'), public: false, scope: 'participating', status: 'all', layout: 'list' },
+    { id: 'mine', name: t('v4.mine'), public: false, created_by: me.id, status: 'all', layout: 'list' },
+    { id: 'participating', name: t('v4.participating'), public: false, status: 'all', layout: 'list',
+      created_by: me.id, follower: me.id, conversation_member: me.id, match_any_person: true },
     allView,
-    { id: 'open', name: t('issue.open'), public: true, scope: 'all', status: 'open', layout: 'list' },
-    { id: 'waiting', name: t('v4.waiting'), public: true, scope: 'all', status: 'all', execution: 'waiting', layout: 'list' },
-    { id: 'closed', name: t('issue.closed'), public: true, scope: 'all', status: 'closed', layout: 'list' },
+    { id: 'open', name: t('issue.open'), public: true, status: 'open', layout: 'list' },
+    { id: 'waiting', name: t('v4.waiting'), public: true, status: 'all', execution: 'waiting', layout: 'list' },
+    { id: 'closed', name: t('issue.closed'), public: true, status: 'closed', layout: 'list' },
   ];
   const views = [...presets.filter(view => !hiddenPresets.includes(view.id)), ...(saved.data ?? [])];
   const view = views.find(view => view.id === selected) ?? views[0] ?? allView;
   const layout = layoutOverride ?? view.layout;
-  const statusOptions = { all: t('v4.all'), open: t('issue.open'), closed: t('issue.closed') };
-  const issueStatus = status ?? view.status;
-  const list = useIssues({ scope: view.scope, status: issueStatus, execution: view.execution });
+  const filters = filterOverride ?? viewFilters(view);
+  const list = useIssues(filters);
   const detail = useIssue(id ?? 0);
-  const workspace = useWorkspaces(false).data?.find(item => item.workspace_id === workspaceID);
-  const canManage = workspace?.role === 'admin' || (!!user && user.id === detail.data?.issue.created_by);
+  const canManage = me.role === 'admin' || me.id === detail.data?.issue.created_by;
   const rows = list.data?.pages.flatMap(page => page.items) ?? [];
   const exit = () => { navigate(workspaceHref('/issues')); };
   const finalFocus = () => dialogTrigger.current?.isConnected ? dialogTrigger.current : saveButton.current;
   const selectView = (next: IssueView) => {
     setSelected(next.id);
-    setStatus(undefined);
+    setFilterOverride(undefined);
     setLayout(undefined);
   };
   const filter = (key: string) => {
@@ -248,9 +256,8 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
     actions: closeSidebar => <IssueViewMenu name={view.name} onCopy={source => {
       dialogTrigger.current = source;
       closeSidebar?.();
-      const { scope, status, layout, execution } = view;
-      setDraft({ config: { scope, status, layout, execution }, name: t('v4.copyViewName', { name: view.name }).slice(0, 80), title: 'v4.copyView' });
-    }} onDelete={(!view.owner || view.owner === user?.id) ? source => {
+      setDraft({ config: { ...viewFilters(view), layout: view.layout }, name: t('v4.copyViewName', { name: view.name }).slice(0, 80), title: 'v4.copyView' });
+    }} onDelete={(!view.owner || view.owner === me.id) ? source => {
       dialogTrigger.current = source;
       closeSidebar?.();
       remove.reset();
@@ -291,38 +298,17 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
             <Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>
           </div>
         </header>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {!list.isPending && !list.isError && <span className="tabular-nums">{t('v4.results', { count: rows.length })}{list.hasNextPage ? '+' : ''}</span>}
-            {view.scope !== 'all' && <StatusBadge tone="muted">{t(view.scope === 'mine' ? 'v4.mine' : 'v4.participating')}</StatusBadge>}
-            {issueStatus !== 'all' && <StatusBadge tone="muted">{statusOptions[issueStatus]}</StatusBadge>}
-            {view.execution && <StatusBadge tone="muted">{t('v4.waiting')}</StatusBadge>}
+        <IssueFilterBar filters={filters} personNames={personNames} onChange={setFilterOverride}
+          results={!list.isPending && !list.isError && <span className="tabular-nums">{t('v4.results', { count: rows.length })}{list.hasNextPage ? '+' : ''}</span>}>
+          <div className="flex rounded-lg border p-0.5">
+            <Button size="xs" variant={layout === 'list' ? 'secondary' : 'ghost'} aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>{t('v4.tabList')}</Button>
+            <Button size="xs" variant={layout === 'board' ? 'secondary' : 'ghost'} aria-pressed={layout === 'board'} onClick={() => setLayout('board')}>{t('v4.board')}</Button>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Popover>
-              <PopoverTrigger render={<Button size="sm" variant="outline" />}><Filter />{t('v4.filters')}</PopoverTrigger>
-              <PopoverContent align="end" className="grid w-48 gap-2">
-                <span className="text-xs font-medium text-muted-foreground">{t('issue.status')}</span>
-                <Select value={issueStatus} items={statusOptions} onValueChange={value => { if (value) setStatus(value); }}>
-                  <SelectTrigger aria-label={t('issue.status')}><SelectValue /></SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false}>
-                    <SelectItem value="all">{statusOptions.all}</SelectItem>
-                    <SelectItem value="open">{statusOptions.open}</SelectItem>
-                    <SelectItem value="closed">{statusOptions.closed}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </PopoverContent>
-            </Popover>
-            <div className="flex rounded-lg border p-0.5">
-              <Button size="xs" variant={layout === 'list' ? 'secondary' : 'ghost'} aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>{t('v4.tabList')}</Button>
-              <Button size="xs" variant={layout === 'board' ? 'secondary' : 'ghost'} aria-pressed={layout === 'board'} onClick={() => setLayout('board')}>{t('v4.board')}</Button>
-            </div>
-            <Button ref={saveButton} size="sm" variant="ghost" aria-haspopup="dialog" onClick={event => {
-              dialogTrigger.current = event.currentTarget;
-              setDraft({ config: { scope: view.scope, status: issueStatus, layout, execution: view.execution }, name: '', title: 'v4.savedView' });
-            }}>{t('v4.savedView')}</Button>
-          </div>
-        </div>
+          <Button ref={saveButton} size="sm" variant="ghost" aria-haspopup="dialog" onClick={event => {
+            dialogTrigger.current = event.currentTarget;
+            setDraft({ config: { ...filters, layout }, name: '', title: 'v4.savedView' });
+          }}>{t('v4.savedView')}</Button>
+        </IssueFilterBar>
         {saved.isError && <ErrorState error={saved.error} />}
         {adding && <div className="p-3"><CreateIssueForm onClose={() => setAdding(false)} /></div>}
         {list.isPending ? <PaneSkeleton variant="list" /> : list.isError ? <ErrorState error={list.error} /> : rows.length === 0
@@ -349,7 +335,7 @@ export function Issues({ id, initialView, update }: { id?: number; initialView: 
             </section>)}</div>}
         {list.hasNextPage && <Button variant="outline" className="m-3 justify-self-center" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('issue.more')}</Button>}
       </section>} />
-    {draft && <SaveIssueViewDialog draft={draft} finalFocus={finalFocus} onClose={() => setDraft(undefined)} onSaved={selectView} />}
+    {draft && <SaveIssueViewDialog draft={draft} personNames={personNames} finalFocus={finalFocus} onClose={() => setDraft(undefined)} onSaved={selectView} />}
     <AlertDialog open={!!deleting} onOpenChange={(open, event) => {
       if (remove.isPending) event.cancel();
       else if (!open) setDeleting(undefined);
@@ -376,15 +362,25 @@ function UnboundIssue({ detail, update, onDeleted, canManage }: { detail: NonNul
   const state = useIssueState(detail.issue.issue_id);
   const remove = useDeleteIssue(detail.issue.issue_id);
   const closed = detail.issue.status === 'closed';
-  return <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-    {canManage && <div className="mb-4 flex flex-wrap items-center gap-2">
-      <Confirm title={t('v4.deleteIssue')} description={t('v4.deleteIssueText')} action={t('common.delete')}
-        onConfirm={() => remove.mutate(undefined, { onSuccess: onDeleted })}><Button size="sm" variant="ghost">{t('common.delete')}</Button></Confirm>
-      <span className="text-xs text-muted-foreground">{t('v4.unbound')}</span>
-    </div>}
-    {(state.isError || remove.isError) && <ErrorState error={state.error ?? remove.error} />}
-    <IssuePanel detail={detail} selectedUpdate={update} readOnly={!canManage}><CompactIssueProperties issue={detail.issue} mode="—"
-      statusAction={canManage && <Button size="sm" variant="ghost" disabled={state.isPending} onClick={() => state.mutate(!closed)}>{t(closed ? 'issue.reopen' : 'issue.close')}</Button>} />
-    </IssuePanel>
+  const properties = {
+    issue: detail.issue,
+    mode: '—',
+    statusAction: canManage && <Button size="sm" variant="ghost" disabled={state.isPending} onClick={() => state.mutate(!closed)}>{t(closed ? 'issue.reopen' : 'issue.close')}</Button>,
+  };
+  return <div className="flex min-h-0 flex-1 overflow-hidden">
+    <div className="min-h-0 min-w-0 flex-1 overflow-auto p-4 sm:p-6">
+      {canManage && <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Confirm title={t('v4.deleteIssue')} description={t('v4.deleteIssueText')} action={t('common.delete')}
+          onConfirm={() => remove.mutate(undefined, { onSuccess: onDeleted })}><Button size="sm" variant="ghost">{t('common.delete')}</Button></Confirm>
+        <span className="text-xs text-muted-foreground">{t('v4.unbound')}</span>
+      </div>}
+      {(state.isError || remove.isError) && <ErrorState error={state.error ?? remove.error} />}
+      <IssuePanel detail={detail} selectedUpdate={update} readOnly={!canManage}>
+        <CompactIssueProperties {...properties} />
+      </IssuePanel>
+    </div>
+    <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-l bg-panel/70 lg:flex xl:w-72 2xl:w-80" aria-label={t('issue.properties')}>
+      <IssuePropertiesPane {...properties} />
+    </aside>
   </div>;
 }

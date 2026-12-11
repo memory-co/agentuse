@@ -292,7 +292,12 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PATCH", "/api/devices/{id}/visibility", "update-device-visibility", "设置设备使用范围", "device", user, agentuse.UpdateDeviceVisibilityRequest{}, nil, 204, s.handleUpdateDeviceVisibility)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
-	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList, issuePageCursor, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"))
+	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,
+		issuePageCursor, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"),
+		query("created_by", "创建人的账号 ID"), query("follower", "关注人的账号 ID"),
+		query("conversation_member", "关联会话成员的账号 ID"),
+		query("match_any_person", "任一人员条件匹配即可，缺省时要求全部匹配", &huma.Schema{Type: "boolean"}))
+	bind("GET", "/api/issues/filter-people", "issue-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleIssueFilterPeople)
 	bind("POST", "/api/issues", "create-issue", "创建条目，可绑定已有会话", "item", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
 	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取条目及当前正文", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
 	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "归档条目，清理绑定会话", "item", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))

@@ -25,18 +25,18 @@ export function ItemFollowers({ id }: { id: number }) {
   return <div className="grid gap-3">
     <p className="text-xs text-muted-foreground">{t('item.followHelp')}</p>
     {people.length ? <ul className="divide-y rounded-lg border">
-      {people.map(person => <li key={person.user_id} className="flex flex-wrap items-center gap-2 p-3">
-        <span className="min-w-0 flex-1 break-words text-sm">{person.name || person.user_id}</span>
-        {canManage || person.user_id === currentUser ? <>
+      {people.map(person => <li key={person.user_id} className="grid min-w-0 gap-1.5 p-2.5">
+        <span className="break-words text-sm font-medium">{person.name || person.user_id}</span>
+        {canManage || person.user_id === currentUser ? <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <select aria-label={t('item.personLevel', { name: person.name || person.user_id })} className={selectClass} value={person.level}
             disabled={change.isPending} onChange={event => change.mutate({ userID: person.user_id, level: event.target.value as ItemFollowLevel })}>
             {levelOptions}
           </select>
           <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate({ userID: person.user_id })}>{t('item.unfollow')}</Button>
-        </> : <span className="text-sm text-muted-foreground">{labels[person.level]}</span>}
+        </div> : <span className="text-xs text-muted-foreground">{labels[person.level]}</span>}
       </li>)}
     </ul> : <p className="text-sm text-muted-foreground">{t('item.noFollowers')}</p>}
-    {canManage && candidates.length > 0 && <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+    {canManage && candidates.length > 0 && <form className="grid min-w-0 gap-2" onSubmit={event => {
       event.preventDefault();
       if (candidate) change.mutate({ userID: candidate, level }, { onSuccess: () => setCandidate('') });
     }}>
@@ -47,7 +47,7 @@ export function ItemFollowers({ id }: { id: number }) {
       <select aria-label={t('item.followLevel')} className={selectClass} value={level} onChange={event => setLevel(event.target.value as ItemFollowLevel)}>
         {levelOptions}
       </select>
-      <Button type="submit" size="sm" variant="outline" disabled={!candidate || change.isPending}>{t('item.addFollower')}</Button>
+      <Button type="submit" size="sm" variant="outline" className="justify-self-start" disabled={!candidate || change.isPending}>{t('item.addFollower')}</Button>
     </form>}
     {!canManage && currentUser && !people.some(person => person.user_id === currentUser) &&
       <Button size="sm" variant="outline" className="justify-self-start" disabled={change.isPending}

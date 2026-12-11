@@ -196,6 +196,33 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 		len(list.Items) != 1 || list.Items[0].ID != id || list.Items[0].ConversationID != "" || list.Items[0].CreatedBy != issue.Issue.CreatedBy {
 		t.Fatal(got, list)
 	}
+	for _, filter := range []struct {
+		query string
+		want  int
+	}{
+		{"follower=" + updateFollower.ID, 1},
+		{"created_by=" + updateFollower.ID + "&follower=" + updateFollower.ID, 0},
+		{"created_by=" + updateFollower.ID + "&follower=" + updateFollower.ID + "&match_any_person=true", 1},
+		{"created_by=" + issue.Issue.CreatedBy + "&follower=" + updateFollower.ID + "&status=open", 1},
+		{"follower=" + updateFollower.ID + "&status=closed", 0},
+		{"conversation_member=" + conversationFollower.ID, 0},
+	} {
+		var filtered sdk.IssuePage
+		if got := f.e.req(updateToken, "GET", "/api/workspaces/default/issue?"+filter.query, nil, &filtered).StatusCode; got != 200 ||
+			len(filtered.Items) != filter.want || (filter.want > 0 && filtered.Items[0].ID != id) {
+			t.Errorf("issue filters %s = %d %+v, want %d matching items", filter.query, got, filtered.Items, filter.want)
+		}
+	}
+	status(updateToken, "GET", "/api/workspaces/default/issue?match_any_person=invalid", nil, 400)
+	var peers []map[string]any
+	if got := f.e.req(updateToken, "GET", "/api/workspaces/default/issue/filter-people", nil, &peers).StatusCode; got != 200 || len(peers) < 2 {
+		t.Fatal(got, peers)
+	}
+	for _, person := range peers {
+		if len(person) != 2 || person["user_id"] == nil || person["name"] == nil {
+			t.Fatalf("unexpected fields in workspace filter person: %v", person)
+		}
+	}
 	inbox(updateToken, 0, 0)
 	inbox(conversationToken, 0, 0)
 

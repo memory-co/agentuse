@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -18,8 +17,6 @@ import (
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"gorm.io/gorm"
 )
-
-var userIDRe = regexp.MustCompile(`^[A-Za-z0-9._:@-]{1,128}$`)
 
 type duplicateNameError string
 
@@ -60,7 +57,7 @@ func (s *Service) createUser(ctx context.Context, id, name, email, role string, 
 	id = strings.TrimSpace(id)
 	if id == "" {
 		id = uuid.NewString()
-	} else if !userIDRe.MatchString(id) {
+	} else if !identity.ValidUserID(id) {
 		return agentuse.User{}, "", errors.New("用户 id 只能用字母、数字和 . _ - : @,最长 128 个字符")
 	}
 	if role != agentuse.RoleAdmin && role != agentuse.RoleUser {

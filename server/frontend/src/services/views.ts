@@ -5,16 +5,24 @@ import { orderedNavigation, useDestinations, type NavigationSurface } from '@/li
 
 type DTO = components['schemas'];
 type IssueConfig = DTO['IssueViewConfig'];
-type IssueViewSettings = IssueConfig & Pick<DTO['View'], 'name' | 'public'>;
-export type SavedIssueView = IssueViewSettings & { id: string; owner: string };
+export type IssueViewConfig = Omit<IssueConfig, 'scope'>;
+export type IssueViewFilters = Omit<IssueViewConfig, 'layout'>;
+type IssueViewSettings = Pick<DTO['View'], 'name' | 'public'>;
+export type SavedIssueView = IssueViewConfig & IssueViewSettings & { id: string; owner: string };
 
 function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string) {
   return apiData(api.GET('/api/views', { params: { query: { kind, key } }, signal }));
 }
 
 function issueView(view: DTO['View']): SavedIssueView {
-  if (view.kind !== 'issue' || !('scope' in view.config)) throw new Error('Invalid Issue view');
-  return { ...view.config, id: view.key, owner: view.owner, name: view.name, public: view.public };
+  if (view.kind !== 'issue' || !('layout' in view.config)) throw new Error('Invalid Issue view');
+  const { scope, ...config } = view.config;
+  const people: Partial<IssueViewFilters> = scope === 'mine' ? { created_by: view.owner }
+    : scope === 'participating' ? {
+      created_by: view.owner, follower: view.owner,
+      conversation_member: view.owner, match_any_person: true,
+    } : {};
+  return { ...people, ...config, id: view.key, owner: view.owner, name: view.name, public: view.public };
 }
 
 const issueViews = ['views', 'issue'] as const;
@@ -29,8 +37,8 @@ export function useSavedIssueViews() {
 export function useSaveIssueView() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, public: shared, ...config }: IssueViewSettings) =>
-      issueView(await apiData(api.POST('/api/views', { body: { kind: 'issue', name, public: shared, config } }))),
+    mutationFn: async (view: IssueViewSettings & { config: IssueViewConfig }) =>
+      issueView(await apiData(api.POST('/api/views', { body: { kind: 'issue', ...view } }))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: issueViews }),
   });
 }
