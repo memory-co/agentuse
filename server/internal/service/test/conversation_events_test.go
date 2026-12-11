@@ -13,7 +13,7 @@ import (
 func TestResultAndReplyRollbackTogether(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", nil)
+	conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

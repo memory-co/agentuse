@@ -20,6 +20,10 @@ Once the harness accepts an input, runService records the execution. When there 
 
 A **Round** is a consecutive message range within one conversation. It can span several messages and Runs. The first Agent-targeted input opens it. Once all related dispatches and runs have settled, the server fixes the message range. Offline devices, unanswered native requests, and unconfirmed dispatches keep the round open.
 
+### Runtime assignment
+
+A single conversation uses a randomly selected executor from each Agent's pool, prioritizing online devices. A collaborative root uses the Agent's manager. The manager selects an executor for each child through `context conversation executors` and `context conversation create --executor N MESSAGE`. The `conversation_agent_bindings` table pins the Agent version and runtime throughout the conversation. Follow-ups stay on that runtime. Child results return to the pinned manager. [Agent Service](../agentService/readme.en.md)
+
 ### 3. Child conversations and notifications
 
 [![The collaborative root delegates to two single children. A completed delegated round generates one notification. A round containing only direct user input stays in its child.](./nesting.en.svg)](./nesting.en.svg)
@@ -69,7 +73,7 @@ Prefix the resource paths below with `/api/workspaces/{workspace_id}`. For reque
 | Rename, resolve, reopen, or delete | `PATCH /conversations/{id}`, `POST /conversations/{id}/resolve` or `/reopen`, and `DELETE /conversations/{id}`. Deleting a tree with children requires `recursive=true` |
 | Read or write conversation files | `GET / POST /conversations/{id}/attachments`, `GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
-The coordinator uses `context conversation create`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/browser/ws`.
+The coordinator uses `context conversation executors`, `create --executor N MESSAGE`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/browser/ws`.
 
 ### Related docs
 

@@ -52,30 +52,23 @@ type Agent struct {
 	WorkspaceID      string          `json:"workspace_id,omitempty"`
 	CurrentVersionID string          `json:"current_version_id"`
 	Version          int             `json:"version"`
-	Model            string          `json:"model,omitempty"`
+	Manager          *AgentRuntime   `json:"manager,omitempty"`
+	Executors        []AgentRuntime  `json:"executors,omitempty"`
 	Instructions     string          `json:"instructions"`
 	Skills           []SkillRef      `json:"skills"`
 	ID               string          `json:"id"`
 	UserID           string          `json:"user_id"`
 	Visibility       AgentVisibility `json:"visibility" enum:"private,workspace"`
 	Name             string          `json:"name"`
-	DeviceID         string          `json:"device_id,omitempty"` // 固定版本的执行设备；设备删除后仍保留历史引用
-	Harness          string          `json:"harness"`
 	Description      string          `json:"description"`
 	CreatedAt        int64           `json:"created_at"`
 	UpdatedAt        int64           `json:"updated_at"`
 }
 
 type CreateAgentRequest struct {
-	Model        string          `json:"model,omitempty"`
-	Instructions string          `json:"instructions"`
-	Skills       []SkillRef      `json:"skills"`
-	ID           string          `json:"id,omitempty"` // 全局唯一;空 = 服务生成 ag_xxx
-	Name         string          `json:"name"`
-	DeviceID     string          `json:"device_id"` // 运行时：自己的设备或工作区共享设备 + 已启用的 harness
-	Harness      string          `json:"harness"`
-	Description  string          `json:"description,omitempty"`
-	Visibility   AgentVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
+	ID         string          `json:"id,omitempty"`
+	Visibility AgentVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
+	AgentConfig
 }
 
 type UpdateAgentVisibilityRequest struct {
@@ -209,7 +202,19 @@ type MessageRequest struct {
 	Prompt           string   `json:"prompt,omitempty" doc:"消息文本；两组收件人均省略时只保存备注"`
 }
 
+type ConversationExecutor struct {
+	Number                 int    `json:"number"`
+	DeviceName             string `json:"device_name"`
+	Harness                string `json:"harness"`
+	Model                  string `json:"model,omitempty"`
+	Available              bool   `json:"available"`
+	Completed              int64  `json:"completed"`
+	Failed                 int64  `json:"failed"`
+	AverageDurationSeconds int64  `json:"average_duration_seconds"`
+}
+
 type CreateConversationRequest struct {
+	Executor             int      `json:"executor,omitempty" doc:"创建子会话时填写当前智能体版本中的执行者编号，从 1 开始"`
 	Mode                 string   `json:"mode,omitempty" enum:"single,collaborative" doc:"single（默认）自己执行；collaborative 协调子对话。子对话只能为 single"`
 	ParentConversationID string   `json:"parent_conversation_id,omitempty" doc:"仅已校验的顶层 Agent 可创建执行子对话；parent_agent_id 由来源自动确定"`
 	Title                string   `json:"title,omitempty"`

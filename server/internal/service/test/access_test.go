@@ -20,7 +20,7 @@ import (
 func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	c, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", nil)
+	c, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 func TestTerminalAndLateAcceptanceCannotReopenPreparation(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", nil)
+	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestLateOrMissingCredentialPreservesFactsWithoutGrant(t *testing.T) {
 		t.Run(map[bool]string{true: "late", false: "missing"}[late], func(t *testing.T) {
 			s, u, d, a := runFixture(t)
 			ctx := context.Background()
-			_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", nil)
+			_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", 0, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +172,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	if err := s.ConfigureSecurity(service.SecurityConfig{}, material); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", nil)
+	_, _, err = s.ConversationService.CreateConversation(ctx, u, "", "", "work", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 func TestDerivedRoundNotificationKeepsAuthorizationCeiling(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	parent, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "coordinate", []string{a.ID}, nil, "collaborative", nil)
+	parent, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "coordinate", []string{a.ID}, nil, "collaborative", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestDerivedRoundNotificationKeepsAuthorizationCeiling(t *testing.T) {
 	}
 	source.User = u
 	authorized := access.WithCredential(access.WithLimit(ctx, principal.ExpiresAt), p.Access.Token)
-	_, _, err = s.ConversationService.CreateConversation(authorized, u, parent.ID, "child", "execute", []string{a.ID}, nil, "single", &source)
+	_, _, err = s.ConversationService.CreateConversation(authorized, u, parent.ID, "child", "execute", nil, nil, "single", 1, &source)
 	if err != nil {
 		t.Fatal(err)
 	}

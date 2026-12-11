@@ -190,10 +190,10 @@ func TestAgentsAPI(t *testing.T) {
 	d := e.deviceWith(alice, "claude", "codex")
 
 	var a agentuse.Agent
-	if r := e.req(aliceTok, "POST", "/api/agents", map[string]string{"id": "coder", "name": "写代码", "device_id": d.ID, "harness": "claude"}, &a); r.StatusCode != http.StatusCreated || a.ID != "coder" {
+	if r := e.req(aliceTok, "POST", "/api/agents", agentuse.CreateAgentRequest{ID: "coder", AgentConfig: agentuse.AgentConfig{Name: "写代码", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "claude"}}}}, &a); r.StatusCode != http.StatusCreated || a.ID != "coder" {
 		t.Fatalf("create: %d %+v", r.StatusCode, a)
 	}
-	if c := e.code(aliceTok, "POST", "/api/agents", map[string]string{"name": "x", "device_id": d.ID, "harness": "ghost"}); c != http.StatusBadRequest {
+	if c := e.code(aliceTok, "POST", "/api/agents", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "x", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "ghost"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "claude"}}}}); c != http.StatusBadRequest {
 		t.Fatalf("bad runtime: %d", c)
 	}
 	if c := e.code(aliceTok, "POST", "/api/agents", "["); c != http.StatusBadRequest {
@@ -204,15 +204,15 @@ func TestAgentsAPI(t *testing.T) {
 	}
 	base := a.CurrentVersionID
 	var v agentuse.AgentVersion
-	body := map[string]any{"base_version_id": base, "name": a.Name, "description": "新说明", "device_id": d.ID, "harness": "claude", "skills": []any{}}
+	body := map[string]any{"base_version_id": base, "name": a.Name, "description": "新说明", "manager": a.Manager, "executors": a.Executors, "skills": []any{}}
 	if r := e.req(aliceTok, "POST", "/api/agents/coder/versions", body, &v); r.StatusCode != 201 || v.Version != 2 || v.Description != "新说明" {
 		t.Fatalf("publish: %d %+v", r.StatusCode, v)
 	}
 	if c := e.code(aliceTok, "POST", "/api/agents/coder/versions", body); c != http.StatusConflict {
 		t.Fatalf("stale base: %d", c)
 	}
-	body["base_version_id"], body["harness"] = v.ID, "codex"
-	if r := e.req(aliceTok, "POST", "/api/agents/coder/versions", body, &v); r.StatusCode != 201 || v.Version != 3 || v.Harness != "codex" {
+	body["base_version_id"], body["manager"] = v.ID, agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}
+	if r := e.req(aliceTok, "POST", "/api/agents/coder/versions", body, &v); r.StatusCode != 201 || v.Version != 3 || v.Manager.Harness != "codex" {
 		t.Fatalf("runtime: %d %+v", r.StatusCode, v)
 	}
 	if c := e.code(aliceTok, "POST", "/api/agents/coder/versions", "x"); c != http.StatusBadRequest {

@@ -38,7 +38,17 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0012_v4_custom_harness_names", Migrate: migrateCustomHarnessNames},
 		{ID: "0013_v4_workspace_item_icon", Migrate: migrateWorkspaceItemIcon},
 		{ID: "0014_v4_expand_workspace_item_icon", Migrate: migrateWorkspaceItemIconLength},
+		{ID: "0015_v4_agent_roles", Migrate: requireAgentRolesSchema},
 	}
+}
+
+func requireAgentRolesSchema(db *gorm.DB) error {
+	m := db.Migrator()
+	if !m.HasColumn(&models.AgentVersion{}, "Manager") || !m.HasColumn(&models.AgentVersion{}, "Executors") ||
+		m.HasColumn("agent_versions", "device_id") || !m.HasTable(&models.ConversationAgentBinding{}) {
+		return errors.New("Agent manager/executor schema requires a fresh database or a manually migrated schema")
+	}
+	return nil
 }
 
 func migrateWorkspaceItemIcon(db *gorm.DB) error {
@@ -167,7 +177,7 @@ func migrateBrowserJWT(db *gorm.DB) error {
 func initializeV4(db *gorm.DB) error {
 	tableModels := []any{
 		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
-		&models.Conversation{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
+		&models.Conversation{}, &models.ConversationAgentBinding{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
 		&models.Skill{}, &models.SkillVersion{}, &models.File{}, &models.FileUse{}, &models.Run{}, &models.RunFileOutput{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.Issue{}, &models.ItemRelation{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
 		&models.Asset{}, &models.View{}, &models.TransactionLock{},

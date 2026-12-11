@@ -181,6 +181,7 @@ export class Client {
       if (timeout!=null && Date.now()-start>=timeout) throw new Error("agentuse: waitMessageRuns timed out"); await new Promise(r=>setTimeout(r,interval)); }
   }
 
+  listConversationExecutors(conversationId) { return this._request("GET", `/api/conversations/${q(conversationId)}/executors`, ""); }
   listChildren(user, parentId) { return this._request("GET", `/api/conversations?parent_conversation_id=${q(parentId)}`, user); }
   async deleteConversationTree(user, conversationId) { await this._request("DELETE", `/api/conversations/${q(conversationId)}?recursive=true`, user); }
 

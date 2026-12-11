@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
@@ -16,7 +17,7 @@ import (
 func TestCompleteMessagesUsesActualSessionAndAcceptedBoundary(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "", nil, nil, "", nil)
+	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestCompleteMessagesUsesActualSessionAndAcceptedBoundary(t *testing.T) {
 	r1 := uuid.NewString()
 	reportNative(t, s, d, p, "native-a", 1, acceptedEvent(r1, "a1", p.Content))
 	reportNative(t, s, d, p, "native-a", 2, map[string]any{"type": "result", "run_id": r1, "input_ids": []string{"a1"}, "status": "completed", "output": "a-own-reply"})
-	b, err := s.AgentService.CreateAgent(ctx, u.ID, "other", "Other", d.ID, a.Harness, "")
+	b, err := s.AgentService.CreateAgent(ctx, u.ID, "other", "Other", d.ID, a.Manager.Harness, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,20 +100,23 @@ func TestCompleteMessagesUsesActualSessionAndAcceptedBoundary(t *testing.T) {
 	if _, err = s.ConversationService.CompleteMessages(ctx, "other-device", ss.ID, current.ID, a.ID, "native-a"); !errors.Is(err, database.ErrNotFound) {
 		t.Fatal("unassigned device obtained context", err)
 	}
-	// A new version needs full context; an old native address cannot be rebound.
-	next, err := s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, DeviceID: d.ID, Harness: a.Harness, Instructions: "version-two"})
+	reportNative(t, s, d, cp, "native-a", 3, acceptedEvent(uuid.NewString(), "a2", cp.Content))
+	// The pinned Agent version and native address continue to share history after publication.
+	_, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, Instructions: "version-two", Manager: *a.Manager, Executors: a.Executors})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nextInput := send("new-version-input", a.ID)
-	np, err := s.RunService.DispatchMessage(ctx, d)
-	if err != nil || np.AgentVersionID != next.CurrentVersionID {
+	nextInput := send("after-new-version", a.ID)
+	np, err := s.RunService.DispatchMessage(ctx, d, protocol.Message{ActiveStreams: []protocol.StreamRef{
+		{ConversationID: ss.ID, AgentID: a.ID, AgentVersionID: a.CurrentVersionID},
+	}})
+	if err != nil || np.AgentVersionID != a.CurrentVersionID {
 		t.Fatal(np, err)
 	}
-	if _, err = s.ConversationService.CompleteMessages(ctx, d.ID, ss.ID, nextInput.ID, a.ID, "native-a"); err == nil {
-		t.Fatal("old version conversation accepted")
+	if _, err = s.ConversationService.CompleteMessages(ctx, d.ID, ss.ID, nextInput.ID, a.ID, "native-a"); err != nil {
+		t.Fatal("could not continue the pinned native session", err)
 	}
-	nv, err := s.ConversationService.CompleteMessages(ctx, d.ID, ss.ID, nextInput.ID, a.ID, "native-a-v2")
+	nv, err := s.ConversationService.CompleteMessages(ctx, d.ID, ss.ID, nextInput.ID, a.ID, "fresh-native-after-publish")
 	if err != nil || len(nv.CompleteMessages) != int(nextInput.Seq)-1 {
 		t.Fatal(nv, err)
 	}

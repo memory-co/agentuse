@@ -90,6 +90,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService.RunService = s.RunService
 	s.ConversationService.UserService = s.UserService
 	s.ConversationService.DeviceService = s.DeviceService
+	s.ConversationService.AgentService = s.AgentService
 	s.RunService.ConversationService, s.RunService.AgentService = s.ConversationService, s.AgentService
 	s.Skills = &skill.Service{DB: s.DB, Now: now, OnChange: func(workspaceID, id, owner string) {
 		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceID, Resource: "skills", ID: id}, owner)

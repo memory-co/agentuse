@@ -20,7 +20,7 @@ func (s *Service) PrepareMessage(ctx context.Context, tx *gorm.DB, p run.Message
 	if err != nil {
 		return protocol.ConversationMessage{}, err
 	}
-	out := protocol.ConversationMessage{ConversationID: p.ConversationID, MessageID: p.MessageID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID, Content: p.Content, Attachments: []attachment.Attachment{}}
+	out := protocol.ConversationMessage{ConversationID: p.ConversationID, MessageID: p.MessageID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID, Harness: p.Harness, Model: p.Model, Content: p.Content, Attachments: []attachment.Attachment{}}
 	instructions := executionPolicy(ss)
 	if ss.IssueID != 0 {
 		instructions += fmt.Sprintf(`
@@ -88,11 +88,16 @@ Before delegating, decide whether the request continues that original objective.
 For every new independent objective, you must use context conversation create to
 start a new child. Never repurpose an existing child for a different objective,
 even when the Agent, repository, or tools are the same, or the child is idle or
-has finished its work. You may assign the same Agent to multiple children.
-Use context conversation agents to select executors. Record each child ID together
-with its original objective. Use context conversation send CHILD_ID --agents IDS
+has finished its work. You may assign the same executor to multiple children.
+Use context conversation executors to check your Agent's configured executors,
+availability and recent results in this conversation. Choose an available
+executor for the task, then use context conversation create --executor N MESSAGE.
+Record each child ID with its objective and selected executor.
+Use context conversation send CHILD_ID
 MESSAGE only for clarification, additional requirements, corrections, review
-feedback, or retries that serve that child's original objective. If the scope is
+feedback, or retries that serve that child's original objective. If a different
+executor is needed, create a child with that executor and include the relevant
+task context and prior results. If the scope is
 unclear, prefer a new child and include the relevant facts and artifact references
 in its initial assignment instead of inheriting an unrelated execution context.
 Server sends one child_conversation notification when a child round containing

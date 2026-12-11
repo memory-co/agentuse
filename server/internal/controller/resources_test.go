@@ -61,7 +61,7 @@ func TestSkillAPIAndAssignedDeviceDownload(t *testing.T) {
 	if _, err = device.DownloadSkillPackage(ctx, "", skill.ID, skill.CurrentVersionID); !agentuse.IsStatus(err, 401) {
 		t.Fatal("unassigned package downloaded", err)
 	}
-	a, err := c.CreateAgent(ctx, "", agentuse.CreateAgentRequest{ID: "reviewer", Name: "Reviewer", DeviceID: d.ID, Harness: "codex", Instructions: "fixed", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}})
+	a, err := c.CreateAgent(ctx, "", agentuse.CreateAgentRequest{ID: "reviewer", AgentConfig: agentuse.AgentConfig{Name: "Reviewer", Instructions: "fixed", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestSkillAPIAndAssignedDeviceDownload(t *testing.T) {
 	if _, err = device.GetSkillVersion(ctx, "", skill.ID, skill.CurrentVersionID); !agentuse.IsStatus(err, 401) {
 		t.Fatal("device read unassigned skill metadata", err)
 	}
-	_, _, err = e.st.ConversationService.CreateConversation(ctx, u, "", "", "test", []string{a.ID}, nil, "", nil)
+	_, _, err = e.st.ConversationService.CreateConversation(ctx, u, "", "", "test", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestConversationFilesUseOwnNamespaceAndCleanup(t *testing.T) {
 	ctx := context.Background()
 	u, token := e.user("files", agentuse.RoleUser)
 	_, other := e.user("other", agentuse.RoleUser)
-	ss, _, err := e.st.ConversationService.CreateConversation(ctx, u, "", "files", "", nil, nil, "", nil)
+	ss, _, err := e.st.ConversationService.CreateConversation(ctx, u, "", "files", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

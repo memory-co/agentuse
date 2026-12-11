@@ -307,8 +307,8 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 		if err = db.db.Model(&models.Message{}).Where("id=?", "m").Update("agent_targets", models.JSON(test.json)).Error; err != nil {
 			t.Fatal(err)
 		}
-		var id, conversation, key, version, device, harness, content, dispatch, receipt string
-		if err = Row(context.Background(), db.db, target.Columns()).Scan(&id, &conversation, &key, &version, &device, &harness, &content, &dispatch, &receipt); err != nil {
+		var id, conversation, key, version, device, harness, model, content, dispatch, receipt string
+		if err = Row(context.Background(), db.db, target.Columns()).Scan(&id, &conversation, &key, &version, &device, &harness, &model, &content, &dispatch, &receipt); err != nil {
 			t.Fatal(err)
 		}
 		if id != "m" || conversation != "conversation" || key != "coder" || version != "v" || device != "d" || harness != "h" || content != "body" {

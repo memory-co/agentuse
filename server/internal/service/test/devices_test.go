@@ -137,7 +137,7 @@ func TestDeviceStatus(t *testing.T) {
 func TestDeviceReportsKeepUserEnablementAndCapabilities(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	report := []deviceservice.ReportedHarness{{Name: a.Harness, Version: "2", Revision: "package-v2", Capabilities: []string{"file.read", "file.write", "file.read"}}}
+	report := []deviceservice.ReportedHarness{{Name: a.Manager.Harness, Version: "2", Revision: "package-v2", Capabilities: []string{"file.read", "file.write", "file.read"}}}
 	if _, err := s.DeviceService.DeviceConnected(ctx, d, report); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestDeviceReportsKeepUserEnablementAndCapabilities(t *testing.T) {
 	if !h.Enabled || !h.Available || h.HarnessRevision != "package-v2" || len(h.Capabilities) != 2 {
 		t.Fatal("report lost user settings or metadata", h)
 	}
-	if err = s.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, a.Harness, false); err != nil {
+	if err = s.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, a.Manager.Harness, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.DeviceService.DeviceConnected(ctx, d, report); err != nil {
@@ -164,7 +164,7 @@ func TestDeviceReportsKeepUserEnablementAndCapabilities(t *testing.T) {
 func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	live, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "live", []string{a.ID}, nil, "", nil)
+	live, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "live", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,14 +174,14 @@ func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {
 	}
 	run := uuid.NewString()
 	reportNative(t, s, d, delivery, "native", 1, acceptedEvent(run, "one", "live"))
-	sent, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "uncertain", []string{a.ID}, nil, "", nil)
+	sent, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "uncertain", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.RunService.DispatchMessage(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	pending, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "pending", []string{a.ID}, nil, "", nil)
+	pending, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "pending", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {
 		}
 	}
 	version, err := s.AgentService.GetAgentVersion(ctx, u, a.ID, a.CurrentVersionID)
-	if err != nil || version.DeviceID != d.ID {
+	if err != nil || version.Manager.DeviceID != d.ID {
 		t.Fatal("historical device binding was changed", version, err)
 	}
 }

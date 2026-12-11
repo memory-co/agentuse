@@ -83,7 +83,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 		if _, err = c.SetDeviceHarness(ctx, user, device.ID, name, true); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "image-" + name, Name: "Image " + name, Harness: name, DeviceID: device.ID}); err != nil {
+		if _, err = c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "image-" + name, AgentConfig: sdk.AgentConfig{Name: "Image " + name, Manager: sdk.AgentRuntime{Harness: name, DeviceID: device.ID}, Executors: []sdk.AgentRuntime{{Harness: name, DeviceID: device.ID}}}}); err != nil {
 			t.Fatal(err)
 		}
 	}

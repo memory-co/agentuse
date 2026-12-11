@@ -14,7 +14,7 @@ import (
 func TestMessagesKeepTextAuthorsAndConversationReplies(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "", nil, nil, "", nil)
+	conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func TestMessagesKeepTextAuthorsAndConversationReplies(t *testing.T) {
 	if err != nil || second.Message.ReplyToMessageID != first.Message.ID {
 		t.Fatal(second, err)
 	}
-	other, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "", nil, nil, "", nil)
+	other, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestMessagesKeepTextAuthorsAndConversationReplies(t *testing.T) {
 	}
 	run := uuid.NewString()
 	reportNative(t, s, d, delivery, "client-session", 1, acceptedEvent(run, "one", "continue"))
-	_, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, sdk.AgentConfig{Name: "New name", DeviceID: d.ID, Harness: a.Harness})
+	_, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, sdk.AgentConfig{Name: "New name", Manager: sdk.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []sdk.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}})
 	if err != nil {
 		t.Fatal(err)
 	}

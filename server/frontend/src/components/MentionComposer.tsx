@@ -147,7 +147,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
       {options.map((a, i) => <button key={a.id} type="button" role="option" aria-selected={cursor === i}
         className="rounded-md px-2 py-2 text-left text-xs hover:bg-muted aria-selected:bg-muted" onClick={() => pick(a.id)}>
         <span className="font-medium">{a.name || a.id}{a.name && a.name !== a.id && <span className="ml-1 text-xs text-muted-foreground">{a.id}</span>}</span>
-        <span className="block break-all text-muted-foreground">{a.user_id} · {a.harness} · {a.device_id ?? '—'}</span>
+        <span className="block break-all text-muted-foreground">{a.user_id}</span>
       </button>)}
       {manual && <button type="button" role="option" aria-selected={cursor === ids.length - 1} className="rounded-md p-2 text-left text-xs hover:bg-muted" onClick={() => pick(manual)}>{manual}</button>}
       {!ids.length && <p className="p-2 text-xs text-muted-foreground">{t('mention.noMatch')}</p>}

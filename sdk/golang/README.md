@@ -19,7 +19,11 @@ d, err := c.CreateDevice(ctx, uid, "my-laptop")
 _, err = c.SetDeviceHarness(ctx, uid, d.ID, "claude", true)
 
 // 建一个 agent,运行时是这台电脑上的 claude;以后 PublishAgentVersion 发布完整新配置，agent 身份不变
-a, err := c.CreateAgent(ctx, uid, agentuse.CreateAgentRequest{ID: "code-helper", Name: "写代码", DeviceID: d.ID, Harness: "claude"})
+runtime := agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}
+a, err := c.CreateAgent(ctx, uid, agentuse.CreateAgentRequest{
+    ID: "code-helper",
+    AgentConfig: agentuse.AgentConfig{Name: "写代码", Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}},
+})
 
 // 用这个 agent 发起任务，等它回完(用 ctx 控制超时)
 r, err := c.CreateConversation(ctx, uid, agentuse.CreateConversationRequest{ToAgentIDs: []string{a.ID}, Prompt: "修一下 README 的错别字"})

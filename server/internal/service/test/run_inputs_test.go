@@ -13,11 +13,11 @@ import (
 func TestRunInputsRecordOnlyAcceptedTargetsOfAMultiAgentMessage(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	b, err := s.AgentService.CreateAgent(ctx, u.ID, "reviewer", "Reviewer", d.ID, a.Harness, "")
+	b, err := s.AgentService.CreateAgent(ctx, u.ID, "reviewer", "Reviewer", d.ID, a.Manager.Harness, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversation, reply, err := s.ConversationService.CreateConversation(ctx, u, "", "", "review", []string{a.ID, b.ID}, nil, "", nil)
+	conversation, reply, err := s.ConversationService.CreateConversation(ctx, u, "", "", "review", []string{a.ID, b.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestRunInputsRecordOnlyAcceptedTargetsOfAMultiAgentMessage(t *testing.T) {
 func TestUnknownReceiptCreatesNoInputAndAcceptanceUnblocksSupplements(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	conversation, first, err := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", nil)
+	conversation, first, err := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

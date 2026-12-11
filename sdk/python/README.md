@@ -21,7 +21,8 @@ d = agentuse.create_device(uid, "my-laptop")
 agentuse.set_device_harness(uid, d["id"], "claude", True)
 
 # 建一个 agent,运行时是这台电脑上的 claude;以后 publish_agent_version 发布完整新配置，agent 身份不变
-a = agentuse.create_agent(uid, "写代码", d["id"], "claude", id="code-helper")
+runtime = {"device_id": d["id"], "harness": "claude"}
+a = agentuse.create_agent(uid, "写代码", runtime, [runtime], id="code-helper")
 
 # 用这个 agent 发起任务，等它回完
 s = agentuse.create_conversation(uid, to_agent_ids=[a["id"]], prompt="修一下 README 的错别字")["conversation"]

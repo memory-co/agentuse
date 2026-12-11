@@ -370,6 +370,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{id}/executors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出当前管理者的执行者与运行记录
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
+         */
+        get: operations["list-conversation-executors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{id}/files/{path}": {
         parameters: {
             query?: never;
@@ -1894,6 +1914,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/conversations/{id}/executors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 列出当前管理者的执行者与运行记录
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
+         */
+        get: operations["workspace-list-conversation-executors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/conversations/{id}/files/{path}": {
         parameters: {
             query?: never;
@@ -3140,11 +3180,10 @@ export interface components {
             created_at: number;
             current_version_id: string;
             description: string;
-            device_id?: string;
-            harness: string;
+            executors?: components["schemas"]["AgentRuntime"][] | null;
             id: string;
             instructions: string;
-            model?: string;
+            manager?: components["schemas"]["AgentRuntime"];
             name: string;
             skills: components["schemas"]["SkillRef"][] | null;
             /** Format: int64 */
@@ -3156,16 +3195,20 @@ export interface components {
             visibility: "private" | "workspace";
             workspace_id?: string;
         };
+        AgentRuntime: {
+            device_id: string;
+            harness: string;
+            model?: string;
+        };
         AgentVersion: {
             agent_id: string;
             /** Format: int64 */
             created_at: number;
             description: string;
-            device_id: string;
-            harness: string;
+            executors: components["schemas"]["AgentRuntime"][] | null;
             id: string;
             instructions: string;
-            model?: string;
+            manager: components["schemas"]["AgentRuntime"];
             name: string;
             skills: components["schemas"]["SkillRef"][] | null;
             /** Format: int64 */
@@ -3318,6 +3361,20 @@ export interface components {
             run_id?: string;
             session_id: string;
         };
+        ConversationExecutor: {
+            available: boolean;
+            /** Format: int64 */
+            average_duration_seconds: number;
+            /** Format: int64 */
+            completed: number;
+            device_name: string;
+            /** Format: int64 */
+            failed: number;
+            harness: string;
+            model?: string;
+            /** Format: int64 */
+            number: number;
+        };
         ConversationMember: {
             /** Format: int64 */
             joined_at: number;
@@ -3348,12 +3405,11 @@ export interface components {
             start_message_seq: number;
         };
         CreateAgentRequest: {
-            description?: string;
-            device_id: string;
-            harness: string;
+            description: string;
+            executors: components["schemas"]["AgentRuntime"][] | null;
             id?: string;
             instructions: string;
-            model?: string;
+            manager: components["schemas"]["AgentRuntime"];
             name: string;
             skills: components["schemas"]["SkillRef"][] | null;
             /**
@@ -3370,6 +3426,11 @@ export interface components {
             name?: string;
         };
         CreateConversationRequest: {
+            /**
+             * Format: int64
+             * @description 创建子会话时填写当前智能体版本中的执行者编号，从 1 开始
+             */
+            executor?: number;
             /**
              * @description single（默认）自己执行；collaborative 协调子对话。子对话只能为 single
              * @enum {string}
@@ -3721,10 +3782,9 @@ export interface components {
         PublishAgentVersionRequest: {
             base_version_id: string;
             description: string;
-            device_id: string;
-            harness: string;
+            executors: components["schemas"]["AgentRuntime"][] | null;
             instructions: string;
-            model?: string;
+            manager: components["schemas"]["AgentRuntime"];
             name: string;
             skills: components["schemas"]["SkillRef"][] | null;
         };
@@ -6560,6 +6620,93 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "list-conversation-executors": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationExecutor"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15839,6 +15986,94 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-list-conversation-executors": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationExecutor"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

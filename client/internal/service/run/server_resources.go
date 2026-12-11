@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -40,23 +41,27 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	} else {
 		return Request{}, err
 	}
-	if version.ID != p.AgentVersionID || version.AgentID != p.AgentID || !fileutil.Segment(version.Harness) || len(version.Skills) > 64 {
+	if version.ID != p.AgentVersionID || version.AgentID != p.AgentID || !fileutil.Segment(p.Harness) || len(version.Skills) > 64 {
 		return Request{}, fmt.Errorf("Agent version identity mismatch")
 	}
-	if d.cfg.DeviceID != "" && version.DeviceID != d.cfg.DeviceID {
-		return Request{}, fmt.Errorf("Agent version belongs to another device")
+	matches := func(runtime agentuse.AgentRuntime) bool {
+		return (d.cfg.DeviceID == "" || runtime.DeviceID == d.cfg.DeviceID) &&
+			runtime.Harness == p.Harness && runtime.Model == p.Model
+	}
+	if !matches(version.Manager) && !slices.ContainsFunc(version.Executors, matches) {
+		return Request{}, fmt.Errorf("assigned runtime is not in the fixed Agent version for this device")
 	}
 	if err = fileutil.WriteJSON(path, version); err != nil {
 		return Request{}, err
 	}
 	key := d.packageKey(p.HarnessID)
 	pinnedKey := key
-	if adapterarchive.BuiltinName(version.Harness) {
+	if adapterarchive.BuiltinName(p.Harness) {
 		pinnedKey = harness.BuiltinPackageKey
 	} else if key == "" {
-		return Request{}, fmt.Errorf("harness %s has no registered package for this delivery", version.Harness)
+		return Request{}, fmt.Errorf("harness %s has no registered package for this delivery", p.Harness)
 	}
-	request := Request{resourceToken: d.ticket(p.Key()), Harness: version.Harness, Model: version.Model, AgentInstructions: version.Instructions}
+	request := Request{resourceToken: d.ticket(p.Key()), Harness: p.Harness, Model: p.Model, AgentInstructions: version.Instructions}
 	// Existing sessions own their resource snapshot; metadata/API caches are only
 	// needed when preparing a fresh address, not every subsequent send.
 	sessions, err := d.cfg.RunService.Sessions.Sessions(ctx, d.cfg.EndpointID, p.ConversationID)
@@ -65,7 +70,7 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	}
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastUsedAt > sessions[j].LastUsedAt })
 	for _, saved := range sessions {
-		if saved.AgentID == p.AgentID && saved.AgentVersionID == p.AgentVersionID && saved.Harness == version.Harness &&
+		if saved.AgentID == p.AgentID && saved.AgentVersionID == p.AgentVersionID && saved.Harness == p.Harness &&
 			saved.HarnessPackageKey == pinnedKey &&
 			(saved.Status == "idle" || saved.Status == "running") {
 			if _, err := os.Stat(filepath.Join(d.sessionDir(saved), "events.jsonl")); err == nil {
@@ -75,7 +80,7 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 			}
 		}
 	}
-	request.adapter, err = d.resolveHarness(version.Harness, p.HarnessRevision, key)
+	request.adapter, err = d.resolveHarness(p.Harness, p.HarnessRevision, key)
 	if err != nil {
 		return request, err
 	}

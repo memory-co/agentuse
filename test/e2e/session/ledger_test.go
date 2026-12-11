@@ -122,7 +122,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 		if _, e = p.c.SetDeviceHarness(ctx, "client-user", p.device.ID, "fake", true); e != nil {
 			t.Fatal(e)
 		}
-		if _, e = p.c.CreateAgent(ctx, "client-user", agentuse.CreateAgentRequest{ID: "client-agent", Name: "Client agent", DeviceID: p.device.ID, Harness: "fake"}); e != nil {
+		if _, e = p.c.CreateAgent(ctx, "client-user", agentuse.CreateAgentRequest{ID: "client-agent", AgentConfig: agentuse.AgentConfig{Name: "Client agent", Manager: agentuse.AgentRuntime{DeviceID: p.device.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: p.device.ID, Harness: "fake"}}}}); e != nil {
 			t.Fatal(e)
 		}
 		created, e := p.c.CreateConversation(ctx, "client-user", agentuse.CreateConversationRequest{Prompt: "ledger", ToAgentIDs: []string{"client-agent"}})
@@ -231,7 +231,7 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 		if _, e = c.SetDeviceHarness(ctx, "native-user", d.ID, h, true); e != nil {
 			t.Fatal(e)
 		}
-		if _, e = c.CreateAgent(ctx, "native-user", agentuse.CreateAgentRequest{ID: h, Name: h, DeviceID: d.ID, Harness: h}); e != nil {
+		if _, e = c.CreateAgent(ctx, "native-user", agentuse.CreateAgentRequest{ID: h, AgentConfig: agentuse.AgentConfig{Name: h, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: h}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: h}}}}); e != nil {
 			t.Fatal(e)
 		}
 	}

@@ -271,6 +271,12 @@ func (c *Client) ListChildren(ctx context.Context, user, parent string) ([]Conve
 	err := c.do(ctx, user, "GET", "/api/conversations?parent_conversation_id="+url.QueryEscape(parent), nil, &out)
 	return out, err
 }
+func (c *Client) ListConversationExecutors(ctx context.Context, conversation string) ([]ConversationExecutor, error) {
+	out := []ConversationExecutor{}
+	err := c.do(ctx, "", "GET", "/api/conversations/"+esc(conversation)+"/executors", nil, &out)
+	return out, err
+}
+
 func (c *Client) GetConversationRound(ctx context.Context, user, conversation string, seq int64) (*ConversationDetail, error) {
 	var d ConversationDetail
 	err := c.do(ctx, user, "GET", "/api/conversations/"+esc(conversation)+"?round="+strconv.FormatInt(seq, 10), nil, &d)

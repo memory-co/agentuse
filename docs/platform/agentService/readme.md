@@ -1,30 +1,44 @@
 ## agentService · 智能体服务
 
-用户在会话里可以一直用同一个 `@ID` 找到智能体，同时更新它的指令、技能或执行设备。智能体服务保存稳定的身份和每次发布的配置，让新消息使用当前配置，也让历史执行能追溯到当时的配置。
+用户在会话里可以一直用同一个 `@ID` 找到智能体，同时更新它的指令、技能或执行设备。智能体服务保存稳定的身份和每次发布的配置，让新绑定使用当前配置，也让历史执行能追溯到当时的配置。
 
 ### 1. 身份与版本
 
-创建智能体时同时发布第 1 版。身份保存工作区、所有者、使用范围和当前版本指针。版本保存名称、说明、设备、Harness、模型选择、指令及固定的技能版本。模型留空时由 Harness 使用原生默认值。
+创建智能体时同时发布第 1 版。身份保存工作区、所有者、使用范围和当前版本指针。版本保存名称、说明、管理者 `manager`、执行者列表 `executors`、指令及固定的技能版本。管理者恰有一项，执行者可配置 1 至 64 项。每项由设备 ID、CLI 对应的 Harness 名称和可选模型组成。模型留空时使用该 CLI 的默认值。
 
 发布时提交完整配置和 `base_version_id`。基准仍是当前版本时，Server 在同一事务保存新版本并更新指针。内容相同则返回当前版本，基准已过期则返回 409。以旧配置恢复时也发布一个新版本。
 
 使用范围默认为 `private`，只有所有者可以在自己的会话里选用。设为 `workspace` 后，同工作区成员可以选用该智能体，任务仍在它配置的设备上执行。调用者保有其会话的访问权限，执行凭据按当前会话限定范围。智能体的配置与历史版本由所有者或工作区管理员管理。切换范围独立于配置版本，改回 `private` 后停止接受其他成员的新调用，已提交的任务按固定版本继续执行。
 
-### 2. 与设备、技能和执行的关系
+### 2. 管理者与执行者
+
+| 对话位置 | 选择规则 |
+| --- | --- |
+| 单体模式 | 首次将消息交给某个智能体时，从它有权使用且已启用的在线执行者均匀随机选一项。全部可用执行者离线时，随机选一项排队，等待设备重连。 |
+| 协作模式的主对话 | 每个参与的智能体始终通过该对话绑定的管理者运行。 |
+| 协作模式的子对话 | 管理者按任务选择当前智能体版本中的执行者编号，Server 校验设备权限、在线状态和 Harness。子对话以同一个智能体身份运行，使用该执行者的设备、CLI 和模型。 |
+
+Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新消息、重试和父对话收到的子轮次回报都沿用绑定。发布新版本后，首次调用该智能体的对话使用新版本。子对话需要更换执行者时，管理者创建新子对话并带上任务上下文和已完成的工作。
+
+管理者用 `context conversation executors` 查看可用执行者及当前主对话中的完成数、失败数和平均运行时长，按任务选择 `context conversation create --executor N MESSAGE`。Server 从已保存的运行记录计算这些指标，取消计入失败数。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
+
+### 3. 与设备、技能和执行的关系
 
 - **设备与 Harness。** 智能体可以使用其所有者的设备或同工作区共享设备。发布版本及提交新任务时，Server 校验设备使用权限和 Harness 的可用与启用状态。更换设备时发布新配置，历史版本保留原设备和 Harness。[设备服务](../deviceService/readme.md)
 - **技能。** 每个智能体版本按顺序引用具体的 `skill_version_id`。技能独立发布，升级技能依赖需要发布新的智能体版本。
-- **会话与执行。** 消息保存时固定目标的 `agent_version_id`、`device_id` 和 `harness`。Client 用执行授权读取固定配置。删除智能体后，它从可选目标中移除，历史版本仍可用于追溯。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
+- **会话与执行。** 消息保存时从绑定生成派发目标，固定 `agent_version_id`、`device_id`、`harness` 和模型。Client 从投递消息获取本次运行时，并用执行授权读取固定的指令和技能。删除智能体后，它从可选目标中移除，历史版本仍可用于追溯。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
 
-### 3. 数据库表
+### 4. 数据库表
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
 | [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、使用范围 `visibility`、当前版本和软删除状态 |
-| [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | 主键 `id`，`(agent_id, version)` 唯一 | 不可变的配置快照，包含 `device_id`、`harness`、模型和指令 |
+| [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | 主键 `id`，`(agent_id, version)` 唯一 | 不可变的配置快照，包含 `manager`、有序 `executors` 和指令 |
 | [`agent_version_skills`](../../../server/internal/database/models/agent_version_skills.go) | 主键 `(agent_version_id, skill_id)`，`(agent_version_id, position)` 唯一 | 每项技能的固定版本 `skill_version_id` 和加载顺序 |
 
-### 4. 接口
+### 5. 接口
+
+此版需使用新数据库，现有部署可先手工迁移表结构并初始化对话运行时绑定。Server 和 Client 一起升级。
 
 以下路径统一加前缀 `/api/workspaces/{workspace_id}`。普通用户管理自己的智能体，工作区管理员可管理该工作区内的智能体。[Server API](../../server/api.md)
 

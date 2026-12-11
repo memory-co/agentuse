@@ -77,10 +77,7 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		if err != nil || skill.WorkspaceID != scope.id {
 			t.Fatal(skill, err)
 		}
-		agent, err := scope.client.CreateAgent(ctx, "", agentuse.CreateAgentRequest{
-			Name: "Same name", DeviceID: scope.device, Harness: scope.harness,
-			Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}},
-		})
+		agent, err := scope.client.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "Same name", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: scope.device, Harness: scope.harness}, Executors: []agentuse.AgentRuntime{{DeviceID: scope.device, Harness: scope.harness}}}})
 		if err != nil {
 			t.Fatal(err)
 		}

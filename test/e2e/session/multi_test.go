@@ -81,7 +81,7 @@ func TestMultiAgentSession(t *testing.T) {
 	homeA, homeB := t.TempDir(), t.TempDir()
 	dA := runDaemonForMulti(t, c, user, homeA, cli, fake, false)
 	dB := runDaemonForMulti(t, c, user, homeB, cli, fake, false)
-	for _, a := range []agentuse.CreateAgentRequest{{ID: "coder", Name: "Coder", DeviceID: dA.ID, Harness: "fake"}, {ID: "reviewer", Name: "Reviewer", DeviceID: dB.ID, Harness: "fake"}} {
+	for _, a := range []agentuse.CreateAgentRequest{{ID: "coder", AgentConfig: agentuse.AgentConfig{Name: "Coder", Manager: agentuse.AgentRuntime{DeviceID: dA.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: dA.ID, Harness: "fake"}}}}, {ID: "reviewer", AgentConfig: agentuse.AgentConfig{Name: "Reviewer", Manager: agentuse.AgentRuntime{DeviceID: dB.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: dB.ID, Harness: "fake"}}}}} {
 		if _, err := c.CreateAgent(ctx, user, a); err != nil {
 			t.Fatal(err)
 		}
@@ -231,7 +231,7 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 	fake := e2eutil.Binary(t, "fakeharness")
 	d := runDaemonForMulti(t, c, user, t.TempDir(), cli, fake, true)
 	workerDevice := runDaemonForMulti(t, c, user, t.TempDir(), cli, fake, false)
-	for _, a := range []agentuse.CreateAgentRequest{{ID: "native", Name: "Native", DeviceID: d.ID, Harness: "claude"}, {ID: "worker", Name: "Worker", DeviceID: workerDevice.ID, Harness: "fake"}} {
+	for _, a := range []agentuse.CreateAgentRequest{{ID: "native", AgentConfig: agentuse.AgentConfig{Name: "Native", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "claude"}}}}} {
 		if _, err := c.CreateAgent(ctx, user, a); err != nil {
 			t.Fatal(err)
 		}
@@ -293,7 +293,19 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 		t.Fatal("answer", r)
 	}
 	release := filepath.Join(t.TempDir(), "release-child")
-	parent, err := c.CreateConversation(ctx, user, agentuse.CreateConversationRequest{Title: "Collaborative", Mode: "collaborative", Prompt: "spawn worker nest-execute-hold " + release, ToAgentIDs: []string{"native"}})
+	native, err := c.GetAgent(ctx, user, "native")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.PublishAgentVersion(ctx, user, native.ID, agentuse.PublishAgentVersionRequest{
+		BaseVersionID: native.CurrentVersionID,
+		AgentConfig: agentuse.AgentConfig{
+			Name: native.Name, Manager: *native.Manager, Executors: []agentuse.AgentRuntime{{DeviceID: workerDevice.ID, Harness: "fake"}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := c.CreateConversation(ctx, user, agentuse.CreateConversationRequest{Title: "Collaborative", Mode: "collaborative", Prompt: "spawn 1 nest-execute-hold " + release, ToAgentIDs: []string{"native"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +353,7 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 				}
 				notifications++
 			}
-			if m.AuthorRole == "agent" && m.AuthorAgentID == "worker" {
+			if m.AuthorRole == "agent" && m.Content == "Child execution complete." {
 				t.Fatal("worker result leaked into parent", m)
 			}
 		}
@@ -352,7 +364,7 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 		t.Fatal(children, err)
 	}
 	child, err := c.GetConversation(ctx, user, childID)
-	if err != nil || len(child.Runs) != 1 || child.Runs[0].AgentID != "worker" || child.Runs[0].DeviceID != workerDevice.ID || child.Runs[0].Status != "completed" {
+	if err != nil || len(child.Runs) != 1 || child.Runs[0].AgentID != "native" || child.Runs[0].DeviceID != workerDevice.ID || child.Runs[0].Status != "completed" {
 		t.Fatal(child, err)
 	}
 	if len(child.Rounds) != 1 || child.Rounds[0].FinishedAt == nil || child.Rounds[0].ParentDelivery != "delivered" {

@@ -65,7 +65,7 @@ func TestRunProcessFromHarness(t *testing.T) {
 	if _, err := client.SetDeviceHarness(ctx, user, id, "codex", true); err != nil {
 		t.Fatal(err)
 	}
-	a, err := client.CreateAgent(ctx, user, agentuse.CreateAgentRequest{Name: "Trace", DeviceID: id, Harness: "codex"})
+	a, err := client.CreateAgent(ctx, user, agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "Trace", Manager: agentuse.AgentRuntime{DeviceID: id, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: id, Harness: "codex"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -172,11 +172,11 @@ exit
 創建 conversation 時 mode 為 single（默認）或 collaborative；前者直接執行，後者負責拆分、協調、匯總。協作根對話可使用：
 
 ```bash
-context conversation agents
-context conversation create --mode single --title "API" --agents coder "Implement the API"
+context conversation executors
+context conversation create --title "API" --executor 1 "Implement the API"
 context conversation list
 context conversation read CHILD_ID
-context conversation send CHILD_ID --agents coder "Use cursor pagination"
+context conversation send CHILD_ID "Use cursor pagination"
 ```
 
 每個子對話承載一個原始獨立目標及其產物。新的獨立目標必須用 `create` 新建子對話；同一 Agent 可以執行多個子對話，相同 Agent、倉庫或工具，以及舊子對話已空閒或完成，都不能作為復用它處理新目標的理由。`send` 僅用於原目標的澄清、補充要求、修正、驗收反饋和重試。協調者應把子對話 ID 與原目標一起記錄；無法確定是否屬於原目標時，優先新建，並在首條交辦中帶上相關事實和產物引用。例如，另一篇文章需新建子對話，同一篇文章的修改仍可續用原對話。

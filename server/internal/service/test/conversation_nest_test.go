@@ -32,15 +32,11 @@ type roundFixture struct {
 	runs                  map[string]string
 }
 
-func roundSetup(t *testing.T, multi, accept bool) roundFixture {
+func roundSetup(t *testing.T, accept bool) roundFixture {
 	t.Helper()
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	b, err := s.AgentService.CreateAgent(ctx, u.ID, "executor", "Executor", d.ID, a.Harness, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	parent, _, err := s.ConversationService.CreateConversation(ctx, u, "", "Coordinate", "plan", []string{a.ID}, nil, "collaborative", nil)
+	parent, _, err := s.ConversationService.CreateConversation(ctx, u, "", "Coordinate", "plan", []string{a.ID}, nil, "collaborative", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,29 +51,23 @@ func roundSetup(t *testing.T, multi, accept bool) roundFixture {
 		t.Fatal(err)
 	}
 	source.User = u
-	targets := []string{b.ID}
-	if multi {
-		targets = append(targets, a.ID)
-	}
-	child, reply, err := s.ConversationService.CreateConversation(ctx, u, parent.ID, "Execute", "implement", targets, nil, "single", &source)
+	child, reply, err := s.ConversationService.CreateConversation(ctx, u, parent.ID, "Execute", "implement", nil, nil, "single", 1, &source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if child.ParentAgentID != a.ID || reply.Message.AuthorAgentID != a.ID || reply.Round == nil || reply.Round.Seq != 1 {
 		t.Fatal(child, reply)
 	}
-	f := roundFixture{s: s, u: u, d: d, parent: parent, child: child, coordinator: a, executor: b, source: source, parentInput: p, parentRun: parentRun, inputs: map[string]protocol.ConversationMessage{}, runs: map[string]string{}}
-	for range targets {
-		input, err := s.RunService.DispatchMessage(ctx, d)
-		if err != nil || input.ConversationID != child.ID {
-			t.Fatal(input, err)
-		}
-		f.inputs[input.AgentID] = input
-		if accept {
-			run := uuid.NewString()
-			f.runs[input.AgentID] = run
-			reportNative(t, s, d, input, "child-"+input.AgentID, 1, acceptedEvent(run, "initial", input.Content))
-		}
+	f := roundFixture{s: s, u: u, d: d, parent: parent, child: child, coordinator: a, executor: a, source: source, parentInput: p, parentRun: parentRun, inputs: map[string]protocol.ConversationMessage{}, runs: map[string]string{}}
+	input, err := s.RunService.DispatchMessage(ctx, d)
+	if err != nil || input.ConversationID != child.ID {
+		t.Fatal(input, err)
+	}
+	f.inputs[input.AgentID] = input
+	if accept {
+		run := uuid.NewString()
+		f.runs[input.AgentID] = run
+		reportNative(t, s, d, input, "child-"+input.AgentID, 1, acceptedEvent(run, "initial", input.Content))
 	}
 	return f
 }
@@ -99,19 +89,15 @@ func parentNotices(t *testing.T, f roundFixture) []agentuse.Message {
 	}
 	return out
 }
-func TestConversationRoundWaitsForEveryAgentAndPendingInput(t *testing.T) {
-	f := roundSetup(t, true, true)
+func TestConversationRoundWaitsForEveryPendingInput(t *testing.T) {
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	s := f.s
-	f.result(t, f.executor.ID, "completed", "Executor result")
-	if got := parentNotices(t, f); len(got) != 0 {
-		t.Fatal("reported partial execution", got)
-	}
 	extra, err := s.ConversationService.SendAgentMessage(ctx, f.source, f.child.ID, "also verify", []string{f.executor.ID}, nil, nil, "")
 	if err != nil || extra.Round == nil || extra.Round.Seq != 1 {
 		t.Fatal(extra, err)
 	}
-	f.result(t, f.coordinator.ID, "completed", "Same Agent, other conversation")
+	f.result(t, f.executor.ID, "completed", "Executor result")
 	if got := parentNotices(t, f); len(got) != 0 {
 		t.Fatal("ignored pending input", got)
 	}
@@ -149,7 +135,7 @@ func TestConversationRoundWaitsForEveryAgentAndPendingInput(t *testing.T) {
 	}
 }
 func TestFinishedRoundsSurviveNotificationFailureAndHaveFixedSnapshots(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	s := f.s
 	reportNative(t, s, f.d, f.parentInput, "parent-native", 2, map[string]any{"type": "result", "run_id": f.parentRun, "input_ids": []string{"plan-input"}, "status": "completed", "output": "Delegated"})
@@ -202,7 +188,7 @@ func TestFinishedRoundsSurviveNotificationFailureAndHaveFixedSnapshots(t *testin
 }
 func TestRoundWaitingOfflineAndUnknownAreNotCompletion(t *testing.T) {
 	t.Run("native waiting and offline", func(t *testing.T) {
-		f := roundSetup(t, false, true)
+		f := roundSetup(t, true)
 		ctx := context.Background()
 		reportNative(t, f.s, f.d, f.inputs[f.executor.ID], "child-"+f.executor.ID, 2, map[string]any{"type": "request", "run_id": f.runs[f.executor.ID], "request_id": "permission", "state": "pending", "kind": "permission", "message": "Allow?"})
 		f.s.DeviceService.DeviceDisconnected(ctx, f.d.ID)
@@ -215,7 +201,7 @@ func TestRoundWaitingOfflineAndUnknownAreNotCompletion(t *testing.T) {
 		}
 	})
 	t.Run("unknown", func(t *testing.T) {
-		f := roundSetup(t, false, false)
+		f := roundSetup(t, false)
 		ctx := context.Background()
 		if err := f.s.RunService.RejectMessage(ctx, f.d.ID, f.inputs[f.executor.ID].Key(), protocol.AckUnknown, "outcome uncertain"); err != nil {
 			t.Fatal(err)
@@ -229,7 +215,7 @@ func TestRoundWaitingOfflineAndUnknownAreNotCompletion(t *testing.T) {
 func TestRejectedFailedAndCancelledRoundsAlwaysNotify(t *testing.T) {
 	for _, status := range []string{"rejected", "failed", "cancelled"} {
 		t.Run(status, func(t *testing.T) {
-			f := roundSetup(t, false, status != "rejected")
+			f := roundSetup(t, status != "rejected")
 			ctx := context.Background()
 			if status == "rejected" {
 				if err := f.s.RunService.RejectMessage(ctx, f.d.ID, f.inputs[f.executor.ID].Key(), protocol.AckError, "preparation failed"); err != nil {
@@ -253,10 +239,10 @@ func TestRejectedFailedAndCancelledRoundsAlwaysNotify(t *testing.T) {
 	}
 }
 func TestEmptyConversationsAndNotesDoNotProduceRounds(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	s := f.s
-	empty, _, err := s.ConversationService.CreateConversation(ctx, f.u, f.parent.ID, "Empty", "", nil, nil, "single", &f.source)
+	empty, _, err := s.ConversationService.CreateConversation(ctx, f.u, f.parent.ID, "Empty", "", nil, nil, "single", 1, &f.source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +267,7 @@ func TestChildRoundNotifiesOnlyForCreatingAgentInput(t *testing.T) {
 		{name: "coordinator adds work to a user-started round", delegate: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := roundSetup(t, false, true)
+			f := roundSetup(t, true)
 			ctx := context.Background()
 			s := f.s
 			f.result(t, f.executor.ID, "completed", "Initial delegated result")
@@ -343,7 +329,7 @@ func TestChildRoundNotifiesOnlyForCreatingAgentInput(t *testing.T) {
 }
 
 func TestRoundDeliveryFailurePreservesLineageAndDeleteGuards(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	s := f.s
 	if err := s.ConversationService.DeleteConversation(ctx, f.u, f.parent.ID); !errors.Is(err, conversationservice.ErrConversationChildren) {
@@ -352,7 +338,7 @@ func TestRoundDeliveryFailurePreservesLineageAndDeleteGuards(t *testing.T) {
 	if err := s.ConversationService.DeleteTree(ctx, f.u, f.parent.ID); !errors.Is(err, conversationservice.ErrConversationBusy) {
 		t.Fatal(err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, f.u, f.d.ID, f.coordinator.Harness, false); err != nil {
+	if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, f.u, f.d.ID, f.coordinator.Manager.Harness, false); err != nil {
 		t.Fatal(err)
 	}
 	f.result(t, f.executor.ID, "completed", "Need a decision; this round is finished")
@@ -383,7 +369,7 @@ func TestRoundDeliveryFailurePreservesLineageAndDeleteGuards(t *testing.T) {
 	}
 }
 func TestConversationModesAndExecutionSourcesStillConstrainCreation(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	s := f.s
 	childSource, err := s.RunService.ExecutionSource(ctx, f.d.ID, f.child.ID, f.executor.ID, "child-"+f.executor.ID, f.runs[f.executor.ID])
@@ -395,7 +381,7 @@ func TestConversationModesAndExecutionSourcesStillConstrainCreation(t *testing.T
 		parent, mode string
 		source       *runservice.AgentSource
 	}{{f.parent.ID, "single", nil}, {"", "single", &f.source}, {f.child.ID, "single", &childSource}, {f.parent.ID, "collaborative", &f.source}, {"", "single", &childSource}} {
-		if _, _, err = s.ConversationService.CreateConversation(ctx, f.u, tc.parent, "", "", nil, nil, tc.mode, tc.source); !errors.Is(err, conversationservice.ErrConversationScope) {
+		if _, _, err = s.ConversationService.CreateConversation(ctx, f.u, tc.parent, "", "", nil, nil, tc.mode, 1, tc.source); !errors.Is(err, conversationservice.ErrConversationScope) {
 			t.Fatal(tc, err)
 		}
 	}
@@ -414,7 +400,7 @@ func TestConversationModesAndExecutionSourcesStillConstrainCreation(t *testing.T
 // Finishing the interval is part of the result transaction, not a best-effort
 // callback. An unavailable parent is separate, but a failed source commit retries.
 func TestRoundBoundaryFailureRollsBackTheWholeSourceResult(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	restore_block_round_end := testdb.RejectWrite(t, f.s.DB, "conversation_rounds", "UPDATE", "NEW.finished_at IS NOT NULL", "source boundary unavailable")
 	raw, _ := json.Marshal(map[string]any{"type": "result", "run_id": f.runs[f.executor.ID], "input_ids": []string{"initial"}, "status": "completed", "output": "durable result"})
@@ -437,12 +423,12 @@ func TestRoundBoundaryFailureRollsBackTheWholeSourceResult(t *testing.T) {
 }
 
 func TestConcurrentAgentResultsNotifyOnce(t *testing.T) {
-	f := roundSetup(t, true, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	f.s.Now = time.Now
 	start := make(chan struct{})
 	results := make(chan error, 2)
-	for _, agent := range []string{f.executor.ID, f.coordinator.ID} {
+	for _, agent := range []string{f.executor.ID, f.executor.ID} {
 		go func(agent string) {
 			<-start
 			raw, _ := json.Marshal(map[string]any{"type": "result", "run_id": f.runs[agent], "input_ids": []string{"initial"}, "status": "completed", "output": agent + " result"})
@@ -456,13 +442,13 @@ func TestConcurrentAgentResultsNotifyOnce(t *testing.T) {
 		}
 	}
 	detail, err := f.s.ConversationService.ReadRound(ctx, f.u, f.child.ID, 1)
-	if err != nil || len(detail.Messages) != 3 || detail.Rounds[0].FinishedAt == nil || len(parentNotices(t, f)) != 1 {
+	if err != nil || len(detail.Messages) != 2 || detail.Rounds[0].FinishedAt == nil || len(parentNotices(t, f)) != 1 {
 		t.Fatal(detail, err)
 	}
 }
 
 func TestConcurrentFinalResultAndNewInputPreserveTheRoundBoundary(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
 	f.s.Now = time.Now
 	start := make(chan struct{})
@@ -520,9 +506,13 @@ func TestConcurrentFinalResultAndNewInputPreserveTheRoundBoundary(t *testing.T) 
 }
 
 func TestEachCreatingAgentReceivesOnlyItsChildRoundNotifications(t *testing.T) {
-	f := roundSetup(t, false, true)
+	f := roundSetup(t, true)
 	ctx := context.Background()
-	if _, err := f.s.ConversationService.SendMessage(ctx, f.u, f.parent.ID, "Coordinate another branch", []string{f.executor.ID}, nil, nil, ""); err != nil {
+	peer, err := f.s.AgentService.CreateAgent(ctx, f.u.ID, "peer", "Peer", f.d.ID, f.coordinator.Manager.Harness, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.ConversationService.SendMessage(ctx, f.u, f.parent.ID, "Coordinate another branch", []string{peer.ID}, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	parentInput, err := f.s.RunService.DispatchMessage(ctx, f.d)
@@ -531,13 +521,13 @@ func TestEachCreatingAgentReceivesOnlyItsChildRoundNotifications(t *testing.T) {
 	}
 	parentRun := uuid.NewString()
 	reportNative(t, f.s, f.d, parentInput, "second-parent-agent", 1, acceptedEvent(parentRun, "coordinate", parentInput.Content))
-	source, err := f.s.RunService.ExecutionSource(ctx, f.d.ID, f.parent.ID, f.executor.ID, "second-parent-agent", parentRun)
+	source, err := f.s.RunService.ExecutionSource(ctx, f.d.ID, f.parent.ID, peer.ID, "second-parent-agent", parentRun)
 	if err != nil {
 		t.Fatal(err)
 	}
 	source.User = f.u
-	child, _, err := f.s.ConversationService.CreateConversation(ctx, f.u, f.parent.ID, "Second branch", "Execute", []string{f.coordinator.ID}, nil, "single", &source)
-	if err != nil || child.ParentAgentID != f.executor.ID {
+	child, _, err := f.s.ConversationService.CreateConversation(ctx, f.u, f.parent.ID, "Second branch", "Execute", nil, nil, "single", 1, &source)
+	if err != nil || child.ParentAgentID != peer.ID {
 		t.Fatal(child, err)
 	}
 	input, err := f.s.RunService.DispatchMessage(ctx, f.d)
@@ -555,7 +545,7 @@ func TestEachCreatingAgentReceivesOnlyItsChildRoundNotifications(t *testing.T) {
 	for _, notice := range notices {
 		want := f.coordinator.ID
 		if notice.AuthorConversationID == child.ID {
-			want = f.executor.ID
+			want = peer.ID
 		}
 		if len(notice.ToAgentIDs) != 1 || notice.ToAgentIDs[0] != want || notice.AuthorAgentID != "" {
 			t.Fatal("mixed up the creator and executor identities", notice)

@@ -28,7 +28,7 @@ func TestRunUsagePreservesNativeMeasurements(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			s, u, d, a := runFixture(t)
 			ctx := context.Background()
-			conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", nil)
+			conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", 0, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -77,7 +77,7 @@ func TestInvalidResultUsageDoesNotPartiallyCommit(t *testing.T) {
 		t.Run(usage, func(t *testing.T) {
 			s, u, d, a := runFixture(t)
 			ctx := context.Background()
-			conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", nil)
+			conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", 0, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -102,7 +102,7 @@ func TestInvalidResultUsageDoesNotPartiallyCommit(t *testing.T) {
 func TestCatalogAggregatesObservedModelWithoutInventingTokenCounters(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "Model usage", "test", []string{a.ID}, nil, "", nil)
+	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "Model usage", "test", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -235,7 +235,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		if limit > 0 {
 			ctx = access.WithLimit(ctx, limit)
 		}
-		if err = s.setMessageTargets(ctx, tx, parent.UserID, id, recipients); err != nil {
+		if err = s.setMessageTargets(ctx, tx, parent, parent.UserID, id, recipients); err != nil {
 			return err
 		}
 		if len(recipients) > 0 {

@@ -16,11 +16,11 @@ import (
 const conversationContextUsage = `context conversation — coordinate direct child conversations
 
 Available in a collaborative root conversation:
-  context conversation agents
-  context conversation create [--title TITLE] [--mode single] [--agents IDS] [--users IDS] [MESSAGE]
+  context conversation executors
+  context conversation create [--title TITLE] --executor N [--users IDS] MESSAGE
   context conversation list
   context conversation read CHILD_ID [--round N]
-  context conversation send CHILD_ID --agents IDS MESSAGE
+  context conversation send CHILD_ID MESSAGE
   context conversation resolve CHILD_ID --round N
 
 Each child is dedicated to one original objective and its deliverables. Create a
@@ -71,19 +71,18 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	}
 	op := args[0]
 	fs := command.NewFlags("context conversation " + op)
-	title, mode, agents, users := "", "single", "", ""
+	title, users := "", ""
+	var executor int
 	var round int64
 	switch op {
-	case "agents", "list":
+	case "executors", "list":
 	case "read", "resolve":
 		fs.Int64Var(&round, "round", 0, "指定子会话轮次")
 	case "create":
 		fs.StringVar(&title, "title", "", "子会话标题")
-		fs.StringVar(&mode, "mode", "single", "子会话模式：single")
-		fs.StringVar(&agents, "agents", "", "Agent ID，逗号分隔")
+		fs.IntVar(&executor, "executor", 0, "执行者编号")
 		fs.StringVar(&users, "users", "", "用户 ID，逗号分隔")
 	case "send":
-		fs.StringVar(&agents, "agents", "", "Agent ID，逗号分隔")
 		fs.StringVar(&users, "users", "", "用户 ID，逗号分隔")
 	default:
 		return command.UsageErr("未知 conversation 命令 %s", op)
@@ -113,7 +112,7 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	if err := command.Parse(fs, flags); err != nil {
 		return err
 	}
-	if (op == "agents" || op == "list") && len(values) != 0 {
+	if (op == "executors" || op == "list") && len(values) != 0 {
 		return command.UsageErr("%s 不接受位置参数", op)
 	}
 	if op == "read" && len(values) != 1 {
@@ -122,8 +121,11 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	if op == "resolve" && (len(values) != 1 || round <= 0) {
 		return command.UsageErr("resolve CHILD_ID --round N（N 必须为正整数）")
 	}
+	if op == "create" && (executor < 1 || len(values) == 0) {
+		return command.UsageErr("create --executor N MESSAGE")
+	}
 	if op == "send" && len(values) < 2 {
-		return command.UsageErr("send CHILD_ID --agents IDS MESSAGE")
+		return command.UsageErr("send CHILD_ID MESSAGE")
 	}
 	roundSet := false
 	fs.Visit(func(f *flag.Flag) {
@@ -160,12 +162,12 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	}
 	var result any
 	switch op {
-	case "agents":
-		result, err = client.ListAgents(ctx, "")
+	case "executors":
+		result, err = client.ListConversationExecutors(ctx, c.ConversationID)
 	case "list":
 		result, err = client.ListChildren(ctx, "", c.ConversationID)
 	case "create":
-		result, err = client.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: mode, ParentConversationID: c.ConversationID, Title: title, Prompt: strings.Join(values, " "), ToAgentIDs: ids(agents), ToUserIDs: ids(users)})
+		result, err = client.CreateConversation(ctx, "", sdk.CreateConversationRequest{Executor: executor, ParentConversationID: c.ConversationID, Title: title, Prompt: strings.Join(values, " "), ToUserIDs: ids(users)})
 	case "read":
 		if round > 0 {
 			result, err = client.GetConversationRound(ctx, "", values[0], round)
@@ -173,7 +175,7 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 			result, err = client.GetConversation(ctx, "", values[0])
 		}
 	case "send":
-		result, err = client.SendMessage(ctx, "", values[0], sdk.MessageRequest{Prompt: strings.Join(values[1:], " "), ToAgentIDs: ids(agents), ToUserIDs: ids(users)})
+		result, err = client.SendMessage(ctx, "", values[0], sdk.MessageRequest{Prompt: strings.Join(values[1:], " "), ToAgentIDs: []string{c.AgentID}, ToUserIDs: ids(users)})
 	case "resolve":
 		result, err = client.ResolveChildConversation(ctx, values[0], round)
 	}

@@ -84,11 +84,11 @@ func TestBrowserNotificationsScopeCoalescingAndReconnect(t *testing.T) {
 	b := dial(bobToken, "")
 	admin := dial(adminToken, "")
 	acting := dial(adminToken, alice.ID)
-	bConversation, _, err := e.st.ConversationService.CreateConversation(ctx, bob, "", "Bob private", "", nil, nil, "", nil)
+	bConversation, _, err := e.st.ConversationService.CreateConversation(ctx, bob, "", "Bob private", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	aConversation, _, err := e.st.ConversationService.CreateConversation(ctx, alice, "", "Alice private", "", nil, nil, "", nil)
+	aConversation, _, err := e.st.ConversationService.CreateConversation(ctx, alice, "", "Alice private", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

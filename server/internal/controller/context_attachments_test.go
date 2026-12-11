@@ -133,7 +133,7 @@ func TestContextOutputAttributionFilteringAndUploadLifetime(t *testing.T) {
 	if !pinned {
 		t.Fatal("the reply did not retain the output version produced by the run")
 	}
-	foreign, _, err := f.e.st.ConversationService.CreateConversation(ctx, f.u, "", "elsewhere", "", nil, nil, "", nil)
+	foreign, _, err := f.e.st.ConversationService.CreateConversation(ctx, f.u, "", "elsewhere", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,7 +38,7 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	}
 	managed, err := alice.PublishAgentVersion(ctx, "", f.agent, sdk.PublishAgentVersionRequest{
 		BaseVersionID: private.CurrentVersionID,
-		AgentConfig:   sdk.AgentConfig{Name: private.Name, DeviceID: f.d.ID, Harness: private.Harness, Instructions: "Owner configuration"},
+		AgentConfig:   sdk.AgentConfig{Name: private.Name, Instructions: "Owner configuration", Manager: sdk.AgentRuntime{DeviceID: f.d.ID, Harness: private.Manager.Harness}, Executors: []sdk.AgentRuntime{{DeviceID: f.d.ID, Harness: private.Manager.Harness}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -57,15 +57,15 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 		t.Fatal("sharing did not invalidate only the workspace listing", changes)
 	}
 	agents, err := bob.ListAgents(ctx, "")
-	if err != nil || len(agents) != 1 || agents[0].ID != f.agent || agents[0].Visibility != sdk.AgentVisibilityWorkspace || agents[0].CurrentVersionID != managed.ID || agents[0].Instructions != "" || agents[0].DeviceID != "" {
+	if err != nil || len(agents) != 1 || agents[0].ID != f.agent || agents[0].Visibility != sdk.AgentVisibilityWorkspace || agents[0].CurrentVersionID != managed.ID || agents[0].Instructions != "" || agents[0].Manager != nil || len(agents[0].Executors) != 0 {
 		t.Fatal("wrong shared Agent projection", agents, err)
 	}
-	worker, err := alice.CreateAgent(ctx, "", sdk.CreateAgentRequest{Name: "Workspace worker", DeviceID: f.d.ID, Harness: private.Harness, Visibility: sdk.AgentVisibilityWorkspace})
+	worker, err := alice.CreateAgent(ctx, "", sdk.CreateAgentRequest{Visibility: sdk.AgentVisibilityWorkspace, AgentConfig: sdk.AgentConfig{Name: "Workspace worker", Manager: sdk.AgentRuntime{DeviceID: f.d.ID, Harness: private.Manager.Harness}, Executors: []sdk.AgentRuntime{{DeviceID: f.d.ID, Harness: private.Manager.Harness}}}})
 	if err != nil || worker.Visibility != sdk.AgentVisibilityWorkspace {
 		t.Fatal("explicit sharing during creation failed", worker, err)
 	}
 	bobDevice := f.e.deviceWith(bobUser, "claude")
-	bobPrivate, err := bob.CreateAgent(ctx, "", sdk.CreateAgentRequest{Name: "Bob's private Agent", DeviceID: bobDevice.ID, Harness: "claude"})
+	bobPrivate, err := bob.CreateAgent(ctx, "", sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Bob's private Agent", Manager: sdk.AgentRuntime{DeviceID: bobDevice.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: bobDevice.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +118,9 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 		t.Fatal("shared coordinator should only see workspace agents", available, err)
 	}
 	child := sdk.CreateConversationRequest{ParentConversationID: input.ConversationID, Prompt: "Delegate", ToAgentIDs: []string{bobPrivate.ID}}
-	status(credential, "POST", "/api/conversations", child, 404)
-	child.ToAgentIDs = []string{worker.ID}
+	status(credential, "POST", "/api/conversations", child, 400)
+	child.ToAgentIDs = nil
+	child.Executor = 1
 	status(credential, "POST", "/api/conversations", child, 201)
 	memberBrowser.Drain()
 	if err = alice.UpdateAgentVisibility(ctx, "", f.agent, sdk.AgentVisibilityPrivate); err != nil {

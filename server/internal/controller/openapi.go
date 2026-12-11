@@ -337,6 +337,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	contextRoute.Parameters = append(contextRoute.Parameters, query("session_id", "Client 实际选择的本地 session ID"))
 	bind("GET", "/api/conversations/{id}", "get-conversation", "读取会话快照", "conversation", conversation, nil, agentuse.ConversationDetail{}, 200, s.handleGetConversation, query("round", "可选的正整数会话内轮次；固定返回该轮的消息范围、执行和结果，不混入后续轮次", positiveInteger), query("view", "summary 返回消息和运行摘要，省略时返回完整快照", &huma.Schema{Type: "string", Enum: []any{"summary"}}))
 	bind("DELETE", "/api/conversations/{id}", "delete-conversation", "删除无活跃执行的会话", "conversation", user, nil, nil, 204, s.handleDeleteConversation, query("recursive", "true 时同时删除直接子对话；所有节点须无活跃执行及对外待通知轮次", &huma.Schema{Type: "boolean"}))
+	bind("GET", "/api/conversations/{id}/executors", "list-conversation-executors", "列出当前管理者的执行者与运行记录", "conversation", conversation, nil, []agentuse.ConversationExecutor{}, 200, s.handleConversationExecutors)
 	bind("POST", "/api/conversations/{id}/messages", "send-message", "发送消息，明确指定 Agent 和用户收件人", "conversation", conversation, agentuse.MessageRequest{}, agentuse.Reply{}, 201, s.handleAddMessage)
 	bind("PATCH", "/api/conversations/{id}", "rename-conversation", "重命名会话", "conversation", user, renameConversationBody{}, agentuse.Conversation{}, 200, s.handleRenameConversation)
 	resolve := bind("POST", "/api/conversations/{id}/resolve", "resolve-conversation", "标记会话已完成", "conversation", conversation, nil, agentuse.Conversation{}, 200, s.handleResolveConversation,

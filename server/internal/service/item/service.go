@@ -32,7 +32,7 @@ type Service struct {
 	DB            *gorm.DB
 	Now           func() time.Time
 	Conversations interface {
-		CreateConversationIn(context.Context, *gorm.DB, sdk.User, string, string, string, []string, []string, string, *run.AgentSource) (sdk.Conversation, *sdk.Reply, error)
+		CreateConversationIn(context.Context, *gorm.DB, sdk.User, string, string, string, []string, []string, string, int, *run.AgentSource) (sdk.Conversation, *sdk.Reply, error)
 		LookupConversation(context.Context, *gorm.DB, sdk.User, string) (sdk.Conversation, error)
 		DeleteConversationIn(context.Context, *gorm.DB, sdk.User, string, bool) (*conversation.DeletedConversations, error)
 		FinishDelete(context.Context, *conversation.DeletedConversations)
@@ -152,7 +152,7 @@ func (s *Service) Bind(ctx context.Context, u sdk.User, id int64, input sdk.Bind
 		}
 		owner := u
 		owner.ID = record.Owner
-		created, _, err := s.Conversations.CreateConversationIn(ctx, tx, owner, "", string(record.Title), "", nil, nil, sdk.ConversationModeCollaborative, nil)
+		created, _, err := s.Conversations.CreateConversationIn(ctx, tx, owner, "", string(record.Title), "", nil, nil, sdk.ConversationModeCollaborative, 0, nil)
 		if err != nil {
 			return sdk.IssueDetail{}, err
 		}

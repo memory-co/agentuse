@@ -13,7 +13,7 @@ func TestBrowserChangesCommitFailureDeletionAndBoundedQueue(t *testing.T) {
 	sub, unsubscribe := s.BrowserChanges.Subscribe(u.ID, u.IsAdmin())
 	defer unsubscribe()
 	ctx := context.Background()
-	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "notice", "", nil, nil, "", nil)
+	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "notice", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

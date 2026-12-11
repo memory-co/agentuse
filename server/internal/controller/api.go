@@ -215,7 +215,7 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a, err := s.service.AgentService.CreateConfiguredAgent(r.Context(), currentUser(r).ID, req.ID, req.Visibility, agentuse.AgentConfig{Name: req.Name, DeviceID: req.DeviceID, Harness: req.Harness, Description: req.Description, Model: req.Model, Instructions: req.Instructions, Skills: req.Skills})
+	a, err := s.service.AgentService.CreateConfiguredAgent(r.Context(), currentUser(r).ID, req.ID, req.Visibility, req.AgentConfig)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -424,7 +424,7 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 		writeErr(w, 400, err.Error())
 		return
 	}
-	v, reply, err := s.service.ConversationService.CreateConversation(r.Context(), currentUser(r), req.ParentConversationID, req.Title, req.Prompt, req.ToAgentIDs, req.ToUserIDs, req.Mode, currentSource(r))
+	v, reply, err := s.service.ConversationService.CreateConversation(r.Context(), currentUser(r), req.ParentConversationID, req.Title, req.Prompt, req.ToAgentIDs, req.ToUserIDs, req.Mode, req.Executor, currentSource(r))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -438,6 +438,20 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, 201, out)
 }
+func (s *Server) handleConversationExecutors(w http.ResponseWriter, r *http.Request) {
+	source := currentSource(r)
+	if source == nil {
+		writeErr(w, http.StatusForbidden, "executors are available to the running manager")
+		return
+	}
+	out, err := s.service.ConversationService.Executors(r.Context(), *source, r.PathValue("id"))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request) {
 	var req agentuse.MessageRequest
 	if err := readMessageJSON(r, &req); err != nil {

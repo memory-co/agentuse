@@ -17,11 +17,11 @@ func contextCommand(args ...string) ([]byte, error) {
 	}
 	return b, nil
 }
-func contextConversationSpawn(agent, prompt string) ([]byte, error) {
-	if b, err := contextCommand("conversation", "agents"); err != nil {
+func contextConversationSpawn(executor, prompt string) ([]byte, error) {
+	if b, err := contextCommand("conversation", "executors"); err != nil {
 		return b, err
 	}
-	return contextCommand("conversation", "create", "--title", "Child execution", "--mode", "single", "--agents", agent, prompt)
+	return contextCommand("conversation", "create", "--title", "Child execution", "--executor", executor, prompt)
 }
 func contextConversationReviewNotification(instructions string) ([]byte, error) {
 	match := regexp.MustCompile(`context conversation read ([a-z0-9-]+) --round ([0-9]+)`).FindStringSubmatch(instructions)

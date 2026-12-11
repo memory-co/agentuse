@@ -18,6 +18,8 @@ type SkillResource struct {
 // ConversationMessage refers directly to one saved message and its target Agent.
 // Agent configuration is read separately through the immutable version API.
 type ConversationMessage struct {
+	Harness         string                  `json:"harness"`
+	Model           string                  `json:"model,omitempty"`
 	HarnessID       string                  `json:"harness_id,omitempty"`
 	HarnessRevision string                  `json:"harness_revision,omitempty"`
 	Access          *Access                 `json:"access,omitempty"`

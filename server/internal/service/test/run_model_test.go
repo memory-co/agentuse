@@ -27,12 +27,12 @@ func TestRunModelComesFromNativeResultIncludingHarnessDefaults(t *testing.T) {
 			ctx := context.Background()
 			if test.configured != "" {
 				var err error
-				a, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, DeviceID: d.ID, Harness: a.Harness, Model: test.configured, Skills: []agentuse.SkillRef{}})
+				a, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, Skills: []agentuse.SkillRef{}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness, Model: test.configured}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness, Model: test.configured}}})
 				if err != nil {
 					t.Fatal(err)
 				}
 			}
-			conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", nil)
+			conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", 0, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -80,7 +80,7 @@ func TestInvalidResultModelDoesNotCommitAnUnreadableRun(t *testing.T) {
 	for _, model := range []any{"", "   ", 42, map[string]any{"name": "native"}} {
 		s, u, d, a := runFixture(t)
 		ctx := context.Background()
-		conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", nil)
+		conversation, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "hello", []string{a.ID}, nil, "", 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

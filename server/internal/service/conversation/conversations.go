@@ -233,20 +233,20 @@ func (s *Service) ProjectStatus(ctx context.Context, tx *gorm.DB, conversation s
 	return s.finishRound(ctx, tx, conversation, now)
 }
 
-func (s *Service) createConversation(ctx context.Context, u sdk.User, parent, title, input string, toAgentIDs, toUserIDs []string, mode string, source *runservice.AgentSource) (sdk.Conversation, *sdk.Reply, error) {
+func (s *Service) createConversation(ctx context.Context, u sdk.User, parent, title, input string, toAgentIDs, toUserIDs []string, mode string, executor int, source *runservice.AgentSource) (sdk.Conversation, *sdk.Reply, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Conversation{}, nil, err
 	}
 	defer tx.Rollback()
-	v, reply, err := s.CreateConversationIn(ctx, tx, u, parent, title, input, toAgentIDs, toUserIDs, mode, source)
+	v, reply, err := s.CreateConversationIn(ctx, tx, u, parent, title, input, toAgentIDs, toUserIDs, mode, executor, source)
 	if err != nil {
 		return v, reply, err
 	}
 	return v, reply, tx.Commit().Error
 }
 
-func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.User, parent, title, input string, toAgentIDs, toUserIDs []string, mode string, source *runservice.AgentSource) (sdk.Conversation, *sdk.Reply, error) {
+func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.User, parent, title, input string, toAgentIDs, toUserIDs []string, mode string, executor int, source *runservice.AgentSource) (sdk.Conversation, *sdk.Reply, error) {
 	var err error
 	if mode == "" {
 		mode = sdk.ConversationModeSingle
@@ -272,7 +272,16 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 		v.UserID = p.UserID
 		v.ParentConversationID = p.ID
 		v.ParentAgentID = source.AgentID
-	} else if parent != "" {
+		if len(toAgentIDs) != 0 {
+			return v, nil, fmt.Errorf("child recipients are set by the selected executor")
+		}
+		if err := s.bindChildExecutor(ctx, tx, p, v, *source, executor); err != nil {
+			return v, nil, err
+		}
+		if input != "" {
+			toAgentIDs = []string{source.AgentID}
+		}
+	} else if parent != "" || executor != 0 {
 		return v, nil, ErrConversationScope
 	}
 	if _, err = database.Exec(ctx, tx, database.InsertConversationInsert, workspace.ID(ctx), v.ID, v.UserID, v.CreatedBy, database.NullIfEmpty(v.ParentConversationID), database.NullIfEmpty(v.ParentAgentID), mode, title, v.CreatedAt, v.UpdatedAt); err != nil {
@@ -323,7 +332,7 @@ func (s *Service) checkAgentAccessIn(ctx context.Context, q *gorm.DB, source run
 	if err != nil {
 		return err
 	}
-	if dest.ParentConversationID != from.ID {
+	if dest.ParentConversationID != from.ID || (write && dest.ParentAgentID != source.AgentID) {
 		return ErrConversationScope
 	}
 	return nil
@@ -434,12 +443,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	}
 	m.AuthorUserID, m.ToAgentIDs, m.ToUserIDs, m.Attachments = u.ID, toAgentIDs, toUserIDs, files
 	m.AuthorName, m.ReplyToMessageID = u.Name, replyToMessageID
-	privateOwner := ss.UserID
-	// A coordinator hosted by another user can delegate only to workspace Agents.
-	if source != nil && source.DeviceUserID != ss.UserID {
-		privateOwner = ""
-	}
-	if err = s.setMessageTargets(ctx, tx, privateOwner, m.ID, toAgentIDs); err != nil {
+	if err = s.setMessageTargets(ctx, tx, ss, ss.UserID, m.ID, toAgentIDs); err != nil {
 		return sdk.Reply{}, err
 	}
 	title := []rune(strings.TrimSpace(input))
@@ -486,7 +490,7 @@ func (s *Service) deleteConversationContents(ctx context.Context, tx *gorm.DB, i
 	if err := conversationFileScope(ctx, id).Clear(ctx, tx); err != nil {
 		return err
 	}
-	for _, query := range []string{`DELETE FROM conversation_rounds WHERE conversation_id=?`, `DELETE FROM messages WHERE conversation_id=?`} {
+	for _, query := range []string{`DELETE FROM conversation_rounds WHERE conversation_id=?`, `DELETE FROM conversation_agent_bindings WHERE conversation_id=?`, `DELETE FROM messages WHERE conversation_id=?`} {
 		if _, err := database.Exec(ctx, tx, query, id); err != nil {
 			return err
 		}

@@ -1,3 +1,4 @@
+import type { components } from '@/api/schema';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
@@ -30,13 +31,14 @@ export function useAgentVersions(id: string) {
   });
 }
 
+export type AgentRuntime = components['schemas']['AgentRuntime'];
+
 type AgentDraft = {
   id: string;
   name: string;
   description: string;
-  device_id: string;
-  harness: string;
-  model: string;
+  manager: AgentRuntime;
+  executors: AgentRuntime[];
   instructions: string;
   visibility: Agent['visibility'];
   skillVersionIds: string[];
@@ -54,7 +56,7 @@ export function useSaveAgent() {
         if (previous) return previous;
         throw new Error('Unknown skill version');
       });
-      const body = { ...fields, name: fields.name.trim(), model: fields.model.trim(), skills };
+      const body = { ...fields, name: fields.name.trim(), skills };
       if (editing) {
         await apiData(api.POST('/api/agents/{id}/versions', {
           params: { path: { id: editing.id } }, body: { ...body, base_version_id: editing.current_version_id },

@@ -45,7 +45,7 @@ func reportNative(t *testing.T, s *service.Service, d agentuse.Device, p protoco
 func TestRunsComeFromClientAcceptedAndKeepSupplementMembership(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	ss, reply, err := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", nil)
+	ss, reply, err := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestRunsComeFromClientAcceptedAndKeepSupplementMembership(t *testing.T) {
 func TestClientRequestReplyCancelAndDisconnectAreAuthoritative(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "question", []string{a.ID}, nil, "", nil)
+	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", "question", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestClientRequestReplyCancelAndDisconnectAreAuthoritative(t *testing.T) {
 func TestClientEventsCannotCrossOwnershipOrRebindInputs(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	ss, _, _ := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", nil)
+	ss, _, _ := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", 0, nil)
 	p, _ := s.RunService.DispatchMessage(ctx, d)
 	id := uuid.NewString()
 	e := reportNative(t, s, d, p, "client-conversation", 1, acceptedEvent(id, "input", p.Content))

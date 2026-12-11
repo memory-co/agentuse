@@ -108,6 +108,7 @@ type MessageTarget struct {
 	AgentVersionID string                        `json:"agent_version_id"`
 	DeviceID       string                        `json:"device_id"`
 	Harness        string                        `json:"harness"`
+	Model          string                        `json:"model,omitempty"`
 	Dispatch       *protocol.ConversationMessage `json:"dispatch,omitempty"`
 	Error          *agentuse.MessageError        `json:"error,omitempty"`
 }
@@ -115,7 +116,7 @@ type MessageTarget struct {
 func scanMessageTarget(row database.Scanner) (MessageTarget, error) {
 	var p MessageTarget
 	var dispatch, receipt string
-	err := row.Scan(&p.MessageID, &p.ConversationID, &p.AgentID, &p.AgentVersionID, &p.DeviceID, &p.Harness, &p.Content, &dispatch, &receipt)
+	err := row.Scan(&p.MessageID, &p.ConversationID, &p.AgentID, &p.AgentVersionID, &p.DeviceID, &p.Harness, &p.Model, &p.Content, &dispatch, &receipt)
 	if err == sql.ErrNoRows {
 		return p, database.ErrNotFound
 	}

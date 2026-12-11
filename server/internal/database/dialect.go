@@ -10,9 +10,9 @@ import (
 // TargetQuery is a dialect-specific projection of message routing metadata.
 // It never creates a delivery record or predicts a run/input identity.
 type TargetQuery struct {
-	message                                                 string
-	From, Key, Version, Device, Harness, Dispatch, Error    string
-	DispatchType, ErrorType, Uncertain, Dispatched, Pending string
+	message                                                     string
+	From, Key, Version, Device, Harness, Model, Dispatch, Error string
+	DispatchType, ErrorType, Uncertain, Dispatched, Pending     string
 }
 
 func MessageTargets(db *gorm.DB, message, target string) TargetQuery {
@@ -31,6 +31,7 @@ func MessageTargets(db *gorm.DB, message, target string) TargetQuery {
 	}
 	t := TargetQuery{message: message, From: "messages " + message + " CROSS JOIN " + entries, Key: key}
 	t.Version, t.Device, t.Harness = jsonText(db, value, "agent_version_id"), jsonText(db, value, "device_id"), jsonText(db, value, "harness")
+	t.Model = "COALESCE(" + jsonText(db, value, "model") + ",'')"
 	t.Dispatch, t.Error = jsonText(db, value, "dispatch"), jsonText(db, value, "error")
 	t.DispatchType, t.ErrorType = jsonType(db, value, "dispatch"), jsonType(db, value, "error")
 	t.Uncertain = "CASE WHEN " + jsonText(db, value, "error.uncertain") + " IN ('true','1') THEN 1 ELSE 0 END"
@@ -94,5 +95,5 @@ func RunResultSummary(db *gorm.DB) string {
 }
 
 func (t TargetQuery) Columns() string {
-	return fmt.Sprintf("SELECT %s.id,%s.conversation_id,%s,%s,%s,%s,%s.content,COALESCE(%s,'null'),COALESCE(%s,'null') FROM %s", t.message, t.message, t.Key, t.Version, t.Device, t.Harness, t.message, t.Dispatch, t.Error, t.From)
+	return fmt.Sprintf("SELECT %s.id,%s.conversation_id,%s,%s,%s,%s,%s,%s.content,COALESCE(%s,'null'),COALESCE(%s,'null') FROM %s", t.message, t.message, t.Key, t.Version, t.Device, t.Harness, t.Model, t.message, t.Dispatch, t.Error, t.From)
 }

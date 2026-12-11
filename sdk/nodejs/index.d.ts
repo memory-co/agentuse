@@ -19,12 +19,10 @@ export interface Harness {
 }
 
 export interface Agent {
- current_version_id:string;version:number;model?:string;instructions:string;skills:SkillRef[];
+ current_version_id:string;version:number;manager?:AgentRuntime;executors?:AgentRuntime[];visibility:"private"|"workspace";instructions:string;skills:SkillRef[];
   id: string;
   user_id: string;
   name: string;
-  device_id?: string;
-  harness: string;
   description: string;
   created_at: number;
   updated_at: number;
@@ -163,7 +161,7 @@ export declare class Client {
   listHarnesses(user: UserId): Promise<Harness[]>;
 
   listAgents(user: UserId): Promise<Agent[]>;
-  createAgent(user: UserId, agent: { id?: string; name: string; device_id: string; harness: string; description?: string;model?:string;instructions?:string;skills?:SkillRef[] }): Promise<Agent>;
+  createAgent(user: UserId, agent: Pick<AgentConfig,"name"|"manager"|"executors"> & Partial<AgentConfig> & { id?: string; visibility?: Agent["visibility"] }): Promise<Agent>;
   getAgent(user: UserId, agentId: string): Promise<Agent>;
   publishAgentVersion(user:UserId,agentId:string,config:AgentConfig & {base_version_id:string}):Promise<AgentVersion>;
   listAgentVersions(user:UserId,agentId:string):Promise<AgentVersion[]>;
@@ -187,7 +185,7 @@ export declare class Client {
   deleteDevice(user: UserId, deviceId: string): Promise<void>;
 
   listConversations(user: UserId): Promise<Conversation[]>;
-  createConversation(user: UserId, req: Omit<MessageInput,"attachment_ids"> & { title?:string; mode?:"single"|"collaborative";parent_conversation_id?:string; }): Promise<{ conversation: Conversation; message?: Message; round?:ConversationRound; runs:Run[];run_inputs:RunInput[] }>;
+  createConversation(user: UserId, req: Omit<MessageInput,"attachment_ids"> & { title?:string; mode?:"single"|"collaborative";parent_conversation_id?:string; executor?:number; }): Promise<{ conversation: Conversation; message?: Message; round?:ConversationRound; runs:Run[];run_inputs:RunInput[] }>;
   /** 返回共享消息和各目标的 runs/run_inputs。 */
   sendMessage(user: UserId, conversationId: string, req: MessageInput): Promise<Reply>;
   getConversation(user: UserId, conversationId: string): Promise<ConversationDetail>;
@@ -196,6 +194,7 @@ export declare class Client {
   deleteConversation(user: UserId, conversationId: string): Promise<void>;
   resolveConversation(user: UserId, conversationId: string): Promise<Conversation>;
   reopenConversation(user: UserId, conversationId: string): Promise<Conversation>;
+  listConversationExecutors(conversationId:string):Promise<ConversationExecutor[]>;
   listChildren(user:UserId,parentId:string):Promise<Conversation[]>;
   deleteConversationTree(user:UserId,conversationId:string):Promise<void>;
   waitConversation(user: UserId, conversationId: string, opts?: WaitOptions): Promise<ConversationDetail>;
@@ -206,7 +205,9 @@ export type ServerUpgradeStatus = "checking"|"downloading"|"prepared"|"installin
 export interface ServerUpgrade {id:string;from_version:string;target_version:string;status:ServerUpgradeStatus;release_url:string;downloaded_bytes:number;total_bytes:number;error:string;requested_by:string;created_at:number;updated_at:number;completed_at:number|null}
 export interface ServerUpgradeState {current_version:string;platform:string;supported:boolean;reason:string;active:ServerUpgrade|null;upgrades:ServerUpgrade[];next_cursor:string|null}
 export interface ServerRelease {version:string;current_version:string;available:boolean;url:string;notes:string;published_at:string}
-export interface AgentConfig {name:string;description:string;device_id:string;harness:string;model?:string;instructions:string;skills:SkillRef[]}
+export interface AgentRuntime {device_id:string;harness:string;model?:string}
+export interface AgentConfig {name:string;description:string;manager:AgentRuntime;executors:AgentRuntime[];instructions:string;skills:SkillRef[]}
+export interface ConversationExecutor {number:number;device_name:string;harness:string;model?:string;available:boolean;completed:number;failed:number;average_duration_seconds:number}
 export interface AgentVersion extends AgentConfig {id:string;agent_id:string;version:number;created_at:number}
 export interface SkillVersion {id:string;skill_id:string;version:number;name:string;description:string;sha256:string;size_bytes:number;download_path:string;created_at:number}
 export interface Skill {id:string;user_id:string;current_version_id:string;current_version:SkillVersion;created_at:number;updated_at:number}

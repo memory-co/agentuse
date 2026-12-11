@@ -211,10 +211,10 @@ class Client:
     def list_agents(self, user):
         return self._request("GET", "/api/agents", user)
 
-    def create_agent(self, user, name, device_id, harness, description=None, id=None, model=None, instructions="", skills=None):
+    def create_agent(self, user, name, manager, executors, description=None, id=None, instructions="", skills=None, visibility=None):
         """id 全局唯一，不传时服务生成 ag_xxx。"""
         return self._request(
-            "POST", "/api/agents", user, _drop_none(id=id, name=name, device_id=device_id, harness=harness, description=description, model=model, instructions=instructions, skills=skills or [])
+            "POST", "/api/agents", user, _drop_none(id=id, name=name, manager=manager, executors=executors, description=description, instructions=instructions, skills=skills or [], visibility=visibility)
         )
 
     def get_agent(self, user, agent_id):
@@ -351,10 +351,10 @@ class Client:
     def list_conversations(self, user):
         return self._request("GET", "/api/conversations", user)
 
-    def create_conversation(self, user, prompt=None, title=None, to_agent_ids=None, to_user_ids=None, mode=None, parent_conversation_id=None):
+    def create_conversation(self, user, prompt=None, title=None, to_agent_ids=None, to_user_ids=None, mode=None, parent_conversation_id=None, executor=None):
         """创建共享会话；首条消息可指定 Agent 和用户收件人。"""
         return self._request(
-            "POST", "/api/conversations", user, _drop_none(prompt=prompt, title=title, to_agent_ids=to_agent_ids, to_user_ids=to_user_ids, mode=mode, parent_conversation_id=parent_conversation_id)
+            "POST", "/api/conversations", user, _drop_none(prompt=prompt, title=title, to_agent_ids=to_agent_ids, to_user_ids=to_user_ids, mode=mode, parent_conversation_id=parent_conversation_id, executor=executor)
         )
 
     def send_message(self, user, conversation_id, prompt=None, to_agent_ids=None, to_user_ids=None, attachment_ids=None, reply_to_message_id=None):
@@ -416,6 +416,9 @@ class Client:
             if timeout is not None and time.monotonic() - start >= timeout:
                 raise TimeoutError("agentuse: wait_message_runs timed out")
             time.sleep(interval)
+
+    def list_conversation_executors(self, conversation_id):
+        return self._request("GET", f"/api/conversations/{_q(conversation_id)}/executors", None)
 
     def list_children(self, user, parent_id):
         return self._request("GET", f"/api/conversations?parent_conversation_id={_q(parent_id)}", user)

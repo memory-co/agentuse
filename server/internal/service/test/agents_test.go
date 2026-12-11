@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
@@ -45,25 +46,25 @@ func TestAgents(t *testing.T) {
 		t.Fatalf("same name for another user / generated id: %v %+v", err, b)
 	}
 	// Only the owner may publish a full immutable configuration.
-	config := agentuse.AgentConfig{Name: ag.Name, DeviceID: desktop.ID, Harness: "codex"}
+	config := agentuse.AgentConfig{Name: ag.Name, Manager: agentuse.AgentRuntime{DeviceID: desktop.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: desktop.ID, Harness: "codex"}}}
 	if _, err := s.AgentService.PublishAgentVersion(ctx, bob, ag.ID, ag.CurrentVersionID, config); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("bob publish: %v", err)
 	}
 	old := ag.CurrentVersionID
-	if ag, err = s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, old, config); err != nil || ag.DeviceID != desktop.ID || ag.Harness != "codex" || ag.Version != 2 {
+	if ag, err = s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, old, config); err != nil || ag.Manager.DeviceID != desktop.ID || ag.Manager.Harness != "codex" || ag.Version != 2 {
 		t.Fatalf("switch runtime: %v %+v", err, ag)
 	}
 	previous, err := s.AgentService.GetAgentVersion(ctx, alice, ag.ID, old)
-	if err != nil || previous.DeviceID != laptop.ID || previous.Harness != "claude" {
+	if err != nil || previous.Manager.DeviceID != laptop.ID || previous.Manager.Harness != "claude" {
 		t.Fatalf("old version changed: %+v %v", previous, err)
 	}
-	config.Harness = "claude"
+	config.Manager.Harness = "claude"
 	if _, err := s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, ag.CurrentVersionID, config); err == nil {
 		t.Fatal("unreported harness accepted")
 	}
 	s.DeviceService.DeviceConnected(ctx, desktop, []deviceservice.ReportedHarness{{Name: "codex"}, {Name: "mine"}})
 	s.DeviceService.SetDeviceHarnessEnabled(ctx, alice, desktop.ID, "mine", true)
-	config.Harness = "mine"
+	config.Manager.Harness = "mine"
 	if _, err := s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, ag.CurrentVersionID, config); err != nil {
 		t.Fatal(err)
 	}
@@ -74,5 +75,57 @@ func TestAgents(t *testing.T) {
 	}
 	if err := s.AgentService.DeleteAgent(ctx, alice, ag.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSingleConversationKeepsSelectedExecutorWhenDevicesReconnect(t *testing.T) {
+	s, owner, manager, a := runFixture(t)
+	ctx := context.Background()
+	offline := registered(t, s, owner, "offline executor", "codex")
+	online := registered(t, s, owner, "online executor", "claude")
+	if err := s.DeviceService.DeviceDisconnected(ctx, offline.ID); err != nil {
+		t.Fatal(err)
+	}
+	config := agentuse.AgentConfig{
+		Name: a.Name, Manager: *a.Manager,
+		Executors: []agentuse.AgentRuntime{
+			{DeviceID: offline.ID, Harness: "codex", Model: "offline-model"},
+			{DeviceID: online.ID, Harness: "claude", Model: "online-model"},
+		},
+	}
+	a, err := s.AgentService.PublishAgentVersion(ctx, owner, a.ID, a.CurrentVersionID, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, _, err := s.ConversationService.CreateConversation(ctx, owner, "", "", "first", []string{a.ID}, nil, "", 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RunService.DispatchMessage(ctx, manager); !errors.Is(err, database.ErrNotFound) {
+		t.Fatal("single conversation used the manager", err)
+	}
+	first, err := s.RunService.DispatchMessage(ctx, online)
+	if err != nil || first.Harness != "claude" || first.Model != "online-model" || first.ConversationID != thread.ID {
+		t.Fatal("message missed the only online executor", first, err)
+	}
+	reportNative(t, s, online, first, "pinned", 1, acceptedEvent(uuid.NewString(), "first", first.Content))
+	if err = s.DeviceService.DeviceDisconnected(ctx, online.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DeviceService.DeviceConnected(ctx, offline, []deviceservice.ReportedHarness{{Name: "codex"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ConversationService.SendMessage(ctx, owner, thread.ID, "second", []string{a.ID}, nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RunService.DispatchMessage(ctx, offline); !errors.Is(err, database.ErrNotFound) {
+		t.Fatal("an existing conversation switched devices", err)
+	}
+	if _, err = s.DeviceService.DeviceConnected(ctx, online, []deviceservice.ReportedHarness{{Name: "claude"}}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.RunService.DispatchMessage(ctx, online)
+	if err != nil || second.Harness != first.Harness || second.Model != first.Model || second.AgentVersionID != first.AgentVersionID {
+		t.Fatal("the same execution binding did not resume", second, err)
 	}
 }

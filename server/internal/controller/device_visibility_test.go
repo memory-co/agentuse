@@ -30,7 +30,7 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	}
 	checkStatus(ownerToken, "POST", "/api/devices", sdk.CreateDeviceRequest{Visibility: "public"}, 400)
 	checkStatus(ownerToken, "PATCH", devicePath+"/visibility", sdk.UpdateDeviceVisibilityRequest{Visibility: "public"}, 400)
-	config := sdk.CreateAgentRequest{Name: "Member Agent", DeviceID: device.ID, Harness: "claude"}
+	config := sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Member Agent", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}}
 	checkStatus(memberToken, "POST", "/api/agents", config, 400)
 	if devices, err := memberAPI.ListDevices(ctx, ""); err != nil || len(devices) != 0 {
 		t.Fatalf("member could see a private device: count=%d, err=%v", len(devices), err)
@@ -83,9 +83,7 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownSharedAgent, err := ownerAPI.CreateAgent(ctx, "", sdk.CreateAgentRequest{
-		Name: "Owner Agent", DeviceID: device.ID, Harness: "claude", Visibility: sdk.AgentVisibilityWorkspace,
-	})
+	ownSharedAgent, err := ownerAPI.CreateAgent(ctx, "", sdk.CreateAgentRequest{Visibility: sdk.AgentVisibilityWorkspace, AgentConfig: sdk.AgentConfig{Name: "Owner Agent", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

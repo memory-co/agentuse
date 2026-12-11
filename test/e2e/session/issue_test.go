@@ -22,7 +22,7 @@ func TestCoordinatorPublishesAndRevisesIssueUpdate(t *testing.T) {
 	}
 	ownerClient := sdk.New(srv.URL, owner.Token)
 	device := runDaemonForMulti(t, c, user, t.TempDir(), e2eutil.Binary(t, "agentuse"), e2eutil.Binary(t, "fakeharness"), true)
-	agent, err := c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "issue-coordinator", Name: "Coordinator", DeviceID: device.ID, Harness: "claude"})
+	agent, err := c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "issue-coordinator", AgentConfig: sdk.AgentConfig{Name: "Coordinator", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

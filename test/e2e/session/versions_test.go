@@ -69,7 +69,7 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	a, e := c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "version-agent", Name: "Version Agent", DeviceID: d.ID, Harness: "codex", Model: "test-model", Instructions: "Agent one", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}})
+	a, e := c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "version-agent", AgentConfig: agentuse.AgentConfig{Name: "Version Agent", Instructions: "Agent one", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "test-model"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex", Model: "test-model"}}}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -126,39 +126,41 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 			}
 		}
 	}
-	v, e := c.PublishAgentVersion(ctx, user, a.ID, agentuse.PublishAgentVersionRequest{BaseVersionID: a.CurrentVersionID, AgentConfig: agentuse.AgentConfig{Name: a.Name, DeviceID: d.ID, Harness: "codex", Model: "test-model", Instructions: "Agent two", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: newer.CurrentVersionID}}}})
+	v, e := c.PublishAgentVersion(ctx, user, a.ID, agentuse.PublishAgentVersionRequest{BaseVersionID: a.CurrentVersionID, AgentConfig: agentuse.AgentConfig{Name: a.Name, Instructions: "Agent two", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: newer.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "test-model"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex", Model: "test-model"}}}})
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = c.SendMessage(ctx, user, id, agentuse.MessageRequest{Prompt: "new version", ToAgentIDs: []string{a.ID}}); e != nil {
+	if _, e = c.SendMessage(ctx, user, id, agentuse.MessageRequest{Prompt: "continue after publish", ToAgentIDs: []string{a.ID}}); e != nil {
 		t.Fatal(e)
 	}
 	third := wait(t, c, user, id)
 	if len(third.Runs) != 3 {
 		t.Fatal(third.Runs)
 	}
-	var session2 string
-	for _, r := range third.Runs {
-		if r.AgentVersionID == v.ID {
-			session2 = r.SessionID
-			text := acceptedText(third, r.ID)
-			if strings.Count(text, "hello") < 2 || !strings.Contains(text, "## Agent version-agent") || strings.Count(text, "new version") != 1 {
-				t.Fatalf("fresh session lost or duplicated history: %s", text)
-			}
-			if r.SessionID == firstSession || r.Status != "completed" {
-				t.Fatal(r)
-			}
+	for _, run := range third.Runs {
+		if run.AgentVersionID != a.CurrentVersionID || run.SessionID != firstSession {
+			t.Fatal("existing conversation changed its binding", run)
 		}
 	}
-	if session2 == "" {
-		t.Fatal("new version did not execute")
+	fresh, e := c.CreateConversation(ctx, user, agentuse.CreateConversationRequest{Prompt: "new version", ToAgentIDs: []string{a.ID}})
+	if e != nil {
+		t.Fatal(e)
 	}
-	last := third.Messages[len(third.Messages)-1]
+	fourth := wait(t, c, user, fresh.Conversation.ID)
+	if len(fourth.Runs) != 1 || fourth.Runs[0].AgentVersionID != v.ID || fourth.Runs[0].SessionID == firstSession || fourth.Runs[0].Status != "completed" {
+		t.Fatal("new conversation did not use the latest version", fourth.Runs)
+	}
+	session2 := fourth.Runs[0].SessionID
+	last := fourth.Messages[len(fourth.Messages)-1]
 	if last.AuthorAgentVersionID != v.ID {
 		t.Fatal("reply lost author version", last)
 	}
 	for sid, want := range map[string]string{firstSession: "Agent one", session2: "Agent two"} {
-		roots, e := filepath.Glob(filepath.Join(home, ".agentuse", "workspace", "*", id, "sessions", sid, "events.jsonl.d", "resources"))
+		conversation := id
+		if sid == session2 {
+			conversation = fresh.Conversation.ID
+		}
+		roots, e := filepath.Glob(filepath.Join(home, ".agentuse", "workspace", "*", conversation, "sessions", sid, "events.jsonl.d", "resources"))
 		if e != nil || len(roots) != 1 {
 			t.Fatal(roots, e)
 		}

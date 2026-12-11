@@ -7,8 +7,8 @@ import (
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
 
-func (s *Service) CreateConversation(ctx context.Context, u agentuse.User, parent, title string, input string, toAgentIDs, toUserIDs []string, mode string, source *runservice.AgentSource) (agentuse.Conversation, *agentuse.Reply, error) {
-	ss, reply, err := s.createConversation(ctx, u, parent, title, input, toAgentIDs, toUserIDs, mode, source)
+func (s *Service) CreateConversation(ctx context.Context, u agentuse.User, parent, title string, input string, toAgentIDs, toUserIDs []string, mode string, executor int, source *runservice.AgentSource) (agentuse.Conversation, *agentuse.Reply, error) {
+	ss, reply, err := s.createConversation(ctx, u, parent, title, input, toAgentIDs, toUserIDs, mode, executor, source)
 	if err == nil {
 		s.Notifier.KickAll()
 		s.NotifyConversation(ctx, ss.ID)

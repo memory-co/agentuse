@@ -27,14 +27,19 @@ type Skill struct {
 	UpdatedAt        int64        `json:"updated_at"`
 	DeletedAt        *int64       `json:"deleted_at,omitempty"`
 }
+type AgentRuntime struct {
+	DeviceID string `json:"device_id"`
+	Harness  string `json:"harness"`
+	Model    string `json:"model,omitempty"`
+}
+
 type AgentConfig struct {
-	Name         string     `json:"name"`
-	Description  string     `json:"description"`
-	DeviceID     string     `json:"device_id"`
-	Harness      string     `json:"harness"`
-	Model        string     `json:"model,omitempty"`
-	Instructions string     `json:"instructions"`
-	Skills       []SkillRef `json:"skills"`
+	Name         string         `json:"name"`
+	Description  string         `json:"description"`
+	Manager      AgentRuntime   `json:"manager"`
+	Executors    []AgentRuntime `json:"executors"`
+	Instructions string         `json:"instructions"`
+	Skills       []SkillRef     `json:"skills"`
 }
 type AgentVersion struct {
 	WorkspaceID string `json:"workspace_id,omitempty"`

@@ -60,7 +60,7 @@ func attachmentEnv(t *testing.T, max, total int64) *attachmentFixture {
 		t.Fatal(err)
 	}
 	var agent agentuse.Agent
-	e.req(tok, "POST", "/api/agents", map[string]string{"name": "coder", "device_id": d.ID, "harness": "claude"}, &agent)
+	e.req(tok, "POST", "/api/agents", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "coder", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "claude"}}}}, &agent)
 	var res struct {
 		Conversation agentuse.Conversation
 		Message      *agentuse.Message
@@ -165,7 +165,7 @@ func TestAttachmentsLifecycle(t *testing.T) {
 	if e.req(admin, "GET", first.DownloadPath, nil, nil, actAsHeader, bobUser.ID).StatusCode != 404 {
 		t.Fatal("act as scope")
 	}
-	ss, _, _ := e.st.ConversationService.CreateConversation(context.Background(), f.u, "", "other", "", nil, nil, "", nil)
+	ss, _, _ := e.st.ConversationService.CreateConversation(context.Background(), f.u, "", "other", "", nil, nil, "", 0, nil)
 	if e.code(f.token, "GET", attachment.Path(ss.ID)+"/"+first.ID+"/content", nil) != 404 {
 		t.Fatal("cross-conversation")
 	}
@@ -227,7 +227,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 		t.Fatal(code)
 	}
 
-	copyConversation, _, err := f.e.st.ConversationService.CreateConversation(ctx, f.u, "", "copy", "", nil, nil, "", nil)
+	copyConversation, _, err := f.e.st.ConversationService.CreateConversation(ctx, f.u, "", "copy", "", nil, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

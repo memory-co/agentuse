@@ -78,7 +78,7 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 	if _, err = c.SetDeviceHarness(ctx, user, d.ID, "codex", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "codex-live", Name: "Codex live", DeviceID: d.ID, Harness: "codex"}); err != nil {
+	if _, err = c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "codex-live", AgentConfig: agentuse.AgentConfig{Name: "Codex live", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	prompt := "This is an integration test. Run exactly one shell command `sleep 12` and wait for it to finish. You will receive an additional user message during that command. After it finishes, follow the latest user instruction. If there is no additional instruction, respond ORIGINAL_ONLY. Do not modify files, do not use subagents, and do not read files except the session history if your instructions require it."

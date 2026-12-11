@@ -50,7 +50,7 @@ func TestRequests(t *testing.T) {
 	c.Me(ctx, "")
 	c.Me(ctx, "u 1")
 	c.CreateConversation(ctx, "u1", agentuse.CreateConversationRequest{ToAgentIDs: []string{"coder"}, ToUserIDs: []string{"u1"}, Prompt: "hi"})
-	c.PublishAgentVersion(ctx, "u1", "a/b", agentuse.PublishAgentVersionRequest{BaseVersionID: "v1", AgentConfig: agentuse.AgentConfig{Name: "新名字", DeviceID: "device", Harness: "codex", Skills: []agentuse.SkillRef{}}})
+	c.PublishAgentVersion(ctx, "u1", "a/b", agentuse.PublishAgentVersionRequest{BaseVersionID: "v1", AgentConfig: agentuse.AgentConfig{Name: "新名字", Skills: []agentuse.SkillRef{}, Manager: agentuse.AgentRuntime{DeviceID: "device", Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: "device", Harness: "codex"}}}})
 	c.SetDeviceHarness(ctx, "u1", "dm_1", "claude", true)
 	if err := c.DeleteConversation(ctx, "u1", "ss_1"); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestRequests(t *testing.T) {
 		{"GET", "/api/me", "Bearer ut_admin", "", "", ""},
 		{"GET", "/api/me", "Bearer ut_admin", "u 1", "", ""},
 		{"POST", "/api/conversations", "Bearer ut_admin", "u1", "application/json", `{"to_agent_ids":["coder"],"to_user_ids":["u1"],"prompt":"hi"}`},
-		{"POST", "/api/agents/a%2Fb/versions", "Bearer ut_admin", "u1", "application/json", `{"base_version_id":"v1","name":"新名字","description":"","device_id":"device","harness":"codex","instructions":"","skills":[]}`},
+		{"POST", "/api/agents/a%2Fb/versions", "Bearer ut_admin", "u1", "application/json", `{"base_version_id":"v1","name":"新名字","description":"","manager":{"device_id":"device","harness":"codex"},"executors":[{"device_id":"device","harness":"codex"}],"instructions":"","skills":[]}`},
 		{"PUT", "/api/devices/dm_1/harnesses/claude", "Bearer ut_admin", "u1", "application/json", `{"enabled":true}`},
 		{"DELETE", "/api/conversations/ss_1", "Bearer ut_admin", "u1", "", ""},
 		{"GET", "/api/conversations/ss_1", "Bearer ut_admin", "u1", "", ""},

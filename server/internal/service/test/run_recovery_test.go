@@ -31,7 +31,7 @@ func TestInputWakeupRunsAfterCommit(t *testing.T) {
 		}
 		calls++
 	}})
-	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "task", "hello", []string{a.ID}, nil, "", nil)
+	_, _, err := s.ConversationService.CreateConversation(ctx, u, "", "task", "hello", []string{a.ID}, nil, "", 0, nil)
 	if err != nil || calls != 1 {
 		t.Fatal(calls, err)
 	}
@@ -40,7 +40,7 @@ func TestInputWakeupRunsAfterCommit(t *testing.T) {
 func TestReconnectKeepsPreparedConversationPolicy(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	coordinator, _, err := s.ConversationService.CreateConversation(ctx, u, "", "coordination", "", nil, nil, "collaborative", nil)
+	coordinator, _, err := s.ConversationService.CreateConversation(ctx, u, "", "coordination", "", nil, nil, "collaborative", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestReconnectKeepsPreparedConversationPolicy(t *testing.T) {
 func TestCompletedConversationDeletesExecutionRows(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "task", "hello", []string{a.ID}, nil, "", nil)
+	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "task", "hello", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestCompletedConversationDeletesExecutionRows(t *testing.T) {
 func TestRejectedReplyCanRetryWithoutInventingRequestState(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "task", "hello", []string{a.ID}, nil, "", nil)
+	ss, _, err := s.ConversationService.CreateConversation(ctx, u, "", "task", "hello", []string{a.ID}, nil, "", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

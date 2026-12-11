@@ -16,11 +16,14 @@ export function Models() {
   const entries = new Map<string, CatalogModel>();
   for (const report of usage.data ?? []) entries.set(key(report), { ...report, report });
   for (const agent of agents.data ?? []) {
-    if (!agent.model) continue;
-    const source = { model: agent.model, harness: agent.harness };
-    const observed = entries.get(key(source));
-    if (!observed) entries.set(key(source), { ...source, agents: [agent.id], mine: false });
-    else if (!observed.report && !observed.agents.includes(agent.id)) observed.agents.push(agent.id);
+    const runtimes = [...(agent.executors ?? []), ...(agent.manager ? [agent.manager] : [])];
+    for (const runtime of runtimes) {
+      if (!runtime.model) continue;
+      const source = { model: runtime.model, harness: runtime.harness };
+      const observed = entries.get(key(source));
+      if (!observed) entries.set(key(source), { ...source, agents: [agent.id], mine: false });
+      else if (!observed.report && !observed.agents.includes(agent.id)) observed.agents.push(agent.id);
+    }
   }
   const rows = [...entries.values()];
   const state = (item: CatalogModel) => item.report

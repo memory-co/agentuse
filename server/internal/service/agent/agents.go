@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -44,7 +45,8 @@ func agentWriteErr(err error, id string) error {
 
 // CreateAgent is the internal convenience form for a version-one configuration.
 func (s *Service) CreateAgent(ctx context.Context, user, id, name, device, harness, description string) (agentuse.Agent, error) {
-	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: name, DeviceID: device, Harness: harness, Description: description})
+	runtime := agentuse.AgentRuntime{DeviceID: device, Harness: harness}
+	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: name, Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}, Description: description})
 }
 func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id string, c *agentuse.AgentConfig) error {
 	var err error
@@ -52,11 +54,23 @@ func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id
 	if err != nil {
 		return err
 	}
-	c.DeviceID = strings.TrimSpace(c.DeviceID)
-	c.Harness = strings.TrimSpace(c.Harness)
-	c.Model = strings.TrimSpace(c.Model)
-	if err = s.DeviceService.CheckRuntime(ctx, tx, user, c.DeviceID, c.Harness); err != nil {
-		return err
+	if err = s.validateRuntime(ctx, tx, user, &c.Manager); err != nil {
+		return fmt.Errorf("manager: %w", err)
+	}
+	if len(c.Executors) == 0 || len(c.Executors) > 64 {
+		return fmt.Errorf("configure 1 to 64 executors")
+	}
+	c.Executors = append([]agentuse.AgentRuntime(nil), c.Executors...)
+	seen := map[agentuse.AgentRuntime]bool{}
+	for i := range c.Executors {
+		runtime := &c.Executors[i]
+		if err = s.validateRuntime(ctx, tx, user, runtime); err != nil {
+			return fmt.Errorf("executor %d: %w", i+1, err)
+		}
+		if seen[*runtime] {
+			return fmt.Errorf("duplicate executor %d", i+1)
+		}
+		seen[*runtime] = true
 	}
 	var count int
 	if err = database.Row(ctx, tx, `SELECT count(*) FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.user_id=? AND a.deleted_at IS NULL AND a.id<>? AND v.name=? AND a.workspace_id=?`, user, id, c.Name, workspace.ID(ctx)).Scan(&count); err != nil {
@@ -86,8 +100,23 @@ func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id
 	}
 	return nil
 }
+func (s *Service) validateRuntime(ctx context.Context, tx *gorm.DB, user string, runtime *agentuse.AgentRuntime) error {
+	runtime.DeviceID = strings.TrimSpace(runtime.DeviceID)
+	runtime.Harness = strings.TrimSpace(runtime.Harness)
+	runtime.Model = strings.TrimSpace(runtime.Model)
+	return s.DeviceService.CheckRuntime(ctx, tx, user, runtime.DeviceID, runtime.Harness)
+}
+
 func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse.AgentVersion) error {
-	_, err := database.Exec(ctx, tx, `INSERT INTO agent_versions(workspace_id,id,agent_id,version,name,description,device_id,harness,model,instructions,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, workspace.ID(ctx), v.ID, v.AgentID, v.Version, v.Name, v.Description, v.DeviceID, v.Harness, database.NullIfEmpty(v.Model), v.Instructions, v.CreatedAt)
+	manager, err := json.Marshal(v.Manager)
+	if err != nil {
+		return err
+	}
+	executors, err := json.Marshal(v.Executors)
+	if err != nil {
+		return err
+	}
+	_, err = database.Exec(ctx, tx, `INSERT INTO agent_versions(workspace_id,id,agent_id,version,name,description,manager,executors,instructions,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, workspace.ID(ctx), v.ID, v.AgentID, v.Version, v.Name, v.Description, string(manager), string(executors), v.Instructions, v.CreatedAt)
 	if err != nil {
 		return err
 	}
@@ -99,7 +128,7 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	return nil
 }
 func projection(id, user string, visibility agentuse.AgentVisibility, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
-	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, DeviceID: v.DeviceID, Harness: v.Harness, Model: v.Model, Instructions: v.Instructions, Skills: v.Skills, CreatedAt: created, UpdatedAt: updated}
+	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Skills: v.Skills, CreatedAt: created, UpdatedAt: updated}
 }
 func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig) (agentuse.Agent, error) {
 	if visibility == "" {
@@ -138,11 +167,18 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, vi
 }
 func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agentuse.AgentVersion, error) {
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx)}
-	err := database.Row(ctx, q, `SELECT id,agent_id,version,name,description,device_id,harness,COALESCE(model,''),instructions,created_at FROM agent_versions WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&v.ID, &v.AgentID, &v.Version, &v.Name, &v.Description, &v.DeviceID, &v.Harness, &v.Model, &v.Instructions, &v.CreatedAt)
+	var manager, executors string
+	err := database.Row(ctx, q, `SELECT id,agent_id,version,name,description,manager,executors,instructions,created_at FROM agent_versions WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&v.ID, &v.AgentID, &v.Version, &v.Name, &v.Description, &manager, &executors, &v.Instructions, &v.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = database.ErrNotFound
 	}
 	if err != nil {
+		return v, err
+	}
+	if err = json.Unmarshal([]byte(manager), &v.Manager); err != nil {
+		return v, err
+	}
+	if err = json.Unmarshal([]byte(executors), &v.Executors); err != nil {
 		return v, err
 	}
 	rows, err := database.Rows(ctx, q, `SELECT skill_id,skill_version_id FROM agent_version_skills WHERE agent_version_id=? ORDER BY position`, id)
@@ -306,7 +342,8 @@ func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (age
 func (s *Service) loadVisibleConfig(ctx context.Context, u agentuse.User, a *agentuse.Agent) error {
 	if !u.IsAdmin() && a.UserID != u.ID {
 		a.Instructions = ""
-		a.DeviceID = ""
+		a.Manager = nil
+		a.Executors = nil
 		a.Skills = []agentuse.SkillRef{}
 		return nil
 	}

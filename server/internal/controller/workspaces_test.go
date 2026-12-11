@@ -205,11 +205,11 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if _, err = scoped.SetDeviceHarness(ctx, "", device.ID, "claude", true); err != nil {
 		t.Fatal(err)
 	}
-	agent, err := scoped.CreateAgent(ctx, "", agentuse.CreateAgentRequest{Name: "workspace runner", Harness: "claude", DeviceID: device.ID})
+	agent, err := scoped.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "workspace runner", Manager: agentuse.AgentRuntime{Harness: "claude", DeviceID: device.ID}, Executors: []agentuse.AgentRuntime{{Harness: "claude", DeviceID: device.ID}}}})
 	if err != nil || agent.WorkspaceID != team.ID {
 		t.Fatal(agent, err)
 	}
-	if _, err = sdk.CreateAgent(ctx, "", agentuse.CreateAgentRequest{Name: "wrong workspace", Harness: "claude", DeviceID: device.ID}); err == nil {
+	if _, err = sdk.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "wrong workspace", Manager: agentuse.AgentRuntime{Harness: "claude", DeviceID: device.ID}, Executors: []agentuse.AgentRuntime{{Harness: "claude", DeviceID: device.ID}}}}); err == nil {
 		t.Fatal("cross-workspace device accepted")
 	}
 	if _, err = scoped.SendMessage(ctx, "", conv.Conversation.ID, agentuse.MessageRequest{Prompt: "test", ToAgentIDs: []string{agent.ID}}); err != nil {

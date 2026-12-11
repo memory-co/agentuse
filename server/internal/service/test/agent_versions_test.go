@@ -27,16 +27,16 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	config := agentuse.AgentConfig{Name: a.Name, DeviceID: d.ID, Harness: a.Harness, Instructions: "Agent v2", Model: "model-one", Skills: []agentuse.SkillRef{{SkillID: v1.ID, SkillVersionID: v1.CurrentVersionID}}}
+	config := agentuse.AgentConfig{Name: a.Name, Instructions: "Agent v2", Skills: []agentuse.SkillRef{{SkillID: v1.ID, SkillVersionID: v1.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness, Model: "model-one"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness, Model: "model-one"}}}
 	a, e = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config)
 	if e != nil {
 		t.Fatal(e)
 	}
-	another, e := s.AgentService.CreateConfiguredAgent(ctx, u.ID, "reviewer", agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: "Reviewer", DeviceID: d.ID, Harness: a.Harness, Skills: config.Skills})
+	another, e := s.AgentService.CreateConfiguredAgent(ctx, u.ID, "reviewer", agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: "Reviewer", Skills: config.Skills, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}})
 	if e != nil {
 		t.Fatal(e)
 	}
-	ss, _, e := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", nil)
+	ss, _, e := s.ConversationService.CreateConversation(ctx, u, "", "", "first", []string{a.ID}, nil, "", 0, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -62,13 +62,13 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 		t.Fatalf("queued input changed: %+v %v", p, e)
 	}
 	fixed, err := s.AgentService.GetAgentVersion(ctx, u, p.AgentID, p.AgentVersionID)
-	if err != nil || fixed.Instructions != "Agent v2" || fixed.Model != "model-one" || len(fixed.Skills) != 1 || fixed.Skills[0].SkillVersionID != v1.CurrentVersionID {
+	if err != nil || fixed.Instructions != "Agent v2" || fixed.Manager.Model != "model-one" || len(fixed.Skills) != 1 || fixed.Skills[0].SkillVersionID != v1.CurrentVersionID {
 		t.Fatal("fixed configuration changed", fixed, err)
 	}
 	frame, _ := json.Marshal(protocol.DeliveryFrame(p))
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(frame, &fields)
-	for _, key := range []string{"skills", "model", "config", "agent_instructions", "prompt_id", "task_id"} {
+	for _, key := range []string{"skills", "config", "agent_instructions", "prompt_id", "task_id"} {
 		if _, exists := fields[key]; exists {
 			t.Fatalf("inline configuration/identity retained: %s", key)
 		}
@@ -79,8 +79,18 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 		t.Fatal(e)
 	}
 	p2, e := s.RunService.DispatchMessage(ctx, d)
+	if e != nil || p2.AgentVersionID != a.CurrentVersionID {
+		t.Fatal("existing conversation lost its version", p2, e)
+	}
+	fresh, _, e := s.ConversationService.CreateConversation(ctx, u, "", "", "new thread", []string{a.ID}, nil, "", 0, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p2, e = s.RunService.DispatchMessage(ctx, d, protocol.Message{ActiveStreams: []protocol.StreamRef{
+		{ConversationID: fresh.ID, AgentID: a.ID, AgentVersionID: next.CurrentVersionID},
+	}})
 	if e != nil || p2.AgentVersionID != next.CurrentVersionID {
-		t.Fatal(p2, e)
+		t.Fatal("new conversation missed the current version", p2, e)
 	}
 	bad := acceptedEvent(uuid.NewString(), "input2", p2.Content)
 	raw, _ := json.Marshal(bad)
@@ -94,7 +104,7 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	if _, e = s.Skills.Version(ctx, s.DB, u, v1.ID, v1.CurrentVersionID, false); e != nil {
 		t.Fatal("historical package disappeared", e)
 	}
-	if _, e = s.AgentService.PublishAgentVersion(ctx, u, another.ID, another.CurrentVersionID, agentuse.AgentConfig{Name: "Renamed", DeviceID: d.ID, Harness: a.Harness, Skills: []agentuse.SkillRef{{SkillID: v1.ID, SkillVersionID: v1.CurrentVersionID}}}); e == nil {
+	if _, e = s.AgentService.PublishAgentVersion(ctx, u, another.ID, another.CurrentVersionID, agentuse.AgentConfig{Name: "Renamed", Skills: []agentuse.SkillRef{{SkillID: v1.ID, SkillVersionID: v1.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}}); e == nil {
 		t.Fatal("deleted skill selected for new publication")
 	}
 	if e = s.AgentService.DeleteAgent(ctx, u, a.ID); e != nil {

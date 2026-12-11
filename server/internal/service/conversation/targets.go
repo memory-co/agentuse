@@ -18,7 +18,7 @@ import (
 
 // setMessageTargets freezes recipient routes on the message itself. It does not
 // allocate a run or input, or create a second delivery business object.
-func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, privateOwner, message string, agents []string) error {
+func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, ss agentuse.Conversation, privateOwner, message string, agents []string) error {
 	if err := s.checkExecutionCredential(ctx, tx); err != nil {
 		return err
 	}
@@ -32,10 +32,14 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, privateOwn
 		if a.Visibility != agentuse.AgentVisibilityWorkspace && (privateOwner == "" || a.UserID != privateOwner) {
 			return database.ErrNotFound
 		}
-		if err = s.DeviceService.CheckRuntime(ctx, tx, a.UserID, a.DeviceID, a.Harness); err != nil {
+		binding, err := s.resolveBinding(ctx, tx, ss, a)
+		if err != nil {
 			return err
 		}
-		targets[id] = run.MessageTarget{AgentVersionID: a.CurrentVersionID, DeviceID: a.DeviceID, Harness: a.Harness, AccessLimit: access.Limit(ctx)}
+		if err = s.DeviceService.CheckRuntime(ctx, tx, a.UserID, binding.DeviceID, binding.Harness); err != nil {
+			return err
+		}
+		targets[id] = run.MessageTarget{AgentVersionID: binding.AgentVersionID, DeviceID: binding.DeviceID, Harness: binding.Harness, Model: string(binding.Model), AccessLimit: access.Limit(ctx)}
 	}
 	return s.saveMessageTargets(ctx, tx, message, targets)
 }

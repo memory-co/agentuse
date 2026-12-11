@@ -1,30 +1,38 @@
 ## agentService · Agent service
 
-Users can address an Agent by the same `@ID` as its instructions, skills, or execution device change. The Agent service keeps a stable identity and a snapshot of each published configuration. New messages use the current configuration, while past executions can be traced back to the version they used.
+Users can address an Agent by the same `@ID` as its instructions, skills, or execution device change. The Agent service keeps a stable identity and a snapshot of each published configuration. New conversation bindings use the current configuration. Past executions retain the version they used.
 
 ### 1. Identity and versions
 
-Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, device, harness, model choice, instructions, and pinned skill versions. An empty model lets the harness use its native default.
+Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned skill versions.
 
 Publishing requires the full configuration and a `base_version_id`. When the base is current, the Server writes the version and updates the pointer in one transaction. Identical configurations return the current version. An outdated base returns 409. Restoring an earlier configuration publishes a new version.
 
 Agents default to `private`, which limits use to the owner in their own conversations. `workspace` lets members use the Agent in their conversations while tasks run on the configured device. Execution credentials are scoped to the caller's conversation. Configuration and version history are managed by the owner or workspace admins. Visibility can change independently of configuration versions. Switching to `private` blocks new calls from other members, and submitted tasks retain their pinned version.
 
-### 2. Devices, skills, and execution
+### 2. Manager and executors
+
+Every version defines one `manager` and 1–64 ordered `executors`. Each entry sets a device, a CLI harness and an optional model. An empty model uses the CLI default.
+
+Single mode chooses a permitted, enabled executor at random on the first assignment, giving online devices priority. If every eligible device is offline, the message queues for one of them. A collaborative root uses the Agent’s manager. That manager lists available executors and run statistics from the same conversation tree with `context conversation executors`, then selects an executor by its version-local number with `context conversation create --executor N MESSAGE`. Each child keeps its selected runtime and the same Agent identity. Assigning a different executor requires a new child and a handoff of the task context.
+
+The Server pins the Agent version and runtime for each conversation and Agent, including later messages and child results. New bindings use the current Agent version. A fresh database or a manually migrated schema is required. Upgrade Server and Client together.
+
+### 3. Devices, skills, and execution
 
 - **Device and harness.** An Agent can run on a device belonging to its owner or a shared device in the workspace. Publishing versions and submitting new tasks checks device access and whether the harness is available and enabled. Switching devices requires publishing a new configuration. Historical versions retain their original device and harness. [Device service](../deviceService/readme.en.md)
 - **Skills.** Each Agent version holds an ordered list of specific `skill_version_id` references. Skills are published independently. Updating a skill dependency requires publishing a new Agent version.
-- **Conversations and execution.** When saving a message, the Server pins each target's `agent_version_id`, `device_id`, and `harness`. The Client reads the pinned configuration using its execution credentials. Deleting an Agent removes it from recipient selection and keeps its versions available for tracing past execution. [Conversation service](../conversationService/readme.en.md) · [Execution service](../runService/readme.en.md)
+- **Conversations and execution.** When saving a message, the Server pins each target's `agent_version_id`, `device_id`, `harness`, and model from the binding. The Client takes the runtime from the delivery and fetches the pinned instructions and skills using its execution credentials. Deleting an Agent removes it from recipient selection and keeps its versions available for tracing past execution. [Conversation service](../conversationService/readme.en.md) · [Execution service](../runService/readme.en.md)
 
-### 3. Database tables
+### 4. Database tables
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
 | [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, `visibility`, current version, and soft-deletion state |
-| [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | Primary key `id`, unique `(agent_id, version)` | Immutable configuration with `device_id`, `harness`, model, and instructions |
+| [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | Primary key `id`, unique `(agent_id, version)` | Immutable configuration with `manager`, ordered `executors`, and instructions |
 | [`agent_version_skills`](../../../server/internal/database/models/agent_version_skills.go) | Primary key `(agent_version_id, skill_id)`, unique `(agent_version_id, position)` | Pinned `skill_version_id` and load order for each skill |
 
-### 4. API
+### 5. API
 
 All paths are under `/api/workspaces/{workspace_id}`. Regular users manage their own Agents. Workspace admins can manage Agents in their workspace. [Server API](../../server/api.md)
 

@@ -38,11 +38,11 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	}
 	d, parentClient := device("coordinator")
 	other, childClient := device("executor")
-	a, err := human.CreateAgent(ctx, "", sdk.CreateAgentRequest{Name: "Coordinator", DeviceID: d.ID, Harness: "codex"})
+	a, err := human.CreateAgent(ctx, "", sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Coordinator", Manager: sdk.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "manager-model"}, Executors: []sdk.AgentRuntime{{DeviceID: other.ID, Harness: "codex", Model: "executor-model"}, {DeviceID: d.ID, Harness: "codex"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := human.CreateAgent(ctx, "", sdk.CreateAgentRequest{Name: "Executor", DeviceID: other.ID, Harness: "codex"})
+	_, err = human.CreateAgent(ctx, "", sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Executor", Manager: sdk.AgentRuntime{DeviceID: other.ID, Harness: "codex"}, Executors: []sdk.AgentRuntime{{DeviceID: other.ID, Harness: "codex"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,10 +53,13 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	if _, err = parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{ParentConversationID: parent.Conversation.ID}); !sdk.IsStatus(err, 401) {
 		t.Fatal("unreported source allowed", err)
 	}
-	accept := func(d sdk.Device, c *sdk.Client, session string) {
+	accept := func(d sdk.Device, c *sdk.Client, session, model string) {
 		input, err := e.st.RunService.DispatchMessage(ctx, d)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if input.AgentID != a.ID || input.Harness != "codex" || input.Model != model {
+			t.Fatal("wrong runtime for "+session, input)
 		}
 		run := uuid.NewString()
 		event, _ := json.Marshal(map[string]any{"type": "accepted", "run_id": run, "input_id": "initial", "text": input.Content})
@@ -66,15 +69,22 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		c.Token = input.Access.Token
 		c.Source = &sdk.ConversationSource{ConversationID: input.ConversationID, AgentID: input.AgentID, SessionID: session, RunID: run}
 	}
-	accept(d, parentClient, "parent-session")
-	child, err := parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "single", ParentConversationID: parent.Conversation.ID, Prompt: "implement", ToAgentIDs: []string{b.ID}})
+	accept(d, parentClient, "parent-session", "manager-model")
+	executors, err := parentClient.ListConversationExecutors(ctx, parent.Conversation.ID)
+	if err != nil || len(executors) != 2 || !executors[0].Available || executors[0].Model != "executor-model" {
+		t.Fatal("manager executor pool", executors, err)
+	}
+	if _, err := parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{ParentConversationID: parent.Conversation.ID, Executor: 3, Prompt: "invalid"}); !sdk.IsStatus(err, 400) {
+		t.Fatal("invalid executor was accepted", err)
+	}
+	child, err := parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{Mode: "single", ParentConversationID: parent.Conversation.ID, Prompt: "implement", Executor: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if child.Conversation.ParentAgentID != a.ID || child.Message.AuthorAgentID != a.ID {
+	if child.Conversation.ParentAgentID != a.ID || child.Message.AuthorAgentID != a.ID || len(child.Message.ToAgentIDs) != 1 || child.Message.ToAgentIDs[0] != a.ID {
 		t.Fatal(child)
 	}
-	accept(other, childClient, "child-session")
+	accept(other, childClient, "child-session", "executor-model")
 	renameBody := map[string]string{"title": "New child title"}
 	childPath := "/api/conversations/" + child.Conversation.ID
 	if code := e.code(childClient.Token, "PATCH", childPath, renameBody); code != 401 {
@@ -95,7 +105,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	if _, err = childClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{}); !sdk.IsStatus(err, 403) {
 		t.Fatal("leaf created root", err)
 	}
-	if _, err = childClient.ListAgents(ctx, ""); !sdk.IsStatus(err, 403) {
+	if _, err = childClient.ListConversationExecutors(ctx, child.Conversation.ID); !sdk.IsStatus(err, 403) {
 		t.Fatal("leaf exposed agent selection", err)
 	}
 	if list, err := parentClient.ListAgents(ctx, ""); err != nil || len(list) != 2 {
@@ -128,7 +138,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	if _, err = human.GetConversationRound(ctx, "", child.Conversation.ID, 2); !sdk.IsStatus(err, 404) {
 		t.Fatal("missing round", err)
 	}
-	if _, err = parentClient.SendMessage(ctx, "", child.Conversation.ID, sdk.MessageRequest{Prompt: "Use main", ToAgentIDs: []string{b.ID}}); err != nil {
+	if _, err = parentClient.SendMessage(ctx, "", child.Conversation.ID, sdk.MessageRequest{Prompt: "Use main", ToAgentIDs: []string{a.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	saved := *parentClient.Source
@@ -168,7 +178,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	if _, err = parentClient.AllAttachments(ctx, "", unrelated.Conversation.ID); !sdk.IsStatus(err, 404) {
 		t.Fatal("unrelated files read", err)
 	}
-	sibling, err := parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{ParentConversationID: parent.Conversation.ID, Prompt: "sibling task", ToAgentIDs: []string{b.ID}})
+	sibling, err := parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{ParentConversationID: parent.Conversation.ID, Prompt: "sibling task", Executor: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,6 +194,16 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	if _, err = childClient.AllAttachments(ctx, "", sibling.Conversation.ID); !sdk.IsStatus(err, 404) {
 		t.Fatal("sibling files read", err)
 	}
+	otherExecutor, err := parentClient.CreateConversation(ctx, "", sdk.CreateConversationRequest{
+		ParentConversationID: parent.Conversation.ID, Prompt: "different executor", Executor: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.st.RunService.DispatchMessage(ctx, d)
+	if err != nil || p.ConversationID != otherExecutor.Conversation.ID || p.AgentID != a.ID || p.Model != "" {
+		t.Fatal("second executor did not use its own runtime", p, err)
+	}
 	for _, path := range []string{"/api/works", "/api/works/example", "/api/agent-tools/work.py"} {
 		if code := e.code(token, "GET", path, nil); code != 404 {
 			t.Fatal("obsolete route exists", path, code)
@@ -198,7 +218,7 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 	f := attachmentEnv(t, 4096, 16384)
 	ctx := context.Background()
 	human := sdk.New(f.e.ts.URL, f.token)
-	peerAgent, err := human.CreateAgent(ctx, "", sdk.CreateAgentRequest{Name: "Peer", DeviceID: f.d.ID, Harness: "claude"})
+	peerAgent, err := human.CreateAgent(ctx, "", sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Peer", Manager: sdk.AgentRuntime{DeviceID: f.d.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: f.d.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +260,7 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 	}
 	coordinator, finishAssignment := accept(parent.Message.ID, "assigned")
 	child, err := coordinator.CreateConversation(ctx, "", sdk.CreateConversationRequest{
-		ParentConversationID: parent.Conversation.ID, Prompt: "Execute", ToAgentIDs: []string{f.agent},
+		ParentConversationID: parent.Conversation.ID, Prompt: "Execute", Executor: 1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +308,10 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 		t.Fatal("ended run can resolve a child", err)
 	}
 	reviewer, _ := accept(first.Rounds[0].ParentMessageID, "review-notice")
+	executors, err := reviewer.ListConversationExecutors(ctx, parent.Conversation.ID)
+	if err != nil || len(executors) != 1 || executors[0].Completed != 1 || executors[0].Failed != 0 {
+		t.Fatal("manager did not see the completed executor run", executors, err)
+	}
 	if _, err = reviewer.ResolveChildConversation(ctx, parent.Conversation.ID, 1); !sdk.IsStatus(err, 403) {
 		t.Fatal("coordinator can mark its parent resolved", err)
 	}

@@ -12,13 +12,18 @@ import (
 
 func ScanAgent(row Scanner) (agentuse.Agent, error) {
 	var a agentuse.Agent
-	var device, desc sql.NullString
-	err := row.Scan(&a.ID, &a.UserID, &a.Name, &device, &a.Harness, &desc, &a.CreatedAt, &a.UpdatedAt, &a.CurrentVersionID, &a.Version, &a.Model, &a.Instructions, &a.WorkspaceID, &a.Visibility)
+	var manager, executors string
+	err := row.Scan(&a.ID, &a.UserID, &a.Name, &manager, &executors, &a.Description, &a.CreatedAt, &a.UpdatedAt, &a.CurrentVersionID, &a.Version, &a.Instructions, &a.WorkspaceID, &a.Visibility)
 	if errors.Is(err, sql.ErrNoRows) {
 		return agentuse.Agent{}, ErrNotFound
 	}
-	a.DeviceID, a.Description = device.String, desc.String
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	if err = json.Unmarshal([]byte(manager), &a.Manager); err != nil {
+		return a, err
+	}
+	return a, json.Unmarshal([]byte(executors), &a.Executors)
 }
 
 func ScanAttachment(row Scanner) (attachment.Attachment, error) {

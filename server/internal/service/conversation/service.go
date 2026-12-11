@@ -32,6 +32,9 @@ type Service struct {
 	UserService    interface {
 		BrowserWorkspacePrincipal(context.Context, *gorm.DB, string) (string, string, error)
 	}
+	AgentService interface {
+		ReadVersion(context.Context, *gorm.DB, string) (agentuse.AgentVersion, error)
+	}
 	DeviceService interface {
 		CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceID, harness string) error
 	}

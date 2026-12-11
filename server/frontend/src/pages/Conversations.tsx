@@ -194,9 +194,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   }
   const recentMessages = [...messages].reverse();
   const lastSent = recentMessages.find(message => message.author_role === 'user' && message.author_user_id === sender);
-  const initialTargets = lastSent?.to_agent_ids ?? (x.parent_conversation_id
-    ? recentMessages.find(message => message.author_role === 'agent' && message.to_agent_ids.length > 0)?.to_agent_ids
-    : undefined);
+  const initialTargets = lastSent?.to_agent_ids ?? (x.parent_agent_id ? [x.parent_agent_id] : undefined);
+  const availableAgents = conversationAgents(agents.data, x.user_id).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
   const meta = t(`nest.${x.mode}`);
   const statusAction = canManage && detail && selectedRound === undefined && (settled || closed) && (
     <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
@@ -299,7 +298,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
       {issueView && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`}
-        allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={conversationAgents(agents.data, x.user_id)} users={members.data}
+        allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={availableAgents} users={members.data}
         placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}
         busy={reply.isPending} onSend={(prompt, targets, users) => reply.mutateAsync({ conversation: x, prompt, targets, users })} />
 

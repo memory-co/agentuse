@@ -24,7 +24,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 [![协作根可以委派多个 single 子会话。包含协调者委派的轮次结束后回报一次。只有用户直接输入的轮次不回报父侧。](./nesting.svg)](./nesting.svg)
 
-- **最多两层。** 顶层可在创建时选择 `single` 直接执行，或 `collaborative` 协调。只有顶层协作会话中已校验的 Agent 可以创建 `single` 子会话。Server 从来源写入 `parent_conversation_id` 和 `parent_agent_id`。一个子会话对应一个独立目标，澄清或返工可以继续使用它。
+- **最多两层。** 顶层可在创建时选择 `single` 直接执行，或 `collaborative` 协调。只有顶层协作会话中已校验的管理者可以创建 `single` 子会话，并为它选择当前智能体版本的一个执行者。Server 从来源写入 `parent_conversation_id` 和 `parent_agent_id`。一个子会话对应一个独立目标，澄清或返工沿用同一个执行者。要切换执行者时另建子会话。
 - **按轮回报。** 一轮包含创建者 Agent 的委派时，Server 在该轮收束后向父会话写一条 `child_conversation` 通知，指定子会话和轮次。只有用户直接对话的一轮留在子会话。委派与用户输入同轮时，该轮仍回报一次。
 - **协调者审核后决定下一步。** 协调者按轮次读取子会话，目标达成可标记完成，需要修正就发补充消息。子结果先保存，父通知可补送并按轮次去重。如果父会话绑定的问题已关闭，通知仍写入父历史，暂不派发给 Agent。
 
@@ -47,6 +47,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
 | [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | 顶层会话的所有者、参与成员及加入时间 |
 | [`inbox`](../../../server/internal/database/models/inbox.go) | `(workspace_id, conversation_id, user_id)` | 个人收件箱中的最后活动时间（毫秒）、最新收到的消息序号及已读序号 |
+| [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | 固定 Agent 版本、管理者或执行者编号、设备、CLI 和模型 |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |
 | [`conversation_rounds`](../../../server/internal/database/models/conversation_rounds.go) | `(conversation_id, seq)`。`start_message_seq`、`end_message_seq` | 固定轮次的消息区间，每条会话最多一个活动轮次 |
 
@@ -60,7 +61,8 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 | 场景 | 方法与路径 |
 | --- | --- |
-| 创建或列出会话 | `POST /conversations`、`GET /conversations`。列子会话加 `?parent_conversation_id={id}`，创建子会话时在请求体传父 ID |
+| 创建或列出会话 | `POST /conversations`、`GET /conversations`。列子会话加 `?parent_conversation_id={id}`，创建子会话时在请求体传父 ID 和执行者编号 `executor` |
+| 管理者查看执行者及本对话运行统计 | `GET /conversations/{id}/executors` |
 | 读取会话与指定轮次 | `GET /conversations/{id}`，可加 `?view=summary` 或 `?round={seq}` |
 | 成员 | `GET /conversations/{id}/members`。所有者用 `GET /conversations/{id}/member-candidates` 查找可添加的人，用 `PUT` 或 `DELETE /conversations/{id}/members/{user_id}` 添加或移除 |
 | 收件箱与已读 | `GET /conversations/inbox`。用 `PUT /conversations/{id}/read` 提交已看到的 `message_seq` |
@@ -69,7 +71,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | 重命名、结束、重开或删除 | `PATCH /conversations/{id}`、`POST /conversations/{id}/resolve` 或 `/reopen`、`DELETE /conversations/{id}`。删除带子会话的树需显式传 `recursive=true` |
 | 读写会话文件 | `GET / POST /conversations/{id}/attachments`、`GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
-协调者使用 `context conversation create`、`read CHILD_ID --round N`、`send` 和 `resolve CHILD_ID --round N` 调用同一套会话接口。Client 用 `/api/client/ws` 投递和上报，浏览器用工作区的 `/browser/ws` 接收资源变更通知。
+管理者使用 `context conversation executors`、`create --executor N MESSAGE`、`read CHILD_ID --round N`、`send` 和 `resolve CHILD_ID --round N` 调用同一套会话接口。Client 用 `/api/client/ws` 投递和上报，浏览器用工作区的 `/browser/ws` 接收资源变更通知。
 
 ### 相关文档
 

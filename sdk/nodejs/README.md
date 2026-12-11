@@ -21,7 +21,8 @@ const d = await agentuse.createDevice(uid, "my-laptop");
 await agentuse.setDeviceHarness(uid, d.id, "claude", true);
 
 // 建一个 agent,运行时是这台电脑上的 claude;以后 publishAgentVersion 发布完整新配置，agent 身份不变
-const agent = await agentuse.createAgent(uid, { id: "code-helper", name: "写代码", device_id: d.id, harness: "claude" });
+const runtime = { device_id: d.id, harness: "claude" };
+const agent = await agentuse.createAgent(uid, { id: "code-helper", name: "写代码", manager: runtime, executors: [runtime] });
 
 // 用这个 agent 发起任务，等它回完
 const { conversation } = await agentuse.createConversation(uid, { to_agent_ids: [agent.id], prompt: "修一下 README 的错别字" });
