@@ -33,6 +33,7 @@ Both navigation views belong to the signed-in account and are available across d
 | --- | --- | --- |
 | Read views | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`, with an optional `key` filter |
 | Save a view | `POST` | `/api/workspaces/{workspace_id}/views` |
+| Delete an issue view you saved | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 

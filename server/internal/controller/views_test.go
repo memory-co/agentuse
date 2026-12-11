@@ -156,4 +156,25 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	assertIssues(memberToken, issuePath+"&key="+existing.ViewKey, []sdk.View{{
 		Kind: existing.Kind, Key: existing.ViewKey, Owner: existing.Owner, Name: existing.Name, Config: json.RawMessage(existingConfig),
 	}})
+
+	for _, attempt := range []struct{ token, path string }{
+		{memberToken, path + "/" + personal.Key},
+		{memberToken, path + "/" + shared.Key},
+		{adminToken, "/api/workspaces/" + team.ID + "/views/" + shared.Key},
+		{adminToken, path + "/desktop"},
+		{adminToken, path + "/participating"},
+	} {
+		if status := e.code(attempt.token, "DELETE", attempt.path, nil); status != http.StatusNotFound {
+			t.Errorf("DELETE %s = %d, want 404", attempt.path, status)
+		}
+	}
+	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
+	for _, view := range []sdk.View{personal, shared} {
+		if status := e.code(adminToken, "DELETE", path+"/"+view.Key, nil); status != http.StatusNoContent {
+			t.Errorf("DELETE owned issue view = %d, want 204", status)
+		}
+	}
+	assertIssues(adminToken, issuePath, []sdk.View{})
+	assertIssues(memberToken, issuePath+"&key="+shared.Key, []sdk.View{})
+	listNavigation(adminToken, desktop, "desktop", reordered)
 }

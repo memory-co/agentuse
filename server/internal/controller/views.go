@@ -35,6 +35,14 @@ func (s *Server) handleSaveView(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, status, result, err)
 }
 
+func (s *Server) handleDeleteIssueView(w http.ResponseWriter, r *http.Request) {
+	if err := s.service.ViewService.DeleteIssue(r.Context(), currentUser(r).ID, r.PathValue("key")); err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func allowView(w http.ResponseWriter, r *http.Request, kind string) bool {
 	if view.PersonalKind(kind) && r.Header.Get(actAsHeader) != "" {
 		writeErr(w, http.StatusForbidden, "personal views of this kind belong to the signed-in account")

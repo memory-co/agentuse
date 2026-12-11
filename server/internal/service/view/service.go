@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -106,6 +107,18 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 		return sdk.View{}, false, err
 	}
 	return savedView(row, config), generatedKey, nil
+}
+
+func (s *Service) DeleteIssue(ctx context.Context, owner, key string) error {
+	result := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=? AND owner=? AND view_key=?",
+		workspace.ID(ctx), sdk.ViewKindIssue, owner, key).Delete(&models.View{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return database.ErrNotFound
+	}
+	return nil
 }
 
 func PersonalKind(kind string) bool {

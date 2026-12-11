@@ -8,7 +8,12 @@ import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 import type { HelpSection } from '@/lib/workspace';
 
-export type CatalogView<T> = { id: string; label: string; matches: (item: T) => boolean };
+export type CatalogView<T> = {
+  id: string;
+  label: string;
+  matches: (item: T) => boolean;
+  actions?: (closeSidebar?: () => void) => ReactNode;
+};
 
 export function SplitContent({ list, detail, detailLabel, detailNavigation, helpSection, onClose }: {
   list: ReactNode; detail?: ReactNode; detailLabel?: string; detailNavigation?: ReactNode; helpSection?: HelpSection; onClose?: () => void;
@@ -33,18 +38,23 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
   </div>;
 }
 
-export function PageViews<T>({ current, onSelect, personal, shared, items }: {
+export function PageViews<T>({ current, onSelect, personal, shared, items, footer }: {
   current: string; onSelect: (id: string) => void; personal: CatalogView<T>[]; shared: CatalogView<T>[]; items?: T[];
+  footer?: ReactNode;
 }) {
   const t = useT();
   return <WorkspaceSidebar className="p-3 pt-4">{close => <>
     {([{ title: t('v4.personal'), views: personal }, { title: t('v4.shared'), views: shared }]).map(({ title, views }) => <section key={title} className="sm:mb-4">
       <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{title}</h2>
-      {views.map(view => <Button key={view.id} type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => { onSelect(view.id); close?.(); }}
-        aria-pressed={view.id === current} className="w-full justify-between">
-        <span className="truncate">{view.label}</span>{items && <span className="text-xs tabular-nums text-muted-foreground">{items.filter(view.matches).length}</span>}
-      </Button>)}
+      {views.map(view => <div key={view.id} className="group/view-row relative">
+        <Button type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => { onSelect(view.id); close?.(); }}
+          aria-pressed={view.id === current} className={cn('w-full justify-between', view.actions && 'pr-9')}>
+          <span className="truncate">{view.label}</span>{items && <span className="text-xs tabular-nums text-muted-foreground">{items.filter(view.matches).length}</span>}
+        </Button>
+        {view.actions?.(close)}
+      </div>)}
     </section>)}
+    {footer}
   </>}</WorkspaceSidebar>;
 }
 

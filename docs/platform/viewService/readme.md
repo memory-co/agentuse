@@ -33,6 +33,7 @@
 | --- | --- | --- |
 | 读取视图 | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`，可加 `key` 筛选 |
 | 保存视图 | `POST` | `/api/workspaces/{workspace_id}/views` |
+| 删除本人保存的问题视图 | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
 
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 

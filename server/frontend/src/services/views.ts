@@ -6,7 +6,7 @@ import { orderedNavigation, type NavigationSurface } from '@/lib/navigation';
 type DTO = components['schemas'];
 type IssueConfig = DTO['IssueViewConfig'];
 type IssueViewSettings = IssueConfig & Pick<DTO['View'], 'name' | 'public'>;
-export type SavedIssueView = IssueViewSettings & { id: string };
+export type SavedIssueView = IssueViewSettings & { id: string; owner: string };
 
 function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string) {
   return apiData(api.GET('/api/views', { params: { query: { kind, key } }, signal }));
@@ -14,7 +14,7 @@ function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string)
 
 function issueView(view: DTO['View']): SavedIssueView {
   if (view.kind !== 'issue' || !('scope' in view.config)) throw new Error('Invalid Issue view');
-  return { ...view.config, id: view.key, name: view.name, public: view.public };
+  return { ...view.config, id: view.key, owner: view.owner, name: view.name, public: view.public };
 }
 
 const issueViews = ['views', 'issue'] as const;
@@ -32,6 +32,18 @@ export function useSaveIssueView() {
     mutationFn: async ({ name, public: shared, ...config }: IssueViewSettings) =>
       issueView(await apiData(api.POST('/api/views', { body: { kind: 'issue', name, public: shared, config } }))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: issueViews }),
+  });
+}
+
+export function useDeleteIssueView() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => apiData(api.DELETE('/api/views/{key}', { params: { path: { key } } })),
+    onSuccess: async (_, key) => {
+      await queryClient.cancelQueries({ queryKey: issueViews });
+      queryClient.setQueryData<SavedIssueView[]>(issueViews, views => views?.filter(view => view.id !== key));
+      void queryClient.invalidateQueries({ queryKey: issueViews });
+    },
   });
 }
 
