@@ -39,6 +39,10 @@ import proxyZh from '../../../../docs/platform/agentuse-proxy/readme.md?raw';
 import proxyEn from '../../../../docs/platform/agentuse-proxy/readme.en.md?raw';
 import harnessZh from '../../../../docs/platform/harnessctl/readme.md?raw';
 import harnessEn from '../../../../docs/platform/harnessctl/readme.en.md?raw';
+import harnessServiceZh from '../../../../docs/platform/harnessService/readme.md?raw';
+import harnessServiceEn from '../../../../docs/platform/harnessService/readme.en.md?raw';
+import harnessDistributionZh from '../../../../docs/platform/harnessService/distribution.svg?url';
+import harnessDistributionEn from '../../../../docs/platform/harnessService/distribution.en.svg?url';
 
 export const platformDocs = {
   zh: [
@@ -52,6 +56,8 @@ export const platformDocs = {
       images: new Map([['./execution.svg', executionZh]]) },
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
+    { id: 'harness', icon: Terminal, title: '执行框架服务', body: harnessServiceZh, source: 'platform/harnessService/readme.md',
+      images: new Map([['./distribution.svg', harnessDistributionZh]]) },
     { id: 'harnessctl', icon: Terminal, title: 'harnessctl', body: harnessZh, source: 'platform/harnessctl/readme.md' },
     { id: 'proxy', icon: Terminal, title: '设备端口代理', body: proxyZh, source: 'platform/agentuse-proxy/readme.md' },
     { id: 'workspace', icon: Building2, title: '工作空间服务', body: workspaceZh, source: 'platform/workspaceService/readme.md',
@@ -71,6 +77,8 @@ export const platformDocs = {
       images: new Map([['./execution.en.svg', executionEn]]) },
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
+    { id: 'harness', icon: Terminal, title: 'Harness service', body: harnessServiceEn, source: 'platform/harnessService/readme.en.md',
+      images: new Map([['./distribution.en.svg', harnessDistributionEn]]) },
     { id: 'harnessctl', icon: Terminal, title: 'harnessctl', body: harnessEn, source: 'platform/harnessctl/readme.en.md' },
     { id: 'proxy', icon: Terminal, title: 'Device port proxy', body: proxyEn, source: 'platform/agentuse-proxy/readme.en.md' },
     { id: 'workspace', icon: Building2, title: 'Workspace service', body: workspaceEn, source: 'platform/workspaceService/readme.en.md',

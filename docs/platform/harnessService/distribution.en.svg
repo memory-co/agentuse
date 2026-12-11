@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="626" viewBox="0 0 1040 626" role="img" aria-labelledby="title desc">
+  <title id="title">Harness publishing, delivery, and rollback</title>
+  <desc id="desc">The Server registers built-in and custom packages. An authenticated Client installs and reports the selected release. Existing sessions keep their pinned revisions.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="7" markerHeight="7" refX="9" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#536780"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #17263a; }
+    .title { font-size: 29px; font-weight: 700; }
+    .name { font-size: 19px; font-weight: 700; }
+    .body { font-size: 16px; fill: #43566e; }
+    .label { font-size: 15px; font-weight: 650; fill: #43566e; }
+    .code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #43566e; }
+    .neutral { fill: #f5f7fb; stroke: #d6dfeb; }
+    .server { fill: #edf1ff; stroke: #bcc9ee; }
+    .device { fill: #edf8f4; stroke: #b4dacb; }
+    .flow { fill: none; stroke: #536780; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
+  </style>
+
+  <rect x="1" y="1" width="1038" height="624" rx="16" fill="#fff" stroke="#d6dfeb"/>
+  <text x="36" y="48" class="title">Harness publishing, delivery, and rollback</text>
+  <text x="36" y="77" class="body">The Server manages releases and selection. The Client installs and reports usable packages.</text>
+
+  <path d="M291 148H321V166H352" class="flow"/>
+  <path d="M291 227H321V211H352" class="flow"/>
+  <path d="M682 186H731" class="flow"/>
+  <path d="M520 239V322" class="flow"/>
+  <path d="M323 368H371" class="flow"/>
+  <path d="M664 368H712" class="flow"/>
+
+  <rect x="36" y="118" width="255" height="60" rx="11" class="neutral"/>
+  <text x="52" y="144" class="name">Built-in packages</text>
+  <text x="52" y="164" class="body">Import on Server startup</text>
+  <rect x="36" y="197" width="255" height="60" rx="11" class="neutral"/>
+  <text x="52" y="223" class="name">Custom packages</text>
+  <text x="52" y="243" class="body">Workspace admin uploads ZIP</text>
+
+  <rect x="358" y="135" width="324" height="104" rx="11" class="server"/>
+  <text x="378" y="166" class="name">harnessService</text>
+  <text x="378" y="193" class="body">Validate and register the release</text>
+  <text x="378" y="217" class="code">harness_versions → file_use.id</text>
+
+  <rect x="737" y="135" width="267" height="104" rx="11" class="neutral"/>
+  <text x="757" y="166" class="name">fileService</text>
+  <text x="757" y="193" class="code">harness/codex/0.4.4.zip</text>
+  <text x="757" y="217" class="body">Persistent volume, OSS, or S3</text>
+
+  <text x="536" y="285" class="label">Catalog and download authorization</text>
+  <rect x="36" y="328" width="287" height="88" rx="11" class="device"/>
+  <text x="54" y="362" class="name">Authenticate device</text>
+  <text x="54" y="387" class="body">Verify Server and workspace</text>
+  <rect x="377" y="328" width="287" height="88" rx="11" class="device"/>
+  <text x="395" y="362" class="name">Download and verify</text>
+  <text x="395" y="387" class="body">Check size, SHA-256, and layout</text>
+  <rect x="718" y="328" width="286" height="88" rx="11" class="device"/>
+  <text x="736" y="362" class="name">Install, probe, and report</text>
+  <text x="736" y="387" class="body">Cache revision and report version</text>
+
+  <rect x="36" y="456" width="968" height="133" rx="12" class="neutral"/>
+  <text x="54" y="488" class="name">Version selection and rollback</text>
+  <path d="M52 503H988" stroke="#d6dfeb"/>
+  <text x="54" y="535" class="label">Select a historical release</text>
+  <text x="54" y="562" class="body">Update the workspace selection</text>
+  <path d="M305 545H345" class="flow"/>
+  <text x="362" y="535" class="label">New conversations</text>
+  <text x="362" y="562" class="body">Use release after device confirms</text>
+  <path d="M664 519V571" stroke="#d6dfeb"/>
+  <text x="688" y="535" class="label">Active and resumed sessions</text>
+  <text x="688" y="562" class="body">Keep the pinned revision</text>
+</svg>
