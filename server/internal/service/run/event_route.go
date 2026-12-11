@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
@@ -69,7 +70,9 @@ func (s *Service) resolveEventRoute(ctx context.Context, device string, e *proto
 	if e.Harness == "" {
 		e.Harness = harness
 	}
-	if e.Revision == "" {
+	if adapterarchive.BuiltinName(e.Harness) {
+		e.Revision = ""
+	} else if e.Revision == "" {
 		e.Revision = revision
 	}
 	return nil

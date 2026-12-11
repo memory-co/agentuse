@@ -17,17 +17,18 @@ import (
 )
 
 type Session struct {
-	AgentVersionID  string `json:"agent_version_id" yaml:"agent_version_id"`
-	ID              string `json:"id" yaml:"id"`
-	EndpointID      string `json:"endpoint_id" yaml:"endpoint_id"`
-	ConversationID  string `json:"conversation_id" yaml:"conversation_id"`
-	AgentID         string `json:"agent_id" yaml:"agent_id"`
-	Harness         string `json:"harness" yaml:"harness"`
-	HarnessRevision string `json:"harness_revision" yaml:"harness_revision"`
-	Status          string `json:"status" yaml:"status"`
-	CreatedAt       int64  `json:"created_at" yaml:"created_at"`
-	LastUsedAt      int64  `json:"last_used_at" yaml:"last_used_at"`
-	UpdatedAt       int64  `json:"updated_at" yaml:"updated_at"`
+	AgentVersionID    string `json:"agent_version_id" yaml:"agent_version_id"`
+	ID                string `json:"id" yaml:"id"`
+	EndpointID        string `json:"endpoint_id" yaml:"endpoint_id"`
+	ConversationID    string `json:"conversation_id" yaml:"conversation_id"`
+	AgentID           string `json:"agent_id" yaml:"agent_id"`
+	Harness           string `json:"harness" yaml:"harness"`
+	HarnessPackageKey string `json:"harness_package_key,omitempty" yaml:"harness_package_key,omitempty"`
+	HarnessRevision   string `json:"harness_revision" yaml:"harness_revision"`
+	Status            string `json:"status" yaml:"status"`
+	CreatedAt         int64  `json:"created_at" yaml:"created_at"`
+	LastUsedAt        int64  `json:"last_used_at" yaml:"last_used_at"`
+	UpdatedAt         int64  `json:"updated_at" yaml:"updated_at"`
 }
 type Conversation struct {
 	Title      string `json:"title,omitempty"`
@@ -124,7 +125,7 @@ func (l *Service) SaveSession(s Session) error {
 	s.UpdatedAt = time.Now().UnixMilli()
 	return fileutil.WriteYAML(p, s)
 }
-func (l *Service) Acquire(ctx context.Context, endpoint, conversation, agent, harness, revision, version string) (Session, string, error) {
+func (l *Service) Acquire(ctx context.Context, endpoint, conversation, agent, harness, revision, version, packageKey string) (Session, string, error) {
 	if _, err := l.Reclaim(ctx); err != nil {
 		return Session{}, "", err
 	}
@@ -157,7 +158,7 @@ func (l *Service) Acquire(ctx context.Context, endpoint, conversation, agent, ha
 	}
 	sort.Slice(ss, func(i, j int) bool { return ss[i].LastUsedAt > ss[j].LastUsedAt })
 	for _, s := range ss {
-		if s.AgentID == agent && s.AgentVersionID == version && s.Harness == harness && s.HarnessRevision == revision {
+		if s.AgentID == agent && s.AgentVersionID == version && s.Harness == harness && s.HarnessRevision == revision && s.HarnessPackageKey == packageKey {
 			if s.Status == "running" {
 				return out, "", fmt.Errorf("session is busy")
 			}
@@ -169,7 +170,7 @@ func (l *Service) Acquire(ctx context.Context, endpoint, conversation, agent, ha
 	}
 	now := time.Now().UnixMilli()
 	if out.ID == "" {
-		out = Session{ID: uuid.NewString(), EndpointID: endpoint, ConversationID: conversation, AgentID: agent, AgentVersionID: version, Harness: harness, HarnessRevision: revision, CreatedAt: now}
+		out = Session{ID: uuid.NewString(), EndpointID: endpoint, ConversationID: conversation, AgentID: agent, AgentVersionID: version, Harness: harness, HarnessRevision: revision, HarnessPackageKey: packageKey, CreatedAt: now}
 	}
 	out.Status = "running"
 	out.LastUsedAt = now
@@ -409,14 +410,14 @@ func (l *Service) HoldConversation(endpoint, conversation string) (func(), error
 	}, nil
 }
 
-func (l *Service) AcquireExistingSession(ctx context.Context, endpoint, conversation, id, revision string) (Session, string, error) {
+func (l *Service) AcquireExistingSession(ctx context.Context, endpoint, conversation, id, revision, packageKey string) (Session, string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	session, err := l.Session(ctx, endpoint, conversation, id)
 	if err != nil {
 		return session, "", err
 	}
-	if session.HarnessRevision != revision {
+	if session.HarnessRevision != revision || session.HarnessPackageKey != packageKey {
 		return session, "", fmt.Errorf("session uses another adapter revision; create a new session")
 	}
 	if session.Status != "idle" {

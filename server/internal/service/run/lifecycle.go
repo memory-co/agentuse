@@ -14,7 +14,6 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // DispatchMessage selects one durable input. It does not create or predict a run.
@@ -29,18 +28,16 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 	defer tx.Rollback()
 	query := tq.Columns() + ` WHERE m.workspace_id=? AND ` + tq.Device + `=? AND ` + tq.Pending + ` AND NOT (` + tq.Dispatched + `)
       AND EXISTS(SELECT 1 FROM device_harnesses h WHERE h.device_id=` + tq.Device + ` AND h.harness=` + tq.Harness + ` AND h.available=1 AND h.enabled=1
-        AND (NOT EXISTS (SELECT 1 FROM device_capabilities cap WHERE cap.device_id=h.device_id AND cap.capability=?)
-          OR h.harness_revision=(SELECT rv.revision FROM harness_versions rv WHERE rv.id=COALESCE(
-            (SELECT wh.version_id FROM workspace_harnesses wh WHERE wh.workspace_id=m.workspace_id AND wh.name=h.harness),
-            (SELECT hi.default_version_id FROM harnesses hi WHERE hi.scope_id=? AND hi.name=h.harness),
-            (SELECT hc.default_version_id FROM harnesses hc WHERE hc.scope_id=m.workspace_id AND hc.name=h.harness)))
-          OR EXISTS (SELECT 1 FROM runs rr WHERE rr.workspace_id=m.workspace_id AND rr.device_id=h.device_id
-            AND rr.conversation_id=m.conversation_id AND rr.agent_version_id=` + tq.Version + `)))
+        AND (NOT EXISTS (SELECT 1 FROM harnesses hc WHERE hc.name=h.harness)
+          OR EXISTS (SELECT 1 FROM harnesses hc JOIN harness_versions rv ON rv.id=hc.default_version_id
+            WHERE hc.scope_id=m.workspace_id AND hc.name=h.harness AND
+              (rv.revision=h.harness_revision OR EXISTS (SELECT 1 FROM runs rr WHERE rr.workspace_id=m.workspace_id AND rr.device_id=h.device_id
+                AND rr.conversation_id=m.conversation_id AND rr.agent_version_id=` + tq.Version + `)))))
       AND NOT EXISTS(SELECT 1 FROM ` + wq.From + ` WHERE waiting.conversation_id=m.conversation_id AND ` + wq.Key + `=` + tq.Key + `
         AND ` + wq.Device + `=` + tq.Device + ` AND ` + wq.Version + `=` + tq.Version + `
         AND ` + wq.DispatchType + `='object' AND (` + wq.ErrorType + ` IS NULL OR ` + wq.Uncertain + `=1)
         AND NOT EXISTS(SELECT 1 FROM run_inputs i JOIN runs r ON r.id=i.run_id WHERE i.message_id=waiting.id AND r.agent_id=` + wq.Key + `))`
-	args := []any{workspace.ID(ctx), d.ID, protocol.CapabilityManagedHarnesses, models.BuiltinHarnessScope}
+	args := []any{workspace.ID(ctx), d.ID}
 	if len(capacity) > 0 && capacity[0].FreeSessions <= 0 {
 		if len(capacity[0].ActiveStreams) == 0 {
 			return protocol.ConversationMessage{}, database.ErrNotFound
@@ -64,9 +61,10 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 	if err != nil {
 		return out, err
 	}
-	if err = database.Row(ctx, tx, `SELECT h.harness_revision FROM device_harnesses h JOIN device_capabilities cap
-		ON cap.device_id=h.device_id AND cap.capability=? WHERE h.device_id=? AND h.harness=?`,
-		protocol.CapabilityManagedHarnesses, d.ID, p.Harness).Scan(&out.HarnessRevision); err != nil && err != sql.ErrNoRows {
+	if err = database.Row(ctx, tx, `SELECT hc.id,h.harness_revision FROM device_harnesses h
+		JOIN harnesses hc ON hc.name=h.harness AND hc.scope_id=?
+		WHERE h.device_id=? AND h.harness=?`, workspace.ID(ctx), d.ID, p.Harness).
+		Scan(&out.HarnessID, &out.HarnessRevision); err != nil && err != sql.ErrNoRows {
 		return out, err
 	}
 	if err = s.ConversationService.SaveMessageDispatch(ctx, tx, p.MessageID, p.AgentID, out); err != nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/memory-co/agentuse/client/internal/fileutil"
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/session"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/version"
@@ -53,6 +54,7 @@ type endpointConnection struct {
 	harnesses        []protocol.Harness
 	managedHarnesses bool
 	adapters         map[string]harness.Adapter
+	builtins         map[string]harness.Adapter
 }
 type messageReceipt struct {
 	Message   protocol.ConversationMessage `json:"message"`
@@ -107,6 +109,13 @@ func (d *endpointConnection) send(ctx context.Context, m protocol.Message) error
 	defer cancel()
 	return c.Write(ctx, m)
 }
+func reportedHarnessRevision(s session.Session) string {
+	if adapterarchive.BuiltinName(s.Harness) {
+		return ""
+	}
+	return s.HarnessRevision
+}
+
 func (d *endpointConnection) heartbeat() protocol.Message {
 	d.mu.Lock()
 	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ManagedHarnesses: d.managedHarnesses, ActiveStreams: []protocol.StreamRef{}}
@@ -177,27 +186,13 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		d.cfg.Credentials = &renewed
 		return errors.New("device certificate renewed; reconnecting")
 	}
-	if !result.ManagedHarnesses {
-		// Older Servers have no package catalog. Explicit local installs still
-		// work during a rolling upgrade of the Server.
-		hs, err := d.cfg.Harness.Probe()
-		if err != nil {
-			return err
-		}
-		report := []protocol.Harness{}
-		for _, h := range hs {
-			if !h.Disabled && h.Found {
-				report = append(report, protocol.Harness{Name: h.Name, Version: h.Version, Revision: h.Revision})
-			}
-		}
-		d.mu.Lock()
-		d.harnesses, d.adapters = report, nil
-		d.mu.Unlock()
+	builtins, err := d.cfg.Harness.Builtins()
+	if err != nil {
+		return err
 	}
 	d.mu.Lock()
-	if result.ManagedHarnesses && !d.managedHarnesses {
-		d.adapters, d.harnesses = nil, nil
-	}
+	d.builtins = builtins
+	d.harnesses = harnessReport(d.builtins, d.adapters)
 	d.managedHarnesses = result.ManagedHarnesses
 	d.conn = conn
 	d.channel = channel
@@ -707,7 +702,7 @@ func (d *endpointConnection) replayAccepted(ctx context.Context, r messageReceip
 			return e
 		}
 		if event.Type == "accepted" && event.RunID == r.RunID && event.InputID == r.InputID {
-			frame := protocol.EventFrame(protocol.ClientEvent{AccessToken: d.ticket(r.Message.Key()), SessionID: m.ID, ConversationID: r.Message.ConversationID, AgentID: m.AgentID, AgentVersionID: m.AgentVersionID, Harness: m.Harness, Revision: m.HarnessRevision, MessageID: r.Message.MessageID, Seq: pos, Event: json.RawMessage(strings.TrimSpace(string(line)))})
+			frame := protocol.EventFrame(protocol.ClientEvent{AccessToken: d.ticket(r.Message.Key()), SessionID: m.ID, ConversationID: r.Message.ConversationID, AgentID: m.AgentID, AgentVersionID: m.AgentVersionID, Harness: m.Harness, Revision: reportedHarnessRevision(m), MessageID: r.Message.MessageID, Seq: pos, Event: json.RawMessage(strings.TrimSpace(string(line)))})
 			d.mu.Lock()
 			if d.streamPending[m.ID] == pos {
 				d.mu.Unlock()
@@ -789,7 +784,7 @@ func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.S
 		}
 		envelope := protocol.ClientEvent{
 			ConversationID: m.ConversationID, AgentID: m.AgentID, AgentVersionID: m.AgentVersionID,
-			SessionID: m.ID, Harness: m.Harness, Revision: m.HarnessRevision, Seq: offset + int64(len(line)),
+			SessionID: m.ID, Harness: m.Harness, Revision: reportedHarnessRevision(m), Seq: offset + int64(len(line)),
 			Event: json.RawMessage(line[:len(line)-1]),
 		}
 		if event.Type == "log" || protocol.IsProcessEvent(event.Type) {

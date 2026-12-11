@@ -1,51 +1,43 @@
 ## harnessService · Harness service
 
-AgentUse Server publishes harness packages, selects versions, and distributes archives. After connecting, the Client downloads and installs a version, then reports the installed version and probe results to the Device service. **Settings → Harnesses** shows built-in and custom workspace packages together with their version history.
+Built-in harnesses ship with the Client. The Harness service handles uploads, version selection, and device delivery for custom workspace packages.
 
-A package contains `manifest.json`, the `harnessctl` entry point, and adapter code. Devices supply their native CLI and credentials for Codex, Claude Code, Pi, and other backends. Commands and events follow the [harnessctl protocol](../harnessctl/readme.en.md).
+[![Built-in harnesses ship with the Client. Workspaces upload custom archives and distribute them through the File service. New conversations use the selected release. Existing sessions resume with their cached revision.](./distribution.en.svg)](./distribution.en.svg)
 
-### 1. From release to device
+### 1. Built-in harnesses
 
-[![Server startup imports built-in packages and workspace administrators upload custom packages. The Harness service registers versions and delegates archive storage to the File service. A registered device authenticates, downloads, verifies, installs, and reports its actual version. Rollback affects new conversations. Existing sessions keep their pinned revisions.](./distribution.en.svg)](./distribution.en.svg)
+The build embeds ZIP archives for Codex, Claude Code, AGY, and Pi in the Client binary. At startup, the Client extracts its built-in packages and probes their entry points and native CLI dependencies. Devices report harness names and availability. The Client binary determines the built-in versions. The Server's package catalog and File service accept custom workspace packages.
 
-1. **Build and import.** The Server binary embeds deterministic ZIP archives. Once its database and File service are ready, startup validates each manifest and archive digest, then imports missing built-in releases. The packaging script builds standalone `.tar.gz` releases and Server distribution ZIPs. Earlier releases can be imported from published archives before rollout. [Packaging script](../../../harnessctl/package.py)
-2. **Register and store.** A workspace administrator uploads a custom ZIP. The service validates its name, version, protocol, platform, entry point, and archive layout. The File service stores the complete archive, and the release references an immutable `file_use.id`. Each Server instance stores one copy of the built-in catalog. Custom packages belong to the workspace that uploaded them.
-3. **Authenticate and download.** The Client binary ships without built-in adapter packages. The Client authenticates with its device credentials. The Server derives the workspace from that device identity and provides the available versions and download authorization. The manifest lists the package version, platform, size, and SHA-256. Catalog reads and downloads use a short-lived device-authenticated WebSocket. The Server authorizes each package using the device workspace. Interrupted downloads can be retried.
-4. **Install and report.** The Client verifies archive size and SHA-256, checks archive paths and the manifest in a staging directory, and installs atomically into a local cache keyed by `revision`. It probes the entry point and native CLI dependencies before reporting the version, `harness_revision`, and availability. A failed install leaves the device online and existing sessions can continue using their cached version. New dispatches depend on a successful probe of the selected release. [Device service](../deviceService/readme.en.md)
+After a Client upgrade, new sessions use its current built-in package. Existing sessions resume with their local revision. The Client retains cached packages for those sessions. Devices manage native CLIs and sign-in credentials locally. [Built-in loading](../../../client/internal/service/harness/builtin.go) · [harnessctl protocol](../harnessctl/readme.en.md)
 
-Both upload and install enforce safe extraction paths, a valid entry point, and an uncompressed size limit. Custom packages run on devices. Existing workspace and device permissions govern installation. Each connection to a Server and workspace has its own authorization and version selection. The local cache can reuse identical verified content.
+### 2. Custom workspace harnesses
 
-### 2. Catalog, versions, and storage
+1. A workspace administrator uploads a ZIP from **Settings → Harnesses**. The service validates the manifest, entry point, supported platforms, and archive layout. Each ZIP can be up to 4 MiB. **Names are unique across the Server instance**, enforced by a unique index on the name. If workspace A registers `abc`, an upload named `abc` in workspace B returns HTTP 409. Built-in names and aliases such as `claude` and `claudecode` are reserved.
+2. A harness, its history, and its selection belong to the workspace that uploaded it. Each release pins an immutable ZIP in the File service under a logical path such as `harness/abc/1.2.0.zip`. Retrying an upload with the same bytes reuses the release. Different bytes for the same version cause a conflict. The first upload selects its release. Later uploads enter the catalog until an administrator selects them. [File service](../fileService/readme.en.md)
+3. After authenticating, devices retrieve their workspace's selection and download the authorized release on a short-lived WebSocket. The Client checks SHA-256, size, and archive layout before installing atomically. It derives a cache key from the authenticated Server ID, workspace, and harness ID, with each package addressed by revision. One Client can use separate packages named `abc` from two Servers. [Client synchronization](../../../client/internal/service/run/harness_packages.go)
+4. An administrator can select a historical release. New sessions use it after devices report they have verified the package and its dependencies. Existing sessions keep the cache key and revision they started with. A failed sync leaves the device online. Settings shows the version it actually reports. For offline development, import an explicit ZIP with `agentuse harnesses --install ./adapter.zip`. [Device service](../deviceService/readme.en.md)
+
+### 3. Database and interfaces
 
 | Record | Key fields | Responsibility |
 | --- | --- | --- |
-| Harness catalog `harnesses` | `id`, `scope_id`, `name`, `default_version_id` | Distinguishes the built-in catalog from workspace packages. Stable IDs preserve scope and source when names overlap |
-| Release `harness_versions` | `id`, `harness_id`, release version, manifest, `file_use_id` | Records protocol and platform requirements and pins one immutable archive |
-| Workspace version selection `workspace_harnesses` | `workspace_id`, `name`, `version_id` | Chooses the version for new conversations in the workspace |
-| Device probe `device_harnesses` | `device_id`, harness, `harness_revision`, availability | Records what the device actually reports |
+| [`harnesses`](../../../server/internal/database/models/harnesses.go) | `id`, `scope_id`, `name`, `default_version_id` | Owning workspace, globally unique name, and selected release |
+| [`harness_versions`](../../../server/internal/database/models/harnesses.go) | `id`, `harness_id`, `version`, `revision`, `file_use_id` | Metadata and immutable archive reference for a custom release |
+| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `device_id`, `harness`, `available`, `enabled` | Device availability and enablement. Custom harnesses also record their installed version and `harness_revision` |
 
-Each release has a logical path such as `harness/codex/0.4.4.zip`. The File service stores relative paths and can identify a file tree with `scope_kind=harness` and the harness ID. Built-in packages live in a dedicated instance scope with access controlled by the Harness service. Custom packages use workspace isolation and a 4 MiB upload limit per archive. The File service resolves physical storage to a persistent local volume, OSS, or S3. [File service](../fileService/readme.en.md)
+Browser requests use the `/api/workspaces/{workspace_id}` prefix.
 
-Each harness release has one immutable ZIP. Its manifest declares the supported platforms. Startup import reuses matching SHA-256 records and reports conflicts while preserving the original release. Import is safe to retry concurrently. The service writes version selection during initial configuration and explicit changes. Releases available for rollback or still referenced by a session retain their `file_use` references. Back up both the database and the storage backend. A fresh volume can be seeded from releases embedded in the current Server binary. Older releases and custom uploads depend on the original storage or its backup.
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/harnesses/catalog` | Workspace custom catalog, history, and selection |
+| POST | `/harnesses/catalog` | Administrator upload using the multipart field `file` |
+| PUT | `/harnesses/catalog/{id}/selection` | Administrator selects or rolls back to a release using `version_id` |
+| GET | `/harnesses/versions/{version_id}/archive` | Workspace member downloads an immutable ZIP |
 
-The manifest version labels the release, the archive SHA-256 verifies the download, and the device's `harness_revision` identifies the adapter content pinned to a local session. [Client revision calculation](../../../client/internal/service/harness/service.go#L62)
+Devices use `harness_package` messages to fetch custom releases. Standard device heartbeats report availability for built-in and custom harnesses. [Server API](../../server/api.md)
 
-### 3. Selection, rollback, and offline use
+### 4. Rollout
 
-Settings shows the **selected version** and the **version reported by each device**. To roll back, an administrator selects a retained release. After the Client synchronizes, verifies, and reports it, new conversations can use that version. Active sessions and sessions that need to resume keep their pinned `revision`. The native CLI still needs to satisfy the archived package's dependencies. The Client already looks up past installations by revision during recovery. [Client recovery](../../../client/internal/service/harness/recovery.go#L38)
+Upgrade the Server and Client together. For databases that used the earlier Server-managed built-in catalog, the migration removes the old built-in catalog and file references while preserving valid custom packages and selections. Resolve any existing cross-workspace duplicates or reserved custom names reported by the migration before upgrading.
 
-For connected execution, the authenticated Server and workspace authorize versions. Offline execution uses previously downloaded packages or packages imported with `agentuse harnesses --install ./adapter.zip` for standalone development without registration. A new Client needs an initial sync or manual import before it can run a harness. [Standalone development entry point](../../../client/internal/service/harness/managed.go)
-
-### 4. Interfaces
-
-Read the catalog at `/api/workspaces/{workspace_id}/harnesses/catalog`. Workspace administrators upload the multipart field `file` to the same path and select a release with `PUT /harnesses/catalog/{id}/selection` and a `version_id` body. Workspace members can download an immutable release with `GET /harnesses/versions/{version_id}/archive`. Use the workspace prefix for both relative paths.
-
-Devices use `harness_package` messages to list selected versions and download archives. The workspace comes from authenticated device identity. Clients synchronize periodically after connecting while the execution connection continues to carry messages and results. [Server API](../../server/api.md)
-
-### 5. Rollout
-
-1. Release the Server first with built-in import, history, custom uploads, and authorized device downloads. Check that expected historical releases are available and file storage persists.
-2. Release the Client without built-in adapters. Verify that a device with an empty cache connects, downloads, installs, probes, and reports a package. Retain cached revisions used by existing sessions.
-3. Use the device report to confirm version changes in Settings, with controls for downloading, selecting, and rolling back historical releases. Verify that new conversations follow the selection and existing sessions resume with their original revision.
-
-[Agent service](../agentService/readme.en.md) · [Execution service](../runService/readme.en.md) · [harnessctl protocol](../harnessctl/readme.en.md)
+[Agent service](../agentService/readme.en.md) · [Execution service](../runService/readme.en.md) · [harnessctl](../harnessctl/readme.en.md)

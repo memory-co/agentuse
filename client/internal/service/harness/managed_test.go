@@ -32,7 +32,7 @@ func TestImportRevisionMatchesInstalledDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := service.ResolveRevision("example", adapter.Revision)
+	got, err := service.ResolveRevision("example", adapter.Revision, "")
 	if err != nil || got.Path != adapter.Path {
 		t.Fatalf("resolve installed revision = %q, %v, want %q", got.Path, err, adapter.Path)
 	}

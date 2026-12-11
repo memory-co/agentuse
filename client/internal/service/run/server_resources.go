@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
+	"github.com/memory-co/agentuse/client/internal/service/harness"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
@@ -47,6 +49,13 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	if err = fileutil.WriteJSON(path, version); err != nil {
 		return Request{}, err
 	}
+	key := d.packageKey(p.HarnessID)
+	pinnedKey := key
+	if adapterarchive.BuiltinName(version.Harness) {
+		pinnedKey = harness.BuiltinPackageKey
+	} else if key == "" {
+		return Request{}, fmt.Errorf("harness %s has no registered package for this delivery", version.Harness)
+	}
 	request := Request{resourceToken: d.ticket(p.Key()), Harness: version.Harness, Model: version.Model, AgentInstructions: version.Instructions}
 	// Existing sessions own their resource snapshot; metadata/API caches are only
 	// needed when preparing a fresh address, not every subsequent send.
@@ -57,15 +66,16 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastUsedAt > sessions[j].LastUsedAt })
 	for _, saved := range sessions {
 		if saved.AgentID == p.AgentID && saved.AgentVersionID == p.AgentVersionID && saved.Harness == version.Harness &&
+			saved.HarnessPackageKey == pinnedKey &&
 			(saved.Status == "idle" || saved.Status == "running") {
 			if _, err := os.Stat(filepath.Join(d.sessionDir(saved), "events.jsonl")); err == nil {
-				request.adapter, err = d.cfg.Harness.ResolveRevision(saved.Harness, saved.HarnessRevision)
+				request.adapter, err = d.cfg.Harness.ResolveRevision(saved.Harness, saved.HarnessRevision, saved.HarnessPackageKey)
 				request.sessionID = saved.ID
 				return request, err
 			}
 		}
 	}
-	request.adapter, err = d.resolveHarness(version.Harness, p.HarnessRevision)
+	request.adapter, err = d.resolveHarness(version.Harness, p.HarnessRevision, key)
 	if err != nil {
 		return request, err
 	}

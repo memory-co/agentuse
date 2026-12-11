@@ -21,9 +21,22 @@ func (s Service) Disabled(name string) bool {
 	return err == nil && strings.TrimSpace(string(data)) != "false"
 }
 
+// RemotePackageKey ties a cached package to the authenticated Server, workspace and catalog ID.
+func RemotePackageKey(serverID, workspaceID, harnessID string) string {
+	sum := sha256.Sum256([]byte(serverID + "\x00" + workspaceID + "\x00" + harnessID))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s Service) packageDir(name, rev, key string) (string, error) {
+	if key == "" {
+		return fileutil.SafePath(s.Root, name, rev)
+	}
+	return fileutil.SafePath(s.Root, ".packages", key, name, rev)
+}
+
 // ManagedAdapter resolves only the exact release announced by this Server.
-func (s Service) ManagedAdapter(release protocol.HarnessPackage) (Adapter, error) {
-	dir, err := fileutil.SafePath(s.Root, release.Name, release.Revision)
+func (s Service) ManagedAdapter(release protocol.HarnessPackage, key string) (Adapter, error) {
+	dir, err := s.packageDir(release.Name, release.Revision, key)
 	if err != nil {
 		return Adapter{}, err
 	}
@@ -50,11 +63,11 @@ func (s Service) ManagedAdapter(release protocol.HarnessPackage) (Adapter, error
 	if got != release.Revision {
 		return Adapter{}, fmt.Errorf("cached harness revision differs")
 	}
-	return Adapter{Name: release.Name, Path: entry, PackageDir: dir, Revision: release.Revision,
+	return Adapter{Name: release.Name, Path: entry, PackageDir: dir, PackageKey: key, Revision: release.Revision,
 		Version: m.Version, Manifest: m, Disabled: s.Disabled(release.Name)}, nil
 }
 
-func (s Service) Install(release protocol.HarnessPackage, raw []byte) (Adapter, error) {
+func (s Service) Install(release protocol.HarnessPackage, raw []byte, key string) (Adapter, error) {
 	sum := sha256.Sum256(raw)
 	if int64(len(raw)) != release.SizeBytes || hex.EncodeToString(sum[:]) != release.SHA256 {
 		return Adapter{}, fmt.Errorf("downloaded harness archive failed verification")
@@ -69,12 +82,12 @@ func (s Service) Install(release protocol.HarnessPackage, raw []byte) (Adapter, 
 	}
 	packagesMu.Lock()
 	defer packagesMu.Unlock()
-	if current, err := s.ManagedAdapter(release); err == nil {
+	if current, err := s.ManagedAdapter(release, key); err == nil {
 		return current, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Adapter{}, err
 	}
-	dir, err := fileutil.SafePath(s.Root, release.Name, release.Revision)
+	dir, err := s.packageDir(release.Name, release.Revision, key)
 	if err != nil {
 		return Adapter{}, err
 	}
@@ -100,19 +113,19 @@ func (s Service) Install(release protocol.HarnessPackage, raw []byte) (Adapter, 
 		}
 	}
 	if err := os.Rename(temp, dir); err != nil {
-		if existing, check := s.ManagedAdapter(release); check == nil {
+		if existing, check := s.ManagedAdapter(release, key); check == nil {
 			return existing, nil
 		}
 		return Adapter{}, err
 	}
-	return s.ManagedAdapter(release)
+	return s.ManagedAdapter(release, key)
 }
 
 func AvailableAdapter(a Adapter) error { return available(a) }
 
 // ResolveRevision addresses existing sessions independently of the selected version.
-func (s Service) ResolveRevision(name, rev string) (Adapter, error) {
-	a, err := s.resolveRevision(name, rev)
+func (s Service) ResolveRevision(name, rev, key string) (Adapter, error) {
+	a, err := s.resolveRevision(name, rev, key)
 	if err != nil {
 		return a, err
 	}
@@ -131,7 +144,7 @@ func (s Service) Import(source io.Reader) (Adapter, error) {
 	}
 	sum := sha256.Sum256(raw)
 	installed, err := s.Install(protocol.HarnessPackage{Name: adapterarchive.Name(bundle.Manifest.Name), Version: bundle.Manifest.Version,
-		Revision: bundle.Revision, SHA256: hex.EncodeToString(sum[:]), SizeBytes: int64(len(raw))}, raw)
+		Revision: bundle.Revision, SHA256: hex.EncodeToString(sum[:]), SizeBytes: int64(len(raw))}, raw, "")
 	if err != nil {
 		return Adapter{}, err
 	}

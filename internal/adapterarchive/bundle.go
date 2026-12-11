@@ -51,6 +51,16 @@ func Name(name string) string {
 	return name
 }
 
+// BuiltinName reserves the Client adapter names, including the Claude Code alias.
+func BuiltinName(name string) bool {
+	switch Name(name) {
+	case "agy", "claude", "codex", "pi":
+		return true
+	default:
+		return false
+	}
+}
+
 func Read(raw []byte) (Bundle, error) {
 	var out Bundle
 	if len(raw) == 0 || len(raw) > MaxArchive {

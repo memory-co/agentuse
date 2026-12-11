@@ -37,10 +37,10 @@ func runDaemonForMulti(t *testing.T, c *agentuse.Client, user, home, cli, fake s
 	publishTestHarnesses(t, cfg, c)
 	cmd := exec.Command(cli, "register", "-server", c.BaseURL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
-	cmd.Env = e2eutil.Env(home)
+	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.MustRun(t, cmd)
 	cmd = exec.Command(cli, "daemon", "-config", cfg)
-	cmd.Env = e2eutil.Env(home)
+	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, cmd)
 	e2eutil.WaitFor(t, 10*time.Second, "run daemon online", func() bool {
 		ds, e := c.ListDevices(ctx, user)

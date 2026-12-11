@@ -63,7 +63,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
 		"Skill": "skills", "SkillVersion": "skill_versions",
-		"Harness": "harnesses", "HarnessVersion": "harness_versions", "WorkspaceHarness": "workspace_harnesses",
+		"Harness": "harnesses", "HarnessVersion": "harness_versions",
 		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}

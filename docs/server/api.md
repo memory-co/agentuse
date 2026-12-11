@@ -73,8 +73,8 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 | POST | `/api/devices/{id}/reset` | 撤销设备旧凭据并返回新私钥 |
 | DELETE | `/api/devices/{id}` | 删除设备并断开连接 |
 | GET | `/api/harnesses` | 读取设备上报的运行框架与可用性 |
-| GET | `/api/harnesses/catalog` | 查看内置和自定义运行框架的版本历史及工作区选定版本 |
-| POST | `/api/harnesses/catalog` | 管理员在 multipart 字段 `file` 上传自定义框架 ZIP |
+| GET | `/api/harnesses/catalog` | 查看工作区自定义运行框架的版本历史及选定版本 |
+| POST | `/api/harnesses/catalog` | 管理员在 multipart 字段 `file` 上传自定义框架 ZIP。同名已被其他工作区使用或由 Client 保留时返回 409 |
 | PUT | `/api/harnesses/catalog/{id}/selection` | 管理员提交 `version_id`，选择新会话使用的框架版本 |
 | GET | `/api/harnesses/versions/{version_id}/archive` | 下载指定版本的 ZIP |
 

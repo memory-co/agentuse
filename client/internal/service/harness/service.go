@@ -20,16 +20,16 @@ type Service struct {
 	Root     string
 	snapshot *catalog
 }
-type catalog struct{ packages, available map[string]Adapter }
+type catalog struct{ packages, available, builtin map[string]Adapter }
 type Manifest = adapterarchive.Manifest
 type Adapter struct {
-	OnInitialized                                                      func()
-	OnSubmitting                                                       func() error
-	InitArgs                                                           []string
-	Name, Path, Revision, Version, PackageDir, HistoryPath, EventsPath string
-	Manifest                                                           Manifest
-	Disabled                                                           bool
-	Env                                                                []string
+	OnInitialized                                                                  func()
+	OnSubmitting                                                                   func() error
+	InitArgs                                                                       []string
+	Name, Path, Revision, Version, PackageDir, PackageKey, HistoryPath, EventsPath string
+	Manifest                                                                       Manifest
+	Disabled                                                                       bool
+	Env                                                                            []string
 }
 
 func (a Adapter) CanSteer() bool { return true } // send owns native insertion/queue policy
@@ -75,18 +75,26 @@ func (s Service) Packages() (map[string]Adapter, error) {
 	if s.snapshot != nil {
 		return copyAdapters(s.snapshot.packages), nil
 	}
+	builtins, err := s.Builtins()
+	if err != nil {
+		return nil, err
+	}
+	return s.packages(builtins)
+}
+
+func (s Service) packages(builtins map[string]Adapter) (map[string]Adapter, error) {
 	packagesMu.Lock()
 	defer packagesMu.Unlock()
 	entries, e := os.ReadDir(s.Root)
 	if os.IsNotExist(e) {
-		return map[string]Adapter{}, nil
+		return copyAdapters(builtins), nil
 	}
 	if e != nil {
 		return nil, e
 	}
-	out := map[string]Adapter{}
+	out := copyAdapters(builtins)
 	for _, entry := range entries {
-		if !entry.IsDir() || !fileutil.Segment(entry.Name()) {
+		if !entry.IsDir() || !fileutil.Segment(entry.Name()) || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
 		name := entry.Name()
@@ -111,7 +119,9 @@ func (s Service) Packages() (map[string]Adapter, error) {
 				ordered = append(ordered, chosen)
 			}
 		}
-		ordered = append(ordered, names...)
+		if _, builtin := builtins[name]; !builtin {
+			ordered = append(ordered, names...)
+		}
 		for _, v := range ordered {
 			dir, e := fileutil.SafePath(parent, v)
 			if e != nil {
@@ -210,7 +220,11 @@ func (s *Service) Freeze(overrides map[string]HarnessConfig) error {
 	if s.snapshot != nil {
 		return nil
 	}
-	packages, err := s.Packages()
+	builtins, err := s.Builtins()
+	if err != nil {
+		return err
+	}
+	packages, err := s.packages(builtins)
 	if err != nil {
 		return err
 	}
@@ -280,7 +294,7 @@ func (s *Service) Freeze(overrides map[string]HarnessConfig) error {
 			found[name] = a
 		}
 	}
-	s.snapshot = &catalog{packages: packages, available: found}
+	s.snapshot = &catalog{packages: packages, available: found, builtin: builtins}
 	return nil
 }
 func (s Service) Available() map[string]Adapter {

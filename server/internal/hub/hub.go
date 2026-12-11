@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -178,6 +179,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot protocol.Message) error {
 	reported := []deviceservice.ReportedHarness{}
 	for _, a := range snapshot.Harnesses {
+		if adapterarchive.BuiltinName(a.Name) {
+			a.Version, a.Revision = "", ""
+		}
 		reported = append(reported, deviceservice.ReportedHarness{Name: a.Name, Version: a.Version, Revision: a.Revision, Capabilities: a.Capabilities})
 	}
 	caps := []string{protocol.ExecutionProtocol, "conversation-attachments-v1"}

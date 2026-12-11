@@ -1,11 +1,13 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
 	"net/http"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -110,11 +112,30 @@ func (s *Service) Snapshot() any {
 	return map[string]any{"endpoints": eps, "active_sessions": running}
 }
 func (s *Service) Harnesses() any {
-	// The inventory includes downloads that arrived after standalone execution froze its paths.
 	items, err := (harness.Service{Root: s.Harness.Root}).Probe()
 	if err != nil {
 		items, _ = s.Harness.Probe()
 	}
+	s.mu.Lock()
+	workers := make([]*endpointConnection, 0, len(s.workers))
+	for _, worker := range s.workers {
+		if worker.run != nil {
+			workers = append(workers, worker.run)
+		}
+	}
+	s.mu.Unlock()
+	for _, worker := range workers {
+		worker.mu.Lock()
+		for _, adapter := range worker.adapters {
+			items = append(items, harness.HarnessInfo{Name: adapter.Name, Path: adapter.Path,
+				Version: adapter.Version, Revision: adapter.Revision, Found: true,
+				Server: worker.cfg.Server, WorkspaceID: worker.cfg.WorkspaceID})
+		}
+		worker.mu.Unlock()
+	}
+	slices.SortFunc(items, func(a, b harness.HarnessInfo) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Server, b.Server), cmp.Compare(a.WorkspaceID, b.WorkspaceID))
+	})
 	return items
 }
 

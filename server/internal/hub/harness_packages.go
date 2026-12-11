@@ -43,7 +43,7 @@ func (h *Hub) harnessPackage(ctx context.Context, request protocol.Message, resp
 		for _, row := range rows {
 			release := row.Versions[0]
 			response.HarnessPackages = append(response.HarnessPackages, protocol.HarnessPackage{
-				Name: row.Name, VersionID: release.ID, Version: release.Version, Revision: release.Revision,
+				HarnessID: row.ID, Name: row.Name, VersionID: release.ID, Version: release.Version, Revision: release.Revision,
 				SHA256: release.SHA256, SizeBytes: release.SizeBytes, Platforms: release.Platforms,
 			})
 		}

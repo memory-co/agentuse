@@ -21,7 +21,6 @@ type HarnessPackageVersion struct {
 type HarnessPackage struct {
 	ID                string                  `json:"id"`
 	Name              string                  `json:"name"`
-	Source            string                  `json:"source" enum:"builtin,custom"`
 	SelectedVersionID string                  `json:"selected_version_id,omitempty"`
 	Versions          []HarnessPackageVersion `json:"versions" nullable:"false"`
 }

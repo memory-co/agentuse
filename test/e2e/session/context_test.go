@@ -76,7 +76,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 	register.Env = e2eutil.Env(home)
 	e2eutil.MustRun(t, register)
 	daemon := exec.Command(cli, "daemon", "--config", config)
-	daemon.Env = e2eutil.Env(home, "AGENTUSE_UI_ADDR=")
+	daemon.Env = nativeHarnessEnv(home, config, "AGENTUSE_UI_ADDR=")
 	e2eutil.Start(t, daemon)
 	waitOnline(t, c, user, device.ID, 3)
 	for _, name := range []string{"fake", "codex", "claude"} {

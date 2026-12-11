@@ -47,13 +47,17 @@ func TestRunProcessFromHarness(t *testing.T) {
 	reg.Env, reg.Stdin = e2eutil.Env(home), strings.NewReader(device.SetupToken)
 	e2eutil.MustRun(t, reg)
 	daemon := exec.Command(cli, "daemon", "--config", cfg)
-	daemon.Env = e2eutil.Env(home)
+	daemon.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, daemon)
 	var id string
 	e2eutil.WaitFor(t, 20*time.Second, "trace device online", func() bool {
 		devices, err := client.ListDevices(ctx, user)
 		if err != nil || len(devices) != 1 || devices[0].Status != "online" || len(devices[0].Harnesses) != 1 {
 			return false
+		}
+		harness := devices[0].Harnesses[0]
+		if harness.Harness != "codex" || harness.Version != "" || harness.HarnessRevision != "" {
+			t.Fatalf("built-in report should contain availability only: %+v", harness)
 		}
 		id = devices[0].ID
 		return true
@@ -72,6 +76,9 @@ func TestRunProcessFromHarness(t *testing.T) {
 	result := wait(t, client, user, created.Conversation.ID)
 	if len(result.Runs) != 1 || result.Runs[0].Status != "completed" {
 		t.Fatalf("run did not complete: %+v", result.Runs)
+	}
+	if result.Runs[0].HarnessRevision != "" {
+		t.Fatalf("Server persisted a built-in Harness revision: %+v", result.Runs[0])
 	}
 	var kinds []string
 	for _, event := range result.Events {

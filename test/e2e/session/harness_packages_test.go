@@ -47,7 +47,7 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 			custom = item
 		}
 	}
-	if len(items) != 5 || len(custom.Versions) != 2 || custom.SelectedVersionID != versions[0].ID {
+	if len(items) != 1 || len(custom.Versions) != 2 || custom.SelectedVersionID != versions[0].ID {
 		t.Fatalf("unexpected startup catalog: %+v", items)
 	}
 	other, err := admin.CreateWorkspace(ctx, agentuse.CreateWorkspaceRequest{Name: "Different workspace"})
@@ -56,6 +56,15 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 	}
 	if _, err := admin.WithWorkspace(other.ID).DownloadHarnessPackage(ctx, versions[0].ID); !agentuse.IsStatus(err, 404) {
 		t.Fatalf("custom releases must be isolated: %v", err)
+	}
+	if _, err := admin.WithWorkspace(other.ID).PublishHarnessPackage(ctx, bytes.NewReader(archives[0])); !agentuse.IsStatus(err, 409) {
+		t.Fatalf("custom names must be unique across workspaces: %v", err)
+	}
+	for _, name := range []string{"codex", "claude", "claudecode", "agy", "pi"} {
+		data := zipNamedTestHarness(t, folder, "1.0.0", name)
+		if _, err := admin.PublishHarnessPackage(ctx, bytes.NewReader(data)); !agentuse.IsStatus(err, 409) {
+			t.Fatalf("published reserved harness %s: %v", name, err)
+		}
 	}
 	release, err := admin.PublishHarnessPackage(ctx, bytes.NewReader(archives[0]))
 	if err != nil || release.ID != versions[0].ID {

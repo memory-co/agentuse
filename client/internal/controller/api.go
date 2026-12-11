@@ -155,12 +155,14 @@ type endpointList struct {
 	Items []endpointView `json:"items"`
 }
 type harnessView struct {
-	Name     string `json:"name"`
-	Path     string `json:"path,omitempty"`
-	Version  string `json:"version,omitempty"`
-	Found    bool   `json:"found"`
-	Disabled bool   `json:"disabled,omitempty"`
-	Revision string `json:"revision,omitempty"`
+	Name        string `json:"name"`
+	Path        string `json:"path,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Found       bool   `json:"found"`
+	Disabled    bool   `json:"disabled,omitempty"`
+	Revision    string `json:"revision,omitempty"`
+	Server      string `json:"server,omitempty"`
+	WorkspaceID string `json:"workspace_id,omitempty"`
 }
 type harnessList struct {
 	Items []harnessView `json:"items"`

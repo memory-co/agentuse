@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
@@ -34,6 +35,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0009_v4_settings", Migrate: migrateSettings},
 		{ID: "0010_v4_item_followers", Migrate: migrateItemFollowers},
 		{ID: "0011_v4_harness_packages", Migrate: migrateHarnessPackages},
+		{ID: "0012_v4_custom_harness_names", Migrate: migrateCustomHarnessNames},
 	}
 }
 
@@ -41,7 +43,75 @@ func migrateHarnessPackages(db *gorm.DB) error {
 	if db.Dialector.Name() == "mysql" {
 		db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 	}
-	return db.AutoMigrate(&models.Harness{}, &models.HarnessVersion{}, &models.WorkspaceHarness{})
+	return db.AutoMigrate(&models.Harness{}, &models.HarnessVersion{})
+}
+
+func migrateCustomHarnessNames(db *gorm.DB) error {
+	const formerBuiltinScope = "_platform-harnesses"
+	var items []models.Harness
+	if err := db.Where("scope_id<>?", formerBuiltinScope).Find(&items).Error; err != nil {
+		return err
+	}
+	names := make(map[string]bool, len(items))
+	for _, item := range items {
+		if adapterarchive.BuiltinName(item.Name) || names[item.Name] {
+			return fmt.Errorf("resolve the conflicting custom harness name %q before upgrading", item.Name)
+		}
+		names[item.Name] = true
+	}
+	legacySelection := db.Migrator().HasTable("workspace_harnesses")
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if legacySelection {
+			var picks []struct{ WorkspaceID, Name, VersionID string }
+			if err := tx.Table("workspace_harnesses").Find(&picks).Error; err != nil {
+				return err
+			}
+			for _, pick := range picks {
+				if err := tx.Exec(`UPDATE harnesses SET default_version_id=?
+					WHERE scope_id=? AND name=? AND EXISTS
+					(SELECT 1 FROM harness_versions WHERE id=? AND harness_id=harnesses.id)`,
+					pick.VersionID, pick.WorkspaceID, pick.Name, pick.VersionID).Error; err != nil {
+					return err
+				}
+			}
+		}
+		for _, query := range []string{
+			"DELETE FROM harness_versions WHERE harness_id IN (SELECT id FROM harnesses WHERE scope_id=?)",
+			"DELETE FROM harnesses WHERE scope_id=?",
+			"DELETE FROM file_use WHERE workspace_id=? AND scope_kind='harness'",
+		} {
+			if err := tx.Exec(query, formerBuiltinScope).Error; err != nil {
+				return err
+			}
+		}
+		const builtinNames = "('agy','claude','claudecode','codex','pi')"
+		if err := tx.Exec("UPDATE device_harnesses SET version=NULL,harness_revision='' WHERE harness IN " + builtinNames).Error; err != nil {
+			return err
+		}
+		return tx.Exec("UPDATE runs SET harness_revision='' WHERE harness IN " + builtinNames).Error
+	}); err != nil {
+		return err
+	}
+	m := db.Migrator()
+	if !m.HasIndex(&models.Harness{}, "harness_name") {
+		if err := m.CreateIndex(&models.Harness{}, "harness_name"); err != nil {
+			return err
+		}
+	}
+	if !m.HasIndex(&models.Harness{}, "harness_workspace") {
+		if err := m.CreateIndex(&models.Harness{}, "harness_workspace"); err != nil {
+			return err
+		}
+	}
+	if m.HasIndex(&models.Harness{}, "harness_scope_name") {
+		if err := m.DropIndex(&models.Harness{}, "harness_scope_name"); err != nil {
+			return err
+		}
+	}
+	if legacySelection {
+		return m.DropTable("workspace_harnesses")
+	}
+	return nil
 }
 
 func migrateItemFollowers(db *gorm.DB) error {

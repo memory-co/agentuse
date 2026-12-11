@@ -119,7 +119,7 @@ func (s *Service) Recover(ctx context.Context) error {
 			}
 			for _, metadata := range sessions {
 				if metadata.Status == "running" {
-					active = append(active, harness.RecoverySession{Harness: metadata.Harness, Revision: metadata.HarnessRevision, EventsPath: filepath.Join(s.Sessions.Root, ep.Name(), c.ID, "sessions", metadata.ID, "events.jsonl")})
+					active = append(active, harness.RecoverySession{Harness: metadata.Harness, Revision: metadata.HarnessRevision, PackageKey: metadata.HarnessPackageKey, EventsPath: filepath.Join(s.Sessions.Root, ep.Name(), c.ID, "sessions", metadata.ID, "events.jsonl")})
 				}
 			}
 		}

@@ -110,7 +110,7 @@ func (s *Service) startSession(ctx context.Context, id, conversation string, req
 			var session session.Session
 			session, err = s.Sessions.Session(ctx, id, conversation, target)
 			if err == nil {
-				adapter, err = s.Harness.ResolveRevision(session.Harness, session.HarnessRevision)
+				adapter, err = s.Harness.ResolveRevision(session.Harness, session.HarnessRevision, session.HarnessPackageKey)
 			}
 		} else {
 			adapter, err = s.Harness.Resolve(request.Harness)
@@ -185,9 +185,9 @@ func (s *Service) startSession(ctx context.Context, id, conversation string, req
 	var metadata session.Session
 	var cwd string
 	if target == "" {
-		metadata, cwd, err = s.Sessions.Acquire(ctx, id, conversation, agentID, adapter.Name, adapter.Revision, request.agentVersionID)
+		metadata, cwd, err = s.Sessions.Acquire(ctx, id, conversation, agentID, adapter.Name, adapter.Revision, request.agentVersionID, adapter.PackageKey)
 	} else {
-		metadata, cwd, err = s.Sessions.AcquireExistingSession(ctx, id, conversation, target, adapter.Revision)
+		metadata, cwd, err = s.Sessions.AcquireExistingSession(ctx, id, conversation, target, adapter.Revision, adapter.PackageKey)
 	}
 	if err != nil {
 		<-s.slots
@@ -326,7 +326,7 @@ func (s *Service) controlSession(ctx context.Context, id, conversation, session,
 	s.localMu.Unlock()
 	if execution == nil {
 		if action == "cancel" {
-			adapter, e := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision)
+			adapter, e := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision, metadata.HarnessPackageKey)
 			if e != nil {
 				return nil, e
 			}
@@ -407,7 +407,7 @@ func (s *Service) SessionStatus(ctx context.Context, id, conversation, session s
 	if err != nil {
 		return nil, err
 	}
-	adapter, err := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision)
+	adapter, err := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision, metadata.HarnessPackageKey)
 	if err != nil {
 		return nil, err
 	}

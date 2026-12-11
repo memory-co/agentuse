@@ -189,9 +189,6 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		return err
 	}
 	st.ConfigureFiles(files)
-	if err = st.HarnessService.ImportBuiltins(ctx); err != nil {
-		return err
-	}
 	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, Proxy: proxy, PublicURL: base, DistDir: cfg.DistDir, AttachmentMaxBytes: cfg.AttachmentMaxBytes, AttachmentConversationMaxBytes: cfg.AttachmentConversationMaxBytes})
 	go svc.Run(ctx)
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}

@@ -45,7 +45,7 @@ func TestAgentuseCommands(t *testing.T) {
 	// A clean Client has no embedded adapter packages.
 	var hs []harnessservice.HarnessInfo
 	code, out, _ := run("harnesses", "-json")
-	if err := json.Unmarshal([]byte(out), &hs); code != 0 || err != nil || len(hs) != 0 {
+	if err := json.Unmarshal([]byte(out), &hs); code != 0 || err != nil || len(hs) != 4 {
 		t.Fatalf("harnesses -json: %d %q", code, out)
 	}
 

@@ -105,6 +105,19 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 			t.Fatal("device key leaked")
 		}
 	}
+	var inventory []struct{ Name, Path, Server string }
+	if status := get("/api/harnesses", &inventory); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	paths := map[string]string{}
+	for _, adapter := range inventory {
+		if adapter.Name == "fake" {
+			paths[adapter.Server] = adapter.Path
+		}
+	}
+	if first, second := paths[platforms[0].c.BaseURL], paths[platforms[1].c.BaseURL]; first == "" || second == "" || first == second {
+		t.Fatalf("servers share the same adapter cache: %v", paths)
+	}
 	for _, p := range platforms {
 		if _, e = p.c.SetDeviceHarness(ctx, "client-user", p.device.ID, "fake", true); e != nil {
 			t.Fatal(e)
@@ -211,7 +224,7 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 	cmd.Env = e2eutil.Env(home)
 	e2eutil.MustRun(t, cmd)
 	cmd = exec.Command(cli, "start")
-	cmd.Env = e2eutil.Env(home)
+	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, cmd)
 	waitOnline(t, c, "native-user", d.ID, 2)
 	for _, h := range []string{"codex", "claude"} {

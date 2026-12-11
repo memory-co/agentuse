@@ -17,6 +17,7 @@ export function Harnesses({ canManage }: { canManage: boolean }) {
   const input = useRef<HTMLInputElement>(null);
 
   return <div className="grid gap-5">
+    <p className="text-sm text-muted-foreground">{t('harnesses.distribution')}</p>
     {canManage && <form className="flex flex-wrap items-center gap-3 rounded-xl border p-4" onSubmit={event => {
       event.preventDefault();
       if (file) publish.mutate(file, { onSuccess: () => {
@@ -40,7 +41,6 @@ export function Harnesses({ canManage }: { canManage: boolean }) {
           return <section key={group.id} className="overflow-hidden rounded-xl border">
             <div className="flex flex-wrap items-center justify-between gap-2 bg-panel px-4 py-3">
               <h2 className="font-semibold">{group.name}</h2>
-              <span className="text-sm text-muted-foreground">{t(group.source === 'builtin' ? 'harnesses.builtin' : 'harnesses.custom')}</span>
             </div>
             <ul className="divide-y border-t">
               {group.versions.map(version => <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">

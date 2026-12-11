@@ -10,11 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"time"
 
 	"github.com/google/uuid"
-	builtins "github.com/memory-co/agentuse/harnessctl"
 	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
@@ -23,35 +21,18 @@ import (
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
-const builtinScope = models.BuiltinHarnessScope
-
-var ErrConflict = errors.New("harness version already contains different bytes")
+var (
+	ErrConflict        = errors.New("harness version already contains different bytes")
+	ErrNameUnavailable = errors.New("harness name is unavailable")
+)
 
 type Service struct {
 	DB      *gorm.DB
 	Files   *file.Service
 	Now     func() time.Time
 	Changes *notification.Broker
-}
-
-func (s *Service) ImportBuiltins(ctx context.Context) error {
-	paths, err := fs.Glob(builtins.Bundles, "bundles/*.zip")
-	if err != nil {
-		return err
-	}
-	for _, path := range paths {
-		data, err := builtins.Bundles.ReadFile(path)
-		if err == nil {
-			_, err = s.publish(ctx, builtinScope, "server", data)
-		}
-		if err != nil {
-			return fmt.Errorf("import %s: %w", path, err)
-		}
-	}
-	return nil
 }
 
 func (s *Service) Publish(ctx context.Context, user string, data io.Reader) (agentuse.HarnessPackageVersion, error) {
@@ -82,15 +63,21 @@ func (s *Service) publish(ctx context.Context, scope, user string, raw []byte) (
 	}
 	defer tx.Rollback()
 	name := adapterarchive.Name(bundle.Manifest.Name)
+	if adapterarchive.BuiltinName(name) {
+		return out, ErrNameUnavailable
+	}
 	row := models.Harness{}
-	err = tx.Take(&row, "scope_id=? AND name=?", scope, name).Error
+	err = tx.Take(&row, "name=?", name).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		row = models.Harness{ID: uuid.NewString(), ScopeID: scope, Name: name}
+		row = models.Harness{ID: uuid.NewString(), WorkspaceID: scope, Name: name}
 		if err = tx.Create(&row).Error; err != nil {
 			return out, err
 		}
 	} else if err != nil {
 		return out, err
+	}
+	if row.WorkspaceID != scope {
+		return out, ErrNameUnavailable
 	}
 	var release models.HarnessVersion
 	err = tx.Take(&release, "harness_id=? AND version=?", row.ID, bundle.Manifest.Version).Error
@@ -98,7 +85,7 @@ func (s *Service) publish(ctx context.Context, scope, user string, raw []byte) (
 		if release.SHA256 != digest {
 			return out, ErrConflict
 		}
-		if err = s.Files.RestoreContent(ctx, tx, scope, digest, bytes.NewReader(raw), int64(len(raw)), scope == builtinScope); err != nil {
+		if err = s.Files.RestoreContent(ctx, tx, scope, digest, bytes.NewReader(raw), int64(len(raw))); err != nil {
 			return out, err
 		}
 		return view(release), tx.Commit().Error
@@ -121,7 +108,7 @@ func (s *Service) publish(ctx context.Context, scope, user string, raw []byte) (
 	if err = tx.Create(&release).Error; err != nil {
 		return out, err
 	}
-	if row.DefaultVersionID == "" {
+	if row.SelectedVersionID == "" {
 		if err = tx.Model(&row).UpdateColumn("default_version_id", release.ID).Error; err != nil {
 			return out, err
 		}
@@ -138,41 +125,19 @@ func view(row models.HarnessVersion) agentuse.HarnessPackageVersion {
 }
 
 func (s *Service) Catalog(ctx context.Context) ([]agentuse.HarnessPackage, error) {
-	scope := workspace.ID(ctx)
 	var rows []models.Harness
-	err := s.DB.WithContext(ctx).Where("scope_id IN ?", []string{scope, builtinScope}).Order("name,scope_id").Find(&rows).Error
-	if err != nil {
+	if err := s.DB.WithContext(ctx).Where("scope_id=?", workspace.ID(ctx)).Order("name").Find(&rows).Error; err != nil {
 		return nil, err
-	}
-	var picks []models.WorkspaceHarness
-	if err := s.DB.WithContext(ctx).Where("workspace_id=?", scope).Find(&picks).Error; err != nil {
-		return nil, err
-	}
-	selected := make(map[string]string, len(picks)+len(rows))
-	for _, row := range rows {
-		if selected[row.Name] == "" || row.ScopeID == builtinScope {
-			selected[row.Name] = row.DefaultVersionID
-		}
-	}
-	for _, match := range picks {
-		selected[match.Name] = match.VersionID
 	}
 	out := make([]agentuse.HarnessPackage, 0, len(rows))
 	for _, row := range rows {
-		source := "custom"
-		if row.ScopeID == builtinScope {
-			source = "builtin"
-		}
 		var releases []models.HarnessVersion
 		if err := s.DB.WithContext(ctx).Where("harness_id=?", row.ID).Order("created_at DESC,version DESC").Find(&releases).Error; err != nil {
 			return nil, err
 		}
-		item := agentuse.HarnessPackage{ID: row.ID, Name: row.Name, Source: source, Versions: make([]agentuse.HarnessPackageVersion, 0, len(releases))}
+		item := agentuse.HarnessPackage{ID: row.ID, Name: row.Name, SelectedVersionID: row.SelectedVersionID, Versions: make([]agentuse.HarnessPackageVersion, 0, len(releases))}
 		for _, release := range releases {
 			item.Versions = append(item.Versions, view(release))
-			if selected[row.Name] == release.ID {
-				item.SelectedVersionID = release.ID
-			}
 		}
 		out = append(out, item)
 	}
@@ -186,16 +151,14 @@ func (s *Service) Selected(ctx context.Context) ([]agentuse.HarnessPackage, erro
 	}
 	scope := workspace.ID(ctx)
 	err := s.DB.WithContext(ctx).Raw(`SELECT v.*, h.name FROM harnesses h
-		LEFT JOIN workspace_harnesses w ON w.workspace_id=? AND w.name=h.name
-		LEFT JOIN harnesses b ON b.scope_id=? AND b.name=h.name
-		JOIN harness_versions v ON v.harness_id=h.id AND v.id=COALESCE(w.version_id,b.default_version_id,h.default_version_id)
-		WHERE h.scope_id IN (?,?) ORDER BY h.name`, scope, builtinScope, scope, builtinScope).Scan(&rows).Error
+		JOIN harness_versions v ON v.harness_id=h.id AND v.id=h.default_version_id
+		WHERE h.scope_id=? ORDER BY h.name`, scope).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 	selected := make([]agentuse.HarnessPackage, 0, len(rows))
 	for _, release := range rows {
-		selected = append(selected, agentuse.HarnessPackage{Name: release.Name, SelectedVersionID: release.ID,
+		selected = append(selected, agentuse.HarnessPackage{ID: release.HarnessID, Name: release.Name, SelectedVersionID: release.ID,
 			Versions: []agentuse.HarnessPackageVersion{view(release.HarnessVersion)}})
 	}
 	return selected, nil
@@ -214,10 +177,7 @@ func (s *Service) Select(ctx context.Context, family, version string) error {
 	if row.ID != family {
 		return database.ErrNotFound
 	}
-	pick := models.WorkspaceHarness{WorkspaceID: workspace.ID(ctx), Name: row.Name, VersionID: rel.ID}
-	err = tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "workspace_id"}, {Name: "name"}},
-		DoUpdates: clause.AssignmentColumns([]string{"version_id"})}).Create(&pick).Error
-	if err != nil {
+	if err := tx.Model(&row).UpdateColumn("default_version_id", rel.ID).Error; err != nil {
 		return err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -233,7 +193,7 @@ func lookup(ctx context.Context, db *gorm.DB, version string) (models.Harness, m
 	if err := db.WithContext(ctx).Take(&release, "id=?", version).Error; err != nil {
 		return row, release, notFound(err)
 	}
-	err := db.WithContext(ctx).Take(&row, "id=? AND scope_id IN ?", release.HarnessID, []string{workspace.ID(ctx), builtinScope}).Error
+	err := db.WithContext(ctx).Take(&row, "id=? AND scope_id=?", release.HarnessID, workspace.ID(ctx)).Error
 	return row, release, notFound(err)
 }
 
@@ -246,11 +206,11 @@ func (s *Service) Open(ctx context.Context, version string) (agentuse.HarnessPac
 		return agentuse.HarnessPackageVersion{}, nil, errors.New("file storage unavailable")
 	}
 	var use models.FileUse
-	scope := file.Scope{WorkspaceID: row.ScopeID, Kind: "harness", ID: row.ID}
+	scope := file.Scope{WorkspaceID: row.WorkspaceID, Kind: "harness", ID: row.ID}
 	if err = scope.Uses(ctx, s.DB).Take(&use, "id=? AND file_sha256=?", release.FileUseID, release.SHA256).Error; err != nil {
 		return agentuse.HarnessPackageVersion{}, nil, notFound(err)
 	}
-	reader, size, err := s.Files.OpenUse(ctx, s.DB, row.ScopeID, release.SHA256)
+	reader, size, err := s.Files.OpenUse(ctx, s.DB, row.WorkspaceID, release.SHA256)
 	if err == nil && size != release.SizeBytes {
 		reader.Close()
 		return agentuse.HarnessPackageVersion{}, nil, fmt.Errorf("harness archive size changed")

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="626" viewBox="0 0 1040 626" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="586" viewBox="0 0 1040 586" role="img" aria-labelledby="title desc">
   <title id="title">执行框架的发布、分发与回退</title>
-  <desc id="desc">Server 入库内置包和自定义包，Client 认证后安装选定版本并上报，历史会话沿用原 revision。</desc>
+  <desc id="desc">内置框架随 Client 发布。自定义框架由工作区上传，由 Server 授权设备下载。已存在的会话沿用原 revision。</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" markerWidth="7" markerHeight="7" refX="9" refY="5" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#536780"/>
@@ -8,65 +8,58 @@
   </defs>
   <style>
     text { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #17263a; }
-    .title { font-size: 29px; font-weight: 700; }
-    .name { font-size: 19px; font-weight: 700; }
-    .body { font-size: 16px; fill: #43566e; }
-    .label { font-size: 15px; font-weight: 650; fill: #43566e; }
-    .code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #43566e; }
+    .title { font-size: 28px; font-weight: 700; }
+    .heading { font-size: 19px; font-weight: 700; }
+    .name { font-size: 17px; font-weight: 700; }
+    .body { font-size: 15px; fill: #43566e; }
     .neutral { fill: #f5f7fb; stroke: #d6dfeb; }
     .server { fill: #edf1ff; stroke: #bcc9ee; }
     .device { fill: #edf8f4; stroke: #b4dacb; }
-    .flow { fill: none; stroke: #536780; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
+    .flow { fill: none; stroke: #536780; stroke-width: 2; stroke-linecap: round; marker-end: url(#arrow); }
   </style>
-
-  <rect x="1" y="1" width="1038" height="624" rx="16" fill="#fff" stroke="#d6dfeb"/>
+  <rect x="1" y="1" width="1038" height="584" rx="16" fill="#fff" stroke="#d6dfeb"/>
   <text x="36" y="48" class="title">执行框架的发布、分发与回退</text>
-  <text x="36" y="77" class="body">Server 管理归档和选定版本，Client 安装并上报设备实际可用版本。</text>
-
-  <path d="M291 148H321V166H352" class="flow"/>
-  <path d="M291 227H321V211H352" class="flow"/>
-  <path d="M682 186H731" class="flow"/>
-  <path d="M520 239V322" class="flow"/>
-  <path d="M323 368H371" class="flow"/>
-  <path d="M664 368H712" class="flow"/>
-
-  <rect x="36" y="118" width="255" height="60" rx="11" class="neutral"/>
-  <text x="52" y="144" class="name">Server 内置包</text>
-  <text x="52" y="164" class="body">启动时补齐缺失版本</text>
-  <rect x="36" y="197" width="255" height="60" rx="11" class="neutral"/>
-  <text x="52" y="223" class="name">工作区自定义包</text>
-  <text x="52" y="243" class="body">管理员上传 ZIP</text>
-
-  <rect x="358" y="135" width="324" height="104" rx="11" class="server"/>
-  <text x="378" y="166" class="name">harnessService</text>
-  <text x="378" y="193" class="body">校验 manifest 并登记不可覆盖的版本</text>
-  <text x="378" y="217" class="code">harness_versions → file_use.id</text>
-
-  <rect x="737" y="135" width="267" height="104" rx="11" class="neutral"/>
-  <text x="757" y="166" class="name">fileService</text>
-  <text x="757" y="193" class="code">harness/codex/0.4.4.zip</text>
-  <text x="757" y="217" class="body">本地持久卷、OSS 或 S3</text>
-
-  <text x="536" y="285" class="label">版本清单与下载授权</text>
-  <rect x="36" y="328" width="287" height="88" rx="11" class="device"/>
-  <text x="54" y="362" class="name">设备认证</text>
-  <text x="54" y="387" class="body">验证 Server 身份并确定工作区</text>
-  <rect x="377" y="328" width="287" height="88" rx="11" class="device"/>
-  <text x="395" y="362" class="name">下载与校验</text>
-  <text x="395" y="387" class="body">校验大小、SHA-256 和包结构</text>
-  <rect x="718" y="328" width="286" height="88" rx="11" class="device"/>
-  <text x="736" y="362" class="name">安装、探测与上报</text>
-  <text x="736" y="387" class="body">缓存 revision 并报告实际版本</text>
-
-  <rect x="36" y="456" width="968" height="133" rx="12" class="neutral"/>
-  <text x="54" y="488" class="name">版本切换与回退</text>
-  <path d="M52 503H988" stroke="#d6dfeb"/>
-  <text x="54" y="535" class="label">管理员选择历史版本</text>
-  <text x="54" y="562" class="body">修改工作区选定版本</text>
-  <path d="M305 545H345" class="flow"/>
-  <text x="362" y="535" class="label">新会话</text>
-  <text x="362" y="562" class="body">设备确认安装后使用选定版本</text>
-  <path d="M664 519V571" stroke="#d6dfeb"/>
-  <text x="688" y="535" class="label">正在运行或续接的会话</text>
-  <text x="688" y="562" class="body">沿用已记录的 revision</text>
+  <text x="36" y="77" class="body">内置框架由 Client 发版。Server 管理工作区自定义框架。</text>
+  <text x="36" y="126" class="heading">内置框架</text>
+  <rect x="36" y="143" width="312" height="88" rx="11" class="device"/>
+  <text x="52" y="169" class="name">Client 构建</text>
+  <text x="52" y="193" class="body">内嵌适配器 ZIP</text>
+  <text x="52" y="213" class="body">与 Client 一起发布</text>
+  <path d="M348 187H360" class="flow"/>
+  <rect x="364" y="143" width="312" height="88" rx="11" class="device"/>
+  <text x="380" y="169" class="name">Client 本机</text>
+  <text x="380" y="193" class="body">启动时释放并探测</text>
+  <text x="380" y="213" class="body">保留已用过的 revision</text>
+  <path d="M676 187H688" class="flow"/>
+  <rect x="692" y="143" width="312" height="88" rx="11" class="neutral"/>
+  <text x="708" y="169" class="name">设备上报</text>
+  <text x="708" y="193" class="body">名称与可用性</text>
+  <text x="708" y="213" class="body">设备版本跟随 Client</text>
+  <text x="36" y="278" class="heading">工作区自定义框架</text>
+  <rect x="36" y="295" width="227" height="88" rx="11" class="neutral"/>
+  <text x="52" y="321" class="name">管理员上传 ZIP</text>
+  <text x="52" y="345" class="body">在设置中管理</text>
+  <text x="52" y="365" class="body">包归属当前工作区</text>
+  <path d="M263 339H278" class="flow"/>
+  <rect x="283" y="295" width="227" height="88" rx="11" class="server"/>
+  <text x="299" y="321" class="name">harnessService</text>
+  <text x="299" y="345" class="body">全局唯一名称</text>
+  <text x="299" y="365" class="body">保存选定版本</text>
+  <path d="M510 339H525" class="flow"/>
+  <rect x="530" y="295" width="227" height="88" rx="11" class="neutral"/>
+  <text x="546" y="321" class="name">fileService</text>
+  <text x="546" y="345" class="body">harness/abc/1.2.0.zip</text>
+  <text x="546" y="365" class="body">保存不可覆盖的归档</text>
+  <path d="M757 339H772" class="flow"/>
+  <rect x="777" y="295" width="227" height="88" rx="11" class="device"/>
+  <text x="793" y="321" class="name">设备认证并下载</text>
+  <text x="793" y="345" class="body">校验并隔离缓存</text>
+  <text x="793" y="365" class="body">报告实际版本</text>
+  <rect x="36" y="423" width="968" height="126" rx="12" class="neutral"/>
+  <text x="54" y="455" class="heading">变更版本之后</text>
+  <path d="M54 469H984M516 483V527" stroke="#d6dfeb"/>
+  <text x="54" y="496" class="name">新会话</text>
+  <text x="54" y="520" class="body">内置使用当前 Client 包，自定义使用已同步的选定版本</text>
+  <text x="548" y="496" class="name">原有会话</text>
+  <text x="548" y="520" class="body">用本机缓存中的原 revision 续接</text>
 </svg>

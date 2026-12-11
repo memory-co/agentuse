@@ -3424,8 +3424,6 @@ export interface components {
             id: string;
             name: string;
             selected_version_id?: string;
-            /** @enum {string} */
-            source: "builtin" | "custom";
             versions: components["schemas"]["HarnessPackageVersion"][];
         };
         HarnessPackageVersion: {

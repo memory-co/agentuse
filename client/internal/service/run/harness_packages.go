@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/memory-co/agentuse/client/internal/fileutil"
 	"github.com/memory-co/agentuse/client/internal/service/harness"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -37,20 +37,21 @@ func (d *endpointConnection) syncHarnesses(ctx context.Context) error {
 	d.mu.Unlock()
 	adapters := make(map[string]harness.Adapter, len(list.HarnessPackages))
 	for _, p := range list.HarnessPackages {
-		if !fileutil.Segment(p.Name) || d.cfg.Harness.Disabled(p.Name) ||
+		if p.HarnessID == "" || adapterarchive.BuiltinName(p.Name) || d.cfg.Harness.Disabled(p.Name) ||
 			(len(p.Platforms) != 0 && !slices.Contains(p.Platforms, runtime.GOOS)) {
 			continue
 		}
+		key := d.packageKey(p.HarnessID)
 		adapter := previous[p.Name]
 		var err error
-		if adapter.Revision != p.Revision {
-			adapter, err = d.cfg.Harness.ManagedAdapter(p)
+		if adapter.Revision != p.Revision || adapter.PackageKey != key {
+			adapter, err = d.cfg.Harness.ManagedAdapter(p, key)
 		}
 		if err != nil {
 			var reply protocol.Message
 			reply, err = harnessRequest(ctx, channel, "download", p.VersionID)
 			if err == nil {
-				adapter, err = d.cfg.Harness.Install(p, reply.HarnessArchive)
+				adapter, err = d.cfg.Harness.Install(p, reply.HarnessArchive, key)
 			}
 		}
 		if err != nil {
@@ -59,23 +60,39 @@ func (d *endpointConnection) syncHarnesses(ctx context.Context) error {
 			err = harness.AvailableAdapter(adapter)
 		}
 		if err != nil {
-			if old := previous[p.Name]; old.Path != "" && harness.AvailableAdapter(old) == nil {
+			if old := previous[p.Name]; old.PackageKey == key && harness.AvailableAdapter(old) == nil {
 				adapters[p.Name] = old
 			}
 			continue
 		}
 		adapters[p.Name] = adapter
 	}
-	report := make([]protocol.Harness, 0, len(adapters))
-	for _, a := range adapters {
+	d.mu.Lock()
+	d.adapters = adapters
+	d.harnesses = harnessReport(d.builtins, adapters)
+	d.mu.Unlock()
+	return nil
+}
+
+func harnessReport(builtins, custom map[string]harness.Adapter) []protocol.Harness {
+	report := make([]protocol.Harness, 0, len(builtins)+len(custom))
+	for _, a := range builtins {
+		if harness.AvailableAdapter(a) == nil {
+			report = append(report, protocol.Harness{Name: a.Name})
+		}
+	}
+	for _, a := range custom {
 		report = append(report, protocol.Harness{Name: a.Name, Version: a.Version, Revision: a.Revision})
 	}
 	sort.Slice(report, func(i, j int) bool { return report[i].Name < report[j].Name })
-	d.mu.Lock()
-	d.adapters = adapters
-	d.harnesses = report
-	d.mu.Unlock()
-	return nil
+	return report
+}
+
+func (d *endpointConnection) packageKey(id string) string {
+	if id == "" {
+		return ""
+	}
+	return harness.RemotePackageKey(securews.ServerID(d.cfg.Credentials.CA), workspace.OrDefault(d.cfg.WorkspaceID), id)
 }
 
 func harnessRequest(ctx context.Context, channel *securews.Channel, op, id string) (protocol.Message, error) {
@@ -93,18 +110,18 @@ func harnessRequest(ctx context.Context, channel *securews.Channel, op, id strin
 	return reply, nil
 }
 
-func (d *endpointConnection) resolveHarness(name, revision string) (harness.Adapter, error) {
+func (d *endpointConnection) resolveHarness(name, revision, key string) (harness.Adapter, error) {
 	d.mu.Lock()
-	managed, selected := d.managedHarnesses, d.adapters[name]
+	builtin, selected := d.builtins[name], d.adapters[name]
 	d.mu.Unlock()
-	if !managed {
-		return d.cfg.Harness.Resolve(name)
+	if key == "" && builtin.Path != "" {
+		return builtin, harness.AvailableAdapter(builtin)
 	}
-	if revision != "" && revision != selected.Revision {
-		return d.cfg.Harness.ResolveRevision(name, revision)
+	if key == "" || revision == "" {
+		return harness.Adapter{}, fmt.Errorf("harness %s has no registered package for this delivery", name)
 	}
-	if selected.Path == "" {
-		return harness.Adapter{}, fmt.Errorf("harness %s has no usable Server-managed version", name)
+	if selected.PackageKey == key && selected.Revision == revision {
+		return selected, nil
 	}
-	return selected, nil
+	return d.cfg.Harness.ResolveRevision(name, revision, key)
 }

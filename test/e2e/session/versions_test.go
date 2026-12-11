@@ -56,10 +56,10 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 	publishTestHarnesses(t, cfg, c)
 	cmd := exec.Command(cli, "register", "-server", srv.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
-	cmd.Env = e2eutil.Env(home)
+	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.MustRun(t, cmd)
 	cmd = exec.Command(cli, "daemon", "-config", cfg)
-	cmd.Env = e2eutil.Env(home)
+	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, cmd)
 	waitOnline(t, c, user, d.ID, 1)
 	if _, e = c.SetDeviceHarness(ctx, user, d.ID, "codex", true); e != nil {

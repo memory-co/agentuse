@@ -2,12 +2,6 @@ package harness
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-
-	bundled "github.com/memory-co/agentuse/harnessctl"
-	"github.com/memory-co/agentuse/internal/adapterarchive"
-	"github.com/memory-co/agentuse/internal/protocol"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,23 +33,13 @@ func fixture(t *testing.T, name string) (Service, Adapter, string) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	service := Service{Root: filepath.Join(home, "harness")}
-	sourceName := name
-	if name == "claude" {
-		sourceName = "claudecode"
-	}
-	raw, e := bundled.Bundles.ReadFile("bundles/" + sourceName + ".zip")
+	items, e := service.Builtins()
 	if e != nil {
 		t.Fatal(e)
 	}
-	bundle, e := adapterarchive.Read(raw)
-	if e != nil {
-		t.Fatal(e)
-	}
-	sum := sha256.Sum256(raw)
-	adapter, e := service.Install(protocol.HarnessPackage{Name: name, Version: bundle.Manifest.Version, Revision: bundle.Revision,
-		SizeBytes: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])}, raw)
-	if e != nil {
-		t.Fatal(e)
+	adapter, ok := items[name]
+	if !ok {
+		t.Fatalf("Client has no built-in %s", name)
 	}
 	workspace := filepath.Join(home, "conversation", "workspace")
 	os.MkdirAll(workspace, 0700)
@@ -258,11 +242,11 @@ func TestRecoveryRequiresTheOriginalAdapterRevision(t *testing.T) {
 	if err := SaveCommandAdapters(service.Root, map[string]HarnessConfig{"codex": {Command: "/bin/false"}}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := service.resolveRevision("codex", adapter.Revision)
+	got, err := service.resolveRevision("codex", adapter.Revision, adapter.PackageKey)
 	if err != nil || got.Path != adapter.Path {
 		t.Fatal(got, err)
 	}
-	if _, err = service.resolveRevision("codex", "missing-revision"); err == nil {
+	if _, err = service.resolveRevision("codex", "missing-revision", ""); err == nil {
 		t.Fatal("recovery silently changed adapter")
 	}
 }

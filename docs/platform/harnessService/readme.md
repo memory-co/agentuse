@@ -1,51 +1,43 @@
 ## harnessService · 执行框架服务
 
-AgentUse Server 负责执行框架包的发布、版本选择和分发。Client 连接 Server 后按版本下载安装，并将实际安装和探测结果上报给设备服务。设置中的「执行器」改为「运行框架」，统一显示内置包和工作区自定义包的版本历史。
+内置框架跟随 Client 发版。执行框架服务管理工作区自定义框架的上传、版本选择和设备分发。
 
-框架包包含 `manifest.json`、`harnessctl` 入口和适配代码。Codex、Claude Code、Pi 等原生 CLI 及其认证仍由设备本机配置。命令和事件继续遵循 [harnessctl 协议](../harnessctl/readme.md)。
+[![内置框架随 Client 发布，自定义框架由工作区上传并经 fileService 分发。新会话使用选定版本，已有会话沿用本机保存的原 revision。](./distribution.svg)](./distribution.svg)
 
-### 1. 从发布包到设备
+### 1. 内置框架
 
-[![Server 启动导入内置包，工作区管理员上传自定义包。执行框架服务登记版本并交由文件服务存储。设备认证后下载、校验、安装并上报实际版本。回退后的版本用于新会话，原有会话沿用固定版本。](./distribution.svg)](./distribution.svg)
+构建时把 Codex、Claude Code、AGY 和 Pi 的适配器 ZIP 编入 Client。Client 启动时把当前内置包释放到本机，探测入口及原生 CLI 依赖。设备向 Server 报告框架名称和可用性。内置包的版本随 Client 二进制确定，Server 的框架目录和 fileService 都只接收工作区自定义包。
 
-1. **构建与导入。** Server 构建产物内嵌确定性生成的 ZIP 包。Server 启动时，数据库与 fileService 就绪后校验 manifest 和归档摘要，再补齐缺失的内置版本。打包脚本可生成单独发布的 `.tar.gz` 或随 Server 分发的 ZIP。上线前可从历史发布包补录需要回退的版本。[打包脚本](../../../harnessctl/package.py)
-2. **登记与存储。** 工作区管理员上传自定义 ZIP 后，服务验证框架名称、版本、协议、平台、入口和包结构。文件服务保存完整归档，版本记录引用固定的 `file_use.id`。内置包在 Server 实例级保存一份，自定义包归属上传它的工作区。
-3. **认证与下载。** Client 二进制移除内置适配器包。Client 先用设备凭据建立受信连接，由 Server 根据设备身份确定工作区，再获取该设备可用的版本清单和归档下载授权。清单包含包版本、平台、大小和 SHA-256。目录和按版本下载走短时设备认证 WebSocket。Server 按设备所属工作区授权具体包，连接中断后可重新发起下载。
-4. **安装与上报。** Client 校验归档大小和 SHA-256，在临时目录检查归档路径和 manifest，再原子安装到按 `revision` 寻址的本机缓存。Client 探测入口与原生 CLI 依赖，成功后上报版本、`harness_revision` 和可用性。安装失败时，设备仍可在线，已有会话可继续使用原缓存。新派发以目标版本的设备探测结果为准。[设备服务](../deviceService/readme.md)
+升级 Client 后，新会话使用新版内置包。原有会话使用本机保存的 `revision` 续接，旧包留在本机缓存。Codex、Claude Code、Pi 等原生 CLI 和登录凭据仍由设备本机管理。[Client 内置包加载](../../../client/internal/service/harness/builtin.go) · [harnessctl 协议](../harnessctl/readme.md)
 
-上传端和安装端都检查解包边界、入口和解包后的大小。自定义包会在执行设备上运行，安装权限沿用工作区和设备的管理授权。多 Server 或多工作区接入时，每个接入独立记录其授权与版本选择，本机可以复用字节相同的已校验缓存。
+### 2. 工作区自定义框架
 
-### 2. 目录、版本与存储
+1. 管理员在「设置 → 运行框架」上传 ZIP，服务校验 manifest、入口、平台和包结构。每个包限 4 MiB。**框架名称在同一个 Server 实例内全局唯一**，数据库以名称建立唯一索引。工作区 A 注册 `abc` 后，工作区 B 上传 `abc` 返回 HTTP 409。内置名称和别名同样保留，例如 `claude` 和 `claudecode`。
+2. 框架、版本历史和选择都归属上传的工作区。每个版本固定对应一个 ZIP，File 服务保留不可覆盖的归档，逻辑地址如 `harness/abc/1.2.0.zip`。重复上传同一版本的相同字节复用原记录。相同版本内容不同时返回冲突。首次上传选定该版本，后续上传先归档，由管理员选择何时切换。[文件服务](../fileService/readme.md)
+3. 设备使用设备凭据认证后获取所属工作区的选定版本，通过短时 WebSocket 下载。Server 根据设备身份授权目录及具体版本。Client 校验 SHA-256、大小和归档结构，再将包原子写入本机缓存。缓存隔离键由认证的 Server ID、工作区和框架 ID 生成，包内容按 `revision` 定位。设备即使同时连接两个各自发布了 `abc` 的 Server，也会分别使用各自的包。[Client 同步](../../../client/internal/service/run/harness_packages.go)
+4. 管理员可在同一页面选用历史版本。设备探测并报告选定版本后，新会话才使用该版本。原有会话按本机记录的缓存键和 `revision` 续接。设备同步失败时仍可上线，管理页报告设备实际版本。离线调试可通过 `agentuse harnesses --install ./adapter.zip` 明确导入本机包。[设备服务](../deviceService/readme.md)
+
+### 3. 数据库与接口
 
 | 记录 | 关键字段 | 职责 |
 | --- | --- | --- |
-| 框架目录 `harnesses` | `id`、`scope_id`、`name`、`default_version_id` | 区分实例级内置目录与工作区自定义目录。使用框架 ID 建立引用，同名包按来源和作用域区分 |
-| 发布版本 `harness_versions` | `id`、`harness_id`、发布版本、manifest、`file_use_id` | 保存协议与平台要求，固定一份不可覆盖的归档 |
-| 工作区版本选择 `workspace_harnesses` | `workspace_id`、`name`、`version_id` | 指定该工作区新会话所用的版本 |
-| 设备探测结果 `device_harnesses` | `device_id`、框架、`harness_revision`、可用状态 | 记录设备实际上报的框架和版本 |
+| [`harnesses`](../../../server/internal/database/models/harnesses.go) | `id`、`scope_id`、`name`、`default_version_id` | 工作区归属、全局唯一名称和当前选定版本 |
+| [`harness_versions`](../../../server/internal/database/models/harnesses.go) | `id`、`harness_id`、`version`、`revision`、`file_use_id` | 固定一个自定义 ZIP 的内容和元数据 |
+| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `device_id`、`harness`、`available`、`enabled` | 记录设备探测和启用状态，自定义框架额外记录实际版本和 `harness_revision` |
 
-每个发布版本有自己的逻辑路径，例如 `harness/codex/0.4.4.zip`。fileService 内部使用相对路径，可用 `scope_kind=harness` 和框架 ID 定位文件树。内置包采用专用的实例存储范围，通过框架服务授权访问。工作区自定义包沿用现有文件隔离，单包上传限制为 4 MiB。物理位置由 fileService 决定，可使用持久化本地存储、OSS 或 S3。[文件服务](../fileService/readme.md)
+浏览器接口使用 `/api/workspaces/{workspace_id}` 前缀。
 
-同一框架的每个发布版本固定对应一个 ZIP，支持的平台由包内 manifest 声明。启动导入遇到相同 SHA-256 时复用现有记录，遇到不同摘要时报告冲突并保留原版本。导入支持并发重试，管理员的版本选择只在首次配置或显式切换时写入。可回退版本及仍被会话引用的版本继续持有 `file_use` 引用，归档随数据库和实际文件存储一起备份。新存储卷可以从当前 Server 内嵌的包恢复对应版本，其他历史包和自定义包依赖原存储或备份。
+| 请求 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/harnesses/catalog` | 查看当前工作区自定义目录、历史版本和选定版本 |
+| POST | `/harnesses/catalog` | 管理员通过 multipart 字段 `file` 上传自定义 ZIP |
+| PUT | `/harnesses/catalog/{id}/selection` | 管理员通过 `version_id` 切换或回退 |
+| GET | `/harnesses/versions/{version_id}/archive` | 当前工作区的成员下载固定版本 |
 
-manifest 的发布版本用于显示，归档 SHA-256 用于校验下载，设备的 `harness_revision` 用于定位本机会话所绑定的适配器内容。三个值各自独立。[Client 版本计算](../../../client/internal/service/harness/service.go#L62)
+设备通过 `harness_package` 消息拉取自定义包及选定版本，普通设备心跳同时上报内置和自定义框架的可用性。[Server API](../../server/api.md)
 
-### 3. 选定版本、回退与离线
+### 4. 上线
 
-设置页同时显示**选定版本**和**设备实际版本**。回退时管理员选择一个历史版本，Client 同步、验证并上报后，新会话才使用该版本。正在执行和需要续接的会话按已记录的 `revision` 使用原包。原生 CLI 仍需满足该包的依赖。Client 已有按 `revision` 查找历史安装的恢复逻辑。[Client 会话恢复](../../../client/internal/service/harness/recovery.go#L38)
+Server 和 Client 一起升级。此前试用过 Server 内置包链路的数据库会清理旧内置目录和文件引用，保留合法的自定义包及版本选择。如果旧自定义名称跨工作区重复或占用了内置名称，迁移会报告冲突，需要先处理重名的数据。
 
-联网运行的版本由当前 Server 和工作区授权。离线时可以使用已下载的框架包，也可以用 `agentuse harnesses --install ./adapter.zip` 导入 ZIP，用于未注册的调试。全新 Client 需要首次同步或手动导入后才能运行框架。[本机调试入口](../../../client/internal/service/harness/managed.go)
-
-### 4. 接口
-
-浏览器从 `/api/workspaces/{workspace_id}/harnesses/catalog` 读取目录。工作区管理员向同一路径上传表单字段 `file`，通过 `PUT /harnesses/catalog/{id}/selection` 提交 `version_id` 并切换版本。已授权的工作区成员可以通过 `GET /harnesses/versions/{version_id}/archive` 下载固定版本。两个相对接口同样使用工作区前缀。
-
-设备通过设备通道的 `harness_package` 消息读取选定版本和下载归档，工作区取自已认证的设备身份。连接后定期同步，正常执行通道继续处理会话消息与结果。 [Server API](../../server/api.md)
-
-### 5. 上线顺序
-
-1. 先发布 Server，完成内置包导入、版本历史、自定义包上传和设备下载授权。核对可见的历史版本以及 Server 文件存储的持久性。
-2. 再发布移除内置包的 Client，验证空缓存设备能够完成首次连接、下载、安装、探测与上报。保留已有会话用到的本机缓存。
-3. 管理页以设备上报作为版本切换成功的依据，并提供历史版本下载、选择和回退入口。验证回退后新会话采用选定版本，原有会话仍能按其 `revision` 续接。
-
-[智能体服务](../agentService/readme.md) · [执行服务](../runService/readme.md) · [harnessctl 协议](../harnessctl/readme.md)
+[智能体服务](../agentService/readme.md) · [执行服务](../runService/readme.md) · [harnessctl](../harnessctl/readme.md)

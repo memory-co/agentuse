@@ -38,13 +38,18 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		client       *agentuse.Client
 		device       string
 		agent        string
+		harness      string
 		conversation string
 		message      string
 	}
-	workspaces := []workspaceCase{{id: "default", client: legacy}, {id: team.ID, client: legacy.WithWorkspace(team.ID)}}
+	workspaces := []workspaceCase{{id: "default", client: legacy, harness: "fake"}, {id: team.ID, client: legacy.WithWorkspace(team.ID), harness: "fake-team"}}
 	for i := range workspaces {
 		scope := &workspaces[i]
-		publishTestHarnesses(t, cfg, scope.client)
+		dir := filepath.Join(filepath.Dir(cfg), "harness", "fake", "local")
+		zip := zipNamedTestHarness(t, dir, "", scope.harness)
+		if _, err := scope.client.PublishHarnessPackage(ctx, bytes.NewReader(zip)); err != nil {
+			t.Fatal(err)
+		}
 		device, err := scope.client.CreateDevice(ctx, "", "same physical machine")
 		if err != nil {
 			t.Fatal(err)
@@ -63,9 +68,9 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		e2eutil.WaitFor(t, 15*time.Second, scope.id+" device online", func() bool {
 			devices, err := scope.client.ListDevices(ctx, "")
 			return err == nil && len(devices) == 1 && devices[0].ID == scope.device && devices[0].WorkspaceID == scope.id &&
-				devices[0].Status == "online" && slices.ContainsFunc(devices[0].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == "fake" && h.Available })
+				devices[0].Status == "online" && slices.ContainsFunc(devices[0].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == scope.harness && h.Available })
 		})
-		if _, err := scope.client.SetDeviceHarness(ctx, "", scope.device, "fake", true); err != nil {
+		if _, err := scope.client.SetDeviceHarness(ctx, "", scope.device, scope.harness, true); err != nil {
 			t.Fatal(err)
 		}
 		skill, err := scope.client.PublishSkill(ctx, "", "", "", bytes.NewReader(versionZIP(t, scope.id)))
@@ -73,7 +78,7 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 			t.Fatal(skill, err)
 		}
 		agent, err := scope.client.CreateAgent(ctx, "", agentuse.CreateAgentRequest{
-			Name: "Same name", DeviceID: scope.device, Harness: "fake",
+			Name: "Same name", DeviceID: scope.device, Harness: scope.harness,
 			Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}},
 		})
 		if err != nil {

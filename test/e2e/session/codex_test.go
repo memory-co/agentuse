@@ -60,10 +60,10 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 	}
 	command := exec.Command(cli, "register", "-server", server.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	command.Stdin = strings.NewReader(d.SetupToken)
-	command.Env = e2eutil.Env(home, extra...)
+	command.Env = nativeHarnessEnv(home, cfg, extra...)
 	e2eutil.MustRun(t, command)
 	command = exec.Command(cli, "daemon", "-config", cfg)
-	command.Env = e2eutil.Env(home, extra...)
+	command.Env = nativeHarnessEnv(home, cfg, extra...)
 	e2eutil.Start(t, command)
 	e2eutil.WaitFor(t, 20*time.Second, "Codex steer daemon online", func() bool {
 		ds, e := c.ListDevices(ctx, user)

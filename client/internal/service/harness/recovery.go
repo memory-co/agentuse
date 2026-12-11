@@ -12,7 +12,7 @@ import (
 	"github.com/memory-co/agentuse/internal/adapterarchive"
 )
 
-type RecoverySession struct{ Harness, Revision, EventsPath string }
+type RecoverySession struct{ Harness, Revision, PackageKey, EventsPath string }
 
 // Recover only handles adapter cancellation at supplied event addresses.
 // Session discovery and metadata recovery belong to run/session services.
@@ -26,7 +26,7 @@ func (s Service) Recover(ctx context.Context, sessions []RecoverySession) error 
 		} else if err != nil {
 			return err
 		}
-		adapter, err := s.resolveRevision(metadata.Harness, metadata.Revision)
+		adapter, err := s.resolveRevision(metadata.Harness, metadata.Revision, metadata.PackageKey)
 		if err != nil {
 			return err
 		}
@@ -39,7 +39,14 @@ func (s Service) Recover(ctx context.Context, sessions []RecoverySession) error 
 
 // resolveRevision also finds a previously installed package after an upgrade.
 // Recovery must not use the newly selected adapter for an older session.
-func (s Service) resolveRevision(name, want string) (Adapter, error) {
+func (s Service) resolveRevision(name, want, key string) (Adapter, error) {
+	if key != "" {
+		dir, err := s.packageDir(name, want, key)
+		if err != nil {
+			return Adapter{}, err
+		}
+		return s.readRevision(name, dir, want, key)
+	}
 	packages, err := s.Packages()
 	if err != nil {
 		return Adapter{}, err
@@ -55,7 +62,7 @@ func (s Service) resolveRevision(name, want string) (Adapter, error) {
 	if err != nil {
 		return Adapter{}, err
 	}
-	if adapter, err := s.readRevision(name, direct, want); err == nil {
+	if adapter, err := s.readRevision(name, direct, want, ""); err == nil {
 		return adapter, nil
 	} else if !os.IsNotExist(err) {
 		return Adapter{}, err
@@ -72,7 +79,7 @@ func (s Service) resolveRevision(name, want string) (Adapter, error) {
 		if err != nil {
 			return Adapter{}, err
 		}
-		if adapter, err := s.readRevision(name, dir, want); err == nil {
+		if adapter, err := s.readRevision(name, dir, want, ""); err == nil {
 			return adapter, nil
 		} else if !os.IsNotExist(err) {
 			return Adapter{}, err
@@ -81,7 +88,7 @@ func (s Service) resolveRevision(name, want string) (Adapter, error) {
 	return Adapter{}, fmt.Errorf("adapter %s revision %s not installed", name, want)
 }
 
-func (s Service) readRevision(name, dir, want string) (Adapter, error) {
+func (s Service) readRevision(name, dir, want, key string) (Adapter, error) {
 	rev, err := revision(dir)
 	if err != nil {
 		return Adapter{}, err
@@ -100,6 +107,6 @@ func (s Service) readRevision(name, dir, want string) (Adapter, error) {
 	if m.Protocol != adapterarchive.Protocol || !fileutil.Segment(m.Entrypoint) {
 		return Adapter{}, fmt.Errorf("invalid recovery adapter")
 	}
-	return Adapter{Name: name, Path: filepath.Join(dir, m.Entrypoint), PackageDir: dir,
+	return Adapter{Name: name, Path: filepath.Join(dir, m.Entrypoint), PackageDir: dir, PackageKey: key,
 		Revision: rev, Version: m.Version, Manifest: m, Disabled: s.Disabled(name)}, nil
 }

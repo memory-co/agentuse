@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	bundled "github.com/memory-co/agentuse/harnessctl"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -95,7 +94,7 @@ func writeAdapterConfig(t *testing.T, path string, v map[string]any) {
 	root := filepath.Join(filepath.Dir(path), "harness")
 	configured := v["harnesses"].(map[string]any)
 	// Keep each fixture independent of native CLIs installed on the test host.
-	for _, name := range []string{"agy", "claude", "codex"} {
+	for _, name := range []string{"agy", "claude", "codex", "pi"} {
 		if _, ok := configured[name]; !ok {
 			configured[name] = map[string]any{"disabled": true}
 		}
@@ -111,42 +110,13 @@ func writeAdapterConfig(t *testing.T, path string, v map[string]any) {
 		command := opts["command"].(string)
 		native := name == "codex" || name == "claude"
 		if native {
-			source := name
-			bin := name
-			if name == "claude" {
-				source = "claudecode"
-				bin = "claude"
-			}
-			base := "harness/" + source
-			err := fs.WalkDir(bundled.Files, base, func(path string, d fs.DirEntry, e error) error {
-				if e != nil {
-					return e
-				}
-				rel, _ := filepath.Rel(base, path)
-				target := filepath.Join(dir, rel)
-				if d.IsDir() {
-					return os.MkdirAll(target, 0700)
-				}
-				data, e := bundled.Files.ReadFile(path)
-				if e != nil {
-					return e
-				}
-				return os.WriteFile(target, data, 0700)
-			})
-			if err != nil {
+			bin := filepath.Join(filepath.Dir(path), "test-bin")
+			if err := os.MkdirAll(bin, 0700); err != nil {
 				t.Fatal(err)
 			}
-			mb, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
-			var manifest map[string]any
-			json.Unmarshal(mb, &manifest)
-			manifest["requires"] = map[string]any{"python": ">=3.9"}
-			mb, _ = json.Marshal(manifest)
-			os.WriteFile(filepath.Join(dir, "manifest.json"), mb, 0600)
-			bins := filepath.Join(dir, "bin")
-			os.MkdirAll(bins, 0700)
-			os.WriteFile(filepath.Join(bins, bin), []byte(fmt.Sprintf("#!/bin/sh\nexec %q \"$@\"\n", command)), 0700)
-			os.Rename(filepath.Join(dir, "harnessctl"), filepath.Join(dir, "entry"))
-			os.WriteFile(filepath.Join(dir, "harnessctl"), []byte("#!/bin/sh\nroot=$(dirname \"$0\")\nexport PATH=\"$root/bin:$PATH\"\nexec \"$root/entry\" \"$@\"\n"), 0700)
+			if err := os.Symlink(command, filepath.Join(bin, name)); err != nil {
+				t.Fatal(err)
+			}
 		} else {
 			script, _ := filepath.Abs("../../../harnessctl/tests/fake_adapter.py")
 			os.WriteFile(filepath.Join(dir, "harnessctl"), []byte(fmt.Sprintf("#!/bin/sh\nexec python3 %q %q \"$@\"\n", script, command)), 0700)
@@ -154,6 +124,11 @@ func writeAdapterConfig(t *testing.T, path string, v map[string]any) {
 			os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0600)
 		}
 	}
+}
+
+func nativeHarnessEnv(home, cfg string, extra ...string) []string {
+	path := filepath.Join(filepath.Dir(cfg), "test-bin") + string(os.PathListSeparator) + os.Getenv("PATH")
+	return e2eutil.Env(home, append(extra, "PATH="+path)...)
 }
 
 // publishTestHarnesses registers fixture packages through the same catalog
@@ -179,7 +154,7 @@ func publishTestHarnesses(t *testing.T, cfg string, client *agentuse.Client) {
 		}
 		found := false
 		for _, item := range items {
-			if item.Name == name && item.Source == "custom" {
+			if item.Name == name {
 				if err := client.SelectHarnessVersion(ctx, item.ID, release.ID); err != nil {
 					t.Fatal(err)
 				}
@@ -193,6 +168,11 @@ func publishTestHarnesses(t *testing.T, cfg string, client *agentuse.Client) {
 }
 
 func zipTestHarness(t *testing.T, dir, version string) []byte {
+	t.Helper()
+	return zipNamedTestHarness(t, dir, version, "")
+}
+
+func zipNamedTestHarness(t *testing.T, dir, version, overrideName string) []byte {
 	t.Helper()
 	var data bytes.Buffer
 	archive := zip.NewWriter(&data)
@@ -221,12 +201,17 @@ func zipTestHarness(t *testing.T, dir, version string) []byte {
 		if err != nil {
 			return err
 		}
-		if version != "" && name == "manifest.json" {
+		if (version != "" || overrideName != "") && name == "manifest.json" {
 			var m map[string]any
 			if err = json.Unmarshal(body, &m); err != nil {
 				return err
 			}
-			m["version"] = version
+			if version != "" {
+				m["version"] = version
+			}
+			if overrideName != "" {
+				m["name"] = overrideName
+			}
 			body, err = json.Marshal(m)
 			if err != nil {
 				return err

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Terminal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-type LocalHarness = { name: string; version?: string; found: boolean; disabled?: boolean };
+type LocalHarness = { name: string; version?: string; found: boolean; disabled?: boolean; server?: string; workspace_id?: string };
 
 export function HarnessCatalog({ load }: { load: (signal: AbortSignal) => Promise<LocalHarness[]> }) {
   return <Dialog.Root>
@@ -31,8 +31,11 @@ function InstalledHarnesses({ load }: { load: (signal: AbortSignal) => Promise<L
   if (list.isError) return <p className="text-sm">读取失败。{list.error.message}</p>;
   if (!list.data.length) return <p className="text-sm text-muted-foreground">本机还没有运行框架。连接 Server 同步，或用 <code>agentuse harnesses --install</code> 导入 ZIP。</p>;
   return <ul className="divide-y rounded-lg border px-2">
-    {list.data.map(adapter => <li key={adapter.name} className="flex flex-wrap justify-between gap-2 px-2 py-2.5 text-sm">
-      <span className="font-medium">{adapter.name}</span>
+    {list.data.map(adapter => <li key={JSON.stringify([adapter.name, adapter.server, adapter.workspace_id])} className="flex flex-wrap justify-between gap-2 px-2 py-2.5 text-sm">
+      <div className="min-w-0">
+        <div className="font-medium">{adapter.name}</div>
+        {adapter.server && <div className="break-all text-muted-foreground">{adapter.server}{adapter.workspace_id && ` · ${adapter.workspace_id}`}</div>}
+      </div>
       <span className="text-muted-foreground">{adapter.version || '—'} · {adapter.disabled ? '已禁用' : adapter.found ? '可用' : '依赖未就绪'}</span>
     </li>)}
   </ul>;

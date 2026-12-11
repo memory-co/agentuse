@@ -343,3 +343,64 @@ func TestV4RejectsPreviousDatabaseWithoutChangingRows(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestCustomHarnessMigrationKeepsWorkspaceReleases(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	m := db.db.Migrator()
+	for _, index := range []string{"harness_name", "harness_workspace"} {
+		if err := m.DropIndex(&models.Harness{}, index); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.db.Exec("CREATE UNIQUE INDEX harness_scope_name ON harnesses (scope_id, name)").Error; err != nil {
+		t.Fatal(err)
+	}
+	type pick struct {
+		WorkspaceID string `gorm:"size:128;primaryKey"`
+		Name        string `gorm:"size:63;primaryKey"`
+		VersionID   string `gorm:"size:36;not null"`
+	}
+	legacy := db.db.Table("workspace_harnesses")
+	if err := legacy.AutoMigrate(&pick{}); err != nil {
+		t.Fatal(err)
+	}
+	records := []models.Harness{
+		{ID: "server-codex", WorkspaceID: "_platform-harnesses", Name: "codex", SelectedVersionID: "old-codex"},
+		{ID: "workspace-abc", WorkspaceID: "default", Name: "abc", SelectedVersionID: "abc-v1"},
+	}
+	releases := []models.HarnessVersion{
+		{ID: "old-codex", HarnessID: "server-codex", Version: "0.4.4"},
+		{ID: "abc-v1", HarnessID: "workspace-abc", Version: "1.0"},
+		{ID: "abc-v2", HarnessID: "workspace-abc", Version: "2.0"},
+	}
+	if err := db.db.Create(&records).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Create(&releases).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Create(&pick{WorkspaceID: "default", Name: "abc", VersionID: "abc-v2"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateCustomHarnessNames(db.db); err != nil {
+		t.Fatal(err)
+	}
+	var got []models.Harness
+	if err := db.db.Find(&got).Error; err != nil || len(got) != 1 || got[0].SelectedVersionID != "abc-v2" {
+		t.Fatalf("migrated harnesses = %+v, %v", got, err)
+	}
+	if err := db.db.Order("id").Find(&releases).Error; err != nil || len(releases) != 2 || releases[0].ID != "abc-v1" || releases[1].ID != "abc-v2" {
+		t.Fatalf("migrated releases = %+v, %v", releases, err)
+	}
+	if db.db.Migrator().HasTable("workspace_harnesses") {
+		t.Fatal("former selection table still exists")
+	}
+	duplicate := models.Harness{ID: "other-abc", WorkspaceID: "other", Name: "abc"}
+	if err := db.db.Create(&duplicate).Error; err == nil {
+		t.Fatal("database accepted a duplicate name in another workspace")
+	}
+}

@@ -57,7 +57,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, default=Path(__file__).resolve().parent / 'dist')
     parser.add_argument('--adapter', choices=ADAPTERS, help='omit to build each adapter separately')
-    parser.add_argument('--zip', action='store_true', help='build Server-embedded ZIPs')
+    parser.add_argument('--zip', action='store_true', help='build Client-embedded ZIPs')
     args = parser.parse_args()
     for adapter in (args.adapter,) if args.adapter else ADAPTERS:
         print((build_zip if args.zip else build)(args.output_dir, adapter))

@@ -33,7 +33,7 @@ func (s *Server) handlePublishHarness(w http.ResponseWriter, r *http.Request) {
 	}
 	defer reader.Close()
 	version, err := s.service.HarnessService.Publish(r.Context(), currentUser(r).ID, reader)
-	if errors.Is(err, harnessservice.ErrConflict) {
+	if errors.Is(err, harnessservice.ErrConflict) || errors.Is(err, harnessservice.ErrNameUnavailable) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}
