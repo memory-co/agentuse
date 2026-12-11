@@ -5,8 +5,9 @@ import { orderedNavigation, useDestinations, type NavigationSurface } from '@/li
 
 type DTO = components['schemas'];
 type IssueConfig = DTO['IssueViewConfig'];
-export type IssueViewConfig = Omit<IssueConfig, 'scope'>;
-export type IssueViewFilters = Omit<IssueViewConfig, 'layout'>;
+export type IssueViewConfig = Pick<IssueConfig, 'layout' | 'filters'>;
+export type IssueViewFilters = NonNullable<IssueViewConfig['filters']>;
+export type IssueFilterCondition = DTO['IssueFilterCondition'];
 type IssueViewSettings = Pick<DTO['View'], 'name' | 'public'>;
 export type SavedIssueView = IssueViewConfig & IssueViewSettings & { id: string; owner: string };
 
@@ -16,13 +17,7 @@ function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string)
 
 function issueView(view: DTO['View']): SavedIssueView {
   if (view.kind !== 'issue' || !('layout' in view.config)) throw new Error('Invalid Issue view');
-  const { scope, ...config } = view.config;
-  const people: Partial<IssueViewFilters> = scope === 'mine' ? { created_by: view.owner }
-    : scope === 'participating' ? {
-      created_by: view.owner, follower: view.owner,
-      conversation_member: view.owner, match_any_person: true,
-    } : {};
-  return { ...people, ...config, id: view.key, owner: view.owner, name: view.name, public: view.public };
+  return { layout: view.config.layout, filters: view.config.filters, id: view.key, owner: view.owner, name: view.name, public: view.public };
 }
 
 const issueViews = ['views', 'issue'] as const;

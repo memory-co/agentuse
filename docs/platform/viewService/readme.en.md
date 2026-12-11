@@ -7,14 +7,14 @@ A view describes how to filter and present the resources in a feature. **Created
 | Feature | Views | Storage |
 | --- | --- | --- |
 | Explore | Inbox and Overview | Built-in entry points |
-| Issues | Presets such as Created by me, Participating, and Open, plus named personal and shared views | Only user-saved views are written to `views` |
+| Issues | Created by me and Participating presets, plus named personal and shared views | Only user-saved views are written to `views` |
 | Agents | Created by me, All, and per-Harness views | Presets generated from the current data |
 | Devices | My devices, All, and connection states | Built-in filters |
 | Models | Used by me, All, Run failures, and Not reported | Built-in filters |
 | Assets | My assets, All, and filters for Skills and file assets | Built-in filters |
 | Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
-A personal Issue view is visible to its creator. A shared view exposes the configuration within the workspace. The Server still queries the Issues each viewer can access. For example, **Created by me** applies to the person using the view. The list reflects current Issue data and execution status.
+A personal Issue view is visible to its creator. The shared section starts empty and shows views saved with workspace visibility. The Server still queries the Issues each viewer can access. For example, **Created by me** applies to the person using the view. The list reflects current Issue data and execution status.
 
 ### Database table
 
@@ -22,7 +22,7 @@ All saved views live in [`views`](../../../server/internal/database/models/views
 
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |
-| `issue` | UUID of the saved view | `created_by`, `follower`, `conversation_member`, `match_any_person`, `status`, `execution`, and `layout` (list or board) |
+| `issue` | UUID of the saved view | `layout` (list or board) and `filters` (condition groups) |
 | `navigation` | `mobile` or `desktop` | Ordered `items` array containing pinned shortcuts on mobile or all shortcuts on desktop |
 
 Both navigation views belong to the signed-in account and are available across devices in the same workspace. With no saved mobile view, Explore and Agents are pinned and More opens all other sections. With no saved desktop view, all sections appear in the default order. If more features add saved views, they can use their own `kind` in this table.
@@ -38,8 +38,22 @@ Both navigation views belong to the signed-in account and are available across d
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
 - **Issues** use `kind: "issue"` with a name, sharing scope, and filter configuration. The Server assigns a UUID. Members can read their own views and workspace-shared views.
-- People filters store the selected account IDs. A shared view uses the same accounts for every viewer, subject to each viewer's item access. Set `match_any_person: true` to match any populated people condition. Status and execution conditions still apply. Existing personal-scope filters use the view owner's account when opened.
+- Each nonempty array in `filters` is one group. An issue must match every condition in at least one group. A condition holds a `field` and `value`. `created_by`, `follower`, and `conversation_member` store account IDs, `status` accepts `open` or `closed`, and `execution` accepts `waiting`. Omit `filters` or pass an empty array to show all accessible issues. Shared views use the saved account IDs and each viewer's item access.
 - **Navigation** uses `kind: "navigation"` with `key: "mobile"` or `key: "desktop"` for the signed-in account. Supply an ordered list in `config`, such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
+
+The following Issue view matches open issues created by Alice or any issue followed by Bob.
+
+```json
+{
+  "layout": "list",
+  "filters": [
+    [{"field": "created_by", "value": "alice"}, {"field": "status", "value": "open"}],
+    [{"field": "follower", "value": "bob"}]
+  ]
+}
+```
+
+The `filters` query parameter of `GET /api/workspaces/{workspace_id}/issue` accepts the same condition array as a JSON string. The Server converts existing view filters into groups when reading the view.
 
 Features that add saved views can register their own `kind` and configuration validation and use these same endpoints.
 

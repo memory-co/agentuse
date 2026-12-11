@@ -77,10 +77,6 @@ type IssueViewDraft = {
   title: 'v4.savedView' | 'v4.copyView';
 };
 
-function viewFilters({ created_by, follower, conversation_member, match_any_person, status, execution }: IssueView): IssueViewFilters {
-  return { created_by, follower, conversation_member, match_any_person, status, execution };
-}
-
 function SaveIssueViewDialog({ draft, personNames, onClose, onSaved, finalFocus }: {
   draft: IssueViewDraft;
   personNames: ReadonlyMap<string, string>;
@@ -122,7 +118,7 @@ function SaveIssueViewDialog({ draft, personNames, onClose, onSaved, finalFocus 
         <section className="grid min-w-0 gap-1.5" aria-label={t('v4.viewFilters')}>
           <h3 className="font-medium">{t('v4.viewFilters')}</h3>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border bg-muted/30 p-2 text-xs text-muted-foreground">
-            <IssueFilterChips filters={draft.config} personNames={personNames} showEmpty />
+            <IssueFilterChips filters={draft.config.filters ?? []} personNames={personNames} showEmpty />
           </div>
         </section>
         <fieldset className="min-w-0 disabled:opacity-50" disabled={save.isPending}>
@@ -199,20 +195,16 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
     try { return (localStorage.getItem(hiddenPresetsKey) ?? '').split(',').filter(Boolean); }
     catch { return []; }
   });
-  const allView: IssueView = { id: 'all', name: t('v4.all'), public: true, status: 'all', layout: 'list' };
+  const fallbackView: IssueView = { id: '', name: t('v4.all'), public: false, layout: 'list' };
   const presets: IssueView[] = [
-    { id: 'mine', name: t('v4.mine'), public: false, created_by: me.id, status: 'all', layout: 'list' },
-    { id: 'participating', name: t('v4.participating'), public: false, status: 'all', layout: 'list',
-      created_by: me.id, follower: me.id, conversation_member: me.id, match_any_person: true },
-    allView,
-    { id: 'open', name: t('issue.open'), public: true, status: 'open', layout: 'list' },
-    { id: 'waiting', name: t('v4.waiting'), public: true, status: 'all', execution: 'waiting', layout: 'list' },
-    { id: 'closed', name: t('issue.closed'), public: true, status: 'closed', layout: 'list' },
+    { id: 'mine', name: t('v4.mine'), public: false, layout: 'list', filters: [[{ field: 'created_by', value: me.id }]] },
+    { id: 'participating', name: t('v4.participating'), public: false, layout: 'list',
+      filters: (['created_by', 'follower', 'conversation_member'] as const).map(field => [{ field, value: me.id }]) },
   ];
   const views = [...presets.filter(view => !hiddenPresets.includes(view.id)), ...(saved.data ?? [])];
-  const view = views.find(view => view.id === selected) ?? views[0] ?? allView;
+  const view = views.find(view => view.id === selected) ?? views[0] ?? fallbackView;
   const layout = layoutOverride ?? view.layout;
-  const filters = filterOverride ?? viewFilters(view);
+  const filters = filterOverride ?? view.filters ?? [];
   const list = useIssues(filters);
   const detail = useIssue(id ?? 0);
   const canManage = me.role === 'admin' || me.id === detail.data?.issue.created_by;
@@ -240,7 +232,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
   const deleteView = (target: IssueView) => {
     const finish = () => {
       setDeleting(undefined);
-      if (target.id === view.id) selectView(views.find(item => item.id !== target.id) ?? allView);
+      if (target.id === view.id) selectView(views.find(item => item.id !== target.id) ?? fallbackView);
     };
     if (target.owner) {
       remove.mutate(target.id, { onSuccess: finish });
@@ -256,7 +248,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
     actions: closeSidebar => <IssueViewMenu name={view.name} onCopy={source => {
       dialogTrigger.current = source;
       closeSidebar?.();
-      setDraft({ config: { ...viewFilters(view), layout: view.layout }, name: t('v4.copyViewName', { name: view.name }).slice(0, 80), title: 'v4.copyView' });
+      setDraft({ config: { filters: view.filters, layout: view.layout }, name: t('v4.copyViewName', { name: view.name }).slice(0, 80), title: 'v4.copyView' });
     }} onDelete={(!view.owner || view.owner === me.id) ? source => {
       dialogTrigger.current = source;
       closeSidebar?.();
@@ -279,7 +271,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
   </a>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={view.id} onSelect={filter} personal={labels(false)} shared={labels(true)}
-      footer={hiddenPresets.length > 0 && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground"
+      footer={presets.some(preset => hiddenPresets.includes(preset.id)) && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground"
         onClick={() => storeHiddenPresets([])}>{t('v4.restoreViews')}</Button>} />
     <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
       detailNavigation={<IssueViewSwitch view={detailView} onChange={view => setSelection({ id, initialView, view })} />}
@@ -306,7 +298,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
           </div>
           <Button ref={saveButton} size="sm" variant="ghost" aria-haspopup="dialog" onClick={event => {
             dialogTrigger.current = event.currentTarget;
-            setDraft({ config: { ...filters, layout }, name: '', title: 'v4.savedView' });
+            setDraft({ config: { filters, layout }, name: '', title: 'v4.savedView' });
           }}>{t('v4.savedView')}</Button>
         </IssueFilterBar>
         {saved.isError && <ErrorState error={saved.error} />}

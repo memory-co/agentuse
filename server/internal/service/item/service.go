@@ -367,6 +367,7 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 type ListFilter struct {
 	Scope, Status, Execution string
 	sdk.IssuePeopleFilter
+	Filters sdk.IssueFilterGroups
 }
 
 func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter ListFilter) (sdk.IssuePage, error) {
@@ -380,7 +381,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 	}
 	if terms := issuePeopleConditions(u, filter.IssuePeopleFilter); len(terms) != 0 {
 		if filter.MatchAnyPerson {
-			q = q.Where(clause.Or(terms...))
+			q = q.Where(clause.And(clause.Or(terms...)))
 		} else {
 			q = q.Where(clause.And(terms...))
 		}
@@ -389,10 +390,18 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 		q = q.Where("i.status=?", filter.Status)
 	}
 	if filter.Execution != "" && filter.Execution != "all" {
-		q = q.Where("c.status=?", filter.Execution)
-		if !u.IsAdmin() {
-			q = q.Where(hasConversationMembership, u.ID)
+		q = q.Where(issueFilterCondition(u, sdk.IssueFilterCondition{Field: "execution", Value: filter.Execution}))
+	}
+	if len(filter.Filters) != 0 {
+		groups := make([]clause.Expression, 0, len(filter.Filters))
+		for _, group := range filter.Filters {
+			terms := make([]clause.Expression, 0, len(group))
+			for _, condition := range group {
+				terms = append(terms, issueFilterCondition(u, condition))
+			}
+			groups = append(groups, clause.And(terms...))
 		}
+		q = q.Where(clause.And(clause.Or(groups...)))
 	}
 	if before != 0 {
 		q = q.Where("i.issue_id<?", before)
@@ -413,21 +422,41 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 
 func issuePeopleConditions(viewer sdk.User, filter sdk.IssuePeopleFilter) []clause.Expression {
 	var terms []clause.Expression
-	if id := filter.CreatedBy; id != "" {
-		terms = append(terms, clause.Expr{SQL: "i.owner=?", Vars: []any{id}})
-	}
-	if id := filter.Follower; id != "" {
-		terms = append(terms, clause.Expr{SQL: hasItemFollow, Vars: []any{id}})
-	}
-	if id := filter.ConversationMember; id != "" {
-		term := clause.Expr{SQL: hasConversationMembership, Vars: []any{id}}
-		if !viewer.IsAdmin() && id != viewer.ID {
-			terms = append(terms, clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}}))
-		} else {
-			terms = append(terms, term)
+	for _, condition := range []sdk.IssueFilterCondition{
+		{Field: "created_by", Value: filter.CreatedBy},
+		{Field: "follower", Value: filter.Follower},
+		{Field: "conversation_member", Value: filter.ConversationMember},
+	} {
+		if condition.Value != "" {
+			terms = append(terms, issueFilterCondition(viewer, condition))
 		}
 	}
 	return terms
+}
+
+func issueFilterCondition(viewer sdk.User, condition sdk.IssueFilterCondition) clause.Expression {
+	value := []any{condition.Value}
+	switch condition.Field {
+	case "created_by":
+		return clause.Expr{SQL: "i.owner=?", Vars: value}
+	case "follower":
+		return clause.Expr{SQL: hasItemFollow, Vars: value}
+	case "conversation_member":
+		term := clause.Expr{SQL: hasConversationMembership, Vars: value}
+		if !viewer.IsAdmin() && condition.Value != viewer.ID {
+			return clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}})
+		}
+		return term
+	case "status":
+		return clause.Expr{SQL: "i.status=?", Vars: value}
+	case "execution":
+		term := clause.Expr{SQL: "c.status=?", Vars: value}
+		if !viewer.IsAdmin() {
+			return clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}})
+		}
+		return term
+	}
+	return clause.Expr{SQL: "1=0"}
 }
 
 func versionAt(ctx context.Context, db *gorm.DB, id, version int64) (sdk.IssueVersion, error) {

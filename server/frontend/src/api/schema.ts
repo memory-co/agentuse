@@ -1551,7 +1551,7 @@ export interface paths {
         put?: never;
         /**
          * 创建问题视图或保存个人导航配置
-         * @description 保存问题视图时提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * @description 保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["save-view"];
         delete?: never;
@@ -3125,7 +3125,7 @@ export interface paths {
         put?: never;
         /**
          * 创建问题视图或保存个人导航配置
-         * @description 保存问题视图时提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * @description 保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["workspace-save-view"];
         delete?: never;
@@ -3610,6 +3610,11 @@ export interface components {
             body: components["schemas"]["IssueVersion"];
             issue: components["schemas"]["Issue"];
         };
+        IssueFilterCondition: {
+            /** @enum {string} */
+            field: "created_by" | "follower" | "conversation_member" | "status" | "execution";
+            value: string;
+        };
         IssuePage: {
             items: components["schemas"]["Issue"][];
             /** Format: int64 */
@@ -3672,6 +3677,7 @@ export interface components {
             created_by?: string;
             /** @enum {string} */
             execution?: "waiting";
+            filters?: components["schemas"]["IssueFilterCondition"][][];
             follower?: string;
             /** @enum {string} */
             layout: "list" | "board";
@@ -3679,7 +3685,7 @@ export interface components {
             /** @enum {string} */
             scope?: "all" | "mine" | "participating";
             /** @enum {string} */
-            status: "all" | "open" | "closed";
+            status?: "all" | "open" | "closed";
         };
         ItemFollower: {
             /** @enum {string} */
@@ -9527,6 +9533,8 @@ export interface operations {
                 created_by?: string;
                 /** @description all, waiting */
                 execution?: string;
+                /** @description 条件组的 JSON 数组，每组内的条件同时满足，组之间满足任一即可 */
+                filters?: string;
                 /** @description 关注人的账号 ID */
                 follower?: string;
                 /** @description 任一人员条件匹配即可，缺省时要求全部匹配 */
@@ -19255,6 +19263,8 @@ export interface operations {
                 created_by?: string;
                 /** @description all, waiting */
                 execution?: string;
+                /** @description 条件组的 JSON 数组，每组内的条件同时满足，组之间满足任一即可 */
+                filters?: string;
                 /** @description 关注人的账号 ID */
                 follower?: string;
                 /** @description 任一人员条件匹配即可，缺省时要求全部匹配 */

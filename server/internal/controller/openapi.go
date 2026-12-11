@@ -83,7 +83,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
-	viewConfig := &huma.Schema{OneOf: []*huma.Schema{schema(agentuse.IssueViewConfig{}), schema(agentuse.NavigationViewConfig{})}}
+	issueConfig := schema(agentuse.IssueViewConfig{})
+	api.OpenAPI().Components.Schemas.SchemaFromRef(issueConfig.Ref).Properties["filters"].Items.Nullable = false
+	viewConfig := &huma.Schema{OneOf: []*huma.Schema{issueConfig, schema(agentuse.NavigationViewConfig{})}}
 	for _, dto := range []any{agentuse.View{}, agentuse.SaveView{}} {
 		component := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref)
 		component.Properties["config"] = viewConfig
@@ -278,7 +280,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
 		viewKind, query("key", "可选视图键，例如 mobile 或 desktop"), viewActor)
 	saveView := bind("POST", "/api/views", "save-view", "创建问题视图或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
-	saveView.Description = "保存问题视图时提交 name 和筛选配置，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
+	saveView.Description = "保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
 	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
 	bind("DELETE", "/api/views/{key}", "delete-issue-view", "删除当前用户保存的问题视图", "view", user, nil, nil, 204, s.handleDeleteIssueView, viewActor)
 
@@ -294,6 +296,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,
 		issuePageCursor, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"),
+		query("filters", "条件组的 JSON 数组，每组内的条件同时满足，组之间满足任一即可"),
 		query("created_by", "创建人的账号 ID"), query("follower", "关注人的账号 ID"),
 		query("conversation_member", "关联会话成员的账号 ID"),
 		query("match_any_person", "任一人员条件匹配即可，缺省时要求全部匹配", &huma.Schema{Type: "boolean"}))

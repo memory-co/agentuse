@@ -13,7 +13,10 @@ const issuePath = (id: number) => ({ issue_id: String(id) });
 export function useIssues(filter: IssueViewFilters) {
   return useInfiniteQuery({
     queryKey: ['issues', 'list', filter],
-    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', { params: { query: { ...filter, before: pageParam } }, signal })),
+    queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', {
+      params: { query: { filters: filter.length ? JSON.stringify(filter) : undefined, before: pageParam } },
+      signal,
+    })),
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
     refetchOnWindowFocus: false,

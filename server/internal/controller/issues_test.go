@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +14,67 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
+
+func TestIssueFilterGroups(t *testing.T) {
+	e := newEnv(t, Config{})
+	admin, adminToken := e.user("filter-admin", sdk.RoleAdmin)
+	member, memberToken := e.user("filter-member", sdk.RoleUser)
+	const path = "/api/workspaces/default/issue"
+	create := func(token, title string) int64 {
+		t.Helper()
+		var out sdk.IssueDetail
+		if status := e.req(token, http.MethodPost, path, sdk.CreateIssueRequest{Title: title}, &out).StatusCode; status != http.StatusCreated {
+			t.Fatalf("create issue: %d", status)
+		}
+		return out.Issue.ID
+	}
+	closed := create(adminToken, "Closed issue from admin")
+	create(adminToken, "Open issue from admin")
+	open := create(memberToken, "Open issue from member")
+	closedPath := fmt.Sprintf("%s/%d", path, closed)
+	if status := e.code(adminToken, http.MethodPost, closedPath+"/close", nil); status != http.StatusOK {
+		t.Fatalf("close issue: %d", status)
+	}
+	if status := e.code(adminToken, http.MethodPut, closedPath+"/followers/"+member.ID, `{"level":"updates"}`); status != http.StatusNoContent {
+		t.Fatalf("add follower: %d", status)
+	}
+	assertList := func(token string, filters sdk.IssueFilterGroups, want ...int64) {
+		t.Helper()
+		raw, err := json.Marshal(filters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page sdk.IssuePage
+		if status := e.req(token, http.MethodGet, path+"?filters="+url.QueryEscape(string(raw)), nil, &page).StatusCode; status != http.StatusOK {
+			t.Fatalf("list issues: %d", status)
+		}
+		got := make([]int64, 0, len(page.Items))
+		for _, issue := range page.Items {
+			got = append(got, issue.ID)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("list with %s = %v, want %v", raw, got, want)
+		}
+	}
+	assertList(adminToken, sdk.IssueFilterGroups{
+		{{Field: "created_by", Value: admin.ID}, {Field: "status", Value: "closed"}},
+		{{Field: "created_by", Value: member.ID}},
+	}, closed, open)
+	assertList(memberToken, sdk.IssueFilterGroups{
+		{{Field: "status", Value: "open"}},
+	}, open)
+	assertList(memberToken, sdk.IssueFilterGroups{
+		{{Field: "created_by", Value: admin.ID}},
+		{{Field: "status", Value: "open"}},
+	}, closed, open)
+	for _, raw := range []string{`[[]]`, `[[{"field":"status","value":"waiting"}]]`, `[[{"field":"author","value":"admin"}]]`} {
+		if status := e.code(adminToken, http.MethodGet, path+"?filters="+url.QueryEscape(raw), nil); status != http.StatusBadRequest {
+			t.Errorf("list with %s: %d, want 400", raw, status)
+		}
+	}
+}
 
 func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 	f := attachmentEnv(t, 4096, 16384)

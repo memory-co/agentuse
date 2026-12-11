@@ -72,13 +72,14 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	}
 
 	const issueConfig = `{"scope":"mine","status":"open","layout":"board","execution":"waiting"}`
+	normalized := `{"layout":"board","filters":[[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"},{"field":"execution","value":"waiting"}]]}`
 	saveIssue := func(name string, shared bool) sdk.View {
 		t.Helper()
 		input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: name, Public: shared, Config: json.RawMessage(issueConfig)}
 		var got sdk.View
 		if status := e.req(adminToken, "POST", path, input, &got).StatusCode; status != http.StatusCreated ||
 			got.Kind != sdk.ViewKindIssue || got.Key == "" || got.Owner != admin.ID ||
-			got.Name != name || got.Public != shared || string(got.Config) != issueConfig {
+			got.Name != name || got.Public != shared || string(got.Config) != normalized {
 			t.Fatalf("POST issue view = %d %+v", status, got)
 		}
 		return got
@@ -119,6 +120,8 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		`{"kind":"navigation","key":"mobile","public":true,"config":{"items":[]}}`,
 		`{"kind":"issue","name":"View","config":{"items":[]}}`,
 		`{"kind":"issue","name":"View","config":{"status":"all","layout":"list","follower":"$me"}}`,
+		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[]]}}`,
+		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"follower","value":"$me"}]]}}`,
 		`{"kind":"issue","key":"mobile","name":"View","config":` + issueConfig + `}`,
 		`{"kind":"unknown","config":{}}`,
 	} {
@@ -145,11 +148,13 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	listNavigation(adminToken, desktop, "desktop", reordered)
 	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
 
-	const existingConfig = `{"scope":"all","status":"all","layout":"list"}`
+	existingConfig := `{"layout":"list","filters":[` +
+		`[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}],` +
+		`[{"field":"follower","value":"` + member.ID + `"},{"field":"status","value":"open"}]]}`
 	existing := models.View{
 		WorkspaceID: "default", Kind: sdk.ViewKindIssue, Owner: member.ID,
 		ViewKey: "236d6b0f-7daf-4232-9c53-a91bf3cf620d", Name: "Existing view",
-		Config: models.JSON(`{"scope":"all","status":"all","layout":"list","execution":""}`),
+		Config: models.JSON(`{"status":"open","layout":"list","created_by":"` + admin.ID + `","follower":"` + member.ID + `","match_any_person":true}`),
 	}
 	if err := e.st.DB.Create(&existing).Error; err != nil {
 		t.Fatal(err)
@@ -179,8 +184,10 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	assertIssues(memberToken, issuePath+"&key="+shared.Key, []sdk.View{})
 	listNavigation(adminToken, desktop, "desktop", reordered)
 
-	input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: "Explicit filters", Public: true,
-		Config: json.RawMessage(`{"status":"open","layout":"board","created_by":"` + admin.ID + `","follower":"` + member.ID + `","match_any_person":true}`)}
+	input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: "Grouped filters", Public: true,
+		Config: json.RawMessage(`{"layout":"board","filters":[` +
+			`[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}],` +
+			`[{"field":"follower","value":"` + member.ID + `"},{"field":"status","value":"closed"}]]}`)}
 	var created sdk.View
 	if got := e.req(adminToken, "POST", path, input, &created).StatusCode; got != http.StatusCreated ||
 		string(created.Config) != string(input.Config) {

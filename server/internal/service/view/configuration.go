@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/memory-co/agentuse/internal/identity"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
 type viewKind struct {
 	shareable bool
 	defaults  map[string]any
-	normalize func(key string, raw json.RawMessage) (json.RawMessage, error)
+	normalize func(key, owner string, raw json.RawMessage) (json.RawMessage, error)
 }
 
 var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets"}
@@ -28,23 +27,67 @@ var kinds = map[string]viewKind{
 	},
 }
 
-func issueConfig(_ string, raw json.RawMessage) (json.RawMessage, error) {
+func issueConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) {
 	var input sdk.IssueViewConfig
-	if err := decodeConfig(raw, &input); err != nil ||
-		(input.Scope != "" && input.Scope != "all" && input.Scope != "mine" && input.Scope != "participating") ||
-		(input.Status != "all" && input.Status != "open" && input.Status != "closed") ||
-		(input.Layout != "list" && input.Layout != "board") || (input.Execution != "" && input.Execution != "waiting") {
+	if err := decodeConfig(raw, &input); err != nil || (input.Layout != "list" && input.Layout != "board") {
 		return nil, ErrInvalid
 	}
-	for _, id := range []string{input.CreatedBy, input.Follower, input.ConversationMember} {
-		if id != "" && !identity.ValidUserID(id) {
+	filters := input.Filters
+	if filters == nil {
+		if input.Scope != "" && input.Scope != "all" && input.Scope != "mine" && input.Scope != "participating" {
 			return nil, ErrInvalid
 		}
+		filters = expandIssueFilters(owner, input)
 	}
-	return json.Marshal(input)
+	if !filters.Valid() {
+		return nil, ErrInvalid
+	}
+	return json.Marshal(sdk.IssueViewConfig{Layout: input.Layout, Filters: filters})
 }
 
-func navigationConfig(key string, raw json.RawMessage) (json.RawMessage, error) {
+func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilterGroups {
+	if (input.Scope == "mine" || input.Scope == "participating") && input.CreatedBy == "" {
+		input.CreatedBy = owner
+	}
+	if input.Scope == "participating" {
+		if input.Follower == "" {
+			input.Follower = owner
+		}
+		if input.ConversationMember == "" {
+			input.ConversationMember = owner
+		}
+		input.MatchAnyPerson = true
+	}
+	var people, common []sdk.IssueFilterCondition
+	for _, condition := range []sdk.IssueFilterCondition{
+		{Field: "created_by", Value: input.CreatedBy},
+		{Field: "follower", Value: input.Follower},
+		{Field: "conversation_member", Value: input.ConversationMember},
+	} {
+		if condition.Value != "" {
+			people = append(people, condition)
+		}
+	}
+	if input.Status != "" && input.Status != "all" {
+		common = append(common, sdk.IssueFilterCondition{Field: "status", Value: input.Status})
+	}
+	if input.Execution != "" {
+		common = append(common, sdk.IssueFilterCondition{Field: "execution", Value: input.Execution})
+	}
+	if input.MatchAnyPerson && len(people) > 1 {
+		groups := make(sdk.IssueFilterGroups, 0, len(people))
+		for _, person := range people {
+			groups = append(groups, append([]sdk.IssueFilterCondition{person}, common...))
+		}
+		return groups
+	}
+	if len(people)+len(common) == 0 {
+		return nil
+	}
+	return sdk.IssueFilterGroups{append(people, common...)}
+}
+
+func navigationConfig(key, _ string, raw json.RawMessage) (json.RawMessage, error) {
 	var input sdk.NavigationViewConfig
 	if err := decodeConfig(raw, &input); err != nil ||
 		input.Items == nil || len(input.Items) > len(desktopItems) ||

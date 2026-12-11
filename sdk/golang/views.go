@@ -1,6 +1,10 @@
 package agentuse
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/memory-co/agentuse/internal/identity"
+)
 
 const (
 	ViewKindIssue      = "issue"
@@ -25,11 +29,48 @@ type SaveView struct {
 }
 
 type IssueViewConfig struct {
+	Layout  string            `json:"layout" enum:"list,board"`
+	Filters IssueFilterGroups `json:"filters,omitempty" nullable:"false"`
+	// Older clients may still submit these flat filters.
 	Scope     string `json:"scope,omitempty" enum:"all,mine,participating"`
-	Status    string `json:"status" enum:"all,open,closed"`
-	Layout    string `json:"layout" enum:"list,board"`
+	Status    string `json:"status,omitempty" enum:"all,open,closed"`
 	Execution string `json:"execution,omitempty" enum:"waiting"`
 	IssuePeopleFilter
+}
+
+type IssueFilterCondition struct {
+	Field string `json:"field" enum:"created_by,follower,conversation_member,status,execution"`
+	Value string `json:"value"`
+}
+
+// IssueFilterGroups match any group whose conditions all match.
+type IssueFilterGroups [][]IssueFilterCondition
+
+func (groups IssueFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, condition := range group {
+			switch condition.Field {
+			case "created_by", "follower", "conversation_member":
+				if !identity.ValidUserID(condition.Value) {
+					return false
+				}
+			case "status":
+				if condition.Value != "open" && condition.Value != "closed" {
+					return false
+				}
+			case "execution":
+				if condition.Value != "waiting" {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type IssuePeopleFilter struct {

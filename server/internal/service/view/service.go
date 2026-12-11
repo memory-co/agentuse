@@ -51,7 +51,7 @@ func (s *Service) List(ctx context.Context, owner, kind, key string) ([]sdk.View
 	views := make([]sdk.View, 0, len(rows))
 	saved := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		config, err := spec.normalize(row.ViewKey, json.RawMessage(row.Config))
+		config, err := spec.normalize(row.ViewKey, row.Owner, json.RawMessage(row.Config))
 		if err != nil {
 			return nil, fmt.Errorf("invalid stored configuration for %s view %q", kind, row.ViewKey)
 		}
@@ -88,7 +88,7 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 		return sdk.View{}, false, ErrInvalid
 	}
 
-	config, err := spec.normalize(key, input.Config)
+	config, err := spec.normalize(key, owner, input.Config)
 	if err != nil {
 		return sdk.View{}, false, err
 	}

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -45,6 +46,12 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		IssuePeopleFilter: sdk.IssuePeopleFilter{
 			CreatedBy: q.Get("created_by"), Follower: q.Get("follower"), ConversationMember: q.Get("conversation_member"),
 		},
+	}
+	if raw := q.Get("filters"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &filter.Filters); err != nil || filter.Filters == nil || !filter.Filters.Valid() {
+			writeErr(w, http.StatusBadRequest, "invalid issue filter groups")
+			return
+		}
 	}
 	if raw := q.Get("match_any_person"); raw != "" {
 		filter.MatchAnyPerson, err = strconv.ParseBool(raw)
