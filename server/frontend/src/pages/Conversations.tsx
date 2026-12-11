@@ -249,7 +249,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       ? <div className="p-4">{linkedIssue.isError ? <ErrorState error={linkedIssue.error} /> : <Loading />}</div>
       : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-sm text-muted-foreground">{t('v4.unboundIssue')}</p>
     : (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="conversation-scroll min-h-0 flex-1 overflow-y-auto">
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", columnWidth)}>
         {!issueDetail && !x.issue_id && toolbar}
 
