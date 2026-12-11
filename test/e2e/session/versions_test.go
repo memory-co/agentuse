@@ -53,6 +53,7 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
 	os.MkdirAll(filepath.Dir(cfg), 0700)
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"codex": map[string]any{"command": backend}, "claude": map[string]any{"disabled": true}}})
+	publishTestHarnesses(t, cfg, c)
 	cmd := exec.Command(cli, "register", "-server", srv.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
 	cmd.Env = e2eutil.Env(home)

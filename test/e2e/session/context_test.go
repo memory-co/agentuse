@@ -70,6 +70,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publishTestHarnesses(t, config, c)
 	register := exec.Command(cli, "register", "--server", srv.URL, "--server-pin", device.SetupServerPin, "--config", config)
 	register.Stdin = strings.NewReader(device.SetupToken)
 	register.Env = e2eutil.Env(home)

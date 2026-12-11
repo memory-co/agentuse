@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,7 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 	workspaces := []workspaceCase{{id: "default", client: legacy}, {id: team.ID, client: legacy.WithWorkspace(team.ID)}}
 	for i := range workspaces {
 		scope := &workspaces[i]
+		publishTestHarnesses(t, cfg, scope.client)
 		device, err := scope.client.CreateDevice(ctx, "", "same physical machine")
 		if err != nil {
 			t.Fatal(err)
@@ -60,7 +62,8 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		scope := &workspaces[i]
 		e2eutil.WaitFor(t, 15*time.Second, scope.id+" device online", func() bool {
 			devices, err := scope.client.ListDevices(ctx, "")
-			return err == nil && len(devices) == 1 && devices[0].ID == scope.device && devices[0].WorkspaceID == scope.id && devices[0].Status == "online"
+			return err == nil && len(devices) == 1 && devices[0].ID == scope.device && devices[0].WorkspaceID == scope.id &&
+				devices[0].Status == "online" && slices.ContainsFunc(devices[0].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == "fake" && h.Available })
 		})
 		if _, err := scope.client.SetDeviceHarness(ctx, "", scope.device, "fake", true); err != nil {
 			t.Fatal(err)

@@ -18,7 +18,7 @@
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
-**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性和版本，并保留启用设置。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置和 Client 的内置执行器目录来自适配器包的 manifest。
+**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性和版本，并保留启用设置。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示框架目录和设备实际上报的版本。联网 Client 从执行框架服务同步选定的版本。 [执行框架服务](../harnessService/readme.md)
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
 

@@ -51,6 +51,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
 		"skills": "skill", "skill_versions": "skill",
 		"server_upgrades": "upgrade", "asset": "asset", "views": "view",
+		"harnesses": "harness", "harness_versions": "harness", "workspace_harnesses": "harness",
 		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
 		"workspaces": "workspace", "settings": "setting",
 	}
@@ -62,6 +63,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
 		"Skill": "skills", "SkillVersion": "skill_versions",
+		"Harness": "harnesses", "HarnessVersion": "harness_versions", "WorkspaceHarness": "workspace_harnesses",
 		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
@@ -187,7 +189,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"user": {}, "device": {}, "agent": {"skill": true},
 		"conversation": {"run": true, "file": true, "device": true}, "run": {"skill": true}, "item": {"conversation": true, "run": true},
-		"skill": {"file": true}, "asset": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "setting": {"file": true},
+		"skill": {"file": true}, "asset": {"file": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "setting": {"file": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

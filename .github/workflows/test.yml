@@ -19,6 +19,11 @@ jobs:
       - name: Check formatting
         run: test -z "$(gofmt -l .)"
 
+      - name: Verify embedded harness packages
+        run: |
+          python3 harnessctl/package.py --zip --output-dir harnessctl/bundles
+          git diff --exit-code -- harnessctl/bundles
+
       - name: Vet
         run: go vet ./...
 

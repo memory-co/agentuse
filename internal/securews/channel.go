@@ -146,14 +146,15 @@ type Authentication struct {
 	Hostname           string `json:"hostname,omitempty"`
 }
 type AuthResult struct {
-	ProcessEvents bool   `json:"process_events,omitempty"`
-	WorkspaceID   string `json:"workspace_id,omitempty"`
-	Type          string `json:"type"`
-	DeviceID      string `json:"device_id,omitempty"`
-	Name          string `json:"name,omitempty"`
-	UserID        string `json:"user_id,omitempty"`
-	Certificate   []byte `json:"certificate,omitempty"`
-	Error         string `json:"error,omitempty"`
+	ManagedHarnesses bool   `json:"managed_harnesses,omitempty"`
+	ProcessEvents    bool   `json:"process_events,omitempty"`
+	WorkspaceID      string `json:"workspace_id,omitempty"`
+	Type             string `json:"type"`
+	DeviceID         string `json:"device_id,omitempty"`
+	Name             string `json:"name,omitempty"`
+	UserID           string `json:"user_id,omitempty"`
+	Certificate      []byte `json:"certificate,omitempty"`
+	Error            string `json:"error,omitempty"`
 }
 
 func randomNonce() string {

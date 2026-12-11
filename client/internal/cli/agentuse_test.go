@@ -42,18 +42,14 @@ func TestAgentuseCommands(t *testing.T) {
 		t.Fatalf("status: %d %q", code, out)
 	}
 
-	// harnesses:没装的内置 harness 也列出来
+	// A clean Client has no embedded adapter packages.
 	var hs []harnessservice.HarnessInfo
 	code, out, _ := run("harnesses", "-json")
-	if err := json.Unmarshal([]byte(out), &hs); code != 0 || err != nil || len(hs) != 4 {
+	if err := json.Unmarshal([]byte(out), &hs); code != 0 || err != nil || len(hs) != 0 {
 		t.Fatalf("harnesses -json: %d %q", code, out)
 	}
-	for i, name := range []string{"agy", "claude", "codex", "pi"} {
-		if hs[i].Name != name || hs[i].Found {
-			t.Fatalf("unexpected harness: %+v", hs[i])
-		}
-	}
-	if code, out, _ := run("harnesses"); code != 0 || !strings.Contains(out, "未安装") {
+
+	if code, out, _ := run("harnesses"); code != 0 || !strings.Contains(out, "名字") {
 		t.Fatalf("harnesses: %d %q", code, out)
 	}
 

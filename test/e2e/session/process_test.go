@@ -38,6 +38,7 @@ func TestRunProcessFromHarness(t *testing.T) {
 		"codex": map[string]any{"command": native},
 		"pi":    map[string]any{"disabled": true},
 	}})
+	publishTestHarnesses(t, cfg, client)
 	device, err := client.CreateDevice(ctx, user, "trace device")
 	if err != nil {
 		t.Fatal(err)

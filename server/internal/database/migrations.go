@@ -33,7 +33,15 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0008_v4_device_visibility", Migrate: migrateDeviceVisibility},
 		{ID: "0009_v4_settings", Migrate: migrateSettings},
 		{ID: "0010_v4_item_followers", Migrate: migrateItemFollowers},
+		{ID: "0011_v4_harness_packages", Migrate: migrateHarnessPackages},
 	}
+}
+
+func migrateHarnessPackages(db *gorm.DB) error {
+	if db.Dialector.Name() == "mysql" {
+		db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+	}
+	return db.AutoMigrate(&models.Harness{}, &models.HarnessVersion{}, &models.WorkspaceHarness{})
 }
 
 func migrateItemFollowers(db *gorm.DB) error {

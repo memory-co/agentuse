@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
-	bundled "github.com/memory-co/agentuse/harnessctl"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
 )
 
 type Service struct {
@@ -21,19 +21,7 @@ type Service struct {
 	snapshot *catalog
 }
 type catalog struct{ packages, available map[string]Adapter }
-type Manifest struct {
-	Name       string   `json:"name"`
-	Version    string   `json:"version"`
-	Protocol   string   `json:"protocol"`
-	Entrypoint string   `json:"entrypoint"`
-	Platforms  []string `json:"platforms"`
-	Requires   struct {
-		Python string   `json:"python"`
-		Bin    []string `json:"bin"`
-	} `json:"requires"`
-	Commands []string `json:"commands"`
-	Requests []string `json:"requests"`
-}
+type Manifest = adapterarchive.Manifest
 type Adapter struct {
 	OnInitialized                                                      func()
 	OnSubmitting                                                       func() error
@@ -48,9 +36,6 @@ func (a Adapter) CanSteer() bool { return true } // send owns native insertion/q
 func (a Adapter) CanAsk() bool   { return len(a.Manifest.Requests) > 0 }
 
 var packagesMu sync.Mutex
-
-// AgentUse's registry key remains claude; the independently named package is claudecode.
-var builtinPackages = map[string]string{"claude": "claudecode", "codex": "codex", "agy": "agy", "pi": "pi"}
 
 func HarnessRoot(cfg Config) string {
 	if cfg.ConfigPath != "" {
@@ -86,73 +71,16 @@ func revision(root string) (string, error) {
 	})
 	return hex.EncodeToString(sum.Sum(nil))[:16], err
 }
-func (s Service) installBuiltins() (map[string]string, error) {
-	installed := map[string]string{}
-	for name, source := range builtinPackages {
-		base := "harness/" + source
-		sum := sha256.New()
-		e := fs.WalkDir(bundled.Files, base, func(path string, d fs.DirEntry, e error) error {
-			if e != nil {
-				return e
-			}
-			if !d.IsDir() {
-				b, e := bundled.Files.ReadFile(path)
-				if e != nil {
-					return e
-				}
-				sum.Write([]byte(strings.TrimPrefix(path, base+"/")))
-				sum.Write(b)
-			}
-			return nil
-		})
-		if e != nil {
-			return nil, e
-		}
-		id := hex.EncodeToString(sum.Sum(nil))[:16]
-		installed[name] = id
-		target, e := fileutil.SafePath(s.Root, name, id)
-		if e != nil {
-			return nil, e
-		}
-		if _, e = os.Stat(filepath.Join(target, "manifest.json")); e == nil {
-			continue
-		}
-		e = fs.WalkDir(bundled.Files, base, func(path string, d fs.DirEntry, e error) error {
-			if e != nil {
-				return e
-			}
-			rel, _ := filepath.Rel(base, path)
-			out := filepath.Join(target, rel)
-			if d.IsDir() {
-				return os.MkdirAll(out, 0700)
-			}
-			b, e := bundled.Files.ReadFile(path)
-			if e != nil {
-				return e
-			}
-			mode := os.FileMode(0600)
-			if d.Name() == "harnessctl" {
-				mode = 0700
-			}
-			return os.WriteFile(out, b, mode)
-		})
-		if e != nil {
-			return nil, e
-		}
-	}
-	return installed, nil
-}
 func (s Service) Packages() (map[string]Adapter, error) {
 	if s.snapshot != nil {
 		return copyAdapters(s.snapshot.packages), nil
 	}
 	packagesMu.Lock()
 	defer packagesMu.Unlock()
-	builtins, e := s.installBuiltins()
-	if e != nil {
-		return nil, e
-	}
 	entries, e := os.ReadDir(s.Root)
+	if os.IsNotExist(e) {
+		return map[string]Adapter{}, nil
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -178,8 +106,10 @@ func (s Service) Packages() (map[string]Adapter, error) {
 		}
 		sort.Sort(sort.Reverse(sort.StringSlice(names)))
 		ordered := []string{"local"}
-		if builtins[name] != "" {
-			ordered = append(ordered, builtins[name])
+		if data, err := os.ReadFile(filepath.Join(parent, ".local-selection")); err == nil {
+			if chosen := strings.TrimSpace(string(data)); fileutil.Segment(chosen) && !strings.HasPrefix(chosen, ".") {
+				ordered = append(ordered, chosen)
+			}
 		}
 		ordered = append(ordered, names...)
 		for _, v := range ordered {

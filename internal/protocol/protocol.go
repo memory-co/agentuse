@@ -11,28 +11,30 @@ import (
 )
 
 const (
-	RegisterPath            = "/api/client/register"
-	WSPath                  = "/api/client/ws"
-	MePath                  = "/api/client/me"
-	ProtocolHeader          = "AgentUse-Protocol"
-	ExecutionProtocol       = "agentuse-client/3"
-	TypeAccess              = "access"
-	TypeCredential          = "credential"
-	TypeHeartbeat           = "heartbeat"
-	TypeClientUpgrade       = "client_upgrade"
-	CapabilityClientUpgrade = "client-upgrade-v1"
-	UpgradeDownloading      = "downloading"
-	UpgradeRestarting       = "restarting"
-	UpgradeSucceeded        = "succeeded"
-	UpgradeFailed           = "failed"
-	TypeMessage             = "message"
-	TypeEvent               = "event"
-	TypeAnswer              = "answer"
-	TypeCancel              = "cancel"
-	TypeAck                 = "ack"
-	AckOK                   = "ok"
-	AckError                = "error"
-	AckUnknown              = "unknown"
+	RegisterPath               = "/api/client/register"
+	WSPath                     = "/api/client/ws"
+	MePath                     = "/api/client/me"
+	ProtocolHeader             = "AgentUse-Protocol"
+	ExecutionProtocol          = "agentuse-client/3"
+	TypeAccess                 = "access"
+	TypeCredential             = "credential"
+	TypeHeartbeat              = "heartbeat"
+	TypeHarnessPackage         = "harness_package"
+	CapabilityManagedHarnesses = "managed-harnesses-v1"
+	TypeClientUpgrade          = "client_upgrade"
+	CapabilityClientUpgrade    = "client-upgrade-v1"
+	UpgradeDownloading         = "downloading"
+	UpgradeRestarting          = "restarting"
+	UpgradeSucceeded           = "succeeded"
+	UpgradeFailed              = "failed"
+	TypeMessage                = "message"
+	TypeEvent                  = "event"
+	TypeAnswer                 = "answer"
+	TypeCancel                 = "cancel"
+	TypeAck                    = "ack"
+	AckOK                      = "ok"
+	AckError                   = "error"
+	AckUnknown                 = "unknown"
 )
 
 type MeResponse struct {
@@ -51,24 +53,28 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
-	CSR           []byte               `json:"csr,omitempty"`
-	Certificate   []byte               `json:"certificate,omitempty"`
-	Access        *Access              `json:"access,omitempty"`
-	RunID         string               `json:"run_id,omitempty"`
-	Operation     string               `json:"op,omitempty"`
-	Type          string               `json:"type"`
-	ID            string               `json:"id"`
-	Status        string               `json:"status,omitempty"`
-	Error         string               `json:"error,omitempty"`
-	FreeSessions  int                  `json:"free_sessions,omitempty"`
-	ActiveStreams []StreamRef          `json:"active,omitempty"`
-	Harnesses     []Harness            `json:"harnesses,omitempty"`
-	ClientVersion string               `json:"client_version,omitempty"`
-	ClientUpgrade bool                 `json:"client_upgrade,omitempty"`
-	TargetVersion string               `json:"target_version,omitempty"`
-	Delivery      *ConversationMessage `json:"-"`
-	ClientEvent   *ClientEvent         `json:"-"`
-	Control       *SessionControl      `json:"-"`
+	ManagedHarnesses bool                 `json:"managed_harnesses,omitempty"`
+	HarnessPackages  []HarnessPackage     `json:"harness_packages,omitempty"`
+	HarnessVersionID string               `json:"harness_version_id,omitempty"`
+	HarnessArchive   []byte               `json:"harness_archive,omitempty"`
+	CSR              []byte               `json:"csr,omitempty"`
+	Certificate      []byte               `json:"certificate,omitempty"`
+	Access           *Access              `json:"access,omitempty"`
+	RunID            string               `json:"run_id,omitempty"`
+	Operation        string               `json:"op,omitempty"`
+	Type             string               `json:"type"`
+	ID               string               `json:"id"`
+	Status           string               `json:"status,omitempty"`
+	Error            string               `json:"error,omitempty"`
+	FreeSessions     int                  `json:"free_sessions,omitempty"`
+	ActiveStreams    []StreamRef          `json:"active,omitempty"`
+	Harnesses        []Harness            `json:"harnesses,omitempty"`
+	ClientVersion    string               `json:"client_version,omitempty"`
+	ClientUpgrade    bool                 `json:"client_upgrade,omitempty"`
+	TargetVersion    string               `json:"target_version,omitempty"`
+	Delivery         *ConversationMessage `json:"-"`
+	ClientEvent      *ClientEvent         `json:"-"`
+	Control          *SessionControl      `json:"-"`
 }
 type messageFields Message
 
@@ -129,6 +135,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 		}
 		if len(m.ClientVersion) > 128 {
 			return fmt.Errorf("invalid client version")
+		}
+	case TypeHarnessPackage:
+		if m.Operation != "list" && m.Operation != "download" || len(m.HarnessVersionID) > 36 {
+			return fmt.Errorf("invalid harness package operation")
 		}
 	case TypeClientUpgrade:
 		if !strings.HasPrefix(m.ID, "u:") || len(m.TargetVersion) > 128 || !version.Stable(m.TargetVersion) || len(m.Error) > 4096 ||

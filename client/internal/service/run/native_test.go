@@ -2,7 +2,12 @@ package run
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	bundled "github.com/memory-co/agentuse/harnessctl"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,6 +38,20 @@ func nativeFixture(t *testing.T) (*Service, string) {
 		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for key, name := range map[string]string{"claude": "claudecode", "codex": "codex"} {
+		raw, err := bundled.Bundles.ReadFile("bundles/" + name + ".zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bundle, err := adapterarchive.Read(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(raw)
+		if _, err := service.Harness.Install(protocol.HarnessPackage{Name: key, Version: bundle.Manifest.Version, Revision: bundle.Revision, SizeBytes: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])}, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err = service.Harness.Freeze(nil); err != nil {
 		t.Fatal(err)
 	}

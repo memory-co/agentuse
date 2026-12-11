@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
@@ -53,16 +54,20 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	if err != nil {
 		return request, err
 	}
-	adapter, err := d.cfg.Harness.Resolve(version.Harness)
-	if err != nil {
-		return request, err
-	}
-	for _, s := range sessions {
-		if s.AgentID == p.AgentID && s.AgentVersionID == p.AgentVersionID && s.Harness == version.Harness && s.HarnessRevision == adapter.Revision && (s.Status == "idle" || s.Status == "running") {
-			if _, err = os.Stat(filepath.Join(d.sessionDir(s), "events.jsonl")); err == nil {
-				return request, nil
+	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastUsedAt > sessions[j].LastUsedAt })
+	for _, saved := range sessions {
+		if saved.AgentID == p.AgentID && saved.AgentVersionID == p.AgentVersionID && saved.Harness == version.Harness &&
+			(saved.Status == "idle" || saved.Status == "running") {
+			if _, err := os.Stat(filepath.Join(d.sessionDir(saved), "events.jsonl")); err == nil {
+				request.adapter, err = d.cfg.Harness.ResolveRevision(saved.Harness, saved.HarnessRevision)
+				request.sessionID = saved.ID
+				return request, err
 			}
 		}
+	}
+	request.adapter, err = d.resolveHarness(version.Harness, p.HarnessRevision)
+	if err != nil {
+		return request, err
 	}
 	seen := map[string]bool{}
 	for _, ref := range version.Skills {

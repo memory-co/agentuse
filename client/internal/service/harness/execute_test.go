@@ -2,6 +2,12 @@ package harness
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+
+	bundled "github.com/memory-co/agentuse/harnessctl"
+	"github.com/memory-co/agentuse/internal/adapterarchive"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -33,7 +39,21 @@ func fixture(t *testing.T, name string) (Service, Adapter, string) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	service := Service{Root: filepath.Join(home, "harness")}
-	adapter, e := service.Resolve(name)
+	sourceName := name
+	if name == "claude" {
+		sourceName = "claudecode"
+	}
+	raw, e := bundled.Bundles.ReadFile("bundles/" + sourceName + ".zip")
+	if e != nil {
+		t.Fatal(e)
+	}
+	bundle, e := adapterarchive.Read(raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	sum := sha256.Sum256(raw)
+	adapter, e := service.Install(protocol.HarnessPackage{Name: name, Version: bundle.Manifest.Version, Revision: bundle.Revision,
+		SizeBytes: int64(len(raw)), SHA256: hex.EncodeToString(sum[:])}, raw)
 	if e != nil {
 		t.Fatal(e)
 	}

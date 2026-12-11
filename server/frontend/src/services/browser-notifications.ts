@@ -2,6 +2,7 @@ import type { QueryClient, QueryFilters } from '@tanstack/react-query';
 import { agentChangeQueries } from '@/services/agents';
 import { attachmentListQuery } from '@/services/attachments';
 import { conversationChangeQueries, inboxQuery } from '@/services/conversations';
+import { harnessCatalogQuery } from '@/services/harnesses';
 import { itemInboxQuery } from '@/services/issues';
 import { deviceChangeQuery } from '@/services/devices';
 import { runChangeQueries } from '@/services/runs';
@@ -31,6 +32,7 @@ function queriesForChange(change: Change): QueryFilters[] {
     case 'issues': return [{ queryKey: ['issues'] }, itemInboxQuery];
     case 'agents': return agentChangeQueries(id);
     case 'skills': return skillChangeQueries(id);
+    case 'harness_catalog': return [harnessCatalogQuery];
     case 'devices': return [deviceChangeQuery];
     case 'users': return [userChangeQuery];
     case 'upgrades': return [upgradeChangeQuery];

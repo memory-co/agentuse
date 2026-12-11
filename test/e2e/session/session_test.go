@@ -4,6 +4,8 @@
 package session
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -144,7 +146,7 @@ func writeAdapterConfig(t *testing.T, path string, v map[string]any) {
 			os.MkdirAll(bins, 0700)
 			os.WriteFile(filepath.Join(bins, bin), []byte(fmt.Sprintf("#!/bin/sh\nexec %q \"$@\"\n", command)), 0700)
 			os.Rename(filepath.Join(dir, "harnessctl"), filepath.Join(dir, "entry"))
-			os.WriteFile(filepath.Join(dir, "harnessctl"), []byte(fmt.Sprintf("#!/bin/sh\nexport PATH=%q:$PATH\nexec %q \"$@\"\n", bins, filepath.Join(dir, "entry"))), 0700)
+			os.WriteFile(filepath.Join(dir, "harnessctl"), []byte("#!/bin/sh\nroot=$(dirname \"$0\")\nexport PATH=\"$root/bin:$PATH\"\nexec \"$root/entry\" \"$@\"\n"), 0700)
 		} else {
 			script, _ := filepath.Abs("../../../harnessctl/tests/fake_adapter.py")
 			os.WriteFile(filepath.Join(dir, "harnessctl"), []byte(fmt.Sprintf("#!/bin/sh\nexec python3 %q %q \"$@\"\n", script, command)), 0700)
@@ -152,4 +154,92 @@ func writeAdapterConfig(t *testing.T, path string, v map[string]any) {
 			os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0600)
 		}
 	}
+}
+
+// publishTestHarnesses registers fixture packages through the same catalog
+// used by every managed Client. Local descriptors only express device opt-outs.
+func publishTestHarnesses(t *testing.T, cfg string, client *agentuse.Client) {
+	t.Helper()
+	ctx := context.Background()
+	packages, err := filepath.Glob(filepath.Join(filepath.Dir(cfg), "harness", "*", "local", "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, manifest := range packages {
+		dir := filepath.Dir(manifest)
+		name := filepath.Base(filepath.Dir(dir))
+		data := zipTestHarness(t, dir, "")
+		release, err := client.PublishHarnessPackage(ctx, bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, err := client.ListHarnessPackages(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, item := range items {
+			if item.Name == name && item.Source == "custom" {
+				if err := client.SelectHarnessVersion(ctx, item.ID, release.ID); err != nil {
+					t.Fatal(err)
+				}
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("custom harness %s missing from catalog", name)
+		}
+	}
+}
+
+func zipTestHarness(t *testing.T, dir, version string) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	archive := zip.NewWriter(&data)
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if name == "disabled" {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		header := zip.FileHeader{Name: filepath.ToSlash(name), Method: zip.Deflate}
+		header.SetMode(info.Mode())
+		w, err := archive.CreateHeader(&header)
+		if err != nil {
+			return err
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if version != "" && name == "manifest.json" {
+			var m map[string]any
+			if err = json.Unmarshal(body, &m); err != nil {
+				return err
+			}
+			m["version"] = version
+			body, err = json.Marshal(m)
+			if err != nil {
+				return err
+			}
+		}
+		_, err = w.Write(body)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
 }

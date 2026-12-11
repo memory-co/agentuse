@@ -1,0 +1,142 @@
+package session
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/test/e2e/e2eutil"
+)
+
+func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
+	e2eutil.Skip(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	admin := agentuse.New(server.URL, server.AdminToken)
+	home := t.TempDir()
+	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	fixture := filepath.Join(t.TempDir(), "endpoints.yaml")
+	writeAdapterConfig(t, fixture, map[string]any{"harnesses": map[string]any{
+		"fake": map[string]any{"command": e2eutil.Binary(t, "fakeharness")},
+	}})
+	folder := filepath.Join(filepath.Dir(fixture), "harness", "fake", "local")
+	archives := [][]byte{zipTestHarness(t, folder, "1.0.0"), zipTestHarness(t, folder, "2.0.0")}
+	versions := []agentuse.HarnessPackageVersion{}
+	for _, archive := range archives {
+		release, err := admin.PublishHarnessPackage(ctx, bytes.NewReader(archive))
+		if err != nil {
+			t.Fatal(err)
+		}
+		versions = append(versions, *release)
+	}
+	items, err := admin.ListHarnessPackages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var custom agentuse.HarnessPackage
+	for _, item := range items {
+		if item.Name == "fake" {
+			custom = item
+		}
+	}
+	if len(items) != 5 || len(custom.Versions) != 2 || custom.SelectedVersionID != versions[0].ID {
+		t.Fatalf("unexpected startup catalog: %+v", items)
+	}
+	other, err := admin.CreateWorkspace(ctx, agentuse.CreateWorkspaceRequest{Name: "Different workspace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.WithWorkspace(other.ID).DownloadHarnessPackage(ctx, versions[0].ID); !agentuse.IsStatus(err, 404) {
+		t.Fatalf("custom releases must be isolated: %v", err)
+	}
+	release, err := admin.PublishHarnessPackage(ctx, bytes.NewReader(archives[0]))
+	if err != nil || release.ID != versions[0].ID {
+		t.Fatalf("retry changed release: %+v %v", release, err)
+	}
+	body, err := admin.DownloadHarnessPackage(ctx, release.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloaded, err := io.ReadAll(body)
+	body.Close()
+	if err != nil || !bytes.Equal(downloaded, archives[0]) {
+		t.Fatal("historical package differs", err)
+	}
+
+	device, err := admin.CreateDevice(ctx, "", "empty cache")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli := e2eutil.Binary(t, "agentuse")
+	register := exec.Command(cli, "register", "--server", server.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
+	register.Env, register.Stdin = e2eutil.Env(home), strings.NewReader(device.SetupToken)
+	e2eutil.MustRun(t, register)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "harness")); !os.IsNotExist(err) {
+		t.Fatalf("register populated a cache: %v", err)
+	}
+	daemon := exec.Command(cli, "daemon", "--config", cfg)
+	daemon.Env = e2eutil.Env(home)
+	e2eutil.Start(t, daemon)
+	waitForRelease := func(v agentuse.HarnessPackageVersion) {
+		t.Helper()
+		e2eutil.WaitFor(t, 20*time.Second, "device reports "+v.Version, func() bool {
+			devices, err := admin.ListDevices(ctx, "")
+			if err != nil || len(devices) != 1 || devices[0].Status != "online" {
+				return false
+			}
+			for _, h := range devices[0].Harnesses {
+				if h.Harness == "fake" && h.Available && h.Version == v.Version && h.HarnessRevision == v.Revision {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	waitForRelease(versions[0])
+	if _, err := admin.SetDeviceHarness(ctx, "", device.ID, "fake", true); err != nil {
+		t.Fatal(err)
+	}
+	agent, err := admin.CreateAgent(ctx, "", agentuse.CreateAgentRequest{Name: "Managed", DeviceID: device.ID, Harness: "fake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func(want agentuse.HarnessPackageVersion) (*agentuse.ConversationDetail, agentuse.Run) {
+		t.Helper()
+		created, err := admin.CreateConversation(ctx, "", agentuse.CreateConversationRequest{Prompt: "ledger", ToAgentIDs: []string{agent.ID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		detail := wait(t, admin, "", created.Conversation.ID)
+		if len(detail.Runs) != 1 || detail.Runs[0].Status != "completed" || detail.Runs[0].HarnessRevision != want.Revision {
+			t.Fatalf("new session did not use %s: %+v", want.Version, detail.Runs)
+		}
+		return detail, detail.Runs[0]
+	}
+	original, before := start(versions[0])
+	if err := admin.SelectHarnessVersion(ctx, custom.ID, versions[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	waitForRelease(versions[1])
+	start(versions[1])
+	if _, err := admin.SendMessage(ctx, "", original.Conversation.ID, agentuse.MessageRequest{Prompt: "ledger", ToAgentIDs: []string{agent.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	resumed := wait(t, admin, "", original.Conversation.ID)
+	if len(resumed.Runs) != 2 || resumed.Runs[1].SessionID != before.SessionID ||
+		resumed.Runs[1].HarnessRevision != versions[0].Revision || resumed.Runs[1].Status != "completed" {
+		t.Fatalf("old session did not keep the original adapter: %+v", resumed.Runs)
+	}
+	if err := admin.SelectHarnessVersion(ctx, custom.ID, versions[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	waitForRelease(versions[0])
+	start(versions[0])
+}

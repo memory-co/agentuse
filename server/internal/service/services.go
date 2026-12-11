@@ -21,6 +21,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/device"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/harness"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/skill"
@@ -41,6 +42,7 @@ type Service struct {
 	UserService         *user.Service
 	WorkspaceService    *workspace.Service
 	DeviceService       *device.Service
+	HarnessService      *harness.Service
 	AgentService        *agent.Service
 	AssetService        *asset.Service
 	ConversationService *conversation.Service
@@ -68,6 +70,7 @@ func New(db *database.DB) *Service {
 func NewWithSecurity(db *database.DB, config SecurityConfig, material security.Material) (*Service, error) {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
+	s.HarnessService = &harness.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.Catalog = &catalog.Service{DB: s.DB, Now: now}
 	s.ViewService = &view.Service{DB: s.DB}
 	s.WorkspaceService = &workspace.Service{DB: s.DB, Now: now}
@@ -126,6 +129,7 @@ func (s *Service) SetNotifier(n notification.Client) {
 func (s *Service) ConfigureFiles(files *file.Service) {
 	s.Files, s.ConversationService.Files, s.Skills.Files = files, files, files
 	s.AssetService.Files = files
+	s.HarnessService.Files = files
 }
 func (s *Service) Run(ctx context.Context) {
 	if s.Files != nil {

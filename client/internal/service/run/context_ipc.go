@@ -81,7 +81,7 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 	}
 	path, known := s.contextAdapters.Load(endpointID + "/" + conversation + "/" + sessionID)
 	if !known {
-		adapter, e := s.Harness.Resolve(metadata.Harness)
+		adapter, e := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision)
 		if e != nil {
 			http.Error(w, "adapter unavailable", 503)
 			return

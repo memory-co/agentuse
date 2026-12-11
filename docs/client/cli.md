@@ -10,7 +10,7 @@
 
 每台待注册设备独立显示自己的命令，注册成功后自动移除。命令只在本次页面中保留；刷新或离开页面后，若未保存命令，可在对应设备卡片中点击「重新生成注册命令」。重新生成会使旧命令失效。
 
-使用当前内置适配器时，在 Linux 执行设备上安装并登录需要使用的 Codex 或 Claude Code，同时准备 Python 3.9+。其他平台需使用其 manifest 明确支持的平台适配器。
+使用 Server 提供的内置框架包时，在 Linux 执行设备上安装并登录需要使用的 Codex 或 Claude Code，同时准备 Python 3.9+。其他平台需使用其 manifest 明确支持的平台适配器。
 
 另开终端可检查配置和凭据、查看可用 harness、打开本机页面。若 `agentuse` 不在 PATH，使用 `~/.agentuse/bin/agentuse`。
 
@@ -49,7 +49,7 @@ agentuse ui --open
 | `agentuse daemon` | 自动安装的后台服务入口，需要已有平台注册信息 |
 | `agentuse ui` | 输出本机页面登录链接，`--open` 同时打开浏览器 |
 | `agentuse status` | 检查所选 Server 的设备凭据，显示本机服务和页面信息 |
-| `agentuse harnesses` | 探测本机 harness，支持 `--json` |
+| `agentuse harnesses` | 查看本机框架，支持 `--json` 和 `--install ZIP` |
 | `agentuse context …` | 查询本机 run 的身份与状态、读写附件，或进入其 shell |
 | `agentuse conversation …` | 发送消息、读取会话、查看 run、等待或取消执行 |
 | `agentuse help` | 查看命令一览 |
@@ -106,7 +106,7 @@ session:
 AGENTUSE_UI_ADDR=127.0.0.1:7901 agentuse start
 ```
 
-显式设置 `AGENTUSE_UI_ADDR=''` 可关闭页面。配置、注册来源和适配器变化在重启 Client 后生效。使用同一执行根目录的两个 Client 不能同时运行。
+显式设置 `AGENTUSE_UI_ADDR=''` 可关闭页面。本地配置和注册来源变化在重启 Client 后生效。连接中的设备会同步 Server 选定的框架版本。使用同一执行根目录的两个 Client 不能同时运行。
 
 需要从其他机器访问本机页面时，显式设置 `local_http.host: 0.0.0.0`，重启后使用主机地址和本机页面令牌访问。
 
@@ -181,14 +181,14 @@ agentuse status [--config FILE]
 ## harnesses
 
 ```bash
-agentuse harnesses [--config FILE] [--json]
+agentuse harnesses [--config FILE] [--json] [--install ZIP]
 ```
 
 默认显示 harness 名称、命令路径和版本；未安装或禁用时显示对应状态。`--json` 输出探测结果数组。
 
-Client 使用启动时的适配器和可用性快照。安装、升级或启停 harness 后，重启 Client，再在 Server 页面确认设备上报并启用对应 harness。
+联网 Client 从当前 Server 的版本目录同步适配器，校验并安装后上报设备实际版本。完成首次同步后，在设备页面启用所需框架。切换工作区版本时，连接中的 Client 会同步新选择，续接旧会话继续沿用原适配器。 [执行框架服务](../platform/harnessService/readme.md)
 
-自定义适配器放在配置目录下的 `harness/<name>/local/`，需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
+联网设备的自定义适配器由工作区管理员在 **设置 → 运行框架** 上传。离线调试可用 `agentuse harnesses --install ./adapter.zip` 导入，或在配置目录下的 `harness/<name>/local/` 放置适配器。包需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
 
 ## context：执行身份、状态与文件
 

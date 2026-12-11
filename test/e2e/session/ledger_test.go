@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +37,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 		c := agentuse.New(server.URL, server.AdminToken)
+		publishTestHarnesses(t, cfg, c)
 		e2eutil.MustCreateUser(t, ctx, c, "client-user")
 		d, e := c.CreateDevice(ctx, "client-user", "client machine")
 		if e != nil {
@@ -59,7 +61,8 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	e2eutil.WaitFor(t, 10*time.Second, "both endpoint connections", func() bool {
 		for _, p := range platforms {
 			ds, e := p.c.ListDevices(ctx, "client-user")
-			if e != nil || len(ds) != 1 || ds[0].Status != "online" {
+			if e != nil || len(ds) != 1 || ds[0].Status != "online" ||
+				!slices.ContainsFunc(ds[0].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == "fake" && h.Available }) {
 				return false
 			}
 		}
@@ -197,6 +200,7 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 	os.MkdirAll(filepath.Dir(cfg), 0700)
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"claude": map[string]any{"command": fake}, "codex": map[string]any{"command": fake}}})
 	c := agentuse.New(server.URL, server.AdminToken)
+	publishTestHarnesses(t, cfg, c)
 	e2eutil.MustCreateUser(t, ctx, c, "native-user")
 	d, e := c.CreateDevice(ctx, "native-user", "shared workspace")
 	if e != nil {

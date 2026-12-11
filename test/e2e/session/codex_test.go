@@ -3,14 +3,15 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"github.com/memory-co/agentuse/internal/protocol"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/test/e2e/e2eutil"
 )
@@ -47,6 +48,7 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 		t.Fatal(err)
 	}
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"claude": map[string]any{"disabled": true}, "codex": map[string]any{"command": codex}}})
+	publishTestHarnesses(t, cfg, c)
 	var extra []string
 	if real {
 		codexHome := os.Getenv("CODEX_HOME")
@@ -68,12 +70,10 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 		if e != nil || len(ds) != 1 || ds[0].Status != "online" {
 			return false
 		}
-		for _, cap := range ds[0].Capabilities {
-			if cap == protocol.ExecutionProtocol {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(ds[0].Capabilities, protocol.ExecutionProtocol) &&
+			slices.ContainsFunc(ds[0].Harnesses, func(h agentuse.DeviceHarness) bool {
+				return h.Harness == "codex" && h.Available
+			})
 	})
 	if _, err = c.SetDeviceHarness(ctx, user, d.ID, "codex", true); err != nil {
 		t.Fatal(err)

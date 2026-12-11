@@ -427,7 +427,7 @@ function App() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          <HarnessCatalog />
+          <HarnessCatalog load={signal => api("/api/local/harnesses", signal)} />
           <a
             href="/api/docs"
             target="_blank"

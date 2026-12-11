@@ -228,7 +228,7 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 
 // DeviceConnected 处理 device 连上:标在线，按上报更新 device_harnesses。
 // 上报里有的标 available=1 并保留原来的 enabled;没上报的标 available=0。
-// Harness 标识直接来自 client；server 不维护适配器注册表或原生执行配置。
+// 这里只记录设备探测结果。执行框架服务管理适配器包和工作区版本选择。
 func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, reported []ReportedHarness, caps ...[]string) (ignored []string, err error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {

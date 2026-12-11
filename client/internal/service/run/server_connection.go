@@ -34,23 +34,25 @@ var errEndpointCredential = errors.New("设备凭据无效，请重新注册")
 var errEndpointProtocol = errors.New("client/server protocol upgrade required")
 
 type endpointConnection struct {
-	processEvents bool
-	cfg           Config
-	log           *log.Logger
-	mu            sync.Mutex
-	writeMu       sync.Mutex
-	controlMu     sync.Mutex
-	conn          *websocket.Conn
-	channel       *securews.Channel
-	tickets       map[string]*protocol.Access
-	grants        map[string]*protocol.Access
-	accessPending map[string]chan protocol.Message
-	preparing     map[string]string
-	active        map[string]bool
-	queues        map[string][]protocol.ConversationMessage
-	streamPending map[string]int64
-	replayPending map[string]bool
-	harnesses     []protocol.Harness
+	processEvents    bool
+	cfg              Config
+	log              *log.Logger
+	mu               sync.Mutex
+	writeMu          sync.Mutex
+	controlMu        sync.Mutex
+	conn             *websocket.Conn
+	channel          *securews.Channel
+	tickets          map[string]*protocol.Access
+	grants           map[string]*protocol.Access
+	accessPending    map[string]chan protocol.Message
+	preparing        map[string]string
+	active           map[string]bool
+	queues           map[string][]protocol.ConversationMessage
+	streamPending    map[string]int64
+	replayPending    map[string]bool
+	harnesses        []protocol.Harness
+	managedHarnesses bool
+	adapters         map[string]harness.Adapter
 }
 type messageReceipt struct {
 	Message   protocol.ConversationMessage `json:"message"`
@@ -75,15 +77,6 @@ func newConnection(cfg Config, logger *log.Logger) (*endpointConnection, error) 
 	return &endpointConnection{cfg: cfg, log: logger, active: map[string]bool{}, queues: map[string][]protocol.ConversationMessage{}, streamPending: map[string]int64{}, replayPending: map[string]bool{}, tickets: map[string]*protocol.Access{}, grants: map[string]*protocol.Access{}, accessPending: map[string]chan protocol.Message{}, preparing: map[string]string{}}, nil
 }
 func (d *endpointConnection) Run(ctx context.Context) error {
-	hs, err := d.cfg.Harness.Probe()
-	if err != nil {
-		return err
-	}
-	for _, h := range hs {
-		if !h.Disabled && h.Found {
-			d.harnesses = append(d.harnesses, protocol.Harness{Name: h.Name, Version: h.Version, Revision: h.Revision})
-		}
-	}
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -115,7 +108,9 @@ func (d *endpointConnection) send(ctx context.Context, m protocol.Message) error
 	return c.Write(ctx, m)
 }
 func (d *endpointConnection) heartbeat() protocol.Message {
-	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ActiveStreams: []protocol.StreamRef{}}
+	d.mu.Lock()
+	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ManagedHarnesses: d.managedHarnesses, ActiveStreams: []protocol.StreamRef{}}
+	d.mu.Unlock()
 	m.ClientVersion = version.Version
 	m.ClientUpgrade = d.cfg.RunService.Upgrade != nil
 	d.cfg.RunService.localMu.Lock()
@@ -182,7 +177,28 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		d.cfg.Credentials = &renewed
 		return errors.New("device certificate renewed; reconnecting")
 	}
+	if !result.ManagedHarnesses {
+		// Older Servers have no package catalog. Explicit local installs still
+		// work during a rolling upgrade of the Server.
+		hs, err := d.cfg.Harness.Probe()
+		if err != nil {
+			return err
+		}
+		report := []protocol.Harness{}
+		for _, h := range hs {
+			if !h.Disabled && h.Found {
+				report = append(report, protocol.Harness{Name: h.Name, Version: h.Version, Revision: h.Revision})
+			}
+		}
+		d.mu.Lock()
+		d.harnesses, d.adapters = report, nil
+		d.mu.Unlock()
+	}
 	d.mu.Lock()
+	if result.ManagedHarnesses && !d.managedHarnesses {
+		d.adapters, d.harnesses = nil, nil
+	}
+	d.managedHarnesses = result.ManagedHarnesses
 	d.conn = conn
 	d.channel = channel
 	d.streamPending = map[string]int64{}
@@ -203,6 +219,24 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	done := make(chan struct{})
 	var upgrades sync.WaitGroup
 	defer func() { cancel(); <-done; upgrades.Wait() }()
+	if result.ManagedHarnesses {
+		upgrades.Add(1)
+		go func() {
+			defer upgrades.Done()
+			ticker := time.NewTicker(10 * time.Second)
+			defer ticker.Stop()
+			for {
+				if err := d.syncHarnesses(runCtx); err != nil && runCtx.Err() == nil {
+					d.log.Printf("harness synchronization: %v", err)
+				}
+				select {
+				case <-runCtx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
 	go func() {
 		defer close(done)
 		tick := time.NewTicker(100 * time.Millisecond)
@@ -543,7 +577,7 @@ func (d *endpointConnection) receiveMessage(ctx context.Context, p protocol.Conv
 		}
 		return d.saveTombstone(saved)
 	}
-	_, err = d.cfg.RunService.startSession(ctx, d.cfg.EndpointID, p.ConversationID, request, "")
+	_, err = d.cfg.RunService.startSession(ctx, d.cfg.EndpointID, p.ConversationID, request, request.sessionID)
 	receiptMu.Lock()
 	state := saved.State
 	receiptMu.Unlock()

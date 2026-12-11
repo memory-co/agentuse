@@ -117,7 +117,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx = workspace.WithID(ctx, d.WorkspaceID)
-	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true}); err != nil {
+	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true, ManagedHarnesses: h.service.HarnessService.Files != nil}); err != nil {
 		return
 	}
 	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)
@@ -137,6 +137,13 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			response.Error = "credential renewal failed"
 		}
 		_ = c.send(ctx, response)
+		return
+	}
+	if err == nil && first.Type == protocol.TypeHarnessPackage && h.service.HarnessService.Files != nil {
+		channel.Limit = securews.MaxMessage
+		<-h.authenticating
+		authSlot = false
+		h.serveHarnessPackages(ctx, c, first)
 		return
 	}
 	if err != nil || first.Type != protocol.TypeHeartbeat {
@@ -168,16 +175,24 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.log.Printf("device %s disconnected: %v", d.ID, err)
 	}
 }
-func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) error {
+func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot protocol.Message) error {
 	reported := []deviceservice.ReportedHarness{}
-	for _, a := range first.Harnesses {
+	for _, a := range snapshot.Harnesses {
 		reported = append(reported, deviceservice.ReportedHarness{Name: a.Name, Version: a.Version, Revision: a.Revision, Capabilities: a.Capabilities})
 	}
 	caps := []string{protocol.ExecutionProtocol, "conversation-attachments-v1"}
 	if c.canUpgrade {
 		caps = append(caps, protocol.CapabilityClientUpgrade)
 	}
-	if _, err := h.service.DeviceService.DeviceConnected(ctx, c.d, reported, caps); err != nil {
+	if snapshot.ManagedHarnesses {
+		caps = append(caps, protocol.CapabilityManagedHarnesses)
+	}
+	_, err := h.service.DeviceService.DeviceConnected(ctx, c.d, reported, caps)
+	return err
+}
+
+func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) error {
+	if err := h.reportHarnesses(ctx, c, first); err != nil {
 		return err
 	}
 	h.clientReconnected(c)
@@ -242,9 +257,13 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 		case m := <-incoming:
 			switch m.Type {
 			case protocol.TypeHeartbeat:
-				// Executor availability is frozen for this connection; capacity is a snapshot.
-				if !sameHarnesses(first.Harnesses, m.Harnesses) {
-					return errors.New("harness snapshot changed; reconnect required")
+				if !sameHarnesses(c.capacity.Harnesses, m.Harnesses) {
+					if !first.ManagedHarnesses || !m.ManagedHarnesses {
+						return errors.New("harness snapshot changed; reconnect required")
+					}
+					if err := h.reportHarnesses(ctx, c, m); err != nil {
+						return err
+					}
 				}
 				c.capacity = m
 				// Outstanding new bindings may not yet be visible in the received snapshot.

@@ -231,14 +231,23 @@ func runHarnesses(args []string) error {
 	fs := command.NewFlags("agentuse harnesses")
 	cfgPath := fs.String("config", endpointservice.DefaultPath(), "配置文件")
 	asJSON := fs.Bool("json", false, "输出 JSON")
+	install := fs.String("install", "", "导入用于本机调试的框架 ZIP")
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}
-	cfg, err := services.LoadConfig(*cfgPath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	cfg := harnessservice.Config{ConfigPath: *cfgPath}
+	if *install != "" {
+		reader, err := os.Open(*install)
+		if err != nil {
+			return err
+		}
+		defer reader.Close()
+		local := harnessservice.Service{Root: harnessservice.HarnessRoot(cfg)}
+		if _, err := local.Import(reader); err != nil {
+			return err
+		}
 	}
-	harnesses := harnessservice.ListHarnesses(cfg.HarnessConfig())
+	harnesses := harnessservice.ListHarnesses(cfg)
 	if *asJSON {
 		return command.PrintJSON(os.Stdout, harnesses)
 	}

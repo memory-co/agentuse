@@ -293,3 +293,32 @@ func ClearScopes(ctx context.Context, tx *gorm.DB, workspaceID, kind string, ids
 	return tx.WithContext(ctx).Where("workspace_id=? AND scope_kind=? AND scope_id IN (?)", workspaceID, kind, ids).
 		Delete(&models.FileUse{}).Error
 }
+
+// RestoreContent republishes verified bytes without changing any file_use
+// reference. Packaged system assets can also be restored onto a new volume.
+// The caller holds the writer lock.
+func (s *Service) RestoreContent(ctx context.Context, tx *gorm.DB, workspaceID, digest string, src io.ReadSeeker, size int64, relocate bool) error {
+	var blob models.File
+	if err := tx.WithContext(ctx).Take(&blob, "workspace_id=? AND sha256=?", workspaceID, digest).Error; err != nil {
+		return err
+	}
+	if blob.SizeBytes != size {
+		return fmt.Errorf("stored file size differs")
+	}
+	key, err := blobKey(workspaceID, digest)
+	if err != nil {
+		return err
+	}
+	kind, address := s.backend.Location(key)
+	moved := kind != blob.StorageBackend || address != string(blob.StoragePath)
+	if moved && !relocate {
+		return fmt.Errorf("file storage location does not match the configured backend")
+	}
+	if err := s.publishBlob(ctx, key, src, digest, size); err != nil {
+		return err
+	}
+	if moved {
+		return tx.WithContext(ctx).Model(&blob).Updates(map[string]any{"storage_backend": kind, "storage_path": address}).Error
+	}
+	return nil
+}

@@ -18,6 +18,8 @@ import (
 var ErrLocalBusy = errors.New("session execution is busy or no longer active")
 
 type Request struct {
+	adapter           harness.Adapter
+	sessionID         string
 	resourceToken     string
 	Model             string   `json:"model,omitempty"`
 	AgentInstructions string   `json:"agent_instructions,omitempty"`
@@ -101,9 +103,21 @@ func (s *Service) startSession(ctx context.Context, id, conversation string, req
 	} else if request.agentVersionID == "" {
 		return Run{}, fmt.Errorf("agent version is required")
 	}
-	adapter, err := s.Harness.Resolve(request.Harness)
-	if err != nil {
-		return Run{}, err
+	adapter := request.adapter
+	var err error
+	if adapter.Path == "" {
+		if target != "" {
+			var session session.Session
+			session, err = s.Sessions.Session(ctx, id, conversation, target)
+			if err == nil {
+				adapter, err = s.Harness.ResolveRevision(session.Harness, session.HarnessRevision)
+			}
+		} else {
+			adapter, err = s.Harness.Resolve(request.Harness)
+		}
+		if err != nil {
+			return Run{}, err
+		}
 	}
 	s.localMu.Lock()
 	if s.localCtx.Err() != nil {
@@ -312,12 +326,9 @@ func (s *Service) controlSession(ctx context.Context, id, conversation, session,
 	s.localMu.Unlock()
 	if execution == nil {
 		if action == "cancel" {
-			adapter, e := s.Harness.Resolve(metadata.Harness)
+			adapter, e := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision)
 			if e != nil {
 				return nil, e
-			}
-			if metadata.HarnessRevision != adapter.Revision {
-				return nil, fmt.Errorf("session adapter revision is not active")
 			}
 			events := harness.EventsPath(sessionWorkspace(s.Sessions.Root, id, conversation), session)
 			if e = harness.Cancel(adapter, events); e != nil {
@@ -396,12 +407,9 @@ func (s *Service) SessionStatus(ctx context.Context, id, conversation, session s
 	if err != nil {
 		return nil, err
 	}
-	adapter, err := s.Harness.Resolve(metadata.Harness)
+	adapter, err := s.Harness.ResolveRevision(metadata.Harness, metadata.HarnessRevision)
 	if err != nil {
 		return nil, err
-	}
-	if adapter.Revision != metadata.HarnessRevision {
-		return nil, fmt.Errorf("session adapter revision is not active")
 	}
 	return s.Harness.Status(ctx, adapter, harness.EventsPath(sessionWorkspace(s.Sessions.Root, id, conversation), session))
 }

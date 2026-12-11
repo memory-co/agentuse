@@ -34,6 +34,7 @@ func runDaemonForMulti(t *testing.T, c *agentuse.Client, user, home, cli, fake s
 		count = 2
 	}
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": hs})
+	publishTestHarnesses(t, cfg, c)
 	cmd := exec.Command(cli, "register", "-server", c.BaseURL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
 	cmd.Env = e2eutil.Env(home)

@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import tarfile
+import zipfile
 
 ADAPTERS = ('codex', 'claudecode', 'agy', 'pi')
 
@@ -35,10 +36,28 @@ def build(output, adapter):
     return target
 
 
+def build_zip(output, adapter):
+    root = Path(__file__).resolve().parent / 'harness' / adapter
+    output.mkdir(parents=True, exist_ok=True)
+    target = output / f'{adapter}.zip'
+    entries = ('harnessctl', 'manifest.json', 'event.schema.json', 'EVENT.md', 'README.md', 'LICENSE')
+    files = sorted([*(root / file for file in entries), *(root / 'lib').glob('*.py')])
+    with zipfile.ZipFile(target, 'w') as archive:
+        for path in files:
+            if path.is_symlink():
+                raise ValueError('distribution may not contain symlinks: ' + str(path))
+            info = zipfile.ZipInfo(path.relative_to(root).as_posix())
+            info.create_system = 3
+            info.external_attr = (0o100755 if path.name == 'harnessctl' else 0o100644) << 16
+            archive.writestr(info, path.read_bytes())
+    return target
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, default=Path(__file__).resolve().parent / 'dist')
     parser.add_argument('--adapter', choices=ADAPTERS, help='omit to build each adapter separately')
+    parser.add_argument('--zip', action='store_true', help='build Server-embedded ZIPs')
     args = parser.parse_args()
     for adapter in (args.adapter,) if args.adapter else ADAPTERS:
-        print(build(args.output_dir, adapter))
+        print((build_zip if args.zip else build)(args.output_dir, adapter))
