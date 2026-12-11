@@ -235,14 +235,14 @@ func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
 	ctx := context.Background()
 	client := agentuse.New(e.ts.URL, token)
 	team, err := client.CreateWorkspace(ctx, agentuse.CreateWorkspaceRequest{Name: "Product"})
-	if err != nil || team.ItemCode != "issue" || team.ItemName != "问题" {
+	if err != nil || team.ItemCode != "issue" || team.ItemName != "问题" || team.ItemIcon != "list-checks" {
 		t.Fatal(team, err)
 	}
 	root := "/api/workspaces/" + team.ID
 	if status := e.code(token, "PUT", root+"/members/"+member.ID, agentuse.WorkspaceMemberRequest{Role: "user"}); status != 204 {
 		t.Fatal(status)
 	}
-	req := agentuse.UpdateItemDefinitionRequest{ItemCode: "requirement", ItemName: "需求"}
+	req := agentuse.UpdateItemDefinitionRequest{ItemCode: "requirement", ItemName: "需求", ItemIcon: "clipboard-list"}
 	if status := e.code(memberToken, "PUT", root+"/item-definition", req); status != 403 {
 		t.Fatal(status)
 	}
@@ -251,12 +251,22 @@ func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
 			t.Fatal(bad, status)
 		}
 	}
+	badIcon := req
+	badIcon.ItemIcon = "unknown-icon"
+	if status := e.code(token, "PUT", root+"/item-definition", badIcon); status != 400 {
+		t.Fatal(status)
+	}
 	saved, err := client.UpdateItemDefinition(ctx, team.ID, req)
-	if err != nil || saved.ItemName != req.ItemName || saved.ItemCode != req.ItemCode || saved.Name != team.Name {
+	if err != nil || saved.ItemName != req.ItemName || saved.ItemCode != req.ItemCode || saved.ItemIcon != req.ItemIcon || saved.Name != team.Name {
 		t.Fatal(saved, err)
 	}
+	updated, err := client.UpdateItemDefinition(ctx, team.ID, agentuse.UpdateItemDefinitionRequest{ItemCode: req.ItemCode, ItemName: req.ItemName})
+	if err != nil || updated.ItemIcon != req.ItemIcon {
+		t.Fatal(updated, err)
+	}
 	list, err := agentuse.New(e.ts.URL, memberToken).ListWorkspaces(ctx)
-	if err != nil || len(list) != 2 || list[0].ItemCode != "issue" || list[1].ItemCode != req.ItemCode {
+	if err != nil || len(list) != 2 || list[0].ItemCode != "issue" || list[0].ItemIcon != "list-checks" ||
+		list[1].ItemCode != req.ItemCode || list[1].ItemIcon != req.ItemIcon {
 		t.Fatal(err, list)
 	}
 	var created agentuse.IssueDetail

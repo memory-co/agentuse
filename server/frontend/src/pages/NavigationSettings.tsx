@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Pin, PinOff } from 'lucide-react';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n';
-import { destinations, useNavigationSurface, type NavigationSurface } from '@/lib/navigation';
+import { useNavigationSurface, type NavigationSurface } from '@/lib/navigation';
 import { useNavigationView } from '@/services/views';
 
 export function NavigationSettings() {
@@ -21,12 +21,12 @@ export function NavigationSettings() {
 
 function NavigationOrder({ surface }: { surface: NavigationSurface }) {
   const t = useT();
-  const { entries, view, save, canEdit } = useNavigationView(surface);
+  const { entries, available, view, save, canEdit } = useNavigationView(surface);
   if (view.isPending) return <Loading />;
   if (!view.data) return <ErrorState error={view.error} />;
 
   const ids = entries.map(item => item.id);
-  const unpinned = surface === 'mobile' ? destinations.filter(item => !ids.includes(item.id)) : [];
+  const unpinned = surface === 'mobile' ? available.filter(item => !ids.includes(item.id)) : [];
   const move = (from: number, to: number) => {
     const next = [...ids];
     const [entry] = next.splice(from, 1);

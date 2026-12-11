@@ -5,6 +5,7 @@ import "regexp"
 const (
 	DefaultItemCode   = "issue"
 	DefaultItemName   = "问题"
+	DefaultItemIcon   = "list-checks"
 	ItemCodePattern   = "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
 	MaxItemCodeLength = 32
 	MaxItemNameLength = 40
@@ -23,4 +24,13 @@ func ValidItemCode(code string) bool {
 		return false
 	}
 	return true
+}
+
+func ValidItemIcon(icon string) bool {
+	switch icon {
+	case DefaultItemIcon, "circle-help", "list-todo", "clipboard-list", "bug", "lightbulb", "target", "flag":
+		return true
+	default:
+		return false
+	}
 }

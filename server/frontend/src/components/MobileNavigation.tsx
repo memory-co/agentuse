@@ -4,15 +4,14 @@ import { ErrorState } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n';
-import { destinations } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { workspaceHref } from '@/lib/workspace';
 import { useNavigationView } from '@/services/views';
 
 export function MobileNavigation({ section }: { section: string }) {
   const t = useT();
-  const { entries } = useNavigationView('mobile');
-  const moreActive = section === 'more' || (destinations.some(item => item.id === section) && !entries.some(item => item.id === section));
+  const { entries, available } = useNavigationView('mobile');
+  const moreActive = section === 'more' || (available.some(item => item.id === section) && !entries.some(item => item.id === section));
   const itemClass = 'grid min-h-11 min-w-10 flex-1 shrink-0 content-center justify-items-center gap-0.5 rounded-full px-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent focus-visible:outline-ring focus-visible:-outline-offset-2 aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground';
   return <nav aria-label={t('nav.main')}
     className="absolute inset-x-3 bottom-[calc(.5rem+env(safe-area-inset-bottom))] z-10 flex items-stretch rounded-full border bg-background/95 p-1 shadow-(--floating-shadow) backdrop-blur-xl">
@@ -33,10 +32,10 @@ export function MobileNavigation({ section }: { section: string }) {
 export function MorePage() {
   const t = useT();
   const [search, setSearch] = useState('');
-  const { entries, view, save, canEdit } = useNavigationView('mobile');
+  const { entries, available, view, save, canEdit } = useNavigationView('mobile');
   const pinned = entries.map(item => item.id);
   const term = search.trim().toLocaleLowerCase();
-  const visible = destinations.filter(({ id, label }) => t(label).toLocaleLowerCase().includes(term) || id.includes(term));
+  const visible = available.filter(({ id, label }) => t(label).toLocaleLowerCase().includes(term) || id.includes(term));
 
   return <section className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">

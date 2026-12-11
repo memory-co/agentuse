@@ -4,7 +4,7 @@ An item records work to deliver, including its objective, acceptance criteria, a
 
 ### Workspace definition and URL
 
-Workspace administrators set `item_code` and `item_name` in **Settings → Workspace → General**. The default is `issue` and 「问题」, displayed as Issue in English. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{workspace_id}/requirement` and a record is `/{workspace_id}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
+Workspace administrators set `item_code`, `item_name`, and `item_icon` in **Settings → Workspace → General**. Defaults are `issue`, 「问题」 displayed as Issue in English, and the checklist icon (`list-checks`). The icon appears in desktop and mobile item navigation. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{workspace_id}/requirement` and a record is `/{workspace_id}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
 
 Codes start with a lowercase letter and can contain lowercase letters, digits, and hyphens up to 32 characters. System route names are reserved. Old `/issues` web links resolve to the configured route. The stable `/api/issues` and workspace-scoped `/issues` APIs remain available for SDK calls.
 
@@ -29,7 +29,7 @@ Followers can read the item and its published updates. Conversation access still
 
 | Table | Key fields | Responsibility |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`, `item_name` | Workspace URL segment and display name |
+| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`, `item_name`, `item_icon` | Workspace URL segment, display name, and navigation icon |
 | [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `workspace_id`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
 | [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
@@ -45,7 +45,7 @@ Use the prefix `/api/workspaces/{workspace_id}`. Substitute the workspace code f
 
 | Task | Method and path |
 | --- | --- |
-| Configure the workspace definition | `PUT /item-definition` with `item_code` and `item_name` |
+| Configure the workspace definition | `PUT /item-definition` with `item_code` and `item_name`. Include `item_icon` to update the icon |
 | Create, list, or read | `POST /{item_code}`, `GET /{item_code}`, `GET /{item_code}/{issue_id}` |
 | Read or change followers | `GET /{item_code}/{issue_id}/followers`, `PUT` or `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
 | List or mark followed activity as read | `GET /{item_code}/inbox`, `PUT /{item_code}/{issue_id}/inbox/read` with `kind` and `activity_seq` |

@@ -2831,7 +2831,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 修改工作区条目的名称及 URL 代码 */
+        /** 修改工作区条目的名称、URL 代码和导航图标 */
         put: operations["update-item-definition"];
         post?: never;
         delete?: never;
@@ -3906,6 +3906,8 @@ export interface components {
         };
         UpdateItemDefinitionRequest: {
             item_code: string;
+            /** @enum {string} */
+            item_icon?: "list-checks" | "circle-help" | "list-todo" | "clipboard-list" | "bug" | "lightbulb" | "target" | "flag";
             item_name: string;
         };
         User: {
@@ -3940,6 +3942,8 @@ export interface components {
             /** Format: int64 */
             created_at: number;
             item_code: string;
+            /** @enum {string} */
+            item_icon: "list-checks" | "circle-help" | "list-todo" | "clipboard-list" | "bug" | "lightbulb" | "target" | "flag";
             item_name: string;
             name: string;
             /** @enum {string} */

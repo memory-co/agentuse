@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
-import { orderedNavigation, type NavigationSurface } from '@/lib/navigation';
+import { orderedNavigation, useDestinations, type NavigationSurface } from '@/lib/navigation';
 
 type DTO = components['schemas'];
 type IssueConfig = DTO['IssueViewConfig'];
@@ -69,6 +69,7 @@ export function useNavigationView(surface: NavigationSurface) {
     },
   });
 
-  const entries = orderedNavigation(surface, view.data?.items);
-  return { entries, view, save, canEdit: view.isSuccess && !save.isPending };
+  const available = useDestinations();
+  const entries = orderedNavigation(surface, available, view.data?.items);
+  return { entries, available, view, save, canEdit: view.isSuccess && !save.isPending };
 }

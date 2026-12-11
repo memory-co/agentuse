@@ -4,7 +4,7 @@
 
 ### 工作区定义与 URL
 
-工作区管理员在 **设置 → 工作区 → 常规** 中保存 `item_code` 和 `item_name`。默认是 `issue` 和「问题」。显示名称用于导航、列表和会话中的切换按钮。代码是实际路径段，例如设置为 `requirement` 后，列表地址为 `/{workspace_id}/requirement`，详情为 `/{workspace_id}/requirement/{issue_id}`。修改定义保留所有条目编号和内容。
+工作区管理员在 **设置 → 工作区 → 常规** 中保存 `item_code`、`item_name` 和 `item_icon`。默认是 `issue`、「问题」和清单图标（`list-checks`）。图标用于桌面与手机的条目导航。显示名称用于导航、列表和会话中的切换按钮。代码是实际路径段，例如设置为 `requirement` 后，列表地址为 `/{workspace_id}/requirement`，详情为 `/{workspace_id}/requirement/{issue_id}`。修改定义保留所有条目编号和内容。
 
 代码以小写字母开头，可包含小写字母、数字和连字符，最多 32 个字符，避开系统保留路径。已有 `/issues` 网页链接会转到当前代码，稳定的 `/api/issues` 接口及工作区下的 `/issues` API 继续服务 SDK。
 
@@ -29,7 +29,7 @@
 
 | 表 | 关键字段 | 职责 |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`、`item_name` | 工作区的路径代码和显示名称 |
+| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`、`item_name`、`item_icon` | 工作区的路径代码、显示名称和导航图标 |
 | [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`、`workspace_id`、`owner`、`conversation_id`、`deleted_at` | 条目身份、创建人、会话绑定、状态和删除标记 |
 | [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`、`level` | 每人一条关注记录，保存通知范围及各类活动的未读进度 |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
@@ -45,7 +45,7 @@
 
 | 场景 | 方法与路径 |
 | --- | --- |
-| 配置工作区条目 | `PUT /item-definition`，提交 `item_code` 和 `item_name` |
+| 配置工作区条目 | `PUT /item-definition`，提交 `item_code` 和 `item_name`，可带 `item_icon` 更新图标 |
 | 创建、列表和详情 | `POST /{item_code}`、`GET /{item_code}`、`GET /{item_code}/{issue_id}` |
 | 查询和修改关注 | `GET /{item_code}/{issue_id}/followers`、`PUT` 或 `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
 | 读取和标记关注动态 | `GET /{item_code}/inbox`、`PUT /{item_code}/{issue_id}/inbox/read`，提交 `kind` 和 `activity_seq` |

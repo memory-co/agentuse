@@ -37,7 +37,7 @@ func (s *Service) Role(ctx context.Context, id, user string) (string, error) {
 func (s *Service) List(ctx context.Context, user string) ([]sdk.Workspace, error) {
 	items := []sdk.Workspace{}
 	err := s.DB.WithContext(ctx).Table("workspaces w").
-		Select("w.id, w.name, m.role, w.created_at, w.item_code, w.item_name").
+		Select("w.id, w.name, m.role, w.created_at, w.item_code, w.item_name, w.item_icon").
 		Joins("JOIN workspace_members m ON m.workspace_id=w.id").
 		Where("m.user_id=?", user).Order("w.name,w.id").Scan(&items).Error
 	return items, err
@@ -57,7 +57,7 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 		return sdk.Workspace{}, err
 	}
 	record := models.Workspace{ID: uuid.NewString(), Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
-		ItemCode: scope.DefaultItemCode, ItemName: scope.DefaultItemName}
+		ItemCode: scope.DefaultItemCode, ItemName: scope.DefaultItemName, ItemIcon: scope.DefaultItemIcon}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Workspace{}, err
@@ -74,7 +74,7 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 
 func workspaceView(record models.Workspace) sdk.Workspace {
 	return sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin,
-		ItemCode: record.ItemCode, ItemName: record.ItemName}
+		ItemCode: record.ItemCode, ItemName: record.ItemName, ItemIcon: record.ItemIcon}
 }
 
 func (s *Service) ItemCode(ctx context.Context, workspaceID string) (string, error) {
@@ -91,6 +91,9 @@ func (s *Service) UpdateItemDefinition(ctx context.Context, actor string, req sd
 	if !utf8.ValidString(req.ItemName) || req.ItemName == "" || utf8.RuneCountInString(req.ItemName) > scope.MaxItemNameLength ||
 		strings.IndexFunc(req.ItemName, unicode.IsControl) >= 0 {
 		return sdk.Workspace{}, errors.New("条目名称须包含 1–40 个可显示字符")
+	}
+	if req.ItemIcon != "" && !scope.ValidItemIcon(req.ItemIcon) {
+		return sdk.Workspace{}, errors.New("条目图标无效")
 	}
 	id := scope.ID(ctx)
 	tx, err := database.Begin(ctx, s.DB)
@@ -110,7 +113,10 @@ func (s *Service) UpdateItemDefinition(ctx context.Context, actor string, req sd
 		return sdk.Workspace{}, err
 	}
 	record.ItemCode, record.ItemName = req.ItemCode, req.ItemName
-	if err := tx.Model(&record).Select("item_code", "item_name").Updates(&record).Error; err != nil {
+	if req.ItemIcon != "" {
+		record.ItemIcon = req.ItemIcon
+	}
+	if err := tx.Model(&record).Select("item_code", "item_name", "item_icon").Updates(&record).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
 	return workspaceView(record), tx.Commit().Error

@@ -36,7 +36,16 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0010_v4_item_followers", Migrate: migrateItemFollowers},
 		{ID: "0011_v4_harness_packages", Migrate: migrateHarnessPackages},
 		{ID: "0012_v4_custom_harness_names", Migrate: migrateCustomHarnessNames},
+		{ID: "0013_v4_workspace_item_icon", Migrate: migrateWorkspaceItemIcon},
 	}
+}
+
+func migrateWorkspaceItemIcon(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasColumn(&models.Workspace{}, "ItemIcon") {
+		return nil
+	}
+	return m.AddColumn(&models.Workspace{}, "ItemIcon")
 }
 
 func migrateHarnessPackages(db *gorm.DB) error {

@@ -394,7 +394,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	bind("GET", "/api/workspaces", "list-workspaces", "列出账号加入的工作区", "workspace", user, nil, []agentuse.Workspace{}, 200, s.handleListWorkspaces)
 	bind("POST", "/api/workspaces", "create-workspace", "创建工作区", "workspace", admin, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 201, s.handleCreateWorkspace)
-	bind("PUT", "/api/workspaces/{workspace_id}/item-definition", "update-item-definition", "修改工作区条目的名称及 URL 代码", "workspace", apiAccess{security: config.Security}, agentuse.UpdateItemDefinitionRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleUpdateItemDefinition)))
+	bind("PUT", "/api/workspaces/{workspace_id}/item-definition", "update-item-definition", "修改工作区条目的名称、URL 代码和导航图标", "workspace", apiAccess{security: config.Security}, agentuse.UpdateItemDefinitionRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleUpdateItemDefinition)))
 	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	return api.OpenAPI()

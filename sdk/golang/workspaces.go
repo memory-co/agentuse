@@ -12,6 +12,7 @@ type Workspace struct {
 	Role      string `json:"role" enum:"admin,user"`
 	ItemCode  string `json:"item_code"`
 	ItemName  string `json:"item_name"`
+	ItemIcon  string `json:"item_icon" enum:"list-checks,circle-help,list-todo,clipboard-list,bug,lightbulb,target,flag"`
 	CreatedAt int64  `json:"created_at"`
 }
 
@@ -22,6 +23,7 @@ type CreateWorkspaceRequest struct {
 type UpdateItemDefinitionRequest struct {
 	ItemCode string `json:"item_code" maxLength:"32"`
 	ItemName string `json:"item_name" maxLength:"40"`
+	ItemIcon string `json:"item_icon,omitempty" enum:"list-checks,circle-help,list-todo,clipboard-list,bug,lightbulb,target,flag"`
 }
 
 type WorkspaceMemberRequest struct {

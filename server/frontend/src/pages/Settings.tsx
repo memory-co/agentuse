@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ErrorState } from '@/components/Shared';
 import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
@@ -14,6 +15,7 @@ import { useUpdateItemDefinition, type ItemDefinition, type Workspace } from '@/
 import type { User } from '@/lib/types';
 import { defaultItemCode, defaultItemName, workspaceHref } from '@/lib/workspace';
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
+import { itemIconName, itemIcons } from '@/lib/item-icons';
 
 export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
 
@@ -157,12 +159,20 @@ function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canE
   const t = useT();
   const update = useUpdateItemDefinition(workspace.workspace_id);
   const fieldID = useId();
-  const [draft, setDraft] = useState<ItemDefinition>();
-  const current = { item_code: workspace.item_code || defaultItemCode, item_name: workspace.item_name || defaultItemName };
+  const [draft, setDraft] = useState<Required<ItemDefinition>>();
+  const current = {
+    item_code: workspace.item_code || defaultItemCode,
+    item_name: workspace.item_name || defaultItemName,
+    item_icon: itemIconName(workspace.item_icon),
+  };
   const values = draft ?? current;
   const name = values.item_name.trim();
   const validCode = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(values.item_code);
-  const changed = values.item_code !== current.item_code || name !== current.item_name;
+  const changed = values.item_code !== current.item_code || name !== current.item_name || values.item_icon !== current.item_icon;
+  const Icon = itemIcons[values.item_icon].icon;
+  const iconOptions = Object.entries(itemIcons).map(([value, option]) => ({
+    value, icon: option.icon, label: t(option.label),
+  }));
   const editable = canEdit && !update.isPending;
   return <form className="grid gap-3" onSubmit={event => {
     event.preventDefault();
@@ -188,6 +198,19 @@ function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canE
             onChange={event => setDraft({ ...values, item_code: event.target.value })} />
           <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground @lg:justify-self-end">/{workspace.workspace_id}/{values.item_code}</code>
         </div>
+      </div>
+      <div className={settingsRow}>
+        <label id={`${fieldID}-icon-label`} className="font-medium" htmlFor={`${fieldID}-icon`}>{t('workspace.itemIcon')}</label>
+        <Select value={values.item_icon} items={iconOptions} disabled={!editable}
+          onValueChange={value => { if (value) setDraft({ ...values, item_icon: value }); }}>
+          <SelectTrigger id={`${fieldID}-icon`} aria-labelledby={`${fieldID}-icon-label`} className="w-full">
+            <Icon aria-hidden="true" /><SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            {iconOptions.map(({ value, icon: OptionIcon, label }) =>
+              <SelectItem key={value} value={value}><OptionIcon aria-hidden="true" />{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
     </div>
     {update.isError && <ErrorState error={update.error} />}
