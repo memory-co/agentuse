@@ -10,7 +10,7 @@
 
 `harnessctl/3` 提供 `init`、`send`、`status`、`reply` 和 `cancel`。声明 `models` 的适配器可在 `init` 前查询当前账号和工作目录下的可选模型，返回的 ID 可直接用于 `init --model`。Client 通过追加写入的 JSONL 读取执行事实。`accepted` 记录适配器确认的 `input_id` 和 `run_id`，同一 Run 可以受理多条输入。`message` 保存完整正文，`request` 记录审批和提问的状态，`result` 记录终态及覆盖的输入。前四类事件可靠落盘，`log` 是可丢弃的进度和诊断信息。一次发送的终态以 `result` 为准。
 
-对话里的执行用时可以展开推理过程，按顺序显示 `thinking.process` 的公开思考摘要和 `pretty.trace` 的操作明细。适配器把本轮 `message` 的最终快照汇总到 `result.output`，由会话统一显示回复正文。各条快照可以在原始日志中查看。 [事件契约](../../../harnessctl/EVENT.md)
+对话里的推理过程在运行中默认展开，执行结束后自动折叠，点击执行用时可以回看。过程按顺序显示 `thinking.process` 的公开思考摘要和 `pretty.trace` 的操作明细。适配器把本轮 `message` 的最终快照汇总到 `result.output`，由会话统一显示回复正文。各条快照可以在原始日志中查看。 [事件契约](../../../harnessctl/EVENT.md)
 
 ### 和 ACP 的区别
 

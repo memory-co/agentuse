@@ -172,14 +172,18 @@ function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   </details>;
 }
 
-export function RunProcess({ conversationId, runId, enabled }: { conversationId: string; runId: string; enabled: boolean }) {
+export function RunProcess({ conversationId, runId, enabled, live = false }: {
+  conversationId: string; runId: string; enabled: boolean; live?: boolean;
+}) {
   const t = useT();
   const query = useRunProcess(conversationId, runId, enabled);
   const blocks = processBlocks(query.data?.pages.flatMap(page => page.events) ?? []);
   if (query.isPending) return <Loading />;
   if (query.isError && !query.data) return <ErrorState error={query.error} />;
   return <div className="grid gap-3 pt-2">
-    {blocks.length === 0 && <p className="py-3 text-xs text-muted-foreground">{t('run.noProcess')}</p>}
+    {blocks.length === 0 && <p className="py-3 text-xs text-muted-foreground" role={live ? 'status' : undefined}>
+      {t(live ? 'run.processWaiting' : 'run.noProcess')}
+    </p>}
     {blocks.map(block => {
       if (block.kind === 'large') return <LargeProcessEvent key={block.id} {...block} conversationId={conversationId} runId={runId} />;
       if (block.kind === 'thinking') return <section key={block.id} className="min-w-0 rounded-lg bg-muted/50 px-3 py-2.5">

@@ -141,8 +141,11 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     onSuccess: fileDraft.clear,
   });
   const { settled, closed, statusLabel: actionLabel, deleteText, resolve, remove } = useConversationActions(id, q.data?.conversation);
+  const messageScroll = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const count = q.data?.messages.length ?? 0;
+  const hasActiveRun = q.data?.runs.some(isActiveRun) ?? false;
   const paneHeader = (action?: ReactNode) => header &&
     <header className="workspace-pane-header flex-nowrap">
       <div className="flex min-w-0 items-center gap-2">
@@ -155,9 +158,20 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     if (!issueView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
     } else if (!issueView && selectedRound === undefined) {
+      followLatest.current = true;
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [count, issueView, selectedMessage, selectedRound]);
+  }, [count, id, issueView, selectedMessage, selectedRound]);
+  useEffect(() => {
+    const scroll = messageScroll.current;
+    const content = bottom.current?.parentElement;
+    if (!scroll || !content || !hasActiveRun || issueView || selectedMessage || selectedRound !== undefined) return;
+    const observer = new ResizeObserver(() => {
+      if (followLatest.current) scroll.scrollTop = scroll.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hasActiveRun, id, issueView, selectedMessage, selectedRound]);
   useEffect(() => {
     if (sidebarOpen && !sidebarOverlay) sidebarPane.current?.focus({ preventScroll: true });
   }, [sidebarOpen, sidebarOverlay]);
@@ -249,7 +263,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       ? <div className="p-4">{linkedIssue.isError ? <ErrorState error={linkedIssue.error} /> : <Loading />}</div>
       : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-sm text-muted-foreground">{t('v4.unboundIssue')}</p>
     : (
-    <div className="conversation-scroll min-h-0 flex-1 overflow-y-auto">
+    <div ref={messageScroll} className="conversation-scroll min-h-0 flex-1 overflow-y-auto" onScroll={({ currentTarget }) => {
+      followLatest.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 48;
+    }}>
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", columnWidth)}>
         {!issueDetail && !x.issue_id && toolbar}
 
@@ -475,6 +491,10 @@ function QuestionView({ q, conversation, canManage }: { q: Question; conversatio
 
 type RunViewProps = { run: Run; messages: Message[]; round?: number; conversation: ConversationScope; canManage: boolean; onOpenFile: (file: Attachment) => void };
 
+function isActiveRun(run: Run) {
+  return run.status === 'running' || run.status === 'waiting';
+}
+
 const runSummaryStyles = {
   running: { Icon: LoaderCircle, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
   waiting: { Icon: CircleHelp, className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300' },
@@ -499,7 +519,10 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
  const t = useT();
  const locale = useLocale();
  const [open, setOpen] = useState(false);
- const [processOpen, setProcessOpen] = useState(false);
+ const active = isActiveRun(run);
+ // A manual toggle applies to the current phase. Completion starts collapsed.
+ const [processOverride, setProcessOverride] = useState<{ active: boolean; open: boolean }>();
+ const processOpen = processOverride?.active === active ? processOverride.open : active;
  const processId = useId();
  const { Icon, className } = runSummaryStyles[run.status];
  const status = t(`run.status.${run.status}`);
@@ -510,7 +533,7 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
  return <div className={inline ? 'contents' : 'min-w-0'} data-run-id={run.id}>
   <div className="inline-flex min-w-0 max-w-full items-center gap-1">
     <button type="button" title={processLabel} aria-label={`${summary} · ${processLabel}`} aria-expanded={processOpen}
-      aria-controls={processId} data-run-summary onClick={() => setProcessOpen(value => !value)} className={cn(
+      aria-controls={processId} data-run-summary onClick={() => setProcessOverride({ active, open: !processOpen })} className={cn(
       'inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       className,
     )}>
@@ -549,7 +572,7 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
   </div>
   <div id={processId} role="region" aria-label={t('run.process')} hidden={!processOpen}
     className="min-w-0 basis-full pb-2" data-inline-run-process>
-    {processOpen && <RunProcess conversationId={conversation.id} runId={run.id} enabled />}
+    {processOpen && <RunProcess conversationId={conversation.id} runId={run.id} enabled live={active} />}
   </div>
  </div>;
 }
@@ -558,7 +581,7 @@ function RunDetails({run,messages,round,conversation,canManage,onOpenFile}:RunVi
  const t=useT();
  const details = useRunDetails(conversation.id, run.id);
  const cancel=useCancelRun(conversation,run.id);
- const active=['running','waiting'].includes(run.status);
+ const active=isActiveRun(run);
  const inputs = details.data?.inputs.filter(input => round === undefined || messages.some(message => message.id === input.message_id)) ?? [];
  const output = details.data?.run.output;
  const error = details.data?.run.error;
