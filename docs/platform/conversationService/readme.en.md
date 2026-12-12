@@ -60,7 +60,7 @@ Message attachments pin a file revision. The [file service](../fileService/readm
 
 ### 5. APIs
 
-Prefix the resource paths below with `/apis/agentuse.io/v1/namespaces/{namespace}`. For request and response fields and authorization, see the server's [interactive API reference](../../server/api.md).
+Prefix the resource paths below with `/apis/agentuse.net/v1/namespaces/{namespace}`. For request and response fields and authorization, see the server's [interactive API reference](../../server/api.md).
 
 For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md).
 
@@ -76,7 +76,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Rename, resolve, reopen, or delete | `PATCH /conversations/{id}`, `POST /conversations/{id}/resolve` or `/reopen`, and `DELETE /conversations/{id}`. Deleting a tree with children requires `recursive=true` |
 | Read or write conversation files | `GET / POST /conversations/{id}/attachments`, `GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
-The coordinator uses `context conversation executors`, `create --executor N MESSAGE`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/apis/agentuse.io/v1/namespaces/{namespace}/browser/ws`.
+The coordinator uses `context conversation executors`, `create --executor N MESSAGE`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/apis/agentuse.net/v1/namespaces/{namespace}/browser/ws`.
 
 ### Related docs
 

@@ -10,8 +10,8 @@ Create a conversation using the workspace-scoped API, then send a message. Authe
 
 Send `Accept: application/vnd.agentuse.dto+json` with both requests. Use the workspace ID for `{namespace}`.
 
-- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations` with a body such as `{"mode":"single"}`.
-- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages` with a body like this.
+- `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations` with a body such as `{"mode":"single"}`.
+- `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages` with a body like this.
 
 ```json
 {

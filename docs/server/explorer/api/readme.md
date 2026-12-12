@@ -10,8 +10,8 @@
 
 两个请求都带上 `Accept: application/vnd.agentuse.dto+json`，`{namespace}` 填工作区标识。
 
-- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations`，请求体可用 `{"mode":"single"}`。
-- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages`，请求体示例如下。
+- `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations`，请求体可用 `{"mode":"single"}`。
+- `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages`，请求体示例如下。
 
 ```json
 {

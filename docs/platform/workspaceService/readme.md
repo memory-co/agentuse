@@ -14,7 +14,7 @@
 
 会话、问题、设备、Agent、资产 和执行记录归属各自的 `workspace_id`。绑定问题和会话、为 Agent 选择设备等操作按同一空间校验目标记录。账号身份在实例内通用，账号加入的工作空间和各空间角色由 `workspace_members` 记录。
 
-浏览器从 `GET /api/v1/namespaces` 获取当前账号加入的空间。深链接使用 `/{namespace}/...`，业务请求使用 `/apis/agentuse.io/v1/namespaces/{namespace}/...`。从头像菜单切换空间时，前端切换查询缓存和浏览器 WebSocket 订阅。通知指向该空间里发生变化的资源，读取详情时再检查权限。
+浏览器从 `GET /api/v1/namespaces` 获取当前账号加入的空间。深链接使用 `/{namespace}/...`，业务请求使用 `/apis/agentuse.net/v1/namespaces/{namespace}/...`。从头像菜单切换空间时，前端切换查询缓存和浏览器 WebSocket 订阅。通知指向该空间里发生变化的资源，读取详情时再检查权限。
 
 `{namespace}` 填工作区标识（如 `default`），数据库仍使用 `workspace_id`。网页读取 Namespace 列表，创建工作区时发送 `Accept: application/vnd.agentuse.dto+json`。
 

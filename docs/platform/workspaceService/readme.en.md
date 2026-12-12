@@ -14,7 +14,7 @@
 
 Conversations, Issues, devices, Agents, assets, and execution records each belong to a `workspace_id`. Binding an Issue to a conversation or selecting a device for an Agent checks ownership within that workspace. An account has one instance-wide login identity. The `workspace_members` table records which workspaces the account joins and its role in each.
 
-The browser loads memberships from `GET /api/v1/namespaces`. Deep links use `/{namespace}/...`, while workspace API requests use `/apis/agentuse.io/v1/namespaces/{namespace}/...`. Switching workspaces from the avatar menu changes the browser query cache and WebSocket subscription. Notifications identify changed resources in that space. Reading a resource still requires its normal access checks.
+The browser loads memberships from `GET /api/v1/namespaces`. Deep links use `/{namespace}/...`, while workspace API requests use `/apis/agentuse.net/v1/namespaces/{namespace}/...`. Switching workspaces from the avatar menu changes the browser query cache and WebSocket subscription. Notifications identify changed resources in that space. Reading a resource still requires its normal access checks.
 
 Use the workspace ID (for example, `default`) as `{namespace}`. The database keeps `workspace_id`. The web app reads a Namespace list and sends `Accept: application/vnd.agentuse.dto+json` when creating a workspace.
 

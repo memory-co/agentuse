@@ -43,7 +43,7 @@ kubectl get agents,items,runs -n default
 先在设备详情中确认已启用的执行框架。从 `kubectl get devices` 复制设备名称，替换下面的两处示例值。保存为 `assistant.yaml`。
 
 ```yaml
-apiVersion: agentuse.io/v1
+apiVersion: agentuse.net/v1
 kind: Agent
 metadata:
   name: assistant
@@ -83,7 +83,7 @@ kubectl get agent assistant -o yaml
 
 设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。设备登记后才有机会读到 SN，多台虚拟机可能上报相同值，详见[设备服务](../deviceService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
 
-资源前缀是 `/apis/agentuse.io/v1/namespaces/{namespace}`。下表中的路径都相对于此前缀。一次性动作单独调用，重复 Apply 不会重置设备或取消任务。
+资源前缀是 `/apis/agentuse.net/v1/namespaces/{namespace}`。下表中的路径都相对于此前缀。一次性动作单独调用，重复 Apply 不会重置设备或取消任务。
 
 | 请求 | 效果 |
 | --- | --- |
@@ -96,7 +96,7 @@ kubectl get agent assistant -o yaml
 | `POST /runs/{name}/cancel`、`POST /runs/{name}/requests/{id}/reply` | 取消或回答交互请求 |
 
 ```sh
-kubectl get --raw /apis/agentuse.io/v1/namespaces/default/devices/dev-0123456789abcdef/status
+kubectl get --raw /apis/agentuse.net/v1/namespaces/default/devices/dev-0123456789abcdef/status
 ```
 
 ## 请求如何落库

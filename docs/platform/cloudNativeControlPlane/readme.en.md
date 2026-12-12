@@ -43,7 +43,7 @@ Each workspace maps to a Namespace with the same identifier. An instance adminis
 Save this as `assistant.yaml`. Replace both example device references with a name from `kubectl get devices` and choose a harness enabled on that device.
 
 ```yaml
-apiVersion: agentuse.io/v1
+apiVersion: agentuse.net/v1
 kind: Agent
 metadata:
   name: assistant
@@ -83,7 +83,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 
 Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Serial numbers can be missing or duplicated. See [device service](../deviceService/readme.en.md).
 
-The following paths are relative to `/apis/agentuse.io/v1/namespaces/{namespace}`. Explicit actions are independent of apply.
+The following paths are relative to `/apis/agentuse.net/v1/namespaces/{namespace}`. Explicit actions are independent of apply.
 
 | Request | Purpose |
 | --- | --- |
@@ -96,7 +96,7 @@ The following paths are relative to `/apis/agentuse.io/v1/namespaces/{namespace}
 | `POST /runs/{name}/cancel`, `POST /runs/{name}/requests/{id}/reply` | Cancel or answer an interactive request |
 
 ```sh
-kubectl get --raw /apis/agentuse.io/v1/namespaces/default/devices/dev-0123456789abcdef/status
+kubectl get --raw /apis/agentuse.net/v1/namespaces/default/devices/dev-0123456789abcdef/status
 ```
 
 ## Request lifecycle

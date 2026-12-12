@@ -6,7 +6,7 @@
 
 工作区管理员在 **设置 → 工作区 → 常规** 中保存 `item_code`、`item_name` 和 `item_icon`。默认是 `issue`、「问题」和清单图标（`list-checks`）。图标用于桌面与手机的条目导航，可在图标网格里分类浏览或搜索本版 Lucide 图标库。显示名称用于导航、列表和会话中的切换按钮。代码是实际路径段，例如设置为 `requirement` 后，列表地址为 `/{namespace}/requirement`，详情为 `/{namespace}/requirement/{issue_id}`。修改定义保留所有条目编号和内容。
 
-代码以小写字母开头，可包含小写字母、数字和连字符，最多 32 个字符，避开系统保留路径。已有 `/issues` 网页链接会转到当前代码。SDK 和 kubectl 可使用固定资源名 `items`，例如 `GET /apis/agentuse.io/v1/namespaces/default/items`。
+代码以小写字母开头，可包含小写字母、数字和连字符，最多 32 个字符，避开系统保留路径。已有 `/issues` 网页链接会转到当前代码。SDK 和 kubectl 可使用固定资源名 `items`，例如 `GET /apis/agentuse.net/v1/namespaces/default/items`。
 
 ### 会话、关联与删除
 
@@ -57,7 +57,7 @@
 
 通过 `PUT /api/v1/namespaces/{namespace}/item-definition` 设置 `item_code` 和 `item_name`，可带 `item_icon` 更新图标。
 
-以下路径以 `/apis/agentuse.io/v1/namespaces/{namespace}` 为前缀。下表以 `/{item_code}` 表示实际条目路径。
+以下路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。下表以 `/{item_code}` 表示实际条目路径。
 
 下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。
 

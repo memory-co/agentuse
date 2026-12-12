@@ -70,7 +70,7 @@ func ResourcePath(id, path string) string {
 		if resource == "issues" || strings.HasPrefix(resource, "issues/") || strings.HasPrefix(resource, "issues?") {
 			resource = "items" + strings.TrimPrefix(resource, "issues")
 		}
-		return "/apis/agentuse.io/v1/namespaces/" + namespace + "/" + resource
+		return "/apis/agentuse.net/v1/namespaces/" + namespace + "/" + resource
 	}
 	if id == "" && strings.HasPrefix(path, "/api/users") {
 		return path
@@ -87,5 +87,5 @@ func ResourcePath(id, path string) string {
 	default:
 		return path
 	}
-	return "/apis/agentuse.io/v1/namespaces/" + url.PathEscape(OrDefault(id)) + "/" + rest
+	return "/apis/agentuse.net/v1/namespaces/" + url.PathEscape(OrDefault(id)) + "/" + rest
 }

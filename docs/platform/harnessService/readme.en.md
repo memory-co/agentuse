@@ -25,7 +25,7 @@ After a Client upgrade, new sessions use its current built-in package. Existing 
 | [`harness_versions`](../../../server/internal/database/models/harnesses.go) | `id`, `harness_id`, `version`, `revision`, `file_use_id` | Metadata and immutable archive reference for a custom release |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `device_id`, `harness`, `available`, `enabled` | Device availability and enablement. Custom harnesses also record their installed version and `harness_revision` |
 
-Browser requests use the `/apis/agentuse.io/v1/namespaces/{namespace}` prefix.
+Browser requests use the `/apis/agentuse.net/v1/namespaces/{namespace}` prefix.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

@@ -60,7 +60,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看共享设备，管理操作仍限所有者和管理员。[保存视图](../viewService/readme.md)
 
-管理接口加前缀 `/apis/agentuse.io/v1/namespaces/{namespace}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
+管理接口加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
 
 下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。 使用业务格式创建时会返回一次性注册凭据。用 YAML 创建设备后，调用 `POST /devices/{name}/reset` 获取注册命令。
 

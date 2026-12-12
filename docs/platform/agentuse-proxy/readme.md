@@ -48,7 +48,7 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 
 ## 4. 运行与验证
 
-主站配置独立预览域并接入通配 DNS 和 TLS 后，设备用已注册的凭据启动 `agentuse-proxy`。登录用户在主站管理预览，接口前缀为 `/apis/agentuse.io/v1/namespaces/{namespace}/devices/proxy`。用 `GET /forwards` 列出转发，`POST /previews` 保存预览，`POST /previews/{id}/open` 打开预览，`DELETE /previews/{id}` 关闭预览。 [启动参数与部署](../../../agentuse-proxy/README.md)
+主站配置独立预览域并接入通配 DNS 和 TLS 后，设备用已注册的凭据启动 `agentuse-proxy`。登录用户在主站管理预览，接口前缀为 `/apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy`。用 `GET /forwards` 列出转发，`POST /previews` 保存预览，`POST /previews/{id}/open` 打开预览，`DELETE /previews/{id}` 关闭预览。 [启动参数与部署](../../../agentuse-proxy/README.md)
 
 **本地对照测试。** Konnectivity v0.37.2 实际二进制与 WebSocket + yamux 原型都用 TLS 访问同一 HTTP 服务。在模拟 40 ms RTT 下，每组运行三次取中位数。并发列为四路下载加小请求。CPU 计代理 Server 和设备端的总时间，内存为两端进程合计峰值 RSS。
 

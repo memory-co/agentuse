@@ -42,7 +42,7 @@ The Server pins the Agent version and runtime for each conversation and Agent, i
 
 ### 5. API
 
-All paths are under `/apis/agentuse.io/v1/namespaces/{namespace}`. Regular users manage their own Agents. Workspace admins can manage Agents in their workspace. [Server API](../../server/api.md)
+All paths are under `/apis/agentuse.net/v1/namespaces/{namespace}`. Regular users manage their own Agents. Workspace admins can manage Agents in their workspace. [Server API](../../server/api.md)
 
 For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md).
 

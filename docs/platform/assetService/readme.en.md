@@ -36,7 +36,7 @@ Deleting an asset or its source conversation retires the corresponding assets. T
 
 The list accepts grouped `filters` for kind, owner and visibility. For collected files the effective visibility filter is `conversation`. [Saved views](../viewService/readme.en.md)
 
-Prefix paths with `/apis/agentuse.io/v1/namespaces/{namespace}`. Uploads use the multipart `file` field and respect `attachment-max-bytes`.
+Prefix paths with `/apis/agentuse.net/v1/namespaces/{namespace}`. Uploads use the multipart `file` field and respect `attachment-max-bytes`.
 
 For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md).
 

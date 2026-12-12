@@ -48,7 +48,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 此版需使用新数据库，现有部署可先手工迁移表结构并初始化对话运行时绑定。Server 和 Client 一起升级。
 
-以下路径统一加前缀 `/apis/agentuse.io/v1/namespaces/{namespace}`。普通用户管理自己的智能体，工作区管理员可管理该工作区内的智能体。[Server API](../../server/api.md)
+以下路径统一加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的智能体，工作区管理员可管理该工作区内的智能体。[Server API](../../server/api.md)
 
 下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。
 

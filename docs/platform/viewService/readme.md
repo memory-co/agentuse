@@ -41,10 +41,10 @@
 
 | 场景 | 方法 | 路径 |
 | --- | --- | --- |
-| 读取视图 | `GET` | `/apis/agentuse.io/v1/namespaces/{namespace}/views?kind={kind}`，可加 `key` 筛选 |
-| 新建条目、智能体、设备或资产视图，或保存导航配置 | `POST` | `/apis/agentuse.io/v1/namespaces/{namespace}/views` |
-| 更新本人保存的条目、智能体、设备或资产视图筛选条件 | `PATCH` | `/apis/agentuse.io/v1/namespaces/{namespace}/views/{key}` |
-| 删除本人保存的条目、智能体、设备或资产视图 | `DELETE` | `/apis/agentuse.io/v1/namespaces/{namespace}/views/{key}` |
+| 读取视图 | `GET` | `/apis/agentuse.net/v1/namespaces/{namespace}/views?kind={kind}`，可加 `key` 筛选 |
+| 新建条目、智能体、设备或资产视图，或保存导航配置 | `POST` | `/apis/agentuse.net/v1/namespaces/{namespace}/views` |
+| 更新本人保存的条目、智能体、设备或资产视图筛选条件 | `PATCH` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
+| 删除本人保存的条目、智能体、设备或资产视图 | `DELETE` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
 
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 
@@ -68,7 +68,7 @@
 }
 ```
 
-按保存的视图读取条目时，发送 `Accept: application/vnd.agentuse.dto+json`。`GET /apis/agentuse.io/v1/namespaces/{namespace}/items` 的 `filters` 查询参数接收同一条件数组的 JSON 字符串。关联会话的执行状态仅用于展示。升级时移除旧视图中的会话成员和执行状态条件，并保留其他条件。若没有剩余条件，视图展示全部可读条目。
+按保存的视图读取条目时，发送 `Accept: application/vnd.agentuse.dto+json`。`GET /apis/agentuse.net/v1/namespaces/{namespace}/items` 的 `filters` 查询参数接收同一条件数组的 JSON 字符串。关联会话的执行状态仅用于展示。升级时移除旧视图中的会话成员和执行状态条件，并保留其他条件。若没有剩余条件，视图展示全部可读条目。
 
 新增可保存视图的模块时，为它注册 `kind` 和配置校验即可沿用这组接口。
 

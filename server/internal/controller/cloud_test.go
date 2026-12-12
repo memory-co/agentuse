@@ -64,7 +64,7 @@ current-context: test
 	if !strings.Contains(run("", "get", "devices", "-A"), device) {
 		t.Fatal("missing device")
 	}
-	manifest := fmt.Sprintf(`apiVersion: agentuse.io/v1
+	manifest := fmt.Sprintf(`apiVersion: agentuse.net/v1
 kind: Agent
 metadata:
   name: assistant
@@ -117,7 +117,7 @@ spec:
 		{"Item", "title: First\n  body: First", "title", "Next"},
 		{"Device", "displayName: First", "displayName", "Next"},
 	} {
-		doc := fmt.Sprintf("apiVersion: agentuse.io/v1\nkind: %s\nmetadata:\n  name: sample\nspec:\n  %s\n", v.kind, v.spec)
+		doc := fmt.Sprintf("apiVersion: agentuse.net/v1\nkind: %s\nmetadata:\n  name: sample\nspec:\n  %s\n", v.kind, v.spec)
 		for _, data := range []string{doc, strings.ReplaceAll(doc, "First", "Next")} {
 			run(data, "apply", "-n", "blue-team", "-f", "-")
 		}

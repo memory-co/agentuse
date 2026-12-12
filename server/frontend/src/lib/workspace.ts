@@ -75,7 +75,7 @@ export function workspaceAPIPath(path: string, id = currentWorkspaceID()) {
   if (/^\/api\/workspaces(?=[/?]|$)/.test(path)) return path.replace('/api/workspaces', '/api/v1/namespaces');
   if (!businessResource.test(path)) return path;
   const resource = itemPath(path.slice(4), id).replace(/^\/devices\/dev_/, '/devices/dev-');
-  return `/apis/agentuse.io/v1/namespaces/${encodeURIComponent(id)}${resource}`;
+  return `/apis/agentuse.net/v1/namespaces/${encodeURIComponent(id)}${resource}`;
 }
 
 function itemPath(path: string, id: string) {

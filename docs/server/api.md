@@ -6,9 +6,9 @@ Server 提供用户、设备、Agent、资产、问题、Conversation 和文件�
 
 ## 地址与请求格式
 
-工作区标识就是 `{namespace}`，例如 `default`。工作区管理使用 `/api/v1/namespaces`，业务资源使用 `/apis/agentuse.io/v1/namespaces/{namespace}`。登录、当前账号、设备连接和实例升级保留各自的实例级地址。
+工作区标识就是 `{namespace}`，例如 `default`。工作区管理使用 `/api/v1/namespaces`，业务资源使用 `/apis/agentuse.net/v1/namespaces/{namespace}`。登录、当前账号、设备连接和实例升级保留各自的实例级地址。
 
-本文示例使用业务格式。访问工作区业务接口时请发送 `Accept: application/vnd.agentuse.dto+json`。例如，`GET /apis/agentuse.io/v1/namespaces/default/devices` 带此请求头时返回业务列表，省略时默认返回 `DeviceList`。资源格式和 Apply 示例见[云原生操作平面](../platform/cloudNativeControlPlane/readme.md)。
+本文示例使用业务格式。访问工作区业务接口时请发送 `Accept: application/vnd.agentuse.dto+json`。例如，`GET /apis/agentuse.net/v1/namespaces/default/devices` 带此请求头时返回业务列表，省略时默认返回 `DeviceList`。资源格式和 Apply 示例见[云原生操作平面](../platform/cloudNativeControlPlane/readme.md)。
 
 ## 在线接口文档
 
@@ -36,7 +36,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 前端完整接口类型，按 HTTP 方法和路径或 `operationId` 查找 | [api/schema.ts](../../server/frontend/src/api/schema.ts) |
 | 前端 HTTP 请求和具体用法 | [api/client.ts](../../server/frontend/src/api/client.ts)、[services/](../../server/frontend/src/services) |
 
-例如 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages` 对应的业务处理器在路由表中绑定 `MessageRequest` 和 `Reply`。Go DTO 定义 JSON 字段，OpenAPI 从绑定生成接口定义，前端的 `api.POST` 从路径推导参数、请求体和回包。界面使用的常用类型别名见 [lib/types.ts](../../server/frontend/src/lib/types.ts)。
+例如 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages` 对应的业务处理器在路由表中绑定 `MessageRequest` 和 `Reply`。Go DTO 定义 JSON 字段，OpenAPI 从绑定生成接口定义，前端的 `api.POST` 从路径推导参数、请求体和回包。界面使用的常用类型别名见 [lib/types.ts](../../server/frontend/src/lib/types.ts)。
 
 修改 Go DTO 或路由契约后，在 `server/frontend` 重新生成并提交 `src/api/schema.ts`。生成命令直接读取本地 Go 路由定义，无需连接正在运行的 Server。CI 运行 `api:check` 检查生成文件是否同步。
 
@@ -70,9 +70,9 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 ## 设备与执行器
 
-`GET /apis/agentuse.io/v1/namespaces/{namespace}/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`visibility`。例如 `[[{"field":"status","value":"online"},{"field":"visibility","value":"workspace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
+`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`visibility`。例如 `[[{"field":"status","value":"online"},{"field":"visibility","value":"workspace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
 
-下表路径以 `/apis/agentuse.io/v1/namespaces/{namespace}` 为前缀。
+下表路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -114,13 +114,13 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 - `private` 仅限登记人，`workspace` 允许工作区成员访问已启用的端口。端口权限与设备执行权限独立。
 - `available` 表示 Server 已配置预览域名，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
-- 登录用户从主站向 `POST /apis/agentuse.io/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 是预览站点的地址，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
+- 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 是预览站点的地址，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
 
 [预览域名、进程管理和访问控制](../platform/agentuse-proxy/readme.md)
 
 ## Agent 与固定版本
 
-下表路径以 `/apis/agentuse.io/v1/namespaces/{namespace}` 为前缀。
+下表路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -131,7 +131,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | GET / POST | `/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
 | GET | `/agents/{id}/versions/{version_id}` | 读取指定版本 |
 
-`GET /apis/agentuse.io/v1/namespaces/{namespace}/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `visibility` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
+`GET /apis/agentuse.net/v1/namespaces/{namespace}/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `visibility` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
 
 创建 Agent 前，先注册设备并在 Server 启用其执行器。以下请求让管理者和执行者使用同一台设备。
 
@@ -153,7 +153,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 资产列表的 `filters` 查询参数支持 `kind`、`owner` 和 `visibility`。例如 `[[{"field":"kind","value":"skill"}],[{"field":"visibility","value":"conversation"}]]` 匹配可读的技能或会话收录文件。[视图服务](../platform/viewService/readme.md)
 
-以下接口使用工作区前缀 `/apis/agentuse.io/v1/namespaces/{namespace}`。
+以下接口使用工作区前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -168,7 +168,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 ## Conversation、执行与文件
 
-[问题和协作会话](issues.md)说明两个视图的使用方式。问题的生命周期、正文版本和动态 通过 `/apis/agentuse.io/v1/namespaces/{namespace}/items` 及其子路径操作。两个视图发送消息都使用 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages`。
+[问题和协作会话](issues.md)说明两个视图的使用方式。问题的生命周期、正文版本和动态 通过 `/apis/agentuse.net/v1/namespaces/{namespace}/items` 及其子路径操作。两个视图发送消息都使用 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages`。
 
 [Conversation 接口](conversations.md) 集中说明创建与列表、消息收件人、共享历史、轮次读取、取消、原生请求回复，以及嵌套协作。多 Agent 的请求示例见 [共享消息示例](conversations.md#多-agent-共享消息示例)。
 
@@ -179,14 +179,14 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET | `/api/me` | 读取当前请求身份 |
-| GET / POST | `/apis/agentuse.io/v1/namespaces/{namespace}/users` | 工作区管理员列出成员，或用邮箱创建账号并加入工作区 |
-| POST | `/apis/agentuse.io/v1/namespaces/{namespace}/users/invitations` | 工作区管理员按邮箱邀请成员 |
-| POST | `/apis/agentuse.io/v1/namespaces/{namespace}/users/{id}/token` | 实例管理员在有管理权限的工作区重置成员的 API 令牌 |
+| GET / POST | `/apis/agentuse.net/v1/namespaces/{namespace}/users` | 工作区管理员列出成员，或用邮箱创建账号并加入工作区 |
+| POST | `/apis/agentuse.net/v1/namespaces/{namespace}/users/invitations` | 工作区管理员按邮箱邀请成员 |
+| POST | `/apis/agentuse.net/v1/namespaces/{namespace}/users/{id}/token` | 实例管理员在有管理权限的工作区重置成员的 API 令牌 |
 
 实例管理员还可以用 `POST /api/users` 在实例级创建账号。创建用户返回登录地址、一次性密码及 API 令牌。工作区邀请返回登录地址和一次性密码。重置 API 令牌后旧令牌立即失效。[CLI 用户管理](cli.md#user-create)
 
 ## WebSocket
 
-`/api/client/ws` 用于 Client 连接和执行协议，Huma 文档描述握手，连接后的报文及恢复规则见 [通信协议](../../designs/v3/protocol.md)。网页通过 `/apis/agentuse.io/v1/namespaces/{namespace}/browser/ws` 接收变更提示，再以 HTTP 读取内容，见 [浏览器通知设计](../../designs/v3/server-browser.md)。
+`/api/client/ws` 用于 Client 连接和执行协议，Huma 文档描述握手，连接后的报文及恢复规则见 [通信协议](../../designs/v3/protocol.md)。网页通过 `/apis/agentuse.net/v1/namespaces/{namespace}/browser/ws` 接收变更提示，再以 HTTP 读取内容，见 [浏览器通知设计](../../designs/v3/server-browser.md)。
 
 设备授权在 run 终态、固定期限到达或设备重置后失效；已受理输入不能退回准备期。历史文件由用户身份读取。WS 内层加密不保护独立 HTTP 下载；需要文件和访问令牌的链路保密时，部署 HTTPS。

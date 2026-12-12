@@ -2,7 +2,7 @@
 
 Server 使用 conversation 表示共享对话：保存消息、消息收件人、附件以及关联的 run。Client 的 session 表示本地 harness 执行会话；一个 conversation 可以涉及多个 Client、session 和 run。
 
-Server 对话接口统一使用 `/apis/agentuse.io/v1/namespaces/{namespace}/conversations`。`{namespace}` 填工作区标识，以下业务请求使用 `Accept: application/vnd.agentuse.dto+json`。旧的 `/api/sessions`、`/api/session` 不注册、不跳转，也不提供兼容别名。运行中 Server 的 `/api/docs` 和 `/api/openapi.json` 提供业务接口的字段定义。
+Server 对话接口统一使用 `/apis/agentuse.net/v1/namespaces/{namespace}/conversations`。`{namespace}` 填工作区标识，以下业务请求使用 `Accept: application/vnd.agentuse.dto+json`。旧的 `/api/sessions`、`/api/session` 不注册、不跳转，也不提供兼容别名。运行中 Server 的 `/api/docs` 和 `/api/openapi.json` 提供业务接口的字段定义。
 
 会话与消息 DTO 见 [sdk/golang/types.go](../../sdk/golang/types.go)，Run、事件与分页 DTO 见 [sdk/golang/runs.go](../../sdk/golang/runs.go)。请求与回包的路由绑定及前端类型见 [DTO 源码索引](api.md#dto-源码索引)。
 
@@ -10,7 +10,7 @@ Server 对话接口统一使用 `/apis/agentuse.io/v1/namespaces/{namespace}/con
 
 ## HTTP 接口
 
-下表路径以 `/apis/agentuse.io/v1/namespaces/{namespace}` 为前缀。
+下表路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。
 
 同一工作区的用户可以读取全部会话、子会话、附件和运行事件。加入会话后可在个人收件箱中跟踪并参与讨论。设备执行票据仍限于获授权的会话和操作。
 
@@ -37,11 +37,11 @@ Server 对话接口统一使用 `/apis/agentuse.io/v1/namespaces/{namespace}/con
 
 父会话与子会话都可在完整会话页的标题旁重命名。仅会话所有者或工作区管理员可重命名。服务端去除标题首尾空白后保存并返回会话对象。重命名只更新 `title`。
 
-会话页面用 `GET /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}?view=summary` 读取消息、轮次和运行摘要。可与 `round=N` 一起使用。打开运行详情后，页面才读取该 run 的明细和事件，事件翻页时用返回的 `next_cursor` 继续读取。长于 4096 字元的事件返回 `payload_preview`，可单独下载完整 JSON。省略 `view` 时，会话快照和 run 详情沿用原有完整响应。
+会话页面用 `GET /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}?view=summary` 读取消息、轮次和运行摘要。可与 `round=N` 一起使用。打开运行详情后，页面才读取该 run 的明细和事件，事件翻页时用返回的 `next_cursor` 继续读取。长于 4096 字元的事件返回 `payload_preview`，可单独下载完整 JSON。省略 `view` 时，会话快照和 run 详情沿用原有完整响应。
 
 ## 多 Agent 共享消息示例
 
-先用 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations` 和请求体 `{}` 创建空会话，再向该会话的 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages` 发送：
+先用 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations` 和请求体 `{}` 创建空会话，再向该会话的 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages` 发送：
 
 ```json
 {"prompt":"分别看看实现和风险","to_agent_ids":["coder","reviewer"],"to_user_ids":["alice"]}
@@ -55,13 +55,13 @@ Server 对话接口统一使用 `/apis/agentuse.io/v1/namespaces/{namespace}/con
 
 协调者以独立目标划分子会话：新目标必须创建新子会话；原目标的澄清、补充、返工和重试才向原来的子会话发送消息。同一 Agent 可执行多个子会话，不能因 Agent、仓库、工具相同或旧会话已完成就复用其处理不同目标。Server 将这条规则随每次输入下发，并在子轮次完成通知中明确原目标续派与新目标新建的区别，因此已有协调者 session 的后续输入也会收到规则。Client 初始化时的工具说明和 CLI 帮助使用相同约定。
 
-子对话必须为 single，最多两层。`parent_conversation_id` 指向协作父对话，`parent_agent_id` 由 Server 从已验证的创建 Agent 来源自动填写，不能在请求中指定。管理者通过 `GET /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/executors` 获取当前智能体版本的执行者编号和该对话树的运行统计。用请求字段 `executor` 选择编号，Server 为子对话固定该运行时，并在首条消息中设置当前智能体为收件人。人类创建顶层对话，不能手工指定父对话代建子对话。
+子对话必须为 single，最多两层。`parent_conversation_id` 指向协作父对话，`parent_agent_id` 由 Server 从已验证的创建 Agent 来源自动填写，不能在请求中指定。管理者通过 `GET /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/executors` 获取当前智能体版本的执行者编号和该对话树的运行统计。用请求字段 `executor` 选择编号，Server 为子对话固定该运行时，并在首条消息中设置当前智能体为收件人。人类创建顶层对话，不能手工指定父对话代建子对话。
 
 ```json
 {"mode":"collaborative","title":"改进搜索","prompt":"请分工实现并汇总","to_agent_ids":["planner"]}
 ```
 
-查询 `GET /apis/agentuse.io/v1/namespaces/{namespace}/conversations?parent_conversation_id=P` 列出直接子对话。父子关系、mode、标题和状态均位于普通 `conversation` 对象中。前端左侧导航可展开子会话，协作会话右侧独立显示子会话列表；子页面通过顶部标题栏中、标题前的左箭头返回父会话；桌面同时显示“返回父会话”，小屏幕保留图标和可访问名称。“文件”按钮或消息附件打开文件管理器弹层，各会话文件树互相独立。删除有子会话的根节点必须显式 `DELETE /apis/agentuse.io/v1/namespaces/{namespace}/conversations/P?recursive=true`，所有节点均不能有活跃执行或待派发输入。
+查询 `GET /apis/agentuse.net/v1/namespaces/{namespace}/conversations?parent_conversation_id=P` 列出直接子对话。父子关系、mode、标题和状态均位于普通 `conversation` 对象中。前端左侧导航可展开子会话，协作会话右侧独立显示子会话列表；子页面通过顶部标题栏中、标题前的左箭头返回父会话；桌面同时显示“返回父会话”，小屏幕保留图标和可访问名称。“文件”按钮或消息附件打开文件管理器弹层，各会话文件树互相独立。删除有子会话的根节点必须显式 `DELETE /apis/agentuse.net/v1/namespaces/{namespace}/conversations/P?recursive=true`，所有节点均不能有活跃执行或待派发输入。
 
 子会话的结果只保存在子会话中。整轮所有 Agent 输入和执行结束后，Server 自动向父会话生成一条通知：
 
@@ -83,9 +83,9 @@ Server 对话接口统一使用 `/apis/agentuse.io/v1/namespaces/{namespace}/con
 
 子 Agent 缺少信息时在最终回复中说明问题并正常结束，协调者收到通知后读取该轮，再通过普通 send 指定子 Agent 发出答案，开始下一轮。整轮结束不等于任务成功，需要检查所有消息、runs、run_inputs 和消息上的 agent_errors。
 
-协调者审核结果并确认子会话的原目标已经达成后，可通过 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/resolve?round=N` 标记该子会话为 `resolved`。Server 要求执行者是 `parent_agent_id`，当前 run 属于该父会话，`N` 是子会话最新且已结束并回报的一轮。存在更新轮次或子会话仍忙时返回 `409`。用户点击「标记完成」时直接调用同一接口，省略 `round`。
+协调者审核结果并确认子会话的原目标已经达成后，可通过 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/resolve?round=N` 标记该子会话为 `resolved`。Server 要求执行者是 `parent_agent_id`，当前 run 属于该父会话，`N` 是子会话最新且已结束并回报的一轮。存在更新轮次或子会话仍忙时返回 `409`。用户点击「标记完成」时直接调用同一接口，省略 `round`。
 
-`GET /apis/agentuse.io/v1/namespaces/{namespace}/conversations/C?round=N` 只返回该轮范围内的消息、关联投递、run、事件和问题，rounds 只有该轮；不存在返回 404，非法轮次返回 400。消息范围在结束后固定，不混入下一轮。conversation 的状态和 parent_delivery 仍是当前投影。页面的轮次视图只读，可返回完整会话。
+`GET /apis/agentuse.net/v1/namespaces/{namespace}/conversations/C?round=N` 只返回该轮范围内的消息、关联投递、run、事件和问题，rounds 只有该轮；不存在返回 404，非法轮次返回 400。消息范围在结束后固定，不混入下一轮。conversation 的状态和 parent_delivery 仍是当前投影。页面的轮次视图只读，可返回完整会话。
 
 已结束子轮次的 parent_delivery / parent_message_id / parent_delivery_error 是只读投影：pending 表示待补送，delivered 表示父消息与目标分配已保存，failed 表示创建 Agent 已删除。delivered 不代表父 Agent 已处理。子结果先提交，父侧故障不回滚它；Server 重启或重放会按轮次补送，同一来源轮次不重复通知。
 
@@ -95,7 +95,7 @@ Server 对话接口统一使用 `/apis/agentuse.io/v1/namespaces/{namespace}/con
 
 ## Client 共享历史补齐
 
-`GET /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id=LOCAL_SESSION_ID` 用在 Client 选定实际本地 session、准备向 harnessctl send 本次输入之前。该接口使用设备密钥，目标消息/Agent 必须已经投递给本设备；请求携带 Client 的本地 session_id，不能借用其他会话或 Agent 版本的 session。
+`GET /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id=LOCAL_SESSION_ID` 用在 Client 选定实际本地 session、准备向 harnessctl send 本次输入之前。该接口使用设备密钥，目标消息/Agent 必须已经投递给本设备；请求携带 Client 的本地 session_id，不能借用其他会话或 Agent 版本的 session。
 
 返回 `{"complete_messages": [...]}`，作为本次输入的历史背景：
 
@@ -165,7 +165,7 @@ Go 类型为 `Conversation`、`ConversationRound`、`ConversationDetail`、`Conv
 
 网页每个 run 只有一个明确的详情入口。打开 Run 后集中查看已受理输入，展开原消息和附件；输入关联不会在每条消息下面重复显示状态标签。读取单个 run 返回 run、inputs 和 events。
 
-对话中的「推理过程」在运行中默认展开，执行结束后自动折叠。点击状态或执行用时可随时切换。页面使用 `GET /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/events?view=process`，按顺序展示 `thinking.process` 和 `pretty.trace`。连续的思考片段合并为一个区块，同类连续操作合为可展开的一组。适配器将 `message` 的最终快照汇总到 `result.output`，由会话显示成回复正文。 [harnessctl 事件契约](../../harnessctl/EVENT.md)
+对话中的「推理过程」在运行中默认展开，执行结束后自动折叠。点击状态或执行用时可随时切换。页面使用 `GET /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/events?view=process`，按顺序展示 `thinking.process` 和 `pretty.trace`。连续的思考片段合并为一个区块，同类连续操作合为可展开的一组。适配器将 `message` 的最终快照汇总到 `result.output`，由会话显示成回复正文。 [harnessctl 事件契约](../../harnessctl/EVENT.md)
 
 切换到「原始日志」可按页查看全部事件，包括类型、topic、状态和时间。标题优先使用 `data.title`、`title`、`message`、`text` 等已有字段，展开单条记录可查看 JSON。
 

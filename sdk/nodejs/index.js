@@ -29,7 +29,7 @@ export class Client {
 
   _path(path) {
     return path.replace(/^\/api\/(agents|devices|assets|conversations|harnesses|issues|models)(?=[/?]|$)/,
-      (_, resource) => `/apis/agentuse.io/v1/namespaces/${q(this.namespace)}/${resource === "issues" ? "items" : resource}`);
+      (_, resource) => `/apis/agentuse.net/v1/namespaces/${q(this.namespace)}/${resource === "issues" ? "items" : resource}`);
   }
 
   _sourceHeaders() {

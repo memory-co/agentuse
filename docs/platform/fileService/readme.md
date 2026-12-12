@@ -62,7 +62,7 @@ Run 产出的文件版本仍属于会话文件树。[执行服务](../runService
 | [`LivePaths`](../../../server/internal/service/file/uses.go#L242) / [`ListVersions`](../../../server/internal/service/file/uses.go#L250) | 列出文件树当前可见路径，或查询某一路径的历史版本 |
 | [`DeletePath`](../../../server/internal/service/file/uses.go#L258) | 删除业务路径，返回该路径的删除版本 |
 
-首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。以下路径以 `/apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}` 为前缀。
+首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。以下路径以 `/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}` 为前缀。
 
 - 用 `POST /attachments` 上传，`GET /attachments` 列出附件，`GET /attachments/{attachment_id}/content` 下载固定版本。
 - 用 `GET`、`PUT` 或 `DELETE /files/{path...}` 按路径读取、写入或删除文件。

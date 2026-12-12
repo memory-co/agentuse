@@ -20,7 +20,7 @@ func TestMaterializeAttachmentUsesConversationPathAndVerifiesBytes(t *testing.T)
 	downloads := 0
 	bad := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer dk_ok" || r.URL.Path != "/apis/agentuse.io/v1/namespaces/default/conversations/conversation/attachments/at_file/content" {
+		if r.Header.Get("Authorization") != "Bearer dk_ok" || r.URL.Path != "/apis/agentuse.net/v1/namespaces/default/conversations/conversation/attachments/at_file/content" {
 			t.Error("wrong download scope")
 			w.WriteHeader(403)
 			return

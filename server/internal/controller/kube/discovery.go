@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const Group = "agentuse.io"
+const Group = "agentuse.net"
 const Version = Group + "/v1"
 const Prefix = "/apis/" + Version
 const Core = "/api/v1/namespaces"
@@ -111,7 +111,7 @@ var schemas = sync.OnceValues(func() ([]byte, error) {
 		if r.Version() == "v1" {
 			group = ""
 		}
-		defs["io.agentuse.v1."+r.Kind] = Map{"type": "object", "x-kubernetes-group-version-kind": []Map{{"group": group, "version": "v1", "kind": r.Kind}},
+		defs["net.agentuse.v1."+r.Kind] = Map{"type": "object", "x-kubernetes-group-version-kind": []Map{{"group": group, "version": "v1", "kind": r.Kind}},
 			"properties": Map{"apiVersion": Map{"type": "string"}, "kind": Map{"type": "string"}, "metadata": Map{"type": "object", "additionalProperties": true}, "spec": Map{"type": "object", "additionalProperties": true}, "status": Map{"type": "object", "additionalProperties": true}}}
 	}
 	return json.Marshal(Map{"swagger": "2.0", "info": Map{"title": "AgentUse", "version": "v1"}, "paths": Map{}, "definitions": defs})

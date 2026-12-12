@@ -41,10 +41,10 @@ Both navigation views belong to the signed-in account and are available across d
 
 | Action | Method | Path |
 | --- | --- | --- |
-| Read views | `GET` | `/apis/agentuse.io/v1/namespaces/{namespace}/views?kind={kind}`, with an optional `key` filter |
-| Create an Item, Agent, Device or Asset view, or save navigation settings | `POST` | `/apis/agentuse.io/v1/namespaces/{namespace}/views` |
-| Update the filters of an Item, Agent, Device or Asset view you saved | `PATCH` | `/apis/agentuse.io/v1/namespaces/{namespace}/views/{key}` |
-| Delete an Item, Agent, Device or Asset view you saved | `DELETE` | `/apis/agentuse.io/v1/namespaces/{namespace}/views/{key}` |
+| Read views | `GET` | `/apis/agentuse.net/v1/namespaces/{namespace}/views?kind={kind}`, with an optional `key` filter |
+| Create an Item, Agent, Device or Asset view, or save navigation settings | `POST` | `/apis/agentuse.net/v1/namespaces/{namespace}/views` |
+| Update the filters of an Item, Agent, Device or Asset view you saved | `PATCH` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
+| Delete an Item, Agent, Device or Asset view you saved | `DELETE` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
@@ -68,7 +68,7 @@ The following Issue view matches open issues created by Alice or any issue follo
 }
 ```
 
-To load items using a saved view, send `Accept: application/vnd.agentuse.dto+json`. The `filters` query parameter of `GET /apis/agentuse.io/v1/namespaces/{namespace}/items` accepts the same condition array as a JSON string. Conversation execution status is for display only. On upgrade, the Server removes conversation membership and execution conditions from saved views and keeps the remaining filters. If no conditions remain, the view shows all accessible items.
+To load items using a saved view, send `Accept: application/vnd.agentuse.dto+json`. The `filters` query parameter of `GET /apis/agentuse.net/v1/namespaces/{namespace}/items` accepts the same condition array as a JSON string. Conversation execution status is for display only. On upgrade, the Server removes conversation membership and execution conditions from saved views and keeps the remaining filters. If no conditions remain, the view shows all accessible items.
 
 Features that add saved views can register their own `kind` and configuration validation and use these same endpoints.
 

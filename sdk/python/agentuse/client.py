@@ -156,7 +156,7 @@ class Client:
         suffix = path[len("/api/") + len(resource):]
         if resource == "issues":
             resource = "items"
-        return f"/apis/agentuse.io/v1/namespaces/{_q(self.namespace)}/{resource}{suffix}"
+        return f"/apis/agentuse.net/v1/namespaces/{_q(self.namespace)}/{resource}{suffix}"
 
     def _source_headers(self):
         if self.source is None:

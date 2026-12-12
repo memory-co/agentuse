@@ -38,9 +38,9 @@ AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `re
 
 ## API
 
-上傳仍使用 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/attachments`，multipart 可提供 `path` 指定相對路徑；用戶路徑始終位於 `user_input/` 下。Attachment 返回 `relative_path` 和 `version`。消息通过附件 ID 固定到该版本。收录到 [资产](../platform/assetService/readme.md) 时，該版本的內容登記為資產的首個版本。
+上傳仍使用 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/attachments`，multipart 可提供 `path` 指定相對路徑；用戶路徑始終位於 `user_input/` 下。Attachment 返回 `relative_path` 和 `version`。消息通过附件 ID 固定到该版本。收录到 [资产](../platform/assetService/readme.md) 时，該版本的內容登記為資產的首個版本。
 
-消息通過 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages` 的 `attachment_ids` 選擇文件：
+消息通過 `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages` 的 `attachment_ids` 選擇文件：
 
 ```json
 {
@@ -56,6 +56,6 @@ AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `re
 
 目錄創建、移動、重命名等後續操作列在 [文件樹設計的 TODO](../../designs/v3/conversation-files.md#todo)。
 
-按路径读写使用 `/apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/files/{path...}`。PUT 追加版本，GET 默认读取当前版本，可传 `?version=N`。DELETE 隐藏路径并保留历史。写入与删除可传 `?expected_version=N`，版本冲突时返回 409。
+按路径读写使用 `/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/files/{path...}`。PUT 追加版本，GET 默认读取当前版本，可传 `?version=N`。DELETE 隐藏路径并保留历史。写入与删除可传 `?expected_version=N`，版本冲突时返回 409。
 
 会话管理文件的访问权限。字节由[文件服务](../platform/fileService/readme.md)在各工作區內按 SHA-256 去重，保存在本地、OSS 或 S3。删除会话后只回收无其他引用的内容。

@@ -58,8 +58,8 @@ export const featureHelp = {
 
 ${businessApi.zh}
 
-- 用 \`POST /apis/agentuse.io/v1/namespaces/{namespace}/{item_code}\` 创建条目，路径使用工作区的条目代码。
-- 用 \`PUT /apis/agentuse.io/v1/namespaces/{namespace}/{item_code}/{issue_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
+- 用 \`POST /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}\` 创建条目，路径使用工作区的条目代码。
+- 用 \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}/{issue_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
 
 ${apiDocs.zh}`],
       ['条目、正文版本、更新和关联', `## 条目的组成
@@ -81,8 +81,8 @@ ${apiDocs.zh}`],
 
 ${businessApi.en}
 
-- Create an item with \`POST /apis/agentuse.io/v1/namespaces/{namespace}/{item_code}\` using the workspace item code.
-- Bind it with \`PUT /apis/agentuse.io/v1/namespaces/{namespace}/{item_code}/{issue_id}/conversation\`. Supply a \`conversation_id\` or set \`create_conversation\` to create and bind a new one.
+- Create an item with \`POST /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}\` using the workspace item code.
+- Bind it with \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}/{issue_id}/conversation\`. Supply a \`conversation_id\` or set \`create_conversation\` to create and bind a new one.
 
 ${apiDocs.en}`],
       ['Items, body versions, Updates, and relations', `## What an item contains
@@ -116,8 +116,8 @@ It appears in the conversation first. Updates are published by the coordinating 
 
 ${businessApi.zh}
 
-- \`POST /apis/agentuse.io/v1/namespaces/{namespace}/agents\` 创建智能体。
-- \`POST /apis/agentuse.io/v1/namespaces/{namespace}/agents/{id}/versions\` 发布配置版本。
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/agents\` 创建智能体。
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/versions\` 发布配置版本。
 
 ${apiDocs.zh}`],
       ['智能体身份和固定配置版本', `## 智能体与配置版本
@@ -143,8 +143,8 @@ After changing filters, click **Save view** on the left. Choose personal or work
 
 ${businessApi.en}
 
-- \`POST /apis/agentuse.io/v1/namespaces/{namespace}/agents\` creates an Agent.
-- \`POST /apis/agentuse.io/v1/namespaces/{namespace}/agents/{id}/versions\` publishes a configuration version.
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/agents\` creates an Agent.
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/versions\` publishes a configuration version.
 
 ${apiDocs.en}`],
       ['Agent identity and pinned configuration versions', `## Agent and AgentVersion
@@ -170,9 +170,9 @@ Check that a device you can use belongs to the current workspace and that the Cl
 
 ${businessApi.zh}
 
-- \`GET /apis/agentuse.io/v1/namespaces/{namespace}/devices\` 读取工作区的设备列表。
-- \`POST /apis/agentuse.io/v1/namespaces/{namespace}/devices\` 创建设备并返回注册命令。
-- \`PUT /apis/agentuse.io/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` 管理指定 Harness。
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 读取工作区的设备列表。
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 创建设备并返回注册命令。
+- \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` 管理指定 Harness。
 
 ${apiDocs.zh}`],
       ['设备、Client 和 Harness 的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
@@ -194,9 +194,9 @@ The page starts with all devices you can see. Filter by status, owner and visibi
 
 ${businessApi.en}
 
-- \`GET /apis/agentuse.io/v1/namespaces/{namespace}/devices\` lists devices.
-- \`POST /apis/agentuse.io/v1/namespaces/{namespace}/devices\` creates a device and returns its registration command.
-- \`PUT /apis/agentuse.io/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` sets whether a harness is enabled.
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` lists devices.
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` creates a device and returns its registration command.
+- \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` sets whether a harness is enabled.
 
 ${apiDocs.en}`],
       ['How devices, Clients, and harnesses relate', deviceSchemaEn, 'server/devices/schema/readme.en.md'],
@@ -214,7 +214,7 @@ Check whether registration finished on the target computer and whether its backg
 
 ${businessApi.zh}
 
-用 \`GET /apis/agentuse.io/v1/namespaces/{namespace}/models\` 获取工作区内可见的模型执行统计。需要调整某个 Agent 使用的模型时，在该 Agent 的配置中发布新版本。
+用 \`GET /apis/agentuse.net/v1/namespaces/{namespace}/models\` 获取工作区内可见的模型执行统计。需要调整某个 Agent 使用的模型时，在该 Agent 的配置中发布新版本。
 
 ${apiDocs.zh}`],
       ['解释模型标识、Harness 和用量字段', `## 模型统计的字段
@@ -232,7 +232,7 @@ The Models page groups activity from the last 7 days by model and harness. Open 
 
 ${businessApi.en}
 
-Call \`GET /apis/agentuse.io/v1/namespaces/{namespace}/models\` to get the model activity visible in the workspace. To change an Agent’s model, publish a new Agent configuration version.
+Call \`GET /apis/agentuse.net/v1/namespaces/{namespace}/models\` to get the model activity visible in the workspace. To change an Agent’s model, publish a new Agent configuration version.
 
 ${apiDocs.en}`],
       ['Understand model IDs, harnesses, and usage fields', `## Model usage fields
