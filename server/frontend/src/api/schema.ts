@@ -1724,10 +1724,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 列出页面 */
+        /**
+         * 列出页面
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
+         */
         get: operations["list-pages"];
         put?: never;
-        /** 创建页面 */
+        /**
+         * 创建页面
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
+         */
         post: operations["create-page"];
         delete?: never;
         options?: never;
@@ -1796,7 +1802,10 @@ export interface paths {
         };
         /** 读取 JSX */
         get: operations["get-page"];
-        /** 保存 JSX */
+        /**
+         * 保存 JSX
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
+         */
         put: operations["save-page"];
         post?: never;
         delete?: never;
@@ -1833,7 +1842,7 @@ export interface paths {
         put?: never;
         /**
          * 临时渲染 JSX 或已发布页面
-         * @description 设备只能读取分配给自己的固定资源版本。
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
          */
         post: operations["render-jsx"];
         delete?: never;
@@ -3823,10 +3832,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 列出页面 */
+        /**
+         * 列出页面
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
+         */
         get: operations["workspace-list-pages"];
         put?: never;
-        /** 创建页面 */
+        /**
+         * 创建页面
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
+         */
         post: operations["workspace-create-page"];
         delete?: never;
         options?: never;
@@ -3895,7 +3910,10 @@ export interface paths {
         };
         /** 读取 JSX */
         get: operations["workspace-get-page"];
-        /** 保存 JSX */
+        /**
+         * 保存 JSX
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
+         */
         put: operations["workspace-save-page"];
         post?: never;
         delete?: never;
@@ -3932,7 +3950,7 @@ export interface paths {
         put?: never;
         /**
          * 临时渲染 JSX 或已发布页面
-         * @description 设备只能读取分配给自己的固定资源版本。
+         * @description 活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。
          */
         post: operations["workspace-render-jsx"];
         delete?: never;
@@ -4903,12 +4921,15 @@ export interface components {
             ttl_minutes?: number;
         };
         Page: {
+            conversation_id?: string;
             /** Format: int64 */
             created_at: number;
             name: string;
             owner: string;
+            page_path: string;
             /** Format: int64 */
             published: number;
+            run_id?: string;
             title: string;
             /** Format: int64 */
             updated_at: number;
@@ -15345,6 +15366,14 @@ export interface operations {
                 filters?: string;
             };
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
@@ -15422,6 +15451,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
@@ -15917,6 +15954,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
@@ -27674,6 +27719,14 @@ export interface operations {
                 filters?: string;
             };
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
@@ -27753,6 +27806,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
@@ -28255,6 +28316,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };

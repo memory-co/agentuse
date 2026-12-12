@@ -178,6 +178,16 @@ func TestPageRunAccess(t *testing.T) {
 			}
 		}
 		client.RunID = run
+		input := sdk.PageInput{Name: "chart", Title: "Report", Source: source.Source, Publish: true}
+		save := func(want int) sdk.Page {
+			t.Helper()
+			got, err := client.SavePage(ctx, input)
+			if want == 200 && err != nil || want != 200 && !sdk.IsStatus(err, want) {
+				t.Fatalf("save %s assigned=%t want %d got %+v %v", input.Name, assigned, want, got, err)
+			}
+			return got
+		}
+		save(403)
 		check(source, 403)
 		report := func(seq int64, kind string) {
 			ev, _ := json.Marshal(map[string]any{"type": kind, "run_id": run, "input_id": "one", "text": "chart"})
@@ -188,13 +198,60 @@ func TestPageRunAccess(t *testing.T) {
 		report(1, "accepted")
 		client.RunID = uuid.NewString()
 		check(source, 403)
+		save(403)
 		client.RunID = run
+		client.Source = &sdk.ConversationSource{ConversationID: uuid.NewString(), RunID: run}
+		save(403)
+		client.Source = nil
+		input.Assets = pins
+		save(403)
+		input.Assets = nil
 		check(sdk.RenderRequest{Source: `import {PageEmbed} from "@agentuse/ui";export default <PageEmbed name="secret"/>`}, 403)
 		if assigned {
 			source.Assets = nil
 			check(source, 200)
+			p := save(200)
+			if p.Owner != f.u.ID || p.ConversationID != f.conversation.ID || p.RunID != run || p.PagePath != "/default/pages/chart" || p.Visibility != "private" || p.Published != 1 {
+				t.Fatal(p)
+			}
+			human := sdk.New(f.e.ts.URL, f.token)
+			var src sdk.PageSource
+			if err := human.Request(ctx, "", "GET", "/api/pages/chart/source", nil, &src); err != nil || len(src.Assets) != 1 || src.Assets[0] != pins[0] {
+				t.Fatal(src, err)
+			}
+			if err := client.Request(ctx, "", "GET", "/api/pages/chart/source", nil, nil); err == nil {
+				t.Fatal("execution read saved source")
+			}
+			input.BaseVersion = 1
+			input.Publish = false
+			if p = save(200); p.Version != 2 || p.Published != 1 || p.RunID != run {
+				t.Fatal(p)
+			}
+			save(409)
+			input.BaseVersion = 2
+			p, err = human.SavePage(ctx, input)
+			if err != nil || p.Version != 3 || p.ConversationID != f.conversation.ID || p.RunID != run {
+				t.Fatal(p, err)
+			}
+			input.Name = "manual"
+			input.BaseVersion = 0
+			p, err = human.SavePage(ctx, input)
+			if err != nil || p.ConversationID != "" || p.RunID != "" {
+				t.Fatal(p, err)
+			}
+			input.BaseVersion = 1
+			save(403)
+			rows, err := client.ListPages(ctx)
+			if err != nil || len(rows) != 1 || rows[0].Name != "chart" || rows[0].Version != 3 {
+				t.Fatal(rows, err)
+			}
 		} else {
 			check(source, 403)
+			save(403)
+			input.Source = `import {Stat} from "@agentuse/ui"; export default <Stat value={7}/>`
+			if p := save(200); p.ConversationID != f.conversation.ID {
+				t.Fatal(p)
+			}
 		}
 	}
 }

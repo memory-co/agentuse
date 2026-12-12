@@ -14,7 +14,7 @@ func TestContextHelpOnlyAdvertisesExecutionTools(t *testing.T) {
 		t.Fatal(code, stderr)
 	}
 	help := out + stderr
-	for _, expected := range []string{"context status", "context port help", "context attachment list", "context attachment download PATH", "context attachment upload FILE"} {
+	for _, expected := range []string{"context status", "context page help", "context port help", "context attachment list", "context attachment download PATH", "context attachment upload FILE"} {
 		if !strings.Contains(help, expected) {
 			t.Fatal("missing execution tool", expected)
 		}
@@ -99,6 +99,27 @@ func TestContextPortRequiresExecutionAndValidTTL(t *testing.T) {
 		_, stderr := capture(t, func() { code = ContextMain(strings.Fields("port " + args)) })
 		if code != 1 || !strings.Contains(stderr, "未进入执行上下文") {
 			t.Fatal(args, code, stderr)
+		}
+	}
+}
+
+func TestContextPageHelpAndScope(t *testing.T) {
+	t.Setenv("AGENTUSE_CONTEXT", "")
+	var code int
+	out, stderr := capture(t, func() { code = ContextMain([]string{"page", "help"}) })
+	if code != 0 || !strings.Contains(out, "context page save") || !strings.Contains(out, "context page list") || strings.Contains(out, "AGENTUSE_TOKEN") {
+		t.Fatal(code, out, stderr)
+	}
+	t.Setenv("AGENTUSE_CONTEXT", "context.json")
+	for _, args := range [][]string{
+		{"page", "list", "--workspace", "another"},
+		{"page", "save", "report.jsx", "--name", "report", "--title", "Report", "--asset", "other@1"},
+		{"page", "render", "stored", "--output", "out.png"},
+		{"page", "save", "report.jsx", "--name", "report", "--title", "Report", "--conversation", "other"},
+	} {
+		capture(t, func() { code = ContextMain(args) })
+		if code != 2 {
+			t.Errorf("expected usage error for %v, got %d", args, code)
 		}
 	}
 }

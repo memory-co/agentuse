@@ -292,15 +292,17 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 
 	bind("GET", "/api/explore/overview", "get-explore-overview", "Personal conversation and token activity", "catalog", user, nil, agentuse.ExploreOverview{}, 200, s.handleOverview)
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
-	bind("GET", "/api/pages", "list-pages", "列出页面", "page", user, nil, []agentuse.Page{}, 200, s.handlePages, query("filters", "按创建人 owner、可见范围 visibility、发布状态 status 分组筛选，组内全部满足，组间满足任一组"))
+	pageAccess := conversation
+	pageAccess.description = "活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。"
+	bind("GET", "/api/pages", "list-pages", "列出页面", "page", pageAccess, nil, []agentuse.Page{}, 200, s.handlePages, query("filters", "按创建人 owner、可见范围 visibility、发布状态 status 分组筛选，组内全部满足，组间满足任一组"))
 	bind("GET", "/api/pages/{name}", "get-page-metadata", "读取页面元数据", "page", user, nil, agentuse.Page{}, 200, s.handlePages)
-	bind("POST", "/api/pages", "create-page", "创建页面", "page", user, agentuse.PageInput{}, agentuse.Page{}, 201, s.handlePages)
-	bind("PUT", "/api/pages/{name}/source", "save-page", "保存 JSX", "page", user, agentuse.PageInput{}, agentuse.Page{}, 200, s.handlePages)
+	bind("POST", "/api/pages", "create-page", "创建页面", "page", pageAccess, agentuse.PageInput{}, agentuse.Page{}, 201, s.handlePages)
+	bind("PUT", "/api/pages/{name}/source", "save-page", "保存 JSX", "page", pageAccess, agentuse.PageInput{}, agentuse.Page{}, 200, s.handlePages)
 	bind("GET", "/api/pages/{name}/source", "get-page", "读取 JSX", "page", user, nil, agentuse.PageSource{}, 200, s.handlePages, query("version", "版本号"))
 	bind("GET", "/api/pages/{name}/versions", "page-versions", "列出页面历史", "page", user, nil, []agentuse.PageVersion{}, 200, s.handlePages)
 	bind("POST", "/api/pages/{name}/publish", "publish-page", "发布或回退到指定版本", "page", user, agentuse.PageRevision{}, agentuse.Page{}, 200, s.handlePages)
 	bind("DELETE", "/api/pages/{name}", "delete-page", "删除页面", "page", user, nil, nil, 204, s.handlePages)
-	renderJSX := bind("POST", "/api/pages/render", "render-jsx", "临时渲染 JSX 或已发布页面", "page", resource, agentuse.RenderRequest{}, agentuse.PageRender{}, 200, s.handleRender, query("format", "json / png / svg / pdf"))
+	renderJSX := bind("POST", "/api/pages/render", "render-jsx", "临时渲染 JSX 或已发布页面", "page", pageAccess, agentuse.RenderRequest{}, agentuse.PageRender{}, 200, s.handleRender, query("format", "json / png / svg / pdf"))
 	renderPage := bind("GET", "/api/pages/{name}/render", "render-page", "渲染已发布页面", "page", user, nil, agentuse.PageRender{}, 200, s.handleRender, query("format", "json / png / svg / pdf"))
 	renderPage.Parameters = append(renderPage.Parameters, query("version", "已发布版本号"), query("from", "起始 Unix 秒"), query("to", "结束 Unix 秒"), query("width", "导出宽度，320 至 2400 像素"))
 	for _, op := range []*huma.Operation{renderPage, renderJSX} {

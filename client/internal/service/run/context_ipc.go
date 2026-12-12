@@ -140,8 +140,8 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 	// checked against the Issue's bound Conversation.
 	conversationPath := strings.HasPrefix(r.URL.Path, "/api/conversations/") || r.URL.Path == "/api/conversations" || r.Method == "GET" && r.URL.Path == "/api/agents"
 	conversationMethod := r.Method == "GET" || r.Method == "POST" || r.Method == "PUT"
-	pageRender := run != "" && r.Method == "POST" && r.URL.Path == "/api/pages/render"
-	if !pageRender && !(conversationPath && conversationMethod) && !issueContextRequest(r.Method, r.URL.Path) {
+	pageRequest := run != "" && pageContextRequest(r.Method, r.URL.Path)
+	if !pageRequest && !(conversationPath && conversationMethod) && !issueContextRequest(r.Method, r.URL.Path) {
 		http.Error(w, "unsupported context operation", 403)
 		return
 	}
@@ -237,4 +237,19 @@ func (c *ExecutionContext) ipcHTTPClient() (*http.Client, error) {
 	address := c.manifest.IPCAddress
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return localipc.Dial(ctx, address) }, DisableKeepAlives: true}
 	return &http.Client{Transport: contextTransport{transport: transport, c: c}, Timeout: time.Minute, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, nil
+}
+
+func pageContextRequest(method, path string) bool {
+	switch path {
+	case "/api/pages":
+		return method == "GET" || method == "POST"
+	case "/api/pages/render":
+		return method == "POST"
+	}
+	name, ok := strings.CutPrefix(path, "/api/pages/")
+	if !ok || method != "PUT" {
+		return false
+	}
+	name, ok = strings.CutSuffix(name, "/source")
+	return ok && name != "" && !strings.ContainsAny(name, "/.")
 }

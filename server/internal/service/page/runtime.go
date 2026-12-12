@@ -29,10 +29,14 @@ type session struct {
 	queries, nodes, pages, bytes int
 	stack                        map[string]bool
 	cache                        map[string]string
-	runAssets                    map[string]int64
+	runAssets, usedAssets        map[string]int64
 }
 
 func (s *Service) Render(ctx context.Context, u sdk.User, r sdk.RenderRequest, runAssets map[string]int64) (sdk.PageRender, error) {
+	return s.render(ctx, u, r, runAssets, nil)
+}
+
+func (s *Service) render(ctx context.Context, u sdk.User, r sdk.RenderRequest, runAssets, used map[string]int64) (sdk.PageRender, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	select {
@@ -53,7 +57,7 @@ func (s *Service) Render(ctx context.Context, u sdk.User, r sdk.RenderRequest, r
 	if r.From < 0 || r.To <= r.From || r.To-r.From > 31*86400 {
 		return sdk.PageRender{}, ErrInvalid
 	}
-	run := session{s: s, ctx: ctx, user: u, from: r.From, to: r.To, stack: map[string]bool{}, cache: map[string]string{}, runAssets: runAssets}
+	run := session{s: s, ctx: ctx, user: u, from: r.From, to: r.To, stack: map[string]bool{}, cache: map[string]string{}, runAssets: runAssets, usedAssets: used}
 	return run.page(r, 1)
 }
 
@@ -189,6 +193,9 @@ func (r *session) query(ctx context.Context, raw string, pins map[string]int64) 
 	}
 	if v <= 0 || r.runAssets != nil && r.runAssets[a.ID] != v {
 		return "", asset.ErrDenied
+	}
+	if r.usedAssets != nil {
+		r.usedAssets[a.ID] = v
 	}
 	key := fmt.Sprintf("%s/%d/%s", a.ID, v, raw)
 	if cached, ok := r.cache[key]; ok {

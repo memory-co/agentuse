@@ -31,7 +31,7 @@ const agentuseUsage = `agentuse —— 让这台电脑上的 CLI harness 从 age
   agentuse harnesses [-json]                         看本机检测到哪些 harness
   agentuse conversation send <会话> --agents coder,reviewer "消息" | read | runs | wait | cancel
   agentuse context …                              执行身份、状态与附件
-  agentuse page render FILE.jsx --output chart.png     导出数据页面
+  agentuse page list | save | render               管理和导出数据页面
   agentuse version
 
 register/start/daemon/status/harnesses/conversation 支持 -config。

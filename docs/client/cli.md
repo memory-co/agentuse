@@ -407,8 +407,38 @@ agentuse version
 
 设备私钥可以重复导入，重置后旧私钥和证书失效。旧 `device_key` 配置需要重新注册。context 的 HTTP 请求通过 Client 的私有本地 socket／named pipe 代理，独立于可选 Web UI；context.json 和模型环境不含证书私钥或访问票据。
 
-## 渲染页面
+## 保存和渲染页面
 
-设置 `AGENTUSE_SERVER`、`AGENTUSE_TOKEN` 后，运行 `agentuse page render report.jsx --workspace default --output report.png`。也可把文件名替换为已发布页面标识。支持 `--from now-7d --to now --width 1200` 和 PNG、SVG、PDF、JSON。可重复传入 `--param region=cn`。普通用户渲染临时 JSX 时还可传入 `--asset 资产ID@1` 绑定数据源版本。输出文件必须不存在。
+在工作目录创建 `report.jsx`。这个例子使用静态数据，无需绑定数据源。
 
-活动 Run 使用 `context page render report.jsx --output report.png`，再执行 `context attachment upload report.png`。仅允许工作目录内的临时文件，查询须使用已绑定的资产版本。参见[页面服务](../platform/pageService/readme.md)。
+```jsx
+import { Page, Stat } from "@agentuse/ui"
+export default () => <Page title="交付进度"><Stat title="已完成" value={42} /></Page>
+```
+
+在活动 Run 中使用 `context page`。绑定到同一执行上下文的 `agentuse page` 使用相同身份。
+
+```sh
+context page list
+context page save report.jsx --name report --title "交付进度"
+context page save report.jsx --name report --title "交付进度" --base-version 1 --publish
+```
+
+第一次保存创建私有草稿。第二次保存基于版本 1 创建并发布版本 2。把返回的 `page_path` 作为链接发给用户。更新前从 `list` 确认最新的 `version`，若遇到 409 冲突，先核对变更。需要工作区共享时在创建时指定 `--visibility workspace`，后续保存沿用该值。只有发布后其他成员才可见。
+
+仅交付图片时，以下命令不会创建页面。输出文件必须不存在。
+
+```sh
+context page render report.jsx --output report.png
+context attachment upload report.png
+```
+
+独立使用 CLI 时，设置 `AGENTUSE_SERVER`、`AGENTUSE_TOKEN`，可用 `--workspace` 选择工作区。`list` 列出账号可读的页面，`render` 可直接指定已发布页面标识。提交 JSX 时可重复传入 `--asset 资产ID@1` 绑定外部数据源。渲染支持 PNG、SVG、PDF、JSON，页面参数可重复传入 `--param region=cn`。
+
+```sh
+agentuse page list --workspace default
+agentuse page save report.jsx --name overview --title "交付进度" --workspace default --publish
+agentuse page render overview --workspace default --from now-7d --to now --width 1200 --output overview.pdf
+```
+
+详见[页面服务](../platform/pageService/readme.md)。

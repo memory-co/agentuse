@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -50,7 +51,8 @@ func view(p models.Page, u sdk.User) sdk.Page {
 	if p.Owner != u.ID && !u.IsAdmin() {
 		p.Version = p.Published
 	}
-	return sdk.Page{Name: p.Name, Title: p.Title, Owner: p.Owner, Visibility: p.Visibility, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+	return sdk.Page{PagePath: "/" + url.PathEscape(p.WorkspaceID) + "/pages/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
+		Name: p.Name, Title: p.Title, Owner: p.Owner, Visibility: p.Visibility, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
 func (s *Service) Get(ctx context.Context, u sdk.User, name string) (sdk.Page, error) {
@@ -61,11 +63,31 @@ func (s *Service) Get(ctx context.Context, u sdk.User, name string) (sdk.Page, e
 	return view(p, u), nil
 }
 
+// Execution is populated exclusively from an authenticated run on the server.
+type Execution struct {
+	ConversationID, RunID string
+	Assets                []sdk.AssetRef
+}
+
 func (s *Service) List(ctx context.Context, u sdk.User, name string, filters sdk.PageFilterGroups) ([]sdk.Page, error) {
+	return s.list(ctx, u, name, filters, nil)
+}
+
+func (s *Service) ListForRun(ctx context.Context, u sdk.User, run Execution) ([]sdk.Page, error) {
+	return s.list(ctx, u, "", nil, &run)
+}
+
+func (s *Service) list(ctx context.Context, u sdk.User, name string, filters sdk.PageFilterGroups, run *Execution) ([]sdk.Page, error) {
 	if !filters.Valid() {
 		return nil, ErrInvalid
 	}
 	q := readable(ctx, s.DB, u)
+	if run != nil {
+		if run.ConversationID == "" || run.RunID == "" {
+			return nil, ErrDenied
+		}
+		q = q.Where("owner=? AND conversation_id=?", u.ID, run.ConversationID)
+	}
 	if name != "" {
 		q = q.Where("name=?", name)
 	}
@@ -114,6 +136,45 @@ func publish(tx *gorm.DB, p *models.Page, v int64) error {
 }
 
 func (s *Service) Save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *database.ResourceWrite) (sdk.Page, error) {
+	return s.save(ctx, u, in, meta, nil)
+}
+
+func (s *Service) SaveForRun(ctx context.Context, u sdk.User, in sdk.PageInput, run Execution) (sdk.Page, error) {
+	if run.ConversationID == "" || run.RunID == "" || len(in.Assets) != 0 {
+		return sdk.Page{}, ErrDenied
+	}
+	// Evaluate under the same restrictions as a preview, before taking a write lock.
+	// Persist only queried data sources, never unrelated files or skills.
+	used := map[string]int64{}
+	_, err := s.render(ctx, u, sdk.RenderRequest{Source: in.Source, Assets: run.Assets}, run.allowed(), used)
+	if err != nil {
+		return sdk.Page{}, err
+	}
+	for _, ref := range run.Assets {
+		if used[ref.AssetID] == ref.AssetVersion {
+			in.Assets = append(in.Assets, ref)
+		}
+	}
+	return s.save(ctx, u, in, nil, &run)
+}
+
+func (r Execution) allowed() map[string]int64 {
+	pins := map[string]int64{}
+	for _, ref := range r.Assets {
+		pins[ref.AssetID] = ref.AssetVersion
+	}
+	return pins
+}
+
+func (s *Service) RenderForRun(ctx context.Context, u sdk.User, req sdk.RenderRequest, run Execution) (sdk.PageRender, error) {
+	if req.Source == "" || req.Name != "" || run.ConversationID == "" || run.RunID == "" {
+		return sdk.PageRender{}, ErrDenied
+	}
+	req.Assets = run.Assets
+	return s.Render(ctx, u, req, run.allowed())
+}
+
+func (s *Service) save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *database.ResourceWrite, run *Execution) (sdk.Page, error) {
 	in.Title = strings.TrimSpace(in.Title)
 	if !validName.MatchString(in.Name) || strings.HasPrefix(in.Name, "x-") || in.Name == "render" || in.Title == "" || utf8.RuneCountInString(in.Title) > 191 || len(in.Assets) > 32 || strings.ContainsRune(in.Title, 0) {
 		return sdk.Page{}, ErrInvalid
@@ -134,12 +195,18 @@ func (s *Service) Save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 	defer tx.Rollback()
 	now := s.Now().Unix()
 	p := models.Page{ID: uuid.NewString(), Name: in.Name, WorkspaceID: workspace.ID(ctx), CreatedAt: now, Owner: u.ID, Visibility: in.Visibility}
+	if run != nil {
+		p.ConversationID, p.RunID = run.ConversationID, run.RunID
+	}
 	if in.BaseVersion != 0 {
 		p = models.Page{}
 		if err = readable(ctx, tx, u).Take(&p, "name=?", in.Name).Error; err != nil {
 			return sdk.Page{}, err
 		}
 		if p.Owner != u.ID && !u.IsAdmin() {
+			return sdk.Page{}, ErrDenied
+		}
+		if run != nil && (p.Owner != u.ID || p.ConversationID != run.ConversationID) {
 			return sdk.Page{}, ErrDenied
 		}
 		if p.Visibility != in.Visibility {

@@ -127,6 +127,9 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.AutoMigrate(&models.Page{}, &models.PageAsset{}, &models.PagePublication{})
 		}},
+		{ID: "0029_page_origin", Migrate: func(db *gorm.DB) error {
+			return db.AutoMigrate(&models.Page{})
+		}},
 	}
 }
 

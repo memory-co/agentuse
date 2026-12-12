@@ -228,3 +228,35 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 		})
 	}
 }
+
+func TestRunContextPage(t *testing.T) {
+	e2eutil.Skip(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	c := sdk.New(srv.URL, srv.AdminToken)
+	user := "page-author"
+	e2eutil.MustCreateUser(t, ctx, c, user)
+	device := runDaemonForMulti(t, c, user, t.TempDir(), e2eutil.Binary(t, "agentuse"), e2eutil.Binary(t, "fakeharness"), true)
+	runtime := sdk.AgentRuntime{Harness: "claude", DeviceID: device.ID}
+	agent, err := c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "chart", AgentConfig: sdk.AgentConfig{Name: "Chart", Manager: runtime, Executors: []sdk.AgentRuntime{runtime}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := c.CreateConversation(ctx, user, sdk.CreateConversationRequest{Prompt: "context-page", ToAgentIDs: []string{agent.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := c.WaitMessageRuns(ctx, user, created.Conversation.ID, created.Message.ID, 50*time.Millisecond)
+	if err != nil || len(result.Runs) != 1 {
+		t.Fatal(err, result)
+	}
+	run := result.Runs[0]
+	if !strings.Contains(run.Output, "/default/pages/report") {
+		t.Fatalf("context page failed: %s %s", run.Status, run.Output)
+	}
+	pages, err := c.ListPages(ctx)
+	if err != nil || len(pages) != 1 || pages[0].ConversationID != created.Conversation.ID || pages[0].RunID != run.ID || pages[0].Published != 2 || pages[0].Visibility != "private" {
+		t.Fatal(pages, err)
+	}
+}

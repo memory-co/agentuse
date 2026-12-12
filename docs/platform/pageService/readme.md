@@ -82,4 +82,19 @@ agentuse page render overview --workspace default --from now-7d --output report.
 agentuse page render report.jsx --workspace default --param region=cn --output preview.png
 ```
 
-活动 Run 在工作目录中执行 `context page render report.jsx --output report.png`，再用 `context attachment upload report.png` 交付。只允许临时 JSX，禁止通过 PageEmbed 读取用户保存的页面。每个查询还须匹配智能体固定的资产版本，内置源也须绑定。凭据由本地上下文转发，JSX 不接触令牌。
+### 智能体交付与来源追踪
+
+Client 在初始化原生会话时，把页面命令、JSX 示例和可用的数据源代码写入执行提示词。智能体在工作目录中调用 `context`，Client 守护进程通过本地 IPC 代理请求。Server 校验活动 Run 票据、工作区成员身份及请求中的执行标识。JSX 不接触令牌。
+
+```sh
+context page list
+context page save report.jsx --name report --title "周报" --publish
+context page save report.jsx --name report --title "周报" --base-version 1 --publish
+```
+
+- `save` 默认创建私有草稿。`--publish` 同时发布该版本，`--visibility workspace` 在创建时选择工作区可见。更新需要沿用可见范围并指定 `list` 返回的最新 `version`。版本冲突返回 409。
+- Server 以对话所有者的普通成员身份操作，按工作区、所有者和会话限制列举与更新范围。仅能操作本会话创建的页面。保存前在渲染沙箱中验证默认参数下的 JSX，按实际查询固定资产版本。包括内置源在内的查询都需要智能体已绑定对应版本。Run 无法读取已保存页面源码或使用 `PageEmbed` 预览其他页面。
+- `pages.conversation_id` 和 `pages.run_id` 由 Server 根据首次创建时的执行身份写入。子会话创建的页面指向实际执行的子会话。编辑、发布和回退保留原始来源。历史页面及网页、普通用户 CLI、kubectl 直接创建的页面来源留空。列表和详情中的「来源对话」在新标签页打开对应对话。
+- `save` 和 `list` 返回 `page_path`，例如 `/default/pages/report`。让智能体将该路径作为可点击链接交付。若只需要文件，运行 `context page render report.jsx --output report.png` 和 `context attachment upload report.png`，临时渲染不创建页面。
+
+[客户端命令示例](../../client/cli.md#保存和渲染页面)

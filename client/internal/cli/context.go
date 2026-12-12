@@ -21,7 +21,7 @@ const contextUsage = `context —— 执行身份、状态、文件与对话协�
   context attachment download PATH  下载到 workspace 内的对应相对路径
   context attachment download --id ID 下载消息引用的固定版本
   context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
-  context page help                 渲染 JSX 为图表
+  context page help                 列出、保存、发布页面和渲染图表
   context port help                 查看临时预览端口命令
   context issue help                查看问题正文版本和更新操作
   context conversation help         查看当前对话可用的协作命令
@@ -35,11 +35,12 @@ const humanContextUsage = `agentuse context —— 访问或进入本机执行�
   agentuse context [--path CONTEXT_JSON] attachment download PATH
   agentuse context [--path CONTEXT_JSON] attachment download --id ID
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] attachment upload FILE
+  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] page COMMAND
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] port COMMAND
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] conversation COMMAND
   agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] enter
 
---path 默认读取 AGENTUSE_CONTEXT。远端 attachment/conversation/port 操作由 Client 守护进程使用当前活动 run 的授权；历史 status 可离线查看。
+--path 默认读取 AGENTUSE_CONTEXT。远端 attachment/conversation/port/page 操作由 Client 守护进程使用当前活动 run 的授权；历史 status 可离线查看。
 status/upload/enter 未指定 run 时由原生适配器的 status 确认当前执行；历史 run 需要显式 --run。
 enter 打开已绑定该 run 的 shell，里面可直接使用 context。
 `
@@ -100,10 +101,7 @@ func contextCommand(args []string, bound bool) error {
 		}
 	}
 	if len(rest) > 0 && rest[0] == "page" {
-		if path == "" {
-			return command.UsageErr("需要执行上下文")
-		}
-		return renderPage(rest[1:], path, run)
+		return pageCommand(rest[1:], path, run, true)
 	}
 	if len(rest) > 0 && rest[0] == "port" {
 		ctx, stop := command.SignalContext()

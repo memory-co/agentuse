@@ -112,6 +112,33 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 			return 1
 		}
 		out := reply("claude", prompt, resume)
+		if prompt == "context-page" {
+			var instructions []byte
+			for i, arg := range args {
+				if arg == "--append-system-prompt-file" && i+1 < len(args) {
+					instructions, _ = os.ReadFile(args[i+1])
+				}
+			}
+			if !strings.Contains(string(instructions), "context page save") || !strings.Contains(string(instructions), "context page list") {
+				return 2
+			}
+			if err := os.WriteFile("report.jsx", []byte(`import {Stat} from "@agentuse/ui"; export default <Stat title="Score" value={42}/>`), 0600); err != nil {
+				return 2
+			}
+			for _, command := range [][]string{
+				{"page", "render", "report.jsx", "--output", "chart.png"},
+				{"page", "save", "report.jsx", "--name", "report", "--title", "Report"},
+				{"page", "save", "report.jsx", "--name", "report", "--title", "Report", "--base-version", "1", "--publish"},
+				{"page", "list"},
+			} {
+				data, err := contextCommand(command...)
+				if err != nil {
+					out = err.Error()
+					break
+				}
+				out = string(data)
+			}
+		}
 		if port, ok := strings.CutPrefix(prompt, "test-preview "); ok {
 			var instructions []byte
 			for i, arg := range args {

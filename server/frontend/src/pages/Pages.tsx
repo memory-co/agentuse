@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CircleHelp, FileCode2, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, CircleHelp, FileCode2, MessagesSquare, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { api, apiData, downloadFile } from '@/api/client';
 import type { components } from '@/api/schema';
 import { useAssets } from '@/services/assets';
@@ -36,6 +36,25 @@ export default function Overview() {
     </Page>
   )
 }`;
+
+function PageOrigin({ page }: { page: Page }) {
+  const zh = useLocale() === 'zh';
+  if (!page.conversation_id) return null;
+  const label = zh ? '来源对话' : 'Source conversation';
+  return (
+    <a
+      href={workspaceHref('/explorer/conversations/' + encodeURIComponent(page.conversation_id))}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={label + ' · ' + page.conversation_id}
+      aria-label={label}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-md p-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
+    >
+      <MessagesSquare className="size-4" />
+      <span className="hidden sm:inline">{label}</span>
+    </a>
+  );
+}
 
 function PageHelp() {
   const t = useT();
@@ -154,6 +173,12 @@ function PageList({
           value: (page) => t(page.visibility === 'workspace' ? 'asset.workspace' : 'asset.private'),
         },
         { key: 'owner', label: t('item.creator'), value: (page) => people.names.get(page.owner) ?? page.owner },
+        {
+          key: 'conversation_id',
+          label: zh ? '来源' : 'Origin',
+          value: (page) =>
+            page.conversation_id ? <PageOrigin page={page} /> : <span className="text-muted-foreground">—</span>,
+        },
         { key: 'updated_at', label: t('issue.updatedAt'), value: (page) => fmtTime(page.updated_at) },
       ]}
       actions={
@@ -209,6 +234,7 @@ function PageDetail({
           <ArrowLeft />
         </Button>
         <h1 className="min-w-0 flex-1 truncate font-semibold">{item?.title || t('nav.pages')}</h1>
+        {item && <PageOrigin page={item} />}
         <PageHelp />
         {canEdit && !!item.published && (
           <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>

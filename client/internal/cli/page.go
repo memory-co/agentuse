@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,12 +16,28 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-const pageUsage = `agentuse page render FILE.jsx|NAME --output report.png [--from now-7d --to now --width 1200]
-支持 png、svg、pdf、json。可重复传入 --param key=value。临时 JSX 可用 --asset ID@版本 指定数据源。普通用户设置 AGENTUSE_SERVER、AGENTUSE_TOKEN 和 --workspace。
-活动 Run 可用 context page render FILE.jsx --output report.png，数据源须已关联到智能体。`
+const pageUsage = `agentuse page list                                      列出可见页面
+agentuse page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--visibility private|workspace]
+agentuse page render FILE.jsx|NAME --output report.png [--from now-7d --to now --width 1200]
+普通用户设置 AGENTUSE_SERVER、AGENTUSE_TOKEN，可指定 --workspace。提交 JSX 时可重复传入 --asset ID@版本。
+`
+
+const contextPageUsage = `context page list                                       列出当前会话创建的页面
+context page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--visibility private|workspace]
+context page render FILE.jsx --output report.png [--from now-7d --to now --width 1200]
+使用工作目录内的 JSX 和智能体已绑定的数据源。保存时自动记录当前会话，返回 page_path。渲染结果可用 context attachment upload report.png 交付。
+`
+
+const pageOptions = `save 默认创建私有草稿，--publish 同时发布。修改时指定最新 version 作为 --base-version，并沿用可见范围。
+render 支持 png、svg、pdf、json，输出文件必须不存在。可重复传入 --param key=value。`
 
 func runPage(args []string) error {
-	return renderPage(args, os.Getenv("AGENTUSE_CONTEXT"), os.Getenv("AGENTUSE_CONTEXT_RUN"))
+	path := os.Getenv("AGENTUSE_CONTEXT")
+	run := os.Getenv("AGENTUSE_CONTEXT_RUN")
+	if run == "" {
+		run = os.Getenv("AGENTUSE_RUN")
+	}
+	return pageCommand(args, path, run, path != "")
 }
 
 func pageTime(s string, now time.Time) (int64, error) {
@@ -46,63 +63,102 @@ func pageTime(s string, now time.Time) (int64, error) {
 	return t.Unix(), err
 }
 
-func renderPage(args []string, path, run string) error {
-	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		fmt.Println(pageUsage)
+func pageCommand(args []string, path, run string, bound bool) error {
+	usage := pageUsage + pageOptions
+	if bound {
+		usage = contextPageUsage + pageOptions
+	}
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		fmt.Println(usage)
 		return nil
 	}
-	if len(args) < 2 || args[0] != "render" {
-		return command.UsageErr("%s", pageUsage)
+	if bound && path == "" {
+		return command.UsageErr("需要执行上下文")
 	}
-	fs := command.NewFlags("page render")
-	out := fs.String("output", "", "输出路径")
-	format := fs.String("format", "", "png, svg, pdf, json")
-	width := fs.Int("width", 1200, "宽度")
-	from := fs.String("from", "now-1h", "开始时间")
-	to := fs.String("to", "now", "结束时间")
-	server := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "服务地址")
-	space := fs.String("workspace", "", "工作区")
+	action := args[0]
+	fs := command.NewFlags("page " + action)
+	server, space := os.Getenv("AGENTUSE_SERVER"), ""
+	if !bound {
+		fs.StringVar(&server, "server", server, "服务地址")
+		fs.StringVar(&space, "workspace", "", "工作区")
+	}
+	args = args[1:]
+	var input sdk.PageInput
+	var target, out, format, from, to string
 	req := sdk.RenderRequest{Params: map[string]string{}}
-	fs.Func("param", "页面参数 key=value", func(arg string) error {
-		key, value, ok := strings.Cut(arg, "=")
-		if !ok || key == "" {
-			return errors.New("参数格式为 key=value")
+	if action == "save" || action == "render" {
+		if len(args) == 0 {
+			return command.UsageErr("%s", usage)
 		}
-		req.Params[key] = value
-		return nil
-	})
-	fs.Func("asset", "数据源 ID@版本", func(arg string) error {
-		id, ver, ok := strings.Cut(arg, "@")
-		version, err := strconv.ParseInt(ver, 10, 64)
-		if !ok || id == "" || err != nil || version < 1 {
-			return errors.New("数据源格式为 ID@版本")
+		target, args = args[0], args[1:]
+		if !strings.HasSuffix(target, ".jsx") && (action == "save" || bound) {
+			return command.UsageErr("请指定 .jsx 文件")
 		}
-		if path != "" || !strings.HasSuffix(args[1], ".jsx") {
-			return errors.New("已保存页面和活动 Run 使用已绑定的数据源")
+		if !bound && strings.HasSuffix(target, ".jsx") {
+			fs.Func("asset", "数据源 ID@版本", func(arg string) error {
+				id, ver, ok := strings.Cut(arg, "@")
+				v, err := strconv.ParseInt(ver, 10, 64)
+				if !ok || id == "" || err != nil || v < 1 {
+					return errors.New("数据源格式为 ID@版本")
+				}
+				input.Assets = append(input.Assets, sdk.AssetRef{AssetID: id, AssetVersion: v})
+				return nil
+			})
 		}
-		req.Assets = append(req.Assets, sdk.AssetRef{AssetID: id, AssetVersion: version})
-		return nil
-	})
-	if err := command.Parse(fs, args[2:]); err != nil {
+	}
+	switch action {
+	case "list":
+	case "save":
+		fs.StringVar(&input.Name, "name", "", "页面标识")
+		fs.StringVar(&input.Title, "title", "", "标题")
+		fs.StringVar(&input.Visibility, "visibility", "private", "可见范围")
+		fs.Int64Var(&input.BaseVersion, "base-version", 0, "当前版本")
+		fs.BoolVar(&input.Publish, "publish", false, "保存并发布")
+	case "render":
+		fs.StringVar(&out, "output", "", "输出路径")
+		fs.StringVar(&format, "format", "", "png, svg, pdf, json")
+		fs.IntVar(&req.Width, "width", 1200, "宽度")
+		fs.StringVar(&from, "from", "now-1h", "开始时间")
+		fs.StringVar(&to, "to", "now", "结束时间")
+		fs.Func("param", "页面参数 key=value", func(arg string) error {
+			key, value, ok := strings.Cut(arg, "=")
+			if !ok || key == "" {
+				return errors.New("参数格式为 key=value")
+			}
+			req.Params[key] = value
+			return nil
+		})
+	default:
+		return command.UsageErr("%s", usage)
+	}
+	if err := command.Parse(fs, args); err != nil {
 		return err
 	}
-	if fs.NArg() != 0 || *out == "" {
-		return command.UsageErr("%s", pageUsage)
+	if fs.NArg() != 0 {
+		return command.UsageErr("%s", usage)
 	}
-	if *format == "" {
-		*format = strings.ToLower(strings.TrimPrefix(filepath.Ext(*out), "."))
+	if action == "save" && (input.Name == "" || strings.TrimSpace(input.Title) == "" || input.BaseVersion < 0 || (input.Visibility != "private" && input.Visibility != "workspace")) {
+		return command.UsageErr("%s", usage)
 	}
-	switch *format {
-	case "png", "svg", "pdf", "json":
-	default:
-		return command.UsageErr("输出格式无效")
+	if action == "render" {
+		if out == "" {
+			return command.UsageErr("%s", usage)
+		}
+		if format == "" {
+			format = strings.ToLower(strings.TrimPrefix(filepath.Ext(out), "."))
+		}
+		switch format {
+		case "png", "svg", "pdf", "json":
+		default:
+			return command.UsageErr("输出格式无效")
+		}
 	}
 	ctx, cancel := command.SignalContext()
 	defer cancel()
 	var client *sdk.Client
 	var root *os.Root
 	var err error
-	if path != "" {
+	if bound {
 		c, e := runservice.OpenExecutionContext(ctx, path, run)
 		if e != nil {
 			return e
@@ -118,44 +174,42 @@ func renderPage(args []string, path, run string) error {
 		defer root.Close()
 	} else {
 		token := os.Getenv("AGENTUSE_TOKEN")
-		if *server == "" || token == "" {
+		if server == "" || token == "" {
 			return errors.New("请配置 AGENTUSE_SERVER 和 AGENTUSE_TOKEN")
 		}
-		client = sdk.New(*server, token).WithWorkspace(*space)
+		client = sdk.New(server, token).WithWorkspace(space)
 	}
-	now := time.Now()
-	req.Width = *width
-	if req.From, err = pageTime(*from, now); err != nil {
-		return err
+	if action == "list" {
+		rows, err := client.ListPages(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(rows)
 	}
-	if req.To, err = pageTime(*to, now); err != nil {
-		return err
-	}
-	if strings.HasSuffix(args[1], ".jsx") {
-		open := os.Open
-		if root != nil {
-			open = root.Open
+	if strings.HasSuffix(target, ".jsx") {
+		input.Source, err = readPageSource(root, target)
+		if err != nil {
+			return err
 		}
-		f, e := open(args[1])
-		if e != nil {
-			return e
-		}
-		defer f.Close()
-		source, e := io.ReadAll(io.LimitReader(f, (256<<10)+1))
-		if e != nil {
-			return e
-		}
-		if len(source) > 256<<10 {
-			return errors.New("JSX 超过 256 KiB")
-		}
-		req.Source = string(source)
 	} else {
-		if root != nil {
-			return errors.New("活动 Run 只允许提交临时 JSX")
-		}
-		req.Name = args[1]
+		req.Name = target
 	}
-	body, err := client.RenderPage(ctx, req, *format)
+	if action == "save" {
+		saved, err := client.SavePage(ctx, input)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(saved)
+	}
+	req.Source, req.Assets = input.Source, input.Assets
+	now := time.Now()
+	if req.From, err = pageTime(from, now); err != nil {
+		return err
+	}
+	if req.To, err = pageTime(to, now); err != nil {
+		return err
+	}
+	body, err := client.RenderPage(ctx, req, format)
 	if err != nil {
 		return err
 	}
@@ -164,7 +218,7 @@ func renderPage(args []string, path, run string) error {
 	if root != nil {
 		create = root.OpenFile
 	}
-	f, err := create(*out, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	f, err := create(out, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
@@ -174,4 +228,24 @@ func renderPage(args []string, path, run string) error {
 		return err
 	}
 	return closeErr
+}
+
+func readPageSource(root *os.Root, target string) (string, error) {
+	open := os.Open
+	if root != nil {
+		open = root.Open
+	}
+	f, err := open(target)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	source, err := io.ReadAll(io.LimitReader(f, (256<<10)+1))
+	if err != nil {
+		return "", err
+	}
+	if len(source) > 256<<10 {
+		return "", errors.New("JSX 超过 256 KiB")
+	}
+	return string(source), nil
 }

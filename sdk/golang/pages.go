@@ -1,14 +1,17 @@
 package agentuse
 
 type Page struct {
-	Name       string `json:"name"`
-	Title      string `json:"title"`
-	Owner      string `json:"owner"`
-	Visibility string `json:"visibility" enum:"private,workspace"`
-	Version    int64  `json:"version"`
-	Published  int64  `json:"published"`
-	CreatedAt  int64  `json:"created_at"`
-	UpdatedAt  int64  `json:"updated_at"`
+	PagePath       string `json:"page_path"`
+	ConversationID string `json:"conversation_id,omitempty"`
+	RunID          string `json:"run_id,omitempty"`
+	Name           string `json:"name"`
+	Title          string `json:"title"`
+	Owner          string `json:"owner"`
+	Visibility     string `json:"visibility" enum:"private,workspace"`
+	Version        int64  `json:"version"`
+	Published      int64  `json:"published"`
+	CreatedAt      int64  `json:"created_at"`
+	UpdatedAt      int64  `json:"updated_at"`
 }
 
 type PageInput struct {

@@ -37,11 +37,20 @@ func (s *Server) pageResult(w http.ResponseWriter, status int, v any, err error)
 }
 
 func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
-	ctx, u, name := r.Context(), currentUser(r), r.PathValue("name")
+	ctx, name := r.Context(), r.PathValue("name")
+	u, run, ok := s.pageCaller(w, r)
+	if !ok {
+		return
+	}
 	svc := s.service.PageService
 	switch r.Method {
 	case "GET":
 		if name == "" {
+			if run != nil {
+				rows, err := svc.ListForRun(ctx, u, *run)
+				s.pageResult(w, 200, rows, err)
+				return
+			}
 			filters, ok := readFilterGroups[sdk.PageFilterGroups](w, r)
 			if !ok {
 				return
@@ -86,7 +95,13 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "invalid page")
 			return
 		}
-		p, err := svc.Save(ctx, u, in, nil)
+		var p sdk.Page
+		var err error
+		if run != nil {
+			p, err = svc.SaveForRun(ctx, u, in, *run)
+		} else {
+			p, err = svc.Save(ctx, u, in, nil)
+		}
 		status := 200
 		if name == "" {
 			status = 201
@@ -168,34 +183,18 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid export width or version")
 		return
 	}
-	var u sdk.User
-	var allowed map[string]int64
-	if resourceCredential(r) {
-		p, err := s.service.RunService.AccessForRequest(ctx, requestToken(r))
-		if err != nil || p.Preparing || p.RunID == "" || req.Source == "" || p.RunID != r.Header.Get("X-Agentuse-Run") {
-			writeErr(w, 403, "active run required")
-			return
-		}
-		if _, err = s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), p.UserID); err != nil {
-			writeErr(w, 403, "membership required")
-			return
-		}
-		u = sdk.User{ID: p.UserID, Role: sdk.RoleUser}
-		v, err := s.service.AgentService.ReadVersion(ctx, s.service.DB, p.Claims.AgentVersionID)
-		if err != nil {
-			s.pageResult(w, 200, nil, err)
-			return
-		}
-		allowed = map[string]int64{}
-		req.Assets = v.Assets
-		for _, ref := range v.Assets {
-			allowed[ref.AssetID] = ref.AssetVersion
-		}
-	} else {
-		u = currentUser(r)
+	u, run, ok := s.pageCaller(w, r)
+	if !ok {
+		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	out, err := s.service.PageService.Render(ctx, u, req, allowed)
+	var out sdk.PageRender
+	var err error
+	if run != nil {
+		out, err = s.service.PageService.RenderForRun(ctx, u, req, *run)
+	} else {
+		out, err = s.service.PageService.Render(ctx, u, req, nil)
+	}
 	if err != nil || format == "" || format == "json" {
 		s.pageResult(w, 200, out, err)
 		return
@@ -209,4 +208,32 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Content-Disposition", "attachment; filename=page."+format)
 	w.Write(data)
+}
+
+// Run credentials never inherit the conversation owner's administrative role.
+// Only list, create, save source and temporary render accept this credential.
+func (s *Server) pageCaller(w http.ResponseWriter, r *http.Request) (sdk.User, *page.Execution, bool) {
+	p := currentExecution(r)
+	if p == nil {
+		return currentUser(r), nil, true
+	}
+	ctx := r.Context()
+	if p.RunID == "" || r.Header.Get("X-Agentuse-Run") != p.RunID {
+		writeErr(w, 403, "active run required")
+		return sdk.User{}, nil, false
+	}
+	if _, err := s.service.WorkspaceService.Role(ctx, workspace.ID(ctx), p.UserID); err != nil {
+		writeErr(w, 403, "membership required")
+		return sdk.User{}, nil, false
+	}
+	run := &page.Execution{ConversationID: p.Claims.ConversationID, RunID: p.RunID}
+	if r.Method != "GET" {
+		v, err := s.service.AgentService.ReadVersion(ctx, s.service.DB, p.Claims.AgentVersionID)
+		if err != nil {
+			s.pageResult(w, 200, nil, err)
+			return sdk.User{}, nil, false
+		}
+		run.Assets = v.Assets
+	}
+	return currentUser(r), run, true
 }
