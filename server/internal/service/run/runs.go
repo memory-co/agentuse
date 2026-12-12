@@ -14,6 +14,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/file"
 )
 
 func runView(row models.Run, summary bool) (agentuse.Run, error) {
@@ -190,6 +191,9 @@ func (s *Service) RunInputs(ctx context.Context, conversation string) ([]agentus
 // Execution tables deliberately have no cascading database foreign keys.
 func (s *Service) DeleteConversationExecution(ctx context.Context, tx *gorm.DB, id string) error {
 	ids := tx.Model(&models.Run{}).Where("conversation_id=?", id).Select("id")
+	if err := file.ClearScopes(ctx, tx, workspace.ID(ctx), archiveScopeKind, ids); err != nil {
+		return err
+	}
 	if err := tx.Where("workspace_id=? AND run_id IN (?)", workspace.ID(ctx), ids).Delete(&models.RunFileOutput{}).Error; err != nil {
 		return err
 	}

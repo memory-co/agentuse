@@ -84,7 +84,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.DeviceService = &device.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.AgentService = &agent.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.ConversationService = &conversation.Service{Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
-	s.RunService = &run.Service{DB: s.DB, Database: db, Now: now}
+	s.RunService = &run.Service{ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
@@ -150,6 +150,7 @@ func (s *Service) ConfigureFiles(files *file.Service) error {
 	s.AssetService.Files = files
 	s.PageService.Files = files
 	s.HarnessService.Files = files
+	s.RunService.Files = files
 	if files == nil {
 		return asset.ErrStorageUnavailable
 	}
@@ -173,6 +174,7 @@ func (s *Service) Run(ctx context.Context) {
 	}()
 	if s.Files != nil {
 		go s.collectFiles(ctx)
+		go s.RunService.ArchiveWorker(ctx, s.Log)
 	}
 	if err := s.ConversationService.ReconcileRoundNotifications(ctx); err != nil {
 		s.Log.Printf("round notification reconciliation: %v", err)

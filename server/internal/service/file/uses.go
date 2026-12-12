@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/memory-co/agentuse/internal/attachment"
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -94,6 +95,49 @@ func Stage(src io.Reader, maxBytes int64) (*os.File, string, int64, error) {
 // PutUse publishes the staged content, then records an immutable revision.
 // Its caller holds the shared database writer lock until commit.
 func (s *Service) PutUse(ctx context.Context, tx *gorm.DB, scope Scope, use *models.FileUse, src io.ReadSeeker, digest string, size int64, expected *int64) error {
+	if src == nil {
+		return errors.New("missing file content")
+	}
+	return s.putUse(ctx, tx, scope, use, src, digest, size, expected)
+}
+
+// PrepareVerifiedUse uploads a large immutable object outside the shared writer
+// lock. The returned function must run inside the caller's writer transaction.
+// A failed or abandoned publication is covered by normal orphan collection.
+func (s *Service) PrepareVerifiedUse(ctx context.Context, scope Scope, use models.FileUse, src io.ReadSeeker, digest string, size int64) (func(*gorm.DB) error, error) {
+	key, err := blobKey(scope.WorkspaceID, digest)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.backend.Put(ctx, key, src, size, true); err != nil && !errors.Is(err, ErrExists) {
+		return nil, err
+	}
+	if err = s.verifyBlob(ctx, key, digest, size); err != nil {
+		return nil, err
+	}
+	return func(tx *gorm.DB) error {
+		// GC may have removed an unreferenced upload before we acquired the lock.
+		// Check range support and the stored size while GC is excluded.
+		probe, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		reader, stored, err := s.backend.GetRange(probe, key, 0, 1)
+		if err != nil {
+			return err
+		}
+		defer reader.Close()
+		var first [1]byte
+		if _, err = io.ReadFull(reader, first[:]); err != nil {
+			return err
+		}
+		if stored != size {
+			return ErrRange
+		}
+		zero := int64(0)
+		return s.putUse(ctx, tx, scope, &use, nil, digest, size, &zero)
+	}, nil
+}
+
+func (s *Service) putUse(ctx context.Context, tx *gorm.DB, scope Scope, use *models.FileUse, src io.ReadSeeker, digest string, size int64, expected *int64) error {
 	key, err := blobKey(scope.WorkspaceID, digest)
 	if err != nil {
 		return err
@@ -120,8 +164,10 @@ func (s *Service) PutUse(ctx context.Context, tx *gorm.DB, scope Scope, use *mod
 		}
 	}
 
-	if err := s.publishBlob(ctx, key, src, digest, size); err != nil {
-		return err
+	if src != nil {
+		if err := s.publishBlob(ctx, key, src, digest, size); err != nil {
+			return err
+		}
 	}
 	if newBlob {
 		if err := tx.WithContext(ctx).Create(&blob).Error; err != nil {
@@ -150,6 +196,10 @@ func (s *Service) publishBlob(ctx context.Context, key string, src io.ReadSeeker
 	if !errors.Is(err, ErrExists) {
 		return err
 	}
+	return s.verifyBlob(ctx, key, digest, size)
+}
+
+func (s *Service) verifyBlob(ctx context.Context, key, digest string, size int64) error {
 	stream, storedSize, err := s.backend.Get(ctx, key)
 	if err != nil {
 		return err

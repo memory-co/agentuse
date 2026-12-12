@@ -37,6 +37,7 @@ func (s *Service) readConversation(ctx context.Context, u agentuse.User, id stri
 	if detail.Messages, err = s.messages(ctx, tx, id); err != nil {
 		return detail, err
 	}
+	var readEvents func() ([]agentuse.ConversationEvent, error)
 	if summary {
 		if detail.Runs, err = s.RunService.RunSummariesIn(ctx, tx, id); err != nil {
 			return detail, err
@@ -49,9 +50,6 @@ func (s *Service) readConversation(ctx context.Context, u agentuse.User, id stri
 			return detail, err
 		}
 		if detail.RunInputs, err = s.RunService.RunInputsIn(ctx, tx, id); err != nil {
-			return detail, err
-		}
-		if detail.Events, err = s.RunService.EventsIn(ctx, tx, id); err != nil {
 			return detail, err
 		}
 		if detail.Questions, err = s.RunService.QuestionsIn(ctx, tx, id, ""); err != nil {
@@ -97,13 +95,6 @@ func (s *Service) readConversation(ctx context.Context, u agentuse.User, id stri
 			}
 		}
 		detail.RunInputs = inputs
-		events := []agentuse.ConversationEvent{}
-		for _, e := range detail.Events {
-			if runIDs[e.RunID] {
-				events = append(events, e)
-			}
-		}
-		detail.Events = events
 		questions := []agentuse.Question{}
 		for _, q := range detail.Questions {
 			if runIDs[q.RunID] {
@@ -114,10 +105,30 @@ func (s *Service) readConversation(ctx context.Context, u agentuse.User, id stri
 		detail.Rounds = []agentuse.ConversationRound{*selected}
 	}
 	detail.RunCounts = map[string]int{}
+	if !summary {
+		var selectedIDs []string
+		if roundSeq > 0 {
+			selectedIDs = make([]string, 0, len(detail.Runs))
+			for _, r := range detail.Runs {
+				selectedIDs = append(selectedIDs, r.ID)
+			}
+		}
+		if readEvents, err = s.RunService.SnapshotEvents(ctx, tx, id, selectedIDs); err != nil {
+			return detail, err
+		}
+	}
+	if err = tx.Commit().Error; err != nil {
+		return detail, err
+	}
+	if readEvents != nil {
+		if detail.Events, err = readEvents(); err != nil {
+			return detail, err
+		}
+	}
 	for _, run := range detail.Runs {
 		detail.RunCounts[run.Status]++
 	}
-	return detail, tx.Commit().Error
+	return detail, nil
 }
 
 func (s *Service) ReadRun(ctx context.Context, u agentuse.User, conversation, id string, metadata bool) (agentuse.RunDetail, error) {
@@ -136,15 +147,22 @@ func (s *Service) ReadRun(ctx context.Context, u agentuse.User, conversation, id
 	if out.Inputs, err = s.RunService.InputsForRun(ctx, tx, conversation, id); err != nil {
 		return out, err
 	}
+	var readEvents func() ([]agentuse.ConversationEvent, error)
 	if metadata {
 		out.Run.Result = nil
 		out.Events = []agentuse.ConversationEvent{}
 		out.Questions, err = s.RunService.QuestionsIn(ctx, tx, conversation, id)
 	} else {
-		out.Events, err = s.RunService.EventsForRun(ctx, tx, conversation, id)
+		readEvents, err = s.RunService.SnapshotEvents(ctx, tx, conversation, []string{id})
 	}
 	if err != nil {
 		return out, err
 	}
-	return out, tx.Commit().Error
+	if err = tx.Commit().Error; err != nil {
+		return out, err
+	}
+	if readEvents != nil {
+		out.Events, err = readEvents()
+	}
+	return out, err
 }

@@ -2,19 +2,22 @@ package run
 
 import (
 	"context"
-	"github.com/memory-co/agentuse/internal/access"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
+	"github.com/memory-co/agentuse/server/internal/service/file"
 )
 
 // Service owns the run business operations. Peers are explicit contracts.
 type Service struct {
+	Files          *file.Service
+	ArchiveWake    chan struct{}
 	AccessSigner   *access.Signer
 	PrepareTimeout time.Duration
 	AccessTimeout  time.Duration

@@ -7,6 +7,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
 // CompleteMessages renders only the history missing from this actual local
@@ -26,14 +27,8 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 		return out, err
 	}
 	// A known local address cannot be borrowed from another conversation/version.
-	var conflicts int64
-	err = tx.Model(&models.RunEvent{}).Where("device_id=? AND session_id=?", device, localSession).
-		Where("conversation_id<>? OR agent_id<>? OR agent_version_id<>?", conversation, agent, p.AgentVersionID).Count(&conflicts).Error
-	if err != nil {
+	if err := run.CheckSessionRoute(tx, device, localSession, conversation, agent, p.AgentVersionID); err != nil {
 		return out, err
-	}
-	if conflicts != 0 {
-		return out, fmt.Errorf("client session route conflict")
 	}
 	var current, after int64
 	if err = tx.Model(&models.Message{}).Select("seq").Where("id=? AND conversation_id=?", message, conversation).Row().Scan(&current); err != nil {

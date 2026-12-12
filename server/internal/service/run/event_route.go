@@ -59,8 +59,13 @@ func (s *Service) resolveEventRoute(ctx context.Context, device string, e *proto
 		err := s.DB.WithContext(ctx).Model(&models.Run{}).Select("conversation_id,agent_id,agent_version_id,harness,harness_revision").
 			Where("device_id=? AND session_id=? AND id=?", device, e.SessionID, raw.RunID).Take(&route).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) && raw.Type == "log" {
-			err = s.DB.WithContext(ctx).Model(&models.RunEvent{}).Select("conversation_id,agent_id,agent_version_id").
-				Where("device_id=? AND session_id=?", device, e.SessionID).Take(&route).Error
+			for _, model := range []any{&models.Run{}, &models.RunEvent{}} {
+				err = s.DB.WithContext(ctx).Model(model).Select("conversation_id,agent_id,agent_version_id").
+					Where("device_id=? AND session_id=?", device, e.SessionID).Take(&route).Error
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					break
+				}
+			}
 		}
 		if err != nil {
 			return database.RecordError(err)
@@ -82,6 +87,21 @@ func (s *Service) resolveEventRoute(ctx context.Context, device string, e *proto
 		e.Revision = ""
 	} else if e.Revision == "" {
 		e.Revision = route.HarnessRevision
+	}
+	return nil
+}
+
+// CheckSessionRoute also covers sessions with no remaining live events.
+func CheckSessionRoute(tx *gorm.DB, device, session, conversation, agent, version string) error {
+	for _, model := range []any{&models.Run{}, &models.RunEvent{}} {
+		var conflicts int64
+		if err := tx.Model(model).Where("device_id=? AND session_id=?", device, session).
+			Where("conversation_id<>? OR agent_id<>? OR agent_version_id<>?", conversation, agent, version).Count(&conflicts).Error; err != nil {
+			return err
+		}
+		if conflicts != 0 {
+			return fmt.Errorf("client session route conflict")
+		}
 	}
 	return nil
 }

@@ -19,11 +19,21 @@ Events are deduplicated by `event_seq` within a device and native session. Recon
 | [`runs`](../../../server/internal/database/models/runs.go) | `id` is the Run ID. Links include `conversation_id`, `first_message_id`, and optional `result_message_id` | Native session, execution identity, state, and result |
 | [`run_inputs`](../../../server/internal/database/models/run_inputs.go) | `(run_id, input_id)`, with `message_id` pointing to the source message | Accepted-input relationship between Message and Run |
 | [`run_file_outputs`](../../../server/internal/database/models/run_file_outputs.go) | `file_use_id`, associated with `workspace_id` and `run_id` | Pins each output file version to the Run that produced it |
-| [`run_events`](../../../server/internal/database/models/run_events.go) | `id` and unique `(device_id, session_id, event_seq)` | Reported public events and raw payloads |
+| [`run_events`](../../../server/internal/database/models/run_events.go) | `id` and unique `(device_id, session_id, event_seq)` | Active, pending-archive and session-only events with raw payloads |
 | [`run_requests`](../../../server/internal/database/models/run_requests.go) | `request_id`, linked by `run_id` | Native approvals, questions, and user answers |
 | [`run_controls`](../../../server/internal/database/models/run_controls.go) | `seq`, linked by `run_id` | Answers, cancellation, and other controls sent to the Client |
 
 The Client publishes output into the conversation file tree. The Server records the Run and fixed file version in the same transaction. Run output listings and reply attachments use this link. Later writes to the same path get their own version IDs. [File service](../fileService/readme.en.md)
+
+#### Run event archives
+
+After a `completed`, `failed` or `cancelled` result commits, the Server wakes the [archive worker](../../../server/internal/service/run/archive.go). It also scans at startup and once a minute to backfill historical runs and retry interrupted or failed work. Session logs without a run stay in `run_events`.
+
+1. Order events by their original IDs and compress independent blocks of 128 events. [fileService](../fileService/readme.en.md) stores one `events.zip` per run in the internal `run_events/<run_id>` scope. JSON longer than 4,096 characters has a separate entry and a preview in the block.
+2. Read back the upload, verify SHA-256 and check byte-range support. A single transaction publishes the file reference, sets `runs.event_archive_id` and the source sequence bounds, and deletes the corresponding `run_events` rows. Failed checks or mismatched row counts leave the original events available for retry.
+3. Reads preserve authorization, event IDs and cursors. The [archive directory](../../../server/internal/service/run/archive_format.go) tracks ID ranges, source sequence ranges and the presence of process events per block. Pagination and process filtering use byte ranges to fetch relevant blocks. Downloads return the exact original JSON. Reconnects can still verify replayed events by device, session and sequence.
+
+Run summaries, final results, inputs and requests remain in the database. Deleting a conversation removes archive references so file collection can reclaim unused objects. Back up and restore the database and file storage together.
 
 ### 3. APIs
 

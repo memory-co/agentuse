@@ -9,11 +9,14 @@ type Run struct {
 	FirstMessageID  string  `gorm:"size:128;not null"`
 	AgentID         string  `gorm:"size:128;not null;index:runs_agent_recent,priority:2"`
 	AgentVersionID  string  `gorm:"size:128;not null"`
-	DeviceID        string  `gorm:"size:128;not null"`
-	SessionID       string  `gorm:"size:128;not null"`
+	DeviceID        string  `gorm:"size:128;not null;index:runs_event_source,priority:1"`
+	SessionID       string  `gorm:"size:128;not null;index:runs_event_source,priority:2"`
+	EventArchiveID  *string `gorm:"size:128;index:runs_archive_pending,priority:1"`
+	EventMinSeq     int64   `gorm:"not null;default:0"`
+	EventMaxSeq     int64   `gorm:"not null;default:0;index:runs_event_source,priority:3"`
 	Harness         string  `gorm:"size:128;not null"`
 	HarnessRevision Text    `gorm:"not null"`
-	Status          string  `gorm:"size:16;not null;default:running"`
+	Status          string  `gorm:"size:16;not null;default:running;index:runs_archive_pending,priority:2"`
 	ResultMessageID *string `gorm:"size:128"`
 	Output          Text    `gorm:"not null;default:('')"`
 	Error           Text    `gorm:"not null;default:('')"`

@@ -194,6 +194,31 @@ func TestRunEventPagesBoundPayloadAndPreserveFullReads(t *testing.T) {
 	if got := f.e.code(otherToken, "GET", processPath, nil); got != 200 {
 		t.Fatal("workspace reader could not read process events", got)
 	}
+
+	report(9, map[string]any{"type": "request", "run_id": run, "request_id": "q1", "state": "expired", "kind": "permission"})
+	report(10, map[string]any{"type": "result", "run_id": run, "status": "completed", "input_ids": []string{"input"}, "output": "Result"})
+	if err := f.e.st.RunService.ArchivePending(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for url, want := range map[string]agentuse.RunEventPage{
+		eventsPath + "?limit=2": first,
+		processPath:             process,
+		processPath + "&cursor=" + *process.NextCursor: remainder,
+	} {
+		var got agentuse.RunEventPage
+		if r := f.e.req(otherToken, "GET", url, nil, &got); r.StatusCode != 200 || !reflect.DeepEqual(got, want) {
+			t.Fatalf("archival changed page %s: %d", url, r.StatusCode)
+		}
+	}
+	archived, err := f.e.ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archived.Body.Close()
+	download, err := io.ReadAll(archived.Body)
+	if err != nil || archived.StatusCode != 200 || string(download) != string(large) {
+		t.Fatal("archived event download differs", archived.StatusCode, err)
+	}
 }
 
 func TestMessageSubmissionDoesNotDeduplicateUserText(t *testing.T) {

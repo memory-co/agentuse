@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/google/uuid"
@@ -76,6 +77,9 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
+		if duplicate, err := s.archivedReceipt(ctx, tx, device, envelope); err != nil || duplicate {
+			return err
+		}
 		var authorized int64
 		if err = tx.Table(tq.From).Where(tq.ForDevice(device)).Where("m.conversation_id=?", envelope.ConversationID).
 			Where(tq.ForAgent(envelope.AgentID)).Where(tq.ForVersion(envelope.AgentVersionID)).Where(tq.Dispatched).Count(&authorized).Error; err != nil {
@@ -84,22 +88,25 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 		if authorized == 0 {
 			return database.ErrNotFound
 		}
-		var rebound int64
-		if err = tx.Model(&models.RunEvent{}).Where("device_id=? AND session_id=?", device, envelope.SessionID).
-			Where("conversation_id<>? OR agent_id<>? OR agent_version_id<>?", envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID).Count(&rebound).Error; err != nil {
+		if err := CheckSessionRoute(tx, device, envelope.SessionID, envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID); err != nil {
 			return err
 		}
-		if rebound > 0 {
-			return fmt.Errorf("client session route conflict")
-		}
-		if event.Type == "log" && event.RunID != "" {
+		if event.RunID != "" && (event.Type == "log" || protocol.IsProcessEvent(event.Type) || event.Type == "accepted") {
 			var owner models.Run
-			err := tx.Select("device_id,session_id,agent_id").Take(&owner, "id=?", event.RunID).Error
+			err := tx.Select("device_id,session_id,agent_id,status").Take(&owner, "id=?", event.RunID).Error
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			if err == nil && (owner.DeviceID != device || owner.SessionID != envelope.SessionID || owner.AgentID != envelope.AgentID) {
-				return database.ErrNotFound
+			if err == nil {
+				if owner.DeviceID != device || owner.SessionID != envelope.SessionID || owner.AgentID != envelope.AgentID {
+					return database.ErrNotFound
+				}
+				if owner.Status == "completed" || owner.Status == "cancelled" || owner.Status == "failed" {
+					if event.Type == "accepted" {
+						return fmt.Errorf("run is already terminal")
+					}
+					return nil // Ignore late optional traces after the durable result.
+				}
 			}
 		}
 		now := s.Now().Unix()
@@ -253,28 +260,74 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 		return nil
 	})
 	if err == nil && applied {
+		if event.Type == "result" {
+			select {
+			case s.ArchiveWake <- struct{}{}:
+			default:
+			}
+		}
 		consumer.Committed(ctx, envelope.ConversationID, event)
 	}
 	return err
 }
 
 func (s *Service) RunEvents(ctx context.Context, conversation string) ([]agentuse.ConversationEvent, error) {
-	return s.EventsIn(ctx, s.DB, conversation)
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	read, err := s.SnapshotEvents(ctx, tx, conversation, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit().Error; err != nil {
+		return nil, err
+	}
+	return read()
 }
 
-func (s *Service) EventsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.ConversationEvent, error) {
-	return s.readEvents(ctx, q, conversation, "")
+// SnapshotEvents pins the live rows and immutable archive references together.
+// Call the returned reader after committing, outside the shared writer lock.
+func (s *Service) SnapshotEvents(ctx context.Context, tx *gorm.DB, conversation string, runIDs []string) (func() ([]agentuse.ConversationEvent, error), error) {
+	query := tx.WithContext(ctx).Select(archiveColumns).Where("workspace_id=? AND conversation_id=? AND event_archive_id IS NOT NULL", workspace.ID(ctx), conversation)
+	if runIDs != nil {
+		query = query.Where("id IN ?", runIDs)
+	}
+	var archives []models.Run
+	if err := query.Find(&archives).Error; err != nil {
+		return nil, err
+	}
+	live, err := s.liveEvents(ctx, tx, conversation, runIDs)
+	if err != nil {
+		return nil, err
+	}
+	return func() ([]agentuse.ConversationEvent, error) {
+		out := live
+		for _, r := range archives {
+			err := s.scanArchive(ctx, s.DB, r, archiveQuery{}, func(e archivedEvent) {
+				out = append(out, agentuse.ConversationEvent{
+					ID: e.ID, ConversationID: r.ConversationID, SessionID: r.SessionID, RunID: r.ID,
+					AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, DeviceID: r.DeviceID,
+					EventSeq: e.EventSeq, Kind: e.Kind, Payload: json.RawMessage(e.Payload), CreatedAt: e.CreatedAt,
+				})
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
+		if len(archives) > 0 {
+			sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+		}
+		return out, nil
+	}, nil
 }
 
-func (s *Service) EventsForRun(ctx context.Context, q *gorm.DB, conversation string, runID string) ([]agentuse.ConversationEvent, error) {
-	return s.readEvents(ctx, q, conversation, runID)
-}
-
-func (s *Service) readEvents(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.ConversationEvent, error) {
+func (s *Service) liveEvents(ctx context.Context, q *gorm.DB, conversation string, runIDs []string) ([]agentuse.ConversationEvent, error) {
 	// Stream full payloads to avoid materializing a second copy of the event history.
-	query := q.WithContext(ctx).Model(&models.RunEvent{}).Where("conversation_id=?", conversation)
-	if runID != "" {
-		query = query.Where("run_id=?", runID)
+	query := q.WithContext(ctx).Model(&models.RunEvent{}).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), conversation)
+	if runIDs != nil {
+		query = query.Where("run_id IN ?", runIDs)
 	}
 	rows, err := query.Select("id,conversation_id,session_id,run_id,agent_id,agent_version_id,device_id,event_seq,kind,payload,created_at").Order("id").Rows()
 	if err != nil {

@@ -27,6 +27,25 @@ func migrations() []*gormigrate.Migration {
 			return m.AddColumn(&models.ConversationAgentBinding{}, "CoordinationPlan")
 		}},
 		{ID: "0003_device_harness_access", Migrate: migrateDeviceHarnessAccess},
+		{ID: "0004_run_event_archive", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			run := &models.Run{}
+			for _, column := range []string{"EventArchiveID", "EventMinSeq", "EventMaxSeq"} {
+				if !m.HasColumn(run, column) {
+					if err := m.AddColumn(run, column); err != nil {
+						return err
+					}
+				}
+			}
+			for _, name := range []string{"runs_event_source", "runs_archive_pending"} {
+				if !m.HasIndex(run, name) {
+					if err := m.CreateIndex(run, name); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}},
 	}
 }
 

@@ -19,11 +19,21 @@
 | [`runs`](../../../server/internal/database/models/runs.go) | `id` 即 `run_id`，关联 `conversation_id`、`first_message_id` 和可空的 `result_message_id` | 原生 session、执行身份、状态和结果 |
 | [`run_inputs`](../../../server/internal/database/models/run_inputs.go) | `(run_id, input_id)`，`message_id` 指向原消息 | 已受理的 Message 与 Run 关联 |
 | [`run_file_outputs`](../../../server/internal/database/models/run_file_outputs.go) | `file_use_id`，关联 `workspace_id`、`run_id` | 固定每个 Run 产出的文件版本 |
-| [`run_events`](../../../server/internal/database/models/run_events.go) | `id`，`(device_id, session_id, event_seq)` 唯一 | 已上报的公共事件和原始载荷 |
+| [`run_events`](../../../server/internal/database/models/run_events.go) | `id`，`(device_id, session_id, event_seq)` 唯一 | 运行中、待归档和未绑定 Run 的事件及原始载荷 |
 | [`run_requests`](../../../server/internal/database/models/run_requests.go) | `request_id`，关联 `run_id` | 执行器的审批、提问及用户回答 |
 | [`run_controls`](../../../server/internal/database/models/run_controls.go) | `seq`，关联 `run_id` | 发给 Client 的回答、取消等控制记录 |
 
 Client 将产物发布到会话文件树。Server 在同一事务中记录 Run 与固定文件版本的关系。按 Run 查询产物和归档到回复里的附件都使用这个关系。后来写入同一路径时，新内容有自己的版本 ID。[文件服务](../fileService/readme.md)
+
+#### Run 事件归档
+
+Run 进入 `completed`、`failed` 或 `cancelled` 后，Server 在事务提交后唤醒[后台归档任务](../../../server/internal/service/run/archive.go)。启动时和每分钟也会扫描历史终态 Run，补处理重启中断或归档失败的记录。未绑定 Run 的会话日志继续留在 `run_events`。
+
+1. 按原事件 ID 排序，每 128 条独立压缩成一块。每个 Run 在 [fileService](../fileService/readme.md) 的内部作用域 `run_events/<run_id>` 保存一份 `events.zip`。超过 4096 个字符的 JSON 单独存放，事件块保留预览。
+2. 上传后回读并校验 SHA-256，确认存储支持范围读取。在同一数据库事务中登记文件引用、写入 `runs.event_archive_id` 和事件序号范围、删除对应的 `run_events` 行。校验失败或删除条数不符时保留原始事件，等待重试。
+3. 读取时沿用原有权限、事件 ID 和游标。[归档目录](../../../server/internal/service/run/archive_format.go) 记录各块的 ID 范围、设备事件序号范围及是否包含过程事件。服务按字节范围读取所需块，翻页和过程筛选无需解压全部事件。单条下载返回完整原文。重连时可按设备、会话和序号定位原事件，核对重发内容。
+
+Run 摘要、最终结果、输入和提问仍保存在数据库。删除会话时同步清除归档引用，无引用的文件由文件服务回收。备份与恢复需覆盖数据库和文件存储。
 
 ### 3. 接口
 

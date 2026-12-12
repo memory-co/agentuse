@@ -56,8 +56,7 @@ type runService interface {
 	DispatchedTarget(ctx context.Context, q *gorm.DB, device, conversation, message, agent string) (run.MessageTarget, error)
 	RunInputsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.RunInput, error)
 	InputsForRun(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.RunInput, error)
-	EventsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.ConversationEvent, error)
-	EventsForRun(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.ConversationEvent, error)
+	SnapshotEvents(ctx context.Context, tx *gorm.DB, conversation string, runIDs []string) (func() ([]agentuse.ConversationEvent, error), error)
 	LinkRunReply(ctx context.Context, tx *gorm.DB, run, message string) error
 	QuestionsIn(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.Question, error)
 	RemoveFileOutput(ctx context.Context, tx *gorm.DB, fileUseID string) error

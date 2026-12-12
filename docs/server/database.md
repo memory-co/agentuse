@@ -49,6 +49,8 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../../server/internal/database/migrations.go)。[0001_baseline.go](../../server/internal/database/0001_baseline.go) 使用 [GORM 模型](../../server/internal/database/models/) 一次建齐业务表和索引，写入 Default 空间和事务锁。`0002_coordination_plan` 为已使用该基线的数据库补上管理者计划字段，新库已包含该字段。`schema_migrations` 记录每一步的完成状态。重启会跳过已完成的迁移，保留现有数据。
 
+`0004_run_event_archive` 在 `runs` 增加归档文件引用、事件序号上下界和索引。Server 启动后自动[归档已结束 Run 的事件](../platform/runService/readme.md#run-事件归档)，包括升级前已有的事件。**升级前请确认文件目录挂载到持久卷，或使用持久化对象存储。** 多个 Server 实例需要访问同一份文件。归档后仅恢复数据库无法取回完整事件，回退到不支持归档的版本时应恢复升级前的配套备份。
+
 未记录迁移的非空库或含未知迁移的数据库都会被拒绝。Server 不会自动删除表或重置数据。MySQL 的 DDL 会隐式提交，如果首次建表失败并留下部分表，排除原因后请用新的空库重新初始化。
 
 后续结构变更从 `0002` 起追加迁移。升级和空库初始化都要经过测试，尤其是字段重命名、数据回填和数据库特有的约束。
@@ -72,7 +74,7 @@ Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../.
 
 各数据库保持相同的唯一性和空值规则：每个对话只允许一个活动轮次，每个子对话轮次只通知父侧一次。附件完整相对路径仍支持 4096 字节；数据库索引规范化路径的 SHA-256，避免 MySQL 索引长度限制，不截短实际路径。`run_controls.seq` 是数据库生成的内部排序号，替代 SQLite 隐式 rowid；公开控制 ID、run/input 身份保持原有含义。
 
-数据库备份需要与文件后端一起规划；只备份元数据不包含会话附件、Skill 包等文件字节。文件后端可使用本地目录或 S3，与数据库类型独立。
+数据库和文件后端需要一起备份。会话附件、技能包、Run 事件归档等文件内容保存在本地目录或对象存储中，与数据库类型独立。
 
 ## 三库回归
 
