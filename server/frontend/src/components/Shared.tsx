@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { Check, Copy, LoaderCircle } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,10 +21,8 @@ export function StatusBadge({ tone, children }: { tone: keyof typeof TONES; chil
   return <Badge variant="outline" className={cn('font-normal', TONES[tone])}>{children}</Badge>;
 }
 
-export function Loading() {
-  const t = useT();
-  return <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />{t('common.loading')}</div>;
-}
+export { Loading } from '@/components/PaneLoading';
+
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">{children}</div>;
 }

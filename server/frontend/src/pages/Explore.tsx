@@ -3,7 +3,7 @@ import { ChartNoAxesColumnIncreasing, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { HelpLink } from '@/components/PageHelp';
-import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
+import { LoadingScope } from '@/components/PaneLoading';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
@@ -37,7 +37,7 @@ export function Explore({ children, active, onCreated }: {
             onClick={() => { setOverview(true); close?.(); }}><ChartNoAxesColumnIncreasing /></Button>
         </div>
         <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('v4.inbox')}</h2>
-        {inbox.isPending && <Loading />}
+        {(inbox.isPending || itemInbox.isPending) && <Loading />}
         {inbox.isError && <ErrorState error={inbox.error} />}
         <ul className="space-y-0.5">
           {entries.map(({ conversation, unread }) => <li key={conversation.id}>
@@ -71,11 +71,13 @@ export function Explore({ children, active, onCreated }: {
         </section>}
     </>}</WorkspaceSidebar>
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {children ?? <>
-        <header className="workspace-pane-header flex-nowrap"><span className="text-sm font-semibold">{t('nav.explore')}</span></header>
-        {showOverview ? <Overview conversations={entries.map(entry => entry.conversation)} />
-          : <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><NewConversation onCreated={onCreated} /></div>}
-      </>}
+      <LoadingScope>
+        {children ?? <>
+          <header className="workspace-pane-header flex-nowrap"><span className="text-sm font-semibold">{t('nav.explore')}</span></header>
+          {showOverview ? <Overview conversations={entries.map(entry => entry.conversation)} />
+            : <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><NewConversation onCreated={onCreated} /></div>}
+        </>}
+      </LoadingScope>
     </div>
   </div>;
 }
@@ -85,7 +87,7 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
   const locale = useLocale();
   const overview = useExploreOverview(true);
   const [period, setPeriod] = useState<'daily' | 'weekly' | 'total'>('daily');
-  if (overview.isPending) return <><PaneProgress /><PaneSkeleton variant="detail" /></>;
+  if (overview.isPending) return <Loading variant="detail" />;
   if (overview.isError) return <div className="p-5"><ErrorState error={overview.error} /></div>;
   const { conversations, activity } = overview.data;
   const total = Object.values(conversations).reduce((sum, count) => sum + count, 0);

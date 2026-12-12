@@ -127,6 +127,19 @@
   .pane-loading {
     animation: pane-loading-reveal 120ms ease-out 120ms both;
   }
+  .loading-bars > span {
+    width: 18%;
+    height: 100%;
+    border-radius: 1px;
+    background: currentColor;
+    animation: loading-bar-pulse 900ms ease-in-out infinite both;
+  }
+  .loading-bars > span:nth-child(2) { animation-delay: 120ms; }
+  .loading-bars > span:nth-child(3) { animation-delay: 240ms; }
+  @keyframes loading-bar-pulse {
+    0%, 64%, 100% { transform: scaleY(.38); }
+    32% { transform: scaleY(1); }
+  }
   .pane-progress-segment {
     animation: pane-progress-travel 1.2s cubic-bezier(.4, 0, .2, 1) 120ms infinite;
   }
@@ -139,7 +152,8 @@
     to { transform: translateX(360%); }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pane-progress-segment { animation: none; }
+    .pane-progress-segment, .loading-bars > span { animation: none; }
+    .loading-bars > span:not(:nth-child(2)) { transform: scaleY(.55); }
   }
   .workspace-table th {
     @apply h-9 bg-panel px-4 text-xs font-medium text-muted-foreground;

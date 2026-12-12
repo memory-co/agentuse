@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
+import { Loading, LoadingScope } from '@/components/PaneLoading';
 import { HelpLink } from '@/components/PageHelp';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -23,17 +24,23 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
   const open = detail !== undefined;
   useEffect(() => { if (open) close.current?.focus(); }, [open]);
   return <div className={cn('grid min-h-0 min-w-0 flex-1 overflow-hidden', open && 'lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]')}>
-    <div className={cn('min-h-0 min-w-0 overflow-auto', open && 'hidden lg:block')}>{list}</div>
+    <div className={cn('relative min-h-0 min-w-0', open && 'hidden lg:block')}>
+      <LoadingScope>
+        <div className="h-full overflow-auto">{list}</div>
+      </LoadingScope>
+    </div>
     {open && <section aria-label={detailLabel} className="relative flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
-      <header className="workspace-pane-header flex-nowrap justify-between">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
-          {detailNavigation}
-        </div>
-        {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
-        <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
-      </header>
-      {detail}
+      <LoadingScope>
+        <header className="workspace-pane-header flex-nowrap justify-between">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
+            {detailNavigation}
+          </div>
+          {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
+          <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
+        </header>
+        {detail}
+      </LoadingScope>
     </section>}
   </div>;
 }
@@ -58,11 +65,11 @@ export function PageViews<T>({ current, onSelect, personal, shared, items, foote
   </>}</WorkspaceSidebar>;
 }
 
-export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, helpSection, empty, detail, badges, keepDetailOnUpdate = false }: {
+export function Catalog<T>({ entries, identify, name, columns, personal, shared, actions, title, helpSection, pending, empty, detail, badges, keepDetailOnUpdate = false }: {
   entries: T[]; identify: (item: T) => string; name: (item: T) => string;
   columns: { key: string; label: string; value: (item: T) => ReactNode; compact?: boolean }[];
   personal: CatalogView<T>[]; shared: CatalogView<T>[];
-  actions?: ReactNode; title: string; helpSection: HelpSection; empty?: ReactNode; detail: (item: T) => ReactNode;
+  actions?: ReactNode; title: string; helpSection: HelpSection; pending: boolean; empty?: ReactNode; detail: (item: T) => ReactNode;
   badges?: (item: T) => ReactNode;
   keepDetailOnUpdate?: boolean;
 }) {
@@ -75,7 +82,7 @@ export function Catalog<T>({ entries, identify, name, columns, personal, shared,
   const active = (keepDetailOnUpdate ? entries : rows).find(item => identify(item) === selected);
   const visibleColumns = active ? columns.filter(column => column.compact) : columns;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    <PageViews current={view} onSelect={id => { setView(id); setSelected(undefined); }} personal={personal} shared={shared} items={entries} />
+    <PageViews current={view} onSelect={id => { setView(id); setSelected(undefined); }} personal={personal} shared={shared} items={pending ? undefined : entries} />
     <SplitContent helpSection={helpSection} detailLabel={active === undefined ? undefined : name(active)} detail={active === undefined ? undefined : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{detail(active)}</div>}
       onClose={() => { setSelected(undefined); requestAnimationFrame(() => trigger.current?.focus()); }}
       list={<>
@@ -83,8 +90,9 @@ export function Catalog<T>({ entries, identify, name, columns, personal, shared,
           <h1 className="text-sm font-semibold">{title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2"><HelpLink section={helpSection} />{actions}</div>
         </header>
-        {rows.length === 0 ? <div className="p-4 text-sm text-muted-foreground">{empty ?? t('v4.empty')}</div>
-          : <Table className="workspace-table">
+        {pending && <Loading variant={rows.length ? undefined : 'list'} />}
+        {!pending && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">{empty ?? t('v4.empty')}</div>}
+        {rows.length > 0 && <Table className="workspace-table">
             <TableHeader><TableRow><TableHead>{t('common.name')}</TableHead>
               {visibleColumns.map(column => <TableHead key={column.key} className={column.compact ? undefined : 'hidden md:table-cell'}>{column.label}</TableHead>)}
             </TableRow></TableHeader>

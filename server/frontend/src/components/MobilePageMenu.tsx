@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlignLeft } from 'lucide-react';
+import { LoadingScope } from '@/components/PaneLoading';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { useT } from '@/lib/i18n';
@@ -47,7 +48,11 @@ export function WorkspaceSidebar({ children, className, slot = 'page' }: {
 }) {
   const mobile = useNavigationSurface() === 'mobile';
   const menu = useContext(PageMenuContext);
-  if (!mobile) return <aside className={cn('workspace-subnav', className)}>{children()}</aside>;
+  if (!mobile) return <aside className="workspace-subnav relative overflow-hidden">
+    <LoadingScope>
+      <div className={cn('h-full overflow-auto', className)}>{children()}</div>
+    </LoadingScope>
+  </aside>;
   if (!menu?.open || !menu.target || slot !== menu.activeSidebar) return null;
-  return createPortal(children(() => menu.setOpen(false)), menu.target);
+  return createPortal(<LoadingScope>{children(() => menu.setOpen(false))}</LoadingScope>, menu.target);
 }

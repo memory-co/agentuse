@@ -7,6 +7,7 @@ import { ProfileMenu } from '@/components/ProfileMenu';
 import { ConversationTitle } from '@/components/ConversationTitle';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
+import { LoadingScope } from '@/components/PaneLoading';
 import { PageHelp } from '@/components/PageHelp';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { featureHelp } from '@/help/content';
@@ -46,7 +47,7 @@ export function App({ initialActivation }: { initialActivation: LoginActivation 
   if (activation) {
     return <Login activation={activation} onSignedIn={() => setActivation(null)} onBack={() => setActivation(null)} />;
   }
-  if (me.isPending) return <div className="flex min-h-dvh items-center justify-center"><Loading /></div>;
+  if (me.isPending) return <div className="grid min-h-dvh place-items-center"><Loading /></div>;
   if (!me.data) return <Login />;
   return <WorkspaceGate key={me.data.id} me={me.data} />;
 }
@@ -161,9 +162,9 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
         <div><MobilePageMenu showPageLinks={section !== 'more'} /></div>
         {account}
       </header> : <DesktopNavigation section={section} account={account} />}
-      <main id="main-content" tabIndex={-1} className={cn('workspace-frame', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>
+      <main id="main-content" tabIndex={-1} className={cn('workspace-frame relative', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>
         {/* Keep drafts and view state available when returning from Help. */}
-        <div className={help ? 'hidden' : 'contents'}>{content}</div>
+        <div className={help ? 'hidden' : 'contents'}><LoadingScope>{content}</LoadingScope></div>
         {help && backHref && <PageHelp page={t(sectionLabel)} backHref={backHref} section={help.section} topicID={help.topic} topics={featureHelp[help.section][locale]} />}
       </main>
       {mobile && <MobileNavigation section={section} />}

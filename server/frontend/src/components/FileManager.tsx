@@ -45,7 +45,7 @@ function FilePreview({ file, fitWidth }: { file: Attachment; fitWidth: boolean }
   }, [preview.data]);
   if (kind === 'tooLarge' || kind === 'noPreview') return <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{t(kind === 'tooLarge' ? 'attachment.tooLarge' : 'attachment.noPreview')}</div>;
   if (preview.isError) return <div className="p-6"><ErrorState error={preview.error} /></div>;
-  if (preview.isPending) return <div className="flex h-full items-center justify-center"><Loading /></div>;
+  if (preview.isPending) return <Loading />;
   return kind === 'image'
     ? <div className={cn('p-4 sm:p-6', !fitWidth && 'flex h-full items-center justify-center')}>
         <img src={url} alt={file.filename} className={cn('rounded-md', fitWidth ? 'h-auto w-full' : 'max-h-full max-w-full object-contain')} />
@@ -205,7 +205,7 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
         </div>
         <div ref={treeRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" role="tree" aria-label={t('attachment.files')} onKeyDown={onTreeKeyDown}>
           {nodes(roots)}
-          {pending && <p className="p-3 text-xs text-muted-foreground">{t('attachment.loading')}</p>}
+          {pending && <Loading />}
           {!pending && !error && !visible.length && <p className="p-3 text-xs text-muted-foreground">{t(search ? 'attachment.noMatches' : 'attachment.empty')}</p>}
           {!!error && <div className="p-3"><ErrorState error={error} /></div>}
         </div>

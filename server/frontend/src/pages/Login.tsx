@@ -1,5 +1,6 @@
+import { LoadingBars } from '@/components/PaneLoading';
 import { useEffect, useRef, useState } from 'react';
-import { Languages, LoaderCircle } from 'lucide-react';
+import { Languages } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -89,7 +90,7 @@ export function Login({ activation, onSignedIn, onBack }: {
           </div>}
           {localizedError ? <p role="alert" className="text-sm text-destructive">{localizedError}</p>
             : error && <ErrorState error={error} />}
-          <Button type="submit" className="w-full" disabled={!ready}>{login.isPending && <LoaderCircle className="animate-spin" />}{t(changing ? 'login.saveAndSignIn' : 'login.submit')}</Button>
+          <Button type="submit" className="w-full" disabled={!ready}>{login.isPending && <LoadingBars />}{t(changing ? 'login.saveAndSignIn' : 'login.submit')}</Button>
           {changing && <Button type="button" variant="link" disabled={login.isPending} onClick={reset}>
             {t('login.backToEmail')}
           </Button>}

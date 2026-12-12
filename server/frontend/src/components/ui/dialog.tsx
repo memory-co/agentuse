@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { LoadingScope } from "@/components/PaneLoading"
 import { cn } from "@/lib/utils"
 import { t } from "@/lib/i18n"
 
@@ -59,7 +60,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <LoadingScope>{children}</LoadingScope>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

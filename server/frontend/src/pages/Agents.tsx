@@ -102,7 +102,7 @@ export function Agents({ me }: { me: User }) {
  const runtimeOwner = editing?.user_id ?? me.id;
  return <>
   <Catalog title={t('nav.rail.agents')} helpSection="agents" entries={entries} identify={agent => agent.id} name={name}
-    empty={agents.isPending ? <Loading /> : agents.isError ? <ErrorState error={agents.error} /> : entries.length === 0 ? t('agents.empty') : undefined}
+    pending={agents.isPending} empty={agents.isError ? <ErrorState error={agents.error} /> : entries.length === 0 ? t('agents.empty') : undefined}
     badges={agent => <span className="block text-xs font-normal text-muted-foreground">@{agent.id}</span>}
     actions={<Button size="sm" onClick={() => { save.reset(); setForm(emptyForm()); setEditing(null); setEditorOpen(true); }}>{t('agents.newTitle')}</Button>}
     personal={[{ id: 'mine', label: t('v4.mine'), matches: agent => agent.user_id === me.id }]}
@@ -156,7 +156,8 @@ export function Agents({ me }: { me: User }) {
     </section>}
   />
   <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-    <DialogTitle>{editing ? t('agents.publishTitle') : t('agents.newTitle')}</DialogTitle>
+    {(devices.isLoading || skills.isLoading || (skills.isSuccess && versions.isPending)) && <Loading />}
+   <DialogTitle>{editing ? t('agents.publishTitle') : t('agents.newTitle')}</DialogTitle>
     <DialogDescription>{t('agents.newText')}</DialogDescription>
   <form className="grid gap-3" onSubmit={e=>{e.preventDefault();submit();}}>
    <div className="grid gap-2 sm:grid-cols-2">

@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { Confirm, CopyBlock, Empty, ErrorState, Loading, StatusBadge } from '@/components/Shared';
+import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import {
   canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevices,
@@ -61,7 +61,7 @@ export function Devices({ me }: { me: User }) {
   const created = devices.data?.find(device => device.id === createdId);
   const createdCommand = createdId ? setupCommands[createdId] : undefined;
   return <Catalog title={t('nav.rail.devices')} helpSection="devices" keepDetailOnUpdate entries={devices.data ?? []} identify={device => device.id} name={device => device.name || t('devices.unnamed')}
-    empty={devices.isPending ? <Loading /> : devices.isError ? <ErrorState error={devices.error} /> : devices.data.length === 0 ? <Empty>{t('devices.empty')}</Empty> : undefined}
+    pending={devices.isPending} empty={devices.isError ? <ErrorState error={devices.error} /> : devices.data?.length === 0 ? <Empty>{t('devices.empty')}</Empty> : undefined}
     personal={[{ id: 'mine', label: t('v4.myDevices'), matches: device => device.user_id === me.id }]}
     shared={[{ id: 'all', label: t('v4.all'), matches: () => true },
       ...(['online', 'offline', 'pending'] as const).map(status => ({ id: status, label: t(`devices.status.${status}`), matches: (device: Device) => device.status === status }))]}

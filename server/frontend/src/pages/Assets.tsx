@@ -32,8 +32,8 @@ export function Assets({ me }: { me: User }) {
   return <>
     <Catalog title={t('nav.assets')} helpSection="assets" entries={rows} identify={item => item.kind + ':' + item.id} name={item => item.name}
       actions={<Button size="sm" onClick={() => { setPublish(null); setAdding(true); }}>{t('v4.addAsset')}</Button>}
-      empty={skills.isPending || assets.isPending ? <Loading />
-        : skills.isError || assets.isError ? <ErrorState error={skills.error ?? assets.error} /> : undefined}
+      pending={skills.isPending || assets.isPending}
+      empty={skills.isError || assets.isError ? <ErrorState error={skills.error ?? assets.error} /> : undefined}
       personal={[{ id: 'mine', label: t('v4.myAssets'), matches: item => item.owner === me.id }]}
       shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...Object.entries(kinds).map(([kind, label]) => ({
         id: kind, label, matches: (item: AssetRow) => item.kind === kind,
@@ -138,6 +138,7 @@ function AddFileAssetForm({ onSaved }: { onSaved: () => void }) {
       upload.mutate({ file, name }, { onSuccess: onSaved });
     }
   }}>
+    {(list.isLoading || files.isLoading) && <Loading />}
     <select className="rounded-md border p-2" value={source} disabled={pending} aria-label={t('asset.source')}
       onChange={event => { setSource(event.target.value as typeof source); setFile(undefined); collect.reset(); upload.reset(); }}>
       <option value="upload">{t('asset.upload')}</option>

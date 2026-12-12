@@ -178,6 +178,7 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
   const t = useT();
   const query = useRunProcess(conversationId, runId, enabled);
   const blocks = processBlocks(query.data?.pages.flatMap(page => page.events) ?? []);
+  if (!enabled) return null;
   if (query.isPending) return <Loading />;
   if (query.isError && !query.data) return <ErrorState error={query.error} />;
   return <div className="grid gap-3 pt-2">
@@ -251,7 +252,7 @@ export function RunEvents({ conversationId, runId }: { conversationId: string; r
             <span>{t('run.eventPage', { n: cursors.length })}</span>
             <Button size="sm" variant="outline" onClick={() => next && setCursors([...cursors, next])} disabled={!next}>{t('run.eventNext')}</Button>
           </div>}
-          {page.isPending ? <Loading /> : page.isError ? <ErrorState error={page.error} />
+          {page.isPending ? expanded && tab === 'raw' && <Loading /> : page.isError ? <ErrorState error={page.error} />
             : events.length ? <ol className="relative mt-3 min-w-0 before:absolute before:bottom-6 before:left-[17px] before:top-6 before:w-px before:bg-border">
               {events.map(event => <EventRow key={event.id} event={event} conversationId={conversationId} runId={runId} />)}
             </ol> : <p className="py-4 text-xs text-muted-foreground">{t('run.noEvents')}</p>}

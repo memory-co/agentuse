@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ErrorState } from '@/components/Shared';
+import { ErrorState, Loading } from '@/components/Shared';
 import { useConversations } from '@/services/conversations';
 import { useBindIssue } from '@/services/issues';
 import { useT } from '@/lib/i18n';
@@ -21,6 +21,7 @@ export function IssueBinding({ issueId, conversationId }: { issueId: number; con
       event.preventDefault();
       if (valid && !busy) bind.mutate({ id: issueId ?? Number(target), conversation_id: conversationId ?? target });
     }}>
+      {conversations.isLoading && <Loading />}
       <h2 className="text-sm font-semibold">{label}</h2>
       <p className="text-sm text-muted-foreground">{t(issueId ? 'v4.unbound' : 'v4.unboundIssue')}</p>
       <label className="grid gap-2 text-sm font-medium">

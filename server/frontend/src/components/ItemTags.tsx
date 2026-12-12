@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Tag, X } from 'lucide-react';
-import { ErrorState } from '@/components/Shared';
+import { ErrorState, Loading } from '@/components/Shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -64,8 +64,8 @@ export function ItemTags({ itemID, tags, canManage }: { itemID: number; tags: It
                 className="whitespace-normal [overflow-wrap:anywhere]">{tag.name}</CommandItem>)}
               {canCreate && <CommandItem value="create" disabled={change.isPending} onSelect={() => add(name)}
                 className="whitespace-normal [overflow-wrap:anywhere]"><Plus />{t('item.createTag', { name })}</CommandItem>}
-              {!choices.length && !canCreate && !catalog.isError && <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                {t(catalog.isPending ? 'common.loading' : 'item.noTagChoices')}
+              {catalog.isPending ? <Loading /> : !choices.length && !canCreate && !catalog.isError && <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                {t('item.noTagChoices')}
               </div>}
               {catalog.isError && <ErrorState error={catalog.error} />}
             </CommandList>

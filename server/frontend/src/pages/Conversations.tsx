@@ -4,11 +4,11 @@ import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
 import { Markdown } from '@/components/Markdown';
-import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { LoadingBars, LoadingScope } from '@/components/PaneLoading';
+import { useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, Info, LoaderCircle, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
+import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -78,6 +78,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
     <MentionComposer showAgentPicker agents={conversationAgents(agents.data, sender?.id)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
     {draftId && <div className="grid gap-1 text-center text-xs"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
+    {agents.isLoading && <Loading />}
     {agents.isError && <ErrorState error={agents.error} />}
   </div>;
 }
@@ -179,7 +180,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     if (sidebarOpen && !sidebarOverlay) sidebarPane.current?.focus({ preventScroll: true });
   }, [sidebarOpen, sidebarOverlay]);
   if (isInvalidConversationRound(selectedRound)) return <>{paneHeader()}<ErrorState error={t('nest.invalidRound')} /></>;
-  if (q.isPending) return <>{paneHeader()}<PaneProgress /><PaneSkeleton variant={issueView ? 'detail' : 'conversation'} /></>;
+  if (q.isPending) return <>{paneHeader()}<Loading variant={issueView ? 'detail' : 'conversation'} /></>;
   if (q.isError) return <>{paneHeader()}<div className="px-6 py-6"><ErrorState error={q.error} /></div></>;
   const { conversation: x, messages } = q.data;
   const memberNames = new Map(members.data?.map(member => [member.user_id, member.name]));
@@ -252,7 +253,6 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     </SheetContent>
   </Sheet> : sidebarButton;
   return <>
-   {issueView && issueId && !detail && linkedIssue.isPending && <PaneProgress />}
    {paneHeader(<div className="ml-auto flex shrink-0 items-center gap-1">
      {!issueView && <ConversationMembers id={rootID} owner={x.user_id === sender} />}
      {hasSidebar && sidebarAction}
@@ -261,7 +261,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {issueDetail && toolbar}
     {issueView && !detail ? issueId
-      ? linkedIssue.isError ? <div className="p-4"><ErrorState error={linkedIssue.error} /></div> : <PaneSkeleton variant="detail" />
+      ? linkedIssue.isError ? <div className="p-4"><ErrorState error={linkedIssue.error} /></div> : <Loading variant="detail" />
       : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-sm text-muted-foreground">{t('v4.unboundIssue')}</p>
     : (
     <div ref={messageScroll} className="conversation-scroll min-h-0 flex-1 overflow-y-auto" onScroll={({ currentTarget }) => {
@@ -314,8 +314,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
      className={cn('min-h-0 shrink-0 overflow-hidden motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out',
        sidebarOpen ? 'w-72 xl:w-80' : 'w-0')}
      onKeyDown={event => { if (event.key === 'Escape') closeSidebar(); }}>
-     <div ref={sidebarPane} tabIndex={-1} className="flex h-full w-72 flex-col border-l bg-panel outline-none xl:w-80">
-       {sidebarContent}
+     <div ref={sidebarPane} tabIndex={-1} className="relative flex h-full w-72 flex-col border-l bg-panel outline-none xl:w-80">
+       <LoadingScope>{sidebarContent}</LoadingScope>
      </div>
    </aside>}
    <FileManager open={filesOpen} onOpenChange={setFilesOpen} conversation={id}
@@ -343,7 +343,7 @@ function ConversationResources({ conversation, open, onOpenFiles, onOpenChild }:
           </h2>
           <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={event => onOpenFiles(undefined, event.currentTarget)}>{t('attachment.manager')}<ChevronRight /></Button>
         </header>
-        {files.isPending ? <Loading /> : files.isError ? <ErrorState error={files.error} /> :
+        {files.isPending ? open && <Loading /> : files.isError ? <ErrorState error={files.error} /> :
           files.data.length ? <ul>
             {files.data.slice(0, 4).map(file => <li key={file.id}>
               <Button variant="ghost" size="sm" className="h-9 w-full min-w-0 justify-start gap-2 px-2 font-normal" title={file.relative_path}
@@ -358,7 +358,7 @@ function ConversationResources({ conversation, open, onOpenFiles, onOpenChild }:
           <MessagesSquare className="size-4 text-muted-foreground" />{t('nest.children')}
           {children.isSuccess && <span className="text-xs font-normal tabular-nums text-muted-foreground">{children.data.length}</span>}
         </h2>
-        {children.isPending ? <Loading /> : children.isError ? <ErrorState error={children.error} /> :
+        {children.isPending ? open && <Loading /> : children.isError ? <ErrorState error={children.error} /> :
           children.data.length ? <ul className="space-y-0.5">
             {children.data.map(child => <li key={child.id}>
               <a className="grid min-h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-ring"
@@ -496,12 +496,12 @@ function isActiveRun(run: Run) {
 }
 
 const runSummaryStyles = {
-  running: { Icon: LoaderCircle, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
+  running: { Icon: LoadingBars, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
   waiting: { Icon: CircleHelp, className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300' },
   completed: { Icon: CircleCheck, className: 'text-muted-foreground' },
   failed: { Icon: CircleAlert, className: 'bg-destructive/10 text-destructive' },
   cancelled: { Icon: CircleMinus, className: 'text-muted-foreground' },
-} satisfies Record<Run['status'], { Icon: typeof CircleCheck; className: string }>;
+} satisfies Record<Run['status'], { Icon: ComponentType<{ className?: string }>; className: string }>;
 
 function runDuration(seconds: number, locale: string) {
  const units = [
@@ -538,7 +538,7 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
       className,
     )}>
       {!inline && <>
-        <Icon className={cn('size-3.5 shrink-0', run.status === 'running' && 'animate-spin')} aria-hidden="true" />
+        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="min-w-0 truncate font-medium">{agentName}</span>
         <span aria-hidden="true">·</span>
       </>}
@@ -550,23 +550,25 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
         aria-label={detailsLabel} title={detailsLabel} data-run-details>
         <Info className="size-3.5" aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className="block max-h-[85dvh] overflow-x-hidden [overflow-wrap:anywhere] sm:max-w-2xl" data-run-detail={run.id}>
-       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-         <DialogTitle className="font-semibold">{agentName} · {t('run.details')}</DialogTitle>
-         <DialogDescription className="mt-1 text-xs text-muted-foreground">{summary}</DialogDescription>
-        </div>
-        <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
+      <DialogContent showCloseButton={false} className="block max-h-[85dvh] overflow-hidden p-0 sm:max-w-2xl" data-run-detail={run.id}>
+       <div className="max-h-[85dvh] overflow-y-auto overflow-x-hidden p-4 [overflow-wrap:anywhere]">
+         <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+           <DialogTitle className="font-semibold">{agentName} · {t('run.details')}</DialogTitle>
+           <DialogDescription className="mt-1 text-xs text-muted-foreground">{summary}</DialogDescription>
+          </div>
+          <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
+         </div>
+         <RunTokenUsage usage={run.usage} />
+         <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs">
+          <dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd>
+          <dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd>
+          <dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd>
+          <dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd>
+          <dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd>
+         </dl>
+         {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} canManage={canManage} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
        </div>
-       <RunTokenUsage usage={run.usage} />
-       <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs">
-        <dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd>
-        <dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd>
-        <dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd>
-        <dt>{t('run.clientSession')}</dt><dd className="break-all">{run.session_id}</dd>
-        <dt>{t('run.device')}</dt><dd className="break-all">{run.device_id}</dd>
-       </dl>
-       {open && <RunDetails run={run} messages={messages} round={round} conversation={conversation} canManage={canManage} onOpenFile={file=>{setOpen(false);onOpenFile(file);}} />}
       </DialogContent>
     </Dialog>
   </div>

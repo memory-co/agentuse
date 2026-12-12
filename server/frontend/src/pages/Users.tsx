@@ -25,7 +25,7 @@ export function Users({ me }: { me: User }) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   return <section className="grid gap-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-xs font-medium tabular-nums text-muted-foreground">{t('users.memberCount', { count: filtered.length })}</span>
+      <span className="text-xs font-medium tabular-nums text-muted-foreground">{users.isSuccess && t('users.memberCount', { count: filtered.length })}</span>
       <div className="relative w-full sm:w-64">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input type="search" className="pl-8" value={search} onChange={event => setSearch(event.target.value)}

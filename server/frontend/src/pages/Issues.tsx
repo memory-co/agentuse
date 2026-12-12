@@ -8,9 +8,8 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from '@
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { Confirm, ErrorState, StatusBadge } from '@/components/Shared';
+import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { PageViews, SplitContent, type CatalogView } from '@/components/Catalog';
-import { PaneProgress, PaneSkeleton } from '@/components/PaneLoading';
 import { HelpLink } from '@/components/PageHelp';
 import { ItemTagChips } from '@/components/ItemTags';
 import { IssueFilterBar, IssueFilterChips } from '@/components/IssueFilterBar';
@@ -148,7 +147,7 @@ function SaveIssueViewDialog({ draft, personNames, tagNames, onClose, onSaved, f
         <DialogFooter className="flex-row justify-end">
           <DialogClose render={<Button type="button" variant="outline" disabled={save.isPending} />}>{t('common.cancel')}</DialogClose>
           <Button type="submit" disabled={!trimmedName || save.isPending}>
-            {t(save.isPending ? 'common.loading' : 'common.save')}
+            {save.isPending && <Loading />}{t('common.save')}
           </Button>
         </DialogFooter>
       </form>
@@ -298,15 +297,14 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
         onClick={() => storeHiddenPresets([])}>{t('v4.restoreViews')}</Button>} />
     <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
       detailNavigation={<IssueViewSwitch view={detailView} onChange={view => setSelection({ id, initialView, view })} />}
-      detail={id ? detail.isPending ? <><PaneProgress /><PaneSkeleton variant="detail" /></> : detail.isError ? <ErrorState error={detail.error} />
+      detail={id ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
         : detail.data.issue.conversation_id ? <ConversationView id={detail.data.issue.conversation_id} key={detail.data.issue.conversation_id}
           issueDetail={detail.data} view={detailView} selectedUpdate={update} onDeleted={exit} />
         : detailView === 'conversation' ? canManage ? <IssueBinding key={id} issueId={id} />
           : <p className="p-4 text-sm text-muted-foreground">{t('item.noConversationAccess')}</p>
         : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} canManage={canManage} /> : undefined}
       list={<section className="grid">
-        <header className="workspace-pane-header relative justify-between">
-          {list.isPending && <PaneProgress />}
+        <header className="workspace-pane-header justify-between">
           <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.rail.issues')} / </span>{view.name}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <HelpLink section="issues" />
@@ -335,7 +333,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
         {saved.isError && <ErrorState error={saved.error} />}
         {tags.isError && <ErrorState error={tags.error} />}
         {adding && <div className="p-3"><CreateIssueForm onClose={() => setAdding(false)} /></div>}
-        {list.isPending ? <PaneSkeleton variant="list" /> : list.isError ? <ErrorState error={list.error} /> : rows.length === 0
+        {list.isPending ? <Loading variant="list" /> : list.isError ? <ErrorState error={list.error} /> : rows.length === 0
           ? <p className="p-4 text-sm text-muted-foreground">{t('issue.empty')}</p>
           : layout === 'list' ? id ? rows.map(row) : <Table className="workspace-table">
             <TableHeader><TableRow>
@@ -374,7 +372,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
         <AlertDialogFooter>
           <AlertDialogCancel disabled={remove.isPending}>{t('common.cancel')}</AlertDialogCancel>
           <Button variant="destructive" disabled={remove.isPending} onClick={() => { if (deleting) deleteView(deleting); }}>
-            {t(remove.isPending ? 'common.loading' : 'common.delete')}
+            {remove.isPending && <Loading />}{t('common.delete')}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

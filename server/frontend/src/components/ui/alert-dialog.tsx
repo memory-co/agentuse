@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
+import { LoadingScope } from "@/components/PaneLoading"
 import { cn } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
@@ -40,6 +41,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
   size = "default",
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
@@ -56,7 +58,9 @@ function AlertDialogContent({
           className
         )}
         {...props}
-      />
+      >
+        <LoadingScope>{children}</LoadingScope>
+      </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   )
 }
@@ -151,6 +155,7 @@ function AlertDialogAction({
 function AlertDialogCancel({
   className,
   variant = "outline",
+  children,
   size = "default",
   ...props
 }: AlertDialogPrimitive.Close.Props &
