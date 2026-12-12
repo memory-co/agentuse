@@ -3,6 +3,7 @@ import { workspaceHref } from '@/lib/workspace';
 const docs = new URL('https://github.com/memory-co/agentuse/blob/main/docs/');
 const routes = new Map([
   ['platform/cloudNativeControlPlane/readme.md', '/settings/design/control-plane'],
+  ['platform/permissionService/readme.md', '/settings/design/permission'],
   ['platform/viewService/readme.md', '/settings/design/view'],
   ['platform/conversationService/readme.md', '/settings/design/conversation'],
   ['platform/itemService/readme.md', '/settings/design/item'],

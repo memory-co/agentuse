@@ -7,6 +7,7 @@ These documents describe the platform’s design and invariants. Open them under
 | 主题 | 简体中文 | English |
 | --- | --- | --- |
 | `cloudNativeControlPlane` | [云原生操作平面](cloudNativeControlPlane/readme.md) | [Cloud-native control plane](cloudNativeControlPlane/readme.en.md) |
+| `permissionService` | [资源权限](permissionService/readme.md) | [Resource permissions](permissionService/readme.en.md) |
 | `viewService` | [视图服务](viewService/readme.md) | [View service](viewService/readme.en.md) |
 | `conversationService` | [会话服务](conversationService/readme.md) | [Conversation service](conversationService/readme.en.md) |
 | `itemService` | [条目服务](itemService/readme.md) | [Item service](itemService/readme.en.md) |

@@ -12,11 +12,13 @@ import (
 	"strings"
 
 	jsonpatch "github.com/evanphx/json-patch/v5"
+
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/controller/kube"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func decodeSpec(spec kube.Map, v any) error {
@@ -169,7 +171,7 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 			writeJSON(w, 200, kube.Map{"apiVersion": "v1", "kind": "Status", "status": "Success", "code": 200})
 			return
 		}
-		if !current.Managed {
+		if !current.Managed && !current.Editable {
 			kube.Error(w, 403, "resource management required")
 			return
 		}
@@ -204,7 +206,7 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 		return
 	}
 	meta := &database.ResourceWrite{Name: o.Meta.Name, Previous: current.RevisionID, Labels: string(labels), Annotations: string(annotations)}
-	if err = s.saveResource(r, o, current, meta); err != nil {
+	if err = s.saveWithAccess(r, d, o, current, meta); err != nil {
 		resourceError(w, err)
 		return
 	}
@@ -225,6 +227,65 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 }
 func isNumber(v string) bool { _, err := strconv.ParseUint(v, 10, 64); return err == nil }
 
+// The live object can contain typed runtime specs. A merge patch decodes
+// the same fields into maps, so compare JSON values independent of key order.
+func sameJSON(a, b any) bool {
+	left, errA := json.Marshal(a)
+	right, errB := json.Marshal(b)
+	return errA == nil && errB == nil && jsonpatch.Equal(left, right)
+}
+
+// Access is part of the resource write but independent of configuration versions.
+// ACL-only changes must also work while the pinned device is unavailable.
+func (s *Server) saveWithAccess(r *http.Request, d kube.Resource, o, old kube.Object, meta *database.ResourceWrite) error {
+	if d.Plural != permission.Agent && d.Plural != permission.Device && d.Plural != permission.Asset {
+		return s.saveResource(r, o, old, meta)
+	}
+	raw, hasAccess := o.Spec["access"]
+	_, legacy := o.Spec["visibility"]
+	if old.Meta.UID != "" && !old.Managed {
+		// kubectl apply automatically attaches its own copy of the manifest.
+		// Never allow it to replace the owner's private last-applied config.
+		delete(o.Meta.Annotations, "kubectl.kubernetes.io/last-applied-configuration")
+		if legacy || hasAccess || len(o.Meta.Annotations) > 0 {
+			return permission.ErrForbidden
+		}
+		meta.KeepAnnotations = true
+		meta.Annotations = "null"
+	}
+	// Merge patches start from the full live object. A legacy client changing
+	// visibility can carry the old grants through the merge, but not edit both.
+	if legacy && hasAccess && old.Meta.UID != "" && sameJSON(raw, old.Spec["access"]) {
+		delete(o.Spec, "access")
+		hasAccess = false
+	}
+	if hasAccess {
+		if raw == nil || legacy {
+			return permission.ErrInvalid
+		}
+		var spec sdk.ResourceAccess
+		if err := decodeSpec(kube.Map{"access": raw}, &spec); err != nil {
+			return err
+		}
+		meta.Access = spec.Access
+		delete(o.Spec, "access")
+	}
+	if old.Meta.UID != "" && hasAccess {
+		unchanged := sameJSON(raw, old.Spec["access"])
+		delete(old.Spec, "access")
+		if sameJSON(old.Spec, o.Spec) {
+			return s.service.PermissionService.SetAccess(r.Context(), currentUser(r), d.Plural, old.Meta.UID, meta.Access, meta)
+		}
+		if unchanged {
+			meta.Access = nil
+		}
+	}
+	if d.Plural == permission.Asset {
+		return errors.New("only spec.access is writable on existing assets")
+	}
+	return s.saveResource(r, o, old, meta)
+}
+
 func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *database.ResourceWrite) error {
 	ctx, u := r.Context(), currentUser(r)
 	id := old.Meta.UID
@@ -242,6 +303,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		if err != nil {
 			return err
 		}
+
 		base, _ := old.Status["version"].(float64)
 		_, err = s.service.PageService.Save(ctx, u, sdk.PageInput{Name: o.Meta.Name, Title: spec.Title, Source: spec.Source, Visibility: vis, Publish: spec.Publish, Assets: spec.Assets, BaseVersion: int64(base)}, meta)
 		return err
@@ -283,6 +345,9 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		if err != nil {
 			return err
 		}
+		if id != "" && spec.Visibility == "" {
+			vis = ""
+		}
 		runtime := func(v runtimeSpec) (sdk.AgentRuntime, error) {
 			device, e := s.resourceID(ctx, "devices", v.Device)
 			return sdk.AgentRuntime{DeviceID: device, Harness: v.Harness, Model: v.Model}, e
@@ -306,7 +371,10 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			config.Assets = append(config.Assets, sdk.AssetRef{AssetID: asset, AssetVersion: v.Version})
 		}
 		if id == "" {
-			_, err = s.service.AgentService.CreateConfiguredAgentResource(ctx, u.ID, o.Meta.Name, sdk.AgentVisibility(vis), config, meta)
+			if meta.Access != nil {
+				vis = ""
+			}
+			_, err = s.service.AgentService.CreateConfiguredAgentResource(ctx, u.ID, sdk.CreateAgentRequest{ID: o.Meta.Name, AgentConfig: config, Visibility: sdk.AgentVisibility(vis), Access: meta.Access}, meta)
 		} else {
 			_, err = s.service.AgentService.PublishAgentVersionResource(ctx, u, id, old.Status["currentVersionId"].(string), config, meta, sdk.AgentVisibility(vis))
 		}
@@ -323,6 +391,9 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		if err != nil {
 			return err
 		}
+		if id != "" && spec.Visibility == "" {
+			vis = ""
+		}
 		if spec.DisplayName == "" {
 			spec.DisplayName = o.Meta.Name
 		}
@@ -333,7 +404,10 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			if len(spec.Harnesses) > 0 {
 				return errors.New("enable harnesses after device registration")
 			}
-			_, err = s.service.DeviceService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Name: spec.DisplayName, Visibility: sdk.DeviceVisibility(vis)}, meta)
+			if meta.Access != nil {
+				vis = ""
+			}
+			_, err = s.service.DeviceService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Name: spec.DisplayName, Visibility: sdk.DeviceVisibility(vis), Access: meta.Access}, meta)
 			return err
 		}
 		prev, _ := old.Spec["harnesses"].(map[string]bool)

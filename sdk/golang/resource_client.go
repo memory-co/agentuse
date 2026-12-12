@@ -56,6 +56,16 @@ func (c *Client) PublishAsset(ctx context.Context, user, id string, base int64, 
 	}
 	path := "/api/assets/upload"
 	fields := map[string]string{"code": input.Code, "kind": input.Kind, "name": input.Name, "description": input.Description, "visibility": input.Visibility}
+	if input.Access != nil {
+		if input.Visibility != "" || id != "" {
+			return nil, errors.New("access is only supported on creation without visibility")
+		}
+		access, err := json.Marshal(input.Access)
+		if err != nil {
+			return nil, err
+		}
+		fields["access"] = string(access)
+	}
 	if id != "" {
 		path = "/api/assets/" + esc(id) + "/versions"
 		fields = map[string]string{"base_version": strconv.FormatInt(base, 10)}

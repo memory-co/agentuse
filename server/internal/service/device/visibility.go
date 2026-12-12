@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
-	"github.com/memory-co/agentuse/server/internal/database/models"
-	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func validateVisibility(visibility agentuse.DeviceVisibility) error {
@@ -21,31 +20,15 @@ func (s *Service) UpdateVisibility(ctx context.Context, u agentuse.User, id stri
 	if err := validateVisibility(visibility); err != nil {
 		return err
 	}
-	tx, err := database.Begin(ctx, s.DB)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	d, err := managedDevice(ctx, tx, u, id)
-	if err != nil || d.Visibility == visibility {
-		return err
-	}
-	if err := tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, d.WorkspaceID).Update("visibility", visibility).Error; err != nil {
-		return err
-	}
-	if err := tx.Commit().Error; err != nil {
-		return err
-	}
-	// Members need to refresh on both grants and revocations.
-	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: d.WorkspaceID, Resource: "devices", ID: id})
-	return nil
+	return s.Permissions.SetNamespace(ctx, u, permission.Device, id, visibility == agentuse.DeviceVisibilityWorkspace)
 }
 
 func (s *Service) publishChange(d agentuse.Device) {
-	change := notification.Change{WorkspaceID: d.WorkspaceID, Resource: "devices", ID: d.ID}
-	if d.Visibility == agentuse.DeviceVisibilityWorkspace {
-		s.Changes.PublishWorkspace(change)
-		return
-	}
-	s.Changes.Publish(change, d.UserID)
+	ctx := workspace.WithID(context.Background(), d.WorkspaceID)
+	grants, _ := s.Permissions.Grants(ctx, s.DB, permission.Device, d.ID)
+	s.Permissions.Publish(ctx, deviceResource(d), grants)
+}
+
+func deviceResource(d agentuse.Device) permission.Resource {
+	return permission.Resource{Kind: permission.Device, ID: d.ID, Owner: d.UserID}
 }

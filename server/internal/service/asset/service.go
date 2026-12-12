@@ -23,6 +23,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 var (
@@ -31,9 +32,9 @@ var (
 )
 
 type Service struct {
+	Permissions   *permission.Service
 	Engine        *QueryEngine
 	DB            *gorm.DB
-	OnChange      func(space, id, owner, visibility string)
 	Now           func() time.Time
 	Files         *file.Service
 	Conversations interface {
@@ -45,18 +46,22 @@ func assetScope(workspaceID, id string) file.Scope {
 	return file.Scope{WorkspaceID: workspaceID, Kind: models.AssetScopeKind, ID: id}
 }
 
-func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
+func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User, minimum string) *gorm.DB {
 	query := db.WithContext(ctx).Table("asset a").
 		Joins("LEFT JOIN conversations ON conversations.workspace_id=a.workspace_id AND conversations.id=a.conversation_id").
 		Where("a.workspace_id=? AND a.deleted_at IS NULL", workspace.ID(ctx))
 	if !user.IsAdmin() {
-		query = query.Where("(a.conversation_id<>'' OR a.visibility='workspace' OR a.owner=?)", user.ID)
+		access := permission.Allowed(db, permission.Asset, "a", "owner", user.ID, minimum)
+		if minimum != permission.Editor {
+			access = clause.Or(clause.Neq{Column: "a.conversation_id", Value: ""}, access)
+		}
+		query = query.Where(access)
 	}
 	return query.Where("(a.conversation_id='' OR conversations.id IS NOT NULL)")
 }
 
 func (s *Service) withHead(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
-	return s.readable(ctx, db, user).
+	return s.readable(ctx, db, user, permission.Viewer).
 		Select("a.*, f.filename, f.version AS current_version").
 		Joins("JOIN file_use f ON f.workspace_id=a.workspace_id AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?",
 			models.AssetScopeKind, models.AssetContentPath).
@@ -81,7 +86,7 @@ func (s *Service) List(ctx context.Context, user sdk.User, filters sdk.AssetFilt
 					if c.Value == "conversation" {
 						terms = append(terms, clause.Neq{Column: "a.conversation_id", Value: ""})
 					} else {
-						terms = append(terms, clause.Eq{Column: "a.conversation_id", Value: ""}, clause.Eq{Column: "a.visibility", Value: c.Value})
+						terms = append(terms, clause.Eq{Column: "a.conversation_id", Value: ""}, permission.VisibilityFilter(s.DB, permission.Asset, "a", c.Value))
 					}
 				}
 			}
@@ -91,13 +96,42 @@ func (s *Service) List(ctx context.Context, user sdk.User, filters sdk.AssetFilt
 	}
 	items := []sdk.Asset{}
 	err := query.Order("a.updated_at DESC,a.id DESC").Scan(&items).Error
-	return items, err
+	if err != nil {
+		return nil, err
+	}
+	return items, s.decorate(ctx, user, items)
+}
+
+func (s *Service) decorate(ctx context.Context, u sdk.User, items []sdk.Asset) error {
+	ids := make([]string, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
+	}
+	grants, err := s.Permissions.ListMany(ctx, s.DB, permission.Asset, ids)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		a := &items[i]
+		a.AccessRole = permission.Effective(grants[a.ID], u.ID, a.Owner)
+		a.Shared = len(grants[a.ID]) > 0
+		a.Visibility = permission.Visibility(grants[a.ID])
+		if a.ConversationID != "" && u.ID != a.Owner {
+			a.AccessRole = permission.Use
+		}
+	}
+	return nil
 }
 
 func (s *Service) Get(ctx context.Context, user sdk.User, id string) (sdk.Asset, error) {
 	var item sdk.Asset
 	result := s.withHead(ctx, s.DB, user).Where("a.id=?", id).Scan(&item)
-	return item, readResult(result)
+	if err := readResult(result); err != nil {
+		return sdk.Asset{}, err
+	}
+	items := []sdk.Asset{item}
+	err := s.decorate(ctx, user, items)
+	return items[0], err
 }
 
 func readResult(result *gorm.DB) error {
@@ -112,10 +146,8 @@ func readResult(result *gorm.DB) error {
 
 func (s *Service) writable(ctx context.Context, tx *gorm.DB, user sdk.User, id string) (models.Asset, error) {
 	var item models.Asset
-	query := s.readable(ctx, tx, user).Select("a.*").Where("a.id=? AND (a.code IS NULL OR a.code<>?)", id, BuiltinCode)
-	if !user.IsAdmin() {
-		query = query.Where("a.owner=?", user.ID)
-	}
+	query := s.readable(ctx, tx, user, permission.Editor).Select("a.*").Where("a.id=? AND (a.code IS NULL OR a.code<>?)", id, BuiltinCode)
+
 	result := query.Scan(&item)
 	return item, readResult(result)
 }
@@ -182,17 +214,23 @@ func (s *Service) Collect(ctx context.Context, user sdk.User, input sdk.CreateAs
 	if err := tx.Create(&item).Error; err != nil {
 		return sdk.Asset{}, err
 	}
-	return s.commit(tx, item, use)
+	return s.commit(ctx, tx, user, item, use)
 }
 
-func (s *Service) commit(tx *gorm.DB, item models.Asset, use models.FileUse) (sdk.Asset, error) {
+func (s *Service) commit(ctx context.Context, tx *gorm.DB, u sdk.User, item models.Asset, use models.FileUse) (sdk.Asset, error) {
+	grants, err := s.Permissions.Grants(ctx, tx, permission.Asset, item.ID)
+	if err != nil {
+		return sdk.Asset{}, err
+	}
+	a := assetView(item, use)
+	a.AccessRole = permission.Effective(grants, u.ID, item.Owner)
+	a.Visibility = permission.Visibility(grants)
+	a.Shared = len(grants) > 0
 	if err := tx.Commit().Error; err != nil {
 		return sdk.Asset{}, err
 	}
-	if s.OnChange != nil {
-		s.OnChange(item.WorkspaceID, item.ID, item.Owner, item.Visibility)
-	}
-	return assetView(item, use), nil
+	s.Permissions.Publish(ctx, permission.Resource{Kind: permission.Asset, ID: item.ID, Owner: item.Owner}, grants)
+	return a, nil
 }
 
 // Upload creates an asset or appends a revision against the supplied base version.
@@ -228,6 +266,12 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	} else {
 		if input.Kind == "" {
 			input.Kind = "file"
+		}
+		if input.Access != nil {
+			if input.Visibility != "" {
+				return sdk.Asset{}, ErrInvalid
+			}
+			input.Visibility = permission.Visibility(input.Access)
 		}
 		if input.Visibility == "" {
 			input.Visibility = "private"
@@ -292,13 +336,19 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	}
 	if id == "" {
 		err = tx.Create(&item).Error
+		if input.Access == nil {
+			input.Access = permission.NamespaceUse(item.Visibility == "workspace")
+		}
+		if err == nil && len(input.Access) > 0 {
+			err = s.Permissions.Replace(ctx, tx, user, permission.Resource{Kind: permission.Asset, ID: item.ID, Owner: item.Owner}, input.Access)
+		}
 	} else {
 		err = tx.Model(&item).UpdateColumns(map[string]any{"updated_at": item.UpdatedAt, "description": item.Description}).Error
 	}
 	if err != nil {
 		return sdk.Asset{}, err
 	}
-	return s.commit(tx, item, use)
+	return s.commit(ctx, tx, user, item, use)
 }
 
 func revisions(q *gorm.DB) *gorm.DB {
@@ -312,7 +362,7 @@ func downloadPath(ctx context.Context, v sdk.AssetVersion) string {
 
 func (s *Service) Versions(ctx context.Context, user sdk.User, id string) ([]sdk.AssetVersion, error) {
 	rows := []sdk.AssetVersion{}
-	err := revisions(s.readable(ctx, s.DB, user)).Where("a.id=?", id).Order("f.version DESC").Scan(&rows).Error
+	err := revisions(s.readable(ctx, s.DB, user, permission.Use)).Where("a.id=?", id).Order("f.version DESC").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +386,7 @@ func revision(ctx context.Context, q *gorm.DB, id string, version int64) (sdk.As
 }
 
 func (s *Service) Version(ctx context.Context, db *gorm.DB, user sdk.User, id string, version int64) (sdk.AssetVersion, error) {
-	return revision(ctx, s.readable(ctx, db, user), id, version)
+	return revision(ctx, s.readable(ctx, db, user, permission.Use), id, version)
 }
 
 // AssignedVersion permits a retired revision only through a pinned agent binding.
@@ -363,15 +413,23 @@ func (s *Service) Delete(ctx context.Context, user sdk.User, id string) error {
 	if err != nil {
 		return err
 	}
+	if !user.IsAdmin() && item.Owner != user.ID {
+		return database.ErrNotFound
+	}
+	grants, err := s.Permissions.Grants(ctx, tx, permission.Asset, id)
+	if err != nil {
+		return err
+	}
+	if err = s.Permissions.DeleteAccess(ctx, tx, permission.Asset, id); err != nil {
+		return err
+	}
 	if err := tx.Model(&item).UpdateColumn("deleted_at", s.Now().Unix()).Error; err != nil {
 		return err
 	}
 	if err := tx.Commit().Error; err != nil {
 		return err
 	}
-	if s.OnChange != nil {
-		s.OnChange(item.WorkspaceID, item.ID, item.Owner, item.Visibility)
-	}
+	s.Permissions.Publish(ctx, permission.Resource{Kind: permission.Asset, ID: item.ID, Owner: item.Owner}, grants)
 	return nil
 }
 

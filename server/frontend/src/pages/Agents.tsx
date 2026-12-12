@@ -13,13 +13,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
 import { RuntimePicker, type RuntimeOptions } from '@/components/RuntimePicker';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
-import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { canUse, type Grant } from '@/services/permissions';
 import type { Agent, AgentVersion, User, Device, AssetRef } from '@/lib/types';
 import { useLocale, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { useAgent, useAgents, useAgentVersions, useRecentAgentRuns, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
+import { useAgent, useAgents, useAgentVersions, useRecentAgentRuns, useDeleteAgent, useSaveAgent, type AgentRuntime } from '@/services/agents';
 import { useDevices } from '@/services/devices';
-import { useAssets, useAssetVersions } from '@/services/assets';
+import { useAssets, useAssetVersions, type Asset } from '@/services/assets';
 
 let runtimeRowID = 0;
 const runtimeRow = (runtime?: AgentRuntime) => ({ id: ++runtimeRowID, device_id: runtime?.device_id ?? '', harness: runtime?.harness ?? '', model: runtime?.model ?? '' });
@@ -30,7 +31,7 @@ function agentForm(agent?: Agent, version?: AgentVersion) {
     id: agent?.id ?? '', name: config?.name ?? '', description: config?.description ?? '',
     manager: runtimeRow(config?.manager), executors: config?.executors?.map(runtimeRow) ?? [runtimeRow()],
     instructions: config?.instructions ?? '', assets: config?.assets ?? [],
-    visibility: agent?.visibility ?? 'private',
+    access: [] as Grant[],
   };
 }
 type AgentForm = ReturnType<typeof agentForm>;
@@ -97,7 +98,7 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
       </div>
     </div>}
     <div className="flex items-center justify-between gap-2 border-y py-3">
-      <span className="font-medium">{t('agents.visibility')}</span>{t(`agents.visibility.${agent.visibility}`)}
+      <span className="font-medium">{t('agents.visibility')}</span><RoleLabel resource={agent} />
     </div>
     {!!agent.assets?.length && <div><h3 className="mb-2 font-medium">{t('agents.assets')}</h3><ul className="space-y-1">
       {agent.assets.map(ref => <li key={ref.asset_id}>{assets.data?.find(item => item.id === ref.asset_id)?.name ?? ref.asset_id} · v{ref.asset_version}</li>)}
@@ -105,8 +106,8 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
   </section>;
 }
 
-function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions & {
-  agent?: Agent; onClose: () => void;
+function AgentEditor({ agent, canManage = true, userID, devices, names, onClose }: RuntimeOptions & {
+  agent?: Agent; canManage?: boolean; onClose: () => void;
 }) {
   const t = useT();
   const latestForm = useMemo(() => agentForm(agent), [agent]);
@@ -115,11 +116,10 @@ function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions 
   const history = useAgentVersions(historyOpen ? agent?.id ?? '' : '');
   const save = useSaveAgent();
   const remove = useDeleteAgent();
-  const updateVisibility = useUpdateAgentVisibility();
   const assets = useAssets();
   const form = draft?.form ?? latestForm;
   const owner = agent?.user_id ?? userID;
-  const options = { userID, names, devices: devices?.filter(d => d.user_id === owner || d.visibility === 'workspace') };
+  const options = { userID, names, devices: devices?.filter(d => userID === owner ? canUse(d) : d.user_id === owner || d.visibility === 'workspace') };
   const busy = save.isPending || remove.isPending;
   const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.harness
     && form.executors.length > 0 && form.executors.every(row => row.harness) && !busy && !assets.isPending;
@@ -156,10 +156,10 @@ function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions 
         <p aria-live="polite" className="break-all text-sm text-muted-foreground">@{agent.id} · v{agent.version}</p>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen(open => !open)}>{t('agents.history')}</Button>
-          <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')}
+          {canManage && <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')}
             onConfirm={() => remove.mutate(agent.id, { onSuccess: onClose })}>
             <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={t('common.delete')} disabled={busy}><Trash2 /></Button>
-          </Confirm>
+          </Confirm>}
         </div>
       </div>
       {remove.isError && <ErrorState error={remove.error} />}
@@ -194,17 +194,11 @@ function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions 
           {t('common.description')}
           <Input value={form.description} onChange={event => setField('description', event.target.value)} />
         </label>
-        <div className="grid gap-1 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium">{t('agents.visibility')}</span>
-            <VisibilitySelect value={agent?.visibility ?? form.visibility} disabled={busy || updateVisibility.isPending}
-              onChange={visibility => {
-                if (agent) updateVisibility.mutate({ id: agent.id, visibility });
-                else setField('visibility', visibility);
-              }} />
-          </div>
-          <p className="text-muted-foreground">{t('agents.visibilityHint')}</p>
-          {updateVisibility.isError && <ErrorState error={updateVisibility.error} />}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="font-medium">{t('access.title')}</span>
+          {!agent ? <ResourceAccess kind="agents" owner={owner} names={names} value={form.access} onChange={value => setField('access', value)} />
+            : canManage ? <ResourceAccess kind="agents" owner={owner} names={names} resource={agent} />
+              : <RoleLabel resource={agent} />}
         </div>
         <fieldset className="grid min-w-0 gap-2 rounded-lg border px-3 pb-3">
           <legend className="px-1 text-sm font-medium">{t('agents.manager')}</legend>
@@ -237,7 +231,7 @@ function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions 
           <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]">
             <Command><CommandInput placeholder={t('agents.searchAssets')} /><CommandList>
               <CommandEmpty>{t('agents.noAssets')}</CommandEmpty>
-              {assets.data?.filter(a => a.owner === owner || a.visibility === 'workspace').map(a => {
+              {assets.data?.filter(a => userID === owner ? canUse(a) : a.owner === owner || a.visibility === 'workspace').map(a => {
                 const selected = form.assets.some(ref => ref.asset_id === a.id);
                 return <CommandItem key={a.id} value={`${a.name} ${a.id} ${t(`asset.${a.kind}`)}`}
                   disabled={!selected && form.assets.length >= 64}
@@ -251,7 +245,7 @@ function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions 
         </Popover>
         {form.assets.length > 0 && <p className="text-xs text-muted-foreground">{t('agents.assetHint')}</p>}
         {assets.isError && <ErrorState error={assets.error} />}
-        {form.assets.map(ref => <AssetBinding key={ref.asset_id} binding={ref} name={assets.data?.find(a => a.id === ref.asset_id)?.name ?? ref.asset_id}
+        {form.assets.map(ref => <AssetBinding key={ref.asset_id} binding={ref} asset={assets.data?.find(a => a.id === ref.asset_id)}
           onChange={version => changeForm(f => ({ ...f, assets: version === undefined ? f.assets.filter(a => a.asset_id !== ref.asset_id)
             : f.assets.map(a => a.asset_id === ref.asset_id ? { ...a, asset_version: version } : a) }))} />)}
       </fieldset>
@@ -279,6 +273,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
   const rows = agents.data ?? [];
   const detail = useAgent(state.unresolved ? '' : id, rows.find(agent => agent.id === id));
   const agent = detail.data;
+  const canManage = me.role === 'admin' || agent?.user_id === me.id;
   const people = useFilterPeople(me);
   const devices = useDevices();
   const [creating, setCreating] = useState(false);
@@ -294,7 +289,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
       fields={[
         { value: 'user_id', label: t('item.creator'), choices: people.names },
         { value: 'visibility', label: t('agents.visibility'), choices: new Map([
-          ['private', t('agents.visibility.private')], ['workspace', t('agents.visibility.workspace')],
+          ['private', t('access.private')], ['shared', t('access.shared')], ['workspace', t('access.namespaceUse')],
         ]) },
         { value: 'harness', label: t('v4.harness'), choices: new Map([...harnesses].sort().map(name => [name, name])) },
       ]}
@@ -306,11 +301,11 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
           <div className="grid grid-cols-1 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,48rem)_minmax(18rem,1fr)]">
             <div className="min-w-0">
               {deviceStatus}
-              {me.role === 'admin' || agent.user_id === me.id
-                ? <AgentEditor key={agent.id} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
+              {canManage || agent.access_role === 'editor'
+                ? <AgentEditor key={agent.id} canManage={canManage} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
                 : <AgentOverview agent={agent} devices={devices.data} />}
             </div>
-            <RecentRuns agentID={agent.id} />
+            {(canManage || canUse(agent)) && <RecentRuns agentID={agent.id} />}
           </div>
         </div> : undefined}>
       {people.error && <ErrorState error={people.error} />}
@@ -338,7 +333,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
               <TableCell className="whitespace-normal break-words">{agentHarnesses(row).join(', ') || '—'}</TableCell>
               {!id && <>
                 <TableCell className="hidden md:table-cell">v{row.version}</TableCell>
-                <TableCell className="hidden md:table-cell">{t(`agents.visibility.${row.visibility}`)}</TableCell>
+                <TableCell className="hidden md:table-cell"><AccessLabel resource={row} /></TableCell>
                 <TableCell className="hidden md:table-cell">{people.names.get(row.user_id) ?? row.user_id}</TableCell>
               </>}
             </TableRow>;
@@ -355,14 +350,16 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
   </>;
 }
 
-function AssetBinding({ binding, name, onChange }: { binding: AssetRef; name: string; onChange: (version?: number) => void }) {
+function AssetBinding({ binding, asset, onChange }: { binding: AssetRef; asset?: Asset; onChange: (version?: number) => void }) {
   const t = useT();
-  const versions = useAssetVersions(binding.asset_id);
+  const name = asset?.name ?? binding.asset_id;
+  const readable = !!asset && asset.access_role !== 'viewer';
+  const versions = useAssetVersions(binding.asset_id, readable);
   return <div className="flex flex-wrap items-center gap-2 text-sm">
     <span className="min-w-0 flex-1 truncate">{name}</span>
-    {versions.isPending && <Loading />}
+    {readable && versions.isPending && <Loading />}
     {versions.isError && <ErrorState error={versions.error} />}
-    <select className="rounded-md border px-2 py-1" aria-label={name + ' · ' + t('v4.version')} value={binding.asset_version}
+    <select className="rounded-md border px-2 py-1" disabled={!readable} aria-label={name + ' · ' + t('v4.version')} value={binding.asset_version}
       onChange={event => onChange(Number(event.target.value))}>
       {!versions.data?.some(v => v.version === binding.asset_version) && <option value={binding.asset_version}>v{binding.asset_version}</option>}
       {versions.data?.map(v => <option key={v.id} value={v.version}>v{v.version}</option>)}

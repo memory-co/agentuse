@@ -12,10 +12,11 @@ import { Switch } from '@/components/ui/switch';
 import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
 import { DeviceMetrics, DeviceUsageSummary } from './DeviceMetrics';
 import { DevicePorts } from './DevicePorts';
-import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { type Grant } from '@/services/permissions';
 import {
   canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevice, useDevices,
-  useResetDevice, useSetDeviceHarness, useUpdateDeviceVisibility, useUpgradeDevice,
+  useResetDevice, useSetDeviceHarness, useUpgradeDevice,
 } from '@/services/devices';
 import type { Device, User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
@@ -53,7 +54,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
   const latest = useClientRelease(!!detail.data && canManageDevice(me, detail.data) && canUpgradeDevice(detail.data));
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
-  const [visibility, setVisibility] = useState<Device['visibility']>('private');
+  const [access, setAccess] = useState<Grant[]>([]);
   const [createdId, setCreatedId] = useState<string>();
   const [setupCommands, setSetupCommands] = commands;
   const created = useDevice(adding && createdId ? createdId : '').data;
@@ -98,14 +99,14 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
       { value: 'status', label: t('issue.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
       { value: 'user_id', label: t('v4.owner'), choices: people.names },
       { value: 'visibility', label: t('agents.visibility'), choices: new Map([
-        ['private', t('agents.visibility.private')], ['workspace', t('agents.visibility.workspace')],
+        ['private', t('access.private')], ['shared', t('access.shared')], ['workspace', t('access.namespaceUse')],
       ]) },
     ]}
     actions={<Dialog open={adding} onOpenChange={open => {
       if (add.isPending) return;
       if (open) {
         setName('');
-        setVisibility('private');
+        setAccess([]);
         setCreatedId(undefined);
         add.reset();
       }
@@ -118,16 +119,13 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
           <DialogDescription>{createdCommand ? t('devices.runSetup') : created ? label(created) : t('devices.addText')}</DialogDescription>
         </DialogHeader>
         {createdId ? createdCommand && <CopyBlock text={createdCommand} copyLabel={t('devices.copySetup')} />
-          : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate({ name, visibility }); }}>
+          : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate({ name, access }); }}>
             <label className="grid gap-1.5 text-sm">{t('common.name')}
               <Input placeholder={t('devices.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
             </label>
-            <div className="space-y-1.5 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{t('agents.visibility')}</span>
-                <VisibilitySelect value={visibility} onChange={setVisibility} disabled={add.isPending} />
-              </div>
-              <p className="text-muted-foreground">{t('devices.visibilityHint')}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>{t('access.title')}</span>
+              <ResourceAccess kind="devices" owner={me.id} names={people.names} value={access} onChange={setAccess} />
             </div>
             {add.isError && <ErrorState error={add.error} />}
             <Button type="submit" className="justify-self-end" disabled={add.isPending}>{t('devices.add')}</Button>
@@ -148,7 +146,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
       { key: 'public_ipv6', wide: true, label: t('devices.publicIPv6'), value: device =>
         <span className="block max-w-28 truncate tabular-nums 2xl:max-w-36" title={device.public_ipv6}>{device.public_ipv6 || '—'}</span> },
       { key: 'visibility', label: t('agents.visibility'), value: device =>
-        <span className="whitespace-nowrap">{t(`agents.visibility.${device.visibility}`)}</span> },
+        <span className="whitespace-nowrap"><AccessLabel resource={device} /></span> },
       { key: 'version', label: t('v4.version'), value: device =>
         <span className="block max-w-24 truncate 2xl:max-w-40" title={device.client_version}>{device.client_version || '—'}</span> },
       { key: 'owner', label: t('v4.owner'), value: device => people.names.get(device.user_id) ?? device.user_id },
@@ -164,8 +162,8 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
   const reset = useResetDevice(d.id, onSetup);
   const upgrade = useUpgradeDevice(d.id);
   const toggle = useSetDeviceHarness(d.id);
-  const updateVisibility = useUpdateDeviceVisibility(d.id);
   const canManage = canManageDevice(me, d);
+  const canEdit = canManage || d.access_role === 'editor';
   const setHarnessEnabled = (harness: string, enabled: boolean) => toggle.mutate({ harness, enabled }, {
     onSuccess: () => toast.success(enabled ? t('devices.enabled') : t('devices.disabled')),
   });
@@ -200,7 +198,6 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       {upgrade.isError && <ErrorState error={upgrade.error} />}
       {del.isError && <ErrorState error={del.error} />}
       {toggle.isError && <ErrorState error={toggle.error} />}
-      {updateVisibility.isError && <ErrorState error={updateVisibility.error} />}
       {d.status !== 'pending' && <dl className="mb-4 grid grid-cols-1 gap-4 border-b pb-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
         <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('devices.hostname')}</dt>
@@ -225,9 +222,8 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       </dl>}
       {d.status !== 'pending' && <DeviceMetrics device={d} />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="font-medium">{t('agents.visibility')}</span>
-        {canManage ? <VisibilitySelect value={d.visibility} disabled={updateVisibility.isPending} onChange={value => updateVisibility.mutate(value)} />
-          : t(`agents.visibility.${d.visibility}`)}
+        <span className="font-medium">{t('access.title')}</span>
+        {canManage ? <ResourceAccess kind="devices" owner={d.user_id} names={names} resource={d} /> : <RoleLabel resource={d} />}
       </div>
       {canManage && releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-sm text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
       {d.client_upgrade && <div className="mb-2 space-y-1 text-sm">
@@ -244,10 +240,10 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
         </div>
         <CopyBlock text={setupCommand} copyLabel={t('devices.copySetup')} />
       </div> : canManage && <p className="text-sm text-muted-foreground">{t('devices.awaitImport')}</p> : d.harnesses.length ? <div>
-        {canManage && <p className="mb-2 text-sm text-muted-foreground">{t('devices.pickHarnesses')}</p>}
+        {canEdit && <p className="mb-2 text-sm text-muted-foreground">{t('devices.pickHarnesses')}</p>}
         <div className="divide-y">
           {d.harnesses.map(a => <label key={a.harness} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-            <Switch checked={a.enabled} disabled={!canManage || !a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
+            <Switch checked={a.enabled} disabled={!canEdit || !a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
             <span className="font-medium">{a.harness}</span>
             <span className="min-w-0 break-words text-xs text-muted-foreground">{a.version}{!a.available && t('devices.notDetected')}</span>
           </label>)}

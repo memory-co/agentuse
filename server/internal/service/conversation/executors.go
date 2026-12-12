@@ -14,6 +14,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
 
@@ -101,7 +102,11 @@ func (s *Service) managerVersion(ctx context.Context, tx *gorm.DB, from sdk.Conv
 	if err != nil {
 		return sdk.AgentVersion{}, "", err
 	}
-	if a.UserID != from.UserID && a.Visibility != sdk.AgentVisibilityWorkspace {
+	allowed, err := s.Permissions.Can(ctx, tx, from.UserID, permission.Resource{Kind: permission.Agent, ID: a.ID, Owner: a.UserID}, permission.Use)
+	if err != nil {
+		return sdk.AgentVersion{}, "", err
+	}
+	if !allowed {
 		return sdk.AgentVersion{}, "", ErrConversationScope
 	}
 	version, err := s.AgentService.ReadVersion(ctx, tx, binding.AgentVersionID)

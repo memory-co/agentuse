@@ -29,7 +29,7 @@
 
 ### 3. 访问与删除
 
-直接上传的文件默认工作区可见，其他自定义类型默认私有。收录的文件随来源会话的读取权限变化。所有者和工作区管理员可发布和删除。共享智能体的执行环境能读取已绑定的私有文件和技能，分享前应检查内容。
+直接上传的文件默认工作区可见，其他自定义类型默认私有。收录的文件随来源会话的读取权限变化。[资源权限](../permissionService/readme.md)区分查看基本信息、使用内容和发布版本。直接上传的资产只能由所有者或空间管理员管理共享和删除。共享智能体的执行环境能读取已绑定的私有文件和技能，分享前应检查内容。
 
 删除资产或删除来源会话时，对相应资产做软删除。普通查询和新绑定不再可见，文件历史仍保留。执行凭据只能读取本次授权的工作区、智能体版本、资产 ID 和版本号对应的内容。[执行授权](../../../server/internal/service/run/resources.go)
 
@@ -44,7 +44,8 @@
 | 操作 | 方法与路径 |
 | --- | --- |
 | 列表、详情、软删除 | `GET /assets`、`GET /assets/{id}`、`DELETE /assets/{id}` |
-| 上传创建 | `POST /assets/upload`，可传 `kind`、`name`、`description`、`visibility` |
+| 上传创建 | `POST /assets/upload`，可传 `kind`、`name`、`description`、`access` |
+| 管理共享 | `GET /assets/{id}/access`、`PUT /assets/{id}/access` |
 | 收录会话附件 | `POST /assets`，提交 `kind=file`、`conversation_id`、`attachment_id`，可选 `name` |
 | 查询历史、发布新版本 | `GET /assets/{id}/versions`、`POST /assets/{id}/versions`，发布时同时提交 `base_version` |
 | 固定版本详情、下载 | `GET /assets/{id}/versions/{version}`、`GET /assets/{id}/versions/{version}/content` |

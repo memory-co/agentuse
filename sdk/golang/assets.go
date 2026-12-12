@@ -1,6 +1,8 @@
 package agentuse
 
 type Asset struct {
+	AccessRole     string `json:"access_role,omitempty" enum:"owner,editor,user,viewer" gorm:"-"`
+	Shared         bool   `json:"shared,omitempty" gorm:"-"`
 	Code           string `json:"code,omitempty"`
 	ID             string `json:"id"`
 	WorkspaceID    string `json:"workspace_id"`
@@ -41,6 +43,7 @@ type AssetVersion struct {
 }
 
 type AssetUpload struct {
+	Access      []AccessGrant
 	Code        string
 	Kind        string
 	Name        string

@@ -29,7 +29,7 @@ The [Agent service](../agentService/readme.en.md) checks the owner's access at p
 
 ### 3. Access and deletion
 
-Direct file uploads default to workspace visibility. Other kinds default to private. Collected assets follow source conversation permissions. Owners and workspace administrators can publish and delete. Review private files and skills before sharing an Agent since its execution environment receives them.
+Direct file uploads default to workspace visibility. Other kinds default to private. Collected assets follow source conversation permissions. [Resource permissions](../permissionService/readme.en.md) separate metadata, content access and publishing. Only owners and namespace administrators can manage sharing and delete assets. Review private files and skills before sharing an Agent since its execution environment receives them.
 
 Deleting an asset or its source conversation retires the corresponding assets. They disappear from ordinary queries and new bindings. File history remains available through [execution credentials](../../../server/internal/service/run/resources.go) scoped to the workspace, Agent version, asset ID and version number.
 
@@ -44,7 +44,8 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Operation | Method and path |
 | --- | --- |
 | List, read, retire | `GET /assets`, `GET /assets/{id}`, `DELETE /assets/{id}` |
-| Create | `POST /assets/upload` with optional `kind`, `name`, `description`, `visibility` |
+| Create | `POST /assets/upload` with optional `kind`, `name`, `description`, `access` |
+| Manage sharing | `GET /assets/{id}/access` and `PUT /assets/{id}/access` |
 | Collect | `POST /assets` with `kind=file`, `conversation_id`, `attachment_id` and optional `name` |
 | List versions, publish | `GET /assets/{id}/versions`, `POST /assets/{id}/versions` with `base_version` |
 | Read or download a version | `GET /assets/{id}/versions/{version}`, `GET /assets/{id}/versions/{version}/content` |

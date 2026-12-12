@@ -13,11 +13,13 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
 // Service owns the conversation business operations. Peers are explicit contracts.
 type Service struct {
+	Permissions    *permission.Service
 	AccessSigner   *access.Signer
 	PrepareTimeout time.Duration
 	AccessTimeout  time.Duration

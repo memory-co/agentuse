@@ -29,6 +29,13 @@ func publicVisibility(v string) string {
 	}
 	return v
 }
+func sharing(visibility string, shared bool) string {
+	if shared && visibility != "workspace" {
+		return "shared"
+	}
+	return publicVisibility(visibility)
+}
+
 func (s *Server) resourceID(ctx context.Context, plural, name string) (string, error) {
 	if name == "" {
 		return "", nil
@@ -117,8 +124,8 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			return runtimeSpec{device, v.Harness, v.Model}
 		}
 		for _, v := range list {
-			vis := publicVisibility(string(v.Visibility))
-			spec := kube.Map{"displayName": v.Name, "description": v.Description, "visibility": vis}
+			vis := sharing(string(v.Visibility), v.Shared)
+			spec := kube.Map{"displayName": v.Name, "description": v.Description}
 			if v.Manager != nil {
 				spec["manager"] = runtime(*v.Manager)
 				execs := []runtimeSpec{}
@@ -131,8 +138,9 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 				}
 				spec["executors"], spec["assets"], spec["instructions"] = execs, pins, v.Instructions
 			}
-			o := add(v.ID, v.CreatedAt, spec, kube.Map{"owner": v.UserID, "version": v.Version, "currentVersionId": v.CurrentVersionID, "updatedAt": v.UpdatedAt}, v.Name, vis, v.Version)
-			o.Managed = v.Manager != nil
+			o := add(v.ID, v.CreatedAt, spec, kube.Map{"owner": v.UserID, "access_role": v.AccessRole, "shared": v.Shared, "version": v.Version, "currentVersionId": v.CurrentVersionID, "updatedAt": v.UpdatedAt}, v.Name, vis, v.Version)
+			o.Managed = u.IsAdmin() || v.UserID == u.ID
+			o.Editable = v.AccessRole == "editor"
 		}
 	case "devices":
 		var f sdk.DeviceFilterGroups
@@ -145,14 +153,15 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		}
 		s.addDeviceUpgrades(r, list)
 		for _, v := range list {
-			vis := publicVisibility(string(v.Visibility))
+			vis := sharing(string(v.Visibility), v.Shared)
 			flags := map[string]bool{}
 			for _, h := range v.Harnesses {
 				flags[h.Harness] = h.Enabled
 			}
-			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "visibility": vis, "harnesses": flags}, v, v.Name, v.Hostname, v.Status, vis, v.SN)
+			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "harnesses": flags}, v, v.Name, v.Hostname, v.Status, vis, v.SN)
 			o.Meta.Name = kube.DeviceName(v.ID)
 			o.Managed = u.IsAdmin() || v.UserID == u.ID
+			o.Editable = v.AccessRole == "editor"
 			delete(o.Status, "visibility")
 			delete(o.Status, "name")
 		}
@@ -192,8 +201,8 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			}
 		}
 		for _, v := range list {
-			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "description": v.Description, "type": v.Kind, "visibility": publicVisibility(v.Visibility)}, v, v.Name, v.Kind, v.CurrentVersion)
-			o.Managed = v.Code != "agentuse" && (u.IsAdmin() || v.Owner == u.ID)
+			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "description": v.Description, "type": v.Kind}, v, v.Name, v.Kind, v.CurrentVersion)
+			o.Managed = v.ConversationID == "" && v.Code != "agentuse" && (u.IsAdmin() || v.Owner == u.ID)
 			delete(o.Status, "name")
 			delete(o.Status, "visibility")
 			delete(o.Status, "description")
@@ -280,6 +289,23 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 				s.cfg.Proxy.DescribePort(ns, &v)
 			}
 			add(v.ID, v.CreatedAt, kube.Map{"device": kube.DeviceName(v.DeviceID), "port": v.Port, "ttlMinutes": v.TTLMinutes, "enabled": v.Enabled, "visibility": publicVisibility(string(v.Visibility))}, v, kube.DeviceName(v.DeviceID), v.Port, v.Enabled)
+		}
+	}
+	if d.Plural == "agents" || d.Plural == "devices" || d.Plural == "assets" {
+		ids := make([]string, 0, len(rows))
+		for i := range rows {
+			if rows[i].Managed {
+				ids = append(ids, rows[i].Meta.UID)
+			}
+		}
+		grants, e := s.service.PermissionService.ListMany(ctx, s.service.DB, d.Plural, ids)
+		if e != nil {
+			return nil, e
+		}
+		for i := range rows {
+			if rows[i].Managed {
+				rows[i].Spec["access"] = grants[rows[i].Meta.UID]
+			}
 		}
 	}
 	if d.Has("patch") {

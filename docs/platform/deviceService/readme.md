@@ -12,7 +12,7 @@
 
 ### 2. 在线、可用和启用
 
-**使用范围。** 设备默认仅所有者可用于配置智能体（`private`）。设为工作区可用（`workspace`）后，同工作区成员可以将自己的智能体配置到这台设备已启用的 Harness 上。设备所有者和工作区管理员可以修改使用范围、重置凭据、启停 Harness、升级和删除设备。
+**共享设置。** 设备默认仅所有者可用于配置智能体。[资源权限](../permissionService/readme.md)支持给指定成员或整个空间授权。可使用的成员可以选择设备上已启用的执行器。编辑者还可修改设备名称、启停执行器。重置凭据、升级、删除和管理授权仍限设备所有者和空间管理员。
 
 改回私有后，其他成员已绑定该设备的智能体无法再提交新任务，需更换设备或等待设备重新共享。已提交的任务继续按原版本执行。设备使用范围与智能体使用范围独立，设备所有者仍可通过自己的共享智能体提供执行能力。 [智能体服务](../agentService/readme.md)
 
@@ -63,7 +63,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、使用范围 `visibility`、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、自定义框架的发布版本和 `harness_revision` |
 | [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、访问范围和时间戳、有效期、到期时间、所属会话与父会话 |
@@ -72,7 +72,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 ### 5. 接口
 
-列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看共享设备，管理操作仍限所有者和管理员。[保存视图](../viewService/readme.md)
+列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看获授权的设备。[保存视图](../viewService/readme.md)
 
 管理接口加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
 
@@ -85,7 +85,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 登记人查看记录 | `GET /devices/{id}/ports/history` |
 | 活动 Run 管理预览 | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
 | 列出或登记设备 | `GET /devices`、`POST /devices` |
-| 修改使用范围 | `PATCH /devices/{id}/visibility` |
+| 管理共享 | `GET /devices/{id}/access`、`PUT /devices/{id}/access` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
 | 读取或启停 Harness | `GET /harnesses`、`PUT /devices/{id}/harnesses/{harness}` |
 | 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |

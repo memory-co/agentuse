@@ -195,8 +195,8 @@ func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 	user := currentUser(r)
-	sharedOnly := false
-	if source := currentSource(r); source != nil {
+	source := currentSource(r)
+	if source != nil {
 		v, err := s.service.ConversationService.GetConversation(r.Context(), source.User, source.ConversationID)
 		if err != nil {
 			s.serviceErr(w, err)
@@ -206,7 +206,9 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 403, "agent selection is only available to the top-level coordinator")
 			return
 		}
-		sharedOnly = source.DeviceUserID != user.ID
+		if source.DeviceUserID != user.ID {
+			user.ID = ""
+		}
 	}
 	filters, ok := readFilterGroups[agentuse.AgentFilterGroups](w, r)
 	if !ok {
@@ -214,8 +216,8 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 	}
 	var agents []agentuse.Agent
 	var err error
-	if sharedOnly {
-		agents, err = s.service.AgentService.ListSharedAgents(r.Context(), filters)
+	if source != nil {
+		agents, err = s.service.AgentService.ListUsableAgents(r.Context(), user.ID, filters)
 	} else {
 		agents, err = s.service.AgentService.ListAgents(r.Context(), user, filters)
 	}
@@ -232,7 +234,7 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a, err := s.service.AgentService.CreateConfiguredAgent(r.Context(), currentUser(r).ID, req.ID, req.Visibility, req.AgentConfig)
+	a, err := s.service.AgentService.CreateConfiguredAgentResource(r.Context(), currentUser(r).ID, req, nil)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -426,7 +428,7 @@ func (s *Server) handleToggleHarness(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	d, err := s.service.DeviceService.GetDevice(r.Context(), u, id)
+	d, err := s.service.DeviceService.VisibleDevice(r.Context(), u, id)
 	if err != nil {
 		s.serviceErr(w, err)
 		return

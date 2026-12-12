@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const InitialMigration = "0001_v4_run_file_outputs"
@@ -127,6 +128,7 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.AutoMigrate(&models.Page{}, &models.PageAsset{}, &models.PagePublication{})
 		}},
+		{ID: "0029_v4_resource_permissions", Migrate: migratePermissions},
 	}
 }
 

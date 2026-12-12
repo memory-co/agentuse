@@ -36,7 +36,7 @@ var Resources = []Resource{
 	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Visibility", "Version"}},
 	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Visibility", "SN"}},
 	{"pages", "Page", "pg", "get list create update patch delete", []string{"Title", "Version", "Published"}},
-	{"assets", "Asset", "ast", "get list delete", []string{"DisplayName", "Type", "Version"}},
+	{"assets", "Asset", "ast", "get list update patch delete", []string{"DisplayName", "Type", "Version"}},
 	{"items", "Item", "it", "get list create update patch delete", []string{"Title", "Status", "Version"}},
 	{"conversations", "Conversation", "conv", "get list delete", []string{"Title", "Mode", "Status"}},
 	{"runs", "Run", "run", "get list", []string{"Agent", "Device", "Status"}},
@@ -49,6 +49,9 @@ var Resources = []Resource{
 // Nested operations accepting another identifier remain documented in the application API.
 var subresources = []struct{ path, kind, verbs string }{
 	{"pages/render", "PageRender", "create get"},
+	{"agents/access", "ResourceAccess", "get update"},
+	{"devices/access", "ResourceAccess", "get update"},
+	{"assets/access", "ResourceAccess", "get update"},
 	{"devices/status", "Device", "get"},
 	{"devices/reset", "Device", "create"},
 	{"devices/upgrade", "Device", "create"},

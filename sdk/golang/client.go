@@ -345,3 +345,21 @@ func (c *Client) runHeaders(r *http.Request) {
 		r.Header.Set("X-Agentuse-Run", c.RunID)
 	}
 }
+
+// GetResourceAccess returns explicit grants for agents, devices or assets.
+func (c *Client) GetResourceAccess(ctx context.Context, user, resource, id string) ([]AccessGrant, error) {
+	var a ResourceAccess
+	if resource != "agents" && resource != "devices" && resource != "assets" {
+		return nil, fmt.Errorf("unsupported access resource %q", resource)
+	}
+	err := c.do(ctx, user, "GET", "/api/"+resource+"/"+esc(id)+"/access", nil, &a)
+	return a.Access, err
+}
+
+// SetResourceAccess replaces the complete grant list. An empty slice revokes sharing.
+func (c *Client) SetResourceAccess(ctx context.Context, user, resource, id string, access []AccessGrant) error {
+	if resource != "agents" && resource != "devices" && resource != "assets" {
+		return fmt.Errorf("unsupported access resource %q", resource)
+	}
+	return c.do(ctx, user, "PUT", "/api/"+resource+"/"+esc(id)+"/access", ResourceAccess{Access: access}, nil)
+}

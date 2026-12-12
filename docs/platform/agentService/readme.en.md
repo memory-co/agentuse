@@ -4,13 +4,13 @@ Users can address an Agent by the same `@ID` as its instructions, assets, or exe
 
 ### 1. Identity and versions
 
-Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned asset versions.
+Creating an Agent also publishes version 1. The identity records its namespace, owner and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned asset versions.
 
-Owners and workspace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history**, review it in the same pane, and publish it.
+Owners, editors and namespace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history**, review it in the same pane, and publish it.
 
 Publishing requires the full configuration and a `base_version_id`. When the base is current, the Server writes the version and updates the pointer in one transaction. Identical configurations return the current version. An outdated base returns 409. Restoring an earlier configuration publishes a new version.
 
-Agents default to `private`, which limits use to the owner in their own conversations. `workspace` lets members use the Agent in their conversations while tasks run on the configured device. Execution credentials are scoped to the caller's conversation. Configuration and version history are managed by the owner or workspace admins. Visibility can change independently of configuration versions. Switching to `private` blocks new calls from other members, and submitted tasks retain their pinned version.
+Agents default to owner use. [Resource permissions](../permissionService/readme.en.md) grant members view, use or edit access. Tasks run on the Agent’s configured device. Revocation blocks new invocations. Submitted tasks retain the pinned version.
 
 #### Filters and saved views
 
@@ -36,7 +36,7 @@ The Server pins the Agent version and runtime for each conversation and Agent, i
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, `visibility`, current version, and soft-deletion state |
+| [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, current version, and soft-deletion state |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | Primary key `id`, unique `(agent_id, version)` | Immutable configuration with `manager`, ordered `executors`, and instructions |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | Primary key `(agent_version_id, asset_id)`, unique `(agent_version_id, position)` | Pinned `asset_version` and load order for each asset |
 
@@ -51,7 +51,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | List or create Agents | `GET /agents`, `POST /agents` |
 | Read the current configuration | `GET /agents/{id}` |
 | List recent runs | `GET /agents/{id}/runs` |
-| Set visibility | `PATCH /agents/{id}/visibility` with `visibility` |
+| Manage sharing | `GET /agents/{id}/access` and `PUT /agents/{id}/access` |
 | Publish a configuration or list version history | `POST /agents/{id}/versions`, `GET /agents/{id}/versions` |
 | Read a pinned version | `GET /agents/{id}/versions/{version_id}` |
 | Delete an Agent | `DELETE /agents/{id}` |

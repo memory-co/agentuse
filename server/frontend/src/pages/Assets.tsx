@@ -16,7 +16,8 @@ import { useLocale, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
 import { assetHref, workspaceHref } from '@/lib/workspace';
-import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { type Grant } from '@/services/permissions';
 import { Textarea } from '@/components/ui/textarea';
 import { useAttachments } from '@/services/attachments';
 import { useAddAsset, useAsset, useAssets, useAssetVersions, useDropAsset, usePublishAssetVersion, useUploadAsset, type Asset, type AssetVersion } from '@/services/assets';
@@ -43,21 +44,21 @@ export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: str
         { value: 'kind', label: t('v4.assetType'), choices: new Map(kinds.map(kind => [kind, t(`asset.${kind}`)])) },
         { value: 'owner', label: t('v4.owner'), choices: people.names },
         { value: 'visibility', label: t('asset.visibility'), choices: new Map([
-          ['private', t('asset.private')], ['workspace', t('asset.workspace')], ['conversation', t('asset.conversation')],
+          ['private', t('access.private')], ['shared', t('access.shared')], ['workspace', t('access.namespaceUse')], ['conversation', t('asset.conversation')],
         ]) },
       ]}
       actions={<Button size="sm" onClick={() => setAdding(true)}>{t('v4.addAsset')}</Button>}
       columns={[
         { key: 'kind', label: t('v4.assetType'), compact: true, value: item => t(`asset.${item.kind}`) },
         { key: 'version', label: t('v4.version'), value: item => 'v' + item.current_version },
-        { key: 'visibility', label: t('asset.visibility'), value: item => item.conversation_id ? t('asset.conversation') : t(`asset.${item.visibility}`) },
+        { key: 'visibility', label: t('asset.visibility'), value: item => item.conversation_id ? t('asset.conversation') : <AccessLabel resource={item} /> },
         { key: 'owner', label: t('v4.owner'), value: item => item.code === 'agentuse' ? t('asset.system') : people.names.get(item.owner) ?? item.owner },
       ]}
-      renderDetail={(item, close) => <AssetDetails admin={me.role === 'admin'} onDelete={close} key={item.id} item={item} editable={item.code !== 'agentuse' && (item.owner === me.id || me.role === 'admin')} />}
+      renderDetail={(item, close) => <AssetDetails names={people.names} admin={me.role === 'admin'} onDelete={close} key={item.id} item={item} editable={item.code !== 'agentuse' && (item.owner === me.id || me.role === 'admin')} />}
     />
     <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
       <DialogTitle>{t('v4.addAsset')}</DialogTitle>
-      {adding && <AddAssetForm onSaved={() => setAdding(false)} />}
+      {adding && <AddAssetForm names={people.names} owner={me.id} onSaved={() => setAdding(false)} />}
     </DialogContent></Dialog>
   </>;
 }
@@ -117,10 +118,12 @@ function DataSourcePreview({ item, version, admin }: { item: Asset; version: Ass
   </div>;
 }
 
-function AssetDetails({ item, editable, onDelete, admin }: { admin: boolean; item: Asset; editable: boolean; onDelete: () => void }) {
+function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<string, string>; admin: boolean; item: Asset; editable: boolean; onDelete: () => void }) {
   const t = useT();
   const locale = useLocale();
-  const versions = useAssetVersions(item.id);
+  const viewer = !admin && item.access_role === 'viewer';
+  const canEdit = editable || item.access_role === 'editor';
+  const versions = useAssetVersions(item.id, !viewer);
   const remove = useDropAsset(item.id);
   const publish = usePublishAssetVersion(item.id);
   const current = versions.data?.find(v => v.version === item.current_version);
@@ -130,9 +133,15 @@ function AssetDetails({ item, editable, onDelete, admin }: { admin: boolean; ite
   const download = useMutation({
     mutationFn: (version: AssetVersion) => downloadFile(version.download_path, version.filename),
   });
+  if (viewer) return <section className="grid gap-3 text-sm">
+    <p className="text-muted-foreground"><RoleLabel resource={item} /> · v{item.current_version}</p>
+    {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
+  </section>;
   return <section className="grid gap-4 text-sm">
     <div className="flex flex-wrap items-center gap-2">
-      {editable && base === undefined && versions.data?.some(v => v.version === item.current_version) && <Button size="sm" onClick={() => { publish.reset(); setBase(versions.data?.find(v => v.version === item.current_version)); }}>{t('asset.publishVersion')}</Button>}
+      {editable && !item.conversation_id && <ResourceAccess kind="assets" owner={item.owner} names={names} resource={item} />}
+      {!editable && item.access_role && <RoleLabel resource={item} />}
+      {canEdit && base === undefined && versions.data?.some(v => v.version === item.current_version) && <Button size="sm" onClick={() => { publish.reset(); setBase(versions.data?.find(v => v.version === item.current_version)); }}>{t('asset.publishVersion')}</Button>}
       {item.conversation_id && <a className="text-link underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.conversation_id))}>{t('asset.sourceConversation')}</a>}
       {editable && <Confirm title={t('common.delete')} description={t('asset.deleteDescription')}
         action={t('common.delete')} onConfirm={() => remove.mutate(undefined, { onSuccess: onDelete })}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
@@ -140,7 +149,7 @@ function AssetDetails({ item, editable, onDelete, admin }: { admin: boolean; ite
     {item.code && <div className="flex flex-wrap items-center gap-2">{t('asset.code')} <code>{item.code}</code>{item.code === 'agentuse' && <StatusBadge tone="muted">{t('asset.system')}</StatusBadge>}</div>}
     {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
     {item.code && current && <DataSourcePreview key={current.id} item={item} version={current} admin={admin} />}
-    {base !== undefined && <form className="grid gap-3 rounded-lg border p-3" onSubmit={event => {
+    {canEdit && base !== undefined && <form className="grid gap-3 rounded-lg border p-3" onSubmit={event => {
       event.preventDefault();
       if (file) publish.mutate({ file, base_version: base.version }, { onSuccess: () => { setBase(undefined); setFile(undefined); } });
     }}>
@@ -184,14 +193,16 @@ function AssetDetails({ item, editable, onDelete, admin }: { admin: boolean; ite
   </section>;
 }
 
-function AddAssetForm({ onSaved }: { onSaved: () => void }) {
+type NewAssetProps = { owner: string; names: Map<string, string>; onSaved: () => void };
+
+function AddAssetForm(props: NewAssetProps) {
   const [kind, setKind] = useState<Asset['kind']>('file');
-  return <AssetForm key={kind} kind={kind} onKind={setKind} onSaved={onSaved} />;
+  return <AssetForm key={kind} kind={kind} onKind={setKind} {...props} />;
 }
 
-function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (value: Asset['kind']) => void; onSaved: () => void }) {
+function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { kind: Asset['kind']; onKind: (value: Asset['kind']) => void }) {
   const t = useT();
-  const [visibility, setVisibility] = useState<Asset['visibility']>(kind === 'file' ? 'workspace' : 'private');
+  const [access, setAccess] = useState<Grant[]>(kind === 'file' ? [{ subject: { kind: 'NamespaceMembers' }, role: 'user' }] : []);
   const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
   const suggestions = useId();
@@ -212,7 +223,7 @@ function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (va
     if (fromConversation) {
       collect.mutate({ kind: 'file', name, conversation_id: conversation, attachment_id: attachment }, { onSuccess: onSaved });
     } else if (file) {
-      upload.mutate({ file, name, code: code || undefined, description, kind, visibility }, { onSuccess: onSaved });
+      upload.mutate({ file, name, code: code || undefined, description, kind, access }, { onSuccess: onSaved });
     }
   }}>
     {(list.isLoading || files.isLoading) && <Loading />}
@@ -246,7 +257,7 @@ function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (va
     {(kind === 'database' || kind === 'timeseries') && <Input required aria-label={t('asset.code')} placeholder={t('asset.code') + ' · production-' + (kind === 'database' ? 'db' : 'prometheus')} maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" value={code} disabled={pending} onChange={event => setCode(event.target.value)} />}
     {!fromConversation && <>
       {kind !== 'skill' && <Input placeholder={t('asset.description')} aria-label={t('asset.description')} value={description} disabled={pending} onChange={event => setDescription(event.target.value)} />}
-      <div className="flex items-center justify-between gap-2 text-sm"><span className="shrink-0">{t('agents.visibility')}</span><VisibilitySelect disabled={pending} value={visibility} onChange={setVisibility} /></div>
+      <div className="flex items-center justify-between gap-2 text-sm"><span className="shrink-0">{t('access.title')}</span><ResourceAccess kind="assets" owner={owner} names={names} value={access} onChange={setAccess} /></div>
     </>}
     {fromConversation ? <>
       <Input aria-label={t('v4.conversationID')} placeholder={t('v4.conversationID')} list={suggestions} required disabled={pending} value={conversation}

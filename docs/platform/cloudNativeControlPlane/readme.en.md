@@ -52,7 +52,7 @@ metadata:
     team: product
 spec:
   displayName: Product assistant
-  visibility: private
+  access: []
   manager:
     device: dev-0123456789abcdef
     harness: claude
@@ -68,7 +68,7 @@ kubectl get agents -l team=product
 kubectl get agent assistant -o yaml
 ```
 
-Applying the same configuration preserves the version. Changing instructions publishes a new version. Existing conversations retain their pinned version. Use `visibility: namespace` for sharing. See [agent service](../agentService/readme.en.md) for manager and executor selection.
+Applying the same configuration preserves the version. Changing instructions publishes a new version. Existing conversations retain their pinned version. Grant named users or all namespace members a role with `spec.access`. See [resource permissions](../permissionService/readme.en.md). See [agent service](../agentService/readme.en.md) for manager and executor selection.
 
 ## Resources and subresources
 
@@ -76,9 +76,10 @@ Applying the same configuration preserves the version. Changing instructions pub
 | --- | --- |
 | Namespace | List, get, create, apply, update labels and item definition. Names are immutable. Deletion is disabled |
 | Agent | List, get, create, apply, delete. Reference devices by name and assets by `assets: [{name, version}]` |
-| Device | List, get, create, apply, delete. Configure display name, visibility and reported harness switches. The Client reports status and SN |
+| Device | List, get, create, apply, delete. Configure display name, sharing and reported harness switches. The Client reports status and SN |
 | Item | List, get, create, apply, archive. Set title, body and optionally conversation on creation. Use the binding subresource afterward |
-| Asset, Conversation | List, get, delete. Use the application operations for files, revisions and messages |
+| Asset | List, get, delete and update `spec.access`. Use the application operations for files and revisions |
+| Conversation | List, get and delete. Use the application operations for messages |
 | Run, DevicePort, Harness, Model | List and get run summaries, ports, reported harnesses and observed model usage |
 
 Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Serial numbers can be missing or duplicated. See [device service](../deviceService/readme.en.md).

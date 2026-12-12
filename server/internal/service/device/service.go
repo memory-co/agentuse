@@ -4,21 +4,20 @@ import (
 	"context"
 	"time"
 
-	"github.com/memory-co/agentuse/internal/access"
-	"github.com/memory-co/agentuse/internal/securews"
-
 	"gorm.io/gorm"
 
-	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/internal/access"
+	"github.com/memory-co/agentuse/internal/securews"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // Service owns the device business operations. Peers are explicit contracts.
 type Service struct {
-	Identity *securews.Identity
-	DB       *gorm.DB
-	Now      func() time.Time
-	Changes  *notification.Broker
-	Notifier interface {
+	Permissions *permission.Service
+	Identity    *securews.Identity
+	DB          *gorm.DB
+	Now         func() time.Time
+	Notifier    interface {
 		Disconnect(string)
 		KickUser(string)
 	}

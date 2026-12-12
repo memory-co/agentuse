@@ -27,6 +27,7 @@ type Object struct {
 	Spec       Map      `json:"spec,omitempty"`
 	Status     Map      `json:"status,omitempty"`
 	Cells      []any    `json:"-"`
+	Editable   bool     `json:"-"`
 	Managed    bool     `json:"-"`
 	RevisionID string   `json:"-"`
 }

@@ -68,7 +68,7 @@ func (groups AssetFilterGroups) Valid() bool {
 				}
 			case "visibility":
 				switch c.Value {
-				case "workspace", "private", "conversation":
+				case "workspace", "private", "shared", "conversation":
 				default:
 					return false
 				}
@@ -107,7 +107,7 @@ func (groups DeviceFilterGroups) Valid() bool {
 					return false
 				}
 			case "visibility":
-				if c.Value != "workspace" && c.Value != "private" {
+				if c.Value != "workspace" && c.Value != "private" && c.Value != "shared" {
 					return false
 				}
 			default:
@@ -143,7 +143,7 @@ func (groups AgentFilterGroups) Valid() bool {
 				}
 			case "visibility":
 				v := AgentVisibility(condition.Value)
-				if v != AgentVisibilityPrivate && v != AgentVisibilityWorkspace {
+				if v != AgentVisibilityPrivate && v != AgentVisibilityWorkspace && v != "shared" {
 					return false
 				}
 			case "harness":

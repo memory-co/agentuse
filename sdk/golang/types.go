@@ -49,6 +49,8 @@ const (
 )
 
 type Agent struct {
+	AccessRole       string          `json:"access_role,omitempty" enum:"owner,editor,user,viewer" gorm:"-"`
+	Shared           bool            `json:"shared,omitempty" gorm:"-"`
 	WorkspaceID      string          `json:"workspace_id,omitempty"`
 	CurrentVersionID string          `json:"current_version_id"`
 	Version          int             `json:"version"`
@@ -66,8 +68,9 @@ type Agent struct {
 }
 
 type CreateAgentRequest struct {
+	Access     []AccessGrant   `json:"access,omitempty" nullable:"false"`
 	ID         string          `json:"id,omitempty"`
-	Visibility AgentVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
+	Visibility AgentVisibility `json:"visibility,omitempty" enum:"private,workspace"`
 	AgentConfig
 }
 
@@ -83,8 +86,9 @@ const (
 )
 
 type CreateDeviceRequest struct {
+	Access     []AccessGrant    `json:"access,omitempty" nullable:"false"`
 	Name       string           `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
-	Visibility DeviceVisibility `json:"visibility,omitempty" enum:"private,workspace" default:"private"`
+	Visibility DeviceVisibility `json:"visibility,omitempty" enum:"private,workspace"`
 }
 
 type UpdateDeviceVisibilityRequest struct {
@@ -117,6 +121,8 @@ type DeviceBytes struct {
 }
 
 type Device struct {
+	AccessRole     string           `json:"access_role,omitempty" enum:"owner,editor,user,viewer" gorm:"-"`
+	Shared         bool             `json:"shared,omitempty" gorm:"-"`
 	Metrics        *DeviceMetrics   `json:"metrics,omitempty"`
 	SN             string           `json:"sn" doc:"Optional hardware serial number reported by the client."`
 	Hostname       string           `json:"hostname" doc:"Hostname reported by the client, independent of the device name."`

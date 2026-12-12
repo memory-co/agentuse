@@ -9,9 +9,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/proxywire"
-
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	"github.com/memory-co/agentuse/server/internal/service/file"
@@ -264,8 +264,14 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/harnesses/catalog/{id}/selection", "select-harness-version", "选择或回退工作区运行框架版本", "harness", admin, agentuse.SelectHarnessVersionRequest{}, nil, 204, s.handleSelectHarness)
 	harnessArchive := bind("GET", "/api/harnesses/versions/{version_id}/archive", "download-harness-archive", "下载固定的运行框架 ZIP", "harness", user, nil, nil, 200, s.handleHarnessArchive)
 	binaryResponse(harnessArchive, "application/zip")
+	for _, kind := range []string{"agent", "device", "asset"} {
+		path := "/api/" + kind + "s/{id}/access"
+		handler := s.resourceAccess(kind + "s")
+		bind("GET", path, "get-"+kind+"-access", "读取资源的共享授权", kind, user, nil, agentuse.ResourceAccess{}, 200, handler)
+		bind("PUT", path, "set-"+kind+"-access", "替换资源的共享授权，空数组取消共享", kind, user, agentuse.ResourceAccess{}, nil, 204, handler)
+	}
 	bind("GET", "/api/agents", "list-agents", "列出可见的 Agent", "agent", conversation, nil, []agentuse.Agent{}, 200, s.handleListAgents,
-		query("filters", "智能体条件组的 JSON 数组，支持 user_id、visibility 和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配"))
+		query("filters", "智能体条件组的 JSON 数组，支持 user_id、visibility（private、shared、workspace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配"))
 	bind("POST", "/api/agents", "create-agent", "创建 Agent 及其首个配置版本", "agent", user, agentuse.CreateAgentRequest{}, agentuse.Agent{}, 201, s.handleCreateAgent)
 	bind("GET", "/api/agents/{id}", "get-agent", "读取 Agent 当前版本", "agent", user, nil, agentuse.Agent{}, 200, s.handleGetAgent)
 	bind("GET", "/api/agents/{id}/runs", "recent-agent-runs", "按开始时间倒序列出智能体最近 10 次运行", "agent", user, nil, []agentuse.AgentRun{}, 200, s.handleAgentRuns)
@@ -310,13 +316,14 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("POST", "/api/assets/{id}/query", "query-asset", "查询固定版本的数据资产", "asset", user, agentuse.DataQuery{}, []agentuse.DataFrame{}, 200, s.handleDataQuery)
 	bind("POST", "/api/assets/{id}/test", "test-asset", "测试数据源连接", "asset", admin, agentuse.DataQuery{}, []agentuse.DataFrame{}, 200, s.handleDataQuery)
 	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets,
-		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、workspace、conversation）。组内全部满足，组间满足任一组。"))
+		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、shared、workspace、conversation）。组内全部满足，组间满足任一组。"))
 	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
 	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
 	multipart(uploadAsset, map[string]*huma.Schema{"file": binary,
 		"code":        {Type: "string"},
 		"kind":        {Type: "string", Enum: []any{"file", "skill", "database", "timeseries", "repository"}},
 		"visibility":  {Type: "string", Enum: []any{"private", "workspace"}},
+		"access":      {Type: "string", Description: "共享授权数组的 JSON 字符串，不能与 visibility 同时设置"},
 		"description": {Type: "string"}, "name": {Type: "string", Description: "可选，默认使用文件名"}})
 	uploadAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
 	bind("GET", "/api/assets/{id}", "get-asset", "读取资产及当前版本", "asset", user, nil, agentuse.Asset{}, 200, s.handleAsset)
@@ -342,7 +349,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("DELETE", "/api/views/{key}", "delete-view", "删除当前用户保存的问题、智能体、设备或资产视图", "view", user, nil, nil, 204, s.handleDeleteView, viewActor)
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices,
-		query("filters", "设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility。组内全部满足，组间满足任一组。"))
+		query("filters", "设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility（private、shared、workspace）。组内全部满足，组间满足任一组。"))
 	bind("GET", "/api/devices/{id}", "get-device", "读取可见的设备详情", "device", user, nil, deviceView{}, 200, s.handleDeviceDetail)
 	bind("GET", "/api/devices/{id}/ports", "list-device-ports", "列出设备端口与隧道状态", "device", user, nil, agentuse.DevicePorts{}, 200, s.handleDevicePorts)
 	bind("GET", "/api/devices/{id}/ports/history", "device-port-history", "设备登记人查看最近 100 条端口操作", "device", user, nil, []agentuse.DevicePortEvent{}, 200, s.handleDevicePortHistory)

@@ -349,7 +349,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
           <fieldset className="grid gap-2 rounded-xl border bg-background p-4 text-sm">
             <legend className="px-1 font-semibold">{zh ? '数据源' : 'Data sources'}</legend>
             {assets.data
-              ?.filter((a) => a.code)
+              ?.filter((a) => a.code && a.access_role !== 'viewer')
               .map((a) => {
                 const pin = pins.find((p) => p.asset_id === a.id);
                 return (

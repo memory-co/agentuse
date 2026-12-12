@@ -52,7 +52,7 @@ metadata:
     team: product
 spec:
   displayName: 产品助手
-  visibility: private
+  access: []
   manager:
     device: dev-0123456789abcdef
     harness: claude
@@ -68,7 +68,7 @@ kubectl get agents -l team=product
 kubectl get agent assistant -o yaml
 ```
 
-再次提交相同配置会保留原智能体版本。修改指令再提交会发布新版本，已绑定的会话继续使用原版本。要共享给同一工作区的成员，可设置 `visibility: namespace`。管理者和执行者的选择规则见[智能体服务](../agentService/readme.md)。
+再次提交相同配置会保留原智能体版本。修改指令再提交会发布新版本，已绑定的会话继续使用原版本。在 `spec.access` 中可向指定用户或空间全体成员授权，见[资源权限](../permissionService/readme.md)。管理者和执行者的选择规则见[智能体服务](../agentService/readme.md)。
 
 ## 资源与子资源
 
@@ -76,9 +76,10 @@ kubectl get agent assistant -o yaml
 | --- | --- |
 | Namespace | 查询、创建、Apply、修改标签和条目定义。名称固定，不支持删除 |
 | Agent | 查询、创建、Apply、删除。运行时引用设备名和框架，资产绑定使用 `assets: [{name, version}]` |
-| Device | 查询、创建、Apply、删除。配置名称、可见范围和已上报的框架开关。设备状态和 SN 由 Client 上报 |
+| Device | 查询、创建、Apply、删除。配置名称、共享授权和已上报的框架开关。设备状态和 SN 由 Client 上报 |
 | Item | 查询、创建、Apply、归档。配置 `title`、`body`，创建时可指定 `conversation`。已有会话的绑定由子资源管理 |
-| Asset、Conversation | 查询、删除。文件上传、版本和会话消息沿用业务接口 |
+| Asset | 查询、删除、通过 `spec.access` 管理已有资产授权。文件上传和版本沿用业务接口 |
+| Conversation | 查询、删除。会话消息沿用业务接口 |
 | Run、DevicePort、Harness、Model | 查询。对应运行记录、设备端口、设备上报的框架和模型使用统计 |
 
 设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。设备登记后才有机会读到 SN，多台虚拟机可能上报相同值，详见[设备服务](../deviceService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
