@@ -18,6 +18,12 @@
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
+**主机名和 IP** 在设备列表和详情中显示，跟随设备的可见范围。主机名与设备名称分别保存。本地 IP 包含启用网卡上的 IPv4 和 IPv6 地址，列表只显示第一个地址和其余地址数量，详情列出所有地址。
+
+启用远程连接的 Client 在启动时读取一次主机名和本地 IP，同时在后台分别查询公网 IPv4 和 IPv6。两项查询并行执行，每项按顺序尝试 ipify、icanhazip 和 ident.me 的对应地址，每次 HTTPS 请求最多等待 2 秒。每项查到首个有效地址即停止，失败的字段留空。使用 NAT 或代理时，显示的是外部服务看到的出口地址。
+
+所有连接和重连共用进程内存中的结果。切换网络后，重启 Client 可重新采集。设备离线时保留最近上报的信息，重置设备会清空这些字段。
+
 **Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性，并保留启用设置。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。联网 Client 从执行框架服务同步自定义框架。 [执行框架服务](../harnessService/readme.md)
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
@@ -38,7 +44,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、使用范围 `visibility`、`public_key_hash`、`credential_generation`、连接状态和 Client 版本 |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、使用范围 `visibility`、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、自定义框架的发布版本和 `harness_revision` |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |

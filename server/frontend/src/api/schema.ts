@@ -3566,10 +3566,18 @@ export interface components {
             /** Format: int64 */
             created_at: number;
             harnesses: components["schemas"]["DeviceHarness"][] | null;
+            /** @description Hostname reported by the client, independent of the device name. */
+            hostname: string;
             id: string;
             /** Format: int64 */
             last_seen_at: number | null;
+            /** @description Local interface addresses at client startup. */
+            local_ip: string[];
             name: string;
+            /** @description Outbound IPv4 observed at client startup. Empty if unavailable. */
+            public_ipv4: string;
+            /** @description Outbound IPv6 observed at client startup. Empty if unavailable. */
+            public_ipv6: string;
             /** @description Registration command containing the device key, returned by creation and reset. */
             setup_command?: string;
             /** @description Server CA fingerprint returned with the registration command. */

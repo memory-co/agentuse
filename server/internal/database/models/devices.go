@@ -1,6 +1,10 @@
 package models
 
 type Device struct {
+	Hostname             string  `gorm:"size:255;not null;default:''"`
+	LocalIP              JSON    `gorm:"not null;default:('[]')"`
+	PublicIPv4           string  `gorm:"column:public_ipv4;size:15;not null;default:''"`
+	PublicIPv6           string  `gorm:"column:public_ipv6;size:45;not null;default:''"`
 	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
 	ClientVersion        string  `gorm:"size:128;not null;default:''"`
 	PublicKeyHash        *string `gorm:"size:64;uniqueIndex:devices_public_key"`

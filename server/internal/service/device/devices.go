@@ -39,6 +39,7 @@ func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req
 		ID:          identity.NewID("dev_"),
 		UserID:      userID,
 		Name:        strings.TrimSpace(req.Name),
+		LocalIP:     []string{},
 		Visibility:  req.Visibility,
 		SetupToken:  token,
 		Status:      agentuse.DevicePending,
@@ -74,6 +75,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	}
 	if err = tx.Model(&models.Device{}).Where("id=?", id).Updates(map[string]any{
 		"public_key_hash": keyHash, "setup_token": nil, "key_hash": nil, "status": agentuse.DevicePending, "client_version": "",
+		"hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
 	}).Error; err != nil {
 		return agentuse.Device{}, err
 	}
@@ -89,15 +91,20 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility")
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,hostname,local_ip,public_ipv4,public_ipv6")
 }
 
-func deviceView(row models.Device) agentuse.Device {
+func deviceView(row models.Device) (agentuse.Device, error) {
+	var ips []string
+	if err := json.Unmarshal([]byte(row.LocalIP), &ips); err != nil {
+		return agentuse.Device{}, err
+	}
 	return agentuse.Device{
+		Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion, Visibility: agentuse.DeviceVisibility(row.Visibility),
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
-	}
+	}, nil
 }
 
 func managedDevice(ctx context.Context, db *gorm.DB, u agentuse.User, id string) (agentuse.Device, error) {
@@ -109,7 +116,7 @@ func managedDevice(ctx context.Context, db *gorm.DB, u agentuse.User, id string)
 	if err := q.Take(&row).Error; err != nil {
 		return agentuse.Device{}, database.RecordError(err)
 	}
-	return deviceView(row), nil
+	return deviceView(row)
 }
 
 // GetDevice loads management details for the device owner or workspace admin.
@@ -160,7 +167,11 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	out := make([]agentuse.Device, len(rows))
 	byID := make(map[string]*agentuse.Device, len(rows))
 	for i, row := range rows {
-		out[i] = deviceView(row)
+		d, err := deviceView(row)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = d
 		byID[row.ID] = &out[i]
 	}
 	if err := s.loadCapabilities(ctx, byID); err != nil {
@@ -200,6 +211,29 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	return tx.Commit().Error
 }
 
+func networkUpdates(d agentuse.Device, now int64) map[string]any {
+	if d.LocalIP == nil {
+		d.LocalIP = []string{}
+	}
+	ips, _ := json.Marshal(d.LocalIP)
+	return map[string]any{"last_seen_at": now, "hostname": d.Hostname, "local_ip": string(ips), "public_ipv4": d.PublicIPv4, "public_ipv6": d.PublicIPv6}
+}
+
+// UpdateNetwork records the startup lookup if it completes after the first heartbeat.
+func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
+	if err := s.DB.WithContext(ctx).Model(&models.Device{}).
+		Where("id=? AND workspace_id=? AND status=?", d.ID, workspace.ID(ctx), agentuse.DeviceOnline).
+		Updates(networkUpdates(d, s.Now().Unix())).Error; err != nil {
+		return err
+	}
+	current, err := managedDevice(ctx, s.DB, agentuse.User{Role: agentuse.RoleAdmin}, d.ID)
+	if err != nil {
+		return err
+	}
+	s.publishChange(current)
+	return nil
+}
+
 // DeviceConnected 处理 device 连上:标在线，按上报更新 device_harnesses。
 // 上报里有的标 available=1 并保留原来的 enabled;没上报的标 available=0。
 // 这里只记录设备探测结果。执行框架服务管理适配器包和工作区版本选择。
@@ -220,9 +254,10 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		}
 	}
 	now := s.Now().Unix()
-	if err := tx.Model(&models.Device{}).Where("id=?", d.ID).Updates(map[string]any{
-		"status": agentuse.DeviceOnline, "last_seen_at": now, "client_version": d.ClientVersion,
-	}).Error; err != nil {
+	updates := networkUpdates(d, now)
+	updates["status"] = agentuse.DeviceOnline
+	updates["client_version"] = d.ClientVersion
+	if err := tx.Model(&models.Device{}).Where("id=?", d.ID).Updates(updates).Error; err != nil {
 		return nil, err
 	}
 	if err := tx.Model(&models.DeviceHarness{}).Where("device_id=?", d.ID).Updates(map[string]any{"available": 0, "updated_at": now}).Error; err != nil {

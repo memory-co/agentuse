@@ -8,14 +8,20 @@ import { navigate } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 
 type PageProps = Pick<ComponentProps<typeof SavedViewPage>, 'state' | 'userID' | 'fields' | 'actions'>;
-type Column<T> = { key: string; label: string; compact?: boolean; value: (row: T) => ReactNode };
+type Column<T> = { key: string; label: string; compact?: boolean; wide?: boolean; value: (row: T) => ReactNode };
+
+function columnVisibility<T>(column: Column<T>) {
+  if (column.compact) return;
+  return column.wide ? 'hidden min-[90rem]:table-cell' : 'hidden md:table-cell';
+}
 
 // The selected record can outlive its membership in the filtered list.
 export function SavedResourcePage<T extends { id: string }>({
-  list, detail, selected, href, name, columns, renderDetail, error, empty, ...page
+  list, detail, selected, href, name, renderName, columns, renderDetail, error, empty, ...page
 }: PageProps & {
   list: UseQueryResult<T[]>; detail: UseQueryResult<T>; selected: string;
   href: (id?: string) => string; name: (row: T) => string; columns: Column<T>[];
+  renderName?: (row: T, name: string) => ReactNode;
   renderDetail: (row: T, close: () => void) => ReactNode;
   error?: Error | null; empty?: ReactNode;
 }) {
@@ -33,7 +39,7 @@ export function SavedResourcePage<T extends { id: string }>({
       ? <div className="p-4 text-sm text-muted-foreground">{page.state.filters.length ? t('v4.empty') : empty ?? t('v4.empty')}</div>
       : <Table className="workspace-table">
         <TableHeader><TableRow><TableHead>{t('common.name')}</TableHead>
-          {visible.map(column => <TableHead key={column.key} className={column.compact ? undefined : 'hidden md:table-cell'}>{column.label}</TableHead>)}
+          {visible.map(column => <TableHead key={column.key} className={columnVisibility(column)}>{column.label}</TableHead>)}
         </TableRow></TableHeader>
         <TableBody>{rows.map(row => {
           const link = href(row.id);
@@ -41,10 +47,10 @@ export function SavedResourcePage<T extends { id: string }>({
             onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(link); }}>
             <TableCell className="whitespace-normal">
               <a href={link} aria-current={row.id === selected ? 'page' : undefined} className="block min-h-8 break-words font-medium hover:underline focus-visible:outline-ring">
-                {name(row)}
+                {renderName ? renderName(row, name(row)) : name(row)}
               </a>
             </TableCell>
-            {visible.map(column => <TableCell key={column.key} className={cn('whitespace-normal', !column.compact && 'hidden md:table-cell')}>{column.value(row)}</TableCell>)}
+            {visible.map(column => <TableCell key={column.key} className={cn('whitespace-normal', columnVisibility(column))}>{column.value(row)}</TableCell>)}
           </TableRow>;
         })}</TableBody>
       </Table>}

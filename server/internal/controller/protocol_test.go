@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +145,59 @@ func TestMessageProtocolPushAcceptanceAndReplay(t *testing.T) {
 		if target.MessageID == third.Message.ID {
 			t.Fatal("unknown input did not block later send", target)
 		}
+	}
+}
+
+func TestDeviceNetworkHeartbeat(t *testing.T) {
+	f := attachmentEnv(t, 1024, 4096)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	transport := hub.New(f.e.st, nil)
+	f.e.st.SetNotifier(transport)
+	endpoint := httptest.NewServer(transport)
+	defer endpoint.Close()
+	channel, _, err := securews.Authenticate(ctx, endpoint.URL, f.credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer channel.WS.CloseNow()
+	client := agentuse.New(f.e.ts.URL, f.token)
+
+	report := func(id, hostname string, ips []string, v4, v6 string) {
+		t.Helper()
+		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
+		if err := channel.Write(ctx, msg); err != nil {
+			t.Fatal(err)
+		}
+		var ack protocol.Message
+		if err := channel.Read(ctx, &ack); err != nil || ack.ID != id || ack.Status != protocol.AckOK {
+			t.Fatal("heartbeat", id, err, ack.Status)
+		}
+		list, err := client.ListDevices(ctx, "")
+		if err != nil || len(list) != 1 {
+			t.Fatal("device list", len(list), err)
+		}
+		var detail agentuse.Device
+		if code := f.e.req(f.token, "GET", "/api/workspaces/default/devices/"+f.d.ID, nil, &detail).StatusCode; code != http.StatusOK {
+			t.Fatal("device detail", code)
+		}
+		for _, device := range []agentuse.Device{list[0], detail} {
+			if device.Name != "laptop" || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
+				device.PublicIPv4 != v4 || device.PublicIPv6 != v6 {
+				t.Fatalf("%s got name %q hostname %q local %v IPv4 %q IPv6 %q", id, device.Name, device.Hostname, device.LocalIP, device.PublicIPv4, device.PublicIPv6)
+			}
+		}
+	}
+	ips := []string{"10.1.2.3", "fd00::4"}
+	report("h:first", "build-02", ips, "", "")
+	report("h:ipv4", "build-02", ips, "203.0.113.23", "")
+	report("h:both", "build-02", ips, "203.0.113.23", "2001:db8::3")
+	report("h:unchanged", "build-02", ips, "203.0.113.23", "2001:db8::3")
+	report("h:ipv6", "build-02", ips, "", "2001:db8::3")
+	report("h:empty", "", nil, "", "")
+	report("h:updated", "build-03", ips, "203.0.113.42", "2001:db8::4")
+	reset, err := client.ResetDevice(ctx, "", f.d.ID)
+	if err != nil || reset.Hostname != "" || reset.PublicIPv4 != "" || reset.PublicIPv6 != "" || reset.LocalIP == nil || len(reset.LocalIP) != 0 {
+		t.Fatal("reset must clear network details", err)
 	}
 }

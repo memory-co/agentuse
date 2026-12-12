@@ -124,6 +124,9 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	m.ClientUpgrade = d.cfg.RunService.Upgrade != nil
 	d.cfg.RunService.localMu.Lock()
 	defer d.cfg.RunService.localMu.Unlock()
+	info := &d.cfg.RunService.network
+	m.Hostname, m.LocalIP = info.hostname, info.localIP
+	m.PublicIPv4, m.PublicIPv6 = info.publicIPv4, info.publicIPv6
 	for _, a := range d.cfg.RunService.localRuns {
 		if a.session.EndpointID == d.cfg.EndpointID {
 			m.ActiveStreams = append(m.ActiveStreams, protocol.StreamRef{ConversationID: a.session.ConversationID, AgentID: a.session.AgentID, AgentVersionID: a.session.AgentVersionID})

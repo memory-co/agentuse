@@ -19,7 +19,7 @@ device 是一臺用戶的執行設備，client 是設備上運行的程序。dev
 |---|---|
 | 登記/註冊 | 核对预先保存的公钥指纹，保存设备证书序列号。持有当前私钥可以再次导入。 |
 | 上線 | 验证设备私钥持有证明、证书及当前凭据代次，更新 client 上報的 run 協議能力與本地 harness 探測結果，不把 available 自動等同於 enabled |
-| 心跳/離線 | 更新最近活動時間和連接狀態；在線連接對象由連接管理組件維護 |
+| 心跳/離線 | 更新最近活動時間和連接狀態，保存 Client 啟動時採集的主機名、本機地址和兩種公網出口地址。離線保留最近的快照，重置設備時清空。 |
 | 開關 harness | 修改 enabled；重新開啓後通知派活 |
 | 刪除/重置 | pending 輸入標記 rejected，sent 輸入標記 unknown，撤銷憑據並關閉連接；不改 accepted run 的實際終態 |
 
@@ -30,6 +30,8 @@ agentService 發佈版本時檢查設備歸屬和運行能力，runService 根�
 设备页面的注册命令归属到具体设备：创建、重置后在该设备卡片内展示，多台待注册设备分别保留各自命令。前端仅在当前页面的内存中按设备 ID 保存命令，不写入共享设备列表缓存或浏览器存储；设备注册成功或删除后清除。创建、重置接口之外不返回私钥，刷新或离开页面后需要重新生成命令；待注册设备提供「重新生成注册命令」，沿用重置接口使旧命令失效。
 
 執行協議僅聲明 agentuse-client/3。Server 接受 client 上報的自定義 harness 標籤，不要求先註冊全局目錄，不按 codex/claudecode 分支。harness 列表接口是設備上報結果的只讀視圖，沒有創建或編輯 YAML 的 API。
+
+設備顯示名稱 `name` 與 `hostname` 分開保存。未指定名稱時，首次登記用主機名作為名稱。後續[心跳](protocol.md)只刷新主機名和地址，設備名稱保持不變。設備列表和詳情均按設備可見範圍返回網絡信息。
 
 ## 表結構
 
@@ -42,6 +44,10 @@ CREATE TABLE devices (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     name TEXT NOT NULL,
+    hostname TEXT NOT NULL DEFAULT '',
+    local_ip TEXT NOT NULL DEFAULT '[]',
+    public_ipv4 TEXT NOT NULL DEFAULT '',
+    public_ipv6 TEXT NOT NULL DEFAULT '',
     public_key_hash TEXT,
     key_hash TEXT, -- 旧字段，新注册为空
     credential_generation INTEGER NOT NULL DEFAULT 1,

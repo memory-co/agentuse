@@ -28,6 +28,7 @@ type endpointWorker struct {
 // Service owns all endpoint connections. Metadata and execution capacity are
 // shared across workers; one connection's failure does not stop other endpoints.
 type Service struct {
+	network             deviceNetwork
 	Upgrade             func(context.Context, string, func() error) error
 	upgradeInProgress   atomic.Bool
 	upgradeGate         sync.RWMutex
@@ -168,6 +169,7 @@ func (s *Service) Run(ctx context.Context) error {
 		if ep.IsLocal() || !ep.Enabled {
 			continue
 		}
+		s.startDeviceNetwork(publicIPClient)
 		id := ep.ID()
 		wctx, cancel := context.WithCancel(ctx)
 		worker := &endpointWorker{cancel: cancel, done: make(chan struct{})}

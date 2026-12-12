@@ -51,3 +51,24 @@ func TestRejectLegacyAndConflictingMessageIdentities(t *testing.T) {
 		}
 	}
 }
+
+func TestHeartbeatRejectsInvalidNetworkData(t *testing.T) {
+	for _, m := range []Message{
+		{Hostname: "my\nhost"}, {Hostname: strings.Repeat("x", 256)},
+		{LocalIP: []string{"127.0.0.1"}}, {LocalIP: []string{"not an address"}},
+		{LocalIP: []string{"fe80::1%en0"}}, {LocalIP: make([]string, MaxLocalIPs+1)},
+		{PublicIPv4: "localhost"}, {PublicIPv4: "10.0.0.1"}, {PublicIPv4: "100.64.1.1"},
+		{PublicIPv6: "fc00::1"}, {PublicIPv6: "::ffff:192.168.1.1"}, {PublicIPv6: "2001:db8::1%eth0"},
+		{PublicIPv4: "2001:db8::1"}, {PublicIPv6: "203.0.113.2"}, {PublicIPv6: "::ffff:203.0.113.1"},
+	} {
+		m.ID, m.Type = "h:1", TypeHeartbeat
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got Message
+		if json.Unmarshal(raw, &got) == nil {
+			t.Errorf("accepted invalid heartbeat %s", raw)
+		}
+	}
+}

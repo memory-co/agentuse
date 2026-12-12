@@ -48,6 +48,10 @@ export interface Device {
   user_id: string;
   name: string;
   status: "pending" | "online" | "offline";
+  hostname: string;
+  local_ip: string[];
+  public_ipv4: string;
+  public_ipv6: string;
   client_version?: string;
   client_upgrade?: ClientUpgrade;
   last_seen_at: number | null;

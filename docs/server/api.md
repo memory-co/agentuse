@@ -88,6 +88,8 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 创建设备时可传入 `visibility`，省略时默认 `private`。普通成员看到自己的设备和同工作区共享设备，可以在创建或发布智能体时选用这些设备。设备所有者和工作区管理员可以修改使用范围和管理设备。
 
+设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[设备服务](../platform/deviceService/readme.md)。
+
 设备列表的 `client_version` 来自设备最近一次连接上报。支持远程升级的在线设备具有 `client-upgrade-v1` 能力。升级请求针对最新正式版，设备重新上线并上报目标版本后，列表中的 `client_upgrade.status` 更新为 `succeeded`。
 
 ## Agent 与固定版本

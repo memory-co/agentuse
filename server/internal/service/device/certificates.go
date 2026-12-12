@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
@@ -49,15 +50,19 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 	}
 	firstEnrollment := stored.Status == agentuse.DevicePending
 	if firstEnrollment {
+		hostname := strings.TrimSpace(auth.Hostname)
+		if !protocol.ValidHostname(hostname) {
+			hostname = ""
+		}
 		name := string(stored.Name)
 		if name == "" {
-			name = strings.TrimSpace(auth.Hostname)
+			name = hostname
 		}
 		if name == "" || len(name) > 255 {
 			name = stored.ID
 		}
 		if err = tx.WithContext(ctx).Model(&models.Device{}).Where("id=?", stored.ID).
-			Updates(map[string]any{"name": name, "status": agentuse.DeviceOffline}).Error; err != nil {
+			Updates(map[string]any{"name": name, "hostname": hostname, "status": agentuse.DeviceOffline}).Error; err != nil {
 			return agentuse.Device{}, nil, err
 		}
 	}

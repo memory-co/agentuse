@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -176,6 +177,13 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.log.Printf("device %s disconnected: %v", d.ID, err)
 	}
 }
+
+func deviceSnapshot(d agentuse.Device, m protocol.Message) agentuse.Device {
+	d.Hostname, d.LocalIP = m.Hostname, m.LocalIP
+	d.PublicIPv4, d.PublicIPv6 = m.PublicIPv4, m.PublicIPv6
+	return d
+}
+
 func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot protocol.Message) error {
 	reported := []deviceservice.ReportedHarness{}
 	for _, a := range snapshot.Harnesses {
@@ -191,7 +199,7 @@ func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot proto
 	if snapshot.ManagedHarnesses {
 		caps = append(caps, protocol.CapabilityManagedHarnesses)
 	}
-	_, err := h.service.DeviceService.DeviceConnected(ctx, c.d, reported, caps)
+	_, err := h.service.DeviceService.DeviceConnected(ctx, deviceSnapshot(c.d, snapshot), reported, caps)
 	return err
 }
 
@@ -268,6 +276,13 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					if err := h.reportHarnesses(ctx, c, m); err != nil {
 						return err
 					}
+				} else if m.Hostname != c.capacity.Hostname || !slices.Equal(m.LocalIP, c.capacity.LocalIP) ||
+					m.PublicIPv4 != c.capacity.PublicIPv4 || m.PublicIPv6 != c.capacity.PublicIPv6 {
+					if err := h.service.DeviceService.UpdateNetwork(ctx, deviceSnapshot(c.d, m)); err != nil {
+						return err
+					}
+				} else if err := h.service.DeviceService.TouchDevice(ctx, c.d.ID); err != nil {
+					return err
 				}
 				c.capacity = m
 				// Outstanding new bindings may not yet be visible in the received snapshot.
@@ -277,9 +292,6 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				}
 				for _, p := range outstanding {
 					c.reserve(p)
-				}
-				if err = h.service.DeviceService.TouchDevice(ctx, c.d.ID); err != nil {
-					return err
 				}
 				if err = c.send(ctx, protocol.Message{Type: protocol.TypeAck, ID: m.ID, Status: protocol.AckOK}); err != nil {
 					return err

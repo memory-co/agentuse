@@ -49,6 +49,17 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0020_v4_device_network", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			for _, field := range []string{"Hostname", "LocalIP", "PublicIPv4", "PublicIPv6"} {
+				if !m.HasColumn(&models.Device{}, field) {
+					if err := m.AddColumn(&models.Device{}, field); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}},
 	}
 }
 

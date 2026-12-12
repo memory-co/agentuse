@@ -69,6 +69,10 @@ type Message struct {
 	FreeSessions     int                  `json:"free_sessions,omitempty"`
 	ActiveStreams    []StreamRef          `json:"active,omitempty"`
 	Harnesses        []Harness            `json:"harnesses,omitempty"`
+	Hostname         string               `json:"hostname,omitempty"`
+	LocalIP          []string             `json:"local_ip,omitempty"`
+	PublicIPv4       string               `json:"public_ipv4,omitempty"`
+	PublicIPv6       string               `json:"public_ipv6,omitempty"`
 	ClientVersion    string               `json:"client_version,omitempty"`
 	ClientUpgrade    bool                 `json:"client_upgrade,omitempty"`
 	TargetVersion    string               `json:"target_version,omitempty"`
@@ -130,6 +134,9 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 			return fmt.Errorf("access recovery requires run")
 		}
 	case TypeHeartbeat:
+		if err := m.validateDeviceNetwork(); err != nil {
+			return err
+		}
 		if m.FreeSessions < 0 {
 			return fmt.Errorf("negative capacity")
 		}

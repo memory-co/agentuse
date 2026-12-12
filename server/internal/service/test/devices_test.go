@@ -57,7 +57,7 @@ func TestDeviceSetup(t *testing.T) {
 	if _, err := s.DeviceService.AuthenticateCertificate(ctx, peer); err == nil {
 		t.Fatal("old key should be invalid after reset")
 	}
-	if again, _, err := enrollDevice(t, s, reset.SetupToken, "other-host"); err != nil || again.Name != d.ID {
+	if again, _, err := enrollDevice(t, s, reset.SetupToken, "other-host"); err != nil || again.Name != d.ID || again.Hostname != "other-host" {
 		t.Fatalf("re-register keeps name: %v %+v", err, again)
 	}
 }

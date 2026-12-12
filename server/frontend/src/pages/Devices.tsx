@@ -81,6 +81,15 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
   const createdCommand = createdId ? setupCommands[createdId] : undefined;
   return <SavedResourcePage state={state} userID={me.id} list={devices} detail={detail} selected={id}
     href={id => deviceHref({ id, viewKey })} name={device => device.name || t('devices.unnamed')}
+    renderName={(device, name) => <>
+      <span className="block max-w-[58vw] truncate md:max-w-48 min-[90rem]:max-w-36 2xl:max-w-40" title={name}>{name}</span>
+      {device.status !== 'pending' && <span className="mt-1 grid gap-0.5 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere] min-[90rem]:hidden">
+        {device.hostname && device.hostname !== name && <span>{t('devices.hostname')} · {device.hostname}</span>}
+        <span>{t('devices.localIP')} · {device.local_ip[0] || '—'}{device.local_ip.length > 1 && ` +${device.local_ip.length - 1}`}</span>
+        <span>{t('devices.publicIPv4')} · {device.public_ipv4 || '—'}</span>
+        <span>{t('devices.publicIPv6')} · {device.public_ipv6 || '—'}</span>
+      </span>}
+    </>}
     error={people.error} empty={<Empty>{t('devices.empty')}</Empty>}
     fields={[
       { value: 'status', label: t('issue.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
@@ -124,8 +133,21 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
     </Dialog>}
     columns={[
       { key: 'status', label: t('issue.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
-      { key: 'visibility', label: t('agents.visibility'), value: device => t(`agents.visibility.${device.visibility}`) },
-      { key: 'version', label: t('v4.version'), value: device => device.client_version || '—' },
+      { key: 'hostname', wide: true, label: t('devices.hostname'), value: device =>
+        <span className="block max-w-28 truncate 2xl:max-w-36" title={device.hostname}>{device.hostname || '—'}</span> },
+      { key: 'local_ip', wide: true, label: t('devices.localIP'), value: device =>
+        <span className="flex items-center gap-1.5 tabular-nums" title={device.local_ip.join(', ')}>
+          <span className="max-w-28 truncate 2xl:max-w-32">{device.local_ip[0] || '—'}</span>
+          {device.local_ip.length > 1 && <span className="text-xs text-muted-foreground">+{device.local_ip.length - 1}</span>}
+        </span> },
+      { key: 'public_ipv4', wide: true, label: t('devices.publicIPv4'), value: device =>
+        <span className="whitespace-nowrap tabular-nums">{device.public_ipv4 || '—'}</span> },
+      { key: 'public_ipv6', wide: true, label: t('devices.publicIPv6'), value: device =>
+        <span className="block max-w-28 truncate tabular-nums 2xl:max-w-36" title={device.public_ipv6}>{device.public_ipv6 || '—'}</span> },
+      { key: 'visibility', label: t('agents.visibility'), value: device =>
+        <span className="whitespace-nowrap">{t(`agents.visibility.${device.visibility}`)}</span> },
+      { key: 'version', label: t('v4.version'), value: device =>
+        <span className="block max-w-24 truncate 2xl:max-w-40" title={device.client_version}>{device.client_version || '—'}</span> },
       { key: 'owner', label: t('v4.owner'), value: device => people.names.get(device.user_id) ?? device.user_id },
       { key: 'seen', label: t('v4.lastSeen'), value: device => device.last_seen_at ? fmtTime(device.last_seen_at) : '—' },
     ]}
@@ -175,6 +197,24 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
       {del.isError && <ErrorState error={del.error} />}
       {toggle.isError && <ErrorState error={toggle.error} />}
       {updateVisibility.isError && <ErrorState error={updateVisibility.error} />}
+      {d.status !== 'pending' && <dl className="mb-4 grid grid-cols-1 gap-4 border-b pb-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
+        <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.hostname')}</dt>
+          <dd>{d.hostname || '—'}</dd>
+        </div>
+        <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.localIP')}</dt>
+          {d.local_ip.length ? d.local_ip.map(ip => <dd key={ip} className="text-[13px] tabular-nums">{ip}</dd>) : <dd>—</dd>}
+        </div>
+        <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.publicIPv4')}</dt>
+          <dd className="text-[13px] tabular-nums">{d.public_ipv4 || '—'}</dd>
+        </div>
+        <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.publicIPv6')}</dt>
+          <dd className="text-[13px] tabular-nums">{d.public_ipv6 || '—'}</dd>
+        </div>
+      </dl>}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-medium">{t('agents.visibility')}</span>
         {canManage ? <VisibilitySelect value={d.visibility} disabled={updateVisibility.isPending} onChange={value => updateVisibility.mutate(value)} />
