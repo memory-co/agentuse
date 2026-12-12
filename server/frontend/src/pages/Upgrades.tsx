@@ -3,7 +3,7 @@ import { ArrowUpCircle, ExternalLink, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, ErrorState, Loading, StatusBadge } from '@/components/Shared';
-import { LoadingBars } from '@/components/PaneLoading';
+import { LoadingDots } from '@/components/PaneLoading';
 import { useT } from '@/lib/i18n';
 import { fmtTime } from '@/lib/utils';
 import { useCheckServerRelease, useServerUpgrades, useStartServerUpgrade } from '@/services/upgrades';
@@ -51,17 +51,17 @@ export function Upgrades() {
           </>}
         </dl>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={check.isPending || !!active} onClick={() => check.mutate()}>{check.isPending ? <LoadingBars /> : <RefreshCw />}{t('upgrade.check')}</Button>
-          <Button disabled={!data.supported || !!active || start.isPending || (check.isSuccess && !available)} onClick={() => start.mutate(undefined, { onSuccess: () => setCursor('') })}>{start.isPending || active ? <LoadingBars /> : <ArrowUpCircle />}{t('upgrade.start')}</Button>
+          <Button variant="outline" disabled={check.isPending || !!active} onClick={() => check.mutate()}>{check.isPending ? <LoadingDots /> : <RefreshCw />}{t('upgrade.check')}</Button>
+          <Button disabled={!data.supported || !!active || start.isPending || (check.isSuccess && !available)} onClick={() => start.mutate(undefined, { onSuccess: () => setCursor('') })}>{start.isPending || active ? <LoadingDots /> : <ArrowUpCircle />}{t('upgrade.start')}</Button>
         </div>
         {!data.supported && <p className="text-sm text-muted-foreground">{data.reason}</p>}
-        {state.isError && <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoadingBars />{t('upgrade.reconnecting')}</p>}
+        {state.isError && <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoadingDots />{t('upgrade.reconnecting')}</p>}
         {check.isError && <ErrorState error={check.error} />}
         {start.isError && <ErrorState error={start.error} />}
       </CardContent>
     </Card>
     {active && <Card data-active-upgrade={active.id}>
-      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><LoadingBars /><h2>{t(`upgrade.status.${active.status}`)}</h2></CardTitle><CardDescription>{active.from_version} → {active.target_version || t('upgrade.discovering')}</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><LoadingDots /><h2>{t(`upgrade.status.${active.status}`)}</h2></CardTitle><CardDescription>{active.from_version} → {active.target_version || t('upgrade.discovering')}</CardDescription></CardHeader>
       <CardContent className="grid gap-2">
         {active.total_bytes > 0 && <><progress className="h-2 w-full accent-primary" max={active.total_bytes} value={active.downloaded_bytes} aria-label={t('upgrade.progress')} /><p className="text-xs text-muted-foreground">{bytes(active.downloaded_bytes)} / {bytes(active.total_bytes)}</p></>}
         {active.status === 'restarting' && <p className="text-sm text-muted-foreground">{t('upgrade.reconnecting')}</p>}

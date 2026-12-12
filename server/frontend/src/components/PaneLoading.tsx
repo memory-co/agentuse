@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -29,16 +29,32 @@ export function Loading({ variant }: { variant?: SkeletonVariant }) {
 
 function StandaloneLoading() {
   const t = useT();
-  return <div role="status" className="pane-loading grid place-items-center py-6 text-sky-600 dark:text-sky-400">
-    <LoadingBars className="size-7" />
+  return <div role="status" className="pane-loading grid place-items-center py-6 text-muted-foreground">
+    <LoadingDots standalone />
     <span className="sr-only">{t('common.loading')}</span>
   </div>;
 }
 
-export function LoadingBars({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={cn('loading-bars inline-flex size-4 shrink-0 items-center justify-evenly', className)}>
-    <span /><span /><span />
-  </span>;
+export function LoadingDots({ standalone = false, className }: { standalone?: boolean; className?: string }) {
+  const filterId = useId();
+  return <svg aria-hidden="true" viewBox="0 0 80 24" fill="currentColor"
+    className={cn('loading-dots shrink-0', standalone ? 'h-6 w-20' : 'size-4', className)}>
+    {/* Merge nearby dots at full size. Keep small button icons sharp. */}
+    {standalone && <defs>
+      <filter id={filterId} colorInterpolationFilters="sRGB">
+        <feGaussianBlur stdDeviation="1.7" />
+        <feComponentTransfer>
+          <feFuncA type="linear" slope="10" intercept="-3.5" />
+        </feComponentTransfer>
+      </filter>
+    </defs>}
+    <g filter={standalone ? `url(#${filterId})` : undefined}>
+      <g opacity={standalone ? 1 : 0.55} fill={standalone ? 'color-mix(in srgb, currentColor 65%, var(--background))' : undefined}>
+        {[10, 30, 50, 70].map(x => <circle key={x} cx={x} cy="12" r="4.5" />)}
+      </g>
+      <ellipse cx="10" cy="12" rx="6" ry="5.5" />
+    </g>
+  </svg>;
 }
 
 function PaneProgress() {

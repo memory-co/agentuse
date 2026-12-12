@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileText, Image as ImageIcon, X } from 'lucide-react';
-import { LoadingBars } from '@/components/PaneLoading';
+import { LoadingDots } from '@/components/PaneLoading';
 import { useT } from '@/lib/i18n';
 import type { Attachment } from '@/lib/types';
 import type { DraftFile } from '@/hooks/use-message-files';
@@ -21,7 +21,7 @@ export function DraftFiles({ files, busy, onRemove }: { files: DraftFile[]; busy
     {files.map(item => <div key={item.key} className="flex max-w-full items-center gap-2 rounded-lg border bg-muted/40 p-2" data-draft-file={item.key}>
       {item.file?.type.startsWith('image/') ? <DraftImage file={item.file} /> : <FileIcon mime={item.attachment?.content_type || item.file?.type || ''} />}
       <div className="min-w-0 text-xs"><p className="max-w-48 truncate font-medium">{item.attachment?.filename || item.file?.name}</p><p className="text-muted-foreground">{item.progress !== undefined ? `${item.progress}%` : t('attachment.thisMessage')}</p></div>
-      {busy && item.progress !== undefined && item.progress < 100 && <LoadingBars className="size-3" />}
+      {busy && item.progress !== undefined && item.progress < 100 && <LoadingDots className="size-3" />}
       <button type="button" disabled={busy} aria-label={`${t('attachment.remove')} ${item.attachment?.filename || item.file?.name}`} onClick={() => onRemove(item.key)}><X className="size-3.5" /></button>
     </div>)}
   </div>;

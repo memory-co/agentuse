@@ -4,7 +4,7 @@ import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
 import { Markdown } from '@/components/Markdown';
-import { LoadingBars, LoadingScope } from '@/components/PaneLoading';
+import { LoadingDots, LoadingScope } from '@/components/PaneLoading';
 import { useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -496,7 +496,7 @@ function isActiveRun(run: Run) {
 }
 
 const runSummaryStyles = {
-  running: { Icon: LoadingBars, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
+  running: { Icon: LoadingDots, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
   waiting: { Icon: CircleHelp, className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300' },
   completed: { Icon: CircleCheck, className: 'text-muted-foreground' },
   failed: { Icon: CircleAlert, className: 'bg-destructive/10 text-destructive' },
