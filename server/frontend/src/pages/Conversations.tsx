@@ -155,8 +155,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const paneHeader = (action?: ReactNode) => header &&
     <header className="workspace-pane-header flex-nowrap">
       <div className="flex min-w-0 items-center gap-2">
-        {header}
         <IssueViewSwitch view={activeView} onChange={setConversationView} />
+        {header}
       </div>
       {action}
     </header>;

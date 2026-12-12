@@ -33,8 +33,8 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
       <LoadingScope>
         <header className="workspace-pane-header flex-nowrap justify-between">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
             {detailNavigation}
+            <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
           </div>
           {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
           <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
