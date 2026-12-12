@@ -66,20 +66,20 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
   });
   return <div className="conversation-column flex flex-1 flex-col justify-center gap-7 py-10">
     <div className="grid gap-2">
-      <h1 className="text-[1.75rem] font-semibold tracking-tight sm:text-4xl">{t('conversation.ask')}</h1>
-      <p className="text-sm leading-6 text-muted-foreground sm:text-base">{t('mention.shared')}</p>
+      <h1>{t('conversation.ask')}</h1>
+      <p className="leading-6 text-muted-foreground">{t('mention.shared')}</p>
     </div>
     <fieldset className="min-w-0" disabled={add.isPending||!!draftId}>
-      <legend className="mb-2 text-xs font-medium text-muted-foreground">{t('nest.mode')}</legend>
+      <legend className="mb-2 text-muted-foreground">{t('nest.mode')}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {(['single','collaborative'] as const).map(value=><label key={value} className={cn('flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors', mode === value ? 'border-primary/40 bg-accent/60' : 'bg-panel hover:bg-muted')}>
           <input className="mt-1 accent-primary" type="radio" name="conversation-mode" value={value} checked={mode===value} onChange={()=>setMode(value)}/>
-          <span className="grid gap-1"><span className="text-sm font-semibold">{t(`nest.${value}`)}</span><span className="text-xs leading-5 text-muted-foreground">{t(`nest.${value}Hint`)}</span></span>
+          <span className="grid gap-1"><span className="font-semibold">{t(`nest.${value}`)}</span><span className="leading-5 text-muted-foreground">{t(`nest.${value}Hint`)}</span></span>
         </label>)}
       </div>
     </fieldset>
     <MentionComposer showAgentPicker agents={(agents.data ?? []).filter(canUse)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
-    {draftId && <div className="grid gap-1 text-center text-xs"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
+    {draftId && <div className="grid gap-1 text-center"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
     {agents.isLoading && <Loading />}
     {agents.isError && <ErrorState error={agents.error} />}
@@ -235,7 +235,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   ) : 'max-w-none';
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
     x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
-    {!x.issue_id && <p className="text-xs font-medium text-muted-foreground">{meta}</p>}
+    {!x.issue_id && <p className="text-muted-foreground">{meta}</p>}
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
       {issueDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
         <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
@@ -280,7 +280,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     {issueDetail && toolbar}
     {issueView && !detail ? issueId
       ? linkedIssue.isError ? <div className="p-4"><ErrorState error={linkedIssue.error} /></div> : <Loading variant="detail" />
-      : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-sm text-muted-foreground">{t('v4.unboundIssue')}</p>
+      : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-muted-foreground">{t('v4.unboundIssue')}</p>
     : (
     <div ref={messageScroll} className="conversation-scroll min-h-0 flex-1 overflow-y-auto" onScroll={({ currentTarget }) => {
       followLatest.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 48;
@@ -288,7 +288,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", columnWidth)}>
         {!issueDetail && !x.issue_id && toolbar}
 
-        {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3 text-xs"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
+        {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
         {issueView && detail ? <IssuePanel detail={detail} selectedUpdate={selectedUpdate} readOnly={!canManage}>
@@ -356,9 +356,9 @@ function ConversationResources({ conversation, open, unreadChildren, onOpenFiles
   return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
       <section className="p-3">
         <header className="mb-1 flex items-center justify-between gap-2 px-1">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <h2 className="flex items-center gap-2">
             <FolderOpen className="size-4 text-muted-foreground" />{t('attachment.files')}
-            {files.isSuccess && <span className="text-xs font-normal tabular-nums text-muted-foreground">{files.data.length}</span>}
+            {files.isSuccess && <span className="font-normal tabular-nums text-muted-foreground">{files.data.length}</span>}
           </h2>
           <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={event => onOpenFiles(undefined, event.currentTarget)}>{t('attachment.manager')}<ChevronRight /></Button>
         </header>
@@ -370,32 +370,32 @@ function ConversationResources({ conversation, open, unreadChildren, onOpenFiles
                 <FileIcon mime={file.content_type} /><span className="truncate">{file.filename}</span>
               </Button>
             </li>)}
-          </ul> : <p className="px-1 py-2 text-xs text-muted-foreground">{t('attachment.empty')}</p>}
+          </ul> : <p className="px-1 py-2 text-muted-foreground">{t('attachment.empty')}</p>}
       </section>
       {collaborative && <section className="border-t p-3" data-coordination-plans={conversation.id}>
-        <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold">
+        <h2 className="mb-2 flex items-center gap-2 px-1">
           <ClipboardList className="size-4 text-muted-foreground" />{t('nest.plans')}
         </h2>
         {plans.isPending ? open && <Loading /> : plans.isError ? <ErrorState error={plans.error} /> :
           plans.data.length ? plans.data.map(plan => (
             <details key={plan.agent_id} open className="group min-w-0 rounded-md">
-              <summary className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm font-medium hover:bg-accent">
+              <summary className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-accent">
                 <ChevronRight className="size-3.5 shrink-0 text-muted-foreground group-open:rotate-90" />
                 <span className="truncate" title={plan.agent_id}>{plan.agent_name || plan.agent_id}</span>
               </summary>
-              <Markdown density="compact" className="mx-2 my-1 max-h-72 overflow-auto border-l pl-3 text-sm">{plan.markdown}</Markdown>
+              <Markdown density="compact" className="mx-2 my-1 max-h-72 overflow-auto border-l pl-3">{plan.markdown}</Markdown>
             </details>
-          )) : <p className="px-1 py-2 text-xs text-muted-foreground">{t('nest.noPlans')}</p>}
+          )) : <p className="px-1 py-2 text-muted-foreground">{t('nest.noPlans')}</p>}
       </section>}
       {collaborative && <section className="border-t p-3" data-conversation-children={conversation.id}>
-        <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold">
+        <h2 className="mb-2 flex items-center gap-2 px-1">
           <MessagesSquare className="size-4 text-muted-foreground" />{t('nest.children')}
-          {children.isSuccess && <span className="text-xs font-normal tabular-nums text-muted-foreground">{children.data.length}</span>}
+          {children.isSuccess && <span className="font-normal tabular-nums text-muted-foreground">{children.data.length}</span>}
         </h2>
         {children.isPending ? open && <Loading /> : children.isError ? <ErrorState error={children.error} /> :
           children.data.length ? <ul className="space-y-0.5">
             {children.data.map(child => <li key={child.id}>
-              <a className="grid min-h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-ring"
+              <a className="grid min-h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent focus-visible:outline-ring"
                 href={workspaceHref(`/conversations/${child.id}`)} onClick={onOpenChild}>
                 <span className="flex min-w-0 items-center gap-2">
                   {unreadChildren.includes(child.id) && <UnreadDot />}
@@ -405,15 +405,15 @@ function ConversationResources({ conversation, open, unreadChildren, onOpenFiles
                 <ChevronRight className="size-3.5 text-muted-foreground" />
               </a>
             </li>)}
-          </ul> : <p className="px-1 py-2 text-xs text-muted-foreground">{t('nest.noChildren')}</p>}
+          </ul> : <p className="px-1 py-2 text-muted-foreground">{t('nest.noChildren')}</p>}
       </section>}
   </div>;
 }
 
 function RoundStatus({round}:{round:ConversationRound}) {
  const t=useT();
- return <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-3 text-xs text-muted-foreground" data-conversation-round={round.seq}>
-  <a className="font-medium hover:underline" href={workspaceHref(`/conversations/${round.conversation_id}?round=${round.seq}`)}>{t('nest.round',{n:round.seq})}</a>
+ return <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-3 text-muted-foreground" data-conversation-round={round.seq}>
+  <a className="hover:underline" href={workspaceHref(`/conversations/${round.conversation_id}?round=${round.seq}`)}>{t('nest.round',{n:round.seq})}</a>
   <span>{t(round.finished_at === undefined ? 'nest.roundActive' : 'nest.roundEnded')}</span>
   {round.parent_delivery && <span className={cn(round.parent_delivery==='failed'&&'text-destructive')} title={round.parent_delivery_error}>{t(`nest.delivery.${round.parent_delivery}`)}{round.parent_delivery_error&&` · ${round.parent_delivery_error}`}</span>}
  </div>;
@@ -429,7 +429,7 @@ function MessageRecipients({ message, memberNames, isRunResult }: {
   // who sent its first input. Explicit user recipients on other messages still appear.
   const users = isRunResult ? [] : message.to_user_ids;
   if (!agents.length && !users.length) return null;
-  return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground" data-message-targets={message.id}>
+  return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-muted-foreground" data-message-targets={message.id}>
     {agents.map(id => <span key={`agent:${id}`} className="break-all">@{id}</span>)}
     {users.map(id => <span key={`user:${id}`} className="min-w-0 [overflow-wrap:anywhere]" title={id}>@{memberNames.get(id) || id}</span>)}
   </div>;
@@ -445,15 +445,15 @@ function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spaci
  const errors = <MessageErrors message={m} agentNames={agentNames} />;
  if (m.author_role === 'child_conversation') {
   return <details className="group min-w-0 rounded-md border bg-panel/50" data-child-notification={m.id}>
-   <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-xs text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+   <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-muted-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
     <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
     <MessagesSquare className="size-3.5 shrink-0" />
     <span className="min-w-0 flex-1 truncate" title={m.author_name || t('nest.deletedChild')}>{t('nest.childAuthor')} · {m.author_name || t('nest.deletedChild')}</span>
     <span className="shrink-0">{t('nest.round',{n:m.author_round_seq ?? 0})} · {t('nest.roundEnded')}</span>
    </summary>
    <div className="grid gap-3 border-t px-3 py-3">
-    <p className="text-sm text-muted-foreground">{t('nest.roundNotice',{n:m.author_round_seq ?? 0})}</p>
-    <a className="w-fit text-xs font-medium text-link underline underline-offset-4" href={workspaceHref(`/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`)}>{t('nest.readRound')}</a>
+    <p className="text-muted-foreground">{t('nest.roundNotice',{n:m.author_round_seq ?? 0})}</p>
+    <a className="w-fit text-link underline underline-offset-4" href={workspaceHref(`/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`)}>{t('nest.readRound')}</a>
     {recipients}{errors}
    </div>
   </details>;
@@ -461,9 +461,9 @@ function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spaci
  if (m.author_role === 'user') {
   return <div className={cn("grid min-w-0 max-w-[90%] grid-cols-1 gap-1", ownMessage ? "ml-auto justify-items-end" : "mr-auto justify-items-start",
     spacious ? "sm:max-w-[78%]" : "sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id}>
-    <span className="max-w-full px-1 text-sm font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+    <span className="max-w-full px-1 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
     <div className={cn("grid w-fit min-w-0 max-w-full grid-cols-1 gap-1.5 bg-muted px-4 leading-6",
-      spacious ? "rounded-2xl py-3 text-[0.9375rem]" : "rounded-xl py-2.5 text-sm")}>
+      spacious ? "rounded-2xl py-3" : "rounded-xl py-2.5")}>
       {recipients}
       {m.content && <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</div>}
       <MessageFiles files={m.attachments} onOpen={onOpenFile} />
@@ -472,7 +472,7 @@ function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spaci
   </div>;
  }
  return <div className="grid min-w-0 grid-cols-1 gap-2" title={fmtTime(m.created_at)} data-message-id={m.id}>
-  <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+  <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-3.5" aria-hidden="true" /></span>
       <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
@@ -489,7 +489,7 @@ function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spaci
 function MessageErrors({ message, agentNames }: { message: Message; agentNames: Map<string, string> }) {
  const t = useT();
  return Object.entries(message.agent_errors ?? {}).map(([agent, receipt]) => <p key={agent}
-   className={cn('break-words text-xs', receipt.uncertain ? 'text-muted-foreground' : 'text-destructive')} data-message-error={agent}>
+   className={cn('break-words', receipt.uncertain ? 'text-muted-foreground' : 'text-destructive')} data-message-error={agent}>
    {agentNames.get(agent) || agent} · {t(receipt.uncertain ? 'run.unconfirmed' : 'run.rejected')}：{receipt.error}
  </p>);
 }
@@ -514,14 +514,14 @@ function QuestionView({ q, conversation, canManage }: { q: Question; conversatio
  const items = questionItems(p.questions);
  const reply=useAnswerRunRequest(conversation,q.run_id,q.request_id);
  const busy=reply.isPending||(reply.isSuccess&&!q.delivery_error);
- return <div className="grid gap-2 rounded-lg border p-3 text-sm">
-  <p className="whitespace-pre-wrap break-words font-medium">{typeof p.message === 'string' && p.message}</p>
-  {q.state!=='pending'||!canManage ? <p className="text-xs text-muted-foreground">{q.state}{p.answer!==undefined&&` · ${JSON.stringify(p.answer)}`}</p> : p.kind==='permission' ? <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={()=>reply.mutate('allow')}>allow</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>reply.mutate('deny')}>deny</Button></div> : <form className="grid gap-3" onSubmit={e=>{e.preventDefault();const value=Object.fromEntries(items.map(item=>[item.id,item.multiple?(answers[item.id]??'').split(',').map(x=>x.trim()).filter(Boolean):answers[item.id]]));reply.mutate(value)}}>
-   {items.map(item=><label key={item.id} className="grid gap-1"><span>{item.text}</span>{item.labels.length>0&&<span className="text-xs text-muted-foreground">{item.labels.join(' / ')}</span>}<Input required value={answers[item.id]??''} onChange={e=>setAnswers({...answers,[item.id]:e.target.value})} placeholder={item.multiple?'多个答案用逗号分隔':''}/></label>)}
+ return <div className="grid gap-2 rounded-lg border p-3">
+  <p className="whitespace-pre-wrap break-words">{typeof p.message === 'string' && p.message}</p>
+  {q.state!=='pending'||!canManage ? <p className="text-muted-foreground">{q.state}{p.answer!==undefined&&` · ${JSON.stringify(p.answer)}`}</p> : p.kind==='permission' ? <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={()=>reply.mutate('allow')}>allow</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>reply.mutate('deny')}>deny</Button></div> : <form className="grid gap-3" onSubmit={e=>{e.preventDefault();const value=Object.fromEntries(items.map(item=>[item.id,item.multiple?(answers[item.id]??'').split(',').map(x=>x.trim()).filter(Boolean):answers[item.id]]));reply.mutate(value)}}>
+   {items.map(item=><label key={item.id} className="grid gap-1"><span>{item.text}</span>{item.labels.length>0&&<span className="text-muted-foreground">{item.labels.join(' / ')}</span>}<Input required value={answers[item.id]??''} onChange={e=>setAnswers({...answers,[item.id]:e.target.value})} placeholder={item.multiple?'多个答案用逗号分隔':''}/></label>)}
    <Button size="sm" disabled={busy}>回复</Button>
   </form>}
-  {busy&&reply.isSuccess&&<p className="text-xs text-muted-foreground">已发送，等待 client 确认</p>}
-  {q.delivery_error&&<p className="text-xs text-destructive">{q.delivery_error}</p>}
+  {busy&&reply.isSuccess&&<p className="text-muted-foreground">已发送，等待 client 确认</p>}
+  {q.delivery_error&&<p className="text-destructive">{q.delivery_error}</p>}
   {reply.isError&&<ErrorState error={reply.error}/>}
  </div>;
 }
@@ -563,12 +563,12 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
   <div className="inline-flex min-w-0 max-w-full items-center gap-1">
     <button type="button" title={processLabel} aria-label={`${summary} · ${processLabel}`} aria-expanded={processOpen}
       aria-controls={processId} data-run-summary onClick={() => setProcessOverride({ active, open: !processOpen })} className={cn(
-      'inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       className,
     )}>
       {!inline && <>
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 truncate font-medium">{agentName}</span>
+        <span className="min-w-0 truncate font-semibold">{agentName}</span>
         <span aria-hidden="true">·</span>
       </>}
       <span className="min-w-0">{summary}</span>
@@ -583,13 +583,13 @@ function RunView({ run, agentName, inline, messages, round, conversation, canMan
        <div className="max-h-[85dvh] overflow-y-auto overflow-x-hidden p-4 [overflow-wrap:anywhere]">
          <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-           <DialogTitle className="font-semibold">{agentName} · {t('run.details')}</DialogTitle>
-           <DialogDescription className="mt-1 text-xs text-muted-foreground">{summary}</DialogDescription>
+           <DialogTitle>{agentName} · {t('run.details')}</DialogTitle>
+           <DialogDescription className="mt-1 text-muted-foreground">{summary}</DialogDescription>
           </div>
           <DialogClose render={<Button size="icon" variant="ghost" aria-label={t('common.close')} />}><X /></DialogClose>
          </div>
          <RunTokenUsage usage={run.usage} />
-         <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 text-xs">
+         <dl className="my-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
           <dt>{t('run.id')}</dt><dd className="break-all">{run.id}</dd>
           <dt>{t('run.harness')}</dt><dd>{run.harness}{run.harness_revision && ` · ${run.harness_revision}`}</dd>
           <dt>{t('run.model')}</dt><dd className="break-all" data-run-model>{run.model ?? t('run.modelUnknown')}</dd>
@@ -619,29 +619,29 @@ function RunDetails({run,messages,round,conversation,canManage,onOpenFile}:RunVi
  return <>
   {details.isPending ? <Loading /> : details.isError ? <ErrorState error={details.error} /> : <>
    <section className="my-4 grid grid-cols-1 gap-2" aria-label={t('run.inputs')}>
-    <h3 className="text-sm font-medium">{t('run.inputs')} · {inputs.length}</h3>
+    <h3>{t('run.inputs')} · {inputs.length}</h3>
     {inputs.map(input=>{
      const message=messages.find(m=>m.id===input.message_id);
      return <details key={input.input_id} className="group/input rounded-lg border" data-run-input={input.input_id}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
        <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/input:rotate-90" />
        <span className="line-clamp-2 min-w-0 flex-1">{message?.author_role==='child_conversation' ? `${t('nest.childAuthor')} · ${message.author_name || t('nest.deletedChild')}` : message?.content || input.message_id}</span>
        <span className="hidden shrink-0 text-muted-foreground sm:inline">{fmtTime(input.created_at)}</span>
       </summary>
-      <div className="grid grid-cols-1 gap-3 border-t p-3 text-sm">
-       <p className="break-all text-xs text-muted-foreground">{t('run.inputId')} · {input.input_id}</p>
-       <p className="text-xs text-muted-foreground sm:hidden">{fmtTime(input.created_at)}</p>
+      <div className="grid grid-cols-1 gap-3 border-t p-3">
+       <p className="break-all text-muted-foreground">{t('run.inputId')} · {input.input_id}</p>
+       <p className="text-muted-foreground sm:hidden">{fmtTime(input.created_at)}</p>
        {message && <><Markdown>{message.content}</Markdown><MessageFiles files={message.attachments} onOpen={onOpenFile} /></>}
       </div>
      </details>;
     })}
    </section>
    {output&&<Markdown>{output}</Markdown>}
-   {error&&<p className="text-sm text-destructive">{error}</p>}
+   {error&&<p className="text-destructive">{error}</p>}
    <div className="my-4 grid grid-cols-1 gap-3">{details.data.questions?.map(q=><QuestionView key={q.request_id} q={q} conversation={conversation} canManage={canManage}/>)}</div>
   </>}
   {canManage&&active&&<Button size="sm" variant="outline" disabled={cancel.isPending} onClick={()=>cancel.mutate()}>{t('run.cancel')}</Button>}
-  {cancel.isSuccess&&active&&<p className="mt-2 text-xs text-muted-foreground">{t('run.cancelPending')}</p>}
+  {cancel.isSuccess&&active&&<p className="mt-2 text-muted-foreground">{t('run.cancelPending')}</p>}
   {cancel.isError&&<ErrorState error={cancel.error}/>}
   <RunEvents conversationId={conversation.id} runId={run.id} />
  </>;

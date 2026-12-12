@@ -68,27 +68,27 @@ function SaveViewDialog({ kind, draft, fields, onClose, onSaved, finalFocus }: {
     else setOpen(next);
   }} onOpenChangeComplete={next => { if (!next) onClose(); }}>
     <DialogContent initialFocus={nameInput} finalFocus={finalFocus} showCloseButton={false} aria-describedby={undefined}>
-      <DialogTitle className="font-semibold">{t(draft.title)}</DialogTitle>
+      <DialogTitle>{t(draft.title)}</DialogTitle>
       <form className="grid gap-4" onSubmit={submit} aria-busy={save.isPending}>
         <label className="grid gap-1.5">
-          <span className="font-medium">{t('v4.viewName')}</span>
+          <span>{t('v4.viewName')}</span>
           <Input ref={nameInput} value={name} maxLength={80} required autoComplete="off"
             onChange={event => setName(event.target.value)} disabled={save.isPending} />
         </label>
         <section className="grid min-w-0 gap-1.5" aria-label={t('v4.viewFilters')}>
-          <h3 className="font-medium">{t('v4.viewFilters')}</h3>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border bg-muted/30 p-2 text-xs text-muted-foreground">
+          <h3>{t('v4.viewFilters')}</h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg border bg-muted/30 p-2 text-muted-foreground">
             <FilterChips filters={draft.config.filters} fields={fields} showEmpty />
           </div>
         </section>
         <fieldset className="min-w-0 disabled:opacity-50" disabled={save.isPending}>
-          <legend className="mb-1.5 font-medium">{t('v4.viewVisibility')}</legend>
+          <legend className="mb-1.5">{t('v4.viewVisibility')}</legend>
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
             {([['personal', 'v4.personalView'], ['workspace', 'v4.workspaceView']] as const).map(([value, label]) =>
               <label key={value} className="cursor-pointer">
                 <input type="radio" name="visibility" value={value} className="peer sr-only"
                   checked={visibility === value} onChange={() => setVisibility(value)} />
-                <span className="flex min-h-8 items-center justify-center rounded-md px-2 py-1 text-center font-medium text-muted-foreground peer-checked:bg-card peer-checked:text-foreground peer-checked:shadow-xs peer-checked:ring-1 peer-checked:ring-border peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring">
+                <span className="flex min-h-8 items-center justify-center rounded-md px-2 py-1 text-center text-muted-foreground peer-checked:bg-card peer-checked:text-foreground peer-checked:shadow-xs peer-checked:ring-1 peer-checked:ring-border peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring">
                   {t(label)}
                 </span>
               </label>)}
@@ -113,7 +113,7 @@ function ViewMenu({ name, onCopy, onDelete }: {
 }) {
   const t = useT();
   const trigger = useRef<HTMLButtonElement>(null);
-  const item = 'flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 text-sm outline-none data-highlighted:bg-accent [&>svg]:size-4';
+  const item = 'flex min-h-8 cursor-default items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent [&>svg]:size-4';
   return <Menu.Root modal={false}>
     <Menu.Trigger ref={trigger} render={<Button type="button" variant="ghost" size="icon-sm"
       className="absolute inset-y-0 right-0 my-auto text-muted-foreground pointer-fine:opacity-0 pointer-fine:group-hover/view-row:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:aria-expanded:opacity-100"
@@ -217,13 +217,13 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={labels(true)} />
     <SplitContent helpSection={section} {...(!unresolved && detail)}
-      list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4 text-sm">
+      list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4">
         {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
         <a href={root} className="text-link underline">{all}</a>
       </div> : <section className="grid min-w-0 grid-cols-1">
         <header className="workspace-pane-header justify-between">
-          <h1 className="min-w-0 break-words text-sm font-semibold">{view ? <>
-            <a className="font-medium text-muted-foreground hover:underline" title={all} href={root}>{title}</a>
+          <h1 className="min-w-0 break-words">{view ? <>
+            <a className="text-muted-foreground hover:underline" title={all} href={root}>{title}</a>
             <span className="text-muted-foreground"> / </span>{view.name}
           </> : title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">

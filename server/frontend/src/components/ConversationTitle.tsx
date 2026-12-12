@@ -23,7 +23,7 @@ export function useConversationActions(id: string, conversation?: Conversation) 
   return { closed, settled, statusLabel, deleteText, resolve, remove };
 }
 
-const menuItem = 'flex min-h-9 cursor-default items-center gap-2 rounded-lg px-2.5 text-sm outline-none data-highlighted:bg-accent data-disabled:opacity-50 [&>svg]:size-4';
+const menuItem = 'flex min-h-9 cursor-default items-center gap-2 rounded-lg px-2.5 outline-none data-highlighted:bg-accent data-disabled:opacity-50 [&>svg]:size-4';
 
 export function ConversationTitle({ conversation, onDeleted }: { conversation: Conversation; onDeleted: () => void }) {
   const t = useT();
@@ -36,11 +36,11 @@ export function ConversationTitle({ conversation, onDeleted }: { conversation: C
   const name = title.trim();
   const canSave = !!name && name !== conversation.title && !rename.isPending;
   const label = t('conversation.rename');
-  if (!canManage) return <span className="min-w-0 truncate text-base leading-6 font-semibold">{conversation.title || t('nav.explore')}</span>;
+  if (!canManage) return <span className="min-w-0 truncate leading-6 font-semibold">{conversation.title || t('nav.explore')}</span>;
 
   return <>
     <Menu.Root modal={false}>
-      <Menu.Trigger ref={trigger} render={<Button variant="ghost" size="sm" className="min-w-0 max-w-full shrink justify-start gap-1.5 px-2 text-base leading-6 font-semibold data-popup-open:bg-accent" />}>
+      <Menu.Trigger ref={trigger} render={<Button variant="ghost" size="sm" className="min-w-0 max-w-full shrink justify-start gap-1.5 px-2 leading-6 font-semibold data-popup-open:bg-accent" />}>
         <span className="truncate">{conversation.title || t('nav.explore')}</span>
         <ChevronDown className="shrink-0 text-muted-foreground" />
       </Menu.Trigger>
@@ -66,9 +66,9 @@ export function ConversationTitle({ conversation, onDeleted }: { conversation: C
     </Menu.Root>
     <Dialog open={dialog === 'rename'} onOpenChange={next => { if (!next && !rename.isPending) setDialog(null); }}>
       <DialogContent finalFocus={trigger} showCloseButton={false} className="sm:max-w-md" aria-describedby={undefined}>
-        <DialogTitle className="font-semibold">{label}</DialogTitle>
+        <DialogTitle>{label}</DialogTitle>
         <form className="grid gap-4" onSubmit={event => { event.preventDefault(); if (canSave) rename.mutate(name, { onSuccess: () => setDialog(null) }); }}>
-          <label className="grid gap-1.5 text-sm">
+          <label className="grid gap-1.5">
             {t('conversation.name')}
             <Input required value={title} onChange={event => setTitle(event.target.value)} disabled={rename.isPending} />
           </label>

@@ -76,7 +76,7 @@ function WorkspaceGate({ me }: { me: User }) {
   if (workspaces.isError) return <div className="grid min-h-dvh place-items-center"><ErrorState error={workspaces.error} /></div>;
   if (!active) return <div className="grid min-h-dvh place-items-center">
     <div className="grid justify-items-center gap-3">
-      <p className="text-sm text-muted-foreground">{t('workspace.unavailable')}</p>
+      <p className="text-muted-foreground">{t('workspace.unavailable')}</p>
       <ProfileMenu me={me} workspaces={workspaces.data} canCreate={me.role === 'admin'} />
     </div>
   </div>;
@@ -153,7 +153,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
           </Button>}
           {current && round === undefined ? <ConversationTitle key={current.id} conversation={current}
             onDeleted={() => navigate(workspaceHref(current.parent_conversation_id ? '/explorer/conversations/' + encodeURIComponent(current.parent_conversation_id) : '/explorer'))} />
-            : <span className="min-w-0 flex-1 truncate text-base leading-6 font-semibold">{current?.title || t('nav.explore')}</span>}
+            : <span className="min-w-0 flex-1 truncate leading-6 font-semibold">{current?.title || t('nav.explore')}</span>}
         </>} />}
       </Explore>;
   }
@@ -180,10 +180,10 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
 function DesktopNavigation({ section, account }: { section: Destination; account: ReactNode }) {
   const t = useT();
   const { entries } = useNavigationView('desktop');
-  return <nav aria-label={t('nav.main')} className="flex w-[3.75rem] shrink-0 flex-col items-center gap-1 px-1.5 py-3">
+  return <nav aria-label={t('nav.main')} className="flex w-16 shrink-0 flex-col items-center gap-1 px-1 py-3 text-nav">
     <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto">
       {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
-        className="relative grid w-full shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
+        className="relative grid w-full shrink-0 place-items-center gap-1 rounded-md px-0.5 py-1.5 text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
         <Icon className="size-[17px]" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
         {id === 'explore' && <InboxIndicator />}
       </a>)}

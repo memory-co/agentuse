@@ -56,7 +56,7 @@ export function Login({ activation, onSignedIn, onBack }: {
     <Card className="w-full max-w-sm">
       <CardHeader>
         <img src="/agentuse-mark.png" alt="" width={40} height={40} className="mb-2 size-10 rounded-lg grayscale" />
-        <CardTitle role="heading" aria-level={1} className="text-xl">{t(changing ? 'login.choosePassword' : 'login.title')}</CardTitle>
+        <CardTitle role="heading" aria-level={1}>{t(changing ? 'login.choosePassword' : 'login.title')}</CardTitle>
         <CardDescription>{t(changing ? setup ? 'login.initialAdminSetup' : 'login.firstSignIn' : 'login.text')}</CardDescription>
       </CardHeader>
       <CardContent>
@@ -75,20 +75,20 @@ export function Login({ activation, onSignedIn, onBack }: {
               <Label htmlFor="new-password">{t('login.newPassword')}</Label>
               <Input id="new-password" name="new-password" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)}
                 autoComplete="new-password" minLength={8} aria-describedby="password-rules" required autoFocus={!setup} />
-              <p id="password-rules" className="text-xs text-muted-foreground">{t('login.passwordRules')}</p>
+              <p id="password-rules" className="text-muted-foreground">{t('login.passwordRules')}</p>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="confirm-password">{t('login.confirm')}</Label>
               <Input id="confirm-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
                 autoComplete="new-password" aria-invalid={mismatch} required />
-              {mismatch && <p className="text-sm text-destructive">{t('login.mismatch')}</p>}
+              {mismatch && <p className="text-destructive">{t('login.mismatch')}</p>}
             </div>
           </> : <div className="grid gap-2">
             <Label htmlFor="login-password">{t('login.password')}</Label>
             <Input id="login-password" name="password" type="password" value={password} onChange={e => setPassword(e.target.value)}
               autoComplete="current-password" required readOnly={login.isPending} />
           </div>}
-          {localizedError ? <p role="alert" className="text-sm text-destructive">{localizedError}</p>
+          {localizedError ? <p role="alert" className="text-destructive">{localizedError}</p>
             : error && <ErrorState error={error} />}
           <Button type="submit" className="w-full" disabled={!ready}>{login.isPending && <LoadingDots />}{t(changing ? 'login.saveAndSignIn' : 'login.submit')}</Button>
           {changing && <Button type="button" variant="link" disabled={login.isPending} onClick={reset}>

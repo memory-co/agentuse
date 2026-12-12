@@ -50,7 +50,7 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
 function SettingsLinks({ groups, active, onSelect }: { groups: SettingsGroup[]; active?: SettingsSection; onSelect?: () => void }) {
   return <div className="space-y-3 sm:space-y-5">
     {groups.map(group => <section key={group.title} className="space-y-0.5">
-      <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{group.title}</h2>
+      <h2 className="mb-1 px-2 text-muted-foreground">{group.title}</h2>
       {group.pages.map(({ id, label, icon: Icon }) => <a key={id}
         className={buttonVariants({ variant: id === active ? 'secondary' : 'ghost', size: 'sm', className: 'w-full justify-start max-sm:min-h-9' })}
         href={workspaceHref(id === 'design' ? '/settings/design/view' : '/settings/' + id)}
@@ -66,7 +66,7 @@ function SettingsHeader({ title, icon: Icon, leading, action }: {
 }) {
   return <header className="workspace-pane-header flex-nowrap">
     {leading}
-    <h1 className="mr-auto flex min-w-0 items-center gap-2 text-sm font-semibold">
+    <h1 className="mr-auto flex min-w-0 items-center gap-2">
       <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
       <span className="truncate">{title}</span>
     </h1>
@@ -109,16 +109,16 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'navigation' ? <NavigationSettings />
     : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} canEdit={me.role === 'admin'} />
     : <div className="grid gap-3">
-      <p className="font-medium">{me.name}</p>
-      <p className="break-all text-sm text-muted-foreground">{me.id}</p>
-      <p className="break-all text-sm text-muted-foreground">{me.email}</p>
-      <select className="w-fit rounded-md border p-2 text-sm" aria-label={t('profile.language')} value={locale} onChange={event => setLocale(event.target.value === 'zh' ? 'zh' : 'en')}>
+      <p>{me.name}</p>
+      <p className="break-all text-muted-foreground">{me.id}</p>
+      <p className="break-all text-muted-foreground">{me.email}</p>
+      <select className="w-fit rounded-md border p-2" aria-label={t('profile.language')} value={locale} onChange={event => setLocale(event.target.value === 'zh' ? 'zh' : 'en')}>
         {locales.map(language => <option key={language.value} value={language.value}>{language.label}</option>)}
       </select>
     </div>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <WorkspaceSidebar>{onSelect => <>
-      <div className="workspace-pane-header hidden bg-sidebar text-sm font-semibold sm:flex">{t('nav.settings')}</div>
+      <div className="workspace-pane-header hidden bg-sidebar font-semibold sm:flex">{t('nav.settings')}</div>
       <div className="p-2.5 sm:pt-4"><SettingsLinks groups={groups} active={active.id} onSelect={onSelect} /></div>
     </>}</WorkspaceSidebar>
     <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -134,23 +134,23 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
 }
 
 const settingsCard = 'divide-y rounded-xl border bg-card text-card-foreground';
-const settingsRow = 'grid items-center gap-x-6 gap-y-2 px-4 py-3.5 text-sm @lg:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] @lg:px-5';
+const settingsRow = 'grid items-center gap-x-6 gap-y-2 px-4 py-3.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] @lg:px-5';
 
 function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
   return <div className="@container mx-auto grid max-w-3xl gap-8">
     <section className="grid gap-3">
       <div className="space-y-1">
-        <h2 className="text-sm font-semibold">{t('workspace.title')}</h2>
-        <p className="text-xs text-muted-foreground">{t('workspace.identityFixed')}</p>
+        <h2>{t('workspace.title')}</h2>
+        <p className="text-muted-foreground">{t('workspace.identityFixed')}</p>
       </div>
       <dl className={settingsCard}>
         <div className={settingsRow}>
-          <dt className="font-medium">{t('workspace.name')}</dt>
+          <dt>{t('workspace.name')}</dt>
           <dd className="break-words text-muted-foreground @lg:text-right">{workspace.name}</dd>
         </div>
         <div className={settingsRow}>
-          <dt className="font-medium">{t('workspace.identifier')}</dt>
+          <dt>{t('workspace.identifier')}</dt>
           <dd className="break-all font-mono text-muted-foreground @lg:text-right">{workspace.workspace_id}</dd>
         </div>
       </dl>
@@ -180,34 +180,34 @@ function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canE
       update.mutate({ ...values, item_name: name }, { onSuccess: () => setDraft(undefined) });
     }
   }}>
-    <h2 className="text-sm font-semibold">{t('workspace.itemDefinition')}</h2>
+    <h2>{t('workspace.itemDefinition')}</h2>
     <div className={settingsCard}>
       <div className={settingsRow}>
-        <label className="font-medium" htmlFor={`${fieldID}-name`}>{t('workspace.itemName')}</label>
+        <label htmlFor={`${fieldID}-name`}>{t('workspace.itemName')}</label>
         <Input id={`${fieldID}-name`} required maxLength={40} value={values.item_name} readOnly={!editable}
           onChange={event => setDraft({ ...values, item_name: event.target.value })} />
       </div>
       <div className={settingsRow}>
         <div className="space-y-1">
-          <label className="font-medium" htmlFor={`${fieldID}-code`}>{t('workspace.itemCode')}</label>
-          <p id={`${fieldID}-hint`} className="text-xs text-muted-foreground">{t('workspace.itemCodeHint')}</p>
+          <label htmlFor={`${fieldID}-code`}>{t('workspace.itemCode')}</label>
+          <p id={`${fieldID}-hint`} className="text-muted-foreground">{t('workspace.itemCodeHint')}</p>
         </div>
         <div className="grid min-w-0 gap-1.5">
           <Input id={`${fieldID}-code`} aria-describedby={`${fieldID}-hint`} required maxLength={32}
             autoCapitalize="none" spellCheck={false} value={values.item_code} readOnly={!editable}
             onChange={event => setDraft({ ...values, item_code: event.target.value })} />
-          <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground @lg:justify-self-end">/{workspace.workspace_id}/{values.item_code}</code>
+          <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-muted-foreground @lg:justify-self-end">/{workspace.workspace_id}/{values.item_code}</code>
         </div>
       </div>
       <div className={settingsRow}>
-        <label className="font-medium" htmlFor={`${fieldID}-icon`}>{t('workspace.itemIcon')}</label>
+        <label htmlFor={`${fieldID}-icon`}>{t('workspace.itemIcon')}</label>
         <ItemIconPicker id={`${fieldID}-icon`} value={values.item_icon} disabled={!editable}
           onChange={item_icon => setDraft({ ...values, item_icon })} />
       </div>
     </div>
     {update.isError && <ErrorState error={update.error} />}
     {canEdit && <div className="flex items-center justify-end gap-3">
-      {update.isSuccess && !changed && <p role="status" className="text-xs text-muted-foreground">{t('workspace.itemSaved')}</p>}
+      {update.isSuccess && !changed && <p role="status" className="text-muted-foreground">{t('workspace.itemSaved')}</p>}
       <Button size="sm" type="submit" disabled={!editable || !changed || !name || !validCode}>{t('common.save')}</Button>
     </div>}
   </form>;

@@ -93,7 +93,7 @@ export function ItemIconPicker({ id, value, disabled, onChange }: {
             onClick={() => { onChange(name); setOpen(false); }}>
             <ItemIcon name={name} className="size-5" />
           </button>)}
-        </div> : <p role="status" className="px-2 py-5 text-sm text-muted-foreground">{t('workspace.iconNoResults')}</p>}
+        </div> : <p role="status" className="px-2 py-5 text-muted-foreground">{t('workspace.iconNoResults')}</p>}
       </div>
     </PopoverContent>
   </Popover>;

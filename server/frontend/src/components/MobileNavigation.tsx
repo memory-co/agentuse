@@ -13,9 +13,9 @@ export function MobileNavigation({ section }: { section: string }) {
   const t = useT();
   const { entries, available } = useNavigationView('mobile');
   const moreActive = section === 'more' || (available.some(item => item.id === section) && !entries.some(item => item.id === section));
-  const itemClass = 'grid min-h-11 min-w-10 flex-1 shrink-0 content-center justify-items-center gap-0.5 rounded-full px-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent focus-visible:outline-ring focus-visible:-outline-offset-2 aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground';
+  const itemClass = 'grid min-h-11 min-w-14 flex-1 shrink-0 content-center justify-items-center gap-0.5 rounded-full px-0.5 text-muted-foreground hover:bg-accent focus-visible:outline-ring focus-visible:-outline-offset-2 aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground';
   return <nav aria-label={t('nav.main')}
-    className="absolute inset-x-3 bottom-[calc(.5rem+env(safe-area-inset-bottom))] z-10 flex items-stretch rounded-full border bg-background/95 p-1 shadow-(--floating-shadow) backdrop-blur-xl">
+    className="absolute inset-x-3 bottom-[calc(.5rem+env(safe-area-inset-bottom))] z-10 flex items-stretch rounded-full border bg-background/95 p-1 text-nav shadow-(--floating-shadow) backdrop-blur-xl">
     {entries.length > 0 && <div className="flex min-w-0 flex-1 overflow-x-auto rounded-full [scrollbar-width:none]">
       {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)}
         aria-current={section === id ? 'page' : undefined} title={t(label)} className={cn('relative', itemClass)}>
@@ -42,7 +42,7 @@ export function MorePage() {
   return <section className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
       <header className="mb-4 flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold tracking-tight">{t('navigation.more')}</h1>
+        <h1>{t('navigation.more')}</h1>
         <Button variant="ghost" size="sm" nativeButton={false} render={<a href={workspaceHref('/settings/navigation')} />}>
           {t('navigation.manage')}
         </Button>
@@ -52,7 +52,7 @@ export function MorePage() {
           const fixed = pinned.includes(id);
           const pinLabel = t(fixed ? 'navigation.unpin' : 'navigation.pin', { name: t(label) });
           return <div key={id} className="relative min-w-0 rounded-2xl border bg-card shadow-xs">
-            <a href={workspaceHref('/' + id)} className="flex min-h-26 flex-col justify-between gap-2 rounded-2xl px-3.5 py-3.5 pr-11 text-sm font-semibold hover:bg-accent/70 focus-visible:outline-ring">
+            <a href={workspaceHref('/' + id)} className="flex min-h-26 flex-col justify-between gap-2 rounded-2xl px-3.5 py-3.5 pr-11 hover:bg-accent/70 focus-visible:outline-ring">
               <span className="break-words">{t(label)}</span>
               <span className="grid size-9 place-items-center rounded-xl bg-muted text-foreground"><Icon className="size-5" strokeWidth={1.75} /></span>
             </a>
@@ -64,14 +64,14 @@ export function MorePage() {
           </div>;
         })}
       </div>
-      {!visible.length && <p className="py-4 text-center text-sm text-muted-foreground" role="status">{t('navigation.noMatches')}</p>}
+      {!visible.length && <p className="py-4 text-center text-muted-foreground" role="status">{t('navigation.noMatches')}</p>}
       {(save.isError || view.isError) && <div role="alert" className="pt-3"><ErrorState error={save.error ?? view.error} /></div>}
     </div>
     <div className="relative mx-4 mb-2 shrink-0">
       <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
         aria-label={t('navigation.search')} placeholder={t('navigation.search')}
-        className="h-11 rounded-full bg-background pl-10 text-base shadow-xs sm:text-sm" />
+        className="h-11 rounded-full bg-background pl-10 shadow-xs" />
     </div>
   </section>;
 }

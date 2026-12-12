@@ -10,7 +10,7 @@ function DataTable({ frame }: { frame: components['schemas']['DataFrame'] }) {
   const fields = frame.fields ?? [];
   return (
     <div className="overflow-auto max-h-96">
-      <table className="w-full text-left text-sm">
+      <table className="w-full text-left">
         <thead className="sticky top-0 bg-background text-muted-foreground">
           <tr>
             {fields.map((field, i) => (
@@ -45,7 +45,7 @@ export function PageTree({ node }: { node: Node }) {
   const values = fields.find((f) => f.type === 'number')?.values ?? fields[fields.length - 1]?.values ?? [];
   const value = node.value ?? values?.[values.length - 1];
   const title = node.title && (
-    <h3 className="mb-3 break-words text-sm font-medium text-muted-foreground">{node.title}</h3>
+    <h3 className="mb-3 break-words text-muted-foreground">{node.title}</h3>
   );
   switch (node.type) {
     case 'Page':
@@ -57,7 +57,7 @@ export function PageTree({ node }: { node: Node }) {
         node.type === 'Row' ? Math.max(1, node.children?.length ?? 0) : node.columns || (node.type === 'Grid' ? 12 : 1);
       return (
         <section className={node.type === 'Card' ? 'rounded-xl border bg-background p-4' : ''}>
-          {node.title && <h2 className="mb-4 break-words text-lg font-semibold">{node.title}</h2>}
+          {node.title && <h2 className="mb-4 break-words">{node.title}</h2>}
           <div
             className="grid gap-4 @2xl:grid-cols-[var(--columns)]"
             style={{ '--columns': 'repeat(' + cols + ',minmax(0,1fr))' } as React.CSSProperties}
@@ -80,14 +80,14 @@ export function PageTree({ node }: { node: Node }) {
       );
     }
     case 'Text':
-      return <p className="whitespace-pre-wrap break-words text-sm">{node.value}</p>;
+      return <p className="whitespace-pre-wrap break-words">{node.value}</p>;
     case 'Stat':
       return (
         <article className="h-full rounded-xl border bg-background p-5">
           {title}
-          <div className="break-words text-3xl font-semibold tabular-nums">
+          <div className="break-words tabular-nums">
             {typeof value === 'number' ? value.toLocaleString(locale) : String(value ?? '—')}
-            <span className="ml-1 text-base font-normal text-muted-foreground">{node.unit}</span>
+            <span className="ml-1 font-normal text-muted-foreground">{node.unit}</span>
           </div>
         </article>
       );
@@ -108,7 +108,7 @@ export function PageTree({ node }: { node: Node }) {
         <article className="rounded-xl border bg-background p-4">
           {title}
           {!node.frames?.length && !node.value ? (
-            <p className="py-16 text-center text-sm text-muted-foreground">
+            <p className="py-16 text-center text-muted-foreground">
               {locale === 'zh' ? '所选时间范围内暂无数据' : 'No data in this time range'}
             </p>
           ) : (

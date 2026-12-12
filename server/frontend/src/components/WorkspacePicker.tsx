@@ -25,7 +25,7 @@ export function WorkspacePicker(options: WorkspacePickerProps) {
       render={<Button variant="ghost" size="sm" className="h-8 w-full justify-start gap-2 rounded-md px-2.5 data-[popup-open]:bg-accent" />}>
       <Building2 className="text-muted-foreground" />
       <span>{t('workspace.title')}</span>
-      <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" title={name}>{name}</span>
+      <span className="ml-auto min-w-0 truncate text-muted-foreground" title={name}>{name}</span>
       <ChevronRight className="text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent {...profileFlyoutPosition} className="max-h-[min(60dvh,24rem)] w-48 max-w-[calc(100vw-1rem)] overflow-y-auto p-1">

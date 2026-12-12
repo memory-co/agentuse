@@ -74,15 +74,15 @@ function AssetContent({ kind, disabled, onChange, previous }: {
     staleTime: Infinity,
   });
   if (!config) return <>
-    {kind === 'skill' && <p className="text-xs text-muted-foreground">{t('asset.skillHint')}</p>}
+    {kind === 'skill' && <p className="text-muted-foreground">{t('asset.skillHint')}</p>}
     <Input type="file" accept={kind === 'skill' ? '.zip' : undefined} aria-label={t('asset.selectFile')} required disabled={disabled}
       onChange={event => onChange(event.target.files?.[0])} />
   </>;
   if (previous && source.isPending) return <Loading />;
   if (previous && source.isError) return <ErrorState error={source.error} />;
   return <>
-    <p className="text-xs text-muted-foreground">{t('asset.configHint')}</p>
-    <Textarea className="min-h-44 font-mono text-xs" spellCheck={false} aria-label={t('asset.config')} required disabled={disabled}
+    <p className="text-muted-foreground">{t('asset.configHint')}</p>
+    <Textarea className="min-h-44 font-mono" spellCheck={false} aria-label={t('asset.config')} required disabled={disabled}
       defaultValue={source.data ?? JSON.stringify(templates[kind], null, 2)}
       onChange={event => onChange(new File([event.target.value], kind + '.json', { type: 'application/json' }))} />
   </>;
@@ -100,7 +100,7 @@ function DataSourcePreview({ item, version, admin }: { item: Asset; version: Ass
     },
   });
   return <div className="grid min-w-0 gap-3 rounded-xl border p-4">
-    {item.code !== 'agentuse' && <div className="grid gap-1 break-all text-xs text-muted-foreground">
+    {item.code !== 'agentuse' && <div className="grid gap-1 break-all text-muted-foreground">
       <code>ID · {item.id}</code>
       <code>SHA-256 · {version.sha256}</code>
       <a className="text-link underline" href={workspaceHref('/settings/design/asset')}>{zh ? '配置数据源授权' : 'Configure data source access'}</a>
@@ -133,11 +133,11 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
   const download = useMutation({
     mutationFn: (version: AssetVersion) => downloadFile(version.download_path, version.filename),
   });
-  if (viewer) return <section className="grid gap-3 text-sm">
+  if (viewer) return <section className="grid gap-3">
     <p className="text-muted-foreground"><RoleLabel resource={item} /> · v{item.current_version}</p>
     {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
   </section>;
-  return <section className="grid gap-4 text-sm">
+  return <section className="grid gap-4">
     <div className="flex flex-wrap items-center gap-2">
       {editable && !item.conversation_id && <ResourceAccess kind="assets" owner={item.owner} names={names} resource={item} />}
       {!editable && item.access_role && <RoleLabel resource={item} />}
@@ -160,18 +160,18 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
       </div>
       {publish.isError && <ErrorState error={publish.error} />}
     </form>}
-    <h2 className="font-semibold">{t('asset.versions')}</h2>
+    <h2>{t('asset.versions')}</h2>
     {versions.isPending && <Loading />}
     {versions.isError && <ErrorState error={versions.error} />}
     {versions.data && <ul className="divide-y rounded-lg border">
       {versions.data.map(version => <li key={version.id} className="flex flex-wrap items-center gap-2 p-3">
         <div className="min-w-0 flex-1 basis-44">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">v{version.version}</span>
+            <span>v{version.version}</span>
             <span className="min-w-0 break-all">{version.filename}</span>
             {version.version === item.current_version && <StatusBadge tone="muted">{t('asset.currentVersion')}</StatusBadge>}
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{version.size_bytes.toLocaleString(locale)} B · {fmtTime(version.created_at)}</p>
+          <p className="mt-1 text-muted-foreground">{version.size_bytes.toLocaleString(locale)} B · {fmtTime(version.created_at)}</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => setPreview(version)}>{t('preview.open')}</Button>
         <Button size="sm" variant="outline" disabled={download.isPending} onClick={() => download.mutate(version)}>{t('attachment.download')}</Button>
@@ -181,7 +181,7 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
       <DialogContent className="flex h-[85dvh] max-h-none w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
         {preview && <>
           <div className="flex shrink-0 items-center gap-3 border-b py-3 pl-4 pr-12">
-            <DialogTitle className="min-w-0 flex-1 truncate text-sm">{preview.filename} · v{preview.version}</DialogTitle>
+            <DialogTitle className="min-w-0 flex-1 truncate">{preview.filename} · v{preview.version}</DialogTitle>
             <Button size="sm" variant="outline" disabled={download.isPending} onClick={() => download.mutate(preview)}>{t('attachment.download')}</Button>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-muted/10"><FilePreview key={preview.id} file={preview} /></div>
@@ -228,19 +228,19 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
   }}>
     {(list.isLoading || files.isLoading) && <Loading />}
     <fieldset disabled={pending} className="min-w-0">
-      <legend className="mb-2 font-medium">{t('v4.assetType')}</legend>
+      <legend className="mb-2">{t('v4.assetType')}</legend>
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
         {kinds.map(k => {
           const Icon = kindIcons[k];
           return <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}
-            className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-3 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground sm:text-sm">
+            className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-3 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground">
             <Icon className="size-5" />{t(`asset.${k}`)}
           </button>;
         })}
       </div>
     </fieldset>
     {kind === 'file' && <div className="grid gap-2">
-      <span className="font-medium">{t('asset.source')}</span>
+      <span>{t('asset.source')}</span>
       <Tabs value={source} onValueChange={value => {
         setSource(value === 'conversation' ? 'conversation' : 'upload');
         setFile(undefined);
@@ -257,7 +257,7 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
     {(kind === 'database' || kind === 'timeseries') && <Input required aria-label={t('asset.code')} placeholder={t('asset.code') + ' · production-' + (kind === 'database' ? 'db' : 'prometheus')} maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" value={code} disabled={pending} onChange={event => setCode(event.target.value)} />}
     {!fromConversation && <>
       {kind !== 'skill' && <Input placeholder={t('asset.description')} aria-label={t('asset.description')} value={description} disabled={pending} onChange={event => setDescription(event.target.value)} />}
-      <div className="flex items-center justify-between gap-2 text-sm"><span className="shrink-0">{t('access.title')}</span><ResourceAccess kind="assets" owner={owner} names={names} value={access} onChange={setAccess} /></div>
+      <div className="flex items-center justify-between gap-2"><span className="shrink-0">{t('access.title')}</span><ResourceAccess kind="assets" owner={owner} names={names} value={access} onChange={setAccess} /></div>
     </>}
     {fromConversation ? <>
       <Input aria-label={t('v4.conversationID')} placeholder={t('v4.conversationID')} list={suggestions} required disabled={pending} value={conversation}

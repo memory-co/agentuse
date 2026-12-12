@@ -20,7 +20,7 @@ export function DraftFiles({ files, busy, onRemove }: { files: DraftFile[]; busy
   return <div className="mb-2 flex flex-wrap gap-2 px-2" aria-label={t('attachment.thisMessage')}>
     {files.map(item => <div key={item.key} className="flex max-w-full items-center gap-2 rounded-lg border bg-muted/40 p-2" data-draft-file={item.key}>
       {item.file?.type.startsWith('image/') ? <DraftImage file={item.file} /> : <FileIcon mime={item.attachment?.content_type || item.file?.type || ''} />}
-      <div className="min-w-0 text-xs"><p className="max-w-48 truncate font-medium">{item.attachment?.filename || item.file?.name}</p><p className="text-muted-foreground">{item.progress !== undefined ? `${item.progress}%` : t('attachment.thisMessage')}</p></div>
+      <div className="min-w-0"><p className="max-w-48 truncate">{item.attachment?.filename || item.file?.name}</p><p className="text-muted-foreground">{item.progress !== undefined ? `${item.progress}%` : t('attachment.thisMessage')}</p></div>
       {busy && item.progress !== undefined && item.progress < 100 && <LoadingDots className="size-3" />}
       <button type="button" disabled={busy} aria-label={`${t('attachment.remove')} ${item.attachment?.filename || item.file?.name}`} onClick={() => onRemove(item.key)}><X className="size-3.5" /></button>
     </div>)}
@@ -33,7 +33,7 @@ export function MessageFiles({ files, onOpen }: { files: Attachment[]; onOpen: (
     {files.map(file => <button key={file.id} type="button" onClick={() => onOpen(file)} title={file.relative_path}
       className="flex min-w-0 max-w-full items-center gap-3 rounded-lg border bg-panel px-3 py-2 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <FileIcon mime={file.content_type} className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0"><span className="block truncate text-sm font-medium">{file.filename}</span><span className="block truncate text-xs text-muted-foreground">{file.relative_path} · {file.size_bytes.toLocaleString()} B</span></span>
+      <span className="min-w-0"><span className="block truncate">{file.filename}</span><span className="block truncate text-muted-foreground">{file.relative_path} · {file.size_bytes.toLocaleString()} B</span></span>
     </button>)}
   </div>;
 }

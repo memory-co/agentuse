@@ -93,10 +93,10 @@ function PortRow({ p, device, available, names, onEdit }: {
         onCheckedChange={enabled => change.mutate({ portID: p.id, body: { name: p.name, port: p.port, enabled } })} />}
       <div className="grid min-w-0 gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium [overflow-wrap:anywhere]">{p.name}</span>
+          <span className="[overflow-wrap:anywhere]">{p.name}</span>
           <StatusBadge tone={ready ? 'ok' : status === 'ports.waiting' ? 'warn' : 'muted'}>{t(status)}</StatusBadge>
         </div>
-        <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
           <code>{device ? '127.0.0.1' : p.device_id}:{p.port}</code>{!owner && <><span>·</span><RoleLabel resource={p} /></>}
           <span>·</span>
           {p.ttl_minutes === 0 ? t('ports.permanent') : p.enabled ? t('ports.until', { time: new Date(p.expires_at * 1000).toLocaleString() })
@@ -146,24 +146,24 @@ function PortEditor({ deviceID, port, close, names, ownerID }: { names: Map<stri
         change.mutate({ portID: port?.id, body: { port: Number(value), name: name.trim(), ttl_minutes: permanent ? 0 : Number(ttl), ...(port ? {} : { enabled: true, access }) } }, { onSuccess: close });
       }}>
         <div className="grid gap-1.5">
-          <label htmlFor={hint + '-port'} className="font-medium">{t('ports.local')}</label>
+          <label htmlFor={hint + '-port'}>{t('ports.local')}</label>
           <Input autoFocus disabled={port?.access_role === 'editor'} id={hint + '-port'} aria-invalid={!!value && !valid} aria-describedby={value && !valid ? hint : undefined}
             inputMode="numeric" placeholder="3000" required value={value} onChange={e => setValue(e.target.value)} />
-          {value && !valid && <span id={hint} className="text-xs text-destructive">{t('ports.range')}</span>}
+          {value && !valid && <span id={hint} className="text-destructive">{t('ports.range')}</span>}
         </div>
-        <label className="grid gap-1.5 text-sm font-medium">{t('ports.name')}
+        <label className="grid gap-1.5">{t('ports.name')}
           <Input value={name} maxLength={128} onChange={e => setName(e.target.value)} />
         </label>
         {!port && ownerID && <div className="flex items-center justify-between gap-2">
-          <span className="font-medium">{t('access.scope')}</span>
+          <span>{t('access.scope')}</span>
           <ResourceAccess kind="deviceports" names={names} owner={ownerID} value={access} onChange={setAccess} />
         </div>}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="grid gap-1.5 text-sm font-medium">{t('ports.ttl')}
+          <label className="grid gap-1.5">{t('ports.ttl')}
             <Input className="w-36" type="number" min={1} max={525600} required disabled={permanent}
               value={permanent ? '' : ttl} onChange={e => setTTL(e.target.value)} />
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">
             <Switch checked={permanent} onCheckedChange={setPermanent} />{t('ports.permanent')}
           </label>
         </div>
@@ -183,14 +183,14 @@ function PortHistory({ deviceID, names }: { deviceID: string; names: Map<string,
   const link = (id: string, label: string, acting?: string) => <a className="hover:underline" href={workspaceHref('/explorer/conversations/' + encodeURIComponent(id))}
     title={id} target="_blank" rel="noopener noreferrer">{label}{id === acting && ` (${t('ports.actor')})`} · {id.slice(0, 8)} ↗</a>;
   return <details className="min-w-0 border-t pt-3" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-sm font-medium">{t('ports.history')}</summary>
+    <summary className="cursor-pointer">{t('ports.history')}</summary>
     {expanded && (history.isError ? <ErrorState error={history.error} /> : history.isPending ? <CardDescription>{t('common.loading')}</CardDescription>
       : !history.data.length ? <CardDescription>{t('ports.noEvents')}</CardDescription>
-      : <ol className="mt-2 max-h-80 divide-y overflow-y-auto text-xs [overflow-wrap:anywhere]">
+      : <ol className="mt-2 max-h-80 divide-y overflow-y-auto [overflow-wrap:anywhere]">
         {history.data.map(event => <li key={event.id} className="grid gap-1.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone="muted">{t(`ports.${event.actor_type}`)}</StatusBadge>
-            <span className="font-medium">{event.agent_id ?? names.get(event.user_id ?? '') ?? event.user_id} {t(`ports.event.${event.action}`)}</span>
+            <span>{event.agent_id ?? names.get(event.user_id ?? '') ?? event.user_id} {t(`ports.event.${event.action}`)}</span>
             <span>{event.name} · {event.port}</span>
             <span className="text-muted-foreground">{event.ttl_minutes ? t('ports.duration', { minutes: event.ttl_minutes }) : t('ports.permanent')}</span>
             <time className="ml-auto text-muted-foreground">{new Date(event.created_at * 1000).toLocaleString()}</time>

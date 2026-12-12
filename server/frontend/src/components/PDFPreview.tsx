@@ -48,10 +48,10 @@ export default function PDFPreview({ file }: { file: PreviewFile }) {
       void task.destroy().catch(() => {});
     };
   }, [file, failed]);
-  if (failed) return <p role="status" className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">{t('preview.failed')}</p>;
+  if (failed) return <p role="status" className="grid h-full place-items-center p-6 text-center text-muted-foreground">{t('preview.failed')}</p>;
   if (!pdf) return <Loading />;
   return <div className="flex h-full flex-col">
-    <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b bg-background px-2 py-1.5 text-xs tabular-nums">
+    <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-b bg-background px-2 py-1.5 tabular-nums">
       <Button size="icon-sm" variant="ghost" disabled={page === 1} aria-label={t('preview.previous')} onClick={() => setPage(page - 1)}><ChevronLeft /></Button>
       <input type="number" key={page} min={1} max={pdf.numPages} defaultValue={page} aria-label={t('preview.page')}
         className="h-7 w-12 rounded-md border bg-background text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
@@ -65,7 +65,7 @@ export default function PDFPreview({ file }: { file: PreviewFile }) {
       <Button size="icon-sm" variant="ghost" disabled={page === pdf.numPages} aria-label={t('preview.next')} onClick={() => setPage(page + 1)}><ChevronRight /></Button>
       <span className="mx-1 h-4 border-l" />
       <Button size="icon-sm" variant="ghost" disabled={zoom <= 50} aria-label={t('preview.zoomOut')} onClick={() => setZoom(zoom - 25)}><ZoomOut /></Button>
-      <Button size="sm" variant="ghost" className="w-12 text-xs" aria-label={t('attachment.fitWidth')} onClick={() => setZoom(100)}>{zoom}%</Button>
+      <Button size="sm" variant="ghost" className="w-12" aria-label={t('attachment.fitWidth')} onClick={() => setZoom(100)}>{zoom}%</Button>
       <Button size="icon-sm" variant="ghost" disabled={zoom >= 250} aria-label={t('preview.zoomIn')} onClick={() => setZoom(zoom + 25)}><ZoomIn /></Button>
     </div>
     <PDFPage key={page} pdf={pdf} page={page} zoom={zoom} onError={setFailed} />

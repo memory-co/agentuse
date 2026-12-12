@@ -31,20 +31,20 @@ export function DeviceUsageSummary({ device }: { device: Device }) {
     [t('devices.memory'), percent(m.memory)],
     [t('devices.disk'), percent(m.disk)],
   ].filter(([, value]) => value !== undefined);
-  return <span className="mt-1 flex flex-wrap gap-x-2 text-xs font-normal tabular-nums text-muted-foreground">
+  return <span className="mt-1 flex flex-wrap gap-x-2 font-normal tabular-nums text-muted-foreground">
     {stats.map(([label, value]) => <span key={label} className="whitespace-nowrap">{label} {value}%</span>)}
   </span>;
 }
 
 function Meter({ label, usage, text }: { label: string; usage: Usage; text?: string }) {
   const pct = percent(usage);
-  return <div className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-1.5 text-sm">
+  return <div className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-1.5">
     <dt>{label}</dt>
-    <dd className="font-medium">{pct === undefined ? '—' : `${pct}%`}</dd>
+    <dd>{pct === undefined ? '—' : `${pct}%`}</dd>
     <dd aria-hidden className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted">
       {pct !== undefined && <div className={`h-full rounded-full ${pct >= 90 ? 'bg-amber-500' : 'bg-foreground/60'}`} style={{ width: `${pct}%` }} />}
     </dd>
-    <dd className="col-span-2 text-xs text-muted-foreground">
+    <dd className="col-span-2 text-muted-foreground">
       {usage ? text ?? `${bytes(usage.used)} / ${bytes(usage.total)}` : '—'}
     </dd>
   </div>;
@@ -55,8 +55,8 @@ export function DeviceMetrics({ device }: { device: Device }) {
   const m = device.metrics;
   return <section className="mb-4 grid gap-4 border-b pb-4 tabular-nums">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-medium">{t('devices.metrics')}</h3>
-      <span className="text-xs text-muted-foreground">{m
+      <h3>{t('devices.metrics')}</h3>
+      <span className="text-muted-foreground">{m
         ? t(device.status === 'online' ? 'devices.sampled' : 'devices.lastSample', { time: fmtTime(m.sampled_at) })
         : t('devices.noSample')}</span>
     </div>
@@ -66,11 +66,11 @@ export function DeviceMetrics({ device }: { device: Device }) {
         <Meter label={t('devices.memory')} usage={m.memory} />
         <Meter label={t('devices.workDisk')} usage={m.disk} />
       </dl>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <span>{t('devices.load')}</span>
         <dl className="flex flex-wrap gap-x-5 gap-y-1">
           {([1, 5, 15] as const).map((n, i) => <div key={n} className="flex items-baseline gap-1.5">
-            <dt className="text-xs text-muted-foreground">{t('devices.period', { n })}</dt>
+            <dt className="text-muted-foreground">{t('devices.period', { n })}</dt>
             <dd>{[m.load?.one, m.load?.five, m.load?.fifteen][i]?.toFixed(2) ?? '—'}</dd>
           </div>)}
         </dl>

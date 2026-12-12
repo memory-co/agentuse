@@ -36,7 +36,7 @@ export function ItemTags({ itemID, tags, canManage }: { itemID: number; tags: It
   }
 
   return <section className="mt-5 grid min-w-0 gap-2 border-t pt-4" aria-label={t('item.tags')}>
-    <h3 className="flex items-center gap-2 text-sm font-semibold"><Tag className="size-4 text-muted-foreground" />{t('item.tags')}</h3>
+    <h3 className="flex items-center gap-2"><Tag className="size-4 text-muted-foreground" />{t('item.tags')}</h3>
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       {tags.map(tag => <Badge key={tag.id} variant="secondary" className={chipClass}>
         <span>{tag.name}</span>
@@ -44,7 +44,7 @@ export function ItemTags({ itemID, tags, canManage }: { itemID: number; tags: It
           aria-label={t('item.removeTag', { name: tag.name })} disabled={change.isPending}
           onClick={() => change.mutate({ tagID: tag.id })}><X className="size-3" /></button>}
       </Badge>)}
-      {!tags.length && !canManage && <span className="text-xs text-muted-foreground">{t('item.noTags')}</span>}
+      {!tags.length && !canManage && <span className="text-muted-foreground">{t('item.noTags')}</span>}
       {canManage && <Popover open={open} onOpenChange={next => {
         setOpen(next);
         if (next) {
@@ -64,7 +64,7 @@ export function ItemTags({ itemID, tags, canManage }: { itemID: number; tags: It
                 className="whitespace-normal [overflow-wrap:anywhere]">{tag.name}</CommandItem>)}
               {canCreate && <CommandItem value="create" disabled={change.isPending} onSelect={() => add(name)}
                 className="whitespace-normal [overflow-wrap:anywhere]"><Plus />{t('item.createTag', { name })}</CommandItem>}
-              {catalog.isPending ? <Loading /> : !choices.length && !canCreate && !catalog.isError && <div className="px-2 py-1.5 text-xs text-muted-foreground">
+              {catalog.isPending ? <Loading /> : !choices.length && !canCreate && !catalog.isError && <div className="px-2 py-1.5 text-muted-foreground">
                 {t('item.noTagChoices')}
               </div>}
               {catalog.isError && <ErrorState error={catalog.error} />}

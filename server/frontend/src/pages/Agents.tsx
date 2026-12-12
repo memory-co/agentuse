@@ -53,8 +53,8 @@ function RecentRuns({ agentID }: { agentID: string }) {
   const locale = useLocale();
   const runs = useRecentAgentRuns(agentID);
   const time = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  return <aside className="min-w-0 border-t pt-5 text-sm @min-[56rem]:border-t-0 @min-[56rem]:border-l @min-[56rem]:pt-0 @min-[56rem]:pl-5">
-    <h2 className="mb-2 flex h-8 items-center gap-2 font-semibold"><History className="size-4 text-muted-foreground" />{t('agents.recentRuns')}</h2>
+  return <aside className="min-w-0 border-t pt-5 @min-[56rem]:border-t-0 @min-[56rem]:border-l @min-[56rem]:pt-0 @min-[56rem]:pl-5">
+    <h2 className="mb-2 flex h-8 items-center gap-2"><History className="size-4 text-muted-foreground" />{t('agents.recentRuns')}</h2>
     {runs.isPending ? <Loading variant="list" /> : runs.isError ? <ErrorState error={runs.error} />
       : !runs.data.length ? <p className="text-muted-foreground">{t('agents.noRuns')}</p>
       : <ol className="divide-y">{runs.data.slice(0, 10).map(run => {
@@ -65,12 +65,12 @@ function RecentRuns({ agentID }: { agentID: string }) {
         return <li key={run.id}>
           <a href={href} target="_blank" rel="noopener noreferrer" title={title + ' · ' + t('agents.openRun')}
             className="group -mx-2 grid gap-1.5 rounded-lg px-2 py-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="flex min-w-0 items-center justify-between gap-2 font-medium">
+            <span className="flex min-w-0 items-center justify-between gap-2">
               <span className="truncate">{title}</span>
               <ArrowUpRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
               <span className="sr-only">{t('agents.openRun')}</span>
             </span>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
               <span className={cn('inline-flex items-center gap-1 rounded', className)}><Icon className="size-3.5" />{t(`run.status.${run.status}`)}</span>
               <span className="min-w-0 flex-1 truncate" title={run.harness}>{run.harness}</span>
               <time dateTime={started.toISOString()} className="tabular-nums">{time.format(started)}</time>
@@ -88,19 +88,19 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: RuntimeDevi
     devices?.find(device => device.id === runtime.device_id)?.name ?? runtime.device_id,
     runtime.harness, runtime.model,
   ].filter(Boolean).join(' · ');
-  return <section className="grid max-w-3xl gap-4 text-sm [overflow-wrap:anywhere]">
+  return <section className="grid max-w-3xl gap-4 [overflow-wrap:anywhere]">
     <p className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
     {agent.description && <p>{agent.description}</p>}
     {agent.manager && <div className="grid gap-2">
-      <div><h3 className="font-medium">{t('agents.manager')}</h3><p>{runtimeName(agent.manager)}</p></div>
-      <div><h3 className="font-medium">{t('agents.executors')}</h3>
+      <div><h3>{t('agents.manager')}</h3><p>{runtimeName(agent.manager)}</p></div>
+      <div><h3>{t('agents.executors')}</h3>
         <ul>{agent.executors?.map((runtime, index) => <li key={index}>{runtimeName(runtime)}</li>)}</ul>
       </div>
     </div>}
     <div className="flex items-center justify-between gap-2 border-y py-3">
-      <span className="font-medium">{t('access.scope')}</span><RoleLabel resource={agent} />
+      <span>{t('access.scope')}</span><RoleLabel resource={agent} />
     </div>
-    {!!agent.assets?.length && <div><h3 className="mb-2 font-medium">{t('agents.assets')}</h3><ul className="space-y-1">
+    {!!agent.assets?.length && <div><h3 className="mb-2">{t('agents.assets')}</h3><ul className="space-y-1">
       {agent.assets.map(ref => <li key={ref.asset_id}>{assets.data?.find(item => item.id === ref.asset_id)?.name ?? ref.asset_id} · v{ref.asset_version}</li>)}
     </ul></div>}
   </section>;
@@ -156,7 +156,7 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
     {assets.isLoading && <Loading />}
     {agent && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p aria-live="polite" className="break-all text-sm text-muted-foreground">@{agent.id} · v{agent.version}</p>
+        <p aria-live="polite" className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen(open => !open)}>{t('agents.history')}</Button>
           {canManage && <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')}
@@ -167,9 +167,9 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
       </div>
       {remove.isError && <ErrorState error={remove.error} />}
       {historyOpen && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> : <div className="grid max-h-72 gap-2 overflow-auto">
-        {history.data.map(version => <details key={version.id} className="rounded-md border p-2 text-sm">
+        {history.data.map(version => <details key={version.id} className="rounded-md border p-2">
           <summary>v{version.version} · {version.name} · {new Date(version.created_at * 1000).toLocaleString()}</summary>
-          <pre className="my-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(version, null, 2)}</pre>
+          <pre className="my-2 max-h-48 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(version, null, 2)}</pre>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
             setDraft({ base: agent, form: agentForm(agent, version) });
             save.reset();
@@ -184,34 +184,34 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
     }}>
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
         <div className={cn('grid gap-3', !agent && 'sm:grid-cols-2')}>
-          {!agent && <label className="grid gap-1 text-sm font-medium">
+          {!agent && <label className="grid gap-1">
             {t('agents.id')}
             <Input placeholder={t('agents.idPlaceholder')} value={form.id} onChange={event => setField('id', event.target.value)} />
           </label>}
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid gap-1">
             {t('common.name')}
             <Input placeholder={t('agents.namePlaceholder')} required value={form.name} onChange={event => setField('name', event.target.value)} />
           </label>
         </div>
-        <label className="grid gap-1 text-sm font-medium">
+        <label className="grid gap-1">
           {t('common.description')}
           <Input value={form.description} onChange={event => setField('description', event.target.value)} />
         </label>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="font-medium">{t('access.title')}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{t('access.title')}</span>
           {!agent ? <ResourceAccess kind="agents" owner={owner} names={names} value={form.access} onChange={value => setField('access', value)} />
             : canManage ? <ResourceAccess kind="agents" owner={owner} names={names} resource={agent} />
               : <RoleLabel resource={agent} />}
         </div>
         <fieldset className="grid min-w-0 gap-2 rounded-lg border px-3 pb-3">
-          <legend className="px-1 text-sm font-medium">{t('agents.manager')}</legend>
-          <p className="text-xs text-muted-foreground">{t('agents.managerHint')}</p>
+          <legend className="px-1">{t('agents.manager')}</legend>
+          <p className="text-muted-foreground">{t('agents.managerHint')}</p>
           <RuntimeFields row={form.manager} label={t('agents.manager')} options={options}
             onChange={manager => setField('manager', manager)} />
         </fieldset>
         <fieldset className="grid min-w-0 gap-2 rounded-lg border px-3 pb-3">
-          <legend className="px-1 text-sm font-medium">{t('agents.executors')}</legend>
-          <p className="text-xs text-muted-foreground">{t('agents.executorsHint')}</p>
+          <legend className="px-1">{t('agents.executors')}</legend>
+          <p className="text-muted-foreground">{t('agents.executorsHint')}</p>
           {form.executors.map((row, index) => <div className="flex items-start gap-2" key={row.id}>
             <RuntimeFields row={row} label={`${t('agents.executors')} ${index + 1}`} options={options}
               onChange={updated => changeForm(current => ({
@@ -225,7 +225,7 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
             <Plus />{t('agents.addExecutor')}
           </Button>
         </fieldset>
-        <label className="grid gap-1 text-sm font-medium">
+        <label className="grid gap-1">
           {t('agents.instructions')}
           <Textarea rows={6} value={form.instructions} onChange={event => setField('instructions', event.target.value)} />
         </label>
@@ -240,13 +240,13 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
                   disabled={!selected && form.assets.length >= 64}
                   onSelect={() => changeForm(f => ({ ...f, assets: selected ? f.assets.filter(ref => ref.asset_id !== a.id)
                     : [...f.assets, { asset_id: a.id, asset_version: a.current_version }] }))}>
-                  <span>{selected ? '✓' : '○'}</span>{a.name}<span className="ml-auto text-xs text-muted-foreground">{t(`asset.${a.kind}`)} · v{a.current_version}</span>
+                  <span>{selected ? '✓' : '○'}</span>{a.name}<span className="ml-auto text-muted-foreground">{t(`asset.${a.kind}`)} · v{a.current_version}</span>
                 </CommandItem>;
               })}
             </CommandList></Command>
           </PopoverContent>
         </Popover>
-        {form.assets.length > 0 && <p className="text-xs text-muted-foreground">{t('agents.assetHint')}</p>}
+        {form.assets.length > 0 && <p className="text-muted-foreground">{t('agents.assetHint')}</p>}
         {assets.isError && <ErrorState error={assets.error} />}
         {form.assets.map(ref => <AssetBinding key={ref.asset_id} binding={ref} asset={assets.data?.find(a => a.id === ref.asset_id)}
           onChange={version => changeForm(f => ({ ...f, assets: version === undefined ? f.assets.filter(a => a.asset_id !== ref.asset_id)
@@ -254,7 +254,7 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
       </fieldset>
       {save.isError && <ErrorState error={save.error} />}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-        {agent && <p className="text-xs text-muted-foreground">{t('agents.versionHint')}</p>}
+        {agent && <p className="text-muted-foreground">{t('agents.versionHint')}</p>}
         <div className="ml-auto flex gap-2">
           <Button type="button" variant="outline" disabled={busy || (!!agent && !draft)} onClick={agent ? resetDraft : onClose}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={!canSubmit}>{t(agent ? 'agents.publish' : 'common.create')}</Button>
@@ -313,7 +313,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
         </div> : undefined}>
       {people.error && <ErrorState error={people.error} />}
       {agents.isPending ? <Loading variant="list" /> : agents.isError ? <ErrorState error={agents.error} /> : !rows.length
-        ? <p className="p-4 text-sm text-muted-foreground">{t(state.filters.length ? 'v4.empty' : 'agents.empty')}</p>
+        ? <p className="p-4 text-muted-foreground">{t(state.filters.length ? 'v4.empty' : 'agents.empty')}</p>
         : <Table className="workspace-table">
           <TableHeader><TableRow>
             <TableHead>{t('common.name')}</TableHead>
@@ -329,8 +329,8 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
             return <TableRow key={row.id} data-state={id === row.id ? 'selected' : undefined} className="cursor-pointer"
               onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(href); }}>
               <TableCell className="whitespace-normal">
-                <a href={href} aria-current={id === row.id ? 'page' : undefined} className="block min-h-8 break-words font-medium hover:underline focus-visible:outline-ring">
-                  {row.name || row.id}<span className="block text-xs font-normal text-muted-foreground">@{row.id}</span>
+                <a href={href} aria-current={id === row.id ? 'page' : undefined} className="block min-h-8 break-words hover:underline focus-visible:outline-ring">
+                  {row.name || row.id}<span className="block font-normal text-muted-foreground">@{row.id}</span>
                 </a>
               </TableCell>
               <TableCell className="whitespace-normal break-words">{agentHarnesses(row).join(', ') || '—'}</TableCell>
@@ -358,7 +358,7 @@ function AssetBinding({ binding, asset, onChange }: { binding: AssetRef; asset?:
   const name = asset?.name ?? binding.asset_id;
   const readable = !!asset && asset.access_role !== 'viewer';
   const versions = useAssetVersions(binding.asset_id, readable);
-  return <div className="flex flex-wrap items-center gap-2 text-sm">
+  return <div className="flex flex-wrap items-center gap-2">
     <span className="min-w-0 flex-1 truncate">{name}</span>
     {readable && versions.isPending && <Loading />}
     {versions.isError && <ErrorState error={versions.error} />}

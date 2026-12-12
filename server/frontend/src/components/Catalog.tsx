@@ -34,7 +34,7 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
         <header className="workspace-pane-header flex-nowrap justify-between">
           <div className="flex min-w-0 items-center gap-2">
             {detailNavigation}
-            <h2 className={cn('truncate font-semibold', detailNavigation ? 'text-base leading-6' : 'text-sm')}>{detailLabel}</h2>
+            <h2 className={cn('truncate', detailNavigation && 'leading-6')}>{detailLabel}</h2>
           </div>
           {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
           <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
@@ -51,11 +51,11 @@ export function PageViews<T>({ current, onSelect, personal, shared, items }: {
   const t = useT();
   return <WorkspaceSidebar className="p-3 pt-4">{close => <>
     {([{ title: t('v4.personal'), views: personal }, { title: t('v4.shared'), views: shared }]).map(({ title, views }) => <section key={title} className="sm:mb-4">
-      <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{title}</h2>
+      <h2 className="mb-1 px-2 text-muted-foreground">{title}</h2>
       {views.map(view => <div key={view.id} className="group/view-row relative">
         <Button type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => { onSelect(view.id); close?.(); }}
           aria-pressed={view.id === current} className={cn('w-full justify-between', view.actions && 'pr-9')}>
-          <span className="truncate">{view.label}</span>{items && <span className="text-xs tabular-nums text-muted-foreground">{items.filter(view.matches).length}</span>}
+          <span className="truncate">{view.label}</span>{items && <span className="tabular-nums text-muted-foreground">{items.filter(view.matches).length}</span>}
         </Button>
         {view.actions?.(close)}
       </div>)}
@@ -84,11 +84,11 @@ export function Catalog<T>({ entries, identify, name, columns, personal, shared,
       onClose={() => { setSelected(undefined); requestAnimationFrame(() => trigger.current?.focus()); }}
       list={<>
         <header className="workspace-pane-header justify-between">
-          <h1 className="text-sm font-semibold">{title}</h1>
+          <h1>{title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2"><HelpLink section={helpSection} />{actions}</div>
         </header>
         {pending && <Loading variant={rows.length ? undefined : 'list'} />}
-        {!pending && rows.length === 0 && <div className="p-4 text-sm text-muted-foreground">{empty ?? t('v4.empty')}</div>}
+        {!pending && rows.length === 0 && <div className="p-4 text-muted-foreground">{empty ?? t('v4.empty')}</div>}
         {rows.length > 0 && <Table className="workspace-table">
             <TableHeader><TableRow><TableHead>{t('common.name')}</TableHead>
               {visibleColumns.map(column => <TableHead key={column.key} className={column.compact ? undefined : 'hidden md:table-cell'}>{column.label}</TableHead>)}
@@ -99,7 +99,7 @@ export function Catalog<T>({ entries, identify, name, columns, personal, shared,
                 trigger.current = event.currentTarget.querySelector('button'); setSelected(id);
               }} className="cursor-pointer">
                 <TableCell className="whitespace-normal">
-                  <button type="button" className="min-h-8 w-full break-words text-left font-medium focus-visible:outline-ring" aria-pressed={id === selected}
+                  <button type="button" className="min-h-8 w-full break-words text-left focus-visible:outline-ring" aria-pressed={id === selected}
                     onClick={event => { event.stopPropagation(); trigger.current = event.currentTarget; setSelected(id); }}>{name(item)}{badges?.(item)}</button>
                 </TableCell>
                 {visibleColumns.map(column => <TableCell key={column.key} className={cn('whitespace-normal', !column.compact && 'hidden md:table-cell')}>{column.value(item)}</TableCell>)}

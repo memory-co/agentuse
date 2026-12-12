@@ -37,7 +37,7 @@ export function PageHelp({ page, backHref, section, topicID, topics }: {
         <a href={backHref} className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-muted-foreground' })}>
           <ArrowLeft />{t('help.back', { page })}
         </a>
-        <h1 ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">{t('help.title', { page })}</h1>
+        <h1 ref={heading} tabIndex={-1} className="outline-none">{t('help.title', { page })}</h1>
       </header>
       <DocumentArticle key={active.id} topic={active} />
     </section>

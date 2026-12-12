@@ -33,7 +33,7 @@ export function Models() {
   return <Catalog title={t('nav.models')} helpSection="models" entries={rows} identify={key} name={item => item.model}
     pending={usage.isPending || agents.isPending}
     empty={usage.isError || agents.isError ? <ErrorState error={usage.error ?? agents.error} /> : undefined}
-    actions={rows.length > 0 && (usage.isError || agents.isError) ? <ErrorState error={usage.error ?? agents.error} /> : <span className="text-xs text-muted-foreground">{t('v4.days')}</span>}
+    actions={rows.length > 0 && (usage.isError || agents.isError) ? <ErrorState error={usage.error ?? agents.error} /> : <span className="text-muted-foreground">{t('v4.days')}</span>}
     personal={[{ id: 'mine', label: t('v4.used'), matches: item => item.mine }]}
     shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, { id: 'failed', label: t('v4.failed'), matches: item => !!item.report?.failures },
       { id: 'unreported', label: t('v4.unreported'), matches: item => !item.report }]}
@@ -43,8 +43,8 @@ export function Models() {
       { key: 'runs', label: t('v4.runs'), value: item => number(item.report?.runs) },
     ]}
     detail={item => <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">{state(item)}<span className="text-sm text-muted-foreground">{item.harness}</span></div>
-      <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">{state(item)}<span className="text-muted-foreground">{item.harness}</span></div>
+      <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4">
         <div><dt className="text-muted-foreground">{t('nav.rail.agents')}</dt><dd className="break-words">{item.agents.join(', ') || '—'}</dd></div>
         <div><dt className="text-muted-foreground">{t('v4.runs')}</dt><dd>{number(item.report?.runs)}</dd></div>
         <div><dt className="text-muted-foreground">{t('run.tokenInput')}</dt><dd>{number(item.report?.usage?.input_tokens)}</dd></div>

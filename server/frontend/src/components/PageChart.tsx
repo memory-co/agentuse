@@ -41,22 +41,24 @@ export default function PageChart({ node }: { node: components['schemas']['PageN
       pie && lines.length === 1 && lines[0].axis?.type === 'string'
         ? lines[0].data.map(([key, value]) => ({ name: String(key), value }))
         : lines.map((line) => ({ name: line.name, value: line.data[line.data.length - 1]?.[1] }));
-    const color = getComputedStyle(host.current).color;
+    const { color, fontSize, fontFamily, fontWeight } = getComputedStyle(host.current);
+    const font = { fontSize: parseFloat(fontSize), fontFamily, fontWeight: Number(fontWeight) };
+    const textStyle = { color, ...font };
     chart.setOption({
       animation: false,
       color: ['#2563eb', '#059669', '#d97706', '#9333ea', '#0891b2', '#e11d48'],
-      textStyle: { color },
-      tooltip: { trigger: pie || gauge ? 'item' : 'axis', renderMode: 'richText', confine: true },
-      legend: { show: !gauge, type: 'scroll', bottom: 0, textStyle: { color } },
+      textStyle,
+      tooltip: { trigger: pie || gauge ? 'item' : 'axis', renderMode: 'richText', confine: true, textStyle: font },
+      legend: { show: !gauge, type: 'scroll', bottom: 0, textStyle },
       ...(!pie &&
         !gauge && {
           grid: { top: 18, left: 12, right: 20, bottom: 38, containLabel: true },
           xAxis: {
             type: time ? 'time' : 'category',
-            axisLabel: { color, hideOverlap: true },
+            axisLabel: { ...textStyle, hideOverlap: true },
             splitNumber: host.current.clientWidth < 500 ? 3 : 6,
           },
-          yAxis: { type: 'value', axisLabel: { color }, splitLine: { lineStyle: { color: '#94a3b830' } } },
+          yAxis: { type: 'value', axisLabel: textStyle, splitLine: { lineStyle: { color: '#94a3b830' } } },
           dataZoom: [{ type: 'inside', zoomOnMouseWheel: 'ctrl' }],
         }),
       series: gauge
@@ -64,11 +66,12 @@ export default function PageChart({ node }: { node: components['schemas']['PageN
             {
               type: 'gauge',
               data: [{ value: Number(node.value ?? numeric[0]?.value ?? 0) }],
-              detail: { fontSize: 22, color },
+              axisLabel: textStyle,
+              detail: textStyle,
             },
           ]
         : pie
-          ? [{ type: 'pie', radius: ['40%', '68%'], center: ['50%', '44%'], label: { color }, data: numeric }]
+          ? [{ type: 'pie', radius: ['40%', '68%'], center: ['50%', '44%'], label: textStyle, data: numeric }]
           : lines.map(({ name, data }) => ({ name, data, type: bar ? 'bar' : 'line', showSymbol: data.length < 3 })),
     });
     const observer = new ResizeObserver(() => chart.resize());

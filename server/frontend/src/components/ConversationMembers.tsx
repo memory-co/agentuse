@@ -31,16 +31,16 @@ export function ConversationMembers({ id, owner, showLabel = false }: { id: stri
         <ul className="max-h-44 divide-y overflow-y-auto rounded-lg border">
           {members.data.map(member => <li key={member.user_id} className="flex items-center justify-between gap-3 px-3 py-2">
             <span className="min-w-0 break-words">{member.name || member.user_id}</span>
-            {member.role === 'owner' ? <span className="shrink-0 text-xs text-muted-foreground">{t('conversation.memberOwner')}</span>
+            {member.role === 'owner' ? <span className="shrink-0 text-muted-foreground">{t('conversation.memberOwner')}</span>
               : owner && <Button variant="ghost" size="sm" disabled={change.isPending} className="text-muted-foreground"
                 aria-label={t('conversation.removeMemberNamed', { name: member.name || member.user_id })}
                 onClick={() => change.mutate({ user_id: member.user_id, add: false })}>{t('conversation.removeMember')}</Button>}
           </li>)}
         </ul>}
       {owner && <section className="grid gap-2">
-        <h3 className="text-sm font-medium">{t('conversation.addMember')}</h3>
+        <h3>{t('conversation.addMember')}</h3>
         {candidates.isError ? <ErrorState error={candidates.error} /> : candidates.isPending ? <Loading /> : candidates.data.length === 0 ?
-          <p className="text-sm text-muted-foreground">{t('conversation.noMemberCandidates')}</p> : <>
+          <p className="text-muted-foreground">{t('conversation.noMemberCandidates')}</p> : <>
             <Input value={search} onChange={event => setSearch(event.target.value)}
               aria-label={t('conversation.findMember')} placeholder={t('conversation.findMember')} />
             {options.length ? <ul className="max-h-44 divide-y overflow-y-auto rounded-lg border">
@@ -50,7 +50,7 @@ export function ConversationMembers({ id, owner, showLabel = false }: { id: stri
                   aria-label={t('conversation.addMemberNamed', { name: person.name || person.user_id })}
                   onClick={() => change.mutate({ user_id: person.user_id, add: true })}>{t('mention.addUser')}</Button>
               </li>)}
-            </ul> : <p className="text-sm text-muted-foreground">{t('conversation.noMemberCandidates')}</p>}
+            </ul> : <p className="text-muted-foreground">{t('conversation.noMemberCandidates')}</p>}
           </>}
       </section>}
     </DialogContent>

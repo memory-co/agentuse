@@ -33,12 +33,12 @@ export function Upgrades() {
   return <div className="grid min-w-0 gap-5 [overflow-wrap:anywhere]" data-upgrades-page>
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base"><ArrowUpCircle className="size-5" /><h2>{t('upgrade.title')}</h2></CardTitle>
+        <CardTitle className="flex items-center gap-2"><ArrowUpCircle className="size-5" /><h2>{t('upgrade.title')}</h2></CardTitle>
         <CardDescription>{t('upgrade.description')}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">{t('upgrade.current')}</dt><dd className="break-all font-medium" data-current-version>{data.current_version}</dd>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2">
+          <dt className="text-muted-foreground">{t('upgrade.current')}</dt><dd className="break-all" data-current-version>{data.current_version}</dd>
           <dt className="text-muted-foreground">{t('upgrade.platform')}</dt><dd>{data.platform}</dd>
           {release && <>
             <dt className="text-muted-foreground">{t('upgrade.latest')}</dt>
@@ -54,25 +54,25 @@ export function Upgrades() {
           <Button variant="outline" disabled={check.isPending || !!active} onClick={() => check.mutate()}>{check.isPending ? <LoadingDots /> : <RefreshCw />}{t('upgrade.check')}</Button>
           <Button disabled={!data.supported || !!active || start.isPending || (check.isSuccess && !available)} onClick={() => start.mutate(undefined, { onSuccess: () => setCursor('') })}>{start.isPending || active ? <LoadingDots /> : <ArrowUpCircle />}{t('upgrade.start')}</Button>
         </div>
-        {!data.supported && <p className="text-sm text-muted-foreground">{data.reason}</p>}
-        {state.isError && <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoadingDots />{t('upgrade.reconnecting')}</p>}
+        {!data.supported && <p className="text-muted-foreground">{data.reason}</p>}
+        {state.isError && <p className="flex items-center gap-2 text-muted-foreground"><LoadingDots />{t('upgrade.reconnecting')}</p>}
         {check.isError && <ErrorState error={check.error} />}
         {start.isError && <ErrorState error={start.error} />}
       </CardContent>
     </Card>
     {active && <Card data-active-upgrade={active.id}>
-      <CardHeader><CardTitle className="flex items-center gap-2 text-base"><LoadingDots /><h2>{t(`upgrade.status.${active.status}`)}</h2></CardTitle><CardDescription>{active.from_version} → {active.target_version || t('upgrade.discovering')}</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><LoadingDots /><h2>{t(`upgrade.status.${active.status}`)}</h2></CardTitle><CardDescription>{active.from_version} → {active.target_version || t('upgrade.discovering')}</CardDescription></CardHeader>
       <CardContent className="grid gap-2">
-        {active.total_bytes > 0 && <><progress className="h-2 w-full accent-primary" max={active.total_bytes} value={active.downloaded_bytes} aria-label={t('upgrade.progress')} /><p className="text-xs text-muted-foreground">{bytes(active.downloaded_bytes)} / {bytes(active.total_bytes)}</p></>}
-        {active.status === 'restarting' && <p className="text-sm text-muted-foreground">{t('upgrade.reconnecting')}</p>}
+        {active.total_bytes > 0 && <><progress className="h-2 w-full accent-primary" max={active.total_bytes} value={active.downloaded_bytes} aria-label={t('upgrade.progress')} /><p className="text-muted-foreground">{bytes(active.downloaded_bytes)} / {bytes(active.total_bytes)}</p></>}
+        {active.status === 'restarting' && <p className="text-muted-foreground">{t('upgrade.reconnecting')}</p>}
       </CardContent>
     </Card>}
-    <div className="flex items-center justify-between gap-2"><h2 className="text-base font-semibold">{t('upgrade.history')}</h2><Button variant="ghost" size="sm" onClick={() => void state.refetch()}><RefreshCw />{t('upgrade.refresh')}</Button></div>
+    <div className="flex items-center justify-between gap-2"><h2>{t('upgrade.history')}</h2><Button variant="ghost" size="sm" onClick={() => void state.refetch()}><RefreshCw />{t('upgrade.refresh')}</Button></div>
     {data.upgrades.length ? <ul className="grid gap-3">{data.upgrades.map(item => <li key={item.id} className="grid gap-2 rounded-lg border p-4" data-upgrade-record={item.id}>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all text-sm font-medium">{item.from_version} → {item.target_version || t('upgrade.discovering')}</span><StatusBadge tone={item.status === 'succeeded' || item.status === 'unchanged' ? 'ok' : item.status === 'failed' ? 'bad' : 'run'}>{t(`upgrade.status.${item.status}`)}</StatusBadge></div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{fmtTime(item.created_at)}</span><span className="break-all">{t('upgrade.requestedBy')}: {item.requested_by}</span>{item.completed_at && <span>{t('upgrade.finished')}: {fmtTime(item.completed_at)}</span>}</div>
-      {item.error && <p className="break-words text-sm text-destructive">{item.error}</p>}
-      <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">{t('upgrade.recordId')}</summary><code className="mt-1 block break-all">{item.id}</code></details>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all">{item.from_version} → {item.target_version || t('upgrade.discovering')}</span><StatusBadge tone={item.status === 'succeeded' || item.status === 'unchanged' ? 'ok' : item.status === 'failed' ? 'bad' : 'run'}>{t(`upgrade.status.${item.status}`)}</StatusBadge></div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground"><span>{fmtTime(item.created_at)}</span><span className="break-all">{t('upgrade.requestedBy')}: {item.requested_by}</span>{item.completed_at && <span>{t('upgrade.finished')}: {fmtTime(item.completed_at)}</span>}</div>
+      {item.error && <p className="break-words text-destructive">{item.error}</p>}
+      <details className="text-muted-foreground"><summary className="cursor-pointer">{t('upgrade.recordId')}</summary><code className="mt-1 block break-all">{item.id}</code></details>
     </li>)}</ul> : <Empty>{t('upgrade.empty')}</Empty>}
     <div className="flex justify-end gap-2">{cursor && <Button variant="outline" size="sm" onClick={() => setCursor('')}>{t('upgrade.firstPage')}</Button>}{data.next_cursor && <Button variant="outline" size="sm" onClick={() => setCursor(data.next_cursor!)}>{t('upgrade.more')}</Button>}</div>
   </div>;

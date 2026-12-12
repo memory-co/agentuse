@@ -24,10 +24,10 @@ export function StatusBadge({ tone, children }: { tone: keyof typeof TONES; chil
 export { Loading } from '@/components/PaneLoading';
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">{children}</div>;
+  return <div className="rounded-lg border border-dashed py-8 text-center text-muted-foreground">{children}</div>;
 }
 export function ErrorState({ error }: { error: unknown }) {
-  return <p className="text-sm text-destructive">{errText(error)}</p>;
+  return <p className="text-destructive">{errText(error)}</p>;
 }
 
 async function copyText(text: string) {
@@ -61,7 +61,7 @@ export function CopyBlock({ text, copyLabel }: { text: string; copyLabel?: strin
     () => toast.error(t('common.copyFailed')),
   );
   return <div className="relative">
-    <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border bg-muted p-3 pr-12 font-mono text-xs">{text}</pre>
+    <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border bg-muted p-3 pr-12 font-mono">{text}</pre>
     <Button type="button" size="icon" variant="ghost" className="absolute right-1 top-1 size-8" onClick={copy} aria-label={copyLabel ?? t('common.copy')}>
       {done ? <Check /> : <Copy />}
     </Button>

@@ -13,13 +13,13 @@ export function ProfileLanguageMenu() {
       render={<Button size="sm" variant="ghost" className="h-8 w-full justify-start gap-2 rounded-md px-2.5 data-[popup-open]:bg-accent" />}>
       <Globe className="text-muted-foreground" />
       <span>{t('profile.language')}</span>
-      <span className="ml-auto text-xs text-muted-foreground">{current?.label}</span>
+      <span className="ml-auto text-muted-foreground">{current?.label}</span>
       <ChevronRight className="text-muted-foreground" />
     </Menu.Trigger>
     <Menu.Portal>
       <Menu.Positioner {...profileFlyoutPosition} className="isolate z-[60]">
         <Menu.Popup aria-label={t('profile.language')}
-          className="min-w-36 origin-(--transform-origin) rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-(--floating-shadow) outline-none">
+          className="min-w-36 origin-(--transform-origin) rounded-lg border bg-popover p-1 text-popover-foreground shadow-(--floating-shadow) outline-none">
           <Menu.RadioGroup value={locale} onValueChange={(value: Locale) => setLocale(value)}>
             {locales.map(language => <Menu.RadioItem key={language.value} value={language.value} closeOnClick
               lang={language.value === 'zh' ? 'zh-CN' : language.value}

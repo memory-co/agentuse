@@ -21,7 +21,7 @@ export function DocumentTopicLinks<ID extends string>({ label, activeID, topics,
   onSelect?: () => void;
 }) {
   return <nav aria-label={label} className="space-y-0.5">
-    <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{label}</h2>
+    <h2 className="mb-1 px-2 text-muted-foreground">{label}</h2>
     {topics.map(({ id, icon: Icon, title, summary }) => <a key={id}
       href={hrefFor(id)} onClick={onSelect} title={summary}
       aria-current={id === activeID ? 'page' : undefined}

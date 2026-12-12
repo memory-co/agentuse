@@ -73,10 +73,10 @@ function EventRow({ event, conversationId, runId }: { event: RunEventPreview; co
       <summary className="flex cursor-pointer list-none items-start gap-3 rounded-lg px-1 py-2.5 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span className={cn('relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full border bg-background', tone)}><Icon className="size-3.5" aria-hidden="true" /></span>
         <span className="grid min-w-0 flex-1 gap-1 pt-0.5">
-          <span className="line-clamp-2 whitespace-pre-line break-words text-sm leading-5 [overflow-wrap:anywhere]" data-event-title>
+          <span className="line-clamp-2 whitespace-pre-line break-words leading-5 [overflow-wrap:anywhere]" data-event-title>
             {title.value.length > 280 ? `${title.value.slice(0, 280)}…` : title.value}
           </span>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
             <span>{event.kind}</span>
             {topic && topic !== title.value && <span className="max-w-full truncate">{topic}</span>}
             {status && <span className="max-w-full break-words rounded bg-muted px-1.5 py-0.5 [overflow-wrap:anywhere]">status: {status}</span>}
@@ -84,16 +84,16 @@ function EventRow({ event, conversationId, runId }: { event: RunEventPreview; co
             {level && <span className={tone}>level: {level}</span>}
           </span>
         </span>
-        {date && <time className="hidden shrink-0 pt-1 text-[11px] tabular-nums text-muted-foreground sm:inline" dateTime={date.toISOString()} title={date.toLocaleString()}>{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>}
+        {date && <time className="hidden shrink-0 pt-1 tabular-nums text-muted-foreground sm:inline" dateTime={date.toISOString()} title={date.toLocaleString()}>{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>}
         <ChevronRight className="mt-1.5 size-3.5 shrink-0 text-muted-foreground transition-transform group-open/event:rotate-90" aria-hidden="true" />
       </summary>
       {open && <div className="mb-3 ml-11 min-w-0 rounded-lg border bg-muted/20" data-event-detail>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-muted-foreground">
           <span className="inline-flex items-center gap-1.5"><FileJson2 className="size-3.5" aria-hidden="true" />{t(event.payload_preview ? 'run.eventPreview' : 'run.eventJson')}</span>
           {event.payload_preview ? <Button variant="link" size="sm" className="h-auto p-0" disabled={download.isPending} onClick={() => download.mutate(event.id)}>{t('run.eventDownload')}</Button>
             : <span>{t('run.eventTitleSource')} <code>{title.path}</code></span>}
         </div>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words p-3 text-xs leading-5 [overflow-wrap:anywhere]">{event.payload_preview ?? JSON.stringify(event.payload ?? null)}</pre>
+        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words p-3 leading-5 [overflow-wrap:anywhere]">{event.payload_preview ?? JSON.stringify(event.payload ?? null)}</pre>
       </div>}
     </details>
   </li>;
@@ -166,9 +166,9 @@ function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   const payload = useRunEventPayload(conversationId, runId, id, open);
   const text = textAt(payload.data, eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
   return <details className="rounded-lg border px-3 py-2" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer text-sm">{t('run.processFull')}</summary>
+    <summary className="cursor-pointer">{t('run.processFull')}</summary>
     {open && (payload.isPending ? <Loading /> : payload.isError ? <ErrorState error={payload.error} />
-      : <p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{text || t('run.noProcess')}</p>)}
+      : <p className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{text || t('run.noProcess')}</p>)}
   </details>;
 }
 
@@ -182,29 +182,29 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
   if (query.isPending) return <Loading />;
   if (query.isError && !query.data) return <ErrorState error={query.error} />;
   return <div className="grid gap-3 pt-2">
-    {blocks.length === 0 && <p className="py-3 text-xs text-muted-foreground" role={live ? 'status' : undefined}>
+    {blocks.length === 0 && <p className="py-3 text-muted-foreground" role={live ? 'status' : undefined}>
       {t(live ? 'run.processWaiting' : 'run.noProcess')}
     </p>}
     {blocks.map(block => {
       if (block.kind === 'large') return <LargeProcessEvent key={block.id} {...block} conversationId={conversationId} runId={runId} />;
       if (block.kind === 'thinking') return <section key={block.id} className="min-w-0 rounded-lg bg-muted/50 px-3 py-2.5">
-        <h3 className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Brain className="size-3.5" aria-hidden="true" />{t('run.thinking')}</h3>
-        <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{block.fragments.join('')}</p>
+        <h3 className="mb-1 flex items-center gap-1.5 text-muted-foreground"><Brain className="size-3.5" aria-hidden="true" />{t('run.thinking')}</h3>
+        <p className="whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{block.fragments.join('')}</p>
       </section>;
       const Icon = traceIcons.get(block.code) ?? Wrench;
       const label = Object.prototype.hasOwnProperty.call(traceLabels, block.action)
         ? t(traceLabels[block.action as keyof typeof traceLabels]) : block.action;
       return <details key={block.id} className="group/trace min-w-0 rounded-lg border">
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">· {block.rows.length}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">· {block.rows.length}</span>
           <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground group-open/trace:rotate-90" aria-hidden="true" />
         </summary>
         <ol className="grid gap-2 border-t px-3 py-2">
-          {block.rows.map(row => <li key={row.id} className="text-sm leading-5 [overflow-wrap:anywhere]">
+          {block.rows.map(row => <li key={row.id} className="leading-5 [overflow-wrap:anywhere]">
             <p>{row.detail}</p>
-            {row.links.map(link => <a key={link} href={link} target="_blank" rel="noopener noreferrer" className="block text-xs text-muted-foreground underline">{link}</a>)}
+            {row.links.map(link => <a key={link} href={link} target="_blank" rel="noopener noreferrer" className="block text-muted-foreground underline">{link}</a>)}
           </li>)}
         </ol>
       </details>;
@@ -228,7 +228,7 @@ export function RunEvents({ conversationId, runId }: { conversationId: string; r
   return <section aria-label={t('run.logs')} className="mt-6 min-w-0 border-t pt-4" data-run-events>
     <Tabs value={tab} onValueChange={value => { setTab(value); setExpanded(true); }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-run-log-header>
-        <h3 className="flex shrink-0 items-center gap-2 text-sm font-medium">
+        <h3 className="flex shrink-0 items-center gap-2">
           <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
           {t('run.logs')}
         </h3>
@@ -247,7 +247,7 @@ export function RunEvents({ conversationId, runId }: { conversationId: string; r
           <RunProcess conversationId={conversationId} runId={runId} enabled={expanded && tab === 'process'} />
         </TabsContent>
         <TabsContent value="raw" keepMounted>
-          {(next || cursors.length > 1) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {(next || cursors.length > 1) && <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
             <Button size="sm" variant="outline" onClick={() => setCursors(cursors.slice(0, -1))} disabled={cursors.length === 1}>{t('run.eventPrevious')}</Button>
             <span>{t('run.eventPage', { n: cursors.length })}</span>
             <Button size="sm" variant="outline" onClick={() => next && setCursors([...cursors, next])} disabled={!next}>{t('run.eventNext')}</Button>
@@ -255,7 +255,7 @@ export function RunEvents({ conversationId, runId }: { conversationId: string; r
           {page.isPending ? expanded && tab === 'raw' && <Loading /> : page.isError ? <ErrorState error={page.error} />
             : events.length ? <ol className="relative mt-3 min-w-0 before:absolute before:bottom-6 before:left-[17px] before:top-6 before:w-px before:bg-border">
               {events.map(event => <EventRow key={event.id} event={event} conversationId={conversationId} runId={runId} />)}
-            </ol> : <p className="py-4 text-xs text-muted-foreground">{t('run.noEvents')}</p>}
+            </ol> : <p className="py-4 text-muted-foreground">{t('run.noEvents')}</p>}
         </TabsContent>
       </div>
     </Tabs>

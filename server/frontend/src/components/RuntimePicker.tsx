@@ -22,7 +22,7 @@ function DeviceName({ name }: { name: string }) {
 function OnlineCount({ device }: { device: RuntimeDevice }) {
   const t = useT();
   const online = device.status === 'online' ? device.harnesses.filter(h => h.available).length : 0;
-  return <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+  return <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
     {online}/{device.harnesses.length} {t('devices.status.online')}
   </span>;
 }
@@ -64,12 +64,12 @@ export function RuntimePicker({ options, value, label, onChange }: {
         <CliIcon id={value.harness} />
         <span className="flex min-w-0 flex-1 flex-col text-left @min-[16rem]:flex-row @min-[16rem]:items-center @min-[16rem]:gap-1">
           <span className="truncate @min-[16rem]:max-w-1/2 @min-[16rem]:shrink-0">{cliName(value.harness)}</span>
-          <span className="flex min-w-0 gap-1 text-xs text-muted-foreground @min-[16rem]:text-sm">
+          <span className="flex min-w-0 gap-1 text-muted-foreground">
             <span className="hidden @min-[16rem]:inline">·</span>
             <DeviceName name={selected?.name || value.device_id} />
           </span>
         </span>
-        {stale ? <span className="shrink-0 text-xs">{t('agents.unavailable')}</span> : <StatusDot online={online} label={status} />}
+        {stale ? <span className="shrink-0">{t('agents.unavailable')}</span> : <StatusDot online={online} label={status} />}
       </> : <span className="flex-1 truncate text-left text-muted-foreground">{t('agents.pickRuntime')}</span>}
       <ChevronDown className={cn('text-muted-foreground', side && 'rotate-180')} />
     </PopoverTrigger>
@@ -79,7 +79,7 @@ export function RuntimePicker({ options, value, label, onChange }: {
         <div className="border-b p-1">
           <button type="button" autoFocus className={rowStyle} aria-label={t('agents.backToDevices')} onClick={() => setDeviceID('')}>
             <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{device.name || device.id}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{device.name || device.id}</span>
             <OnlineCount device={device} />
           </button>
         </div>
@@ -95,7 +95,7 @@ export function RuntimePicker({ options, value, label, onChange }: {
               }}>
               <CliIcon id={cli.harness} />
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{cliName(cli.harness)}</span>
-              {!live && <span className="text-xs text-muted-foreground">{state}</span>}
+              {!live && <span className="text-muted-foreground">{state}</span>}
               <StatusDot online={live} label={state} />
               <Check aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', !active && 'invisible')} />
             </button>;
@@ -114,9 +114,9 @@ export function RuntimePicker({ options, value, label, onChange }: {
             return <button key={d.id} type="button" className={rowStyle}
               aria-current={d.id === value.device_id || undefined} onClick={() => setDeviceID(d.id)}>
               <span className="block min-w-0 flex-1 space-y-0.5">
-                <span className="block font-medium"><DeviceName name={d.name || d.id} /></span>
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-full bg-secondary text-[10px]">{Array.from(owner)[0]}</span>
+                <span className="block"><DeviceName name={d.name || d.id} /></span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-secondary leading-none">{Array.from(owner)[0]}</span>
                   <span className="truncate" title={owner}>{owner}</span>
                   <span aria-hidden>·</span>
                   {d.harnesses.slice(0, 4).map(h => <CliIcon key={h.harness} id={h.harness} />)}
@@ -129,7 +129,7 @@ export function RuntimePicker({ options, value, label, onChange }: {
             </button>;
           })}
           {!visible?.some(d => d.harnesses.some(h => h.available)) &&
-            <p className="p-2 text-sm text-muted-foreground">{t(scope === 'mine' ? 'agents.noMine' : 'agents.noRuntimes')}</p>}
+            <p className="p-2 text-muted-foreground">{t(scope === 'mine' ? 'agents.noMine' : 'agents.noRuntimes')}</p>}
         </div>
       </>}
     </PopoverContent>

@@ -54,8 +54,8 @@ export function FileManager({ open, onOpenChange, getReturnFocus, ...props }: Fi
     >
       <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
         <FolderOpen className="size-4 text-muted-foreground" />
-        <DialogTitle className="text-sm font-semibold">{t('attachment.manager')}</DialogTitle>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{files.length}</span>
+        <DialogTitle>{t('attachment.manager')}</DialogTitle>
+        <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">{files.length}</span>
         <DialogDescription className="sr-only">{t('attachment.managerDescription')}</DialogDescription>
         <DialogClose render={<Button variant="ghost" size="icon" className="ml-auto" aria-label={t('attachment.close')} />}><X /></DialogClose>
       </header>
@@ -153,41 +153,41 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
             if (open) setCollapsed(current => new Set(current).add(node.path));
           }
         }}
-        className={cn('flex w-full min-w-0 items-center gap-2 rounded-md py-2 pr-2 text-left text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', active && 'bg-muted font-medium')}
+        className={cn('flex w-full min-w-0 items-center gap-2 rounded-md py-2 pr-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', active && 'bg-muted')}
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
       >
         {!node.file && (open ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />)}
         {node.file ? <FileIcon mime={node.file.content_type} /> : open ? <FolderOpen className="size-4 shrink-0 text-muted-foreground" /> : <Folder className="size-4 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
-        {node.file && <span className="shrink-0 text-[10px] text-muted-foreground">{node.file.size_bytes.toLocaleString()} B</span>}
+        {node.file && <span className="shrink-0 text-muted-foreground">{node.file.size_bytes.toLocaleString()} B</span>}
       </button>
       {!node.file && open && <div role="group">{nodes(node.children, depth + 1, node.path)}</div>}
     </div>;
   });
 
   return <>
-    <nav aria-label={t('attachment.path')} className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b bg-muted/20 px-3 text-xs" data-file-breadcrumbs>
+    <nav aria-label={t('attachment.path')} className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b bg-muted/20 px-3" data-file-breadcrumbs>
       <button type="button" onClick={() => navigate('')} className="shrink-0 rounded px-2 py-1.5 font-mono hover:bg-muted" aria-label={t('attachment.root')}>/</button>
       {parts.map((part, index) => <span className="flex shrink-0 items-center gap-1" key={parts.slice(0, index + 1).join('/')}>
         <ChevronRight className="size-3 text-muted-foreground" />
-        {selectedFile && index === parts.length - 1 ? <span className="px-2 font-medium" aria-current="page">{part}</span>
+        {selectedFile && index === parts.length - 1 ? <span className="px-2" aria-current="page">{part}</span>
           : <button type="button" className="rounded px-2 py-1.5 hover:bg-muted" onClick={() => navigate(parts.slice(0, index + 1).join('/'))}>{part}</button>}
       </span>)}
     </nav>
     <div className="flex shrink-0 gap-1 border-b p-2 md:hidden" role="tablist" aria-label={t('attachment.manager')}>
-      <button type="button" role="tab" aria-selected={pane === 'files'} aria-controls="file-browser-tree" id="file-tree-tab" className={cn('flex-1 rounded-md px-3 py-1.5 text-xs', pane === 'files' && 'bg-muted font-medium')} onClick={() => setPane('files')}>{t('attachment.browse')}</button>
-      <button type="button" role="tab" aria-selected={pane === 'preview'} aria-controls="file-browser-preview" id="file-preview-tab" className={cn('flex-1 rounded-md px-3 py-1.5 text-xs', pane === 'preview' && 'bg-muted font-medium')} onClick={() => setPane('preview')}>{t('attachment.preview')}</button>
+      <button type="button" role="tab" aria-selected={pane === 'files'} aria-controls="file-browser-tree" id="file-tree-tab" className={cn('flex-1 rounded-md px-3 py-1.5', pane === 'files' && 'bg-muted')} onClick={() => setPane('files')}>{t('attachment.browse')}</button>
+      <button type="button" role="tab" aria-selected={pane === 'preview'} aria-controls="file-browser-preview" id="file-preview-tab" className={cn('flex-1 rounded-md px-3 py-1.5', pane === 'preview' && 'bg-muted')} onClick={() => setPane('preview')}>{t('attachment.preview')}</button>
     </div>
     <div className="flex min-h-0 flex-1">
       <div id="file-browser-tree" className={cn('flex min-h-0 min-w-0 flex-1 flex-col md:w-64 md:flex-none md:border-r lg:w-72', pane === 'preview' && 'hidden md:flex')}>
         <div className="relative m-3 shrink-0">
           <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
-          <Input className="h-9 pl-8 text-xs" value={search} onChange={event => setSearch(event.target.value)} aria-label={t('attachment.search')} placeholder={t('attachment.search')} />
+          <Input className="h-9 pl-8" value={search} onChange={event => setSearch(event.target.value)} aria-label={t('attachment.search')} placeholder={t('attachment.search')} />
         </div>
         <div ref={treeRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" role="tree" aria-label={t('attachment.files')} onKeyDown={onTreeKeyDown}>
           {nodes(roots)}
           {pending && <Loading />}
-          {!pending && !error && !visible.length && <p className="p-3 text-xs text-muted-foreground">{t(search ? 'attachment.noMatches' : 'attachment.empty')}</p>}
+          {!pending && !error && !visible.length && <p className="p-3 text-muted-foreground">{t(search ? 'attachment.noMatches' : 'attachment.empty')}</p>}
           {!!error && <div className="p-3"><ErrorState error={error} /></div>}
         </div>
       </div>
@@ -195,7 +195,7 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
         {selectedFile ? <>
           <div className="flex shrink-0 flex-wrap items-center gap-3 border-b p-4">
             <FileIcon mime={selectedFile.content_type} className="size-5 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium" title={selectedFile.relative_path}>{selectedFile.filename}</p><p className="mt-1 truncate text-xs text-muted-foreground">{selectedFile.size_bytes.toLocaleString()} B{selectedFile.created_by_agent_id && ` · @${selectedFile.created_by_agent_id}`}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate" title={selectedFile.relative_path}>{selectedFile.filename}</p><p className="mt-1 truncate text-muted-foreground">{selectedFile.size_bytes.toLocaleString()} B{selectedFile.created_by_agent_id && ` · @${selectedFile.created_by_agent_id}`}</p></div>
             <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto">
               {isPreviewImage(selectedFile) && selectedFile.size_bytes <= imageLimit && (
                 <Button variant="outline" size="sm" onClick={() => setFitWidth(current => !current)}>
@@ -212,9 +212,9 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-muted/10"><FilePreview key={selectedFile.id} file={selectedFile} fitWidth={fitWidth} /></div>
-          {!referenced.has(selectedFile.id) && <p className="shrink-0 border-t px-4 py-2 text-xs text-muted-foreground">{t('attachment.unreferenced')}</p>}
+          {!referenced.has(selectedFile.id) && <p className="shrink-0 border-t px-4 py-2 text-muted-foreground">{t('attachment.unreferenced')}</p>}
           {[download.error, remove.error].filter(Boolean).map((value, index) => <div className="shrink-0 px-4 py-2" key={index}><ErrorState error={value} /></div>)}
-        </> : <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground"><FolderOpen className="size-10 opacity-40" /><p className="text-sm">{t('attachment.select')}</p></div>}
+        </> : <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground"><FolderOpen className="size-10 opacity-40" /><p>{t('attachment.select')}</p></div>}
       </section>
     </div>
   </>;

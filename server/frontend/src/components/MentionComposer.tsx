@@ -88,31 +88,31 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
           <div className="mt-2 max-h-60 overflow-y-auto" role="group" aria-label={t('mention.multi')}>
             {agents.filter(agent => `${agent.id} ${agent.name}`.toLowerCase().includes(pickerQuery.toLowerCase())).map(agent => {
               const selected = targets.includes(agent.id);
-              return <label key={agent.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted">
+              return <label key={agent.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-muted">
                 <input type="checkbox" checked={selected} disabled={busy || (!selected && targets.length >= 8)}
                   onChange={() => changeTargets(current => current.includes(agent.id) ? current.filter(id => id !== agent.id) : current.length < 8 ? [...current, agent.id] : current)} />
-                <span className="min-w-0 break-words">{agent.name || agent.id}{agent.name && agent.name !== agent.id && <span className="ml-1 text-xs text-muted-foreground">{agent.id}</span>}</span>
+                <span className="min-w-0 break-words">{agent.name || agent.id}{agent.name && agent.name !== agent.id && <span className="ml-1 text-muted-foreground">{agent.id}</span>}</span>
               </label>;
             })}
-            {!agents.some(agent => `${agent.id} ${agent.name}`.toLowerCase().includes(pickerQuery.toLowerCase())) && <p className="p-2 text-xs text-muted-foreground">{t(agents.length ? 'mention.noMatch' : 'conversation.noAgents')}</p>}
+            {!agents.some(agent => `${agent.id} ${agent.name}`.toLowerCase().includes(pickerQuery.toLowerCase())) && <p className="p-2 text-muted-foreground">{t(agents.length ? 'mention.noMatch' : 'conversation.noAgents')}</p>}
           </div>
-          <p className="mt-2 border-t px-2 pt-2 text-xs text-muted-foreground">{t('mention.multiHint')}</p>
+          <p className="mt-2 border-t px-2 pt-2 text-muted-foreground">{t('mention.multiHint')}</p>
         </PopoverContent>
       </Popover>
     </div>}
     {!comment && <div className="flex flex-wrap gap-1 px-2">
-      {allowAgents && targets.map(id => <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-2 py-1 text-xs text-accent-foreground">
+      {allowAgents && targets.map(id => <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-2 py-1 text-accent-foreground">
         <span className="truncate" title={id}>{agents.find(agent => agent.id === id)?.name || id}</span>
         <button type="button" disabled={busy} aria-label={`${t('mention.remove')} ${id}`} onClick={() => changeTargets(v => v.filter(x => x !== id))}><X className="size-3" /></button>
       </span>)}
-      {userTargets.map(id => <span key={`user:${id}`} className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+      {userTargets.map(id => <span key={`user:${id}`} className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1">
         <UserRound className="size-3 shrink-0" /><span className="truncate">{users.find(user => user.user_id === id)?.name || id}</span>
         <button type="button" disabled={busy} aria-label={`${t('mention.removeUser')} ${id}`} onClick={() => setUserTargets(v => v.filter(x => x !== id))}><X className="size-3" /></button>
       </span>)}
     </div>}
     <DraftFiles files={files} busy={busy} onRemove={onRemoveFile ?? (() => undefined)} />
     <Textarea ref={textarea} value={text} disabled={busy} placeholder={placeholder} enterKeyHint="send"
-      className="max-h-60 min-h-[44px] field-sizing-fixed resize-none border-0 bg-transparent p-2 text-base leading-6 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
+      className="max-h-60 min-h-[44px] field-sizing-fixed resize-none border-0 bg-transparent p-2 leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent"
       onPaste={event => {
         if (busy || !onFiles) return;
         const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
@@ -151,14 +151,14 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
           if (ids.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setCursor(c => (c + (e.key === 'ArrowDown' ? 1 : -1) + ids.length) % ids.length); }
         }} />
       {options.map((a, i) => <button key={a.id} type="button" role="option" aria-selected={cursor === i}
-        className="rounded-md px-2 py-2 text-left text-xs hover:bg-muted aria-selected:bg-muted" onClick={() => pick(a.id)}>
-        <span className="font-medium">{a.name || a.id}{a.name && a.name !== a.id && <span className="ml-1 text-xs text-muted-foreground">{a.id}</span>}</span>
+        className="rounded-md px-2 py-2 text-left hover:bg-muted aria-selected:bg-muted" onClick={() => pick(a.id)}>
+        <span>{a.name || a.id}{a.name && a.name !== a.id && <span className="ml-1 text-muted-foreground">{a.id}</span>}</span>
         <span className="block break-all text-muted-foreground">{a.user_id}</span>
       </button>)}
-      {manual && <button type="button" role="option" aria-selected={cursor === ids.length - 1} className="rounded-md p-2 text-left text-xs hover:bg-muted" onClick={() => pick(manual)}>{manual}</button>}
-      {!ids.length && <p className="p-2 text-xs text-muted-foreground">{t('mention.noMatch')}</p>}
+      {manual && <button type="button" role="option" aria-selected={cursor === ids.length - 1} className="rounded-md p-2 text-left hover:bg-muted" onClick={() => pick(manual)}>{manual}</button>}
+      {!ids.length && <p className="p-2 text-muted-foreground">{t('mention.noMatch')}</p>}
     </div>}
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 max-sm:gap-x-1 max-sm:[&>button]:px-1.5">
       {onFiles && <><Button type="button" variant="ghost" size="icon" className="size-8" disabled={busy || files.length >= 64} aria-label={t('attachment.upload')} title={t('attachment.uploadHint')} onClick={() => fileInput.current?.click()}><Paperclip className="size-4" /></Button><input ref={fileInput} type="file" multiple className="hidden" disabled={busy} aria-label={t('attachment.upload')} onChange={event => { const next=Array.from(event.target.files ?? []); event.target.value=''; onFiles(next); }} /></>}
 
       {allowAgents && !showAgentPicker && <Button type="button" variant="ghost" size="sm" disabled={busy || targets.length >= 8} aria-label={t('mention.choose')}
@@ -175,12 +175,12 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
           </div>
           <div className="mt-2 grid max-h-48 gap-1 overflow-y-auto">
             {matchingUsers.map(user =>
-              <button key={user.user_id} type="button" className="break-all rounded-md px-2 py-2 text-left text-sm hover:bg-muted" onClick={() => pickUser(user.user_id)}>{user.name || user.user_id}</button>)}
+              <button key={user.user_id} type="button" className="break-all rounded-md px-2 py-2 text-left hover:bg-muted" onClick={() => pickUser(user.user_id)}>{user.name || user.user_id}</button>)}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">{t('mention.userHint')}</p>
+          <p className="mt-2 text-muted-foreground">{t('mention.userHint')}</p>
         </PopoverContent>
       </Popover>}
-      {!comment && <span className="text-xs text-muted-foreground">{(allowAgents && targets.length) || userTargets.length ? t('mention.recipients', { agents: allowAgents ? targets.length : 0, users: userTargets.length }) : t('mention.note')}</span>}
+      {!comment && <span className="text-muted-foreground">{(allowAgents && targets.length) || userTargets.length ? t('mention.recipients', { agents: allowAgents ? targets.length : 0, users: userTargets.length }) : t('mention.note')}</span>}
       {children}
       <Button type="submit" size="icon" className="ml-auto size-8 rounded-full" disabled={busy || (!text.trim() && !files.length)} aria-label={t(comment ? 'issue.postComment' : 'conversation.send')}><ArrowUp /></Button>
     </div>

@@ -35,14 +35,14 @@ function NavigationOrder({ surface }: { surface: NavigationSurface }) {
   };
 
   return <>
-    <p className="text-sm text-muted-foreground">{t(surface === 'mobile' ? 'navigation.mobileDescription' : 'navigation.desktopDescription')}</p>
+    <p className="text-muted-foreground">{t(surface === 'mobile' ? 'navigation.mobileDescription' : 'navigation.desktopDescription')}</p>
     {save.isError && <div role="alert"><ErrorState error={save.error} /></div>}
     {entries.length > 0 && <ol className="divide-y rounded-xl border">
       {entries.map(({ id, icon: Icon, label }, index) => {
         const up = t('navigation.moveUp', { name: t(label) });
         const down = t('navigation.moveDown', { name: t(label) });
         const unpin = t('navigation.unpin', { name: t(label) });
-        return <li key={id} className="flex min-h-12 items-center gap-1 px-2 py-1 text-sm">
+        return <li key={id} className="flex min-h-12 items-center gap-1 px-2 py-1">
           <Icon className="mx-1 size-4 text-muted-foreground" strokeWidth={1.75} /><span className="min-w-0 flex-1 truncate">{t(label)}</span>
           <Button variant="ghost" size="icon" className="size-10" aria-label={up} title={up}
             disabled={!canEdit || index === 0} onClick={() => move(index, index - 1)}><ArrowUp /></Button>
@@ -54,11 +54,11 @@ function NavigationOrder({ surface }: { surface: NavigationSurface }) {
       })}
     </ol>}
     {unpinned.length > 0 && <section className="grid gap-2">
-      <h2 className="text-sm font-medium">{t('navigation.notPinned')}</h2>
+      <h2>{t('navigation.notPinned')}</h2>
       <ul className="divide-y rounded-xl border">
         {unpinned.map(({ id, icon: Icon, label }) => {
           const pin = t('navigation.pin', { name: t(label) });
-          return <li key={id} className="flex min-h-12 items-center gap-1 px-2 py-1 text-sm">
+          return <li key={id} className="flex min-h-12 items-center gap-1 px-2 py-1">
             <Icon className="mx-1 size-4 text-muted-foreground" strokeWidth={1.75} /><span className="min-w-0 flex-1 truncate">{t(label)}</span>
             <Button variant="ghost" size="icon" className="size-10" aria-label={pin} title={pin}
               disabled={!canEdit} onClick={() => save.mutate([...ids, id])}><Pin /></Button>

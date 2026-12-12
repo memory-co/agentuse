@@ -39,7 +39,7 @@ export function ResourceAccess(props: Props) {
   </Dialog>;
 }
 
-const selectStyle = 'min-w-0 rounded-md border bg-background px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring/50';
+const selectStyle = 'min-w-0 rounded-md border bg-background px-2 py-1.5 focus-visible:ring-2 focus-visible:ring-ring/50';
 
 function AccessDialog({ kind, owner, names, resource, value, onChange, close }: Props & { close: () => void }) {
   const t = useT();
@@ -67,9 +67,9 @@ function AccessDialog({ kind, owner, names, resource, value, onChange, close }: 
     </DialogHeader>
     {resource && query.isPending && <Loading />}
     {query.isError && <ErrorState error={query.error} />}
-    {grants && <fieldset disabled={save.isPending} className="flex min-w-0 flex-col gap-3 text-sm">
+    {grants && <fieldset disabled={save.isPending} className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="truncate font-medium" title={owner}>{person(owner)}</span>
+        <span className="truncate" title={owner}>{person(owner)}</span>
         <span className="shrink-0 text-muted-foreground">{t('access.owner')}</span>
       </div>
       <label className="flex items-center justify-between gap-2 border-y py-3">
@@ -94,7 +94,7 @@ function AccessDialog({ kind, owner, names, resource, value, onChange, close }: 
           <Button variant="ghost" size="icon-sm" type="button" aria-label={t('access.remove', { name: label })} onClick={() => update(subject)}><X /></Button>
         </div>;
       })}
-      {everyone && members.length > 0 && <p className="text-xs text-muted-foreground">{t('access.highest')}</p>}
+      {everyone && members.length > 0 && <p className="text-muted-foreground">{t('access.highest')}</p>}
     </fieldset>}
     {save.isError && <ErrorState error={save.error} />}
     <DialogFooter>

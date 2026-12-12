@@ -25,7 +25,7 @@ export function Users({ me }: { me: User }) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   return <section className="grid gap-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-xs font-medium tabular-nums text-muted-foreground">{users.isSuccess && t('users.memberCount', { count: filtered.length })}</span>
+      <span className="tabular-nums text-muted-foreground">{users.isSuccess && t('users.memberCount', { count: filtered.length })}</span>
       <div className="relative w-full sm:w-64">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input type="search" className="pl-8" value={search} onChange={event => setSearch(event.target.value)}
@@ -50,16 +50,16 @@ export function Users({ me }: { me: User }) {
             return <TableRow key={member.id}>
               <TableCell className="min-w-0 whitespace-normal">
                 <div className="flex items-center gap-2.5">
-                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{Array.from(member.name || member.id)[0]?.toUpperCase()}</span>
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">{Array.from(member.name || member.id)[0]?.toUpperCase()}</span>
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-1.5"><span className="break-all font-medium">{member.name || member.id}</span>{self && <span className="text-xs text-muted-foreground">{t('users.you')}</span>}</div>
-                    {detail !== member.name && <div className="text-xs break-all text-muted-foreground">{detail}</div>}
+                    <div className="flex flex-wrap items-center gap-x-1.5"><span className="break-all">{member.name || member.id}</span>{self && <span className="text-muted-foreground">{t('users.you')}</span>}</div>
+                    {detail !== member.name && <div className="break-all text-muted-foreground">{detail}</div>}
                   </div>
                 </div>
               </TableCell>
-              <TableCell className="hidden text-xs text-muted-foreground sm:table-cell"><time dateTime={joined.toISOString()}>{date.format(joined)}</time></TableCell>
+              <TableCell className="hidden text-muted-foreground sm:table-cell"><time dateTime={joined.toISOString()}>{date.format(joined)}</time></TableCell>
               <TableCell className="w-28">{self
-                ? <span className="inline-flex items-center gap-1.5 text-xs"><RoleIcon className="size-3.5 text-muted-foreground" />{t(member.role === 'admin' ? 'common.admin' : 'common.normalUser')}</span>
+                ? <span className="inline-flex items-center gap-1.5"><RoleIcon className="size-3.5 text-muted-foreground" />{t(member.role === 'admin' ? 'common.admin' : 'common.normalUser')}</span>
                 : <MemberRole value={member.role} disabled={change.isPending}
                   onChange={role => { if (role !== member.role) change.mutate({ id: member.id, role }); }} />}</TableCell>
               <TableCell className="w-10 text-right">{!self && <Confirm title={t('workspace.removeMember')} description={member.name || member.id} action={t('workspace.removeMember')}

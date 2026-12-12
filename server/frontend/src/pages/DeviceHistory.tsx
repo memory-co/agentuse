@@ -32,8 +32,8 @@ export function DeviceHistory({ device }: { device: Device }) {
 
   return <div className="min-w-0 space-y-3 border-t pt-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 className="text-sm font-medium">{t('devices.history')}</h4>
-      <div className="flex gap-2 text-xs">
+      <h4>{t('devices.history')}</h4>
+      <div className="flex gap-2">
         <select aria-label={t('devices.metrics')} value={metric} onChange={e => setMetric(e.target.value)}
           className="rounded-md border bg-background px-2 py-1.5">
           {Object.entries(options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -44,10 +44,10 @@ export function DeviceHistory({ device }: { device: Device }) {
         </select>
       </div>
     </div>
-    {samples.length === 0 ? <div className="grid h-32 place-items-center text-xs text-muted-foreground" aria-live="polite">
+    {samples.length === 0 ? <div className="grid h-32 place-items-center text-muted-foreground" aria-live="polite">
       {isPending ? <div className="h-full w-full animate-pulse rounded-lg bg-muted/50" /> : isError
         ? <button type="button" onClick={() => void refetch()}>{t('devices.historyError')}</button> : t('devices.noHistory')}
-    </div> : <div className="flex gap-3 text-xs text-muted-foreground">
+    </div> : <div className="flex gap-3 text-muted-foreground">
       <div className="flex h-28 flex-col justify-between text-right">{[max, max / 2, 0].map(v => <span key={v}>{text(v)}</span>)}</div>
       <div className="min-w-0 flex-1 px-1 pt-2">
         <div className="relative h-24 touch-pan-y border-y" onPointerLeave={() => setCursor(undefined)}

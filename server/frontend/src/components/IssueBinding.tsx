@@ -22,9 +22,9 @@ export function IssueBinding({ issueId, conversationId }: { issueId: number; con
       if (valid && !busy) bind.mutate({ id: issueId ?? Number(target), conversation_id: conversationId ?? target });
     }}>
       {conversations.isLoading && <Loading />}
-      <h2 className="text-sm font-semibold">{label}</h2>
-      <p className="text-sm text-muted-foreground">{t(issueId ? 'v4.unbound' : 'v4.unboundIssue')}</p>
-      <label className="grid gap-2 text-sm font-medium">
+      <h2>{label}</h2>
+      <p className="text-muted-foreground">{t(issueId ? 'v4.unbound' : 'v4.unboundIssue')}</p>
+      <label className="grid gap-2">
         {t(issueId ? 'v4.conversationID' : 'issue.number')}
         <Input value={value} onChange={event => setValue(event.target.value)} disabled={busy}
           inputMode={issueId ? 'text' : 'numeric'} list={issueId ? suggestions : undefined} />
@@ -34,7 +34,7 @@ export function IssueBinding({ issueId, conversationId }: { issueId: number; con
           <option key={conversation.id} value={conversation.id}>{conversation.title}</option>)}
       </datalist>}
       {bind.isError && <ErrorState error={bind.error} />}
-      <p className="text-xs text-muted-foreground">{t('v4.bindHint')}</p>
+      <p className="text-muted-foreground">{t('v4.bindHint')}</p>
       <div className="flex flex-wrap justify-end gap-2">
         {issueId && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() =>
           bind.mutate({ id: issueId, create_conversation: true })}>{t('v4.createLinked')}</Button>}

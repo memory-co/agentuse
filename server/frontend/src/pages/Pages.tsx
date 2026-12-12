@@ -19,7 +19,7 @@ import { PageTree } from '@/components/PageTree';
 
 type DTO = components['schemas'];
 type Page = DTO['Page'];
-const select = 'rounded-md border bg-background px-2 py-1.5 text-sm';
+const select = 'rounded-md border bg-background px-2 py-1.5';
 const example = (zh: boolean) => `import { Page, Grid, Stat, TimeSeries } from "@agentuse/ui"
 
 export default function Overview() {
@@ -49,7 +49,7 @@ function PageOrigin({ page }: { page: Page }) {
       rel="noopener noreferrer"
       title={label + ' · ' + page.conversation_id}
       aria-label={label}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-md p-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-md p-1 text-muted-foreground hover:text-foreground hover:underline"
     >
       <MessagesSquare className="size-4" />
       <span className="hidden sm:inline">{label}</span>
@@ -139,7 +139,7 @@ function PageList({
       renderName={(page, title) => (
         <>
           {title}
-          <span className="block text-xs font-normal text-muted-foreground">{page.name}</span>
+          <span className="block font-normal text-muted-foreground">{page.name}</span>
         </>
       )}
       fields={[
@@ -195,7 +195,7 @@ function PageList({
       empty={
         <div className="mx-auto mt-20 grid max-w-lg justify-items-center gap-3 text-center">
           <FileCode2 className="size-8" />
-          <h2 className="text-lg font-semibold text-foreground">
+          <h2 className="text-foreground">
             {zh ? '创建第一个数据页面' : 'Create your first dashboard'}
           </h2>
           <p>{zh ? '从设备监控示例开始，或上传 JSX 文件。' : 'Start with device metrics or upload JSX.'}</p>
@@ -238,12 +238,12 @@ function PageDetail({
         <Button size="icon" variant="ghost" aria-label={t('v4.allPages')} onClick={close}>
           <ArrowLeft />
         </Button>
-        <h1 className="min-w-0 flex-1 truncate font-semibold">{item?.title || t('nav.pages')}</h1>
+        <h1 className="min-w-0 flex-1 truncate">{item?.title || t('nav.pages')}</h1>
         {item && <PageOrigin page={item} />}
         <PageHelp />
         {item && (manage
           ? <ResourceAccess kind="pages" owner={item.owner} resource={{ ...item, id: item.name }} names={names} />
-          : <span className="text-xs text-muted-foreground"><RoleLabel resource={item} /></span>)}
+          : <span className="text-muted-foreground"><RoleLabel resource={item} /></span>)}
         {canReadSource && item && !!item.published && (
           <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
             <FileCode2 />
@@ -264,7 +264,7 @@ function PageDetail({
               <Loading />
             )
           ) : item && !canEdit ? (
-            <pre className="mx-auto max-w-6xl overflow-x-auto rounded-lg border bg-background p-4 text-sm">{head.data?.source}</pre>
+            <pre className="mx-auto max-w-6xl overflow-x-auto rounded-lg border bg-background p-4">{head.data?.source}</pre>
           ) : (
             <Editor
               key={`${item?.name ?? 'new'}-${item?.version ?? 0}`}
@@ -354,7 +354,7 @@ function Published({ item }: { item: Page }) {
         >
           <RefreshCw className="size-4" />
         </Button>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <label className="flex items-center gap-2 text-muted-foreground">
           <input type="checkbox" checked={refresh} onChange={(e) => setRefresh(e.target.checked)} />
           {zh ? '每 30 秒刷新' : 'Refresh every 30s'}
         </label>
@@ -464,7 +464,7 @@ function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; 
           onChange={(e) => setName(e.target.value)}
         />
         {!item && <ResourceAccess kind="pages" names={names} owner={owner} value={access} onChange={setAccess} />}
-        <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
+        <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2">
           <Upload className="size-4" />
           {zh ? '上传 JSX' : 'Upload JSX'}
           <input
@@ -482,13 +482,13 @@ function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; 
         <div className="grid min-w-0 content-start gap-3">
           <textarea
             spellCheck={false}
-            className="min-h-80 w-full rounded-xl border bg-background p-4 font-mono text-[13px] leading-6 xl:min-h-[48vh]"
+            className="min-h-80 w-full rounded-xl border bg-background p-4 font-mono leading-6 xl:min-h-[48vh]"
             aria-label="JSX"
             value={source}
             onChange={(e) => setSource(e.target.value)}
           />
-          <fieldset className="grid gap-2 rounded-xl border bg-background p-4 text-sm">
-            <legend className="px-1 font-semibold">{zh ? '数据源' : 'Data sources'}</legend>
+          <fieldset className="grid gap-2 rounded-xl border bg-background p-4">
+            <legend className="px-1">{zh ? '数据源' : 'Data sources'}</legend>
             {assets.data
               ?.filter((a) => a.code && a.access_role !== 'viewer')
               .map((a) => {

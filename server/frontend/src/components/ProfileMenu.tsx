@@ -13,7 +13,7 @@ import type { Workspace } from '@/services/workspaces';
 
 function ProfileAvatar({ name }: { name: string }) {
   const initial = Array.from(name.trim())[0]?.toUpperCase() || '?';
-  return <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{initial}</span>;
+  return <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground">{initial}</span>;
 }
 
 type ProfileMenuProps = {
@@ -37,7 +37,7 @@ export function ProfileMenu({ me, workspace, workspaces, canCreate, settingsActi
       side={mobile ? 'bottom' : 'right'} align="end" sideOffset={8}>
       {mobile ? <MobileProfileOptions me={me} workspace={workspace} workspaces={workspaces} canCreate={canCreate} onSelect={close} /> : <>
         <div className="flex items-center gap-2.5 border-b px-2.5 py-2.5">
-          {avatar}<PopoverTitle className="min-w-0 truncate font-semibold">{me.name || me.id}</PopoverTitle>
+          {avatar}<PopoverTitle className="min-w-0 truncate">{me.name || me.id}</PopoverTitle>
         </div>
         <WorkspacePicker {...workspaceOptions} />
       </>}
@@ -59,7 +59,7 @@ function MobileProfileOptions({ me, workspace, workspaces, canCreate, onSelect }
     <ProfileAvatar name={me.name.trim() || me.id} />
     <span className="grid min-w-0 flex-1">
       <span className="truncate font-semibold">{me.name || me.id}</span>
-      <span className="truncate text-xs text-muted-foreground">{me.email}</span>
+      <span className="truncate text-muted-foreground">{me.email}</span>
     </span>
   </>;
   return <>
@@ -73,7 +73,7 @@ function MobileProfileOptions({ me, workspace, workspaces, canCreate, onSelect }
         aria-label={workspace ? t('workspace.switchCurrent', { name: workspace.name }) : t('workspace.switch')}>
         <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span>{t('workspace.title')}</span>
-        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{workspace?.name}</span>
+        <span className="ml-auto min-w-0 truncate text-muted-foreground">{workspace?.name}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
       </summary>
       <div className="px-1 pb-1 [&_button]:min-h-9">

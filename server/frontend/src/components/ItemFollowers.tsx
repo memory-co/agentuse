@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n';
 import { useItemFollowers, useSetItemFollower, type ItemFollowLevel } from '@/services/issues';
 import { useCurrentUser } from '@/services/session';
 
-const selectClass = 'min-w-0 max-w-full rounded-md border bg-card px-2 py-1.5 text-sm';
+const selectClass = 'min-w-0 max-w-full rounded-md border bg-card px-2 py-1.5';
 
 export function ItemFollowers({ id }: { id: number }) {
   const t = useT();
@@ -23,19 +23,19 @@ export function ItemFollowers({ id }: { id: number }) {
     <option value="conversation">{labels.conversation}</option>
   </>;
   return <div className="grid gap-3">
-    <p className="text-xs text-muted-foreground">{t('item.followHelp')}</p>
+    <p className="text-muted-foreground">{t('item.followHelp')}</p>
     {people.length ? <ul className="divide-y rounded-lg border">
       {people.map(person => <li key={person.user_id} className="grid min-w-0 gap-1.5 p-2.5">
-        <span className="break-words text-sm font-medium">{person.name || person.user_id}</span>
+        <span className="break-words">{person.name || person.user_id}</span>
         {canManage || person.user_id === currentUser ? <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <select aria-label={t('item.personLevel', { name: person.name || person.user_id })} className={selectClass} value={person.level}
             disabled={change.isPending} onChange={event => change.mutate({ userID: person.user_id, level: event.target.value as ItemFollowLevel })}>
             {levelOptions}
           </select>
           <Button variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate({ userID: person.user_id })}>{t('item.unfollow')}</Button>
-        </div> : <span className="text-xs text-muted-foreground">{labels[person.level]}</span>}
+        </div> : <span className="text-muted-foreground">{labels[person.level]}</span>}
       </li>)}
-    </ul> : <p className="text-sm text-muted-foreground">{t('item.noFollowers')}</p>}
+    </ul> : <p className="text-muted-foreground">{t('item.noFollowers')}</p>}
     {canManage && candidates.length > 0 && <form className="grid min-w-0 gap-2" onSubmit={event => {
       event.preventDefault();
       if (candidate) change.mutate({ userID: candidate, level }, { onSuccess: () => setCandidate('') });

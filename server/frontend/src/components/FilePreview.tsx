@@ -13,7 +13,7 @@ export const imageLimit = 16 * 1024 * 1024;
 export const isPreviewImage = (file: PreviewFile) => /^image\/(png|jpeg|gif|webp|avif)$/.test(file.content_type);
 
 function Notice({ message }: { message: string }) {
-  return <p role="status" className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">{message}</p>;
+  return <p role="status" className="grid h-full place-items-center p-6 text-center text-muted-foreground">{message}</p>;
 }
 
 function PreviewFailure() {
@@ -75,7 +75,7 @@ function TextPreview({ file }: { file: PreviewFile }) {
       void query.fetchNextPage();
     }
   }}>
-    <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-6 sm:text-sm">{query.data.pages.map(chunk => chunk.text)}</pre>
+    <pre className="whitespace-pre-wrap break-words font-mono leading-6">{query.data.pages.map(chunk => chunk.text)}</pre>
     {query.hasNextPage && <div className="mt-4 flex justify-center">
       <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
         {t(query.isFetching ? 'common.loading' : 'preview.more')}
@@ -88,8 +88,8 @@ function ZIPPreview({ file }: { file: PreviewFile }) {
   const t = useT();
   const [dir, setDir] = useState('');
   const folders = dir ? dir.split('/') : [];
-  return <div className="flex h-full min-h-0 flex-col text-sm">
-    <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-2 text-xs" aria-label={t('preview.archive')}>
+  return <div className="flex h-full min-h-0 flex-col">
+    <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-2" aria-label={t('preview.archive')}>
       <Button size="sm" variant="ghost" onClick={() => setDir('')}><Archive />{t('preview.archive')}</Button>
       {folders.map((folder, i) => <span className="flex shrink-0 items-center gap-1" key={i}>
         <ChevronRight className="size-3 text-muted-foreground" />
@@ -111,16 +111,16 @@ function ZIPDirectory({ dir, file, onOpen }: { dir: string; file: PreviewFile; o
   const next = data.next_cursor;
   return <>
     <div className="min-h-0 flex-1 overflow-auto" key={cursors.length}>
-      <table className="w-full table-fixed text-left text-xs tabular-nums">
+      <table className="w-full table-fixed text-left tabular-nums">
         <thead className="sticky top-0 bg-muted text-muted-foreground">
-          <tr><th className="px-4 py-2 font-medium">{t('preview.name')}</th>
-            <th className="w-24 px-2 text-right font-medium sm:w-32">{t('preview.size')}</th>
-            <th className="w-24 pr-4 text-right font-medium sm:w-32">{t('preview.compressed')}</th></tr>
+          <tr><th className="px-4 py-2">{t('preview.name')}</th>
+            <th className="w-24 px-2 text-right sm:w-32">{t('preview.size')}</th>
+            <th className="w-24 pr-4 text-right sm:w-32">{t('preview.compressed')}</th></tr>
         </thead>
         <tbody className="divide-y">{data.entries.map(entry => <tr key={entry.name} className="hover:bg-muted/40">
           <td className="px-4 py-2">
             {entry.kind === 'directory'
-              ? <button className="flex w-full items-center gap-2 rounded text-left font-medium hover:underline" onClick={() => onOpen(dir ? dir + '/' + entry.name : entry.name)}>
+              ? <button className="flex w-full items-center gap-2 rounded text-left hover:underline" onClick={() => onOpen(dir ? dir + '/' + entry.name : entry.name)}>
                 <Folder className="size-4 shrink-0" /><span className="break-all">{entry.name}</span></button>
               : <span className="flex items-center gap-2"><File className="size-4 shrink-0 text-muted-foreground" /><span className="break-all">{entry.name}</span></span>}
           </td>
@@ -129,7 +129,7 @@ function ZIPDirectory({ dir, file, onOpen }: { dir: string; file: PreviewFile; o
         </tr>)}</tbody>
       </table>
     </div>
-    {(next || cursors.length > 0) && <div className="flex shrink-0 items-center justify-center gap-3 border-t py-1.5 text-xs">
+    {(next || cursors.length > 0) && <div className="flex shrink-0 items-center justify-center gap-3 border-t py-1.5">
       <Button size="icon-sm" variant="ghost" aria-label={t('preview.previous')} disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}><ChevronLeft /></Button>
       <span aria-live="polite">{cursors.length + 1}</span>
       <Button size="icon-sm" variant="ghost" aria-label={t('preview.next')} disabled={!next} onClick={() => next && setCursors([...cursors, next])}><ChevronRight /></Button>

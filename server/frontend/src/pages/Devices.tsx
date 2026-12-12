@@ -87,7 +87,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
     renderName={(device, name) => <>
       <span className="block max-w-[58vw] truncate md:max-w-48 min-[90rem]:max-w-36 2xl:max-w-40" title={name}>{name}</span>
       <DeviceUsageSummary device={device} />
-      {device.status !== 'pending' && <span className="mt-1 grid gap-0.5 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere] min-[90rem]:hidden">
+      {device.status !== 'pending' && <span className="mt-1 grid gap-0.5 font-normal text-muted-foreground [overflow-wrap:anywhere] min-[90rem]:hidden">
         {device.hostname && device.hostname !== name && <span>{t('devices.hostname')} · {device.hostname}</span>}
         <span>{t('devices.localIP')} · {device.local_ip[0] || '—'}{device.local_ip.length > 1 && ` +${device.local_ip.length - 1}`}</span>
         <span>{t('devices.publicIPv4')} · {device.public_ipv4 || '—'}</span>
@@ -120,10 +120,10 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
         </DialogHeader>
         {createdId ? createdCommand && <CopyBlock text={createdCommand} copyLabel={t('devices.copySetup')} />
           : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate({ name, access }); }}>
-            <label className="grid gap-1.5 text-sm">{t('common.name')}
+            <label className="grid gap-1.5">{t('common.name')}
               <Input placeholder={t('devices.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
             </label>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span>{t('devices.infoAccess')}</span>
               <ResourceAccess kind="devices" owner={me.id} names={people.names} value={access} onChange={setAccess} />
             </div>
@@ -139,7 +139,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
       { key: 'local_ip', wide: true, label: t('devices.localIP'), value: device =>
         <span className="flex items-center gap-1.5 tabular-nums" title={device.local_ip.join(', ')}>
           <span className="max-w-28 truncate 2xl:max-w-32">{device.local_ip[0] || '—'}</span>
-          {device.local_ip.length > 1 && <span className="text-xs text-muted-foreground">+{device.local_ip.length - 1}</span>}
+          {device.local_ip.length > 1 && <span className="text-muted-foreground">+{device.local_ip.length - 1}</span>}
         </span> },
       { key: 'public_ipv4', wide: true, label: t('devices.publicIPv4'), value: device =>
         <span className="whitespace-nowrap tabular-nums">{device.public_ipv4 || '—'}</span> },
@@ -174,9 +174,9 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       <div className="grid min-w-0 gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone={tone}>{label}</StatusBadge>
-          {d.status !== 'pending' && <span className="text-sm text-muted-foreground">{t('devices.clientVersion', { version: d.client_version || t('devices.versionUnknown') })}</span>}
+          {d.status !== 'pending' && <span className="text-muted-foreground">{t('devices.clientVersion', { version: d.client_version || t('devices.versionUnknown') })}</span>}
         </div>
-        <CardDescription className="break-words text-xs tabular-nums [overflow-wrap:anywhere]">{meta}</CardDescription>
+        <CardDescription className="break-words tabular-nums [overflow-wrap:anywhere]">{meta}</CardDescription>
       </div>
       {canManage && <div className="flex flex-wrap gap-2">
         {canUpgradeDevice(d) && hasNewerRelease(d.client_version, latest) &&
@@ -195,59 +195,59 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       {reset.isError && <ErrorState error={reset.error} />}
       {upgrade.isError && <ErrorState error={upgrade.error} />}
       {del.isError && <ErrorState error={del.error} />}
-      {d.status !== 'pending' && <dl className="mb-4 grid grid-cols-1 gap-4 border-b pb-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
+      {d.status !== 'pending' && <dl className="mb-4 grid grid-cols-1 gap-4 border-b pb-4 [overflow-wrap:anywhere] sm:grid-cols-2">
         <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.hostname')}</dt>
+          <dt className="mb-1 text-muted-foreground">{t('devices.hostname')}</dt>
           <dd>{d.hostname || '—'}</dd>
         </div>
         <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.sn')}</dt>
-          <dd className="break-all font-mono text-[13px]">{d.sn || '—'}</dd>
+          <dt className="mb-1 text-muted-foreground">{t('devices.sn')}</dt>
+          <dd className="break-all font-mono">{d.sn || '—'}</dd>
         </div>
         <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.localIP')}</dt>
-          {d.local_ip.length ? d.local_ip.map(ip => <dd key={ip} className="text-[13px] tabular-nums">{ip}</dd>) : <dd>—</dd>}
+          <dt className="mb-1 text-muted-foreground">{t('devices.localIP')}</dt>
+          {d.local_ip.length ? d.local_ip.map(ip => <dd key={ip} className="tabular-nums">{ip}</dd>) : <dd>—</dd>}
         </div>
         <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.publicIPv4')}</dt>
-          <dd className="text-[13px] tabular-nums">{d.public_ipv4 || '—'}</dd>
+          <dt className="mb-1 text-muted-foreground">{t('devices.publicIPv4')}</dt>
+          <dd className="tabular-nums">{d.public_ipv4 || '—'}</dd>
         </div>
         <div>
-          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.publicIPv6')}</dt>
-          <dd className="text-[13px] tabular-nums">{d.public_ipv6 || '—'}</dd>
+          <dt className="mb-1 text-muted-foreground">{t('devices.publicIPv6')}</dt>
+          <dd className="tabular-nums">{d.public_ipv6 || '—'}</dd>
         </div>
       </dl>}
       {d.status !== 'pending' && <DeviceMetrics device={d} />}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="font-medium">{t('devices.infoAccess')}</span>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <span>{t('devices.infoAccess')}</span>
         {canManage ? <ResourceAccess kind="devices" owner={d.user_id} names={names} resource={d} /> : <RoleLabel resource={d} />}
       </div>
-      {canManage && releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-sm text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
-      {d.client_upgrade && <div className="mb-2 space-y-1 text-sm">
+      {canManage && releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
+      {d.client_upgrade && <div className="mb-2 space-y-1">
         <StatusBadge tone={d.client_upgrade.status === 'failed' ? 'bad' : isDeviceUpgrading(d) ? 'run' : 'ok'}>
           {t(`devices.upgrade.${d.client_upgrade.status}`, { version: d.client_upgrade.target_version })}
         </StatusBadge>
         {d.client_upgrade.error && <p className="break-words text-destructive">{d.client_upgrade.error}</p>}
       </div>}
-      {canManage && d.status === 'online' && !d.client_version && <p className="mb-2 text-sm text-muted-foreground">{t('devices.upgradeLegacy')}</p>}
+      {canManage && d.status === 'online' && !d.client_version && <p className="mb-2 text-muted-foreground">{t('devices.upgradeLegacy')}</p>}
       {d.status === 'pending' ? setupCommand ? <div className="grid min-w-0 gap-3">
         <div className="space-y-1">
-          <h3 className="text-sm font-medium">{t('devices.setupTitle')}</h3>
-          <p className="text-sm text-muted-foreground">{t('devices.runSetup')}</p>
+          <h3>{t('devices.setupTitle')}</h3>
+          <p className="text-muted-foreground">{t('devices.runSetup')}</p>
         </div>
         <CopyBlock text={setupCommand} copyLabel={t('devices.copySetup')} />
-      </div> : canManage && <p className="text-sm text-muted-foreground">{t('devices.awaitImport')}</p> : d.harnesses.length ? <div>
-        <h3 className="text-sm font-medium">{t('devices.harnessAccess')}</h3>
-        {owner && <p className="mt-1 mb-2 text-xs text-muted-foreground">{t('devices.harnessHint')}</p>}
+      </div> : canManage && <p className="text-muted-foreground">{t('devices.awaitImport')}</p> : d.harnesses.length ? <div>
+        <h3>{t('devices.harnessAccess')}</h3>
+        {owner && <p className="mt-1 mb-2 text-muted-foreground">{t('devices.harnessHint')}</p>}
         {setScope.isError && <ErrorState error={setScope.error} />}
         <div className="divide-y">
-          {d.harnesses.map(h => <div key={h.harness} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5 text-sm">
+          {d.harnesses.map(h => <div key={h.harness} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5">
             <div className="flex min-w-0 items-center gap-2">
               <CliIcon id={h.harness} />
               <div className="min-w-0 [overflow-wrap:anywhere]">
-                <span className="font-medium">{h.harness}</span>
-                {h.version && <span className="ml-2 text-xs text-muted-foreground">{h.version}</span>}
-                {!h.available && <span className="text-xs text-muted-foreground">{t('devices.notDetected')}</span>}
+                <span>{h.harness}</span>
+                {h.version && <span className="ml-2 text-muted-foreground">{h.version}</span>}
+                {!h.available && <span className="text-muted-foreground">{t('devices.notDetected')}</span>}
               </div>
             </div>
             {owner ? <Select items={scopes} value={h.scope} disabled={setScope.isPending}
@@ -259,10 +259,10 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
                 <SelectItem value="private">{scopes.private}</SelectItem>
                 <SelectItem value="namespace">{scopes.namespace}</SelectItem>
               </SelectContent>
-            </Select> : <span className="text-xs text-muted-foreground">{h.scope === 'private' ? t('access.private') : scopes.namespace}</span>}
+            </Select> : <span className="text-muted-foreground">{h.scope === 'private' ? t('access.private') : scopes.namespace}</span>}
           </div>)}
         </div>
-      </div> : <p className="text-sm text-muted-foreground">{t('devices.noHarnesses')}</p>}
+      </div> : <p className="text-muted-foreground">{t('devices.noHarnesses')}</p>}
     </CardContent>
   </Card>
   <DevicePorts device={d} names={names} owner={me.id === d.user_id} />

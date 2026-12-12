@@ -5,6 +5,19 @@
 @custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
 @custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
+/* Keep the typography scale shared by pages and shadcn components. */
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --text-*: initial;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-nav: 0.75rem;
+  --text-nav--line-height: 1rem;
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-semibold: 600;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -114,12 +127,18 @@
     --sidebar-foreground: #cfcfd5;
   }
   * { @apply border-border; }
-  body {
-    @apply bg-background text-foreground;
-    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  }
+  body { @apply bg-background text-body font-normal text-foreground; }
+  h1, h2, h3, h4, h5, h6, th, legend, strong, b, optgroup, [role="heading"] { @apply font-semibold; }
+  button, input, select, textarea { @apply font-normal; }
+  small, sub, sup { font-size: inherit; }
   svg { flex-shrink: 0; }
 }
+
+/* Sonner injects its own unlayered type styles. */
+[data-sonner-toaster] { font-family: inherit; }
+[data-sonner-toast][data-styled="true"],
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] { @apply text-body; }
+[data-sonner-toast] [data-title] { @apply font-semibold; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
@@ -160,7 +179,7 @@
     .pane-progress-segment, .loading-dots ellipse { animation: none; }
   }
   .workspace-table th {
-    @apply h-9 bg-panel px-4 text-xs font-medium text-muted-foreground;
+    @apply h-9 bg-panel px-4 text-muted-foreground;
   }
   .workspace-table td {
     @apply px-4 py-2;
@@ -179,37 +198,30 @@
 
   .markdown {
     --prose-spacing: 0.75rem;
-    font-size: 0.9375rem;
     line-height: 1.7;
   }
   .markdown[data-density="compact"] {
     --prose-spacing: 0.625rem;
-    font-size: 0.875rem;
     line-height: 1.65;
   }
   .markdown:lang(zh) { line-height: 1.75; }
   .markdown > :first-child { margin-top: 0; }
   .markdown > :last-child { margin-bottom: 0; }
   .markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre, .markdown .markdown-table { margin-block: var(--prose-spacing); }
-  .markdown h1 { @apply mb-2 mt-6 text-2xl font-semibold leading-tight; }
-  .markdown h2 { @apply mb-2 mt-6 text-xl font-semibold leading-snug; }
-  .markdown h3 { @apply mb-2 mt-5 text-lg font-semibold leading-snug; }
-  .markdown h4, .markdown h5, .markdown h6 { @apply mb-2 mt-5 font-semibold; }
-  .markdown[data-density="compact"] h1 { @apply text-xl; }
-  .markdown[data-density="compact"] h2 { @apply text-lg; }
-  .markdown[data-density="compact"] h3 { @apply text-base; }
+  .markdown h1, .markdown h2 { @apply mb-2 mt-6 leading-snug; }
+  .markdown h3, .markdown h4, .markdown h5, .markdown h6 { @apply mb-2 mt-5 leading-snug; }
   .markdown ul { @apply list-disc space-y-1 pl-6; }
   .markdown ol { @apply list-decimal space-y-1 pl-6; }
   .markdown li > p { @apply my-1; }
   .markdown blockquote { @apply border-l-2 border-input pl-4 text-muted-foreground; }
   .markdown a { @apply text-link underline decoration-link/45 underline-offset-3 hover:decoration-link; }
-  .markdown pre { @apply overflow-x-auto rounded-lg border bg-panel p-4 text-[0.8125rem] leading-6; overflow-wrap: normal; }
-  .markdown code { @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]; }
-  .markdown pre code { @apply rounded-none bg-transparent p-0; font-size: inherit; }
+  .markdown pre { @apply overflow-x-auto rounded-lg border bg-panel p-4 leading-6; overflow-wrap: normal; }
+  .markdown code { @apply rounded bg-muted px-1.5 py-0.5 font-mono; }
+  .markdown pre code { @apply rounded-none bg-transparent p-0; }
   .markdown-table { @apply overflow-x-auto rounded-lg border; }
-  .markdown table { @apply w-full border-collapse text-left text-sm; }
+  .markdown table { @apply w-full border-collapse text-left; }
   .markdown th, .markdown td { @apply border-b px-3 py-2.5 align-top sm:px-4; }
-  .markdown th { @apply bg-panel font-semibold; }
+  .markdown th { @apply bg-panel; }
   .markdown tbody tr:last-child td { @apply border-b-0; }
   .markdown hr { @apply my-4 border-border; }
   .markdown img { @apply h-auto max-w-full rounded; }

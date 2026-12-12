@@ -2,6 +2,12 @@
 
 React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/ui base-nova、Base UI、Lucide 和 Sonner。构建产物 `dist/` 由 `embed.go` 嵌进 agentuse-server，在 `/` 托管。
 
+## 界面排版
+
+字号和字重统一在 [src/index.css](src/index.css) 的 Tailwind 主题中维护。默认浏览器设置下，桌面一级导航和手机底栏使用 `text-nav`（12px），其他内容继承 `body` 的 `text-body`（14px）。标题、表头和消息发送人用 600，正文和控件用 400。
+
+新增页面优先使用语义化标题，普通文字直接继承样式。调整组件大小时用内边距、间距和行高，选中状态用背景色和文字颜色。引入 shadcn 组件时去掉自带的字号和字重覆盖。
+
 ## 页面
 
 页面 URL 以工作区 ID 开头。例如 `/default/explorer` 打开探索，`/default/explorer/conversations/<id>` 打开会话，`/default/agents` 打开智能体。Server 在这些路径上返回前端入口，支持直接打开和刷新。旧版书签中的 hash 路由会转换为新路径。工作区 API 路径仍是 `/api/workspaces/<workspace_id>/…`。

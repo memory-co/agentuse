@@ -31,20 +31,21 @@ export function Explore({ children, active, onCreated }: {
     <WorkspaceSidebar className="p-3 pt-4">{close => <>
         <div className="mb-4 flex items-center gap-1">
           <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={!overview && !children ? 'secondary' : 'ghost'} size="sm"
+            className="h-auto min-h-7 shrink py-0.5 text-left whitespace-normal"
             onClick={() => { setOverview(false); close?.(); }}><Plus />{t('v4.start')}</Button>
           <HelpLink section="explorer" iconOnly onClick={close} />
           <Button render={<a href={workspaceHref('/explore')} />} nativeButton={false} variant={showOverview ? 'secondary' : 'ghost'} size="icon-sm"
             aria-label={t('v4.usage')} title={t('v4.usage')} aria-current={showOverview ? 'page' : undefined}
             onClick={() => { setOverview(true); close?.(); }}><ChartNoAxesColumnIncreasing /></Button>
         </div>
-        <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('v4.inbox')}</h2>
+        <h2 className="mb-1 px-2 text-muted-foreground">{t('v4.inbox')}</h2>
         {(inbox.isPending || itemInbox.isPending) && <Loading />}
         {inbox.isError && <ErrorState error={inbox.error} />}
         <ul className="space-y-0.5">
           {entries.map(({ conversation, unread, unread_count }) => <li key={conversation.id}>
-            <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', active === conversation.id && 'bg-accent font-medium')}
+            <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent', active === conversation.id && 'bg-accent')}
               href={workspaceHref('/explore/conversations/' + encodeURIComponent(conversation.id))} onClick={() => close?.()} aria-current={active === conversation.id ? 'page' : undefined}>
-              <span className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}>{conversation.title || t('nav.new')}</span>
+              <span className="min-w-0 flex-1 truncate">{conversation.title || t('nav.new')}</span>
               {unread && <UnreadDot label={`${t('conversation.unread')} · ${unread_count}`} />}
               {!unread && conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />}
             </a>
@@ -53,15 +54,15 @@ export function Explore({ children, active, onCreated }: {
         {itemInbox.isError && <ErrorState error={itemInbox.error} />}
         {readItem.isError && <ErrorState error={readItem.error} />}
         {!!itemInbox.data?.length && <section className="mt-4">
-          <h2 className="mb-1 px-2 text-xs font-medium text-muted-foreground">{t('item.followedActivity')}</h2>
+          <h2 className="mb-1 px-2 text-muted-foreground">{t('item.followedActivity')}</h2>
           <ul className="space-y-0.5">
             {itemInbox.data.map(item => <li key={item.item_id + ":" + item.kind}>
-              <a className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+              <a className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent"
                 href={workspaceHref(item.conversation_id ? '/explore/conversations/' + encodeURIComponent(item.conversation_id) : '/issues/' + item.item_id)}
                 onClick={() => { if (item.unread) readItem.mutate({ id: item.item_id, seq: item.activity_seq, kind: item.kind }); close?.(); }}>
                 <div className="min-w-0 flex-1">
-                  <div className={cn('truncate', item.unread && 'font-semibold')}>{item.title}</div>
-                  <div className="text-xs text-muted-foreground">{t(item.kind === 'updates' ? 'item.updateActivity' : 'item.conversationActivity')}</div>
+                  <div className="truncate">{item.title}</div>
+                  <div className="text-muted-foreground">{t(item.kind === 'updates' ? 'item.updateActivity' : 'item.conversationActivity')}</div>
                 </div>
                 {item.unread && <span title={t('conversation.unread')} className="size-2 shrink-0 rounded-full bg-primary">
                   <span className="sr-only">{t('conversation.unread')}</span>
@@ -74,7 +75,7 @@ export function Explore({ children, active, onCreated }: {
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <LoadingScope>
         {children ?? <>
-          <header className="workspace-pane-header flex-nowrap"><span className="text-sm font-semibold">{t('nav.explore')}</span></header>
+          <header className="workspace-pane-header flex-nowrap"><span className="font-semibold">{t('nav.explore')}</span></header>
           {showOverview ? <Overview conversations={entries.map(entry => entry.conversation)} />
             : <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"><NewConversation onCreated={onCreated} /></div>}
         </>}
@@ -103,26 +104,26 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
   const hasUsage = activity.some(day => day.input_tokens !== null || day.output_tokens !== null);
   const attention = inbox.filter(item => item.status === 'waiting' || item.status === 'running');
   return <div className="min-h-0 flex-1 overflow-auto"><section className="mx-auto grid w-full max-w-4xl gap-5 p-5 sm:p-8">
-    <h1 className="text-2xl font-semibold">{t('v4.myOverview')}</h1>
+    <h1>{t('v4.myOverview')}</h1>
     <dl aria-label={t('v4.overviewCounts')} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      <div className="rounded-lg border p-4"><dt className="text-xs text-muted-foreground">{t('v4.all')}</dt><dd className="text-2xl tabular-nums">{total}</dd></div>
+      <div className="rounded-lg border p-4"><dt className="text-muted-foreground">{t('v4.all')}</dt><dd className="tabular-nums">{total}</dd></div>
       {statuses.map(status => <div key={status} className="rounded-lg border p-4">
-        <dt className="text-xs text-muted-foreground">{statusLabel(status)}</dt><dd className="text-2xl tabular-nums">{conversations[status] ?? 0}</dd>
+        <dt className="text-muted-foreground">{statusLabel(status)}</dt><dd className="tabular-nums">{conversations[status] ?? 0}</dd>
       </div>)}
     </dl>
     <section className="min-w-0 rounded-lg border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t('v4.tokenActivity')} <span className="ml-2 text-xs font-normal text-muted-foreground">{t('v4.weeks')} · UTC</span></h2>
+        <h2>{t('v4.tokenActivity')} <span className="ml-2 font-normal text-muted-foreground">{t('v4.weeks')} · UTC</span></h2>
         <div className="flex flex-wrap gap-1">
           {(['daily', 'weekly', 'total'] as const).map(view => <Button key={view} size="sm"
             variant={view === period ? 'secondary' : 'ghost'} aria-pressed={view === period} onClick={() => setPeriod(view)}>{t(`v4.${view}`)}</Button>)}
         </div>
       </div>
-      {!hasUsage ? <p className="mt-3 text-sm text-muted-foreground">{t('v4.noUsage')}</p>
-        : period === 'total' ? <dl className="mt-3 flex flex-wrap gap-4 text-sm">
-          <div><dt>{t('run.tokenInput')}</dt><dd className="font-semibold tabular-nums">{activity.some(day => day.input_tokens !== null)
+      {!hasUsage ? <p className="mt-3 text-muted-foreground">{t('v4.noUsage')}</p>
+        : period === 'total' ? <dl className="mt-3 flex flex-wrap gap-4">
+          <div><dt>{t('run.tokenInput')}</dt><dd className="tabular-nums">{activity.some(day => day.input_tokens !== null)
             ? activity.reduce((sum, day) => sum + (day.input_tokens ?? 0), 0).toLocaleString(locale) : '—'}</dd></div>
-          <div><dt>{t('run.tokenOutput')}</dt><dd className="font-semibold tabular-nums">{activity.some(day => day.output_tokens !== null)
+          <div><dt>{t('run.tokenOutput')}</dt><dd className="tabular-nums">{activity.some(day => day.output_tokens !== null)
             ? activity.reduce((sum, day) => sum + (day.output_tokens ?? 0), 0).toLocaleString(locale) : '—'}</dd></div>
         </dl> : period === 'weekly' ? <div className="mt-4 flex h-24 items-end gap-1" aria-label={t('v4.weekly')}>
           {weeks.map(week => <div key={week.start} role="img" aria-label={date.format(week.start * 1000) + ' · ' + week.count.toLocaleString(locale)}
@@ -141,10 +142,10 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
         </div>}
     </section>
     {attention.length > 0 && <section className="rounded-lg border p-4">
-      <h2 className="mb-2 text-sm font-semibold">{t('v4.attention')}</h2>
+      <h2 className="mb-2">{t('v4.attention')}</h2>
       <ul className="divide-y">{attention.map(item => <li key={item.id}>
-        <a className="flex items-center justify-between gap-2 py-2 text-sm hover:underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.id))}>
-          <span>{item.title || t('nav.new')}</span><span className="text-xs text-muted-foreground">{statusLabel(item.status)}</span>
+        <a className="flex items-center justify-between gap-2 py-2 hover:underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.id))}>
+          <span>{item.title || t('nav.new')}</span><span className="text-muted-foreground">{statusLabel(item.status)}</span>
         </a>
       </li>)}</ul>
     </section>}

@@ -83,7 +83,7 @@ export function ViewFilterBar({ filters, fields, onChange, results, leading, tri
   }
 
   return <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-muted-foreground">
       {leading}
       {results}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={t('view.activeFilters')}>
@@ -99,10 +99,10 @@ export function ViewFilterBar({ filters, fields, onChange, results, leading, tri
       }}>
         <PopoverTrigger render={<Button ref={triggerRef} size="sm" variant="outline" />}>
           <Filter />{t('v4.filters')}
-          {count > 0 && <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{count}</span>}
+          {count > 0 && <span className="rounded-full bg-muted px-1.5 tabular-nums">{count}</span>}
         </PopoverTrigger>
         <PopoverContent align="end" className="max-h-(--available-height) w-[min(29rem,calc(100vw-1.5rem))] gap-0 overflow-y-auto p-0">
-          <PopoverTitle className="border-b px-4 py-3 text-sm font-semibold">{t('v4.filters')}</PopoverTitle>
+          <PopoverTitle className="border-b px-4 py-3">{t('v4.filters')}</PopoverTitle>
           <form onSubmit={event => {
             event.preventDefault();
             if (!complete) return;
@@ -112,7 +112,7 @@ export function ViewFilterBar({ filters, fields, onChange, results, leading, tri
           }}>
             <div className="grid gap-2 px-4 py-3">
               {draft.map((group, groupIndex) => <div key={groupIndex} className="grid min-w-0 gap-2">
-                {groupIndex > 0 && <div className="flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
+                {groupIndex > 0 && <div className="flex items-center gap-2 px-1 text-muted-foreground">
                   <span className="h-px flex-1 bg-border" />{t('view.filterOr')}<span className="h-px flex-1 bg-border" />
                 </div>}
                 <div role="group" aria-label={t('view.filterGroup', { number: groupIndex + 1 })}
@@ -123,7 +123,7 @@ export function ViewFilterBar({ filters, fields, onChange, results, leading, tri
                     const options = value && !available.some(item => item.value === value)
                       ? [...available, { value, label: value }] : available;
                     return <div key={conditionIndex} className="grid min-w-0 gap-1">
-                      {conditionIndex > 0 && <span className="px-1 text-xs text-muted-foreground">{t('view.filterAnd')}</span>}
+                      {conditionIndex > 0 && <span className="px-1 text-muted-foreground">{t('view.filterAnd')}</span>}
                       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] items-center gap-1.5">
                         <FilterSelect label={t('view.filterField')} options={fields} value={field}
                           onChange={next => { if (next !== field) updateCondition(groupIndex, conditionIndex, { field: next, value: '' }); }} />

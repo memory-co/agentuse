@@ -40,7 +40,7 @@ export function SavedResourcePage<T extends { id: string }>({
       : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{renderDetail(detail.data, close)}</div> : undefined}>
     {error && <ErrorState error={error} />}
     {list.isPending ? <Loading variant="list" /> : list.isError ? <ErrorState error={list.error} /> : !rows.length
-      ? <div className="p-4 text-sm text-muted-foreground">{page.state.filters.length ? t('v4.empty') : empty ?? t('v4.empty')}</div>
+      ? <div className="p-4 text-muted-foreground">{page.state.filters.length ? t('v4.empty') : empty ?? t('v4.empty')}</div>
       : <Table className="workspace-table">
         <TableHeader><TableRow><TableHead>{t('common.name')}</TableHead>
           {visible.map(column => <TableHead key={column.key} className={columnVisibility(column)}>{column.label}</TableHead>)}
@@ -50,7 +50,7 @@ export function SavedResourcePage<T extends { id: string }>({
           return <TableRow key={row.id} data-state={row.id === selected ? 'selected' : undefined} className="cursor-pointer"
             onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(link); }}>
             <TableCell className="whitespace-normal">
-              <a href={link} aria-current={row.id === selected ? 'page' : undefined} className="block min-h-8 break-words font-medium hover:underline focus-visible:outline-ring">
+              <a href={link} aria-current={row.id === selected ? 'page' : undefined} className="block min-h-8 break-words hover:underline focus-visible:outline-ring">
                 {renderName ? renderName(row, name(row)) : name(row)}
               </a>
             </TableCell>
