@@ -116,7 +116,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const legacySettings: Record<string, SettingsSection> = { users: 'members', upgrades: 'server', harnesses: 'harnesses' };
   const root = destinations.find(item => item.id === head)?.id;
   const section: Destination = head === 'settings' || legacySettings[head] ? 'settings'
-    : head === 'skills' ? 'assets' : head === 'more' ? 'more' : root ?? 'explore';
+    : head === 'more' ? 'more' : root ?? 'explore';
   const settingsSection = section === 'settings' ? legacySettings[head] ?? tail : undefined;
   const issueId = section === 'issues' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
   const viewKey = params.get('view_key') ?? '';

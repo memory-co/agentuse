@@ -44,6 +44,7 @@ func migrateAssets(db *gorm.DB) error {
 			if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&use).Error; err != nil {
 				return err
 			}
+			row.Kind, row.Visibility = "file", "private"
 			row.UpdatedAt = row.CreatedAt
 			if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 				return err

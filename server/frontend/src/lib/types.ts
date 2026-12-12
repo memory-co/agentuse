@@ -13,8 +13,7 @@ export type Question = DTO['Question'];
 export type Run = DTO['Run'];
 export type RunEventPreview = DTO['RunEventPreview'];
 export type RunUsage = NonNullable<DTO['RunUsage']>;
-export type Skill = DTO['Skill'];
-export type SkillVersion = DTO['SkillVersion'];
+export type AssetRef = DTO['AssetRef'];
 export type User = DTO['User'];
 export type Role = User['role'];
 

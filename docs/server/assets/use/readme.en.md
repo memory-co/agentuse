@@ -1,9 +1,27 @@
-## Manage file assets
+## Create assets and bind them to an Agent
 
-1. In **Assets → Add asset**, upload a file or choose an attachment from a conversation. You can also collect a file directly from the conversation file manager. The filename is used when you leave the asset name blank.
-2. Open an asset to view **Version history** and download individual versions. Owners and workspace administrators can upload a replacement with **Publish new version**.
-3. Direct uploads are visible to workspace members. Files collected from a conversation follow that conversation's access permissions. Open the source conversation from the asset's details.
+Choose a type under **Assets → Add asset**. Upload a file or collect an attachment from the conversation file manager. For a skill, upload a ZIP with a root `SKILL.md` containing its name and description.
 
-To configure an Agent with a Skill, upload a Skill ZIP from Assets and select the Skill version in the Agent configuration.
+### Databases and repositories
 
-[Asset service design](../../../platform/assetService/readme.en.md)
+Name the asset and edit the JSON template. For databases, the username and credential reference are optional.
+
+```json
+{"driver":"postgres","host":"db.example.com","port":5432,"database":"app","username":"reader","credential_ref":"db-reader"}
+```
+
+For repositories, specify an HTTPS or SSH URL. The Git ref and credential reference are optional.
+
+```json
+{"url":"https://git.example.com/team/project.git","ref":"main","credential_ref":"git-reader"}
+```
+
+Omit passwords, tokens and credentials in URLs. Only the configuration is versioned. Credential resolution, database connections and repository checkout are pending.
+
+### Pin versions
+
+1. Open **Version history** to download any version. Owners and workspace administrators can choose **Publish new version** to replace a file, upload a skill with the same name or edit a configuration.
+2. In the Agent editor, choose **Linked assets** and select one or more assets. Each defaults to its current version. Choose earlier versions as needed and save. Later asset publications leave these pins intact.
+3. On session initialization, the Client places files in `.agentuse-assets` under the working directory, includes their paths in the instructions and loads skills through the harness.
+
+Direct file uploads default to workspace visibility. Other kinds default to private. Collected files follow conversation permissions. Review files and skills before sharing an Agent since its execution environment can read them. Deletion removes assets from selection while preserving existing pins.

@@ -45,11 +45,10 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	owners := map[string]string{
 		"users":   "user",
 		"devices": "device", "device_certificates": "device", "device_harnesses": "device", "device_capabilities": "device",
-		"agents": "agent", "agent_versions": "agent", "agent_version_skills": "agent",
+		"agents": "agent", "agent_versions": "agent", "agent_assets": "agent",
 		"conversations": "conversation", "conversation_rounds": "conversation", "messages": "conversation",
 		"file": "file", "file_use": "file",
 		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
-		"skills": "skill", "skill_versions": "skill",
 		"server_upgrades": "upgrade", "asset": "asset", "views": "view",
 		"harnesses": "harness", "harness_versions": "harness", "workspace_harnesses": "harness",
 		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
@@ -58,11 +57,10 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
 		"DeviceCertificate": "device_certificates", "User": "users", "Device": "devices", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
-		"Agent": "agents", "AgentVersion": "agent_versions", "AgentVersionSkill": "agent_version_skills",
+		"Agent": "agents", "AgentVersion": "agent_versions", "AgentAsset": "agent_assets",
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages",
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
-		"Skill": "skills", "SkillVersion": "skill_versions",
 		"Harness": "harnesses", "HarnessVersion": "harness_versions",
 		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
@@ -187,9 +185,9 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
-		"user": {}, "device": {}, "agent": {"skill": true},
-		"conversation": {"run": true, "file": true, "device": true}, "run": {"skill": true}, "item": {"conversation": true, "run": true},
-		"skill": {"file": true}, "asset": {"file": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "setting": {"file": true},
+		"user": {}, "device": {}, "agent": {"asset": true},
+		"conversation": {"run": true, "file": true, "device": true}, "run": {"asset": true}, "item": {"conversation": true, "run": true},
+		"asset": {"file": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "setting": {"file": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

@@ -41,7 +41,7 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	} else {
 		return Request{}, err
 	}
-	if version.ID != p.AgentVersionID || version.AgentID != p.AgentID || !fileutil.Segment(p.Harness) || len(version.Skills) > 64 {
+	if version.ID != p.AgentVersionID || version.AgentID != p.AgentID || !fileutil.Segment(p.Harness) || len(version.Assets) > 64 {
 		return Request{}, fmt.Errorf("Agent version identity mismatch")
 	}
 	matches := func(runtime agentuse.AgentRuntime) bool {
@@ -85,34 +85,19 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 		return request, err
 	}
 	seen := map[string]bool{}
-	for _, ref := range version.Skills {
-		if !fileutil.Segment(ref.SkillID) || !fileutil.Segment(ref.SkillVersionID) || seen[ref.SkillID] {
-			return request, fmt.Errorf("invalid fixed skill references")
+	for _, ref := range version.Assets {
+		if !fileutil.Segment(ref.AssetID) || ref.AssetVersion < 1 || seen[ref.AssetID] {
+			return request, fmt.Errorf("invalid fixed asset references")
 		}
-		seen[ref.SkillID] = true
-		skillPath := filepath.Join(root, "skills", ref.SkillVersionID+".json")
-		var skill agentuse.SkillVersion
-		data, e := os.ReadFile(skillPath)
-		if e == nil {
-			if e = json.Unmarshal(data, &skill); e != nil {
-				return request, e
-			}
-		} else if os.IsNotExist(e) {
-			v, e := client.GetSkillVersion(ctx, "", ref.SkillID, ref.SkillVersionID)
-			if e != nil {
-				return request, e
-			}
-			skill = *v
-		} else {
-			return request, e
-		}
-		if skill.ID != ref.SkillVersionID || skill.SkillID != ref.SkillID {
-			return request, fmt.Errorf("skill version identity mismatch")
-		}
-		if err = fileutil.WriteJSON(skillPath, skill); err != nil {
+		seen[ref.AssetID] = true
+		v, err := client.GetAssetVersion(ctx, "", ref.AssetID, ref.AssetVersion)
+		if err != nil {
 			return request, err
 		}
-		request.skills = append(request.skills, protocol.SkillResource{SkillID: skill.SkillID, SkillVersionID: skill.ID, Name: skill.Name, SHA256: skill.SHA256, SizeBytes: skill.SizeBytes, DownloadPath: skill.DownloadPath})
+		if v.AssetID != ref.AssetID || v.Version != ref.AssetVersion {
+			return request, fmt.Errorf("asset version identity mismatch")
+		}
+		request.assets = append(request.assets, *v)
 	}
 	return request, nil
 }

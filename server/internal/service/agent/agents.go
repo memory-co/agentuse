@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"reflect"
 	"regexp"
 	"strings"
@@ -14,13 +13,15 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/identity"
+	"github.com/memory-co/agentuse/internal/workspace"
 
 	"gorm.io/gorm"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
+
+var ErrConflict = errors.New("agent version has changed")
 
 // agent id 全局唯一，建好后不能改。
 var agentIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -48,6 +49,7 @@ func (s *Service) CreateAgent(ctx context.Context, user, id, name, device, harne
 	runtime := agentuse.AgentRuntime{DeviceID: device, Harness: harness}
 	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: name, Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}, Description: description})
 }
+
 func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id string, c *agentuse.AgentConfig) error {
 	var err error
 	c.Name, err = cleanAgentName(c.Name)
@@ -79,27 +81,30 @@ func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id
 	if count > 0 {
 		return fmt.Errorf("已经有叫 %q 的 agent", c.Name)
 	}
-	if c.Skills == nil {
-		c.Skills = []agentuse.SkillRef{}
+	if c.Assets == nil {
+		c.Assets = []agentuse.AssetRef{}
 	}
-	if len(c.Skills) > 64 {
-		return fmt.Errorf("too many skills (maximum 64)")
+	if len(c.Assets) > 64 {
+		return fmt.Errorf("too many assets (maximum 64)")
 	}
 	names, ids := map[string]bool{}, map[string]bool{}
-	for _, ref := range c.Skills {
-		v, e := s.Skills.Version(ctx, tx, agentuse.User{ID: user}, ref.SkillID, ref.SkillVersionID, true)
+	for _, ref := range c.Assets {
+		v, e := s.Assets.Version(ctx, tx, agentuse.User{ID: user}, ref.AssetID, ref.AssetVersion)
 		if e != nil {
 			return e
 		}
 		key := strings.ToLower(v.Name)
-		if names[key] || ids[ref.SkillID] {
-			return fmt.Errorf("duplicate skill or native skill name %q", v.Name)
+		if ids[ref.AssetID] || (v.Kind == "skill" && names[key]) {
+			return fmt.Errorf("duplicate asset or native skill name %q", v.Name)
 		}
-		names[key] = true
-		ids[ref.SkillID] = true
+		if v.Kind == "skill" {
+			names[key] = true
+		}
+		ids[ref.AssetID] = true
 	}
 	return nil
 }
+
 func (s *Service) validateRuntime(ctx context.Context, tx *gorm.DB, user string, runtime *agentuse.AgentRuntime) error {
 	runtime.DeviceID = strings.TrimSpace(runtime.DeviceID)
 	runtime.Harness = strings.TrimSpace(runtime.Harness)
@@ -120,16 +125,18 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	if err != nil {
 		return err
 	}
-	for i, ref := range v.Skills {
-		if _, err = database.Exec(ctx, tx, `INSERT INTO agent_version_skills(workspace_id,agent_version_id,skill_id,skill_version_id,position) VALUES(?,?,?,?,?)`, workspace.ID(ctx), v.ID, ref.SkillID, ref.SkillVersionID, i); err != nil {
+	for i, ref := range v.Assets {
+		if _, err = database.Exec(ctx, tx, `INSERT INTO agent_assets(workspace_id,agent_version_id,asset_id,asset_version,position) VALUES(?,?,?,?,?)`, workspace.ID(ctx), v.ID, ref.AssetID, ref.AssetVersion, i); err != nil {
 			return err
 		}
 	}
 	return nil
 }
+
 func projection(id, user string, visibility agentuse.AgentVisibility, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
-	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Skills: v.Skills, CreatedAt: created, UpdatedAt: updated}
+	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
 }
+
 func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig) (agentuse.Agent, error) {
 	if visibility == "" {
 		visibility = agentuse.AgentVisibilityPrivate
@@ -165,6 +172,7 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, vi
 	s.publishChange(ctx, id, user, visibility == agentuse.AgentVisibilityWorkspace)
 	return projection(id, user, visibility, now, now, v), nil
 }
+
 func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agentuse.AgentVersion, error) {
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx)}
 	var manager, executors string
@@ -181,21 +189,22 @@ func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agent
 	if err = json.Unmarshal([]byte(executors), &v.Executors); err != nil {
 		return v, err
 	}
-	rows, err := database.Rows(ctx, q, `SELECT skill_id,skill_version_id FROM agent_version_skills WHERE agent_version_id=? ORDER BY position`, id)
+	rows, err := database.Rows(ctx, q, `SELECT asset_id,asset_version FROM agent_assets WHERE agent_version_id=? ORDER BY position`, id)
 	if err != nil {
 		return v, err
 	}
 	defer rows.Close()
-	v.Skills = []agentuse.SkillRef{}
+	v.Assets = []agentuse.AssetRef{}
 	for rows.Next() {
-		var ref agentuse.SkillRef
-		if err = rows.Scan(&ref.SkillID, &ref.SkillVersionID); err != nil {
+		var ref agentuse.AssetRef
+		if err = rows.Scan(&ref.AssetID, &ref.AssetVersion); err != nil {
 			return v, err
 		}
-		v.Skills = append(v.Skills, ref)
+		v.Assets = append(v.Assets, ref)
 	}
 	return v, rows.Err()
 }
+
 func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, version string) (agentuse.AgentVersion, error) {
 	var owner string
 	err := database.Row(ctx, s.DB, `SELECT user_id FROM agents WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&owner)
@@ -214,6 +223,7 @@ func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, vers
 	}
 	return v, err
 }
+
 func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string) ([]agentuse.AgentVersion, error) {
 	if _, err := s.managedAgent(ctx, s.DB, u, id); err != nil {
 		return nil, err
@@ -246,6 +256,7 @@ func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string)
 	}
 	return out, nil
 }
+
 func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig) (agentuse.Agent, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -266,7 +277,7 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 		return agentuse.Agent{}, database.ErrNotFound
 	}
 	if base == "" || base != head {
-		return agentuse.Agent{}, skillservice.ErrConflict
+		return agentuse.Agent{}, ErrConflict
 	}
 	if err = s.validateAgentConfig(ctx, tx, owner, id, &c); err != nil {
 		return agentuse.Agent{}, err
@@ -319,6 +330,7 @@ func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) e
 	}
 	return err
 }
+
 func (s *Service) managedAgent(ctx context.Context, db *gorm.DB, u agentuse.User, id string) (agentuse.Agent, error) {
 	a, err := database.ScanAgent(database.Row(ctx, db, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
 	if err == nil && !u.IsAdmin() && a.UserID != u.ID {
@@ -344,11 +356,11 @@ func (s *Service) loadVisibleConfig(ctx context.Context, u agentuse.User, a *age
 		a.Instructions = ""
 		a.Manager = nil
 		a.Executors = nil
-		a.Skills = []agentuse.SkillRef{}
+		a.Assets = []agentuse.AssetRef{}
 		return nil
 	}
 	v, err := s.ReadVersion(ctx, s.DB, a.CurrentVersionID)
-	a.Skills = v.Skills
+	a.Assets = v.Assets
 	return err
 }
 

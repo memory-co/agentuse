@@ -24,7 +24,6 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/harness"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/run"
-	"github.com/memory-co/agentuse/server/internal/service/skill"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
 	"github.com/memory-co/agentuse/server/internal/service/view"
@@ -50,9 +49,9 @@ type Service struct {
 	ItemService         *item.Service
 	UpgradeService      *upgrade.Service
 	Files               *file.Service
-	Skills              *skill.Service
-	Catalog             *catalog.Service
-	ViewService         *view.Service
+
+	Catalog     *catalog.Service
+	ViewService *view.Service
 }
 
 func New(db *database.DB) *Service {
@@ -92,10 +91,15 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService.DeviceService = s.DeviceService
 	s.ConversationService.AgentService = s.AgentService
 	s.RunService.ConversationService, s.RunService.AgentService = s.ConversationService, s.AgentService
-	s.Skills = &skill.Service{DB: s.DB, Now: now, OnChange: func(workspaceID, id, owner string) {
-		s.BrowserChanges.Publish(notification.Change{WorkspaceID: workspaceID, Resource: "skills", ID: id}, owner)
-	}}
-	s.AgentService.Skills, s.RunService.Skills = s.Skills, s.Skills
+	s.AssetService.OnChange = func(workspaceID, id, owner, visibility string) {
+		change := notification.Change{WorkspaceID: workspaceID, Resource: "assets", ID: id}
+		if visibility == "workspace" {
+			s.BrowserChanges.PublishWorkspace(change)
+		} else {
+			s.BrowserChanges.Publish(change, owner)
+		}
+	}
+	s.AgentService.Assets, s.RunService.Assets = s.AssetService, s.AssetService
 	s.SetNotifier(notification.DiscardClient{})
 	if err := s.ConfigureSecurity(config, material); err != nil {
 		s.UpgradeService.Close()
@@ -128,7 +132,7 @@ func (s *Service) SetNotifier(n notification.Client) {
 	}
 }
 func (s *Service) ConfigureFiles(files *file.Service) {
-	s.Files, s.ConversationService.Files, s.Skills.Files = files, files, files
+	s.Files, s.ConversationService.Files = files, files
 	s.AssetService.Files = files
 	s.HarnessService.Files = files
 }

@@ -33,7 +33,7 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := sdk.CreateAsset{Kind: "artifact", ConversationID: conversation.Conversation.ID, AttachmentID: file.ID}
+	input := sdk.CreateAsset{Kind: "file", ConversationID: conversation.Conversation.ID, AttachmentID: file.ID}
 	var saved sdk.Asset
 	if err := admin.Request(ctx, "", "POST", "/api/assets", input, &saved); err != nil || saved.CurrentVersion != 1 || saved.Name != file.Filename {
 		t.Fatal(saved, err)

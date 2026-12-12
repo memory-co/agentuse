@@ -6,7 +6,6 @@ import { harnessCatalogQuery } from '@/services/harnesses';
 import { itemInboxQuery, itemTagChangeQueries } from '@/services/issues';
 import { deviceChangeQuery } from '@/services/devices';
 import { runChangeQueries } from '@/services/runs';
-import { skillChangeQueries } from '@/services/skills';
 import { upgradeChangeQuery } from '@/services/upgrades';
 import { userChangeQuery } from '@/services/users';
 
@@ -32,7 +31,7 @@ function queriesForChange(change: Change): QueryFilters[] {
     case 'attachments': return id ? [attachmentListQuery(id), { queryKey: ['assets'] }] : [];
     case 'issues': return [{ queryKey: ['issues'] }, itemInboxQuery];
     case 'agents': return agentChangeQueries(id);
-    case 'skills': return skillChangeQueries(id);
+    case 'assets': return [{ queryKey: ['assets'] }];
     case 'harness_catalog': return [harnessCatalogQuery];
     case 'devices': return [deviceChangeQuery];
     case 'users': return [userChangeQuery];

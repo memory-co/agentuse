@@ -19,7 +19,7 @@ import (
 	"github.com/memory-co/agentuse/client/internal/service/endpoint"
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/session"
-	"github.com/memory-co/agentuse/internal/protocol"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
 func resourceZIP(t *testing.T, body string) []byte {
@@ -111,7 +111,7 @@ func TestRemoteResourceDownloadValidation(t *testing.T) {
 	s, _ := localFixture(t)
 	data := resourceZIP(t, "remote")
 	skill, version := uuid.NewString(), uuid.NewString()
-	path := "/api/skills/" + skill + "/versions/" + version + "/package"
+	path := "/api/assets/" + skill + "/versions/1/content"
 	calls := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -129,9 +129,9 @@ func TestRemoteResourceDownloadValidation(t *testing.T) {
 	}
 	m := session.Session{EndpointID: ep.ID(), ConversationID: uuid.NewString(), ID: uuid.NewString()}
 	digest := sha256.Sum256(data)
-	descriptor := protocol.SkillResource{SkillID: skill, SkillVersionID: version, Name: "reviewer", SizeBytes: int64(len(data)), SHA256: hex.EncodeToString(digest[:]), DownloadPath: path}
+	descriptor := sdk.AssetVersion{AssetID: skill, ID: version, Version: 1, Kind: "skill", Name: "reviewer", SizeBytes: int64(len(data)), SHA256: hex.EncodeToString(digest[:]), DownloadPath: path}
 	a := harness.Adapter{EventsPath: filepath.Join(s.Sessions.Root, m.EndpointID, m.ConversationID, "sessions", m.ID, "events.jsonl")}
-	cleanup, e := s.prepareResources(context.Background(), m, Request{resourceToken: "dk_test", skills: []protocol.SkillResource{descriptor}}, &a)
+	cleanup, e := s.prepareResources(context.Background(), m, Request{resourceToken: "dk_test", assets: []sdk.AssetVersion{descriptor}}, &a)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -143,7 +143,7 @@ func TestRemoteResourceDownloadValidation(t *testing.T) {
 	other := m
 	other.ID = uuid.NewString()
 	nextAdapter := harness.Adapter{EventsPath: filepath.Join(s.Sessions.Root, other.EndpointID, other.ConversationID, "sessions", other.ID, "events.jsonl")}
-	cleanup, e = s.prepareResources(context.Background(), other, Request{resourceToken: "dk_test", skills: []protocol.SkillResource{descriptor}}, &nextAdapter)
+	cleanup, e = s.prepareResources(context.Background(), other, Request{resourceToken: "dk_test", assets: []sdk.AssetVersion{descriptor}}, &nextAdapter)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -161,13 +161,13 @@ func TestRemoteResourceDownloadValidation(t *testing.T) {
 		t.Fatal("cache corruption not repaired", e, calls)
 	}
 	descriptor.SHA256 = strings.Repeat("0", 64)
-	_, e = s.prepareResources(context.Background(), m, Request{resourceToken: "dk_test", skills: []protocol.SkillResource{descriptor}}, &a)
+	_, e = s.prepareResources(context.Background(), m, Request{resourceToken: "dk_test", assets: []sdk.AssetVersion{descriptor}}, &a)
 	if e == nil {
 		t.Fatal("bad checksum accepted")
 	}
 	descriptor.DownloadPath = "https://other.invalid/package"
 	before := calls
-	_, e = s.prepareResources(context.Background(), m, Request{resourceToken: "dk_test", skills: []protocol.SkillResource{descriptor}}, &a)
+	_, e = s.prepareResources(context.Background(), m, Request{resourceToken: "dk_test", assets: []sdk.AssetVersion{descriptor}}, &a)
 	if e == nil || calls != before {
 		t.Fatal("foreign download accepted")
 	}

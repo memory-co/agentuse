@@ -15,11 +15,11 @@ import (
 	"github.com/memory-co/agentuse/server/internal/hub"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	"github.com/memory-co/agentuse/server/internal/service"
+	agentservice "github.com/memory-co/agentuse/server/internal/service/agent"
 	conversationservice "github.com/memory-co/agentuse/server/internal/service/conversation"
 	fileservice "github.com/memory-co/agentuse/server/internal/service/file"
 	itemservice "github.com/memory-co/agentuse/server/internal/service/item"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
-	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
 
 type Config struct {
@@ -160,7 +160,7 @@ func (s *Server) serviceErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "不存在")
 		return
 	}
-	if (errors.Is(err, itemservice.ErrConflict) || errors.Is(err, itemservice.ErrBinding)) || errors.Is(err, skillservice.ErrConflict) || errors.Is(err, conversationservice.ErrConversationBusy) || errors.Is(err, runservice.ErrQuestionClosed) || errors.Is(err, conversationservice.ErrConversationState) || errors.Is(err, runservice.ErrRunState) || errors.Is(err, conversationservice.ErrAttachmentReferenced) || errors.Is(err, conversationservice.ErrAttachmentPathConflict) || errors.Is(err, fileservice.ErrExists) {
+	if (errors.Is(err, itemservice.ErrConflict) || errors.Is(err, itemservice.ErrBinding)) || errors.Is(err, agentservice.ErrConflict) || errors.Is(err, conversationservice.ErrConversationBusy) || errors.Is(err, runservice.ErrQuestionClosed) || errors.Is(err, conversationservice.ErrConversationState) || errors.Is(err, runservice.ErrRunState) || errors.Is(err, conversationservice.ErrAttachmentReferenced) || errors.Is(err, conversationservice.ErrAttachmentPathConflict) || errors.Is(err, fileservice.ErrExists) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}

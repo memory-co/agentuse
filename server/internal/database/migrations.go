@@ -42,6 +42,13 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0016_v4_item_tags", Migrate: migrateItemTags},
 		{ID: "0017_v4_item_comments", Migrate: migrateItemComments},
 		{ID: "0018_v4_item_view_filters", Migrate: migrateItemViewFilters},
+		{ID: "0019_v4_agent_assets", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			if !m.HasTable(&models.AgentAsset{}) || !m.HasColumn(&models.Asset{}, "DeletedAt") || !m.HasColumn(&models.Asset{}, "Visibility") || !m.HasColumn(&models.Asset{}, "Description") {
+				return errors.New("agent assets require a fresh database or a manually migrated schema")
+			}
+			return nil
+		}},
 	}
 }
 
@@ -194,8 +201,8 @@ func migrateBrowserJWT(db *gorm.DB) error {
 func initializeV4(db *gorm.DB) error {
 	tableModels := []any{
 		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{}, &models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
-		&models.Conversation{}, &models.ConversationAgentBinding{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentVersionSkill{},
-		&models.Skill{}, &models.SkillVersion{}, &models.File{}, &models.FileUse{}, &models.Run{}, &models.RunFileOutput{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
+		&models.Conversation{}, &models.ConversationAgentBinding{}, &models.Message{}, &models.ConversationRound{}, &models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
+		&models.File{}, &models.FileUse{}, &models.Run{}, &models.RunFileOutput{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 		&models.Issue{}, &models.ItemRelation{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{}, &models.ServerUpgrade{},
 		&models.Asset{}, &models.View{}, &models.TransactionLock{},
 	}

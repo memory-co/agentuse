@@ -80,9 +80,9 @@ export class Client {
   publishAgentVersion(user, agentId, config) { return this._request("POST", `/api/agents/${q(agentId)}/versions`, user, config); }
   listAgentVersions(user, agentId) { return this._request("GET", `/api/agents/${q(agentId)}/versions`, user); }
   getAgentVersion(user, agentId, versionId) { return this._request("GET", `/api/agents/${q(agentId)}/versions/${q(versionId)}`, user); }
-  listSkills(user) { return this._request("GET", "/api/skills", user); }
-  listSkillVersions(user, skillId) { return this._request("GET", `/api/skills/${q(skillId)}/versions`, user); }
-  deleteSkill(user, skillId) { return this._request("DELETE", `/api/skills/${q(skillId)}`, user); }
+  listAssets(user) { return this._request("GET", "/api/assets", user); }
+  listAssetVersions(user, assetId) { return this._request("GET", `/api/assets/${q(assetId)}/versions`, user); }
+  deleteAsset(user, assetId) { return this._request("DELETE", `/api/assets/${q(assetId)}`, user); }
   async deleteAgent(user, agentId) { await this._request("DELETE", `/api/agents/${q(agentId)}`, user); }
 
   // devices
@@ -111,20 +111,25 @@ export class Client {
     }
     return res;
   }
-  async publishSkill(user, skillId, baseVersionId, stream) {
+  async publishAsset(user, assetId, baseVersion, stream, { filename, kind = "file", name, description, visibility }) {
+    if (!filename || /[\r\n"\/\\]/.test(filename)) throw new Error("invalid filename");
+    const fields = assetId ? { base_version: baseVersion } : { kind, name, description, visibility };
     const boundary = "agentuse-" + randomBytes(24).toString("hex");
     async function* body() {
-      yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="base_version_id"\r\n\r\n${baseVersionId || ""}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="skill.zip"\r\nContent-Type: application/zip\r\n\r\n`);
+      for (const [key, value] of Object.entries(fields)) {
+        if (value != null) yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`);
+      }
+      yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
       const source = typeof stream.stream === "function" ? stream.stream() : stream;
       for await (const chunk of source) yield chunk;
       yield Buffer.from(`\r\n--${boundary}--\r\n`);
     }
-    const path = skillId ? `/api/skills/${q(skillId)}/versions` : "/api/skills";
+    const path = assetId ? `/api/assets/${q(assetId)}/versions` : "/api/assets/upload";
     return (await this._attachmentRequest("POST", path, user, body(), `multipart/form-data; boundary=${boundary}`)).json();
   }
-  getSkill(user, skillId) { return this._request("GET", `/api/skills/${q(skillId)}`, user); }
-  getSkillVersion(user, skillId, versionId) { return this._request("GET", `/api/skills/${q(skillId)}/versions/${q(versionId)}`, user); }
-  downloadSkillPackage(user, skillId, versionId) { return this._attachmentRequest("GET", `/api/skills/${q(skillId)}/versions/${q(versionId)}/package`, user); }
+  getAsset(user, assetId) { return this._request("GET", `/api/assets/${q(assetId)}`, user); }
+  getAssetVersion(user, assetId, version) { return this._request("GET", `/api/assets/${q(assetId)}/versions/${q(version)}`, user); }
+  downloadAssetVersion(user, assetId, version) { return this._attachmentRequest("GET", `/api/assets/${q(assetId)}/versions/${q(version)}/content`, user); }
   async uploadAttachment(user, conversationId, filename, stream) {
     const boundary = "agentuse-" + randomBytes(24).toString("hex");
     async function* body() {

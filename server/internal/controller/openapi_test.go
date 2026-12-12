@@ -173,7 +173,7 @@ func TestServerOpenAPIRoutesSchemasAndCredentials(t *testing.T) {
 			t.Fatal("incorrect success status", path, status)
 		}
 	}
-	for _, path := range []string{"/api/conversations/{id}", "/api/agents/{id}", "/api/skills/{id}", "/api/conversations/{id}/attachments/{attachment_id}"} {
+	for _, path := range []string{"/api/conversations/{id}", "/api/agents/{id}", "/api/assets/{id}", "/api/conversations/{id}/attachments/{attachment_id}"} {
 		if len(spec.Paths[path]["delete"].Responses["204"].Content) != 0 {
 			t.Fatal("204 response declares a body", path)
 		}
@@ -197,7 +197,7 @@ func TestServerOpenAPIRoutesSchemasAndCredentials(t *testing.T) {
 	if message["to_agent_ids"] == nil || message["to_user_ids"] == nil {
 		t.Fatal("recipient response fields missing")
 	}
-	for _, path := range []string{"/api/skills", "/api/skills/{id}/versions", "/api/conversations/{id}/attachments"} {
+	for _, path := range []string{"/api/assets/upload", "/api/assets/{id}/versions", "/api/conversations/{id}/attachments"} {
 		media := spec.Paths[path]["post"].RequestBody.Content
 		properties := media["multipart/form-data"].Schema["properties"].(map[string]any)
 		if properties["file"].(map[string]any)["format"] != "binary" || media["application/json"].Schema != nil {

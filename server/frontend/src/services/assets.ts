@@ -30,7 +30,7 @@ export function useAddAsset() {
 export function useUploadAsset() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { file: File; name: string }) =>
+    mutationFn: (body: Pick<Asset, 'name' | 'kind' | 'visibility' | 'description'> & { file: File }) =>
       apiData(api.POST('/api/assets/upload', { body, bodySerializer: multipartBody })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
   });

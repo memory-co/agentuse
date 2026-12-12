@@ -2,7 +2,7 @@
 
 管理员自升级入口为 `/api/upgrades`，包括查询版本、异步开始、进度及历史，见[自升级 API](upgrades.md#异步-api)。
 
-Server 提供用户、设备、Agent、Skill、问题、Conversation 和文件接口。网站后端可通过 SDK 调用，接口权限由请求身份和资源归属共同决定。[SDK](../../sdk/README.md)
+Server 提供用户、设备、Agent、资产、问题、Conversation 和文件接口。网站后端可通过 SDK 调用，接口权限由请求身份和资源归属共同决定。[SDK](../../sdk/README.md)
 
 ## 在线接口文档
 
@@ -26,7 +26,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 问题、正文版本、Update 及原消息引用 | [sdk/golang/issues.go](../../sdk/golang/issues.go) |
 | 条目及智能体视图、筛选条件、导航配置 | [views.go](../../sdk/golang/views.go) |
 | Run 明细、事件分页、Token 用量 | [runs.go](../../sdk/golang/runs.go)、[usage.go](../../sdk/golang/usage.go) |
-| 附件和分页、Skill 和 Agent 版本、Server 升级 | [attachments.go](../../sdk/golang/attachments.go)、[resources.go](../../sdk/golang/resources.go)、[upgrades.go](../../sdk/golang/upgrades.go) |
+| 附件和分页、资产和 Agent 版本、Server 升级 | [attachments.go](../../sdk/golang/attachments.go)、[assets.go](../../sdk/golang/assets.go)、[resources.go](../../sdk/golang/resources.go)、[upgrades.go](../../sdk/golang/upgrades.go) |
 | 前端完整接口类型，按 HTTP 方法和路径或 `operationId` 查找 | [api/schema.ts](../../server/frontend/src/api/schema.ts) |
 | 前端 HTTP 请求和具体用法 | [api/client.ts](../../server/frontend/src/api/client.ts)、[services/](../../server/frontend/src/services) |
 
@@ -105,26 +105,30 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 {
   "id": "code-helper",
   "name": "写代码助手",
-  "manager": {"device_id": "dev_替换为设备ID", "harness": "claude"},
-  "executors": [{"device_id": "dev_替换为设备ID", "harness": "claude"}]
+  "manager": {"device_id": "dev_替换为设备ID", "harness": "claudecode"},
+  "executors": [{"device_id": "dev_替换为设备ID", "harness": "claudecode"}],
+  "assets": [{"asset_id":"替换为资产ID","asset_version":1}]
 }
 ```
 
 创建时可指定 `visibility`。缺省值 `private` 表示仅自己可用，`workspace` 允许同工作区成员调用。所有者和工作区管理员可用 `PATCH` 提交 `{"visibility":"workspace"}` 或 `{"visibility":"private"}`，成功返回 204。其他成员读取共享 Agent 时只获得目录信息，固定配置和历史版本需要管理权限或绑定到该版本的执行凭据。
 
-发布时提交完整配置及 `base_version_id`，可修改名称、设备、执行器、模型、指令及固定 Skill 版本。冲突返回 409，相同配置返回已有版本。 [Agent 服务设计](../platform/agentService/readme.md)
+发布时提交完整配置及 `base_version_id`，可修改名称、设备、执行器、模型、指令及固定资产版本。冲突返回 409，相同配置返回已有版本。 [Agent 服务设计](../platform/agentService/readme.md)
 
-## Skill
+## 资产
+
+以下接口使用工作区前缀 `/api/workspaces/{workspace_id}`。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET / POST | `/api/skills` | 列出技能 / 上传 ZIP 创建身份与 v1 |
-| GET / DELETE | `/api/skills/{id}` | 读取当前版本 / 软删除身份 |
-| GET / POST | `/api/skills/{id}/versions` | 查看历史版本 / 上传下一版本 |
-| GET | `/api/skills/{id}/versions/{version_id}` | 读取固定版本描述 |
-| GET | `/api/skills/{id}/versions/{version_id}/package` | 下载固定 ZIP |
+| GET / POST | `/assets` | 列表 / 收录会话文件，提交 `kind=file`、`conversation_id` 和 `attachment_id` |
+| POST | `/assets/upload` | 上传创建资产及 v1 |
+| GET / DELETE | `/assets/{id}` | 读取当前资产 / 软删除 |
+| GET / POST | `/assets/{id}/versions` | 查看历史 / 发布新版本 |
+| GET | `/assets/{id}/versions/{version}` | 读取固定版本元数据 |
+| GET | `/assets/{id}/versions/{version}/content` | 下载固定版本 |
 
-上传使用 multipart 的 `file` 字段，发布下一版本另带 `base_version_id`。包根需有 `SKILL.md`，每包一个技能。详细约束见 [Skill 设计](../../designs/v3/server-skill.md)。
+上传使用 multipart 的 `file` 字段。创建时可传 `kind`（`file`、`skill`、`database` 或 `repository`）、`name`、`description`、`visibility`。发布新版本只传 `file` 和正整数 `base_version`。指定版本时使用版本号。[资产服务](../platform/assetService/readme.md)
 
 ## Conversation、执行与文件
 

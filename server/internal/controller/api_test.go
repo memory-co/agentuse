@@ -204,7 +204,7 @@ func TestAgentsAPI(t *testing.T) {
 	}
 	base := a.CurrentVersionID
 	var v agentuse.AgentVersion
-	body := map[string]any{"base_version_id": base, "name": a.Name, "description": "新说明", "manager": a.Manager, "executors": a.Executors, "skills": []any{}}
+	body := map[string]any{"base_version_id": base, "name": a.Name, "description": "新说明", "manager": a.Manager, "executors": a.Executors, "assets": []any{}}
 	if r := e.req(aliceTok, "POST", "/api/agents/coder/versions", body, &v); r.StatusCode != 201 || v.Version != 2 || v.Description != "新说明" {
 		t.Fatalf("publish: %d %+v", r.StatusCode, v)
 	}

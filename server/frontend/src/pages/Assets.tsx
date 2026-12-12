@@ -1,56 +1,76 @@
 import { useId, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Catalog } from '@/components/Catalog';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { downloadFile } from '@/api/client';
+import { downloadFile, fetchFile } from '@/api/client';
 import { useLocale, useT } from '@/lib/i18n';
-import type { Skill, User } from '@/lib/types';
+import type { User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
 import { workspaceHref } from '@/lib/workspace';
-import { SkillDetails, SkillUploadForm } from '@/pages/Skills';
+import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { Textarea } from '@/components/ui/textarea';
 import { useAttachments } from '@/services/attachments';
 import { useAddAsset, useAssets, useAssetVersions, useDropAsset, usePublishAssetVersion, useUploadAsset, type Asset, type AssetVersion } from '@/services/assets';
 import { useConversations } from '@/services/conversations';
-import { useSkills } from '@/services/skills';
-
-type AssetRow = { kind: 'skill'; id: string; owner: string; name: string; skill: Skill } | Asset;
+const kinds = ['file', 'skill', 'database', 'repository'] as const;
+const templates = {
+  database: { driver: 'postgres', host: 'db.example.com', port: 5432, database: 'app', username: 'reader', credential_ref: 'db-reader' },
+  repository: { url: 'https://git.example.com/team/project.git', ref: 'main', credential_ref: 'git-reader' },
+};
 
 export function Assets({ me }: { me: User }) {
   const t = useT();
-  const skills = useSkills();
   const assets = useAssets();
   const [adding, setAdding] = useState(false);
-  const [publish, setPublish] = useState<Skill | null>(null);
-  const rows: AssetRow[] = [
-    ...(skills.data ?? []).map((skill): AssetRow => ({ kind: 'skill', id: skill.id, owner: skill.user_id, name: skill.current_version.name, skill })),
-    ...(assets.data ?? []),
-  ];
-  const kinds = { skill: 'Skills', artifact: t('v4.artifacts') };
   return <>
-    <Catalog title={t('nav.assets')} helpSection="assets" entries={rows} identify={item => item.kind + ':' + item.id} name={item => item.name}
-      actions={<Button size="sm" onClick={() => { setPublish(null); setAdding(true); }}>{t('v4.addAsset')}</Button>}
-      pending={skills.isPending || assets.isPending}
-      empty={skills.isError || assets.isError ? <ErrorState error={skills.error ?? assets.error} /> : undefined}
+    <Catalog title={t('nav.assets')} helpSection="assets" entries={assets.data ?? []} identify={item => item.id} name={item => item.name}
+      actions={<Button size="sm" onClick={() => setAdding(true)}>{t('v4.addAsset')}</Button>}
+      pending={assets.isPending}
+      empty={assets.isError ? <ErrorState error={assets.error} /> : undefined}
       personal={[{ id: 'mine', label: t('v4.myAssets'), matches: item => item.owner === me.id }]}
-      shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...Object.entries(kinds).map(([kind, label]) => ({
-        id: kind, label, matches: (item: AssetRow) => item.kind === kind,
+      shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...kinds.map(kind => ({
+        id: kind, label: t(`asset.${kind}`), matches: (item: Asset) => item.kind === kind,
       }))]}
       columns={[
-        { key: 'kind', label: t('v4.assetType'), compact: true, value: item => kinds[item.kind] },
-        { key: 'version', label: t('v4.version'), value: item => 'v' + (item.kind === 'skill' ? item.skill.current_version.version : item.current_version) },
+        { key: 'kind', label: t('v4.assetType'), compact: true, value: item => t(`asset.${item.kind}`) },
+        { key: 'version', label: t('v4.version'), value: item => 'v' + item.current_version },
+        { key: 'visibility', label: t('agents.visibility'), value: item => t(`agents.visibility.${item.visibility}`) },
         { key: 'owner', label: t('v4.owner'), value: item => item.owner === me.id ? t('v4.me') : item.owner },
       ]}
-      detail={item => item.kind === 'skill' ? <SkillDetails key={item.id} skill={item.skill} me={me} onPublish={() => { setPublish(item.skill); setAdding(true); }} />
-        : <AssetDetails key={item.id} item={item} editable={item.owner === me.id || me.role === 'admin'} />}
+      detail={item => <AssetDetails key={item.id} item={item} editable={item.owner === me.id || me.role === 'admin'} />}
     />
-    <Dialog open={adding} onOpenChange={setAdding}><DialogContent>
-      <DialogTitle>{publish ? publish.current_version.name : t('v4.addAsset')}</DialogTitle>
-      {adding && (publish ? <SkillUploadForm skill={publish} onSaved={() => setAdding(false)} />
-        : <AddAssetForm onSaved={() => setAdding(false)} />)}
+    <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogTitle>{t('v4.addAsset')}</DialogTitle>
+      {adding && <AddAssetForm onSaved={() => setAdding(false)} />}
     </DialogContent></Dialog>
+  </>;
+}
+
+function AssetContent({ kind, disabled, onChange, previous }: {
+  kind: Asset['kind']; disabled: boolean; onChange: (file: File | undefined) => void; previous?: string;
+}) {
+  const t = useT();
+  const config = kind === 'database' || kind === 'repository';
+  const source = useQuery({
+    queryKey: ['assets', 'config', previous], enabled: config && !!previous,
+    queryFn: async ({ signal }) => (await fetchFile(previous!, signal)).text(),
+    staleTime: Infinity,
+  });
+  if (!config) return <>
+    {kind === 'skill' && <p className="text-xs text-muted-foreground">{t('asset.skillHint')}</p>}
+    <Input type="file" accept={kind === 'skill' ? '.zip' : undefined} aria-label={t('asset.selectFile')} required disabled={disabled}
+      onChange={event => onChange(event.target.files?.[0])} />
+  </>;
+  if (previous && source.isPending) return <Loading />;
+  if (previous && source.isError) return <ErrorState error={source.error} />;
+  return <>
+    <p className="text-xs text-muted-foreground">{t('asset.configHint')}</p>
+    <Textarea className="min-h-44 font-mono text-xs" spellCheck={false} aria-label={t('asset.config')} required disabled={disabled}
+      defaultValue={source.data ?? JSON.stringify(templates[kind], null, 2)}
+      onChange={event => onChange(new File([event.target.value], kind + '.json', { type: 'application/json' }))} />
   </>;
 }
 
@@ -60,24 +80,24 @@ function AssetDetails({ item, editable }: { item: Asset; editable: boolean }) {
   const versions = useAssetVersions(item.id);
   const remove = useDropAsset(item.id);
   const publish = usePublishAssetVersion(item.id);
-  const [base, setBase] = useState<number>();
+  const [base, setBase] = useState<AssetVersion>();
   const [file, setFile] = useState<File>();
   const download = useMutation({
     mutationFn: (version: AssetVersion) => downloadFile(version.download_path, version.filename),
   });
   return <section className="grid gap-4 text-sm">
     <div className="flex flex-wrap items-center gap-2">
-      {editable && base === undefined && <Button size="sm" onClick={() => { publish.reset(); setBase(item.current_version); }}>{t('asset.publishVersion')}</Button>}
+      {editable && base === undefined && versions.data?.some(v => v.version === item.current_version) && <Button size="sm" onClick={() => { publish.reset(); setBase(versions.data?.find(v => v.version === item.current_version)); }}>{t('asset.publishVersion')}</Button>}
       {item.conversation_id && <a className="text-link underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.conversation_id))}>{t('asset.sourceConversation')}</a>}
       {editable && <Confirm title={t('common.delete')} description={t('asset.deleteDescription')}
         action={t('common.delete')} onConfirm={() => remove.mutate()}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
     </div>
+    {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
     {base !== undefined && <form className="grid gap-3 rounded-lg border p-3" onSubmit={event => {
       event.preventDefault();
-      if (file) publish.mutate({ file, base_version: base }, { onSuccess: () => { setBase(undefined); setFile(undefined); } });
+      if (file) publish.mutate({ file, base_version: base.version }, { onSuccess: () => { setBase(undefined); setFile(undefined); } });
     }}>
-      <Input type="file" aria-label={t('asset.selectFile')} required disabled={publish.isPending}
-        onChange={event => setFile(event.target.files?.[0])} />
+      <AssetContent kind={item.kind} disabled={publish.isPending} onChange={setFile} previous={base.download_path} />
       <div className="flex justify-end gap-2">
         <Button type="button" size="sm" variant="ghost" disabled={publish.isPending} onClick={() => { setBase(undefined); setFile(undefined); }}>{t('common.cancel')}</Button>
         <Button type="submit" size="sm" disabled={!file || publish.isPending}>{t('asset.publishVersion')}</Button>
@@ -106,17 +126,19 @@ function AssetDetails({ item, editable }: { item: Asset; editable: boolean }) {
 
 function AddAssetForm({ onSaved }: { onSaved: () => void }) {
   const t = useT();
-  const [kind, setKind] = useState<'artifact' | 'skill'>('artifact');
+  const [kind, setKind] = useState<Asset['kind']>('file');
   return <div className="grid gap-3">
     <select className="rounded-md border p-2" value={kind} aria-label={t('v4.assetType')} onChange={event => setKind(event.target.value as typeof kind)}>
-      <option value="artifact">{t('v4.artifacts')}</option><option value="skill">Skills</option>
+      {kinds.map(k => <option key={k} value={k}>{t(`asset.${k}`)}</option>)}
     </select>
-    {kind === 'skill' ? <SkillUploadForm skill={null} onSaved={onSaved} /> : <AddFileAssetForm onSaved={onSaved} />}
+    <AssetForm key={kind} kind={kind} onSaved={onSaved} />
   </div>;
 }
 
-function AddFileAssetForm({ onSaved }: { onSaved: () => void }) {
+function AssetForm({ kind, onSaved }: { kind: Asset['kind']; onSaved: () => void }) {
   const t = useT();
+  const [visibility, setVisibility] = useState<Asset['visibility']>(kind === 'file' ? 'workspace' : 'private');
+  const [description, setDescription] = useState('');
   const suggestions = useId();
   const [source, setSource] = useState<'upload' | 'conversation'>('upload');
   const [name, setName] = useState('');
@@ -133,18 +155,22 @@ function AddFileAssetForm({ onSaved }: { onSaved: () => void }) {
     event.preventDefault();
     if (pending) return;
     if (fromConversation) {
-      collect.mutate({ kind: 'artifact', name, conversation_id: conversation, attachment_id: attachment }, { onSuccess: onSaved });
+      collect.mutate({ kind: 'file', name, conversation_id: conversation, attachment_id: attachment }, { onSuccess: onSaved });
     } else if (file) {
-      upload.mutate({ file, name }, { onSuccess: onSaved });
+      upload.mutate({ file, name, description, kind, visibility }, { onSuccess: onSaved });
     }
   }}>
     {(list.isLoading || files.isLoading) && <Loading />}
-    <select className="rounded-md border p-2" value={source} disabled={pending} aria-label={t('asset.source')}
+    {kind === 'file' && <select className="rounded-md border p-2" value={source} disabled={pending} aria-label={t('asset.source')}
       onChange={event => { setSource(event.target.value as typeof source); setFile(undefined); collect.reset(); upload.reset(); }}>
       <option value="upload">{t('asset.upload')}</option>
       <option value="conversation">{t('asset.collect')}</option>
-    </select>
-    <Input aria-label={t('v4.assetName')} placeholder={t('v4.assetName')} maxLength={191} value={name} disabled={pending} onChange={event => setName(event.target.value)} />
+    </select>}
+    {kind !== 'skill' && <Input required={kind !== 'file'} aria-label={t('v4.assetName')} placeholder={t('v4.assetName')} maxLength={191} value={name} disabled={pending} onChange={event => setName(event.target.value)} />}
+    {!fromConversation && <>
+      {kind !== 'skill' && <Input placeholder={t('asset.description')} aria-label={t('asset.description')} value={description} disabled={pending} onChange={event => setDescription(event.target.value)} />}
+      <div className="flex items-center justify-between text-sm">{t('agents.visibility')}<VisibilitySelect disabled={pending} value={visibility} onChange={setVisibility} /></div>
+    </>}
     {fromConversation ? <>
       <Input aria-label={t('v4.conversationID')} placeholder={t('v4.conversationID')} list={suggestions} required disabled={pending} value={conversation}
         onChange={event => { setConversation(event.target.value.trim()); setAttachment(''); }} />
@@ -154,7 +180,7 @@ function AddFileAssetForm({ onSaved }: { onSaved: () => void }) {
         <option value="">{t('attachment.files')}</option>
         {files.data?.map(item => <option key={item.id} value={item.id}>{item.relative_path}</option>)}
       </select>
-    </> : <Input type="file" aria-label={t('asset.selectFile')} required disabled={pending} onChange={event => setFile(event.target.files?.[0])} />}
+    </> : <AssetContent kind={kind} disabled={pending} onChange={setFile} />}
     <Button type="submit" disabled={pending || (fromConversation ? !attachment : !file)}>{t('common.create')}</Button>
     {(collect.isError || upload.isError) && <ErrorState error={collect.error ?? upload.error} />}
   </form>;

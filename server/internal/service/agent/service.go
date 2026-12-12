@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/server/internal/notification"
-	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
+	"github.com/memory-co/agentuse/server/internal/service/asset"
 )
 
 // Service owns the agent business operations. Peers are explicit contracts.
@@ -17,7 +17,7 @@ type Service struct {
 	Changes             *notification.Broker
 	ConversationService interface{ ParentAgentDeleted(context.Context, string) }
 	DeviceService       deviceService
-	Skills              *skillservice.Service
+	Assets              *asset.Service
 }
 
 type deviceService interface {

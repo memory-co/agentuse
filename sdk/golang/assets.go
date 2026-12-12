@@ -3,8 +3,10 @@ package agentuse
 type Asset struct {
 	ID             string `json:"id"`
 	WorkspaceID    string `json:"workspace_id"`
-	Kind           string `json:"kind" enum:"artifact"`
+	Kind           string `json:"kind" enum:"file,skill,database,repository"`
 	Name           string `json:"name"`
+	Description    string `json:"description"`
+	Visibility     string `json:"visibility" enum:"private,workspace"`
 	Owner          string `json:"owner"`
 	ConversationID string `json:"conversation_id,omitempty"`
 	AttachmentID   string `json:"attachment_id,omitempty"`
@@ -15,13 +17,16 @@ type Asset struct {
 }
 
 type CreateAsset struct {
-	Kind           string `json:"kind" enum:"artifact"`
+	Kind           string `json:"kind" enum:"file"`
 	Name           string `json:"name,omitempty"`
 	ConversationID string `json:"conversation_id,omitempty"`
 	AttachmentID   string `json:"attachment_id,omitempty"`
 }
 
 type AssetVersion struct {
+	AssetID      string `json:"asset_id"`
+	Kind         string `json:"kind" enum:"file,skill,database,repository"`
+	Name         string `json:"name"`
 	ID           string `json:"id"`
 	Version      int64  `json:"version"`
 	Filename     string `json:"filename"`
@@ -33,6 +38,10 @@ type AssetVersion struct {
 	DownloadPath string `json:"download_path"`
 }
 
-// AssetReference and CreateAssetReference retain the names used by existing SDK callers.
-type AssetReference = Asset
-type CreateAssetReference = CreateAsset
+type AssetUpload struct {
+	Kind        string
+	Name        string
+	Description string
+	Visibility  string
+	Filename    string
+}

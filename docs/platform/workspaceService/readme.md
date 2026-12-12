@@ -12,7 +12,7 @@
 
 ### 2. 数据归属和连接
 
-会话、问题、设备、Agent、Skill 和执行记录归属各自的 `workspace_id`。绑定问题和会话、为 Agent 选择设备等操作按同一空间校验目标记录。账号身份在实例内通用，账号加入的工作空间和各空间角色由 `workspace_members` 记录。
+会话、问题、设备、Agent、资产 和执行记录归属各自的 `workspace_id`。绑定问题和会话、为 Agent 选择设备等操作按同一空间校验目标记录。账号身份在实例内通用，账号加入的工作空间和各空间角色由 `workspace_members` 记录。
 
 浏览器从 `GET /api/workspaces` 获取当前账号加入的空间。深链接使用 `/{workspace_id}/...`，业务请求使用 `/api/workspaces/{workspace_id}/...`。从头像菜单切换空间时，前端切换查询缓存和浏览器 WebSocket 订阅。通知指向该空间里发生变化的资源，读取详情时再检查权限。
 

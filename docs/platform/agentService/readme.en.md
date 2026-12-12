@@ -1,10 +1,10 @@
 ## agentService · Agent service
 
-Users can address an Agent by the same `@ID` as its instructions, skills, or execution device change. The Agent service keeps a stable identity and a snapshot of each published configuration. New conversation bindings use the current configuration. Past executions retain the version they used.
+Users can address an Agent by the same `@ID` as its instructions, assets, or execution device change. The Agent service keeps a stable identity and a snapshot of each published configuration. New conversation bindings use the current configuration. Past executions retain the version they used.
 
 ### 1. Identity and versions
 
-Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned skill versions.
+Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned asset versions.
 
 Owners and workspace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history**, review it in the same pane, and publish it.
 
@@ -26,11 +26,11 @@ Single mode chooses a permitted, enabled executor at random on the first assignm
 
 The Server pins the Agent version and runtime for each conversation and Agent, including later messages and child results. New bindings use the current Agent version. A fresh database or a manually migrated schema is required. Upgrade Server and Client together.
 
-### 3. Devices, skills, and execution
+### 3. Devices, assets, and execution
 
 - **Device and harness.** An Agent can run on a device belonging to its owner or a shared device in the workspace. Publishing versions and submitting new tasks checks device access and whether the harness is available and enabled. Switching devices requires publishing a new configuration. Historical versions retain their original device and harness. [Device service](../deviceService/readme.en.md)
-- **Skills.** Each Agent version holds an ordered list of specific `skill_version_id` references. Skills are published independently. Updating a skill dependency requires publishing a new Agent version.
-- **Conversations and execution.** When saving a message, the Server pins each target's `agent_version_id`, `device_id`, `harness`, and model from the binding. The Client takes the runtime from the delivery and fetches the pinned instructions and skills using its execution credentials. Deleting an Agent removes it from recipient selection and keeps its versions available for tracing past execution. [Conversation service](../conversationService/readme.en.md) · [Execution service](../runService/readme.en.md)
+- **Assets.** Each Agent version pins an ordered list of up to 64 `asset_id` and `asset_version` pairs. Publish a new Agent version to change the list. [Asset service](../assetService/readme.en.md)
+- **Conversations and execution.** When saving a message, the Server pins each target's `agent_version_id`, `device_id`, `harness`, and model from the binding. The Client takes the runtime from the delivery and fetches the pinned instructions and assets using its execution credentials. Deleting an Agent removes it from recipient selection and keeps its versions available for tracing past execution. [Conversation service](../conversationService/readme.en.md) · [Execution service](../runService/readme.en.md)
 
 ### 4. Database tables
 
@@ -38,7 +38,7 @@ The Server pins the Agent version and runtime for each conversation and Agent, i
 | --- | --- | --- |
 | [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, `visibility`, current version, and soft-deletion state |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | Primary key `id`, unique `(agent_id, version)` | Immutable configuration with `manager`, ordered `executors`, and instructions |
-| [`agent_version_skills`](../../../server/internal/database/models/agent_version_skills.go) | Primary key `(agent_version_id, skill_id)`, unique `(agent_version_id, position)` | Pinned `skill_version_id` and load order for each skill |
+| [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | Primary key `(agent_version_id, asset_id)`, unique `(agent_version_id, position)` | Pinned `asset_version` and load order for each asset |
 
 ### 5. API
 

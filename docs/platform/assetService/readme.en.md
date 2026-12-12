@@ -1,39 +1,47 @@
 ## assetService · Asset service
 
-A report can start as a conversation attachment and later become an asset with its own name and version history. A direct upload also creates an asset. The asset service manages identity, provenance, and access in the workspace. The [file service](../fileService/readme.en.md) stores bytes and versions.
+Assets have stable identities within a workspace. The [file service](../fileService/readme.en.md) stores content and versions for all four kinds. An Agent can bind several kinds at once.
 
-### Assets and versions
+### 1. Contents and execution
 
-Creation writes version 1 at `(workspace_id, 'asset', asset_id, 'content')`. Publishing uses the same logical path even when the filename changes. The request includes `base_version`. A concurrent publication returns 409, and existing download links continue to identify their original bytes.
-
-When collecting an attachment, the Server checks access to that exact revision, then creates an asset-scoped `file_use`. Both records share the stored object within the workspace. A later change or deletion of the source path leaves the collected version available. Uploads, publications, and downloads use the configured local, OSS, or S3 file backend.
-
-### Database tables
-
-| Table | Relationship | Responsibility |
+| Kind | Versioned content | Client behavior at session initialization |
 | --- | --- | --- |
-| [`asset`](../../../server/internal/database/models/asset.go) | Primary key `id`, scoped by `workspace_id` | Name, owner, kind, timestamps, and optional source conversation and attachment IDs |
-| [`file_use`](../../../server/internal/database/models/file_use.go) | `scope_kind='asset'` and `scope_id=asset.id` | Filename, version number, digest, and publisher of each revision. The highest version is current |
-| [`file`](../../../server/internal/database/models/file.go) | `(workspace_id, sha256)` | Object location and byte count. Identical content is deduplicated within a workspace |
+| `file` | Upload or collected conversation attachment | Verify size and SHA-256, save under `.agentuse-assets/<asset ID>/<version>/<filename>` in the shared conversation workspace and add the relative path to the instructions |
+| `skill` | ZIP with a root `SKILL.md` that supplies the name and description | Verify, extract and pass via `--skills-dir`. Keep the skill name unchanged across versions |
+| `database` | JSON with driver, host, port and database | Check pinned metadata. No database connection is opened |
+| `repository` | JSON with an HTTPS or SSH repository URL and optional Git ref | Check pinned metadata. No checkout is performed |
 
-### Permissions and lifecycle
+External descriptors are limited to 64 KiB. They contain configuration only, excluding data snapshots and Git objects. Use `credential_ref` for credentials. Credential resolution is deferred. [Examples](../../server/assets/use/readme.en.md) · [Validation](../../../server/internal/service/asset/content.go) · [Client initialization](../../../client/internal/service/run/resources.go)
 
-Workspace members can read directly uploaded assets. A collected asset and its subsequent versions follow the source conversation's read permissions. The owner and workspace administrators can publish and delete. Deleting an asset releases all its versions and leaves its source attachment available. Collection pins the source attachment revision. Deleting the source conversation removes assets collected from it. The file service reclaims objects after all references are released.
+### 2. Storage and versions
 
-Existing collected artifacts keep their IDs when moved to this version model. Skills continue to use their existing service pending a separate migration.
-
-### API
-
-Prepend `/api/workspaces/{workspace_id}` to the paths below. Upload and publication accept a multipart `file` field and use the Server's `attachment-max-bytes` limit.
-
-| Action | Method and path |
+| Table | Responsibility |
 | --- | --- |
-| List or read assets | `GET /assets`, `GET /assets/{id}` |
-| Create from an upload | `POST /assets/upload`, optional `name` |
-| Collect a conversation attachment | `POST /assets` with `kind=artifact`, `conversation_id`, `attachment_id`, and optional `name` |
-| List versions | `GET /assets/{id}/versions` |
-| Publish a version | `POST /assets/{id}/versions`, also include `base_version` |
-| Download a fixed version | `GET /assets/{id}/versions/{version}/content` |
-| Delete an asset | `DELETE /assets/{id}` |
+| [`asset`](../../../server/internal/database/models/asset.go) | Workspace, kind, name, description, owner, visibility, source and deletion time |
+| [`file_use`](../../../server/internal/database/models/file_use.go) | Filename, digest and publisher for each version at `(workspace_id, 'asset', asset_id, 'content')`. The highest version is current |
+| [`file`](../../../server/internal/database/models/file.go) | Size and physical location, deduplicated by workspace and SHA-256 |
+| [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | Primary key `(agent_version_id, asset_id)`, pinned number `asset_version` and load order `position` |
 
-[Using Assets](../../server/assets/use/readme.en.md) · [Conversation service](../conversationService/readme.en.md)
+Publication starts at v1. Collection creates a reference to the same bytes, independent of later changes to the original attachment. Subsequent uploads must match the original kind and supply the current `base_version`. Stale requests return 409.
+
+The [Agent service](../agentService/readme.en.md) checks the owner's access at publication. Each Agent version supports up to 64 distinct asset IDs with case-insensitively unique skill names. Publishing v2 leaves existing v1 bindings intact. Publish a new Agent version to change pins.
+
+### 3. Access and deletion
+
+Direct file uploads default to workspace visibility. Other kinds default to private. Collected assets follow source conversation permissions. Owners and workspace administrators can publish and delete. Review private files and skills before sharing an Agent since its execution environment receives them.
+
+Deleting an asset or its source conversation retires the corresponding assets. They disappear from ordinary queries and new bindings. File history remains available through [execution credentials](../../../server/internal/service/run/resources.go) scoped to the workspace, Agent version, asset ID and version number.
+
+### 4. API and upgrades
+
+Prefix paths with `/api/workspaces/{workspace_id}`. Uploads use the multipart `file` field and respect `attachment-max-bytes`.
+
+| Operation | Method and path |
+| --- | --- |
+| List, read, retire | `GET /assets`, `GET /assets/{id}`, `DELETE /assets/{id}` |
+| Create | `POST /assets/upload` with optional `kind`, `name`, `description`, `visibility` |
+| Collect | `POST /assets` with `kind=file`, `conversation_id`, `attachment_id` and optional `name` |
+| List versions, publish | `GET /assets/{id}/versions`, `POST /assets/{id}/versions` with `base_version` |
+| Read or download a version | `GET /assets/{id}/versions/{version}`, `GET /assets/{id}/versions/{version}/content` |
+
+**Upgrade Server and Client together.** Back up the database and file store first. Use a fresh database or migrate the schema and data manually. There is no automatic conversion of skill tables or bindings. Republish assets and configure Agents when starting fresh.

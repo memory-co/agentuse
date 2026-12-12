@@ -12,7 +12,7 @@ var static = http.FileServerFS(frontend.FS())
 
 // Keep the SPA fallback on workspace routes so missing bundles and other
 // resources still return a normal 404.
-var workspaceWebRoute = regexp.MustCompile(`^/(default|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})(/?$|/(explorer?|conversations|issues?|agents|devices|models|assets|more|settings|skills|users|harnesses|upgrades)(/|$))`)
+var workspaceWebRoute = regexp.MustCompile(`^/(default|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})(/?$|/(explorer?|conversations|issues?|agents|devices|models|assets|more|settings|users|harnesses|upgrades)(/|$))`)
 var workspaceWebPrefix = regexp.MustCompile(`^/(default|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})/`)
 
 func (s *Server) isWorkspaceWebRoute(r *http.Request) bool {

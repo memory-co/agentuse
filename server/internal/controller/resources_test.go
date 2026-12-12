@@ -23,22 +23,22 @@ func zipSkill(t *testing.T, text string) []byte {
 	}
 	return b.Bytes()
 }
-func TestSkillAPIAndAssignedDeviceDownload(t *testing.T) {
+func TestSkillAssetAndAssignedDeviceDownload(t *testing.T) {
 	e := newEnv(t, Config{FilesDir: t.TempDir()})
 	ctx := context.Background()
 	u, token := e.user("alice", agentuse.RoleUser)
 	_, otherToken := e.user("bob", agentuse.RoleUser)
 	c := agentuse.New(e.ts.URL, token)
 	data := zipSkill(t, "v1")
-	skill, err := c.PublishSkill(ctx, "", "", "", bytes.NewReader(data))
+	skill, err := c.PublishAsset(ctx, "", "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if skill.CurrentVersion.Version != 1 || skill.CurrentVersion.SizeBytes != int64(len(data)) {
+	if skill.CurrentVersion != 1 || skill.Kind != "skill" || skill.Name == "" {
 		t.Fatal(skill)
 	}
 	other := agentuse.New(e.ts.URL, otherToken)
-	if _, err = other.GetSkillVersion(ctx, "", skill.ID, skill.CurrentVersionID); !agentuse.IsStatus(err, 404) {
+	if _, err = other.GetAssetVersion(ctx, "", skill.ID, skill.CurrentVersion); !agentuse.IsStatus(err, 404) {
 		t.Fatal("other user read skill", err)
 	}
 	d, err := e.st.DeviceService.CreateDevice(ctx, u.ID, "assigned")
@@ -58,17 +58,17 @@ func TestSkillAPIAndAssignedDeviceDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	device := agentuse.New(e.ts.URL, key)
-	if _, err = device.DownloadSkillPackage(ctx, "", skill.ID, skill.CurrentVersionID); !agentuse.IsStatus(err, 401) {
+	if _, err = device.DownloadAssetVersion(ctx, "", skill.ID, skill.CurrentVersion); !agentuse.IsStatus(err, 401) {
 		t.Fatal("unassigned package downloaded", err)
 	}
-	a, err := c.CreateAgent(ctx, "", agentuse.CreateAgentRequest{ID: "reviewer", AgentConfig: agentuse.AgentConfig{Name: "Reviewer", Instructions: "fixed", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex"}}}})
+	a, err := c.CreateAgent(ctx, "", agentuse.CreateAgentRequest{ID: "reviewer", AgentConfig: agentuse.AgentConfig{Name: "Reviewer", Instructions: "fixed", Assets: []agentuse.AssetRef{{AssetID: skill.ID, AssetVersion: skill.CurrentVersion}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = device.GetAgentVersion(ctx, "", a.ID, a.CurrentVersionID); !agentuse.IsStatus(err, 401) {
 		t.Fatal("device read an unassigned Agent version", err)
 	}
-	if _, err = device.GetSkillVersion(ctx, "", skill.ID, skill.CurrentVersionID); !agentuse.IsStatus(err, 401) {
+	if _, err = device.GetAssetVersion(ctx, "", skill.ID, skill.CurrentVersion); !agentuse.IsStatus(err, 401) {
 		t.Fatal("device read unassigned skill metadata", err)
 	}
 	_, _, err = e.st.ConversationService.CreateConversation(ctx, u, "", "", "test", []string{a.ID}, nil, "", 0, nil)
@@ -82,17 +82,17 @@ func TestSkillAPIAndAssignedDeviceDownload(t *testing.T) {
 	device.Token = p.Access.Token
 	key = p.Access.Token
 	fixed, err := device.GetAgentVersion(ctx, "", a.ID, p.AgentVersionID)
-	if err != nil || fixed.Instructions != "fixed" || len(fixed.Skills) != 1 || fixed.Skills[0].SkillVersionID != skill.CurrentVersionID {
+	if err != nil || fixed.Instructions != "fixed" || len(fixed.Assets) != 1 || fixed.Assets[0].AssetVersion != skill.CurrentVersion {
 		t.Fatal("fixed configuration unavailable before accepted", fixed, err)
 	}
-	meta, err := device.GetSkillVersion(ctx, "", skill.ID, skill.CurrentVersionID)
-	if err != nil || meta.SHA256 != skill.CurrentVersion.SHA256 {
+	meta, err := device.GetAssetVersion(ctx, "", skill.ID, skill.CurrentVersion)
+	if err != nil || meta.SHA256 == "" || meta.SizeBytes != int64(len(data)) {
 		t.Fatal("assigned skill metadata unavailable", meta, err)
 	}
 	if code := e.req(key, "GET", "/api/agents/"+a.ID+"/versions/"+p.AgentVersionID, nil, nil, actAsHeader, u.ID).StatusCode; code != 403 {
 		t.Fatal("device impersonation permitted", code)
 	}
-	stream, err := device.DownloadSkillPackage(ctx, "", skill.ID, skill.CurrentVersionID)
+	stream, err := device.DownloadAssetVersion(ctx, "", skill.ID, skill.CurrentVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,26 +101,26 @@ func TestSkillAPIAndAssignedDeviceDownload(t *testing.T) {
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatal("package changed", err)
 	}
-	if _, err = c.PublishSkill(ctx, "", skill.ID, "wrong", bytes.NewReader(data)); !agentuse.IsStatus(err, 409) {
+	if _, err = c.PublishAsset(ctx, "", skill.ID, 999, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(data)); !agentuse.IsStatus(err, 409) {
 		t.Fatal("skill conflict", err)
 	}
-	next, err := c.PublishSkill(ctx, "", skill.ID, skill.CurrentVersionID, bytes.NewReader(zipSkill(t, "v2")))
-	if err != nil || next.CurrentVersion.Version != 2 {
+	next, err := c.PublishAsset(ctx, "", skill.ID, skill.CurrentVersion, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(zipSkill(t, "v2")))
+	if err != nil || next.CurrentVersion != 2 {
 		t.Fatal(next, err)
 	}
-	if _, err = device.DownloadSkillPackage(ctx, "", skill.ID, next.CurrentVersionID); !agentuse.IsStatus(err, 404) {
+	if _, err = device.DownloadAssetVersion(ctx, "", skill.ID, next.CurrentVersion); !agentuse.IsStatus(err, 404) {
 		t.Fatal("device downloaded unassigned version", err)
 	}
-	if err = c.DeleteSkill(ctx, "", skill.ID); err != nil {
+	if err = c.DeleteAsset(ctx, "", skill.ID); err != nil {
 		t.Fatal(err)
 	}
-	stream, err = device.DownloadSkillPackage(ctx, "", skill.ID, skill.CurrentVersionID)
+	stream, err = device.DownloadAssetVersion(ctx, "", skill.ID, skill.CurrentVersion)
 	if err != nil {
 		t.Fatal("deleted identity broke in-flight resource", err)
 	}
 	stream.Close()
 	vs, err := c.ListAgentVersions(ctx, "", a.ID)
-	if err != nil || len(vs) != 1 || vs[0].Skills[0].SkillVersionID != skill.CurrentVersionID {
+	if err != nil || len(vs) != 1 || vs[0].Assets[0].AssetVersion != skill.CurrentVersion {
 		t.Fatal(vs, err)
 	}
 	if code := e.code(token, "PATCH", "/api/agents/"+a.ID, map[string]string{"name": "mutated"}); code != http.StatusMethodNotAllowed {

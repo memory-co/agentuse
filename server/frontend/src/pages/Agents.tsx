@@ -13,12 +13,12 @@ import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
-import type { Agent, AgentVersion, User, Device } from '@/lib/types';
+import type { Agent, AgentVersion, User, Device, AssetRef } from '@/lib/types';
 import { t, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useAgent, useAgents, useAgentVersions, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
 import { useDevices } from '@/services/devices';
-import { useSkillCatalogVersions, useSkills } from '@/services/skills';
+import { useAssets, useAssetVersions } from '@/services/assets';
 
 // 运行时 = 某台 device + 上面可用并已开启的某个 harness,下拉框的值写成 "device_id/harness"。
 type Runtime = { device_id: string; harness: string };
@@ -35,7 +35,7 @@ function agentForm(agent?: Agent, version?: AgentVersion) {
   return {
     id: agent?.id ?? '', name: config?.name ?? '', description: config?.description ?? '',
     manager: runtimeRow(config?.manager), executors: config?.executors?.map(runtimeRow) ?? [runtimeRow()],
-    instructions: config?.instructions ?? '', skills: config?.skills?.map(skill => skill.skill_version_id) ?? [],
+    instructions: config?.instructions ?? '', assets: config?.assets ?? [],
     visibility: agent?.visibility ?? 'private',
   };
 }
@@ -79,7 +79,7 @@ function RuntimeFields({ row, onChange, devices, userId, label }: {
 
 function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] }) {
   const t = useT();
-  const skills = useSkills();
+  const assets = useAssets();
   const runtimeName = (runtime: AgentRuntime) => [
     devices?.find(device => device.id === runtime.device_id)?.name ?? runtime.device_id,
     runtime.harness, runtime.model,
@@ -96,8 +96,8 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
     <div className="flex items-center justify-between gap-2 border-y py-3">
       <span className="font-medium">{t('agents.visibility')}</span>{t(`agents.visibility.${agent.visibility}`)}
     </div>
-    {!!agent.skills?.length && <div><h3 className="mb-2 font-medium">{t('agents.skills')}</h3><ul className="space-y-1">
-      {agent.skills.map(skill => <li key={skill.skill_version_id}>{skills.data?.find(item => item.id === skill.skill_id)?.current_version.name ?? skill.skill_id}</li>)}
+    {!!agent.assets?.length && <div><h3 className="mb-2 font-medium">{t('agents.assets')}</h3><ul className="space-y-1">
+      {agent.assets.map(ref => <li key={ref.asset_id}>{assets.data?.find(item => item.id === ref.asset_id)?.name ?? ref.asset_id} · v{ref.asset_version}</li>)}
     </ul></div>}
   </section>;
 }
@@ -113,13 +113,12 @@ function AgentEditor({ agent, userID, devices, onClose }: {
   const save = useSaveAgent();
   const remove = useDeleteAgent();
   const updateVisibility = useUpdateAgentVisibility();
-  const skills = useSkills();
-  const versions = useSkillCatalogVersions(skills.data);
+  const assets = useAssets();
   const form = draft?.form ?? latestForm;
   const owner = agent?.user_id ?? userID;
   const busy = save.isPending || remove.isPending;
   const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.runtime
-    && form.executors.length > 0 && form.executors.every(row => row.runtime) && !busy && !versions.isPending;
+    && form.executors.length > 0 && form.executors.every(row => row.runtime) && !busy && !assets.isPending;
 
   function changeForm(update: (current: AgentForm) => AgentForm) {
     setDraft(current => ({
@@ -138,17 +137,16 @@ function AgentEditor({ agent, userID, devices, onClose }: {
   }
 
   function submit() {
-    const { manager, executors, skills: skillVersionIds, ...fields } = form;
+    const { manager, executors, ...fields } = form;
     const runtime = (row: RuntimeRow) => ({ ...parseRt(row.runtime), model: row.model.trim() });
     save.mutate({
-      draft: { ...fields, manager: runtime(manager), executors: executors.map(runtime), skillVersionIds },
+      draft: { ...fields, manager: runtime(manager), executors: executors.map(runtime) },
       editing: draft?.base ?? null,
-      versions: versions.data,
     }, { onSuccess: () => agent ? resetDraft() : onClose() });
   }
 
   return <section className="grid w-full max-w-3xl gap-4">
-    {(skills.isLoading || (skills.isSuccess && versions.isPending)) && <Loading />}
+    {assets.isLoading && <Loading />}
     {agent && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p aria-live="polite" className="break-all text-sm text-muted-foreground">@{agent.id} · v{agent.version}</p>
@@ -166,7 +164,7 @@ function AgentEditor({ agent, userID, devices, onClose }: {
           <summary>v{version.version} · {version.name} · {new Date(version.created_at * 1000).toLocaleString()}</summary>
           <pre className="my-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(version, null, 2)}</pre>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
-            setDraft({ base: { ...agent, skills: version.skills }, form: agentForm(agent, version) });
+            setDraft({ base: agent, form: agentForm(agent, version) });
             save.reset();
             setHistoryOpen(false);
           }}>{t('agents.useVersion')}</Button>
@@ -230,30 +228,29 @@ function AgentEditor({ agent, userID, devices, onClose }: {
           {t('agents.instructions')}
           <Textarea rows={6} value={form.instructions} onChange={event => setField('instructions', event.target.value)} />
         </label>
-        <Popover><PopoverTrigger render={<Button type="button" variant="outline" className="w-fit justify-start" />}>
-          {t('agents.skillCount', { count: form.skills.length })}
-        </PopoverTrigger><PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]">
-          <Command><CommandInput placeholder={t('agents.searchSkills')} /><CommandList><CommandEmpty>{t('agents.noSkills')}</CommandEmpty>
-            {versions.data?.filter(version => skills.data?.find(skill => skill.id === version.skill_id)?.user_id === owner).map(version =>
-              <CommandItem key={version.id} value={`${version.name} v${version.version} ${version.id}`}
-                onSelect={() => changeForm(current => ({
-                  ...current,
-                  skills: current.skills.includes(version.id) ? current.skills.filter(id => id !== version.id)
-                    : [...current.skills.filter(id => versions.data?.find(item => item.id === id)?.skill_id !== version.skill_id), version.id],
-                }))}>
-                <span className="mr-2">{form.skills.includes(version.id) ? '✓' : '○'}</span>{version.name} · v{version.version}
-                <span className="ml-2 text-xs text-muted-foreground">{version.skill_id.slice(0, 8)}</span>
-              </CommandItem>)}
-          </CommandList></Command>
-        </PopoverContent></Popover>
-        {form.skills.map(id => {
-          const version = versions.data?.find(item => item.id === id);
-          return <div key={id} className="text-sm">{version?.name ?? id} · v{version?.version ?? '?'}
-            <Button variant="ghost" type="button" aria-label={t('common.delete')} onClick={() => setField('skills', form.skills.filter(item => item !== id))}>×</Button>
-          </div>;
-        })}
+        <Popover>
+          <PopoverTrigger render={<Button type="button" variant="outline" className="w-fit justify-start" />}>{t('agents.assetCount', { count: form.assets.length })}</PopoverTrigger>
+          <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]">
+            <Command><CommandInput placeholder={t('agents.searchAssets')} /><CommandList>
+              <CommandEmpty>{t('agents.noAssets')}</CommandEmpty>
+              {assets.data?.filter(a => a.owner === owner || a.visibility === 'workspace').map(a => {
+                const selected = form.assets.some(ref => ref.asset_id === a.id);
+                return <CommandItem key={a.id} value={`${a.name} ${a.id} ${t(`asset.${a.kind}`)}`}
+                  disabled={!selected && form.assets.length >= 64}
+                  onSelect={() => changeForm(f => ({ ...f, assets: selected ? f.assets.filter(ref => ref.asset_id !== a.id)
+                    : [...f.assets, { asset_id: a.id, asset_version: a.current_version }] }))}>
+                  <span>{selected ? '✓' : '○'}</span>{a.name}<span className="ml-auto text-xs text-muted-foreground">{t(`asset.${a.kind}`)} · v{a.current_version}</span>
+                </CommandItem>;
+              })}
+            </CommandList></Command>
+          </PopoverContent>
+        </Popover>
+        {form.assets.length > 0 && <p className="text-xs text-muted-foreground">{t('agents.assetHint')}</p>}
+        {assets.isError && <ErrorState error={assets.error} />}
+        {form.assets.map(ref => <AssetBinding key={ref.asset_id} binding={ref} name={assets.data?.find(a => a.id === ref.asset_id)?.name ?? ref.asset_id}
+          onChange={version => changeForm(f => ({ ...f, assets: version === undefined ? f.assets.filter(a => a.asset_id !== ref.asset_id)
+            : f.assets.map(a => a.asset_id === ref.asset_id ? { ...a, asset_version: version } : a) }))} />)}
       </fieldset>
-      {(skills.isError || versions.isError) && <ErrorState error={skills.error ?? versions.error} />}
       {save.isError && <ErrorState error={save.error} />}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         {agent && <p className="text-xs text-muted-foreground">{t('agents.versionHint')}</p>}
@@ -347,4 +344,20 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
       </DialogContent>
     </Dialog>
   </>;
+}
+
+function AssetBinding({ binding, name, onChange }: { binding: AssetRef; name: string; onChange: (version?: number) => void }) {
+  const t = useT();
+  const versions = useAssetVersions(binding.asset_id);
+  return <div className="flex flex-wrap items-center gap-2 text-sm">
+    <span className="min-w-0 flex-1 truncate">{name}</span>
+    {versions.isPending && <Loading />}
+    {versions.isError && <ErrorState error={versions.error} />}
+    <select className="rounded-md border px-2 py-1" aria-label={name + ' · ' + t('v4.version')} value={binding.asset_version}
+      onChange={event => onChange(Number(event.target.value))}>
+      {!versions.data?.some(v => v.version === binding.asset_version) && <option value={binding.asset_version}>v{binding.asset_version}</option>}
+      {versions.data?.map(v => <option key={v.id} value={v.version}>v{v.version}</option>)}
+    </select>
+    <Button variant="ghost" size="icon-sm" type="button" aria-label={t('agents.removeAsset') + ' ' + name} onClick={() => onChange()}><Trash2 /></Button>
+  </div>;
 }

@@ -12,7 +12,7 @@
 
 ### 2. Record ownership and connections
 
-Conversations, Issues, devices, Agents, skills, and execution records each belong to a `workspace_id`. Binding an Issue to a conversation or selecting a device for an Agent checks ownership within that workspace. An account has one instance-wide login identity. The `workspace_members` table records which workspaces the account joins and its role in each.
+Conversations, Issues, devices, Agents, assets, and execution records each belong to a `workspace_id`. Binding an Issue to a conversation or selecting a device for an Agent checks ownership within that workspace. An account has one instance-wide login identity. The `workspace_members` table records which workspaces the account joins and its role in each.
 
 The browser loads memberships from `GET /api/workspaces`. Deep links use `/{workspace_id}/...`, while workspace API requests use `/api/workspaces/{workspace_id}/...`. Switching workspaces from the avatar menu changes the browser query cache and WebSocket subscription. Notifications identify changed resources in that space. Reading a resource still requires its normal access checks.
 

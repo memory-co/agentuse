@@ -11,7 +11,7 @@ A view describes how to filter and present the resources in a feature. **List** 
 | Agents | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Devices | My devices, All, and connection states | Built-in filters |
 | Models | Used by me, All, Run failures, and Not reported | Built-in filters |
-| Assets | My assets, All, and filters for Skills and file assets | Built-in filters |
+| Assets | My assets, All, and filters for files, skills, databases and repositories | Built-in filters |
 | Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
 Items and Agents each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.

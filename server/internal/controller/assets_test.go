@@ -2,11 +2,13 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strings"
 	"testing"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
@@ -61,7 +63,7 @@ func TestFileAssetVersionLifecycle(t *testing.T) {
 		return result
 	}
 	item := upload(ownerToken, basePath+"/upload", "report.txt", "version one", map[string]string{"name": "Report"}, 201)
-	if item.Owner != owner.ID || item.WorkspaceID != "default" || item.Kind != "artifact" ||
+	if item.Owner != owner.ID || item.WorkspaceID != "default" || item.Kind != "file" ||
 		item.Name != "Report" || item.CurrentVersion != 1 || item.Filename != "report.txt" {
 		t.Fatal(item)
 	}
@@ -112,7 +114,63 @@ func TestFileAssetVersionLifecycle(t *testing.T) {
 		t.Fatal(status)
 	}
 	var retained int64
-	if err := e.st.DB.Model(&models.FileUse{}).Where("scope_kind=? AND scope_id=?", "asset", item.ID).Count(&retained).Error; err != nil || retained != 0 {
+	if err := e.st.DB.Model(&models.FileUse{}).Where("scope_kind=? AND scope_id=?", "asset", item.ID).Count(&retained).Error; err != nil || retained != 2 {
 		t.Fatal(err, retained)
+	}
+}
+
+func TestAssetDescriptors(t *testing.T) {
+	e := newEnv(t, Config{FilesDir: t.TempDir()})
+	_, token := e.user("publisher", sdk.RoleUser)
+	_, other := e.user("member", sdk.RoleUser)
+	c, reader := sdk.New(e.ts.URL, token), sdk.New(e.ts.URL, other)
+	ctx := context.Background()
+	const db = `{"driver":"postgres","host":"localhost","port":5432,"database":"app","username":"reader","credential_ref":"app-reader"}`
+	const repo = `{"url":"ssh://git.example.com/team/repo.git","ref":"feature/test","credential_ref":"git-key"}`
+	for _, tc := range []struct {
+		kind, visibility, content string
+		invalid                   []string
+	}{
+		{"database", "", db, []string{strings.Replace(db, "5432", "0", 1), strings.Replace(db, "5432", "65536", 1), strings.Replace(db, "credential_ref", "password", 1), strings.Replace(db, "app-reader", "user:password", 1), `{"driver":"postgres"}`, db + "{}"}},
+		{"repository", "workspace", repo, []string{`{"url":"https://user:secret@example.com/a"}`, `{"url":"https://example.com/a?token=value"}`, `{"url":"file:///a"}`, `{"url":"ssh://example.com/a","url":"ssh://example.com/b"}`, `{"url":"ssh://example.com/a","token":"secret"}`}},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			input := sdk.AssetUpload{Kind: tc.kind, Visibility: tc.visibility, Filename: "config.json"}
+			a, err := c.PublishAsset(ctx, "", "", 0, input, strings.NewReader(tc.content))
+			if err != nil || a.Kind != tc.kind || a.CurrentVersion != 1 {
+				t.Fatal(a, err)
+			}
+			v, err := reader.GetAssetVersion(ctx, "", a.ID, 1)
+			if tc.visibility == "workspace" {
+				if err != nil || v.Kind != tc.kind || v.SHA256 == "" {
+					t.Fatal(v, err)
+				}
+			} else if a.Visibility != "private" || !sdk.IsStatus(err, 404) {
+				t.Fatal(a, err)
+			}
+			for _, bad := range tc.invalid {
+				if _, err := c.PublishAsset(ctx, "", a.ID, 1, input, strings.NewReader(bad)); !sdk.IsStatus(err, 400) {
+					t.Fatalf("invalid descriptor %q: %v", bad, err)
+				}
+			}
+			vs, err := c.ListAssetVersions(ctx, "", a.ID)
+			if err != nil || len(vs) != 1 || vs[0].Version != 1 {
+				t.Fatal(vs, err)
+			}
+			stream, err := c.DownloadAssetVersion(ctx, "", a.ID, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stream.Close()
+			b, err := io.ReadAll(stream)
+			if err != nil || string(b) != tc.content {
+				t.Fatal(string(b), err)
+			}
+		})
+	}
+	for _, kind := range []string{"skill", "unknown"} {
+		if _, err := c.PublishAsset(ctx, "", "", 0, sdk.AssetUpload{Kind: kind, Filename: "bad.zip"}, strings.NewReader("bad")); !sdk.IsStatus(err, 400) {
+			t.Fatalf("kind %s: %v", kind, err)
+		}
 	}
 }

@@ -10,6 +10,9 @@ type Asset struct {
 	WorkspaceID    string `gorm:"size:128;not null;index:asset_workspace;index:asset_source,priority:1"`
 	Kind           string `gorm:"size:16;not null;index"`
 	Name           string `gorm:"size:191;not null"`
+	Description    Text   `gorm:"not null"`
+	Visibility     string `gorm:"size:16;not null"`
+	DeletedAt      *int64
 	Owner          string `gorm:"size:128;not null"`
 	ConversationID string `gorm:"size:128;not null;index:asset_source,priority:2"`
 	AttachmentID   string `gorm:"size:128;not null;index:asset_source,priority:3"`

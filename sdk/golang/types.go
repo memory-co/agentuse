@@ -55,7 +55,7 @@ type Agent struct {
 	Manager          *AgentRuntime   `json:"manager,omitempty"`
 	Executors        []AgentRuntime  `json:"executors,omitempty"`
 	Instructions     string          `json:"instructions"`
-	Skills           []SkillRef      `json:"skills"`
+	Assets           []AssetRef      `json:"assets"`
 	ID               string          `json:"id"`
 	UserID           string          `json:"user_id"`
 	Visibility       AgentVisibility `json:"visibility" enum:"private,workspace"`

@@ -27,7 +27,7 @@ func TestRunModelComesFromNativeResultIncludingHarnessDefaults(t *testing.T) {
 			ctx := context.Background()
 			if test.configured != "" {
 				var err error
-				a, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, Skills: []agentuse.SkillRef{}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness, Model: test.configured}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness, Model: test.configured}}})
+				a, err = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, Assets: []agentuse.AssetRef{}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness, Model: test.configured}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness, Model: test.configured}}})
 				if err != nil {
 					t.Fatal(err)
 				}

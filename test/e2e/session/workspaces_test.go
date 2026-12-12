@@ -73,11 +73,11 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		if _, err := scope.client.SetDeviceHarness(ctx, "", scope.device, scope.harness, true); err != nil {
 			t.Fatal(err)
 		}
-		skill, err := scope.client.PublishSkill(ctx, "", "", "", bytes.NewReader(versionZIP(t, scope.id)))
+		skill, err := scope.client.PublishAsset(ctx, "", "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(versionZIP(t, scope.id)))
 		if err != nil || skill.WorkspaceID != scope.id {
 			t.Fatal(skill, err)
 		}
-		agent, err := scope.client.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "Same name", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: scope.device, Harness: scope.harness}, Executors: []agentuse.AgentRuntime{{DeviceID: scope.device, Harness: scope.harness}}}})
+		agent, err := scope.client.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "Same name", Assets: []agentuse.AssetRef{{AssetID: skill.ID, AssetVersion: skill.CurrentVersion}}, Manager: agentuse.AgentRuntime{DeviceID: scope.device, Harness: scope.harness}, Executors: []agentuse.AgentRuntime{{DeviceID: scope.device, Harness: scope.harness}}}})
 		if err != nil {
 			t.Fatal(err)
 		}

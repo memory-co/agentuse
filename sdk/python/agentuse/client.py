@@ -211,10 +211,10 @@ class Client:
     def list_agents(self, user):
         return self._request("GET", "/api/agents", user)
 
-    def create_agent(self, user, name, manager, executors, description=None, id=None, instructions="", skills=None, visibility=None):
+    def create_agent(self, user, name, manager, executors, description=None, id=None, instructions="", assets=None, visibility=None):
         """id 全局唯一，不传时服务生成 ag_xxx。"""
         return self._request(
-            "POST", "/api/agents", user, _drop_none(id=id, name=name, manager=manager, executors=executors, description=description, instructions=instructions, skills=skills or [], visibility=visibility)
+            "POST", "/api/agents", user, _drop_none(id=id, name=name, manager=manager, executors=executors, description=description, instructions=instructions, assets=assets or [], visibility=visibility)
         )
 
     def get_agent(self, user, agent_id):
@@ -229,14 +229,14 @@ class Client:
     def get_agent_version(self, user, agent_id, version_id):
         return self._request("GET", f"/api/agents/{_q(agent_id)}/versions/{_q(version_id)}", user)
 
-    def list_skills(self, user):
-        return self._request("GET", "/api/skills", user)
+    def list_assets(self, user):
+        return self._request("GET", "/api/assets", user)
 
-    def list_skill_versions(self, user, skill_id):
-        return self._request("GET", f"/api/skills/{_q(skill_id)}/versions", user)
+    def list_asset_versions(self, user, asset_id):
+        return self._request("GET", f"/api/assets/{_q(asset_id)}/versions", user)
 
-    def delete_skill(self, user, skill_id):
-        return self._request("DELETE", f"/api/skills/{_q(skill_id)}", user)
+    def delete_asset(self, user, asset_id):
+        return self._request("DELETE", f"/api/assets/{_q(asset_id)}", user)
 
     def delete_agent(self, user, agent_id):
         self._request("DELETE", f"/api/agents/{_q(agent_id)}", user)
@@ -288,32 +288,39 @@ class Client:
                 msg = raw.decode(errors="replace") or e.reason
             raise AgentuseError(e.code, msg) from None
 
-    def get_skill(self, user, skill_id):
-        return self._request("GET", f"/api/skills/{_q(skill_id)}", user)
+    def get_asset(self, user, asset_id):
+        return self._request("GET", f"/api/assets/{_q(asset_id)}", user)
 
-    def get_skill_version(self, user, skill_id, version_id):
-        return self._request("GET", f"/api/skills/{_q(skill_id)}/versions/{_q(version_id)}", user)
+    def get_asset_version(self, user, asset_id, version):
+        return self._request("GET", f"/api/assets/{_q(asset_id)}/versions/{_q(version)}", user)
 
-    def publish_skill(self, user, skill_id, base_version_id, stream):
-        """Create when skill_id is None; otherwise publish against base_version_id."""
+    def publish_asset(self, user, asset_id, base_version, stream, *, filename, kind="file",
+                      name=None, description=None, visibility=None):
+        """Pass None for asset_id and base_version to create an asset."""
+        if not filename or any(c in filename for c in '\r\n"/\\'):
+            raise ValueError("invalid filename")
+        fields = {"base_version": base_version} if asset_id else _drop_none(
+            kind=kind, name=name, description=description, visibility=visibility)
         boundary = "agentuse-" + secrets.token_hex(24)
+
         def body():
-            yield (f'--{boundary}\r\nContent-Disposition: form-data; name="base_version_id"\r\n\r\n'
-                   f'{base_version_id or ""}\r\n--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="skill.zip"\r\n'
-                   'Content-Type: application/zip\r\n\r\n').encode()
+            for key, value in fields.items():
+                yield (f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n').encode()
+            yield (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                   'Content-Type: application/octet-stream\r\n\r\n').encode()
             while True:
                 chunk = stream.read(65536)
                 if not chunk:
                     break
                 yield chunk
             yield f'\r\n--{boundary}--\r\n'.encode()
-        path = f"/api/skills/{_q(skill_id)}/versions" if skill_id else "/api/skills"
+        path = f"/api/assets/{_q(asset_id)}/versions" if asset_id else "/api/assets/upload"
         with self._attachment_request("POST", path, user, body(), f"multipart/form-data; boundary={boundary}") as resp:
             return json.load(resp)
 
-    def download_skill_package(self, user, skill_id, version_id):
+    def download_asset_version(self, user, asset_id, version):
         """Returns a response stream that the caller must close."""
-        return self._attachment_request("GET", f"/api/skills/{_q(skill_id)}/versions/{_q(version_id)}/package", user)
+        return self._attachment_request("GET", f"/api/assets/{_q(asset_id)}/versions/{_q(version)}/content", user)
 
     def upload_attachment(self, user, conversation_id, filename, stream) -> Attachment:
         """Stream a binary file object without buffering it in memory."""

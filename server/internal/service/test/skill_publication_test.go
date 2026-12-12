@@ -12,8 +12,8 @@ import (
 
 	"github.com/memory-co/agentuse/server/internal/database"
 
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/service/file"
-	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
 
 func skillZIP(t *testing.T, name, body string) []byte {
@@ -28,7 +28,7 @@ func skillZIP(t *testing.T, name, body string) []byte {
 	return b.Bytes()
 }
 
-func TestFailedSkillPublicationRemovesCandidateObject(t *testing.T) {
+func TestFailedSkillPublicationRollsBackReferences(t *testing.T) {
 	s, u, _, _ := runFixture(t)
 	ctx := context.Background()
 	files, e := file.NewLocal(t.TempDir())
@@ -36,16 +36,16 @@ func TestFailedSkillPublicationRemovesCandidateObject(t *testing.T) {
 		t.Fatal(e)
 	}
 	s.ConfigureFiles(files)
-	_ = testdb.RejectWrite(t, s.DB, "skill_versions", "INSERT", "true", "forced publication failure")
-	if _, e = s.Skills.Publish(ctx, u, "", "", bytes.NewReader(skillZIP(t, "test", "body"))); e == nil {
+	_ = testdb.RejectWrite(t, s.DB, "file_use", "INSERT", "true", "forced publication failure")
+	if _, e = s.AssetService.Upload(ctx, u, "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(skillZIP(t, "test", "body")), 1<<20); e == nil {
 		t.Fatal("database failure ignored")
 	}
-	rows, e := files.List(ctx, "skills", "")
-	if e != nil || len(rows) != 0 {
-		t.Fatal("unpublished package leaked", rows, e)
+	var refs int64
+	if e = s.DB.Table("file_use").Where("scope_kind=?", "asset").Count(&refs).Error; e != nil || refs != 0 {
+		t.Fatal("unpublished reference leaked", refs, e)
 	}
 	var count int
-	if e = database.Row(context.Background(), s.DB, `SELECT count(*) FROM skills`).Scan(&count); e != nil || count != 0 {
+	if e = database.Row(context.Background(), s.DB, `SELECT count(*) FROM asset`).Scan(&count); e != nil || count != 0 {
 		t.Fatal(count, e)
 	}
 }
@@ -58,7 +58,7 @@ func TestConcurrentSkillPublicationHasOneWinner(t *testing.T) {
 		t.Fatal(e)
 	}
 	s.ConfigureFiles(files)
-	first, e := s.Skills.Publish(ctx, u, "", "", bytes.NewReader(skillZIP(t, "review", "v1")))
+	first, e := s.AssetService.Upload(ctx, u, "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(skillZIP(t, "review", "v1")), 1<<20)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -68,7 +68,7 @@ func TestConcurrentSkillPublicationHasOneWinner(t *testing.T) {
 		data := skillZIP(t, "review", body)
 		go func() {
 			<-start
-			_, err := s.Skills.Publish(ctx, u, first.ID, first.CurrentVersionID, bytes.NewReader(data))
+			_, err := s.AssetService.Upload(ctx, u, first.ID, first.CurrentVersion, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(data), 1<<20)
 			results <- err
 		}()
 	}
@@ -78,7 +78,7 @@ func TestConcurrentSkillPublicationHasOneWinner(t *testing.T) {
 		e := <-results
 		if e == nil {
 			wins++
-		} else if errors.Is(e, skillservice.ErrConflict) {
+		} else if errors.Is(e, file.ErrVersionConflict) {
 			conflicts++
 		} else {
 			t.Fatal(e)
@@ -87,11 +87,11 @@ func TestConcurrentSkillPublicationHasOneWinner(t *testing.T) {
 	if wins != 1 || conflicts != 1 {
 		t.Fatal(wins, conflicts)
 	}
-	rows, e := files.List(ctx, "workspaces", "default/skills/"+first.ID)
-	if e != nil || len(rows) != 2 {
-		t.Fatal("losing upload leaked", rows, e)
+	var blobs int64
+	if e = s.DB.Table("file").Count(&blobs).Error; e != nil || blobs != 2 {
+		t.Fatal("losing upload leaked", blobs, e)
 	}
-	history, e := s.Skills.Versions(ctx, u, first.ID)
+	history, e := s.AssetService.Versions(ctx, u, first.ID)
 	if e != nil || len(history) != 2 || history[0].Version != 2 {
 		t.Fatal(history, e)
 	}

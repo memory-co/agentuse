@@ -1,4 +1,4 @@
-// Package asset manages workspace file assets and publishes their file revisions.
+// Package asset manages workspace assets and publishes their file revisions.
 package asset
 
 import (
@@ -24,14 +24,13 @@ import (
 )
 
 var (
-	ErrInvalid            = errors.New("文件资产参数不合法")
+	ErrInvalid            = errors.New("资产参数不合法")
 	ErrStorageUnavailable = errors.New("文件存储不可用")
 )
 
-const artifact = "artifact"
-
 type Service struct {
 	DB            *gorm.DB
+	OnChange      func(space, id, owner, visibility string)
 	Now           func() time.Time
 	Files         *file.Service
 	Conversations interface {
@@ -45,12 +44,12 @@ func assetScope(workspaceID, id string) file.Scope {
 
 func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
 	query := db.WithContext(ctx).Table("asset a").
-		Joins("LEFT JOIN conversations c ON c.workspace_id=a.workspace_id AND c.id=a.conversation_id").
-		Where("a.workspace_id=?", workspace.ID(ctx))
+		Joins("LEFT JOIN conversations ON conversations.workspace_id=a.workspace_id AND conversations.id=a.conversation_id").
+		Where("a.workspace_id=? AND a.deleted_at IS NULL", workspace.ID(ctx))
 	if user.IsAdmin() {
-		return query.Where("(a.conversation_id='' OR c.id IS NOT NULL)")
+		return query.Where("(a.conversation_id='' OR conversations.id IS NOT NULL)")
 	}
-	return query.Where("(a.conversation_id='' OR c.user_id=? OR c.created_by=?)", user.ID, user.ID)
+	return query.Where("((a.conversation_id='' AND (a.visibility='workspace' OR a.owner=?)) OR "+database.ConversationMembership+" OR "+database.ConversationLinkedItem+")", user.ID, user.ID)
 }
 
 func (s *Service) withHead(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
@@ -103,12 +102,12 @@ func (s *Service) newAsset(ctx context.Context, user sdk.User, name, filename st
 		return models.Asset{}, fmt.Errorf("%w: 名称最多 191 个字符", ErrInvalid)
 	}
 	now := s.Now().Unix()
-	return models.Asset{ID: uuid.NewString(), WorkspaceID: workspace.ID(ctx), Kind: artifact, Name: name, Owner: user.ID,
+	return models.Asset{ID: uuid.NewString(), WorkspaceID: workspace.ID(ctx), Kind: "file", Visibility: "private", Name: name, Owner: user.ID,
 		CreatedAt: now, UpdatedAt: now}, nil
 }
 
 func assetView(row models.Asset, use models.FileUse) sdk.Asset {
-	return sdk.Asset{ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name,
+	return sdk.Asset{ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name, Description: string(row.Description), Visibility: row.Visibility,
 		Owner: row.Owner, ConversationID: row.ConversationID, AttachmentID: row.AttachmentID, Filename: use.Filename,
 		CurrentVersion: use.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
@@ -119,7 +118,7 @@ func newUse(user sdk.User, now int64) models.FileUse {
 
 // Collect pins the exact source revision and links its blob into an asset-owned version.
 func (s *Service) Collect(ctx context.Context, user sdk.User, input sdk.CreateAsset) (sdk.Asset, error) {
-	if input.Kind != artifact || input.ConversationID == "" || input.AttachmentID == "" {
+	if input.Kind != "file" || input.ConversationID == "" || input.AttachmentID == "" {
 		return sdk.Asset{}, ErrInvalid
 	}
 	tx, err := database.Begin(ctx, s.DB)
@@ -151,15 +150,25 @@ func (s *Service) Collect(ctx context.Context, user sdk.User, input sdk.CreateAs
 	if err := tx.Create(&item).Error; err != nil {
 		return sdk.Asset{}, err
 	}
-	return assetView(item, use), tx.Commit().Error
+	return s.commit(tx, item, use)
 }
 
-// Upload creates an artifact or appends a revision against the supplied base version.
-func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int64, name, filename string, src io.Reader, maxBytes int64) (sdk.Asset, error) {
+func (s *Service) commit(tx *gorm.DB, item models.Asset, use models.FileUse) (sdk.Asset, error) {
+	if err := tx.Commit().Error; err != nil {
+		return sdk.Asset{}, err
+	}
+	if s.OnChange != nil {
+		s.OnChange(item.WorkspaceID, item.ID, item.Owner, item.Visibility)
+	}
+	return assetView(item, use), nil
+}
+
+// Upload creates an asset or appends a revision against the supplied base version.
+func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int64, input sdk.AssetUpload, src io.Reader, maxBytes int64) (sdk.Asset, error) {
 	if s.Files == nil {
 		return sdk.Asset{}, ErrStorageUnavailable
 	}
-	filename, err := attachment.Filename(filename)
+	filename, err := attachment.Filename(input.Filename)
 	if err != nil {
 		return sdk.Asset{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
@@ -177,6 +186,41 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 		return sdk.Asset{}, err
 	}
 
+	// Resolve the kind before inspecting an update, then recheck permission under the writer lock.
+	if id != "" {
+		existing, e := s.writable(ctx, s.DB, user, id)
+		if e != nil {
+			return sdk.Asset{}, e
+		}
+		input.Kind = existing.Kind
+	} else {
+		if input.Kind == "" {
+			input.Kind = "file"
+		}
+		if input.Visibility == "" {
+			input.Visibility = "private"
+			if input.Kind == "file" {
+				input.Visibility = "workspace"
+			}
+		}
+		if input.Visibility != "private" && input.Visibility != "workspace" {
+			return sdk.Asset{}, ErrInvalid
+		}
+	}
+	meta, err := inspect(input.Kind, staged, size)
+	if err != nil {
+		return sdk.Asset{}, err
+	}
+	if _, err = staged.Seek(0, io.SeekStart); err != nil {
+		return sdk.Asset{}, err
+	}
+	if input.Kind == "skill" {
+		input.Name = meta.Name
+		input.Description = meta.Description
+	}
+	if strings.ContainsRune(input.Description, 0) || len(input.Description) > 16384 || !utf8.ValidString(input.Description) {
+		return sdk.Asset{}, ErrInvalid
+	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Asset{}, err
@@ -184,13 +228,20 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	defer tx.Rollback()
 	var item models.Asset
 	if id == "" {
-		item, err = s.newAsset(ctx, user, name, filename)
+		item, err = s.newAsset(ctx, user, input.Name, filename)
+		item.Kind, item.Visibility, item.Description = input.Kind, input.Visibility, models.Text(input.Description)
 	} else {
 		item, err = s.writable(ctx, tx, user, id)
 		item.UpdatedAt = s.Now().Unix()
 	}
 	if err != nil {
 		return sdk.Asset{}, err
+	}
+	if item.Kind == "skill" {
+		if item.Name != meta.Name {
+			return sdk.Asset{}, fmt.Errorf("%w: 新版本须保留 SKILL.md 中的技能名称", ErrInvalid)
+		}
+		item.Description = models.Text(meta.Description)
 	}
 	use := newUse(user, item.UpdatedAt)
 	use.Filename, use.ContentType = filename, http.DetectContentType(head)
@@ -200,44 +251,64 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	if id == "" {
 		err = tx.Create(&item).Error
 	} else {
-		err = tx.Model(&item).UpdateColumn("updated_at", item.UpdatedAt).Error
+		err = tx.Model(&item).UpdateColumns(map[string]any{"updated_at": item.UpdatedAt, "description": item.Description}).Error
 	}
 	if err != nil {
 		return sdk.Asset{}, err
 	}
-	return assetView(item, use), tx.Commit().Error
+	return s.commit(tx, item, use)
+}
+
+func revisions(q *gorm.DB) *gorm.DB {
+	return q.Joins("JOIN file_use f ON f.workspace_id=a.workspace_id AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?", models.AssetScopeKind, models.AssetContentPath).
+		Joins(database.FileUseBlobJoin).Select("a.id AS asset_id,a.kind,a.name,f.id,f.version,f.filename,f.content_type,storage_file.size_bytes,storage_file.sha256,f.created_by,f.created_at")
+}
+
+func downloadPath(ctx context.Context, v sdk.AssetVersion) string {
+	return workspace.PublicPath(workspace.ID(ctx), "/api/assets/"+v.AssetID+"/versions/"+strconv.FormatInt(v.Version, 10)+"/content")
 }
 
 func (s *Service) Versions(ctx context.Context, user sdk.User, id string) ([]sdk.AssetVersion, error) {
-	item, err := s.Get(ctx, user, id)
+	rows := []sdk.AssetVersion{}
+	err := revisions(s.readable(ctx, s.DB, user)).Where("a.id=?", id).Order("f.version DESC").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	rows := []sdk.AssetVersion{}
-	err = s.DB.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
-		Select("f.id,f.version,f.filename,f.content_type,storage_file.size_bytes,storage_file.sha256,f.created_by,f.created_at").
-		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=? AND f.path=?", item.WorkspaceID, models.AssetScopeKind, id, models.AssetContentPath).
-		Order("f.version DESC").Scan(&rows).Error
-	for i := range rows {
-		rows[i].DownloadPath = workspace.PublicPath(item.WorkspaceID, "/api/assets/"+id+"/versions/"+strconv.FormatInt(rows[i].Version, 10)+"/content")
+	if len(rows) == 0 {
+		return nil, database.ErrNotFound
 	}
-	return rows, err
+	for i := range rows {
+		rows[i].DownloadPath = downloadPath(ctx, rows[i])
+	}
+	return rows, nil
 }
 
-func (s *Service) OpenVersion(ctx context.Context, user sdk.User, id string, version int64) (models.FileUse, io.ReadCloser, int64, error) {
-	item, err := s.Get(ctx, user, id)
-	if err != nil {
-		return models.FileUse{}, nil, 0, err
+func revision(ctx context.Context, q *gorm.DB, id string, version int64) (sdk.AssetVersion, error) {
+	var v sdk.AssetVersion
+	result := revisions(q).Where("a.id=? AND f.version=?", id, version).Scan(&v)
+	if err := readResult(result); err != nil {
+		return v, err
 	}
+	v.DownloadPath = downloadPath(ctx, v)
+	return v, nil
+}
+
+func (s *Service) Version(ctx context.Context, db *gorm.DB, user sdk.User, id string, version int64) (sdk.AssetVersion, error) {
+	return revision(ctx, s.readable(ctx, db, user), id, version)
+}
+
+// AssignedVersion permits a retired revision only through a pinned agent binding.
+func (s *Service) AssignedVersion(ctx context.Context, agentVersion, id string, version int64) (sdk.AssetVersion, error) {
+	q := s.DB.WithContext(ctx).Table("asset a").Where("a.workspace_id=?", workspace.ID(ctx)).
+		Joins("JOIN agent_assets aa ON aa.workspace_id=a.workspace_id AND aa.asset_id=a.id AND aa.agent_version_id=? AND aa.asset_version=?", agentVersion, version)
+	return revision(ctx, q, id, version)
+}
+
+func (s *Service) Open(ctx context.Context, v sdk.AssetVersion) (io.ReadCloser, int64, error) {
 	if s.Files == nil {
-		return models.FileUse{}, nil, 0, ErrStorageUnavailable
+		return nil, 0, ErrStorageUnavailable
 	}
-	use, err := assetScope(item.WorkspaceID, id).Resolve(ctx, s.DB, models.AssetContentPath, version)
-	if err != nil {
-		return use, nil, 0, err
-	}
-	stream, size, err := s.Files.OpenUse(ctx, s.DB, item.WorkspaceID, *use.FileSHA256)
-	return use, stream, size, err
+	return s.Files.OpenUse(ctx, s.DB, workspace.ID(ctx), v.SHA256)
 }
 
 func (s *Service) Delete(ctx context.Context, user sdk.User, id string) error {
@@ -250,28 +321,27 @@ func (s *Service) Delete(ctx context.Context, user sdk.User, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := assetScope(item.WorkspaceID, id).Clear(ctx, tx); err != nil {
+	if err := tx.Model(&item).UpdateColumn("deleted_at", s.Now().Unix()).Error; err != nil {
 		return err
 	}
-	if err := tx.Delete(&item).Error; err != nil {
+	if err := tx.Commit().Error; err != nil {
 		return err
 	}
-	return tx.Commit().Error
+	if s.OnChange != nil {
+		s.OnChange(item.WorkspaceID, item.ID, item.Owner, item.Visibility)
+	}
+	return nil
 }
 
 func (s *Service) ReferencesAttachment(ctx context.Context, tx *gorm.DB, conversation, id string) (bool, error) {
 	var count int64
 	err := tx.WithContext(ctx).Model(&models.Asset{}).
-		Where("workspace_id=? AND conversation_id=? AND attachment_id=?", workspace.ID(ctx), conversation, id).
+		Where("workspace_id=? AND conversation_id=? AND attachment_id=? AND deleted_at IS NULL", workspace.ID(ctx), conversation, id).
 		Count(&count).Error
 	return count > 0, err
 }
 
 func (s *Service) RemoveConversationAssets(ctx context.Context, tx *gorm.DB, conversation string) error {
 	space := workspace.ID(ctx)
-	ids := tx.Model(&models.Asset{}).Select("id").Where("workspace_id=? AND conversation_id=?", space, conversation)
-	if err := file.ClearScopes(ctx, tx, space, models.AssetScopeKind, ids); err != nil {
-		return err
-	}
-	return tx.WithContext(ctx).Where("workspace_id=? AND conversation_id=?", space, conversation).Delete(&models.Asset{}).Error
+	return tx.WithContext(ctx).Model(&models.Asset{}).Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", space, conversation).UpdateColumn("deleted_at", s.Now().Unix()).Error
 }

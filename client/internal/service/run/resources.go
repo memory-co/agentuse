@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
 	"net/http"
 	"os"
@@ -18,8 +17,9 @@ import (
 	"github.com/memory-co/agentuse/client/internal/fileutil"
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/session"
-	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/skillbundle"
+	"github.com/memory-co/agentuse/internal/workspace"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
 func normalizeLocalResources(r *Request) error {
@@ -48,7 +48,7 @@ func normalizeLocalResources(r *Request) error {
 		hash := hex.EncodeToString(digest[:])
 		hashes = append(hashes, hash)
 		r.localPackages = append(r.localPackages, data)
-		r.skills = append(r.skills, protocol.SkillResource{Name: meta.Name, SHA256: hash, SizeBytes: int64(len(data))})
+		r.assets = append(r.assets, sdk.AssetVersion{Kind: "skill", Name: meta.Name, SHA256: hash, SizeBytes: int64(len(data))})
 	}
 	config, _ := json.Marshal(struct {
 		Harness, Model, Instructions string
@@ -57,6 +57,7 @@ func normalizeLocalResources(r *Request) error {
 	r.agentVersionID = uuid.NewSHA1(uuid.NameSpaceURL, config).String()
 	return nil
 }
+
 func (s *Service) prepareResources(ctx context.Context, m session.Session, r Request, a *harness.Adapter) (func(), error) {
 	noop := func() {}
 	// A retained native session owns its initialized snapshot. Never re-download latest.
@@ -82,6 +83,20 @@ func (s *Service) prepareResources(ctx context.Context, m session.Session, r Req
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	fail := func(err error) (func(), error) { cleanup(); return noop, err }
+	for _, resource := range r.assets {
+		switch resource.Kind {
+		case "file":
+			path, e := s.prepareFile(ctx, m, resource, r.resourceToken)
+			if e != nil {
+				return fail(e)
+			}
+			r.AgentInstructions += fmt.Sprintf("\nAsset file (relative to workspace): %q", path)
+		case "skill", "database", "repository":
+		// Skills are extracted below. External descriptors do not open connections.
+		default:
+			return fail(fmt.Errorf("unsupported asset kind %q", resource.Kind))
+		}
+	}
 	if r.AgentInstructions != "" {
 		name := filepath.Join(dir, "AGENTS.md")
 		if err = os.WriteFile(name, []byte(r.AgentInstructions), 0600); err != nil {
@@ -90,7 +105,10 @@ func (s *Service) prepareResources(ctx context.Context, m session.Session, r Req
 		a.InitArgs = append(a.InitArgs, "--agents-md", name)
 	}
 	names := map[string]bool{}
-	for index, resource := range r.skills {
+	for index, resource := range r.assets {
+		if resource.Kind != "skill" {
+			continue
+		}
 		if !fileutil.Segment(resource.Name) || names[strings.ToLower(resource.Name)] {
 			return fail(fmt.Errorf("duplicate/invalid skill name"))
 		}
@@ -122,7 +140,7 @@ func (s *Service) prepareResources(ctx context.Context, m session.Session, r Req
 			return fail(fmt.Errorf("skill package name mismatch"))
 		}
 	}
-	if len(r.skills) > 0 {
+	if len(names) > 0 {
 		a.InitArgs = append(a.InitArgs, "--skills-dir", filepath.Join(dir, "skills"))
 	}
 	return cleanup, nil
@@ -130,20 +148,11 @@ func (s *Service) prepareResources(ctx context.Context, m session.Session, r Req
 
 // The cache is local to the endpoint/conversation and is checked against the
 // immutable version descriptor before reuse, including after interrupted writes.
-func (s *Service) cachedSkill(ctx context.Context, m session.Session, resource protocol.SkillResource, tokens ...string) ([]byte, error) {
-	if resource.SizeBytes <= 0 || resource.SizeBytes > skillbundle.MaxArchive || uuid.Validate(resource.SkillID) != nil || uuid.Validate(resource.SkillVersionID) != nil {
+func (s *Service) cachedSkill(ctx context.Context, m session.Session, resource sdk.AssetVersion, token string) ([]byte, error) {
+	if resource.SizeBytes <= 0 || resource.SizeBytes > skillbundle.MaxArchive || uuid.Validate(resource.AssetID) != nil || uuid.Validate(resource.ID) != nil {
 		return nil, fmt.Errorf("invalid skill package descriptor")
 	}
-	expected := "/api/skills/" + resource.SkillID + "/versions/" + resource.SkillVersionID + "/package"
-	ep, err := s.Endpoints.GetByID(m.EndpointID)
-	if err != nil {
-		return nil, err
-	}
-	requestPath := workspace.APIPath(ep.WorkspaceID, expected)
-	if resource.DownloadPath != expected && resource.DownloadPath != requestPath {
-		return nil, fmt.Errorf("skill download must use this endpoint's version API")
-	}
-	path, err := fileutil.SafePath(s.Sessions.Root, m.EndpointID, m.ConversationID, ".server", "skills", resource.SkillVersionID+".zip")
+	path, err := fileutil.SafePath(s.Sessions.Root, m.EndpointID, m.ConversationID, ".server", "skills", resource.ID+".zip")
 	if err != nil {
 		return nil, err
 	}
@@ -160,23 +169,12 @@ func (s *Service) cachedSkill(ctx context.Context, m session.Session, resource p
 	} else if !os.IsNotExist(e) {
 		return nil, e
 	}
-	request, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(ep.ServerURL, "/")+requestPath, nil)
+	stream, err := s.download(ctx, m, resource, token)
 	if err != nil {
 		return nil, err
 	}
-	if len(tokens) != 1 || tokens[0] == "" {
-		return nil, fmt.Errorf("preparation credential unavailable")
-	}
-	request.Header.Set("Authorization", "Bearer "+tokens[0])
-	response, err := (&http.Client{Timeout: time.Minute, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}).Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != 200 {
-		return nil, fmt.Errorf("skill download: HTTP %d", response.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, resource.SizeBytes+1))
+	defer stream.Close()
+	data, err := io.ReadAll(io.LimitReader(stream, resource.SizeBytes+1))
 	if err != nil {
 		return nil, err
 	}
@@ -194,4 +192,62 @@ func (s *Service) cachedSkill(ctx context.Context, m session.Session, resource p
 		return nil, err
 	}
 	return data, nil
+}
+
+func (s *Service) download(ctx context.Context, m session.Session, v sdk.AssetVersion, token string) (io.ReadCloser, error) {
+	if token == "" || uuid.Validate(v.AssetID) != nil || v.Version < 1 || v.SizeBytes < 0 {
+		return nil, fmt.Errorf("invalid asset descriptor or credential")
+	}
+	ep, err := s.Endpoints.GetByID(m.EndpointID)
+	if err != nil {
+		return nil, err
+	}
+	expected := fmt.Sprintf("/api/assets/%s/versions/%d/content", v.AssetID, v.Version)
+	if v.DownloadPath != expected && v.DownloadPath != workspace.APIPath(ep.WorkspaceID, expected) {
+		return nil, fmt.Errorf("invalid asset download path")
+	}
+	client := sdk.New(ep.ServerURL, token).WithWorkspace(ep.WorkspaceID)
+	client.HTTPClient = &http.Client{Timeout: time.Minute, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	return client.DownloadAssetVersion(ctx, "", v.AssetID, v.Version)
+}
+
+// Never overwrite user files or another version in the shared conversation workspace.
+func (s *Service) prepareFile(ctx context.Context, m session.Session, v sdk.AssetVersion, token string) (string, error) {
+	if !fileutil.Segment(v.Filename) || uuid.Validate(v.AssetID) != nil || v.Version < 1 {
+		return "", fileutil.ErrInvalid
+	}
+	version := fmt.Sprint(v.Version)
+	dir, err := fileutil.SafePath(s.Sessions.Root, m.EndpointID, m.ConversationID, "workspace", ".agentuse-assets", v.AssetID, version)
+	if err != nil {
+		return "", err
+	}
+	stream, err := s.download(ctx, m, v, token)
+	if err != nil {
+		return "", err
+	}
+	defer stream.Close()
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, ".asset-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name())
+	hash := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(f, hash), io.LimitReader(stream, v.SizeBytes+1))
+	err = f.Close()
+	if copyErr != nil {
+		return "", copyErr
+	}
+	if err != nil {
+		return "", err
+	}
+	if n != v.SizeBytes || hex.EncodeToString(hash.Sum(nil)) != v.SHA256 {
+		return "", fmt.Errorf("asset size/digest mismatch")
+	}
+	if err = os.Rename(f.Name(), filepath.Join(dir, v.Filename)); err != nil {
+		return "", err
+	}
+	return filepath.Join(".agentuse-assets", v.AssetID, version, v.Filename), nil
 }

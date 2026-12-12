@@ -5,14 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/service/agent"
 	"github.com/memory-co/agentuse/server/internal/service/file"
-	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
 )
 
 func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
@@ -23,16 +24,16 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 		t.Fatal(e)
 	}
 	s.ConfigureFiles(files)
-	v1, e := s.Skills.Publish(ctx, u, "", "", bytes.NewReader(skillZIP(t, "review", "first")))
+	v1, e := s.AssetService.Upload(ctx, u, "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(skillZIP(t, "review", "first")), 1<<20)
 	if e != nil {
 		t.Fatal(e)
 	}
-	config := agentuse.AgentConfig{Name: a.Name, Instructions: "Agent v2", Skills: []agentuse.SkillRef{{SkillID: v1.ID, SkillVersionID: v1.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness, Model: "model-one"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness, Model: "model-one"}}}
+	config := agentuse.AgentConfig{Name: a.Name, Instructions: "Agent v2", Assets: []agentuse.AssetRef{{AssetID: v1.ID, AssetVersion: v1.CurrentVersion}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness, Model: "model-one"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness, Model: "model-one"}}}
 	a, e = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config)
 	if e != nil {
 		t.Fatal(e)
 	}
-	another, e := s.AgentService.CreateConfiguredAgent(ctx, u.ID, "reviewer", agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: "Reviewer", Skills: config.Skills, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}})
+	another, e := s.AgentService.CreateConfiguredAgent(ctx, u.ID, "reviewer", agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: "Reviewer", Assets: config.Assets, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -40,17 +41,17 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	v2, e := s.Skills.Publish(ctx, u, v1.ID, v1.CurrentVersionID, bytes.NewReader(skillZIP(t, "review", "second")))
+	v2, e := s.AssetService.Upload(ctx, u, v1.ID, v1.CurrentVersion, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(skillZIP(t, "review", "second")), 1<<20)
 	if e != nil {
 		t.Fatal(e)
 	}
 	config.Instructions = "Agent v3"
-	config.Skills = []agentuse.SkillRef{{SkillID: v2.ID, SkillVersionID: v2.CurrentVersionID}}
+	config.Assets = []agentuse.AssetRef{{AssetID: v2.ID, AssetVersion: v2.CurrentVersion}}
 	next, e := s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config)
 	if e != nil || next.Version != 3 {
 		t.Fatal(next, e)
 	}
-	if _, e = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config); !errors.Is(e, skillservice.ErrConflict) {
+	if _, e = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config); !errors.Is(e, agent.ErrConflict) {
 		t.Fatal("stale base accepted", e)
 	}
 	unchanged, e := s.AgentService.PublishAgentVersion(ctx, u, a.ID, next.CurrentVersionID, config)
@@ -62,13 +63,13 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 		t.Fatalf("queued input changed: %+v %v", p, e)
 	}
 	fixed, err := s.AgentService.GetAgentVersion(ctx, u, p.AgentID, p.AgentVersionID)
-	if err != nil || fixed.Instructions != "Agent v2" || fixed.Manager.Model != "model-one" || len(fixed.Skills) != 1 || fixed.Skills[0].SkillVersionID != v1.CurrentVersionID {
+	if err != nil || fixed.Instructions != "Agent v2" || fixed.Manager.Model != "model-one" || len(fixed.Assets) != 1 || fixed.Assets[0].AssetVersion != v1.CurrentVersion {
 		t.Fatal("fixed configuration changed", fixed, err)
 	}
 	frame, _ := json.Marshal(protocol.DeliveryFrame(p))
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(frame, &fields)
-	for _, key := range []string{"skills", "config", "agent_instructions", "prompt_id", "task_id"} {
+	for _, key := range []string{"assets", "skills", "config", "agent_instructions", "prompt_id", "task_id"} {
 		if _, exists := fields[key]; exists {
 			t.Fatalf("inline configuration/identity retained: %s", key)
 		}
@@ -98,13 +99,13 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	if e = s.ConversationService.ReportClientEvent(ctx, d.ID, envelope); e == nil {
 		t.Fatal("cross-version native session reuse accepted")
 	}
-	if e = s.Skills.Delete(ctx, u, v1.ID); e != nil {
+	if e = s.AssetService.Delete(ctx, u, v1.ID); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.Skills.Version(ctx, s.DB, u, v1.ID, v1.CurrentVersionID, false); e != nil {
+	if _, e = s.AssetService.AssignedVersion(ctx, a.CurrentVersionID, v1.ID, v1.CurrentVersion); e != nil {
 		t.Fatal("historical package disappeared", e)
 	}
-	if _, e = s.AgentService.PublishAgentVersion(ctx, u, another.ID, another.CurrentVersionID, agentuse.AgentConfig{Name: "Renamed", Skills: []agentuse.SkillRef{{SkillID: v1.ID, SkillVersionID: v1.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}}); e == nil {
+	if _, e = s.AgentService.PublishAgentVersion(ctx, u, another.ID, another.CurrentVersionID, agentuse.AgentConfig{Name: "Renamed", Assets: []agentuse.AssetRef{{AssetID: v1.ID, AssetVersion: v1.CurrentVersion}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}}); e == nil {
 		t.Fatal("deleted skill selected for new publication")
 	}
 	if e = s.AgentService.DeleteAgent(ctx, u, a.ID); e != nil {
@@ -116,5 +117,45 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	}
 	if _, e = s.AgentService.GetAgent(ctx, u, a.ID); !errors.Is(e, database.ErrNotFound) {
 		t.Fatal("soft-deleted agent remains selectable", e)
+	}
+}
+
+func TestAgentAssetBindingValidation(t *testing.T) {
+	s, u, _, a := runFixture(t)
+	ctx := context.Background()
+	store, err := file.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ConfigureFiles(store)
+	upload := func(kind string, data []byte) agentuse.AssetRef {
+		t.Helper()
+		asset, err := s.AssetService.Upload(ctx, u, "", 0, agentuse.AssetUpload{Kind: kind, Filename: "data"}, bytes.NewReader(data), 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return agentuse.AssetRef{AssetID: asset.ID, AssetVersion: 1}
+	}
+	first := upload("skill", skillZIP(t, "review", "first"))
+	second := upload("skill", skillZIP(t, "review", "second"))
+	db := upload("database", []byte(`{"driver":"postgres","host":"localhost","port":5432,"database":"app"}`))
+	repo := upload("repository", []byte(`{"url":"https://git.example.com/test.git"}`))
+	doc := upload("file", []byte("doc"))
+	publish := func(refs ...agentuse.AssetRef) (agentuse.Agent, error) {
+		return s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, agentuse.AgentConfig{Name: a.Name, Manager: *a.Manager, Executors: a.Executors, Assets: refs})
+	}
+	for _, refs := range [][]agentuse.AssetRef{{first, second}, {doc, doc}, {{AssetID: repo.AssetID, AssetVersion: 2}}, {{AssetID: db.AssetID, AssetVersion: 0}}} {
+		if _, err := publish(refs...); err == nil {
+			t.Fatalf("accepted invalid bindings: %+v", refs)
+		}
+	}
+	pins := []agentuse.AssetRef{repo, doc, first, db}
+	updated, err := publish(pins...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AgentService.GetAgentVersion(ctx, u, a.ID, updated.CurrentVersionID)
+	if err != nil || !slices.Equal(got.Assets, pins) {
+		t.Fatal(got.Assets, err)
 	}
 }

@@ -96,7 +96,7 @@ It appears in the conversation first. Updates are published by the coordinating 
       ['配置和使用一个智能体', `## 创建智能体
 
 1. 确认工作区已有在线设备和启用的执行器。
-2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择技能版本。
+2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择资产版本。
 3. 打开探索，在发送消息时选中这个智能体。点击列表中的智能体可以直接编辑设置，查看历史版本或发布新版。
 
 ## 筛选与保存视图
@@ -112,7 +112,7 @@ It appears in the conversation first. Updates are published by the coordinating 
 ${apiDocs.zh}`],
       ['智能体身份和固定配置版本', `## 智能体与配置版本
 
-智能体 ID 用来选择收件人。配置版本（**AgentVersion**）保存该版本的设备、执行器、模型配置、指令和技能版本。执行记录可以追溯到派发时使用的版本。`],
+智能体 ID 用来选择收件人。配置版本（**AgentVersion**）保存该版本的设备、执行器、模型配置、指令和资产版本。执行记录可以追溯到派发时使用的版本。`],
       ['运行时选项为空时怎么检查', `## 为什么选不到运行时？
 
 确认当前工作区里有你可用的设备，且 Client 已报告所需的执行器。在 **设备** 页打开设备详情并启用它，再回到智能体配置。`],
@@ -121,7 +121,7 @@ ${apiDocs.zh}`],
       ['Configure and use an Agent', `## Create an Agent
 
 1. Make sure the workspace has an online device with an enabled harness.
-2. Create an Agent, choose a device and harness, and add instructions and any required Skill versions.
+2. Create an Agent, choose a device and harness, and add instructions and any required asset versions.
 3. Select that Agent when you send a message in Explore. Select an Agent in the list to edit its settings, review history or publish a new version.
 
 ## Filters and saved views
@@ -137,7 +137,7 @@ After changing filters, click **Save view** on the left. Choose personal or work
 ${apiDocs.en}`],
       ['Agent identity and pinned configuration versions', `## Agent and AgentVersion
 
-The Agent ID identifies a recipient. Each AgentVersion records device, harness, model configuration, instructions, and pinned Skill versions. Execution records can be traced to the version selected at dispatch.`],
+The Agent ID identifies a recipient. Each AgentVersion records device, harness, model configuration, instructions, and pinned asset versions. Execution records can be traced to the version selected at dispatch.`],
       ['Find missing runtime options', `## Why is the runtime picker empty?
 
 Check that a device you can use belongs to the current workspace and that the Client has reported the harness. Open that device in **Devices** and enable the harness there.`],
@@ -217,8 +217,8 @@ An Agent configuration names the model, but no matching execution has been repor
   },
   assets: {
     zh: topics('zh', [
-      ['添加文件资产并发布版本', assetUseZh, 'server/assets/use/readme.md'],
-      ['接入资产和版本 API', `## 接入文件资产
+      ['添加资产并发布版本', assetUseZh, 'server/assets/use/readme.md'],
+      ['接入资产和版本 API', `## 接入资产
 
 使用 [资产服务文档](../../../platform/assetService/readme.md) 查看上传、收录、发布和下载的接口。
 
@@ -226,12 +226,12 @@ ${apiDocs.zh}`, 'server/assets/use/readme.md'],
       ['资产与文件版本', `## 资产与版本
 
 资产记录名称、所有者和来源。每次发布都会生成一个可独立下载的文件版本。会话中的文件后来有更新时，已收录的版本仍保留。`],
-      ['文件资产的访问权限', `## 为什么看不到收录的资产？
+      ['资产的访问权限', `## 为什么看不到收录的资产？
 
-从会话收录的资产沿用来源会话的权限。直接上传的资产对工作区成员可见，所有者与工作区管理员可发布和删除。`],
+从会话收录的资产沿用来源会话的权限。直接上传的文件默认工作区可见，其他类型默认私有。所有者与工作区管理员可发布和删除。`],
     ]),
     en: topics('en', [
-      ['Add file assets and publish versions', assetUseEn, 'server/assets/use/readme.en.md'],
+      ['Add assets and publish versions', assetUseEn, 'server/assets/use/readme.en.md'],
       ['Integrate with the asset and version APIs', `## Use the asset API
 
 See the [Asset service design](../../../platform/assetService/readme.en.md) for upload, collection, publication, and download endpoints.
@@ -240,9 +240,9 @@ ${apiDocs.en}`, 'server/assets/use/readme.en.md'],
       ['Assets and file revisions', `## Assets and versions
 
 An asset has a name, owner, and optional source. Each publication creates an individually downloadable file version. Later changes to a conversation file leave the collected version available.`],
-      ['File asset permissions', `## Why can’t I see a collected asset?
+      ['Asset permissions', `## Why can’t I see a collected asset?
 
-Assets collected from a conversation follow that conversation's permissions. Direct uploads are visible to workspace members, and asset owners and workspace administrators can publish and delete.`],
+Assets collected from a conversation follow that conversation's permissions. Direct file uploads default to workspace visibility. Other kinds default to private. Asset owners and workspace administrators can publish and delete.`],
     ]),
   },
 } satisfies Record<HelpSection, Record<Locale, readonly [HelpTopic, ...HelpTopic[]]>>;

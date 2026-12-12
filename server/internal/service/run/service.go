@@ -10,7 +10,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	skillservice "github.com/memory-co/agentuse/server/internal/service/skill"
+	"github.com/memory-co/agentuse/server/internal/service/asset"
 )
 
 // Service owns the run business operations. Peers are explicit contracts.
@@ -26,7 +26,7 @@ type Service struct {
 	}
 	AgentService        agentService
 	ConversationService conversationService
-	Skills              *skillservice.Service
+	Assets              *asset.Service
 }
 
 type agentService interface {

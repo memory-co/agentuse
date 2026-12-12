@@ -6,15 +6,6 @@ import (
 	"strings"
 )
 
-type SkillResource struct {
-	SkillID        string `json:"skill_id"`
-	SkillVersionID string `json:"skill_version_id"`
-	Name           string `json:"name"`
-	SHA256         string `json:"sha256"`
-	SizeBytes      int64  `json:"size_bytes"`
-	DownloadPath   string `json:"download_path"`
-}
-
 // ConversationMessage refers directly to one saved message and its target Agent.
 // Agent configuration is read separately through the immutable version API.
 type ConversationMessage struct {

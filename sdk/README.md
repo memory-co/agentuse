@@ -50,7 +50,7 @@
 
 三个 SDK 增加 get/cancel/wait run、wait message runs、reply run request 方法。等待一条消息完成需要逐一检查目标 Agent 的 run_inputs 和对应 run 终态，或消息 agent_errors 中的明确拒绝；accepted 前没有 run_inputs，不能只等最初返回的新 runs 或把空数组当完成。WaitConversation 对新模式默认等全部执行结束；returnOnWaiting / return_on_waiting / Go WaitOptions 可选择在提问时返回。
 
-Agent 和共享 skill 独立版本化：创建 agent 会发布 v1，后续配置修改调用版本发布 API，旧版本不可变。先上传根目录含 SKILL.md 的 ZIP，再在 agent 配置的 skills 中固定 skill_id 与 skill_version_id；skill 发布新版本不会自动升级 agent。各 SDK 均提供版本查询、skill 上传和固定版本下载方法。完整规则见 [agentService](../designs/v3/server-agent.md) 和 [skillService](../designs/v3/server-skill.md)。
+Agent 和资产独立发布。通过 Go 的 `PublishAsset`、Node.js 的 `publishAsset` 或 Python 的 `publish_asset` 上传文件、技能 ZIP、数据库或代码库配置。在 Agent 配置中用 `"assets":[{"asset_id":"替换为资产ID","asset_version":1}]` 固定版本。资产发布新版本后，已绑定的 Agent 保持原版本。[智能体服务](../docs/platform/agentService/readme.md) · [资产服务](../docs/platform/assetService/readme.md)
 
 Message 使用 author_role=user/agent/child_conversation 和纯字符串 content。用户与 Agent 分别填写 author_user_id / author_agent_id；子会话通知填写 author_conversation_id / author_round_seq，不带 Agent 作者。reply_to_message_id 引用同一 conversation 的消息，执行结果在 Run 中。session_id 只由 Client 生成，Server 记录同一个值；不存在 client_session_id。
 

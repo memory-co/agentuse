@@ -11,7 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/proxywire"
-	"github.com/memory-co/agentuse/internal/skillbundle"
+
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 )
@@ -164,7 +164,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		}
 		api.OpenAPI().AddOperation(op)
 		switch tag {
-		case "browser", "user", "harness", "agent", "skill", "file", "device", "conversation", "attachment", "run", "item", "catalog", "asset", "view":
+		case "browser", "user", "harness", "agent", "file", "device", "conversation", "attachment", "run", "item", "catalog", "asset", "view":
 			if !strings.HasPrefix(path, "/api/client/") {
 				scopedOperations = append(scopedOperations, workspaceOperation{op, path, handler})
 				handler = workspaceRoute(handler)
@@ -238,22 +238,6 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/agents/{id}/versions/{version_id}", "get-agent-version", "读取固定 Agent 配置版本", "agent", resource, nil, agentuse.AgentVersion{}, 200, s.handleAgentVersion)
 	bind("DELETE", "/api/agents/{id}", "delete-agent", "删除 Agent，保留历史版本和署名", "agent", user, nil, nil, 204, s.handleDeleteAgent)
 
-	bind("GET", "/api/skills", "list-skills", "列出 skills", "skill", user, nil, []agentuse.Skill{}, 200, s.handleListSkills)
-	createSkill := bind("POST", "/api/skills", "create-skill", "上传 ZIP 并创建 skill 首个版本", "skill", user, nil, agentuse.Skill{}, 201, s.handlePublishSkill)
-	multipart(createSkill, map[string]*huma.Schema{"file": binary})
-	createSkill.Description = "ZIP 内包含 SKILL.md。压缩包最大 " + strconv.FormatInt(skillbundle.MaxArchive, 10) + " 字节。"
-	bind("GET", "/api/skills/{id}", "get-skill", "读取 skill 当前版本", "skill", user, nil, agentuse.Skill{}, 200, s.handleGetSkill)
-	bind("DELETE", "/api/skills/{id}", "delete-skill", "删除 skill，保留已引用版本", "skill", user, nil, nil, 204, s.handleDeleteSkill)
-	publishSkill := bind("POST", "/api/skills/{id}/versions", "publish-skill-version", "上传 ZIP 并发布 skill 版本", "skill", user, nil, agentuse.Skill{}, 201, s.handlePublishSkill)
-	multipart(publishSkill, map[string]*huma.Schema{"file": binary, "base_version_id": {Type: "string", Description: "必须匹配当前版本；不匹配时返回 409"}})
-	publishSkill.RequestBody.Content["multipart/form-data"].Schema.Required = []string{"file", "base_version_id"}
-	bind("GET", "/api/skills/{id}/versions", "list-skill-versions", "列出 skill 版本", "skill", user, nil, []agentuse.SkillVersion{}, 200, s.handleSkillVersions)
-	bind("GET", "/api/skills/{id}/versions/{version_id}", "get-skill-version", "读取固定 skill 版本", "skill", resource, nil, agentuse.SkillVersion{}, 200, s.handleSkillVersion)
-	packageAccess := resource
-	packageAccess.wrap = nil // This streaming handler already authenticates each credential kind.
-	getPackage := bind("GET", "/api/skills/{id}/versions/{version_id}/package", "download-skill-package", "下载固定版本的 skill ZIP", "skill", packageAccess, nil, nil, 200, s.handleSkillPackage)
-	binaryResponse(getPackage, "application/zip")
-
 	getFile := bind("GET", "/api/conversations/{id}/files/{path...}", "download-conversation-file", "读取当前或指定版本的会话文件", "file", attachment, nil, nil, 200, s.handleConversationFile, versionQuery("version", "读取指定的路径版本，省略时读取当前版本", 1))
 	binaryResponse(getFile, "application/octet-stream")
 	expectedVersion := versionQuery("expected_version", "要求当前路径版本匹配；0 表示从未创建，省略时不检查版本", 0)
@@ -269,19 +253,23 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 
 	bind("GET", "/api/explore/overview", "get-explore-overview", "Personal conversation and token activity", "catalog", user, nil, agentuse.ExploreOverview{}, 200, s.handleOverview)
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
-	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的文件资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets)
+	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets)
 	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
 	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
-	multipart(uploadAsset, map[string]*huma.Schema{"file": binary, "name": {Type: "string", Description: "可选，默认使用文件名"}})
+	multipart(uploadAsset, map[string]*huma.Schema{"file": binary,
+		"kind":        {Type: "string", Enum: []any{"file", "skill", "database", "repository"}},
+		"visibility":  {Type: "string", Enum: []any{"private", "workspace"}},
+		"description": {Type: "string"}, "name": {Type: "string", Description: "可选，默认使用文件名"}})
 	uploadAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
 	bind("GET", "/api/assets/{id}", "get-asset", "读取资产及当前版本", "asset", user, nil, agentuse.Asset{}, 200, s.handleAsset)
-	bind("DELETE", "/api/assets/{id}", "delete-asset", "删除资产及其版本引用", "asset", user, nil, nil, 204, s.handleAsset)
+	bind("DELETE", "/api/assets/{id}", "delete-asset", "隐藏资产，保留历史版本", "asset", user, nil, nil, 204, s.handleAsset)
 	bind("GET", "/api/assets/{id}/versions", "list-asset-versions", "列出固定资产版本", "asset", user, nil, []agentuse.AssetVersion{}, 200, s.handleAssetVersions)
-	publishAsset := bind("POST", "/api/assets/{id}/versions", "publish-asset-version", "发布文件资产的新版本", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetVersions)
+	publishAsset := bind("POST", "/api/assets/{id}/versions", "publish-asset-version", "发布资产的新版本", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetVersions)
 	multipart(publishAsset, map[string]*huma.Schema{"file": binary, "base_version": {Type: "integer", Description: "必须匹配当前版本，否则返回 409"}})
 	publishAsset.RequestBody.Content["multipart/form-data"].Schema.Required = []string{"file", "base_version"}
 	publishAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
-	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", user, nil, nil, 200, s.handleAssetContent)
+	bind("GET", "/api/assets/{id}/versions/{version}", "get-asset-version", "读取固定资产版本", "asset", resource, nil, agentuse.AssetVersion{}, 200, s.handleAssetVersion)
+	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", resource, nil, nil, 200, s.handleAssetContent)
 	binaryResponse(assetContent, "*/*")
 	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindNavigation}})
 	viewKind.Required = true

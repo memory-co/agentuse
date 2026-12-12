@@ -19,7 +19,7 @@ export interface Harness {
 }
 
 export interface Agent {
- current_version_id:string;version:number;manager?:AgentRuntime;executors?:AgentRuntime[];visibility:"private"|"workspace";instructions:string;skills:SkillRef[];
+ current_version_id:string;version:number;manager?:AgentRuntime;executors?:AgentRuntime[];visibility:"private"|"workspace";instructions:string;assets:AssetRef[];
   id: string;
   user_id: string;
   name: string;
@@ -166,13 +166,13 @@ export declare class Client {
   publishAgentVersion(user:UserId,agentId:string,config:AgentConfig & {base_version_id:string}):Promise<AgentVersion>;
   listAgentVersions(user:UserId,agentId:string):Promise<AgentVersion[]>;
   getAgentVersion(user:UserId,agentId:string,versionId:string):Promise<AgentVersion>;
-  listSkills(user:UserId):Promise<Skill[]>;
-  getSkill(user:UserId,skillId:string):Promise<Skill>;
-  listSkillVersions(user:UserId,skillId:string):Promise<SkillVersion[]>;
-  getSkillVersion(user:UserId,skillId:string,versionId:string):Promise<SkillVersion>;
-  publishSkill(user:UserId,skillId:string|null,baseVersionId:string|null,stream:AsyncIterable<Uint8Array>|Blob):Promise<Skill>;
-  downloadSkillPackage(user:UserId,skillId:string,versionId:string):Promise<Response>;
-  deleteSkill(user:UserId,skillId:string):Promise<void>;
+  listAssets(user:UserId):Promise<Asset[]>;
+  getAsset(user:UserId,assetId:string):Promise<Asset>;
+  listAssetVersions(user:UserId,assetId:string):Promise<AssetVersion[]>;
+  getAssetVersion(user:UserId,assetId:string,version:number):Promise<AssetVersion>;
+  publishAsset(user:UserId,assetId:string|null,baseVersion:number|null,stream:AsyncIterable<Uint8Array>|Blob,input:AssetUpload):Promise<Asset>;
+  downloadAssetVersion(user:UserId,assetId:string,version:number):Promise<Response>;
+  deleteAsset(user:UserId,assetId:string):Promise<void>;
   deleteAgent(user: UserId, agentId: string): Promise<void>;
 
   listDevices(user: UserId): Promise<Device[]>;
@@ -200,14 +200,16 @@ export declare class Client {
   waitConversation(user: UserId, conversationId: string, opts?: WaitOptions): Promise<ConversationDetail>;
 }
 
-export interface SkillRef {skill_id:string;skill_version_id:string}
+export interface AssetRef {asset_id:string;asset_version:number}
 export type ServerUpgradeStatus = "checking"|"downloading"|"prepared"|"installing"|"restarting"|"succeeded"|"failed"|"unchanged";
 export interface ServerUpgrade {id:string;from_version:string;target_version:string;status:ServerUpgradeStatus;release_url:string;downloaded_bytes:number;total_bytes:number;error:string;requested_by:string;created_at:number;updated_at:number;completed_at:number|null}
 export interface ServerUpgradeState {current_version:string;platform:string;supported:boolean;reason:string;active:ServerUpgrade|null;upgrades:ServerUpgrade[];next_cursor:string|null}
 export interface ServerRelease {version:string;current_version:string;available:boolean;url:string;notes:string;published_at:string}
 export interface AgentRuntime {device_id:string;harness:string;model?:string}
-export interface AgentConfig {name:string;description:string;manager:AgentRuntime;executors:AgentRuntime[];instructions:string;skills:SkillRef[]}
+export interface AgentConfig {name:string;description:string;manager:AgentRuntime;executors:AgentRuntime[];instructions:string;assets:AssetRef[]}
 export interface ConversationExecutor {number:number;device_name:string;harness:string;model?:string;available:boolean;completed:number;failed:number;average_duration_seconds:number}
 export interface AgentVersion extends AgentConfig {id:string;agent_id:string;version:number;created_at:number}
-export interface SkillVersion {id:string;skill_id:string;version:number;name:string;description:string;sha256:string;size_bytes:number;download_path:string;created_at:number}
-export interface Skill {id:string;user_id:string;current_version_id:string;current_version:SkillVersion;created_at:number;updated_at:number}
+export type AssetKind = "file" | "skill" | "database" | "repository";
+export interface AssetUpload {filename:string;kind?:AssetKind;name?:string;description?:string;visibility?:"private"|"workspace"}
+export interface AssetVersion {id:string;asset_id:string;kind:AssetKind;version:number;name:string;filename:string;content_type:string;sha256:string;size_bytes:number;download_path:string;created_by:string;created_at:number}
+export interface Asset {id:string;workspace_id:string;owner:string;kind:AssetKind;name:string;description:string;visibility:"private"|"workspace";conversation_id?:string;attachment_id?:string;filename:string;current_version:number;created_at:number;updated_at:number}

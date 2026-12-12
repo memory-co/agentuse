@@ -13,6 +13,7 @@ import (
 
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/internal/protocol"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
 var ErrLocalBusy = errors.New("session execution is busy or no longer active")
@@ -25,7 +26,7 @@ type Request struct {
 	AgentInstructions string   `json:"agent_instructions,omitempty"`
 	SkillPackages     []string `json:"skill_packages,omitempty"`
 	agentVersionID    string
-	skills            []protocol.SkillResource
+	assets            []sdk.AssetVersion
 	localPackages     [][]byte
 	Harness           string          `json:"harness"`
 	Prompt            string          `json:"prompt"`

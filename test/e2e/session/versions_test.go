@@ -28,7 +28,7 @@ func versionZIP(t *testing.T, body string) []byte {
 	}
 	return b.Bytes()
 }
-func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
+func TestAgentAssetVersionsThroughClientInit(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()
@@ -65,11 +65,15 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 	if _, e = c.SetDeviceHarness(ctx, user, d.ID, "codex", true); e != nil {
 		t.Fatal(e)
 	}
-	skill, e := c.PublishSkill(ctx, user, "", "", bytes.NewReader(versionZIP(t, "skill-one")))
+	skill, e := c.PublishAsset(ctx, user, "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(versionZIP(t, "skill-one")))
 	if e != nil {
 		t.Fatal(e)
 	}
-	a, e := c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "version-agent", AgentConfig: agentuse.AgentConfig{Name: "Version Agent", Instructions: "Agent one", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: skill.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "test-model"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex", Model: "test-model"}}}})
+	doc, e := c.PublishAsset(ctx, user, "", 0, agentuse.AssetUpload{Kind: "file", Filename: "guide.txt"}, strings.NewReader("pinned guide"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	a, e := c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "version-agent", AgentConfig: agentuse.AgentConfig{Name: "Version Agent", Instructions: "Agent one", Assets: []agentuse.AssetRef{{AssetID: skill.ID, AssetVersion: skill.CurrentVersion}, {AssetID: doc.ID, AssetVersion: 1}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "test-model"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex", Model: "test-model"}}}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -83,6 +87,13 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 		t.Fatal(first.Runs)
 	}
 	firstSession := first.Runs[0].SessionID
+	paths, e := filepath.Glob(filepath.Join(home, ".agentuse", "workspace", "*", id, "workspace", ".agentuse-assets", doc.ID, "1", "guide.txt"))
+	if e != nil || len(paths) != 1 {
+		t.Fatal("missing bound asset", paths, e)
+	}
+	if data, e := os.ReadFile(paths[0]); e != nil || string(data) != "pinned guide" {
+		t.Fatal("incorrect bound file", e)
+	}
 	if _, err := c.SendMessage(ctx, user, id, agentuse.MessageRequest{Prompt: "shared-note-between-turns"}); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +113,7 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 		t.Fatal("accepted event missing")
 		return ""
 	}
-	newer, e := c.PublishSkill(ctx, user, skill.ID, skill.CurrentVersionID, bytes.NewReader(versionZIP(t, "skill-two")))
+	newer, e := c.PublishAsset(ctx, user, skill.ID, skill.CurrentVersion, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(versionZIP(t, "skill-two")))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -126,7 +137,7 @@ func TestAgentSkillVersionsThroughClientInit(t *testing.T) {
 			}
 		}
 	}
-	v, e := c.PublishAgentVersion(ctx, user, a.ID, agentuse.PublishAgentVersionRequest{BaseVersionID: a.CurrentVersionID, AgentConfig: agentuse.AgentConfig{Name: a.Name, Instructions: "Agent two", Skills: []agentuse.SkillRef{{SkillID: skill.ID, SkillVersionID: newer.CurrentVersionID}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "test-model"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex", Model: "test-model"}}}})
+	v, e := c.PublishAgentVersion(ctx, user, a.ID, agentuse.PublishAgentVersionRequest{BaseVersionID: a.CurrentVersionID, AgentConfig: agentuse.AgentConfig{Name: a.Name, Instructions: "Agent two", Assets: []agentuse.AssetRef{{AssetID: skill.ID, AssetVersion: newer.CurrentVersion}}, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex", Model: "test-model"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex", Model: "test-model"}}}})
 	if e != nil {
 		t.Fatal(e)
 	}

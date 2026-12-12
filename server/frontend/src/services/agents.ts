@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData, ApiError } from '@/api/client';
 import type { ViewFilters } from '@/services/views';
-import type { Agent, SkillVersion } from '@/lib/types';
+import type { Agent, AssetRef } from '@/lib/types';
 
 const listKey = ['agents'] as const;
 const detailKey = (id: string) => ['agent', id] as const;
@@ -55,22 +55,15 @@ type AgentDraft = {
   executors: AgentRuntime[];
   instructions: string;
   visibility: Agent['visibility'];
-  skillVersionIds: string[];
+  assets: AssetRef[];
 };
 
 export function useSaveAgent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ draft, editing, versions }: { draft: AgentDraft; editing: Agent | null; versions?: SkillVersion[] }) => {
-      const { id, visibility, skillVersionIds, ...fields } = draft;
-      const skills = skillVersionIds.map(versionId => {
-        const version = versions?.find(item => item.id === versionId);
-        if (version) return { skill_id: version.skill_id, skill_version_id: version.id };
-        const previous = editing?.skills?.find(item => item.skill_version_id === versionId);
-        if (previous) return previous;
-        throw new Error('Unknown skill version');
-      });
-      const body = { ...fields, name: fields.name.trim(), skills };
+    mutationFn: async ({ draft, editing }: { draft: AgentDraft; editing: Agent | null }) => {
+      const { id, visibility, ...fields } = draft;
+      const body = { ...fields, name: fields.name.trim() };
       if (editing) {
         return apiData(api.POST('/api/agents/{id}/versions', {
           params: { path: { id: editing.id } }, body: { ...body, base_version_id: editing.current_version_id },

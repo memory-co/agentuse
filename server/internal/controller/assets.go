@@ -92,18 +92,19 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	field := "name"
-	if id != "" {
-		field = "base_version"
-	}
-	fields := r.MultipartForm.Value
-	if len(fields) > 1 || (len(fields) == 1 && len(fields[field]) != 1) {
-		writeErr(w, 400, "未知或重复的 multipart 字段")
-		return
+	for key, values := range r.MultipartForm.Value {
+		allowed := key == "name" || key == "kind" || key == "description" || key == "visibility"
+		if id != "" {
+			allowed = key == "base_version"
+		}
+		if !allowed || len(values) != 1 {
+			writeErr(w, 400, "未知或重复的 multipart 字段")
+			return
+		}
 	}
 	var base int64
 	if id != "" {
-		base, err = strconv.ParseInt(r.PostFormValue(field), 10, 64)
+		base, err = strconv.ParseInt(r.PostFormValue("base_version"), 10, 64)
 		if err != nil || base <= 0 {
 			writeErr(w, 400, "base_version 必须是正整数")
 			return
@@ -115,18 +116,33 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer src.Close()
-	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, r.PostFormValue("name"),
-		files[0].Filename, src, s.cfg.AttachmentMaxBytes)
+	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Visibility: r.PostFormValue("visibility"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
 	s.writeAsset(w, 201, result, err)
 }
 
-func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
+func (s *Server) assetRevision(r *http.Request) (sdk.AssetVersion, error) {
 	version, err := strconv.ParseInt(r.PathValue("version"), 10, 64)
 	if err != nil || version <= 0 {
-		writeErr(w, 404, "文件版本不存在")
+		return sdk.AssetVersion{}, database.ErrNotFound
+	}
+	if resourceCredential(r) {
+		return s.service.RunService.AssetForCredential(r.Context(), requestToken(r), r.PathValue("id"), version)
+	}
+	return s.service.AssetService.Version(r.Context(), s.service.DB, currentUser(r), r.PathValue("id"), version)
+}
+
+func (s *Server) handleAssetVersion(w http.ResponseWriter, r *http.Request) {
+	v, err := s.assetRevision(r)
+	s.writeAsset(w, 200, v, err)
+}
+
+func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
+	use, err := s.assetRevision(r)
+	if err != nil {
+		s.writeAsset(w, 0, nil, err)
 		return
 	}
-	use, stream, size, err := s.service.AssetService.OpenVersion(r.Context(), currentUser(r), r.PathValue("id"), version)
+	stream, size, err := s.service.AssetService.Open(r.Context(), use)
 	if err != nil {
 		s.writeAsset(w, 0, nil, err)
 		return
