@@ -151,7 +151,7 @@ class Client:
 
     def _path(self, path):
         resource = path.split("?", 1)[0].split("/")[2]
-        if resource not in {"agents", "devices", "assets", "conversations", "harnesses", "issues", "models"}:
+        if resource not in {"agents", "devices", "assets", "pages", "deviceports", "conversations", "harnesses", "issues", "models"}:
             return path
         suffix = path[len("/api/") + len(resource):]
         if resource == "issues":
@@ -216,15 +216,27 @@ class Client:
     def list_harnesses(self, user):
         return self._request("GET", "/api/harnesses", user)
 
+    @staticmethod
+    def _access_path(resource, resource_id):
+        if resource not in {"agents", "devices", "assets", "pages", "deviceports"}:
+            raise ValueError("unsupported access resource")
+        return f"/api/{resource}/{_q(resource_id)}/access"
+
+    def get_resource_access(self, user, resource, resource_id):
+        return self._request("GET", self._access_path(resource, resource_id), user)["access"]
+
+    def set_resource_access(self, user, resource, resource_id, access):
+        self._request("PUT", self._access_path(resource, resource_id), user, {"access": access})
+
     # agents
 
     def list_agents(self, user):
         return self._request("GET", "/api/agents", user)
 
-    def create_agent(self, user, name, manager, executors, description=None, id=None, instructions="", assets=None, visibility=None):
+    def create_agent(self, user, name, manager, executors, description=None, id=None, instructions="", assets=None, access=None):
         """id 全局唯一，不传时服务生成 ag_xxx。"""
         return self._request(
-            "POST", "/api/agents", user, _drop_none(id=id, name=name, manager=manager, executors=executors, description=description, instructions=instructions, assets=assets or [], visibility=visibility)
+            "POST", "/api/agents", user, _drop_none(id=id, name=name, manager=manager, executors=executors, description=description, instructions=instructions, assets=assets or [], access=access)
         )
 
     def get_agent(self, user, agent_id):
@@ -262,12 +274,9 @@ class Client:
     def upgrade_device(self, user, device_id):
         return self._request("POST", f"/api/devices/{_q(device_id)}/upgrade", user)
 
-    def create_device(self, user, name=None, visibility=None):
+    def create_device(self, user, name=None, access=None):
         """添加一台 device,返回的 setup_command 给用户复制到自己电脑上跑。"""
-        return self._request("POST", "/api/devices", user, _drop_none(name=name, visibility=visibility))
-
-    def update_device_visibility(self, user, device_id, visibility):
-        self._request("PATCH", f"/api/devices/{_q(device_id)}/visibility", user, {"visibility": visibility})
+        return self._request("POST", "/api/devices", user, _drop_none(name=name, access=access))
 
     def reset_device(self, user, device_id):
         return self._request("POST", f"/api/devices/{_q(device_id)}/reset", user)
@@ -305,12 +314,14 @@ class Client:
         return self._request("GET", f"/api/assets/{_q(asset_id)}/versions/{_q(version)}", user)
 
     def publish_asset(self, user, asset_id, base_version, stream, *, filename, kind="file",
-                      name=None, description=None, visibility=None):
+                      name=None, description=None, access=None):
         """Pass None for asset_id and base_version to create an asset."""
         if not filename or any(c in filename for c in '\r\n"/\\'):
             raise ValueError("invalid filename")
+        if asset_id and access is not None:
+            raise ValueError("access is only supported on creation")
         fields = {"base_version": base_version} if asset_id else _drop_none(
-            kind=kind, name=name, description=description, visibility=visibility)
+            kind=kind, name=name, description=description, access=json.dumps(access) if access is not None else None)
         boundary = "agentuse-" + secrets.token_hex(24)
 
         def body():

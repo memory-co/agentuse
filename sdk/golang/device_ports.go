@@ -4,30 +4,31 @@ import "context"
 
 // DevicePortRequest configures an HTTP service on the device's IPv4 loopback.
 type DevicePortRequest struct {
-	TTLMinutes *int             `json:"ttl_minutes,omitempty" minimum:"0" maximum:"525600"`
-	Name       string           `json:"name,omitempty" maxLength:"128"`
-	Port       int              `json:"port" minimum:"1" maximum:"65535"`
-	Enabled    *bool            `json:"enabled,omitempty"`
-	Visibility DeviceVisibility `json:"visibility,omitempty" enum:"private,workspace"`
+	Access     []AccessGrant `json:"access,omitzero" nullable:"false"`
+	TTLMinutes *int          `json:"ttl_minutes,omitempty" minimum:"0" maximum:"525600"`
+	Name       string        `json:"name,omitempty" maxLength:"128"`
+	Port       int           `json:"port" minimum:"1" maximum:"65535"`
+	Enabled    *bool         `json:"enabled,omitempty"`
 }
 
 type DevicePort struct {
-	TTLMinutes           int              `json:"ttl_minutes"`
-	ExpiresAt            int64            `json:"expires_at"`
-	ConversationID       string           `json:"conversation_id,omitempty"`
-	ParentConversationID string           `json:"parent_conversation_id,omitempty"`
-	AgentID              string           `json:"agent_id,omitempty"`
-	DevicePath           string           `json:"device_path,omitempty"`
-	ID                   string           `json:"id"`
-	DeviceID             string           `json:"device_id"`
-	Name                 string           `json:"name"`
-	Port                 int              `json:"port"`
-	Enabled              bool             `json:"enabled"`
-	Visibility           DeviceVisibility `json:"visibility" enum:"private,workspace"`
-	Online               bool             `json:"online"`
-	URL                  string           `json:"url,omitempty"`
-	CreatedAt            int64            `json:"created_at"`
-	UpdatedAt            int64            `json:"updated_at"`
+	AccessInfo           `gorm:"-"`
+	TTLMinutes           int    `json:"ttl_minutes"`
+	ExpiresAt            int64  `json:"expires_at"`
+	ConversationID       string `json:"conversation_id,omitempty"`
+	ParentConversationID string `json:"parent_conversation_id,omitempty"`
+	AgentID              string `json:"agent_id,omitempty"`
+	DevicePath           string `json:"device_path,omitempty"`
+	ID                   string `json:"id"`
+	DeviceID             string `json:"device_id"`
+	Name                 string `json:"name"`
+	Port                 int    `json:"port"`
+	Enabled              bool   `json:"enabled"`
+
+	Online    bool   `json:"online"`
+	URL       string `json:"url,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
 }
 
 type DevicePorts struct {
@@ -64,12 +65,12 @@ type OpenRunPortRequest struct {
 }
 
 type DevicePortEvent struct {
-	ID                   int64  `json:"id"`
-	DeviceID             string `json:"device_id"`
-	PortID               string `json:"port_id"`
-	Port                 int    `json:"port"`
-	Name                 string `json:"name"`
-	Visibility           string `json:"visibility"`
+	ID       int64  `json:"id"`
+	DeviceID string `json:"device_id"`
+	PortID   string `json:"port_id"`
+	Port     int    `json:"port"`
+	Name     string `json:"name"`
+
 	TTLMinutes           int    `json:"ttl_minutes"`
 	ExpiresAt            int64  `json:"expires_at"`
 	Action               string `json:"action" enum:"create,open,renew,update,close,delete,reset,device_deleted,expire,preview"`

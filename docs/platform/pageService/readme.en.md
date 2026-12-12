@@ -52,12 +52,13 @@ export default ({ region = "cn" }) => (
 
 ### Storage and API
 
-`pages` records ownership, immutable visibility, latest version and publication pointer. `page_assets` pins dependencies and `page_publications` records published revisions. Use up to 63 lowercase letters, digits and interior hyphens. The name `render` and prefix `x-` are reserved. Owners and administrators can write drafts, publish and soft-delete. Rolling back moves the publication pointer. Previously published versions remain available for explicit embeds.
+`pages` records ownership, latest version and publication pointer. `page_assets` pins dependencies and `page_publications` records published revisions. Use up to 63 lowercase letters, digits and interior hyphens. The name `render` and prefix `x-` are reserved. Pages start with owner access. [Resource permissions](../permissionService/readme.en.md) let viewers see the published page, users read published source and editors write drafts, publish and roll back. Only owners and namespace administrators can manage grants or delete pages. Rolling back moves the publication pointer. Previously published versions remain available for explicit embeds.
 
-Prefix requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI and SDK use `Accept: application/vnd.agentuse.dto+json`. For kubectl use `agentuse.net/v1` kind `Page` with `spec.title`, `source`, `visibility` (`private` or `namespace`), `publish` and optional `assets`. Supported commands include get, apply and delete.
+Prefix requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI and SDK use `Accept: application/vnd.agentuse.dto+json`. For kubectl use `agentuse.net/v1` kind `Page` with `spec.title`, `source`, `access`, `publish` and optional `assets`. Supported commands include get, apply and delete.
 
 | Operation | Path |
 | --- | --- |
+| Sharing | `GET /pages/{name}/access`, `PUT /pages/{name}/access` |
 | List or create | `GET /pages`, `POST /pages` |
 | Read or save | `GET /pages/{name}/source?version=1`, `PUT /pages/{name}/source`. Pass `base_version` on update. Conflicts return 409 |
 | History and publication | `GET /pages/{name}/versions`, `POST /pages/{name}/publish` with `version` and `base_version` |

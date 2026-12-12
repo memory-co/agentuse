@@ -60,12 +60,13 @@ export default ({ region = "cn" }) => (
 
 ### 版本、接口与命令
 
-`pages` 保存名称、所有者、可见性、最新版本和发布指针，`page_assets` 按页面版本固定依赖，`page_publications` 记录已发布版本。页面标识使用 1 至 63 位小写字母、数字和内部连字符，保留 `render` 和 `x-` 前缀。创建时选择私有或工作区可见。作者和管理员可写草稿、发布、回退和软删除。已发布的历史版本仍可固定引用。回退移动发布指针，保留最新源码。
+`pages` 保存名称、所有者、最新版本和发布指针，`page_assets` 按页面版本固定依赖，`page_publications` 记录已发布版本。页面标识使用 1 至 63 位小写字母、数字和内部连字符，保留 `render` 和 `x-` 前缀。页面默认仅所有者可用。[资源权限](../permissionService/readme.md)控制共享。仅查看可浏览发布版，可使用能读取已发布源码，可编辑能读写草稿、发布和回退。只有所有者和空间管理员可管理授权和删除。已发布的历史版本仍可固定引用。回退移动发布指针，保留最新源码。
 
-下表以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。网页和 SDK 通过 `Accept: application/vnd.agentuse.dto+json` 获取业务对象。kubectl 使用 `agentuse.net/v1` 的 `Page`，支持 `get`、`apply`、`delete`。在 `spec` 填写 `title`、`source`、`visibility`（`private` 或 `namespace`）、`publish` 和可选 `assets`。
+下表以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。网页和 SDK 通过 `Accept: application/vnd.agentuse.dto+json` 获取业务对象。kubectl 使用 `agentuse.net/v1` 的 `Page`，支持 `get`、`apply`、`delete`。在 `spec` 填写 `title`、`source`、`access`、`publish` 和可选 `assets`。
 
 | 操作 | 路径 |
 | --- | --- |
+| 管理共享 | `GET /pages/{name}/access`、`PUT /pages/{name}/access` |
 | 列表、创建 | `GET /pages`、`POST /pages` |
 | 读取、保存源码 | `GET /pages/{name}/source?version=1`、`PUT /pages/{name}/source`。更新传 `base_version`，冲突返回 409 |
 | 历史、发布或回退 | `GET /pages/{name}/versions`、`POST /pages/{name}/publish`，传 `version` 和 `base_version` |

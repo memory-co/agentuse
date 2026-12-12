@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
@@ -110,7 +111,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 			t.Fatal("permanent AI port")
 		}
 		p, err := childClient.OpenRunPort(ctx, cid, req)
-		if err != nil || p.ParentConversationID != pid || p.ConversationID != cid || p.DeviceID != other.ID || p.TTLMinutes != 60 || p.Visibility != "private" {
+		if err != nil || p.ParentConversationID != pid || p.ConversationID != cid || p.DeviceID != other.ID || p.TTLMinutes != 60 || p.Shared {
 			t.Fatal(p, err)
 		}
 		if _, err := childClient.OpenRunPort(ctx, cid, req); err != nil {

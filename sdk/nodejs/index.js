@@ -13,6 +13,12 @@ export class AgentuseError extends Error {
 }
 
 const q = encodeURIComponent;
+function accessPath(resource, id) {
+  if (!["agents", "devices", "assets", "pages", "deviceports"].includes(resource)) {
+    throw new TypeError("unsupported access resource");
+  }
+  return `/api/${resource}/${q(id)}/access`;
+}
 
 // agentuse 客户端，不带状态，可以全局共用一个。token 是 admin 令牌(服务密钥),只能放在网站后端。
 // 除了用户管理，每个方法第一个参数是网站的 user id,请求带 X-Agentuse-User
@@ -28,7 +34,7 @@ export class Client {
   }
 
   _path(path) {
-    return path.replace(/^\/api\/(agents|devices|assets|conversations|harnesses|issues|models)(?=[/?]|$)/,
+    return path.replace(/^\/api\/(agents|devices|assets|pages|deviceports|conversations|harnesses|issues|models)(?=[/?]|$)/,
       (_, resource) => `/apis/agentuse.net/v1/namespaces/${q(this.namespace)}/${resource === "issues" ? "items" : resource}`);
   }
 
@@ -77,6 +83,13 @@ export class Client {
   // harnesses
   listHarnesses(user) { return this._request("GET", "/api/harnesses", user); }
 
+  async getResourceAccess(user, resource, id) {
+    return (await this._request("GET", accessPath(resource, id), user)).access;
+  }
+  async setResourceAccess(user, resource, id, access) {
+    await this._request("PUT", accessPath(resource, id), user, { access });
+  }
+
   // agents
   listAgents(user) { return this._request("GET", "/api/agents", user); }
   // { id?, name, device_id, harness, description? };id 全局唯一，不传时服务生成。
@@ -96,10 +109,7 @@ export class Client {
   latestClientRelease(user) { return this._request("GET", "/api/devices/latest-release", user); }
   upgradeDevice(user, deviceId) { return this._request("POST", `/api/devices/${q(deviceId)}/upgrade`, user); }
   // 添加一台 device,返回的 setup_command 给用户复制到自己电脑上跑。
-  createDevice(user, name, visibility) { return this._request("POST", "/api/devices", user, { name, visibility }); }
-  async updateDeviceVisibility(user, deviceId, visibility) {
-    await this._request("PATCH", `/api/devices/${q(deviceId)}/visibility`, user, { visibility });
-  }
+  createDevice(user, name, access) { return this._request("POST", "/api/devices", user, { name, access }); }
   resetDevice(user, deviceId) { return this._request("POST", `/api/devices/${q(deviceId)}/reset`, user); }
   setDeviceHarness(user, deviceId, harness, enabled) {
     return this._request("PUT", `/api/devices/${q(deviceId)}/harnesses/${q(harness)}`, user, { enabled: !!enabled });
@@ -117,9 +127,10 @@ export class Client {
     }
     return res;
   }
-  async publishAsset(user, assetId, baseVersion, stream, { filename, kind = "file", name, description, visibility, code }) {
+  async publishAsset(user, assetId, baseVersion, stream, { filename, kind = "file", name, description, access, code }) {
     if (!filename || /[\r\n"\/\\]/.test(filename)) throw new Error("invalid filename");
-    const fields = assetId ? { base_version: baseVersion } : { kind, name, description, visibility, code };
+    if (assetId && access !== undefined) throw new TypeError("access is only supported on creation");
+    const fields = assetId ? { base_version: baseVersion } : { kind, name, description, access: JSON.stringify(access), code };
     const boundary = "agentuse-" + randomBytes(24).toString("hex");
     async function* body() {
       for (const [key, value] of Object.entries(fields)) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/internal/securews"
@@ -114,9 +115,10 @@ func (s *Server) publishTunnel(ctx context.Context, cert securews.Peer, key devi
 		return nil, err
 	}
 	var ports []agentuse.DevicePort
+	var access map[string][]agentuse.AccessGrant
 	if key.managed {
 		var err error
-		ports, err = s.service.DeviceService.EnabledPorts(workspace.WithID(ctx, key.workspace), key.id)
+		ports, access, err = s.service.DeviceService.ProxyPorts(workspace.WithID(ctx, key.workspace), key.id)
 		if err != nil {
 			return nil, err
 		}
@@ -124,7 +126,7 @@ func (s *Server) publishTunnel(ctx context.Context, cert securews.Peer, key devi
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if key.managed {
-		if err := s.applyPortsLocked(key, d.owner, ports); err != nil {
+		if err := s.applyPortsLocked(key, d.owner, ports, access); err != nil {
 			return nil, err
 		}
 	}

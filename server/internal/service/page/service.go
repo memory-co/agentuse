@@ -22,6 +22,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 var (
@@ -31,26 +32,44 @@ var (
 )
 
 type Service struct {
-	DB       *gorm.DB
-	Files    *file.Service
-	Assets   *asset.Service
-	Now      func() time.Time
-	compiler compiler
+	DB          *gorm.DB
+	Permissions *permission.Service
+	Files       *file.Service
+	Assets      *asset.Service
+	Now         func() time.Time
+	compiler    compiler
 }
 
+// Published revisions are visible to readers. Only editors can see drafts.
 func readable(ctx context.Context, db *gorm.DB, u sdk.User) *gorm.DB {
 	q := db.WithContext(ctx).Model(&models.Page{}).Where("workspace_id=? AND deleted_at IS NULL", workspace.ID(ctx))
 	if !u.IsAdmin() {
-		q = q.Where("(owner=? OR (visibility='workspace' AND published>0))", u.ID)
+		q = q.Where(clause.Or(
+			permission.Allowed(db, permission.Page, "pages", "owner", u.ID, permission.Editor),
+			clause.And(clause.Gt{Column: "published", Value: 0}, permission.Allowed(db, permission.Page, "pages", "owner", u.ID, permission.Viewer)),
+		))
 	}
 	return q
 }
 
-func view(p models.Page, u sdk.User) sdk.Page {
-	if p.Owner != u.ID && !u.IsAdmin() {
+func view(p models.Page, u sdk.User, grants []sdk.AccessGrant) sdk.Page {
+	info := permission.Info(grants, u.ID, p.Owner)
+	if !u.IsAdmin() && info.AccessRole != permission.Owner && info.AccessRole != permission.Editor {
 		p.Version = p.Published
 	}
-	return sdk.Page{Name: p.Name, Title: p.Title, Owner: p.Owner, Visibility: p.Visibility, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+	return sdk.Page{AccessInfo: info, Name: p.Name, Title: p.Title, Owner: p.Owner, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+}
+
+func (s *Service) load(ctx context.Context, db *gorm.DB, u sdk.User, name string) (models.Page, []sdk.AccessGrant, error) {
+	var p models.Page
+	if err := readable(ctx, db, u).Take(&p, "name=?", name).Error; err != nil {
+		return p, nil, err
+	}
+	grants, err := s.Permissions.Grants(ctx, db, permission.Page, name)
+	if err == nil && !u.IsAdmin() && !permission.Allows(grants, u.ID, p.Owner, permission.Viewer) {
+		err = database.ErrNotFound
+	}
+	return p, grants, err
 }
 
 func (s *Service) List(ctx context.Context, u sdk.User, name string) ([]sdk.Page, error) {
@@ -62,9 +81,17 @@ func (s *Service) List(ctx context.Context, u sdk.User, name string) ([]sdk.Page
 	if err := q.Order("updated_at DESC,name").Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	names := make([]string, len(rows))
+	for i := range rows {
+		names[i] = rows[i].Name
+	}
+	access, err := s.Permissions.ListMany(ctx, s.DB, permission.Page, names)
+	if err != nil {
+		return nil, err
+	}
 	out := []sdk.Page{}
 	for _, row := range rows {
-		out = append(out, view(row, u))
+		out = append(out, view(row, u, access[row.Name]))
 	}
 	return out, nil
 }
@@ -86,12 +113,6 @@ func (s *Service) Save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 	if !validName.MatchString(in.Name) || strings.HasPrefix(in.Name, "x-") || in.Name == "render" || in.Title == "" || utf8.RuneCountInString(in.Title) > 191 || len(in.Assets) > 32 || strings.ContainsRune(in.Title, 0) {
 		return sdk.Page{}, ErrInvalid
 	}
-	if in.Visibility == "" {
-		in.Visibility = "private"
-	}
-	if in.Visibility != "workspace" && in.Visibility != "private" {
-		return sdk.Page{}, ErrInvalid
-	}
 	if _, err := s.compiler.compile(in.Source); err != nil {
 		return sdk.Page{}, err
 	}
@@ -101,17 +122,15 @@ func (s *Service) Save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 	}
 	defer tx.Rollback()
 	now := s.Now().Unix()
-	p := models.Page{ID: uuid.NewString(), Name: in.Name, WorkspaceID: workspace.ID(ctx), CreatedAt: now, Owner: u.ID, Visibility: in.Visibility}
+	p := models.Page{ID: uuid.NewString(), Name: in.Name, WorkspaceID: workspace.ID(ctx), CreatedAt: now, Owner: u.ID}
+	var previous []sdk.AccessGrant
 	if in.BaseVersion != 0 {
-		p = models.Page{}
-		if err = readable(ctx, tx, u).Take(&p, "name=?", in.Name).Error; err != nil {
+		p, previous, err = s.load(ctx, tx, u, in.Name)
+		if err != nil {
 			return sdk.Page{}, err
 		}
-		if p.Owner != u.ID && !u.IsAdmin() {
+		if !u.IsAdmin() && !permission.Allows(previous, u.ID, p.Owner, permission.Editor) {
 			return sdk.Page{}, ErrDenied
-		}
-		if p.Visibility != in.Visibility {
-			return sdk.Page{}, fmt.Errorf("%w: 页面共享范围在创建后固定", ErrInvalid)
 		}
 	} else {
 		var count int64
@@ -121,6 +140,14 @@ func (s *Service) Save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 		if count > 0 {
 			return sdk.Page{}, database.ErrResourceConflict
 		}
+	}
+	r := permission.Resource{Kind: permission.Page, ID: p.Name, Owner: p.Owner}
+	grants := previous
+	if in.Access != nil {
+		if err = s.Permissions.Replace(ctx, tx, u, r, in.Access); err != nil {
+			return sdk.Page{}, err
+		}
+		grants = in.Access
 	}
 	p.Title, p.UpdatedAt = in.Title, now
 	use := models.FileUse{ID: uuid.NewString(), Path: "index.jsx", Filename: "index.jsx", ContentType: "text/jsx", CreatedBy: u.ID, CreatedAt: now}
@@ -156,7 +183,11 @@ func (s *Service) Save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 	if err = meta.Save(tx, p.WorkspaceID, "pages", p.Name); err != nil {
 		return sdk.Page{}, err
 	}
-	return view(p, u), tx.Commit().Error
+	if err = tx.Commit().Error; err != nil {
+		return sdk.Page{}, err
+	}
+	s.Permissions.Publish(ctx, r, previous, grants)
+	return view(p, u, grants), nil
 }
 
 func (s *Service) Change(ctx context.Context, u sdk.User, name string, rev sdk.PageRevision, remove bool) (sdk.Page, error) {
@@ -165,17 +196,21 @@ func (s *Service) Change(ctx context.Context, u sdk.User, name string, rev sdk.P
 		return sdk.Page{}, err
 	}
 	defer tx.Rollback()
-	var p models.Page
-	if err = readable(ctx, tx, u).Take(&p, "name=?", name).Error; err != nil {
+	p, grants, err := s.load(ctx, tx, u, name)
+	if err != nil {
 		return sdk.Page{}, err
 	}
-	if p.Owner != u.ID && !u.IsAdmin() {
+	r := permission.Resource{Kind: permission.Page, ID: p.Name, Owner: p.Owner}
+	if !r.Manage(u) && (remove || !permission.Allows(grants, u.ID, p.Owner, permission.Editor)) {
 		return sdk.Page{}, ErrDenied
 	}
 	now := s.Now().Unix()
 	p.UpdatedAt = now
 	if remove {
 		p.DeletedAt = &now
+		if err = s.Permissions.DeleteAccess(ctx, tx, permission.Page, p.Name); err != nil {
+			return sdk.Page{}, err
+		}
 	} else {
 		if rev.BaseVersion != p.Version {
 			return sdk.Page{}, file.ErrVersionConflict
@@ -187,32 +222,39 @@ func (s *Service) Change(ctx context.Context, u sdk.User, name string, rev sdk.P
 	if err = tx.Save(&p).Error; err != nil {
 		return sdk.Page{}, err
 	}
-	return view(p, u), tx.Commit().Error
+	if err = tx.Commit().Error; err != nil {
+		return sdk.Page{}, err
+	}
+	s.Permissions.Publish(ctx, r, grants)
+	return view(p, u, grants), nil
 }
 
 func (s *Service) Versions(ctx context.Context, u sdk.User, name string) ([]sdk.PageVersion, error) {
-	var p models.Page
-	if err := readable(ctx, s.DB, u).Take(&p, "name=?", name).Error; err != nil {
+	p, grants, err := s.load(ctx, s.DB, u, name)
+	if err != nil {
 		return nil, err
 	}
 	q := scope(p).Uses(ctx, s.DB)
-	if p.Owner != u.ID && !u.IsAdmin() {
+	if !u.IsAdmin() && !permission.Allows(grants, u.ID, p.Owner, permission.Editor) {
 		q = q.Where("version IN (?)", s.DB.Model(&models.PagePublication{}).Select("version").Where("page_id=?", p.ID))
 	}
 	out := []sdk.PageVersion{}
-	err := q.Select("version,created_at,created_by").Order("version DESC").Scan(&out).Error
+	err = q.Select("version,created_at,created_by").Order("version DESC").Scan(&out).Error
 	return out, err
 }
 
 // Render resolves the active publication by default. Editing explicitly asks
 // for the head and a viewer may only select revisions that were published.
 func (s *Service) Source(ctx context.Context, u sdk.User, name string, v int64, head bool) (sdk.PageSource, error) {
-	var p models.Page
 	var out sdk.PageSource
-	if err := readable(ctx, s.DB, u).Take(&p, "name=?", name).Error; err != nil {
+	p, grants, err := s.load(ctx, s.DB, u, name)
+	if err != nil {
 		return out, err
 	}
-	manage := p.Owner == u.ID || u.IsAdmin()
+	if head && !u.IsAdmin() && !permission.Allows(grants, u.ID, p.Owner, permission.Use) {
+		return out, ErrDenied
+	}
+	manage := u.IsAdmin() || permission.Allows(grants, u.ID, p.Owner, permission.Editor)
 	if v == 0 {
 		v = p.Published
 		if head && manage {

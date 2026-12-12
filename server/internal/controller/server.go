@@ -97,6 +97,10 @@ func New(st *service.Service, cfg Config) *Server {
 			}
 		}
 		st.DeviceService.PortsChanged = s.refreshDevicePorts
+		st.PermissionService.PortsChanged = s.refreshDevicePorts
+		if s.cfg.Proxy != nil {
+			st.WorkspaceService.MemberRemoved = s.cfg.Proxy.RevokeMember
+		}
 	}
 	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
 		transport.PortsEnabled = s.cfg.Proxy != nil

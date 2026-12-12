@@ -25,11 +25,11 @@ The data connection uses inner TLS 1.3 and reuses the AgentUse device CA, certif
 
 ### Device page
 
-The device owner adds a local HTTP port under **Devices → device details → Ports**. Server persists the configuration in `device_ports`. The default visibility is private. Sharing a port gives workspace members access to the application, including any write operations it allows. Resetting a device key or deleting the device removes its port configuration.
+The device owner adds a local HTTP port under **Devices → device details → Ports**. Server persists the configuration in `device_ports`. Ports start with owner access. [Resource permissions](../permissionService/readme.en.md) let viewers see port details, users access the application including writes, and editors toggle, rename or renew the same target. Resetting a device key or deleting the device removes its port configuration.
 
 The execution connection carries the [enabled port list](../../../designs/v3/protocol.md) after each reconnect and each change. Client manages one separate `agentuse-proxy` process per registered device. It starts on the first enabled port, reloads an atomically written configuration, and stops when no ports remain enabled or the execution connection closes. Client retries an unexpected exit with exponential backoff from 1 to 30 seconds. If Client dies, Proxy detects EOF on its input pipe and exits. To disable managed ports locally, set `disable_device_ports: true` on that endpoint in `~/.agentuse/endpoints.yaml` and restart Client.
 
-Managed targets are restricted to `127.0.0.1`. The first registration sets `managed: true`. Each device has independent manual and managed tunnels. Server matches `port-<number>` to an enabled row, with a preview URL bound to the row ID. Changing targets or visibility revokes existing grants and streams. A connected tunnel confirms registration. The first request tests the local service.
+Managed targets are restricted to `127.0.0.1`. The first registration sets `managed: true`. Each device has independent manual and managed tunnels. Server matches `port-<number>` to an enabled row, with a preview URL bound to the row ID. Changing targets invalidates all sessions. Removing access disconnects only affected users. A connected tunnel confirms registration. The first request tests the local service.
 
 ### Managed port lifetime and activity
 
@@ -42,7 +42,7 @@ Suppose child C opens a port on device B. Its creating coordinator in parent P c
 ## 2. Ports and preview access
 
 - The device operator configures one or more named forwards. The destination is a specified TCP port at `127.0.0.1` or `::1`. Proxy resolves it using its local mapping.
-- Server identifies each forward by `(workspace_id, device_id, managed, name)`. The device owner can open and close previews. Workspace sharing is an explicit setting for each preview and data requests check current membership. Existing device and agent sharing settings govern their respective features.
+- Server identifies each forward by `(workspace_id, device_id, managed, name)`. The device owner can open and close previews. Each preview has its own user and namespace grants and data requests check current membership. Existing device and agent sharing settings govern their respective features.
 - **Default path mode.** Leave `proxy.preview_domain` empty. Each port opens at `/proxy/<preview-id>/` on the main site. Preserve this path and the Host header at the ingress. Use HTTPS in production. Server removes the prefix before forwarding, passes it in `X-Forwarded-Prefix` and rewrites local redirects and app cookies. Configure the app for relative assets or the supplied prefix. The proxy does not rewrite HTML or JavaScript.
 - **Separate domain mode.** Set `proxy.preview_domain`, `--proxy-preview-domain` or `AGENTUSE_PROXY_PREVIEW_DOMAIN` and restart Server. Each preview gets an origin such as `https://<preview-id>.preview.example.net/`. Use HTTPS on the main site and a different registrable domain with wildcard DNS and TLS for previews. Invalid domain settings fail startup.
 - Path mode sandboxes preview documents to keep their scripts away from AgentUse data. Apps that depend on absolute asset paths, browser storage, same-origin API calls or browser WebSockets should use a separate domain. Both modes check browser origins for writes and WebSocket upgrades.

@@ -21,7 +21,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
-import { canUse } from '@/services/permissions';
+import { canUseInNamespace, canUse } from '@/services/permissions';
 import { useAgents } from '@/services/agents';
 import { useAttachments } from '@/services/attachments';
 import {
@@ -200,7 +200,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const recentMessages = [...messages].reverse();
   const lastSent = recentMessages.find(message => message.author_role === 'user' && message.author_user_id === sender);
   const initialTargets = lastSent?.to_agent_ids ?? (x.parent_agent_id ? [x.parent_agent_id] : undefined);
-  const availableAgents = (agents.data ?? []).filter(agent => x.user_id === sender ? canUse(agent) : agent.user_id === x.user_id || agent.visibility === 'workspace').filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
+  const availableAgents = (agents.data ?? []).filter(agent => x.user_id === sender ? canUse(agent) : agent.user_id === x.user_id || canUseInNamespace(agent)).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
   const meta = t(`nest.${x.mode}`);
   const canChangeIssueStatus = canManage && selectedRound === undefined;
   const statusAction = canChangeIssueStatus && detail && (settled || closed) && (

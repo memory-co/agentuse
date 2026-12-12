@@ -19,14 +19,14 @@ func TestDevicePorts(t *testing.T) {
 	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleAdmin)
 	d := registered(t, s, alice, "device")
 	ds := s.DeviceService
-	for _, req := range []agentuse.DevicePortRequest{{Port: -1}, {Port: 0}, {Port: 65536}, {Port: 80, Visibility: "public"}, {Port: 80, Name: "a\nb"}} {
+	for _, req := range []agentuse.DevicePortRequest{{Port: -1}, {Port: 0}, {Port: 65536}, {Port: 80, Access: []agentuse.AccessGrant{{Role: "public"}}}, {Port: 80, Name: "a\nb"}} {
 		if _, err := ds.ChangePort(ctx, alice, d.ID, "", &req); err == nil {
 			t.Fatalf("invalid port accepted: %+v", req)
 		}
 	}
 	req := agentuse.DevicePortRequest{Port: 65535, Name: " Demo "}
 	p, err := ds.ChangePort(ctx, alice, d.ID, "", &req)
-	if err != nil || p.Name != "Demo" || !p.Enabled || p.Visibility != "private" {
+	if err != nil || p.Name != "Demo" || !p.Enabled || p.Shared {
 		t.Fatal("create", p, err)
 	}
 	if _, err := ds.ChangePort(ctx, alice, d.ID, "", &req); err == nil {
@@ -40,7 +40,7 @@ func TestDevicePorts(t *testing.T) {
 	}
 	off := false
 	req.Enabled = &off
-	req.Visibility = "workspace"
+	req.Access = []agentuse.AccessGrant{{Subject: agentuse.AccessSubject{Kind: "NamespaceMembers"}, Role: "user"}}
 	if _, err := ds.ChangePort(ctx, alice, d.ID, p.ID, &req); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestPortExpiryAndAudit(t *testing.T) {
 	ds := s.DeviceService
 	now := time.Now()
 	ds.Now = func() time.Time { return now }
-	req := agentuse.DevicePortRequest{Port: 3000, Visibility: "workspace"}
+	req := agentuse.DevicePortRequest{Port: 3000, Access: []agentuse.AccessGrant{{Subject: agentuse.AccessSubject{Kind: "NamespaceMembers"}, Role: "user"}}}
 	p, err := ds.ChangePort(ctx, alice, d.ID, "", &req)
 	if err != nil || p.ExpiresAt != now.Unix()+3600 {
 		t.Fatal(p, err)

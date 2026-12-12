@@ -33,8 +33,8 @@ func (r Resource) Has(verb string) bool { return strings.Contains(" "+r.Verbs+" 
 
 var Resources = []Resource{
 	{"namespaces", "Namespace", "ns", "get list create update patch", []string{"DisplayName", "Role"}},
-	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Visibility", "Version"}},
-	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Visibility", "SN"}},
+	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Access", "Version"}},
+	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Access", "SN"}},
 	{"pages", "Page", "pg", "get list create update patch delete", []string{"Title", "Version", "Published"}},
 	{"assets", "Asset", "ast", "get list update patch delete", []string{"DisplayName", "Type", "Version"}},
 	{"items", "Item", "it", "get list create update patch delete", []string{"Title", "Status", "Version"}},
@@ -42,7 +42,7 @@ var Resources = []Resource{
 	{"runs", "Run", "run", "get list", []string{"Agent", "Device", "Status"}},
 	{"models", "Model", "mdl", "get list", []string{"Model", "Harness", "Runs"}},
 	{"harnesses", "Harness", "hs", "get list", []string{"DisplayName", "Type"}},
-	{"deviceports", "DevicePort", "dp", "get list", []string{"Device", "Port", "Enabled"}},
+	{"deviceports", "DevicePort", "dp", "get list update patch", []string{"Device", "Port", "Enabled"}},
 }
 
 // Discovery advertises a subresource separately from the parent resource.
@@ -52,6 +52,8 @@ var subresources = []struct{ path, kind, verbs string }{
 	{"agents/access", "ResourceAccess", "get update"},
 	{"devices/access", "ResourceAccess", "get update"},
 	{"assets/access", "ResourceAccess", "get update"},
+	{"pages/access", "ResourceAccess", "get update"},
+	{"deviceports/access", "ResourceAccess", "get update"},
 	{"devices/status", "Device", "get"},
 	{"devices/reset", "Device", "create"},
 	{"devices/upgrade", "Device", "create"},

@@ -12,12 +12,14 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func portQuery(ctx context.Context, db *gorm.DB, deviceID string) *gorm.DB {
@@ -30,7 +32,7 @@ func portView(row models.DevicePort, now int64) agentuse.DevicePort {
 	}
 	return agentuse.DevicePort{
 		ID: row.ID, DeviceID: row.DeviceID, Name: row.Name, Port: row.Port, Enabled: row.Enabled,
-		Visibility: agentuse.DeviceVisibility(row.Visibility), CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TTLMinutes: row.TTLMinutes, ExpiresAt: row.ExpiresAt, ConversationID: row.ConversationID,
 		ParentConversationID: row.ParentConversationID, AgentID: row.AgentID,
 		DevicePath: "/" + url.PathEscape(row.WorkspaceID) + "/devices?device_id=" + url.QueryEscape(row.DeviceID),
@@ -59,18 +61,64 @@ func (s *Service) EnabledPorts(ctx context.Context, deviceID string) ([]agentuse
 	return listPorts(activePorts(portQuery(ctx, s.DB, deviceID), now), now)
 }
 
-// Port sharing is independent of permission to use a device for execution.
+// ProxyPorts is an internal snapshot. Never send the subject list over the device tunnel.
+func (s *Service) ProxyPorts(ctx context.Context, deviceID string) ([]agentuse.DevicePort, map[string][]agentuse.AccessGrant, error) {
+	ports, err := s.EnabledPorts(ctx, deviceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ids := make([]string, len(ports))
+	for i := range ports {
+		ids[i] = ports[i].ID
+	}
+	acl, err := s.Permissions.ListMany(ctx, s.DB, permission.Port, ids)
+	return ports, acl, err
+}
+
+func (s *Service) NamespacePorts(ctx context.Context, u agentuse.User) ([]agentuse.DevicePort, error) {
+	return s.VisiblePorts(ctx, u, "")
+}
+
+// Sharing a port never delegates the device, and vice versa. Editors can
+// re-enable a stopped port. Other recipients see only live targets.
 func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID string) ([]agentuse.DevicePort, error) {
-	var row models.Device
-	if err := deviceQuery(ctx, s.DB).Where("id = ?", deviceID).Take(&row).Error; err != nil {
-		return nil, database.RecordError(err)
-	}
 	now := s.Now().Unix()
-	q := portQuery(ctx, s.DB, deviceID)
-	if row.UserID != u.ID {
-		q = activePorts(q, now).Where("visibility=?", agentuse.DeviceVisibilityWorkspace)
+	var rows []struct {
+		models.DevicePort
+		Owner string
 	}
-	return listPorts(q, now)
+	q := s.DB.WithContext(ctx).Table("device_ports dp").Select("dp.*, d.user_id AS owner").
+		Joins("JOIN devices d ON d.workspace_id=dp.workspace_id AND d.id=dp.device_id").
+		Where("dp.workspace_id=?", workspace.ID(ctx)).
+		Where(clause.Or(
+			clause.Eq{Column: "d.user_id", Value: u.ID},
+			permission.Allowed(s.DB, permission.Port, "dp", "", u.ID, permission.Editor),
+			clause.And(clause.Expr{SQL: "dp.enabled=? AND (dp.expires_at=0 OR dp.expires_at>?)", Vars: []any{true, now}},
+				permission.Allowed(s.DB, permission.Port, "dp", "", u.ID, permission.Viewer))))
+	if deviceID != "" {
+		q = q.Where("dp.device_id=?", deviceID)
+	}
+	if err := q.Order("dp.device_id,dp.port").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	grants, err := s.Permissions.ListMany(ctx, s.DB, permission.Port, ids)
+	if err != nil {
+		return nil, err
+	}
+	ports := make([]agentuse.DevicePort, 0, len(rows))
+	for _, row := range rows {
+		p := portView(row.DevicePort, now)
+		p.AccessInfo = permission.Info(grants[row.ID], u.ID, row.Owner)
+		if p.AccessRole == "" {
+			continue
+		}
+		ports = append(ports, p)
+	}
+	return ports, nil
 }
 
 // ChangePort creates (empty id), replaces or removes (nil request) one port.
@@ -104,14 +152,16 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 			deviceID = actor.ActorDeviceID
 		}
 	}
-	device, err := managedDevice(ctx, tx, u, deviceID)
-	if err != nil {
-		return out, err
+	var record models.Device
+	if err := deviceQuery(ctx, tx).Where("id=?", deviceID).Take(&record).Error; err != nil {
+		return out, database.RecordError(err)
 	}
-	if device.UserID != u.ID {
+	device := agentuse.Device{ID: record.ID, WorkspaceID: record.WorkspaceID, UserID: record.UserID}
+	owner := device.UserID == u.ID
+	if !owner && (id == "" || req == nil || conversation != "" || req.Access != nil) {
 		return out, database.ErrNotFound
 	}
-	row := models.DevicePort{TTLMinutes: 60, WorkspaceID: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true, Visibility: string(agentuse.DeviceVisibilityPrivate)}
+	row := models.DevicePort{TTLMinutes: 60, WorkspaceID: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true}
 	q := portQuery(ctx, tx, deviceID)
 	if id != "" {
 		if err := q.Where("id=?", id).Take(&row).Error; err != nil {
@@ -125,6 +175,18 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return out, err
 		}
+	}
+	var previous []agentuse.AccessGrant
+	if row.ID != "" {
+		previous, err = s.Permissions.Grants(ctx, tx, permission.Port, row.ID)
+		if err != nil {
+			return out, err
+		}
+	}
+	// An editor can manage availability, never repoint the tunnel at another
+	// local service or take control of an agent's temporary port.
+	if !owner && (row.ConversationID != "" || row.Port != req.Port || !permission.Allows(previous, u.ID, device.UserID, permission.Editor)) {
+		return out, database.ErrNotFound
 	}
 	var action string
 	if row.Enabled && row.ExpiresAt > 0 && row.ExpiresAt <= now {
@@ -154,6 +216,18 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 	if err != nil {
 		return out, err
 	}
+	r := permission.Resource{Kind: permission.Port, ID: row.ID, Owner: device.UserID, DeviceID: deviceID}
+	grants := previous
+	if req == nil || conversation != "" {
+		grants = nil
+		err = s.Permissions.DeleteAccess(ctx, tx, permission.Port, row.ID)
+	} else if req.Access != nil {
+		grants = req.Access
+		err = s.Permissions.Replace(ctx, tx, u, r, grants)
+	}
+	if err != nil {
+		return out, err
+	}
 	if err = writePortEvent(tx, row, action, actor, now); err != nil {
 		return out, err
 	}
@@ -161,7 +235,10 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 		return out, err
 	}
 	s.portChanged(device)
-	return portView(row, now), nil
+	s.Permissions.Publish(ctx, r, previous, grants)
+	out = portView(row, now)
+	out.AccessInfo = permission.Info(grants, u.ID, device.UserID)
+	return out, nil
 }
 
 func configurePort(ctx context.Context, tx *gorm.DB, row *models.DevicePort, req agentuse.DevicePortRequest, source models.Conversation, agentID string, now int64) (string, error) {
@@ -176,12 +253,6 @@ func configurePort(ctx context.Context, tx *gorm.DB, row *models.DevicePort, req
 	}
 	if utf8.RuneCountInString(name) > 128 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return "", errors.New("invalid port name")
-	}
-	if req.Visibility != "" {
-		if err := validateVisibility(req.Visibility); err != nil {
-			return "", err
-		}
-		row.Visibility = string(req.Visibility)
 	}
 	wasEnabled := row.Enabled
 	oldTTL := row.TTLMinutes
@@ -237,20 +308,4 @@ func configurePort(ctx context.Context, tx *gorm.DB, row *models.DevicePort, req
 	}
 	row.Name, row.Port, row.UpdatedAt = name, req.Port, now
 	return action, nil
-}
-
-func (s *Service) NamespacePorts(ctx context.Context, u agentuse.User) ([]agentuse.DevicePort, error) {
-	var rows []models.DevicePort
-	now := s.Now().Unix()
-	err := s.DB.WithContext(ctx).Table("device_ports p").Select("p.*").
-		Joins("JOIN devices d ON d.workspace_id=p.workspace_id AND d.id=p.device_id").
-		Where("p.workspace_id=? AND (d.user_id=? OR (p.visibility=? AND p.enabled=? AND (p.expires_at=0 OR p.expires_at>?)))", workspace.ID(ctx), u.ID, agentuse.DeviceVisibilityWorkspace, true, now).Order("p.device_id,p.port").Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	ports := make([]agentuse.DevicePort, len(rows))
-	for i, row := range rows {
-		ports[i] = portView(row, now)
-	}
-	return ports, nil
 }

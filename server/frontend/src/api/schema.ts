@@ -115,23 +115,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/agents/{id}/visibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** 设置 Agent 使用范围 */
-        patch: operations["update-agent-visibility"];
-        trace?: never;
-    };
     "/api/assets": {
         parameters: {
             query?: never;
@@ -1009,6 +992,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deviceports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出本人拥有或获授权的端口 */
+        get: operations["list-namespace-device-ports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deviceports/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取资源的共享授权 */
+        get: operations["get-deviceport-access"];
+        /** 替换资源的共享授权，空数组取消共享 */
+        put: operations["set-deviceport-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/devices": {
         parameters: {
             query?: never;
@@ -1165,23 +1183,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/devices/{id}/visibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** 设置设备使用范围 */
-        patch: operations["update-device-visibility"];
         trace?: never;
     };
     "/api/devices/latest-release": {
@@ -1789,6 +1790,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pages/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取资源的共享授权 */
+        get: operations["get-page-access"];
+        /** 替换资源的共享授权，空数组取消共享 */
+        put: operations["set-page-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pages/{name}": {
         parameters: {
             query?: never;
@@ -2213,23 +2232,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces/{workspace_id}/agents/{id}/visibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** 设置 Agent 使用范围 */
-        patch: operations["workspace-update-agent-visibility"];
         trace?: never;
     };
     "/api/workspaces/{workspace_id}/assets": {
@@ -3055,6 +3057,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/deviceports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出本人拥有或获授权的端口 */
+        get: operations["workspace-list-namespace-device-ports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/deviceports/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取资源的共享授权 */
+        get: operations["workspace-get-deviceport-access"];
+        /** 替换资源的共享授权，空数组取消共享 */
+        put: operations["workspace-set-deviceport-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/devices": {
         parameters: {
             query?: never;
@@ -3211,23 +3248,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces/{workspace_id}/devices/{id}/visibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** 设置设备使用范围 */
-        patch: operations["workspace-update-device-visibility"];
         trace?: never;
     };
     "/api/workspaces/{workspace_id}/devices/latest-release": {
@@ -3941,6 +3961,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/pages/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取资源的共享授权 */
+        get: operations["workspace-get-page-access"];
+        /** 替换资源的共享授权，空数组取消共享 */
+        put: operations["workspace-set-page-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/pages/{name}": {
         parameters: {
             query?: never;
@@ -4217,19 +4255,19 @@ export interface components {
             instructions: string;
             manager?: components["schemas"]["AgentRuntime"];
             name: string;
+            /** @enum {string} */
+            namespace_role?: "editor" | "user" | "viewer";
             shared?: boolean;
             /** Format: int64 */
             updated_at: number;
             user_id: string;
             /** Format: int64 */
             version: number;
-            /** @enum {string} */
-            visibility: "private" | "workspace";
             workspace_id?: string;
         };
         AgentFilterCondition: {
             /** @enum {string} */
-            field: "user_id" | "visibility" | "harness";
+            field: "user_id" | "access" | "harness";
             value: string;
         };
         AgentRun: {
@@ -4296,17 +4334,17 @@ export interface components {
             /** @enum {string} */
             kind: "file" | "skill" | "database" | "timeseries" | "repository";
             name: string;
+            /** @enum {string} */
+            namespace_role?: "editor" | "user" | "viewer";
             owner: string;
             shared?: boolean;
             /** Format: int64 */
             updated_at: number;
-            /** @enum {string} */
-            visibility: "private" | "workspace";
             workspace_id: string;
         };
         AssetFilterCondition: {
             /** @enum {string} */
-            field: "kind" | "owner" | "visibility";
+            field: "kind" | "owner" | "access";
             value: string;
         };
         AssetRef: {
@@ -4489,8 +4527,6 @@ export interface components {
             instructions: string;
             manager: components["schemas"]["AgentRuntime"];
             name: string;
-            /** @enum {string} */
-            visibility?: "private" | "workspace";
         };
         CreateAsset: {
             attachment_id?: string;
@@ -4531,8 +4567,6 @@ export interface components {
             access?: components["schemas"]["AccessGrant"][];
             /** @description 设备名称，省略时注册后使用主机名 */
             name?: string;
-            /** @enum {string} */
-            visibility?: "private" | "workspace";
         };
         CreatedUser: {
             login_url: string;
@@ -4607,6 +4641,8 @@ export interface components {
             local_ip: string[];
             metrics?: components["schemas"]["DeviceMetrics"];
             name: string;
+            /** @enum {string} */
+            namespace_role?: "editor" | "user" | "viewer";
             /** @description Outbound IPv4 observed at client startup. Empty if unavailable. */
             public_ipv4: string;
             /** @description Outbound IPv6 observed at client startup. Empty if unavailable. */
@@ -4623,8 +4659,6 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "online" | "offline";
             user_id: string;
-            /** @enum {string} */
-            visibility: "private" | "workspace";
             workspace_id?: string;
         };
         DeviceBytes: {
@@ -4641,7 +4675,7 @@ export interface components {
         };
         DeviceFilterCondition: {
             /** @enum {string} */
-            field: "status" | "user_id" | "visibility";
+            field: "status" | "user_id" | "access";
             value: string;
         };
         DeviceHarness: {
@@ -4673,6 +4707,8 @@ export interface components {
             sampled_at: number;
         };
         DevicePort: {
+            /** @enum {string} */
+            access_role?: "owner" | "editor" | "user" | "viewer";
             agent_id?: string;
             conversation_id?: string;
             /** Format: int64 */
@@ -4684,17 +4720,18 @@ export interface components {
             expires_at: number;
             id: string;
             name: string;
+            /** @enum {string} */
+            namespace_role?: "editor" | "user" | "viewer";
             online: boolean;
             parent_conversation_id?: string;
             /** Format: int64 */
             port: number;
+            shared?: boolean;
             /** Format: int64 */
             ttl_minutes: number;
             /** Format: int64 */
             updated_at: number;
             url?: string;
-            /** @enum {string} */
-            visibility: "private" | "workspace";
         };
         DevicePortEvent: {
             /** @enum {string} */
@@ -4721,17 +4758,15 @@ export interface components {
             /** Format: int64 */
             ttl_minutes: number;
             user_id?: string;
-            visibility: string;
         };
         DevicePortRequest: {
+            access?: components["schemas"]["AccessGrant"][];
             enabled?: boolean;
             name?: string;
             /** Format: int64 */
             port: number;
             /** Format: int64 */
             ttl_minutes?: number;
-            /** @enum {string} */
-            visibility?: "private" | "workspace";
         };
         DevicePorts: {
             available: boolean;
@@ -5024,21 +5059,25 @@ export interface components {
             ttl_minutes?: number;
         };
         Page: {
+            /** @enum {string} */
+            access_role?: "owner" | "editor" | "user" | "viewer";
             /** Format: int64 */
             created_at: number;
             name: string;
+            /** @enum {string} */
+            namespace_role?: "editor" | "user" | "viewer";
             owner: string;
             /** Format: int64 */
             published: number;
+            shared?: boolean;
             title: string;
             /** Format: int64 */
             updated_at: number;
             /** Format: int64 */
             version: number;
-            /** @enum {string} */
-            visibility: "private" | "workspace";
         };
         PageInput: {
+            access?: components["schemas"]["AccessGrant"][];
             assets?: components["schemas"]["AssetRef"][] | null;
             /** Format: int64 */
             base_version: number;
@@ -5046,7 +5085,6 @@ export interface components {
             publish: boolean;
             source: string;
             title: string;
-            visibility: string;
         };
         PageNode: {
             children?: components["schemas"]["PageNode"][] | null;
@@ -5093,12 +5131,16 @@ export interface components {
             version: number;
         };
         Preview: {
+            access?: components["schemas"]["AccessGrant"][] | null;
+            /** @enum {string} */
+            access_role?: "owner" | "editor" | "user" | "viewer";
             device_id: string;
             id: string;
             name: string;
-            url: string;
             /** @enum {string} */
-            visibility: "private" | "workspace";
+            namespace_role?: "editor" | "user" | "viewer";
+            shared?: boolean;
+            url: string;
         };
         PreviewInfo: {
             can_preview: boolean;
@@ -5244,10 +5286,9 @@ export interface components {
             output_tokens: number | null;
         } | null;
         SavePreview: {
+            access: components["schemas"]["AccessGrant"][];
             device_id: string;
             name: string;
-            /** @enum {string} */
-            visibility: "private" | "workspace";
         };
         SaveView: {
             config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["NavigationViewConfig"];
@@ -5319,14 +5360,6 @@ export interface components {
             input_tokens: number | null;
             /** Format: int64 */
             output_tokens: number | null;
-        };
-        UpdateAgentVisibilityRequest: {
-            /** @enum {string} */
-            visibility: "private" | "workspace";
-        };
-        UpdateDeviceVisibilityRequest: {
-            /** @enum {string} */
-            visibility: "private" | "workspace";
         };
         UpdateItemDefinitionRequest: {
             item_code: string;
@@ -5404,7 +5437,7 @@ export interface operations {
     "list-agents": {
         parameters: {
             query?: {
-                /** @description 智能体条件组的 JSON 数组，支持 user_id、visibility（private、shared、workspace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
+                /** @description 智能体条件组的 JSON 数组，支持 user_id、access（private、shared、namespace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
                 filters?: string;
             };
             header?: {
@@ -6224,91 +6257,10 @@ export interface operations {
             };
         };
     };
-    "update-agent-visibility": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAgentVisibilityRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
     "list-assets": {
         parameters: {
             query?: {
-                /** @description 资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、shared、workspace、conversation）。组内全部满足，组间满足任一组。 */
+                /** @description 资产筛选条件组的 JSON 数组，支持 kind、owner、access（private、shared、namespace、conversation）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
             header?: {
@@ -7775,7 +7727,7 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description 共享授权数组的 JSON 字符串，不能与 visibility 同时设置 */
+                    /** @description 共享授权数组的 JSON 字符串，仅在创建时提供 */
                     access?: string;
                     code?: string;
                     description?: string;
@@ -7785,8 +7737,6 @@ export interface operations {
                     kind?: "file" | "skill" | "database" | "timeseries" | "repository";
                     /** @description 可选，默认使用文件名 */
                     name?: string;
-                    /** @enum {string} */
-                    visibility?: "private" | "workspace";
                 };
             };
         };
@@ -11523,10 +11473,238 @@ export interface operations {
             };
         };
     };
+    "list-namespace-device-ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePorts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "get-deviceport-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceAccess"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "set-deviceport-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "list-devices": {
         parameters: {
             query?: {
-                /** @description 设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility（private、shared、workspace）。组内全部满足，组间满足任一组。 */
+                /** @description 设备筛选条件组的 JSON 数组，支持 status、user_id 和 access（private、shared、namespace）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
             header?: {
@@ -12573,87 +12751,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientUpgrade"];
                 };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    "update-device-visibility": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateDeviceVisibilityRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -16094,6 +16191,166 @@ export interface operations {
             };
         };
     };
+    "get-page-access": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceAccess"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "set-page-access": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "delete-page": {
         parameters: {
             query?: never;
@@ -17907,7 +18164,7 @@ export interface operations {
     "workspace-list-agents": {
         parameters: {
             query?: {
-                /** @description 智能体条件组的 JSON 数组，支持 user_id、visibility（private、shared、workspace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
+                /** @description 智能体条件组的 JSON 数组，支持 user_id、access（private、shared、namespace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
                 filters?: string;
             };
             header?: {
@@ -18739,92 +18996,10 @@ export interface operations {
             };
         };
     };
-    "workspace-update-agent-visibility": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                id: string;
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAgentVisibilityRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
     "workspace-list-assets": {
         parameters: {
             query?: {
-                /** @description 资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、shared、workspace、conversation）。组内全部满足，组间满足任一组。 */
+                /** @description 资产筛选条件组的 JSON 数组，支持 kind、owner、access（private、shared、namespace、conversation）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
             header?: {
@@ -20311,7 +20486,7 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description 共享授权数组的 JSON 字符串，不能与 visibility 同时设置 */
+                    /** @description 共享授权数组的 JSON 字符串，仅在创建时提供 */
                     access?: string;
                     code?: string;
                     description?: string;
@@ -20321,8 +20496,6 @@ export interface operations {
                     kind?: "file" | "skill" | "database" | "timeseries" | "repository";
                     /** @description 可选，默认使用文件名 */
                     name?: string;
-                    /** @enum {string} */
-                    visibility?: "private" | "workspace";
                 };
             };
         };
@@ -23888,10 +24061,242 @@ export interface operations {
             };
         };
     };
+    "workspace-list-namespace-device-ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePorts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-get-deviceport-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceAccess"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-set-deviceport-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "workspace-list-devices": {
         parameters: {
             query?: {
-                /** @description 设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility（private、shared、workspace）。组内全部满足，组间满足任一组。 */
+                /** @description 设备筛选条件组的 JSON 数组，支持 status、user_id 和 access（private、shared、namespace）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
             header?: {
@@ -24954,88 +25359,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientUpgrade"];
                 };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    "workspace-update-device-visibility": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                id: string;
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateDeviceVisibilityRequest"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Bad Request */
             400: {
@@ -28776,6 +29099,168 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Page"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-get-page-access": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceAccess"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-set-page-access": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {

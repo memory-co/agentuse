@@ -39,11 +39,12 @@ func Effective(grants []sdk.AccessGrant, user, owner string) string {
 	return best
 }
 
-func Visibility(grants []sdk.AccessGrant) string {
-	if rank(Effective(grants, "", "")) >= rank(Use) {
-		return "workspace"
-	}
-	return "private"
+func Info(grants []sdk.AccessGrant, user, owner string) sdk.AccessInfo {
+	return sdk.AccessInfo{AccessRole: Effective(grants, user, owner), NamespaceRole: Effective(grants, "", ""), Shared: len(grants) > 0}
+}
+
+func Allows(grants []sdk.AccessGrant, user, owner, minimum string) bool {
+	return rank(minimum) > 0 && rank(Effective(grants, user, owner)) >= rank(minimum)
 }
 
 func (s *Service) GetRole(ctx context.Context, db *gorm.DB, user string, r Resource) (string, error) {
@@ -93,14 +94,18 @@ func (s *Service) Scope(ctx context.Context, u sdk.User, kind, alias, owner, min
 }
 
 func grantQuery(db *gorm.DB, kind, alias string) *gorm.DB {
+	key := "id"
+	if kind == Page {
+		key = "name"
+	}
 	return db.Session(&gorm.Session{NewDB: true}).Table("resource_permissions p").Select("1").
-		Where("p.resource_type=? AND p.workspace_id=? AND p.resource_id=?", kind, clause.Column{Table: alias, Name: "workspace_id"}, clause.Column{Table: alias, Name: "id"})
+		Where("p.resource_type=? AND p.workspace_id=? AND p.resource_id=?", kind, clause.Column{Table: alias, Name: "workspace_id"}, clause.Column{Table: alias, Name: key})
 }
 
-// A grant to a single member counts as sharing. The workspace filter is
+// A grant to a single member counts as sharing. The namespace filter is
 // narrower and matches resources every member can use.
-func VisibilityFilter(db *gorm.DB, kind, alias, value string) clause.Expression {
-	if value == "workspace" {
+func AccessFilter(db *gorm.DB, kind, alias, value string) clause.Expression {
+	if value == "namespace" {
 		return Allowed(db, kind, alias, "", "", Use)
 	}
 	shared := clause.Expr{SQL: "EXISTS (?)", Vars: []any{grantQuery(db, kind, alias)}}

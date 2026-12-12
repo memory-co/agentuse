@@ -50,11 +50,11 @@ func (s *Service) Seed(ctx context.Context, tx *gorm.DB, space string) error {
 	const data = `{"driver":"agentuse"}`
 	code := BuiltinCode
 	now := s.Now().Unix()
-	a := models.Asset{ID: uuid.NewString(), Code: &code, WorkspaceID: space, Kind: "timeseries", Name: "AgentUse", Visibility: "workspace", Owner: "system", CreatedAt: now, UpdatedAt: now}
+	a := models.Asset{ID: uuid.NewString(), Code: &code, WorkspaceID: space, Kind: "timeseries", Name: "AgentUse", Owner: "system", CreatedAt: now, UpdatedAt: now}
 	if err := tx.Create(&a).Error; err != nil {
 		return err
 	}
-	if err := s.Permissions.Replace(workspace.WithID(ctx, space), tx, sdk.User{ID: a.Owner}, permission.Resource{Kind: permission.Asset, ID: a.ID, Owner: a.Owner}, permission.NamespaceUse(true)); err != nil {
+	if err := s.Permissions.Replace(workspace.WithID(ctx, space), tx, sdk.User{ID: a.Owner}, permission.Resource{Kind: permission.Asset, ID: a.ID, Owner: a.Owner}, []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: permission.Namespace}, Role: permission.Use}}); err != nil {
 		return err
 	}
 	use := models.FileUse{ID: uuid.NewString(), Path: models.AssetContentPath, Filename: "agentuse.json", ContentType: "application/json", CreatedBy: a.Owner, CreatedAt: now}

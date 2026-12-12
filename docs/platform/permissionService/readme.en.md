@@ -1,61 +1,64 @@
 ## permissionService · Resource permissions
 
-Agents, devices and uploaded assets share one access list per resource. The owner or a namespace administrator can grant access to individual members or to the entire namespace. The web app, API and YAML all use this list.
+Agents, devices, assets, pages and device ports use one `access` list. New resources start with owner access. Share with individual members or the entire namespace. The UI, API and YAML operate on the same grants.
 
 ### 1. Roles
 
-| Role | Agent | Device | Asset |
+| Resource | `viewer` | `user` | `editor` |
 | --- | --- | --- | --- |
-| `viewer` | Read basic information | See device information and harness status | Read metadata |
-| `user` | Invoke the Agent and see recent runs | Select enabled harnesses for your Agents | Read versions, preview, download, bind or query |
-| `editor` | Inspect configuration and history, publish versions | Rename and toggle harnesses | Publish versions |
+| Agent | See basic information and version | Invoke and inspect recent runs | Read configuration and publish versions |
+| Device | See details and harness status | Use a harness for an agent | Rename the device and toggle harnesses |
+| Asset | See basic information | Read revisions, preview, download, bind or query | Publish revisions |
+| Page | View published pages | Read published source | Edit drafts, publish and roll back |
+| Device port | Inspect active port details | Open a preview and use the application | Toggle, rename or renew the same target |
 
-Each role includes the capabilities above it. The highest matching grant wins. Removing a personal grant leaves any namespace access in effect. Leaving a namespace removes that member’s personal grants.
-
-The resource identifies its owner. The `owner` role cannot be granted. Only the owner and namespace administrators can manage grants and delete resources. Reset, upgrade and port operations retain their own checks. Administrative access alone does not let an administrator use someone else’s private device or Agent for their own tasks.
+Roles include all permissions to their left. The higher of the individual and namespace roles wins. Removing a member deletes their named grants. The resource record determines ownership. Grants cannot assign `owner`. Owners and namespace administrators can manage sharing and deletion. Only the device owner can create, retarget, delete or share ports. Port operations prohibit impersonation.
 
 ### 2. YAML
 
-Add these fields to the Agent manifest in the [control plane guide](../cloudNativeControlPlane/readme.en.md). `User.name` is a member’s stable user ID. `NamespaceMembers` always refers to the current namespace and has no name.
+This page is readable by namespace members. Alice can also edit it. Use a member ID for `User.name` and omit `name` for `NamespaceMembers`.
 
 ```yaml
+apiVersion: agentuse.net/v1
+kind: Page
+metadata:
+  name: weekly
+  namespace: default
 spec:
+  title: Weekly
+  publish: true
+  source: |
+    import { Stat } from "@agentuse/ui"
+    export default <Stat value={42}/>
   access:
-    - subject:
-        kind: NamespaceMembers
-      role: user
-    - subject:
-        kind: User
-        name: alice
+    - subject: {kind: NamespaceMembers}
+      role: viewer
+    - subject: {kind: User, name: alice}
       role: editor
 ```
 
-Everyone can invoke the Agent. Alice can also publish new versions. Remove the first entry to share only with Alice. Omitting `access` preserves existing grants. An explicit `access: []` revokes all grants. Changing only access keeps the current Agent or asset version.
-
-Upload asset content through the file API. To revoke sharing on an existing resource, substitute its name in this merge patch.
+Omit `access` on update to keep existing grants or send `access: []` to clear them. Access-only changes preserve content versions. Update `spec.access` on existing assets and device ports. Use their application APIs to upload files or configure the local target.
 
 ```sh
-kubectl -n default get agent assistant -o yaml
-kubectl -n default patch agent assistant --type=merge -p '{"spec":{"access":[]}}'
+kubectl -n default get page weekly -o yaml
+kubectl -n default patch page weekly --type=merge -p '{"spec":{"access":[]}}'
+kubectl -n default get deviceports
+kubectl -n default patch deviceport PORT_ID --type=merge -p '{"spec":{"access":[{"subject":{"kind":"User","name":"alice"},"role":"user"}]}}'
 ```
 
 ### 3. Web and API
 
-Open sharing settings, select a namespace role or add a member, then save. Creation forms submit grants with the resource. Agents and devices default to private. Direct file uploads default to namespace use. Other upload kinds default to private.
+Open sharing settings in the page header or on the port row in device details. **Devices → Ports shared with me** lists grants even for a private device.
 
-Use `/apis/agentuse.net/v1/namespaces/{namespace}/{resource}/{name}` as the prefix. Choose `agents`, `devices` or `assets` for the resource.
+Use `/apis/agentuse.net/v1/namespaces/{namespace}/{resource}/{name}/access` for `agents`, `devices`, `assets`, `pages` and `deviceports`. Address pages by name and ports by record ID. Only sharing managers can read the full list with GET or replace it with PUT. PUT accepts `{"access":[]}` to revoke all grants and returns 204. Missing or null lists, duplicate subjects, unknown roles and users outside the namespace are rejected.
 
-| Endpoint | Behavior |
-| --- | --- |
-| `GET …/access` | Returns `{"access":[...]}` to the owner and namespace administrators |
-| `PUT …/access` | Replaces the entire list and returns 204. An empty array revokes grants. Missing or null lists, duplicate subjects, nonmembers and invalid roles fail validation |
+Creation accepts an `access` array. Multipart uploads encode it as a JSON string. Lists expose the caller’s `access_role`, the `namespace_role` for all members, and `shared` for any explicit grant. Agent, device and asset filters use `access` with `private` for no grants, `shared` for any grant and `namespace` for namespace-wide use or editing. Collected files match `conversation`.
 
-Agent and device creation accept an `access` array in the application API. Uploads use a multipart field named `access` containing the JSON array as a string. The typed list returns the caller’s `access_role` and a `shared` flag. Filter by `private` for no grants, `shared` for any grant and `workspace` for namespace use or edit access. Use `conversation` for collected attachments.
+### 4. Service boundaries and storage
 
-### 4. Service boundaries and upgrades
-
-- The [permission service](../../../server/internal/service/permission/service.go) owns [resource_permissions](../../../server/internal/database/models/resource_permissions.go). The unique key combines namespace, resource type, resource ID, subject type and subject ID. Domain services manage resource lifecycles. Their changes and grant writes commit together.
-- [Scope, Allowed, GetRole and Can](../../../server/internal/service/permission/scope.go) constrain list queries and operations. Namespace and access checks precede filtering and pagination. Lists load grants in batches. Previous and new recipients receive invalidations after commit.
-- Using an Agent grants no direct access to its devices or assets. Dispatch checks device access for the Agent owner. Editors must also be able to use any new dependencies they attach. Submitted work and execution credentials retain their version pins and time limits.
-- Collected files inherit source conversation access. The built-in `agentuse` source is system-managed. External data sources still require [asset service](../assetService/readme.en.md) connection and query checks. Pages, ports, conversations and execution credentials retain separate authorization.
-- [Migration 0029](../../../server/internal/database/migrate_permissions.go) converts workspace visibility to a `NamespaceMembers` grant with role `user`. Private resources get no grants. Authorization ignores the legacy `visibility` column. Compatibility APIs project visibility from the grants. Legacy toggles preserve individual grants.
+- [Permission service](../../../server/internal/service/permission/service.go) writes [resource_permissions](../../../server/internal/database/models/resource_permissions.go) in the resource transaction. The composite key covers namespace, resource kind and identifier, and subject kind and identifier. Pages use their namespace-unique name.
+- [Authorization scopes](../../../server/internal/service/permission/scope.go) apply before filters and pagination. Lists load roles in batches. After commit, both previous and current recipients receive notifications.
+- Invoking an agent grants no separate rights to devices or assets. Dispatch checks the agent owner’s device access. New dependencies must also be usable by the editor. Existing executions retain their pinned versions and ticket lifetimes.
+- Collected files inherit conversation access. The system manages the built-in `agentuse` data source. Page data queries use the visitor’s [asset permissions](../assetService/readme.en.md).
+- Port access is independent of device access. Share only with trusted users since applications can accept writes. Revocation invalidates the affected user’s tickets, sessions and streams. Manual forward grants follow the same format and live only in memory. Run-created ports retain the execution ticket and lifetime checks.
+- [Initialization](../../../server/internal/database/migrations.go) creates the grant table on a fresh database. There is no conversion of previous grants or filters.

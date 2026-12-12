@@ -230,7 +230,7 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	var req agentuse.CreateAgentRequest
-	if err := readJSON(r, &req); err != nil {
+	if err := readMessageJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -258,19 +258,6 @@ func (s *Server) handleAgentRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, rows)
-}
-
-func (s *Server) handleUpdateAgentVisibility(w http.ResponseWriter, r *http.Request) {
-	var req agentuse.UpdateAgentVisibilityRequest
-	if err := readJSON(r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.service.AgentService.UpdateVisibility(r.Context(), currentUser(r), r.PathValue("id"), req.Visibility); err != nil {
-		s.serviceErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {
@@ -366,7 +353,7 @@ func (s *Server) handleUpgradeDevice(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCreateDevice(w http.ResponseWriter, r *http.Request) {
 	var req agentuse.CreateDeviceRequest
 	if r.ContentLength != 0 {
-		if err := readJSON(r, &req); err != nil {
+		if err := readMessageJSON(r, &req); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -377,19 +364,6 @@ func (s *Server) handleCreateDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeDeviceSetup(w, http.StatusCreated, d)
-}
-
-func (s *Server) handleUpdateDeviceVisibility(w http.ResponseWriter, r *http.Request) {
-	var req agentuse.UpdateDeviceVisibilityRequest
-	if err := readJSON(r, &req); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.service.DeviceService.UpdateVisibility(r.Context(), currentUser(r), r.PathValue("id"), req.Visibility); err != nil {
-		s.serviceErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {

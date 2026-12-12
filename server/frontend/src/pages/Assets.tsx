@@ -43,15 +43,15 @@ export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: str
       fields={[
         { value: 'kind', label: t('v4.assetType'), choices: new Map(kinds.map(kind => [kind, t(`asset.${kind}`)])) },
         { value: 'owner', label: t('v4.owner'), choices: people.names },
-        { value: 'visibility', label: t('asset.visibility'), choices: new Map([
-          ['private', t('access.private')], ['shared', t('access.shared')], ['workspace', t('access.namespaceUse')], ['conversation', t('asset.conversation')],
+        { value: 'access', label: t('access.scope'), choices: new Map([
+          ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')], ['conversation', t('asset.conversation')],
         ]) },
       ]}
       actions={<Button size="sm" onClick={() => setAdding(true)}>{t('v4.addAsset')}</Button>}
       columns={[
         { key: 'kind', label: t('v4.assetType'), compact: true, value: item => t(`asset.${item.kind}`) },
         { key: 'version', label: t('v4.version'), value: item => 'v' + item.current_version },
-        { key: 'visibility', label: t('asset.visibility'), value: item => item.conversation_id ? t('asset.conversation') : <AccessLabel resource={item} /> },
+        { key: 'access', label: t('access.scope'), value: item => item.conversation_id ? t('asset.conversation') : <AccessLabel resource={item} /> },
         { key: 'owner', label: t('v4.owner'), value: item => item.code === 'agentuse' ? t('asset.system') : people.names.get(item.owner) ?? item.owner },
       ]}
       renderDetail={(item, close) => <AssetDetails names={people.names} admin={me.role === 'admin'} onDelete={close} key={item.id} item={item} editable={item.code !== 'agentuse' && (item.owner === me.id || me.role === 'admin')} />}
@@ -202,7 +202,7 @@ function AddAssetForm(props: NewAssetProps) {
 
 function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { kind: Asset['kind']; onKind: (value: Asset['kind']) => void }) {
   const t = useT();
-  const [access, setAccess] = useState<Grant[]>(kind === 'file' ? [{ subject: { kind: 'NamespaceMembers' }, role: 'user' }] : []);
+  const [access, setAccess] = useState<Grant[]>([]);
   const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
   const suggestions = useId();

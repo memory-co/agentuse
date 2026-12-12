@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
+func TestWorkspaceAgentSharingAndExecution(t *testing.T) {
 	f := attachmentEnv(t, 4096, 16384)
 	ctx := context.Background()
 	bobUser, bobToken := f.e.user("bob", sdk.RoleUser)
@@ -35,7 +36,7 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 		}
 	}
 	private, err := alice.GetAgent(ctx, "", f.agent)
-	if err != nil || private.Visibility != sdk.AgentVisibilityPrivate {
+	if err != nil || private.Shared {
 		t.Fatal("new agents must default to private", private, err)
 	}
 	managed, err := alice.PublishAgentVersion(ctx, "", f.agent, sdk.PublishAgentVersionRequest{
@@ -47,23 +48,23 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	}
 	status(bobToken, "GET", agentPath, nil, 404)
 	status(bobToken, "POST", threadPath+"/messages", message, 404)
-	status(f.token, "PATCH", agentPath+"/visibility", sdk.UpdateAgentVisibilityRequest{Visibility: "public"}, 400)
+	status(f.token, "PUT", agentPath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{memberGrant("unknown", "public")}}, 400)
 	otherBrowser, stop := f.e.st.BrowserChanges.SubscribeWorkspace("other", "bob", false)
 	defer stop()
 	memberBrowser, stop := f.e.st.BrowserChanges.Subscribe("bob", false)
 	defer stop()
-	if err = alice.UpdateAgentVisibility(ctx, "", f.agent, sdk.AgentVisibilityWorkspace); err != nil {
+	if err = alice.SetResourceAccess(ctx, "", "agents", f.agent, namespaceUse()); err != nil {
 		t.Fatal(err)
 	}
 	if changes := memberBrowser.Drain(); len(changes) != 1 || changes[0].ID != f.agent || len(otherBrowser.Drain()) != 0 {
 		t.Fatal("sharing did not invalidate only the workspace listing", changes)
 	}
 	agents, err := bob.ListAgents(ctx, "")
-	if err != nil || len(agents) != 1 || agents[0].ID != f.agent || agents[0].Visibility != sdk.AgentVisibilityWorkspace || agents[0].CurrentVersionID != managed.ID || agents[0].Instructions != "" || agents[0].Manager != nil || len(agents[0].Executors) != 0 {
+	if err != nil || len(agents) != 1 || agents[0].ID != f.agent || agents[0].NamespaceRole != "user" || agents[0].CurrentVersionID != managed.ID || agents[0].Instructions != "" || agents[0].Manager != nil || len(agents[0].Executors) != 0 {
 		t.Fatal("wrong shared Agent projection", agents, err)
 	}
-	worker, err := alice.CreateAgent(ctx, "", sdk.CreateAgentRequest{Visibility: sdk.AgentVisibilityWorkspace, AgentConfig: sdk.AgentConfig{Name: "Workspace worker", Manager: sdk.AgentRuntime{DeviceID: f.d.ID, Harness: private.Manager.Harness}, Executors: []sdk.AgentRuntime{{DeviceID: f.d.ID, Harness: private.Manager.Harness}}}})
-	if err != nil || worker.Visibility != sdk.AgentVisibilityWorkspace {
+	worker, err := alice.CreateAgent(ctx, "", sdk.CreateAgentRequest{Access: namespaceUse(), AgentConfig: sdk.AgentConfig{Name: "Workspace worker", Manager: sdk.AgentRuntime{DeviceID: f.d.ID, Harness: private.Manager.Harness}, Executors: []sdk.AgentRuntime{{DeviceID: f.d.ID, Harness: private.Manager.Harness}}}})
+	if err != nil || worker.NamespaceRole != "user" {
 		t.Fatal("explicit sharing during creation failed", worker, err)
 	}
 	bobDevice := f.e.deviceWith(bobUser, "claude")
@@ -75,7 +76,7 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	status(bobToken, "GET", agentPath+"/versions", nil, 404)
 	status(bobToken, "GET", agentPath+"/versions/"+managed.ID, nil, 404)
 	status(bobToken, "POST", agentPath+"/versions", sdk.PublishAgentVersionRequest{BaseVersionID: managed.ID}, 404)
-	status(bobToken, "PATCH", agentPath+"/visibility", sdk.UpdateAgentVisibilityRequest{Visibility: sdk.AgentVisibilityPrivate}, 404)
+	status(bobToken, "PUT", agentPath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{}}, 404)
 	status(bobToken, "DELETE", agentPath, nil, 404)
 	status(f.token, "GET", threadPath, nil, 200)
 
@@ -131,7 +132,7 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	child.Executor = 1
 	status(credential, "POST", "/api/conversations", child, 201)
 	memberBrowser.Drain()
-	if err = alice.UpdateAgentVisibility(ctx, "", f.agent, sdk.AgentVisibilityPrivate); err != nil {
+	if err = alice.SetResourceAccess(ctx, "", "agents", f.agent, []sdk.AccessGrant{}); err != nil {
 		t.Fatal(err)
 	}
 	if changes := memberBrowser.Drain(); len(changes) != 1 || changes[0].ID != f.agent {
@@ -146,7 +147,7 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	}
 }
 
-func TestAgentFiltersRespectConfigVisibility(t *testing.T) {
+func TestAgentFiltersRespectConfigAccess(t *testing.T) {
 	e := newEnv(t, Config{})
 	owner, token := e.user("creator", sdk.RoleUser)
 	other, otherToken := e.user("reader", sdk.RoleUser)
@@ -154,9 +155,9 @@ func TestAgentFiltersRespectConfigVisibility(t *testing.T) {
 	device := e.deviceWith(owner, "codex", "claude")
 	otherDevice := e.deviceWith(other, "codex")
 	const path = "/api/workspaces/default/agents"
-	create := func(token, name, deviceID, manager, executor string, visibility sdk.AgentVisibility) {
+	create := func(token, name, deviceID, manager, executor string, access []sdk.AccessGrant) {
 		t.Helper()
-		body := sdk.CreateAgentRequest{ID: name, Visibility: visibility, AgentConfig: sdk.AgentConfig{
+		body := sdk.CreateAgentRequest{ID: name, Access: access, AgentConfig: sdk.AgentConfig{
 			Name: name, Manager: sdk.AgentRuntime{DeviceID: deviceID, Harness: manager},
 			Executors: []sdk.AgentRuntime{{DeviceID: deviceID, Harness: executor}},
 		}}
@@ -164,9 +165,9 @@ func TestAgentFiltersRespectConfigVisibility(t *testing.T) {
 			t.Fatalf("create %s = %d", name, status)
 		}
 	}
-	create(token, "alpha", device.ID, "claude", "codex", sdk.AgentVisibilityWorkspace)
-	create(token, "beta", device.ID, "codex", "codex", sdk.AgentVisibilityPrivate)
-	create(otherToken, "gamma", otherDevice.ID, "codex", "codex", sdk.AgentVisibilityWorkspace)
+	create(token, "alpha", device.ID, "claude", "codex", namespaceUse())
+	create(token, "beta", device.ID, "codex", "codex", []sdk.AccessGrant{})
+	create(otherToken, "gamma", otherDevice.ID, "codex", "codex", namespaceUse())
 	assertList := func(token string, filters sdk.AgentFilterGroups, want ...string) {
 		t.Helper()
 		raw, err := json.Marshal(filters)
@@ -184,7 +185,7 @@ func TestAgentFiltersRespectConfigVisibility(t *testing.T) {
 		}
 	}
 	byOwner := sdk.AgentFilterCondition{Field: "user_id", Value: owner.ID}
-	private := sdk.AgentFilterCondition{Field: "visibility", Value: "private"}
+	private := sdk.AgentFilterCondition{Field: "access", Value: "private"}
 	codex := sdk.AgentFilterCondition{Field: "harness", Value: "codex"}
 	claude := sdk.AgentFilterCondition{Field: "harness", Value: "claude"}
 	assertList(otherToken, sdk.AgentFilterGroups{}, "alpha", "gamma")
@@ -197,7 +198,7 @@ func TestAgentFiltersRespectConfigVisibility(t *testing.T) {
 	assertList(token, sdk.AgentFilterGroups{{byOwner, private}, {{Field: "user_id", Value: other.ID}}}, "beta", "gamma")
 	for _, raw := range []string{
 		"null", "{}", "[[]]", `[[{"field":"status","value":"open"}]]`,
-		`[[{"field":"user_id","value":"$me"}]]`, `[[{"field":"visibility","value":"all"}]]`,
+		`[[{"field":"user_id","value":"$me"}]]`, `[[{"field":"access","value":"all"}]]`,
 		`[[{"field":"harness","value":""}]]`,
 	} {
 		if code := e.code(token, "GET", path+"?filters="+url.QueryEscape(raw), nil); code != 400 {

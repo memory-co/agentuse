@@ -169,7 +169,9 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, id string) {
 		http.Error(w, "preview capacity exceeded", http.StatusTooManyRequests)
 		return
 	}
-	s.grants[tokenKey(raw)] = authorization{preview: id, user: ticket.user, deadline: now.Add(grantLifetime)}
+	deadline := now.Add(grantLifetime)
+	session, cancel := context.WithDeadline(p.ctx, deadline)
+	s.grants[tokenKey(raw)] = authorization{preview: id, user: ticket.user, deadline: deadline, ctx: session, cancel: cancel}
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{
 		Name: s.cookieName(), Value: raw, Path: s.previewPath(id),
@@ -227,7 +229,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	ctx, cancel := context.WithDeadline(r.Context(), grant.deadline)
 	defer cancel()
-	stop := context.AfterFunc(p.ctx, cancel)
+	stop := context.AfterFunc(grant.ctx, cancel)
 	defer stop()
 	stopTarget := context.AfterFunc(target.lifetime.ctx, cancel)
 	defer stopTarget()

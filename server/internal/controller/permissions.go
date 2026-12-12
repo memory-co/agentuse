@@ -4,12 +4,16 @@ import (
 	"net/http"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // The only authority for these routes is the authenticated namespace member.
 // Never accept an owner, namespace or resource kind in the request body.
 func (s *Server) resourceAccess(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if kind == permission.Port && !s.proxyActor(w, r) {
+			return
+		}
 		ctx, u, id := r.Context(), currentUser(r), r.PathValue("id")
 		p := s.service.PermissionService
 		if r.Method == http.MethodGet {

@@ -29,19 +29,6 @@ func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req
 }
 func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req agentuse.CreateDeviceRequest, meta *database.ResourceWrite) (agentuse.Device, error) {
 	grants := req.Access
-	if grants == nil {
-		grants = permission.NamespaceUse(req.Visibility == agentuse.DeviceVisibilityWorkspace)
-	} else if req.Visibility != "" {
-		return agentuse.Device{}, permission.ErrInvalid
-	} else {
-		req.Visibility = agentuse.DeviceVisibility(permission.Visibility(grants))
-	}
-	if req.Visibility == "" {
-		req.Visibility = agentuse.DeviceVisibilityPrivate
-	}
-	if err := validateVisibility(req.Visibility); err != nil {
-		return agentuse.Device{}, err
-	}
 	token, keyHash, err := securews.GenerateDeviceKey()
 	if err != nil {
 		return agentuse.Device{}, err
@@ -52,10 +39,10 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		UserID:      userID,
 		Name:        strings.TrimSpace(req.Name),
 		LocalIP:     []string{},
-		Visibility:  req.Visibility, AccessRole: permission.Owner, Shared: len(grants) > 0,
-		SetupToken: token,
-		Status:     agentuse.DevicePending,
-		CreatedAt:  s.Now().Unix(),
+		AccessInfo:  permission.Info(grants, userID, userID),
+		SetupToken:  token,
+		Status:      agentuse.DevicePending,
+		CreatedAt:   s.Now().Unix(),
 	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -63,7 +50,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 	}
 	defer tx.Rollback()
 	err = tx.Create(&models.Device{WorkspaceID: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
-		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt, Visibility: string(d.Visibility)}).Error
+		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt}).Error
 	if err == nil && len(grants) > 0 {
 		err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: userID}, deviceResource(d), grants)
 	}
@@ -120,7 +107,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
 }
 
 func deviceView(row models.Device) (agentuse.Device, error) {
@@ -137,7 +124,7 @@ func deviceView(row models.Device) (agentuse.Device, error) {
 	return agentuse.Device{
 		Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
-		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion, Visibility: agentuse.DeviceVisibility(row.Visibility),
+		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion,
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
 	}, nil
 }
@@ -200,8 +187,8 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 		for _, group := range filters {
 			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
-				if c.Field == "visibility" {
-					terms = append(terms, permission.VisibilityFilter(s.DB, permission.Device, "devices", c.Value))
+				if c.Field == "access" {
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "devices", c.Value))
 					continue
 				}
 				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
@@ -243,9 +230,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 }
 
 func setAccess(d *agentuse.Device, user string, grants []agentuse.AccessGrant) {
-	d.AccessRole = permission.Effective(grants, user, d.UserID)
-	d.Visibility = agentuse.DeviceVisibility(permission.Visibility(grants))
-	d.Shared = len(grants) > 0
+	d.AccessInfo = permission.Info(grants, user, d.UserID)
 }
 
 // DeleteDevice revokes credentials without manufacturing native run results.
@@ -476,12 +461,7 @@ func capabilityNames(ids []string) ([]string, error) {
 	return out, nil
 }
 
-func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, visibility agentuse.DeviceVisibility, enabled map[string]bool, meta *database.ResourceWrite) error {
-	if visibility != "" {
-		if err := validateVisibility(visibility); err != nil {
-			return err
-		}
-	}
+func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, enabled map[string]bool, meta *database.ResourceWrite) error {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
@@ -502,8 +482,6 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	var grants []agentuse.AccessGrant
 	if meta != nil && meta.Access != nil {
 		grants = meta.Access
-	} else if visibility != "" {
-		grants = permission.WithNamespace(previous, visibility == agentuse.DeviceVisibilityWorkspace)
 	}
 	if grants != nil {
 		if err = s.Permissions.Replace(ctx, tx, u, r, grants); err != nil {

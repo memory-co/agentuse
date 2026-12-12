@@ -1,4 +1,4 @@
-import { canUse } from '@/services/permissions';
+import { canUseInNamespace, canUse } from '@/services/permissions';
 import { issueHref, workspaceHref } from '@/lib/workspace';
 import { useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronDown, GitBranch, MessageSquare, Users } from 'lucide-react';
@@ -205,7 +205,7 @@ function IssueActivity({ issue, selectedUpdate }: { issue: Issue; selectedUpdate
   const user = useCurrentUser().data;
   const allowAgents = !!issue.conversation_id && issue.status !== 'closed';
   const agents = useAgents().data ?? [];
-  const choices = agents.filter(agent => agent.visibility === 'workspace' || (canUse(agent) && user?.id === issue.created_by));
+  const choices = agents.filter(agent => canUseInNamespace(agent) || (canUse(agent) && user?.id === issue.created_by));
   const create = useCreateItemComment(issue.issue_id);
   const draft = useRef<{ id: string; payload: string }>();
   const updates = useIssueUpdates(issue.issue_id, !selectedUpdate);

@@ -23,6 +23,8 @@ const (
 	Agent     = "agents"
 	Device    = "devices"
 	Asset     = "assets"
+	Page      = "pages"
+	Port      = "deviceports"
 	Namespace = "NamespaceMembers"
 	Person    = "User"
 	Viewer    = "viewer"
@@ -35,25 +37,42 @@ var ErrForbidden = errors.New("only the resource owner or namespace administrato
 var ErrInvalid = errors.New("invalid resource access")
 
 type Service struct {
-	DB      *gorm.DB
-	Now     func() time.Time
-	Changes *notification.Broker
+	DB           *gorm.DB
+	Now          func() time.Time
+	Changes      *notification.Broker
+	PortsChanged func(namespace, deviceID string)
 }
 
 type Resource struct {
 	Kind, ID, Owner string
+	DeviceID        string
 }
 
-func (r Resource) Manage(u sdk.User) bool { return u.IsAdmin() || u.ID != "" && u.ID == r.Owner }
+func (r Resource) Manage(u sdk.User) bool {
+	return (u.IsAdmin() && r.Kind != Port) || (u.ID != "" && u.ID == r.Owner)
+}
 
 func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id string) (Resource, error) {
 	r := Resource{Kind: kind, ID: id}
-	q := db.WithContext(ctx).Where("workspace_id=? AND id=?", workspace.ID(ctx), id)
+	q := db.WithContext(ctx).Where("workspace_id=?", workspace.ID(ctx))
+	if kind == Page {
+		q = q.Where("name=?", id)
+	} else {
+		q = q.Where("id=?", id)
+	}
 	switch kind {
 	case Agent:
 		q = q.Model(&models.Agent{}).Select("user_id").Where("deleted_at IS NULL")
 	case Device:
 		q = q.Model(&models.Device{}).Select("user_id")
+	case Page:
+		q = q.Model(&models.Page{}).Select("owner").Where("deleted_at IS NULL")
+	case Port:
+		// Device ownership is never delegated by a namespace admin or an agent.
+		if err := q.Model(&models.DevicePort{}).Select("device_id").Take(&r.DeviceID).Error; err != nil {
+			return r, database.RecordError(err)
+		}
+		q = db.WithContext(ctx).Model(&models.Device{}).Select("user_id").Where("workspace_id=? AND id=?", workspace.ID(ctx), r.DeviceID)
 	case Asset:
 		// Conversation attachments inherit their conversation. The built-in
 		// metrics source is system-managed and may not be reassigned.
@@ -113,10 +132,6 @@ func (s *Service) SetAccess(ctx context.Context, u sdk.User, kind, id string, gr
 	if grants == nil {
 		return ErrInvalid
 	}
-	return s.update(ctx, u, kind, id, meta, func([]sdk.AccessGrant) []sdk.AccessGrant { return grants })
-}
-
-func (s *Service) update(ctx context.Context, u sdk.User, kind, id string, meta *database.ResourceWrite, change func([]sdk.AccessGrant) []sdk.AccessGrant) error {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
@@ -130,7 +145,6 @@ func (s *Service) update(ctx context.Context, u sdk.User, kind, id string, meta 
 	if err != nil {
 		return err
 	}
-	grants := change(previous)
 	if !slices.Equal(previous, grants) {
 		if err = s.Replace(ctx, tx, u, r, grants); err != nil {
 			return err
@@ -142,6 +156,9 @@ func (s *Service) update(ctx context.Context, u sdk.User, kind, id string, meta 
 	if err = tx.Commit().Error; err != nil {
 		return err
 	}
+	if r.Kind == Port && s.PortsChanged != nil && !slices.Equal(previous, grants) {
+		s.PortsChanged(workspace.ID(ctx), r.DeviceID)
+	}
 	s.Publish(ctx, r, previous, grants)
 	return nil
 }
@@ -152,49 +169,9 @@ func (s *Service) Replace(ctx context.Context, tx *gorm.DB, u sdk.User, r Resour
 	if !r.Manage(u) {
 		return ErrForbidden
 	}
-	if grants == nil || len(grants) > 512 {
-		return ErrInvalid
-	}
-	ns := workspace.ID(ctx)
-	rows := make([]models.ResourcePermission, 0, len(grants))
-	seen := map[sdk.AccessSubject]bool{}
-	var members []string
-	now := s.Now().Unix()
-	for _, g := range grants {
-		sub := g.Subject
-		if seen[sub] || g.Role != Viewer && g.Role != Use && g.Role != Editor {
-			return ErrInvalid
-		}
-		seen[sub] = true
-		id := sub.Name
-		switch sub.Kind {
-		case Namespace:
-			if id != "" {
-				return ErrInvalid
-			}
-			id = ns
-		case Person:
-			if id == "" || id == r.Owner || len(id) > 128 {
-				return ErrInvalid
-			}
-			members = append(members, id)
-		default:
-			return ErrInvalid
-		}
-		rows = append(rows, models.ResourcePermission{
-			WorkspaceID: ns, ResourceType: r.Kind, ResourceID: r.ID,
-			SubjectType: sub.Kind, SubjectID: id, Role: g.Role,
-			CreatedBy: u.ID, CreatedAt: now,
-		})
-	}
-	if len(members) > 0 {
-		var count int64
-		if err := tx.Model(&models.WorkspaceMember{}).Where("workspace_id=? AND user_id IN ?", ns, members).Count(&count).Error; err != nil {
-			return err
-		}
-		if count != int64(len(members)) {
-			return fmt.Errorf("%w: subject must be a namespace member", ErrInvalid)
-		}
+	rows, err := s.validatedRows(ctx, tx, u, r, grants)
+	if err != nil {
+		return err
 	}
 	if err := s.DeleteAccess(ctx, tx, r.Kind, r.ID); err != nil {
 		return err
@@ -213,32 +190,6 @@ func (s *Service) RemoveMember(tx *gorm.DB, ns, user string) error {
 	return tx.Where("workspace_id=? AND subject_type=? AND subject_id=?", ns, Person, user).Delete(&models.ResourcePermission{}).Error
 }
 
-// Legacy create requests and old clients can still set namespace-wide use.
-// Changing the legacy flag never removes an individual grant.
-func NamespaceUse(shared bool) []sdk.AccessGrant {
-	if !shared {
-		return []sdk.AccessGrant{}
-	}
-	return []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: Namespace}, Role: Use}}
-}
-
-func (s *Service) SetNamespace(ctx context.Context, u sdk.User, kind, id string, shared bool) error {
-	return s.update(ctx, u, kind, id, nil, func(previous []sdk.AccessGrant) []sdk.AccessGrant {
-		return WithNamespace(previous, shared)
-	})
-}
-
-// WithNamespace preserves named grants when a legacy client toggles sharing.
-func WithNamespace(previous []sdk.AccessGrant, shared bool) []sdk.AccessGrant {
-	grants := NamespaceUse(shared)
-	for _, grant := range previous {
-		if grant.Subject.Kind == Person {
-			grants = append(grants, grant)
-		}
-	}
-	return grants
-}
-
 // Publish invalidates both old and new readers after commit. An individual
 // grant must not broadcast the private resource ID to unrelated members.
 func (s *Service) Publish(ctx context.Context, r Resource, lists ...[]sdk.AccessGrant) {
@@ -253,5 +204,63 @@ func (s *Service) Publish(ctx context.Context, r Resource, lists ...[]sdk.Access
 			users = append(users, g.Subject.Name)
 		}
 	}
+	if r.Kind == Port {
+		s.Changes.PublishUsers(change, users...)
+		return
+	}
 	s.Changes.Publish(change, users...)
+}
+
+// Validate checks temporary forward grants without persisting a tunnel.
+func (s *Service) Validate(ctx context.Context, owner string, grants []sdk.AccessGrant) error {
+	_, err := s.validatedRows(ctx, s.DB, sdk.User{ID: owner}, Resource{Owner: owner}, grants)
+	return err
+}
+
+func (s *Service) validatedRows(ctx context.Context, tx *gorm.DB, u sdk.User, r Resource, grants []sdk.AccessGrant) ([]models.ResourcePermission, error) {
+	if grants == nil || len(grants) > 512 {
+		return nil, ErrInvalid
+	}
+	ns := workspace.ID(ctx)
+	rows := make([]models.ResourcePermission, 0, len(grants))
+	seen := map[sdk.AccessSubject]bool{}
+	var members []string
+	now := s.Now().Unix()
+	for _, g := range grants {
+		sub := g.Subject
+		if seen[sub] || g.Role != Viewer && g.Role != Use && g.Role != Editor {
+			return nil, ErrInvalid
+		}
+		seen[sub] = true
+		id := sub.Name
+		switch sub.Kind {
+		case Namespace:
+			if id != "" {
+				return nil, ErrInvalid
+			}
+			id = ns
+		case Person:
+			if id == "" || id == r.Owner || len(id) > 128 {
+				return nil, ErrInvalid
+			}
+			members = append(members, id)
+		default:
+			return nil, ErrInvalid
+		}
+		rows = append(rows, models.ResourcePermission{
+			WorkspaceID: ns, ResourceType: r.Kind, ResourceID: r.ID,
+			SubjectType: sub.Kind, SubjectID: id, Role: g.Role,
+			CreatedBy: u.ID, CreatedAt: now,
+		})
+	}
+	if len(members) > 0 {
+		var count int64
+		if err := tx.WithContext(ctx).Model(&models.WorkspaceMember{}).Where("workspace_id=? AND user_id IN ?", ns, members).Count(&count).Error; err != nil {
+			return nil, err
+		}
+		if count != int64(len(members)) {
+			return nil, fmt.Errorf("%w: subject must be a namespace member", ErrInvalid)
+		}
+	}
+	return rows, nil
 }

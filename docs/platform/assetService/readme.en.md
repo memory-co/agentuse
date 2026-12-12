@@ -18,7 +18,7 @@ External descriptors are limited to 64 KiB. They contain configuration only, exc
 
 | Table | Responsibility |
 | --- | --- |
-| [`asset`](../../../server/internal/database/models/asset.go) | Workspace, kind, name, description, owner, visibility, source and deletion time |
+| [`asset`](../../../server/internal/database/models/asset.go) | Workspace, kind, name, description, owner, source and deletion time |
 | [`file_use`](../../../server/internal/database/models/file_use.go) | Filename, digest and publisher for each version at `(workspace_id, 'asset', asset_id, 'content')`. The highest version is current |
 | [`file`](../../../server/internal/database/models/file.go) | Size and physical location, deduplicated by workspace and SHA-256 |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | Primary key `(agent_version_id, asset_id)`, pinned number `asset_version` and load order `position` |
@@ -29,13 +29,13 @@ The [Agent service](../agentService/readme.en.md) checks the owner's access at p
 
 ### 3. Access and deletion
 
-Direct file uploads default to workspace visibility. Other kinds default to private. Collected assets follow source conversation permissions. [Resource permissions](../permissionService/readme.en.md) separate metadata, content access and publishing. Only owners and namespace administrators can manage sharing and delete assets. Review private files and skills before sharing an Agent since its execution environment receives them.
+Direct uploads start with owner access. Collected assets follow source conversation permissions. [Resource permissions](../permissionService/readme.en.md) separate metadata, content access and publishing. Only owners and namespace administrators can manage sharing and delete assets. Review private files and skills before sharing an Agent since its execution environment receives them.
 
 Deleting an asset or its source conversation retires the corresponding assets. They disappear from ordinary queries and new bindings. File history remains available through [execution credentials](../../../server/internal/service/run/resources.go) scoped to the workspace, Agent version, asset ID and version number.
 
 ### 4. API and upgrades
 
-The list accepts grouped `filters` for kind, owner and visibility. For collected files the effective visibility filter is `conversation`. [Saved views](../viewService/readme.en.md)
+The list accepts grouped `filters` for kind, owner and `access`. Collected files match `conversation`. [Saved views](../viewService/readme.en.md)
 
 Prefix paths with `/apis/agentuse.net/v1/namespaces/{namespace}`. Uploads use the multipart `file` field and respect `attachment-max-bytes`.
 

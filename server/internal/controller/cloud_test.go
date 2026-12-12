@@ -60,7 +60,9 @@ metadata:
   name: weekly
 spec:
   title: Weekly
-  visibility: namespace
+  access:
+    - subject: {kind: NamespaceMembers}
+      role: user
   publish: true
   source: |
     import { Stat } from "@agentuse/ui"
@@ -70,6 +72,10 @@ spec:
 	run(strings.Replace(pageManifest, "42", "43", 1), "apply", "-f", "-")
 	if got := run("", "get", "pages", "weekly", "-o", "jsonpath={.status.published}"); got != "2" {
 		t.Fatal(got)
+	}
+	run("", "patch", "pages", "weekly", "--type=merge", "-p", `{"spec":{"access":[]}}`)
+	if got := run("", "get", "pages", "weekly", "-o", "jsonpath={.status.version}/{.status.published}/{.spec.access}"); got != "2/2/[]" {
+		t.Fatalf("grant-only patch must preserve page revisions and clear access, got %q", got)
 	}
 	run("", "delete", "pages", "weekly", "--wait=false")
 	device := kube.DeviceName(f.d.ID)
@@ -90,7 +96,9 @@ metadata:
     team: research
 spec:
   displayName: Helper
-  visibility: namespace
+  access:
+    - subject: {kind: NamespaceMembers}
+      role: user
   manager:
     device: %s
     harness: claude
@@ -118,7 +126,7 @@ spec:
 		t.Fatal("private configuration exposed")
 	}
 	// Exercise the client-side apply merge with the real kubectl client.
-	accessManifest := strings.Replace(manifest, "visibility: namespace", "access:\n    - subject: {kind: NamespaceMembers}\n      role: viewer", 1)
+	accessManifest := strings.Replace(manifest, "role: user", "role: viewer", 1)
 	accessManifest = strings.Replace(accessManifest, "initial", "updated", 1)
 	run(accessManifest, "apply", "-f", "-")
 	if got := run("", "get", "ag", "assistant", "-o", "jsonpath={.status.version}:{.spec.access[0].role}"); got != "2:viewer" {

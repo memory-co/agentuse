@@ -55,10 +55,10 @@ func (c *Client) PublishAsset(ctx context.Context, user, id string, base int64, 
 		return nil, errors.New("asset content and a valid filename are required")
 	}
 	path := "/api/assets/upload"
-	fields := map[string]string{"code": input.Code, "kind": input.Kind, "name": input.Name, "description": input.Description, "visibility": input.Visibility}
+	fields := map[string]string{"code": input.Code, "kind": input.Kind, "name": input.Name, "description": input.Description}
 	if input.Access != nil {
-		if input.Visibility != "" || id != "" {
-			return nil, errors.New("access is only supported on creation without visibility")
+		if id != "" {
+			return nil, errors.New("access is only supported on creation")
 		}
 		access, err := json.Marshal(input.Access)
 		if err != nil {

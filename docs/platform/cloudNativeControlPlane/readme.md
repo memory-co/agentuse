@@ -80,7 +80,9 @@ kubectl get agent assistant -o yaml
 | Item | 查询、创建、Apply、归档。配置 `title`、`body`，创建时可指定 `conversation`。已有会话的绑定由子资源管理 |
 | Asset | 查询、删除、通过 `spec.access` 管理已有资产授权。文件上传和版本沿用业务接口 |
 | Conversation | 查询、删除。会话消息沿用业务接口 |
-| Run、DevicePort、Harness、Model | 查询。对应运行记录、设备端口、设备上报的框架和模型使用统计 |
+| Page | 查询、创建、Apply、删除。授权放在 `spec.access`，只修改授权会保留当前草稿和发布版本 |
+| DevicePort | 查询端口。设备登记人可用 `spec.access` 管理已有端口的授权 |
+| Run、Harness、Model | 查询。对应运行记录、设备上报的框架和模型使用统计 |
 
 设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。设备登记后才有机会读到 SN，多台虚拟机可能上报相同值，详见[设备服务](../deviceService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
 
@@ -88,6 +90,7 @@ kubectl get agent assistant -o yaml
 
 | 请求 | 效果 |
 | --- | --- |
+| `GET`、`PUT /{resource}/{name}/access` | 读取或替换智能体、设备、资产、页面或端口的整份共享名单。主体和角色见[资源权限](../permissionService/readme.md) |
 | `GET /devices/{name}/status` | 查看最近一次设备状态 |
 | `POST /devices/{name}/reset` | 撤销原凭据，清除端口配置，生成一次性返回的新注册命令。仅在首次为 YAML 创建设备取凭据或确需重置时调用 |
 | `POST /devices/{name}/upgrade` | 请求在线设备升级 |
@@ -103,7 +106,7 @@ kubectl get --raw /apis/agentuse.net/v1/namespaces/default/devices/dev-012345678
 ## 请求如何落库
 
 1. [发现接口](../../../server/internal/controller/kube/discovery.go)提供 `/version`、`/api`、`/apis`、资源清单与 `/openapi/v2`。核心空间地址为 `/api/v1/namespaces`。反向代理需要完整转发这些路径和 Authorization 请求头。
-2. [统一路由](../../../server/internal/controller/cloud.go)解析命名空间，复用现有用户、成员和资源授权。网页和 SDK 也使用这些地址。默认返回资源对象或 Table，分页列表、会话快照和需要返回注册命令的表单通过 `Accept: application/vnd.agentuse.dto+json` 选择业务格式。旧接口继续可用。网页条目地址仍使用各空间的 `itemCode`，发现接口固定使用 `items`。
+2. [统一路由](../../../server/internal/controller/cloud.go)解析命名空间，复用现有用户、成员和资源授权。网页和 SDK 也使用这些地址。默认返回资源对象或 Table，分页列表、会话快照和需要返回注册命令的表单通过 `Accept: application/vnd.agentuse.dto+json` 选择业务格式。共享授权统一使用 `access`。网页条目地址仍使用各空间的 `itemCode`，发现接口固定使用 `items`。
 3. [资源读取](../../../server/internal/controller/cloud_read.go)从业务表构建 `metadata`、`spec`、`status`。数据库保留现有工作区外键，命名空间不会产生另一份成员关系。读取设备不会返回注册私钥。
 4. 普通 `kubectl apply` 由客户端根据上次提交的注解、当前资源和新清单计算补丁。[服务端写入](../../../server/internal/controller/cloud_write.go)校验字段、资源身份和版本，通过领域服务提交。资源名、标签、注解和并发修订标识保存在 [resource_metadata](../../../server/internal/database/models/resource_metadata.go)，与业务变更共用事务。读取旧版本后覆盖写入可能收到 409，应重新获取再合并修改。
 5. 支持 JSON Merge Patch、JSON Patch 和普通客户端 Apply。未实现 Watch、Server-Side Apply、服务端 dry-run 或完整 Kubernetes 控制器语义。网页继续通过原有通知连接刷新数据。

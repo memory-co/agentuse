@@ -125,7 +125,9 @@ const portsKey = (id: string) => [...listKey, 'detail', id, 'ports'] as const;
 export function useDevicePorts(id: string) {
   return useQuery({
     queryKey: portsKey(id),
-    queryFn: ({ signal }) => apiData(api.GET('/api/devices/{id}/ports', { signal, params: { path: { id } } })),
+    queryFn: ({ signal }) => !id
+      ? apiData(api.GET('/api/deviceports', { signal }))
+      : apiData(api.GET('/api/devices/{id}/ports', { signal, params: { path: { id } } })),
     refetchInterval: ({ state: { data } }) => data?.available && data.ports?.some(p => p.enabled) ? 4000 : false,
   });
 }
@@ -144,7 +146,7 @@ export function useChangeDevicePort(id: string) {
         await apiData(api.POST('/api/devices/{id}/ports', { params: { path: { id } }, body }));
       }
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: portsKey(id) }),
+    onSuccess: () => client.invalidateQueries(deviceChangeQuery),
   });
 }
 

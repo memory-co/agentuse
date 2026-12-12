@@ -49,7 +49,7 @@ func agentWriteErr(err error, id string) error {
 // CreateAgent is the internal convenience form for a version-one configuration.
 func (s *Service) CreateAgent(ctx context.Context, user, id, name, device, harness, description string) (agentuse.Agent, error) {
 	runtime := agentuse.AgentRuntime{DeviceID: device, Harness: harness}
-	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: name, Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}, Description: description})
+	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentConfig{Name: name, Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}, Description: description})
 }
 
 func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id string, c *agentuse.AgentConfig) error {
@@ -140,29 +140,16 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	return tx.Create(&refs).Error
 }
 
-func projection(id, user string, visibility agentuse.AgentVisibility, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
-	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
+func projection(id, user string, info agentuse.AccessInfo, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
+	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, AccessInfo: info, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
 }
 
-func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig) (agentuse.Agent, error) {
-	return s.CreateConfiguredAgentResource(ctx, user, agentuse.CreateAgentRequest{ID: id, Visibility: visibility, AgentConfig: c}, nil)
+func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, c agentuse.AgentConfig) (agentuse.Agent, error) {
+	return s.CreateConfiguredAgentResource(ctx, user, agentuse.CreateAgentRequest{ID: id, AgentConfig: c}, nil)
 }
 
 func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user string, req agentuse.CreateAgentRequest, metadata *database.ResourceWrite) (agentuse.Agent, error) {
-	id, c, visibility, grants := req.ID, req.AgentConfig, req.Visibility, req.Access
-	if grants == nil {
-		grants = permission.NamespaceUse(visibility == agentuse.AgentVisibilityWorkspace)
-	} else if visibility != "" {
-		return agentuse.Agent{}, permission.ErrInvalid
-	} else {
-		visibility = agentuse.AgentVisibility(permission.Visibility(grants))
-	}
-	if visibility == "" {
-		visibility = agentuse.AgentVisibilityPrivate
-	}
-	if err := validateVisibility(visibility); err != nil {
-		return agentuse.Agent{}, err
-	}
+	id, c, grants := req.ID, req.AgentConfig, req.Access
 	id = strings.TrimSpace(id)
 	if id == "" {
 		id = identity.NewID("ag_")
@@ -179,7 +166,7 @@ func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user string
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: 1, AgentConfig: c, CreatedAt: now}
-	if err = tx.Create(&models.Agent{WorkspaceID: workspace.ID(ctx), ID: id, UserID: user, Visibility: string(visibility),
+	if err = tx.Create(&models.Agent{WorkspaceID: workspace.ID(ctx), ID: id, UserID: user,
 		CurrentVersionID: v.ID, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return agentuse.Agent{}, agentWriteErr(err, id)
 	}
@@ -198,9 +185,7 @@ func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user string
 		return agentuse.Agent{}, err
 	}
 	s.Permissions.Publish(ctx, permission.Resource{Kind: permission.Agent, ID: id, Owner: user}, grants)
-	a := projection(id, user, visibility, now, now, v)
-	a.AccessRole, a.Shared = permission.Owner, len(grants) > 0
-	return a, nil
+	return projection(id, user, permission.Info(grants, user, user), now, now, v), nil
 }
 
 // Fetch the ordered asset references for the requested versions in bounded batches.
@@ -311,10 +296,10 @@ func (s *Service) requireEditor(ctx context.Context, db *gorm.DB, u agentuse.Use
 }
 
 func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig) (agentuse.Agent, error) {
-	return s.PublishAgentVersionResource(ctx, u, id, base, c, nil, "")
+	return s.PublishAgentVersionResource(ctx, u, id, base, c, nil)
 }
 
-func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig, metadata *database.ResourceWrite, desired agentuse.AgentVisibility) (agentuse.Agent, error) {
+func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig, metadata *database.ResourceWrite) (agentuse.Agent, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Agent{}, err
@@ -365,11 +350,6 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 	access := grants
 	if metadata != nil && metadata.Access != nil {
 		access = metadata.Access
-	} else if desired != "" {
-		if err = validateVisibility(desired); err != nil {
-			return agentuse.Agent{}, err
-		}
-		access = permission.WithNamespace(grants, desired == agentuse.AgentVisibilityWorkspace)
 	}
 	r := permission.Resource{Kind: permission.Agent, ID: id, Owner: owner}
 	if !slices.Equal(grants, access) {
@@ -377,7 +357,7 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 			return agentuse.Agent{}, err
 		}
 	}
-	visibility := agentuse.AgentVisibility(permission.Visibility(access))
+	info := permission.Info(access, u.ID, owner)
 	if err = metadata.Save(tx, workspace.ID(ctx), "agents", id); err != nil {
 		return agentuse.Agent{}, err
 	}
@@ -386,7 +366,7 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 			return agentuse.Agent{}, err
 		}
 		s.Permissions.Publish(ctx, r, grants, access)
-		return projection(id, owner, visibility, created, updated, old), nil
+		return projection(id, owner, info, created, updated, old), nil
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: old.Version + 1, AgentConfig: c, CreatedAt: now}
@@ -400,7 +380,7 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 		return agentuse.Agent{}, err
 	}
 	s.Permissions.Publish(ctx, r, grants, access)
-	return projection(id, owner, visibility, created, now, v), nil
+	return projection(id, owner, info, created, now, v), nil
 }
 
 func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) error {
@@ -491,9 +471,7 @@ func (s *Service) readAgents(ctx context.Context, u agentuse.User, q *gorm.DB, e
 	var ids []string
 	for i, row := range rows {
 		a := row.View()
-		a.AccessRole = permission.Effective(grants[a.ID], u.ID, a.UserID)
-		a.Shared = len(grants[a.ID]) > 0
-		a.Visibility = agentuse.AgentVisibility(permission.Visibility(grants[a.ID]))
+		a.AccessInfo = permission.Info(grants[a.ID], u.ID, a.UserID)
 		if !execution && (u.IsAdmin() || a.UserID == u.ID || a.AccessRole == permission.Editor) {
 			ids = append(ids, a.CurrentVersionID)
 		} else {
@@ -542,8 +520,8 @@ func (s *Service) listAgents(ctx context.Context, u agentuse.User, execution boo
 			var terms []clause.Expression
 			for _, condition := range group {
 				switch condition.Field {
-				case "visibility":
-					terms = append(terms, permission.VisibilityFilter(s.DB, permission.Agent, "a", condition.Value))
+				case "access":
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Agent, "a", condition.Value))
 				case "user_id":
 					terms = append(terms, clause.Eq{Column: clause.Column{Table: "a", Name: condition.Field}, Value: condition.Value})
 				case "harness":

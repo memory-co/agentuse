@@ -39,7 +39,7 @@ func TestDeviceMetricScope(t *testing.T) {
 	}
 	check(owner, "3")
 	check(member, "7")
-	if err := sdk.New(e.ts.URL, owner).UpdateDeviceVisibility(t.Context(), "", a.ID, sdk.DeviceVisibilityWorkspace); err != nil {
+	if err := sdk.New(e.ts.URL, owner).SetResourceAccess(t.Context(), "", "devices", a.ID, namespaceUse()); err != nil {
 		t.Fatal(err)
 	}
 	check(member, "10")

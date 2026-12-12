@@ -57,8 +57,8 @@ func TestResourceAccessAgent(t *testing.T) {
 	for _, tc := range []struct {
 		value string
 		count int
-	}{{"private", 0}, {"shared", 1}, {"workspace", 0}} {
-		rows, err := f.e.st.AgentService.ListAgents(ctx, bob, sdk.AgentFilterGroups{{{Field: "visibility", Value: tc.value}}})
+	}{{"private", 0}, {"shared", 1}, {"namespace", 0}} {
+		rows, err := f.e.st.AgentService.ListAgents(ctx, bob, sdk.AgentFilterGroups{{{Field: "access", Value: tc.value}}})
 		if err != nil || len(rows) != tc.count {
 			t.Fatal("filter", tc.value, rows, err)
 		}
@@ -102,7 +102,7 @@ func TestResourceAccessAgent(t *testing.T) {
 	}
 	check(bToken, "PUT", agentPath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{}}, 404)
 	check(bToken, "DELETE", agentPath, nil, 404)
-	check(bToken, "PATCH", agentPath+"/visibility", sdk.UpdateAgentVisibilityRequest{Visibility: "workspace"}, 404)
+	check(f.token, "POST", "/api/agents", map[string]any{"visibility": "workspace"}, 400)
 	version, err := member.PublishAgentVersion(ctx, "", a.ID, sdk.PublishAgentVersionRequest{BaseVersionID: a.CurrentVersionID, AgentConfig: sdk.AgentConfig{Name: "Edited", Manager: *a.Manager, Executors: a.Executors}})
 	if err != nil || version.Version != a.Version+1 {
 		t.Fatal(version, err)
@@ -147,6 +147,9 @@ func TestResourceAccessDeviceAndAsset(t *testing.T) {
 		if err := owner.SetResourceAccess(ctx, "", kind, id, []sdk.AccessGrant{memberGrant(bob.ID, role)}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if status := f.e.code(f.token, "PATCH", "/api/devices/"+f.d.ID+"/visibility", map[string]string{"visibility": "workspace"}); status != 404 && status != 405 {
+		t.Fatalf("unexpected status on removed visibility route: %d", status)
 	}
 	grant("devices", f.d.ID, "viewer")
 	if ds, err := member.ListDevices(ctx, ""); err != nil || len(ds) != 1 || ds[0].AccessRole != "viewer" || ds[0].SetupCommand != "" {
@@ -279,4 +282,167 @@ func TestResourceAccessManifest(t *testing.T) {
 	request("PATCH", token, `{"spec":{"access":[]}}`, 403)
 	request("PATCH", f.token, `{"spec":{"access":[]}}`, 200)
 	request("GET", token, "", 404)
+}
+
+func namespaceUse() []sdk.AccessGrant {
+	return []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: "NamespaceMembers"}, Role: "user"}}
+}
+
+func TestResourceAccessPage(t *testing.T) {
+	e := newEnv(t, Config{FilesDir: t.TempDir()})
+	ctx := t.Context()
+	_, ownerToken := e.user("author", sdk.RoleUser)
+	bob, token := e.user("bob", sdk.RoleUser)
+	owner, member := sdk.New(e.ts.URL, ownerToken), sdk.New(e.ts.URL, token)
+	const src = `import {Page} from "@agentuse/ui"; export default <Page title="Published"/>`
+	in := sdk.PageInput{Name: "report", Title: "Report", Source: src, Access: []sdk.AccessGrant{memberGrant(bob.ID, "viewer")}}
+	var p sdk.Page
+	if err := owner.Request(ctx, "", "POST", "/api/pages", in, &p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.Shared || p.AccessRole != "owner" {
+		t.Fatal(p)
+	}
+	path := "/api/pages/report"
+	check := func(method, suffix string, body any, want int) {
+		t.Helper()
+		if got := e.code(token, method, path+suffix, body); got != want {
+			t.Fatalf("%s %s got %d want %d", method, suffix, got, want)
+		}
+	}
+	check("GET", "/render", nil, 404)
+	if e.code(ownerToken, "POST", path+"/publish", sdk.PageRevision{Version: 1, BaseVersion: 1}) != 200 {
+		t.Fatal("publish")
+	}
+	check("GET", "/render", nil, 200)
+	check("GET", "/source", nil, 403)
+	check("GET", "/access", nil, 404)
+	grant := func(grants []sdk.AccessGrant) {
+		t.Helper()
+		if err := owner.SetResourceAccess(ctx, "", "pages", p.Name, grants); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grant(namespaceUse())
+	in.BaseVersion, in.Access = 1, nil
+	if err := owner.Request(ctx, "", "PUT", path+"/source", in, &p); err != nil {
+		t.Fatal(err)
+	}
+	var rows []sdk.Page
+	if err := member.Request(ctx, "", "GET", "/api/pages", nil, &rows); err != nil || len(rows) != 1 || rows[0].Version != 1 || rows[0].AccessRole != "user" {
+		t.Fatal(rows, err)
+	}
+	check("GET", "/source", nil, 200)
+	check("GET", "/source?version=2", nil, 404)
+	check("PUT", "/source", in, 403)
+	grant([]sdk.AccessGrant{memberGrant(bob.ID, "editor")})
+	check("GET", "/source?version=2", nil, 200)
+	in.BaseVersion = 2
+	in.Access = namespaceUse()
+	check("PUT", "/source", in, 403)
+	in.Access = nil
+	check("PUT", "/source", in, 200)
+	check("POST", "/publish", sdk.PageRevision{Version: 3, BaseVersion: 3}, 200)
+	check("DELETE", "", nil, 403)
+	grant([]sdk.AccessGrant{})
+	check("GET", "/render", nil, 404)
+	grant(namespaceUse())
+	if got := e.code(ownerToken, "DELETE", path, nil); got != 204 {
+		t.Fatal(got)
+	}
+	if grants, err := e.st.PermissionService.Grants(ctx, e.st.DB, "pages", p.Name); err != nil || len(grants) != 0 {
+		t.Fatal(grants, err)
+	}
+}
+
+func TestResourceAccessPort(t *testing.T) {
+	e := newEnv(t, Config{})
+	ctx := t.Context()
+	owner, ot := e.user("owner", sdk.RoleUser)
+	bob, bt := e.user("bob", sdk.RoleUser)
+	_, at := e.user("admin", sdk.RoleAdmin)
+	api, member := sdk.New(e.ts.URL, ot), sdk.New(e.ts.URL, bt)
+	d := e.deviceWith(owner, "claude")
+	svc := e.st.DeviceService
+	p, err := svc.ChangePort(ctx, owner, d.ID, "", &sdk.DevicePortRequest{Port: 3500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := kube.Prefix + "/namespaces/default/deviceports/" + p.ID
+	changes := 0
+	e.st.PermissionService.PortsChanged = func(ns, id string) {
+		if ns == "default" && id == d.ID {
+			changes++
+		}
+	}
+	grant := func(gs []sdk.AccessGrant) {
+		t.Helper()
+		if err := api.SetResourceAccess(ctx, "", "deviceports", p.ID, gs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broker := e.st.PermissionService.Changes
+	adminEvents, stopAdmin := broker.Subscribe("admin", true)
+	defer stopAdmin()
+	memberEvents, stopMember := broker.Subscribe(bob.ID, false)
+	defer stopMember()
+	grant([]sdk.AccessGrant{memberGrant(bob.ID, "viewer")})
+	if events := adminEvents.Drain(); len(events) != 0 {
+		t.Fatal("unrelated administrator received private port events", events)
+	}
+	if events := memberEvents.Drain(); len(events) != 1 || events[0].ID != p.ID {
+		t.Fatal("missing port grant notification", events)
+	}
+	if changes != 1 {
+		t.Fatal("proxy was not refreshed")
+	}
+	if err := svc.RecordPortPreview(ctx, bob, p.ID); err == nil {
+		t.Fatal("viewer used preview")
+	}
+	if ds, err := member.ListDevices(ctx, ""); err != nil || len(ds) != 0 {
+		t.Fatal(ds, err)
+	}
+	var ports sdk.DevicePorts
+	if err := member.Request(ctx, "", "GET", "/api/deviceports", nil, &ports); err != nil || len(ports.Ports) != 1 || ports.Ports[0].AccessRole != "viewer" {
+		t.Fatal(ports, err)
+	}
+	for _, tok := range []string{at, bt} {
+		if st := e.code(tok, "GET", path+"/access", nil); st != 404 {
+			t.Fatal("ungranted ACL read", st)
+		}
+		if st := e.code(tok, "PUT", path+"/access", sdk.ResourceAccess{Access: namespaceUse()}); st != 404 {
+			t.Fatal(st)
+		}
+	}
+	if st := e.req(at, "PUT", path+"/access", sdk.ResourceAccess{Access: namespaceUse()}, nil, actAsHeader, owner.ID).StatusCode; st != 403 {
+		t.Fatal("impersonated port ACL", st)
+	}
+	var obj kube.Object
+	patch := `{"spec":{"access":[{"subject":{"kind":"NamespaceMembers"},"role":"user"}]}}`
+	if st := e.req(ot, "PATCH", path, patch, &obj, "Content-Type", "application/merge-patch+json").StatusCode; st != 200 || obj.Spec["access"] == nil {
+		t.Fatal(st, obj)
+	}
+	if err := svc.RecordPortPreview(ctx, bob, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	obj = kube.Object{}
+	if st := e.req(bt, "GET", path, nil, &obj).StatusCode; st != 200 || obj.Spec["access"] != nil {
+		t.Fatal(st, obj)
+	}
+	grant([]sdk.AccessGrant{memberGrant(bob.ID, "editor")})
+	off := false
+	if _, err := svc.ChangePort(ctx, bob, d.ID, p.ID, &sdk.DevicePortRequest{Port: 3500, Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []*sdk.DevicePortRequest{nil, {Port: 8080}, {Port: 3500, Access: namespaceUse()}} {
+		if _, err := svc.ChangePort(ctx, bob, d.ID, p.ID, in); err == nil {
+			t.Fatalf("editor exceeded grant %#v", in)
+		}
+	}
+	if _, err := svc.ChangePort(ctx, owner, d.ID, p.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if grants, err := e.st.PermissionService.Grants(ctx, e.st.DB, "deviceports", p.ID); err != nil || len(grants) != 0 {
+		t.Fatal(grants, err)
+	}
 }

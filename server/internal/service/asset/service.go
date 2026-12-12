@@ -81,12 +81,12 @@ func (s *Service) List(ctx context.Context, user sdk.User, filters sdk.AssetFilt
 				switch c.Field {
 				case "kind", "owner":
 					terms = append(terms, clause.Eq{Column: clause.Column{Table: "a", Name: c.Field}, Value: c.Value})
-				case "visibility":
+				case "access":
 					// A collected file inherits conversation access regardless of its stored default.
 					if c.Value == "conversation" {
 						terms = append(terms, clause.Neq{Column: "a.conversation_id", Value: ""})
 					} else {
-						terms = append(terms, clause.Eq{Column: "a.conversation_id", Value: ""}, permission.VisibilityFilter(s.DB, permission.Asset, "a", c.Value))
+						terms = append(terms, clause.Eq{Column: "a.conversation_id", Value: ""}, permission.AccessFilter(s.DB, permission.Asset, "a", c.Value))
 					}
 				}
 			}
@@ -113,9 +113,7 @@ func (s *Service) decorate(ctx context.Context, u sdk.User, items []sdk.Asset) e
 	}
 	for i := range items {
 		a := &items[i]
-		a.AccessRole = permission.Effective(grants[a.ID], u.ID, a.Owner)
-		a.Shared = len(grants[a.ID]) > 0
-		a.Visibility = permission.Visibility(grants[a.ID])
+		a.AccessInfo = permission.Info(grants[a.ID], u.ID, a.Owner)
 		if a.ConversationID != "" && u.ID != a.Owner {
 			a.AccessRole = permission.Use
 		}
@@ -162,7 +160,7 @@ func (s *Service) newAsset(ctx context.Context, user sdk.User, name, filename st
 		return models.Asset{}, fmt.Errorf("%w: 名称最多 191 个字符", ErrInvalid)
 	}
 	now := s.Now().Unix()
-	return models.Asset{ID: uuid.NewString(), WorkspaceID: workspace.ID(ctx), Kind: "file", Visibility: "private", Name: name, Owner: user.ID,
+	return models.Asset{ID: uuid.NewString(), WorkspaceID: workspace.ID(ctx), Kind: "file", Name: name, Owner: user.ID,
 		CreatedAt: now, UpdatedAt: now}, nil
 }
 
@@ -171,7 +169,7 @@ func assetView(row models.Asset, use models.FileUse) sdk.Asset {
 	if row.Code != nil {
 		code = *row.Code
 	}
-	return sdk.Asset{Code: code, ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name, Description: string(row.Description), Visibility: row.Visibility,
+	return sdk.Asset{Code: code, ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name, Description: string(row.Description),
 		Owner: row.Owner, ConversationID: row.ConversationID, AttachmentID: row.AttachmentID, Filename: use.Filename,
 		CurrentVersion: use.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
@@ -223,9 +221,7 @@ func (s *Service) commit(ctx context.Context, tx *gorm.DB, u sdk.User, item mode
 		return sdk.Asset{}, err
 	}
 	a := assetView(item, use)
-	a.AccessRole = permission.Effective(grants, u.ID, item.Owner)
-	a.Visibility = permission.Visibility(grants)
-	a.Shared = len(grants) > 0
+	a.AccessInfo = permission.Info(grants, u.ID, item.Owner)
 	if err := tx.Commit().Error; err != nil {
 		return sdk.Asset{}, err
 	}
@@ -267,21 +263,6 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 		if input.Kind == "" {
 			input.Kind = "file"
 		}
-		if input.Access != nil {
-			if input.Visibility != "" {
-				return sdk.Asset{}, ErrInvalid
-			}
-			input.Visibility = permission.Visibility(input.Access)
-		}
-		if input.Visibility == "" {
-			input.Visibility = "private"
-			if input.Kind == "file" {
-				input.Visibility = "workspace"
-			}
-		}
-		if input.Visibility != "private" && input.Visibility != "workspace" {
-			return sdk.Asset{}, ErrInvalid
-		}
 	}
 	meta, err := inspect(input.Kind, staged, size)
 	if err != nil {
@@ -305,7 +286,7 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	var item models.Asset
 	if id == "" {
 		item, err = s.newAsset(ctx, user, input.Name, filename)
-		item.Kind, item.Visibility, item.Description = input.Kind, input.Visibility, models.Text(input.Description)
+		item.Kind, item.Description = input.Kind, models.Text(input.Description)
 		if item.Kind == "timeseries" || item.Kind == "database" {
 			code := strings.TrimSpace(input.Code)
 			if code == "" {
@@ -336,9 +317,6 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	}
 	if id == "" {
 		err = tx.Create(&item).Error
-		if input.Access == nil {
-			input.Access = permission.NamespaceUse(item.Visibility == "workspace")
-		}
 		if err == nil && len(input.Access) > 0 {
 			err = s.Permissions.Replace(ctx, tx, user, permission.Resource{Kind: permission.Asset, ID: item.ID, Owner: item.Owner}, input.Access)
 		}

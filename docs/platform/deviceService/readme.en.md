@@ -41,9 +41,9 @@ A **harness is a local execution integration**, such as Codex, Claude, or Pi. Th
 
 **Sharing.** Devices default to owner use. [Resource permissions](../permissionService/readme.en.md) can grant members access to select enabled harnesses. Editors can also rename devices and toggle harnesses. Only the owner and namespace administrators can manage access, reset credentials, upgrade and delete.
 
-Switching back to `private` blocks new tasks from Agents configured on the device by other members until they switch devices or the device is shared again. Submitted tasks retain their pinned versions. Agent visibility is independent, so the device owner can still provide execution through their own shared Agents. [Agent service](../agentService/readme.en.md)
+Clearing all grants blocks new tasks from Agents configured on the device by other members until they switch devices or the device is shared again. Submitted tasks retain their pinned versions. Agent visibility is independent, so the device owner can still provide execution through their own shared Agents. [Agent service](../agentService/readme.en.md)
 
-**Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. A port's visibility is separate from device visibility. Resetting a device key removes all managed ports.
+**Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. Port access is independent of device access. Resetting a device key removes all managed ports.
 
 An accepted Run may also open private previews on its execution device if the conversation owner owns that device. An agent coordinating a parent conversation can list and close previews from direct children it created. Server records both the acting Run and the target conversation pair. See [preview lifecycle](../agentuse-proxy/readme.en.md).
 
@@ -66,13 +66,13 @@ These are the core v4 tables. Each table name links to its Go definition.
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`, `enabled`, custom package version, and its `harness_revision` |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, visibility, enabled state and timestamps, TTL, expiry and originating conversations |
+| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
 
 ### 5. APIs
 
-The list accepts grouped `filters` on status, owner and visibility. Details use the same read permissions, including for shared devices. [Saved views](../viewService/readme.en.md)
+The list accepts grouped `filters` on status, owner and sharing. Details use the same read permissions, including for shared devices. [Saved views](../viewService/readme.en.md)
 
 Prefix management paths with `/apis/agentuse.net/v1/namespaces/{namespace}`. Users manage their own devices. Workspace admins can manage devices in that workspace. See the [Server API](../../server/api.md) for payloads and access rules.
 
@@ -85,6 +85,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Owner activity log | `GET /devices/{id}/ports/history` |
 | Active Run previews | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
 | List or provision a device | `GET /devices`, `POST /devices` |
+| Port sharing | `GET /deviceports` lists accessible ports. The device owner manages grants via `GET /deviceports/{id}/access` and `PUT /deviceports/{id}/access` |
 | Manage sharing | `GET /devices/{id}/access` and `PUT /devices/{id}/access` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
 | Read or toggle harnesses | `GET /harnesses`, `PUT /devices/{id}/harnesses/{harness}` |

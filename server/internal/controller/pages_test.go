@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
@@ -54,7 +55,7 @@ func TestPageLifecycle(t *testing.T) {
    const rows=await query("agentuse","vector(21)")
    return <Page title="测试"><Stat title="Answer" value={rows[0].value*2}/><TimeSeries query="vector(5)"/></Page>
  }`
-	input := sdk.PageInput{Name: "report", Title: "Report", Visibility: "workspace", Source: src, Publish: true}
+	input := sdk.PageInput{Name: "report", Title: "Report", Access: namespaceUse(), Source: src, Publish: true}
 	var saved sdk.Page
 	req(token, "POST", "", input, &saved, 200)
 	if saved.Published != 1 {

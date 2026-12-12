@@ -14,7 +14,7 @@ import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@
 import { RuntimePicker, type RuntimeOptions } from '@/components/RuntimePicker';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
-import { canUse, type Grant } from '@/services/permissions';
+import { canUseInNamespace, canUse, type Grant } from '@/services/permissions';
 import type { Agent, AgentVersion, User, Device, AssetRef } from '@/lib/types';
 import { useLocale, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -98,7 +98,7 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
       </div>
     </div>}
     <div className="flex items-center justify-between gap-2 border-y py-3">
-      <span className="font-medium">{t('agents.visibility')}</span><RoleLabel resource={agent} />
+      <span className="font-medium">{t('access.scope')}</span><RoleLabel resource={agent} />
     </div>
     {!!agent.assets?.length && <div><h3 className="mb-2 font-medium">{t('agents.assets')}</h3><ul className="space-y-1">
       {agent.assets.map(ref => <li key={ref.asset_id}>{assets.data?.find(item => item.id === ref.asset_id)?.name ?? ref.asset_id} · v{ref.asset_version}</li>)}
@@ -119,7 +119,7 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
   const assets = useAssets();
   const form = draft?.form ?? latestForm;
   const owner = agent?.user_id ?? userID;
-  const options = { userID, names, devices: devices?.filter(d => userID === owner ? canUse(d) : d.user_id === owner || d.visibility === 'workspace') };
+  const options = { userID, names, devices: devices?.filter(d => userID === owner ? canUse(d) : d.user_id === owner || canUseInNamespace(d)) };
   const busy = save.isPending || remove.isPending;
   const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.harness
     && form.executors.length > 0 && form.executors.every(row => row.harness) && !busy && !assets.isPending;
@@ -231,7 +231,7 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
           <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]">
             <Command><CommandInput placeholder={t('agents.searchAssets')} /><CommandList>
               <CommandEmpty>{t('agents.noAssets')}</CommandEmpty>
-              {assets.data?.filter(a => userID === owner ? canUse(a) : a.owner === owner || a.visibility === 'workspace').map(a => {
+              {assets.data?.filter(a => userID === owner ? canUse(a) : a.owner === owner || canUseInNamespace(a)).map(a => {
                 const selected = form.assets.some(ref => ref.asset_id === a.id);
                 return <CommandItem key={a.id} value={`${a.name} ${a.id} ${t(`asset.${a.kind}`)}`}
                   disabled={!selected && form.assets.length >= 64}
@@ -288,8 +288,8 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
     <SavedViewPage state={state} userID={me.id}
       fields={[
         { value: 'user_id', label: t('item.creator'), choices: people.names },
-        { value: 'visibility', label: t('agents.visibility'), choices: new Map([
-          ['private', t('access.private')], ['shared', t('access.shared')], ['workspace', t('access.namespaceUse')],
+        { value: 'access', label: t('access.scope'), choices: new Map([
+          ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')],
         ]) },
         { value: 'harness', label: t('v4.harness'), choices: new Map([...harnesses].sort().map(name => [name, name])) },
       ]}
@@ -317,7 +317,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
             <TableHead>{t('v4.harness')}</TableHead>
             {!id && <>
               <TableHead className="hidden md:table-cell">{t('v4.version')}</TableHead>
-              <TableHead className="hidden md:table-cell">{t('agents.visibility')}</TableHead>
+              <TableHead className="hidden md:table-cell">{t('access.scope')}</TableHead>
               <TableHead className="hidden md:table-cell">{t('item.creator')}</TableHead>
             </>}
           </TableRow></TableHeader>

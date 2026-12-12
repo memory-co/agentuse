@@ -140,7 +140,7 @@ Open **Sharing settings** to grant view, use or edit access to members or the na
 
 ## Filters and saved views
 
-Filter by creator, visibility or harness. All conditions in a group must match. Use **Or** to add another group. Harness filters only match configurations you can read.
+Filter by creator, sharing or harness. All conditions in a group must match. Use **Or** to add another group. Harness filters only match configurations you can read.
 
 After changing filters, click **Save view** on the left. Choose personal or workspace visibility on the first save. Saving changes to your own view replaces the filters and keeps the link. Use the menu next to a view to copy it.`],
       ['Create Agents and publish configurations through the API', `## Use the Agents API
@@ -197,7 +197,7 @@ In **Sharing settings**, choose **Can use** to let members select the device. **
 
 ## Filters and saved views
 
-The page starts with all devices you can see. Filter by status, owner and visibility, then choose **Save view**. For example, combine Online and Workspace to track shared devices currently online. A shared view respects each viewer’s access.`],
+The page starts with all devices you can see. Filter by status, owner and sharing, then choose **Save view**. For example, combine Online and Namespace access to track shared devices currently online. A shared view respects each viewer’s access.`],
       ['List devices and manage harnesses', `## Use the Devices API
 
 ${businessApi.en}
@@ -264,7 +264,7 @@ ${apiDocs.zh}`, 'server/assets/use/readme.md'],
 资产记录名称、所有者和来源。每次发布都会生成一个可独立下载的文件版本。会话中的文件后来有更新时，已收录的版本仍保留。`],
       ['资产的访问权限', `## 为什么看不到收录的资产？
 
-从会话收录的资产沿用来源会话的权限。直接上传的文件默认工作区可见，其他类型默认私有。在 **共享设置** 中选择「可使用」允许读取内容，「可编辑」还允许发布版本。只有所有者和空间管理员可以共享或删除。`],
+从会话收录的资产沿用来源会话的权限。直接上传的资产默认仅所有者可用。在 **共享设置** 中选择「可使用」允许读取内容，「可编辑」还允许发布版本。只有所有者和空间管理员可以共享或删除。`],
     ]),
     en: topics('en', [
       ['Add assets and publish versions', assetUseEn, 'server/assets/use/readme.en.md'],
@@ -278,7 +278,7 @@ ${apiDocs.en}`, 'server/assets/use/readme.en.md'],
 An asset has a name, owner, and optional source. Each publication creates an individually downloadable file version. Later changes to a conversation file leave the collected version available.`],
       ['Asset permissions', `## Why can’t I see a collected asset?
 
-Assets collected from a conversation follow that conversation's permissions. Direct file uploads default to workspace visibility. Other kinds default to private. Open **Sharing settings** to grant access. Users can read content and editors can publish versions. Only owners and namespace admins can share or delete assets.`],
+Assets collected from a conversation follow that conversation's permissions. Direct uploads start with owner access. Open **Sharing settings** to grant access. Users can read content and editors can publish versions. Only owners and namespace admins can share or delete assets.`],
     ]),
   },
 } satisfies Record<HelpSection, Record<Locale, readonly [HelpTopic, ...HelpTopic[]]>>;

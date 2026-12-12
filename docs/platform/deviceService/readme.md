@@ -14,7 +14,7 @@
 
 **共享设置。** 设备默认仅所有者可用于配置智能体。[资源权限](../permissionService/readme.md)支持给指定成员或整个空间授权。可使用的成员可以选择设备上已启用的执行器。编辑者还可修改设备名称、启停执行器。重置凭据、升级、删除和管理授权仍限设备所有者和空间管理员。
 
-改回私有后，其他成员已绑定该设备的智能体无法再提交新任务，需更换设备或等待设备重新共享。已提交的任务继续按原版本执行。设备使用范围与智能体使用范围独立，设备所有者仍可通过自己的共享智能体提供执行能力。 [智能体服务](../agentService/readme.md)
+清空授权后，其他成员已绑定该设备的智能体无法再提交新任务，需更换设备或等待设备重新共享。已提交的任务继续按原版本执行。设备使用范围与智能体使用范围独立，设备所有者仍可通过自己的共享智能体提供执行能力。 [智能体服务](../agentService/readme.md)
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
@@ -66,7 +66,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、自定义框架的发布版本和 `harness_revision` |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、访问范围和时间戳、有效期、到期时间、所属会话与父会话 |
+| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
 
@@ -85,6 +85,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 登记人查看记录 | `GET /devices/{id}/ports/history` |
 | 活动 Run 管理预览 | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
 | 列出或登记设备 | `GET /devices`、`POST /devices` |
+| 端口共享 | `GET /deviceports` 列出有权访问的端口。登记人用 `GET /deviceports/{id}/access` 和 `PUT /deviceports/{id}/access` 管理授权 |
 | 管理共享 | `GET /devices/{id}/access`、`PUT /devices/{id}/access` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
 | 读取或启停 Harness | `GET /harnesses`、`PUT /devices/{id}/harnesses/{harness}` |

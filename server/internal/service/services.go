@@ -89,7 +89,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService.IssueLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
 	s.AssetService = &asset.Service{Permissions: s.PermissionService, Engine: asset.NewQueryEngine(), DB: s.DB, Now: now, Conversations: s.ConversationService}
-	s.PageService = &page.Service{DB: s.DB, Assets: s.AssetService, Now: now}
+	s.PageService = &page.Service{Permissions: s.PermissionService, DB: s.DB, Assets: s.AssetService, Now: now}
 	s.ConversationService.AssetReferences = s.AssetService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService

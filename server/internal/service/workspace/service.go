@@ -21,6 +21,7 @@ import (
 
 type Service struct {
 	Permissions   *permission.Service
+	MemberRemoved func(namespace, user string)
 	DB            *gorm.DB
 	Now           func() time.Time
 	SeedAssets    func(context.Context, *gorm.DB, string) error
@@ -209,5 +210,11 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 	if err != nil {
 		return err
 	}
-	return tx.Commit().Error
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+	if role == "" && s.MemberRemoved != nil {
+		s.MemberRemoved(id, user)
+	}
+	return nil
 }

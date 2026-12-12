@@ -68,7 +68,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 ```json
 [
-  [{"field":"visibility","value":"workspace"},{"field":"harness","value":"codex"}],
+  [{"field":"access","value":"namespace"},{"field":"harness","value":"codex"}],
   [{"field":"user_id","value":"alice"}]
 ]
 ```

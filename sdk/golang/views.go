@@ -42,7 +42,7 @@ type AssetViewConfig struct {
 }
 
 type AssetFilterCondition struct {
-	Field string `json:"field" enum:"kind,owner,visibility"`
+	Field string `json:"field" enum:"kind,owner,access"`
 	Value string `json:"value"`
 }
 
@@ -66,9 +66,9 @@ func (groups AssetFilterGroups) Valid() bool {
 				if !identity.ValidUserID(c.Value) {
 					return false
 				}
-			case "visibility":
+			case "access":
 				switch c.Value {
-				case "workspace", "private", "shared", "conversation":
+				case "namespace", "private", "shared", "conversation":
 				default:
 					return false
 				}
@@ -85,7 +85,7 @@ type DeviceViewConfig struct {
 }
 
 type DeviceFilterCondition struct {
-	Field string `json:"field" enum:"status,user_id,visibility"`
+	Field string `json:"field" enum:"status,user_id,access"`
 	Value string `json:"value"`
 }
 
@@ -106,8 +106,8 @@ func (groups DeviceFilterGroups) Valid() bool {
 				if !identity.ValidUserID(c.Value) {
 					return false
 				}
-			case "visibility":
-				if c.Value != "workspace" && c.Value != "private" && c.Value != "shared" {
+			case "access":
+				if c.Value != "namespace" && c.Value != "private" && c.Value != "shared" {
 					return false
 				}
 			default:
@@ -123,7 +123,7 @@ type AgentViewConfig struct {
 }
 
 type AgentFilterCondition struct {
-	Field string `json:"field" enum:"user_id,visibility,harness"`
+	Field string `json:"field" enum:"user_id,access,harness"`
 	Value string `json:"value"`
 }
 
@@ -141,9 +141,9 @@ func (groups AgentFilterGroups) Valid() bool {
 				if !identity.ValidUserID(condition.Value) {
 					return false
 				}
-			case "visibility":
-				v := AgentVisibility(condition.Value)
-				if v != AgentVisibilityPrivate && v != AgentVisibilityWorkspace && v != "shared" {
+			case "access":
+				v := condition.Value
+				if v != "private" && v != "namespace" && v != "shared" {
 					return false
 				}
 			case "harness":

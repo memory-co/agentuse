@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
 import { DeviceMetrics, DeviceUsageSummary } from './DeviceMetrics';
-import { DevicePorts } from './DevicePorts';
+import { DevicePorts, SharedPorts } from './DevicePorts';
 import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
 import { type Grant } from '@/services/permissions';
 import {
@@ -98,11 +98,11 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
     fields={[
       { value: 'status', label: t('issue.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
       { value: 'user_id', label: t('v4.owner'), choices: people.names },
-      { value: 'visibility', label: t('agents.visibility'), choices: new Map([
-        ['private', t('access.private')], ['shared', t('access.shared')], ['workspace', t('access.namespaceUse')],
+      { value: 'access', label: t('access.scope'), choices: new Map([
+        ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')],
       ]) },
     ]}
-    actions={<Dialog open={adding} onOpenChange={open => {
+    actions={<><SharedPorts names={people.names} /><Dialog open={adding} onOpenChange={open => {
       if (add.isPending) return;
       if (open) {
         setName('');
@@ -131,7 +131,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
             <Button type="submit" className="justify-self-end" disabled={add.isPending}>{t('devices.add')}</Button>
           </form>}
       </DialogContent>
-    </Dialog>}
+    </Dialog></>}
     columns={[
       { key: 'status', label: t('issue.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
       { key: 'hostname', wide: true, label: t('devices.hostname'), value: device =>
@@ -145,7 +145,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
         <span className="whitespace-nowrap tabular-nums">{device.public_ipv4 || '—'}</span> },
       { key: 'public_ipv6', wide: true, label: t('devices.publicIPv6'), value: device =>
         <span className="block max-w-28 truncate tabular-nums 2xl:max-w-36" title={device.public_ipv6}>{device.public_ipv6 || '—'}</span> },
-      { key: 'visibility', label: t('agents.visibility'), value: device =>
+      { key: 'access', label: t('access.scope'), value: device =>
         <span className="whitespace-nowrap"><AccessLabel resource={device} /></span> },
       { key: 'version', label: t('v4.version'), value: device =>
         <span className="block max-w-24 truncate 2xl:max-w-40" title={device.client_version}>{device.client_version || '—'}</span> },

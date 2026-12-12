@@ -18,7 +18,7 @@
 
 | 表 | 职责 |
 | --- | --- |
-| [`asset`](../../../server/internal/database/models/asset.go) | 工作区、类型、名称、说明、所有者、可见范围、来源和删除时间 |
+| [`asset`](../../../server/internal/database/models/asset.go) | 工作区、类型、名称、说明、所有者、来源和删除时间 |
 | [`file_use`](../../../server/internal/database/models/file_use.go) | `(workspace_id, 'asset', asset_id, 'content')` 下每个版本的文件名、摘要和发布者，最大版本号为当前版本 |
 | [`file`](../../../server/internal/database/models/file.go) | 按工作区和 SHA-256 去重，保存大小与物理位置 |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | 主键为 `(agent_version_id, asset_id)`，`asset_version` 固定版本号，`position` 记录顺序 |
@@ -29,13 +29,13 @@
 
 ### 3. 访问与删除
 
-直接上传的文件默认工作区可见，其他自定义类型默认私有。收录的文件随来源会话的读取权限变化。[资源权限](../permissionService/readme.md)区分查看基本信息、使用内容和发布版本。直接上传的资产只能由所有者或空间管理员管理共享和删除。共享智能体的执行环境能读取已绑定的私有文件和技能，分享前应检查内容。
+直接上传的资产默认仅所有者可用。收录的文件随来源会话的读取权限变化。[资源权限](../permissionService/readme.md)区分查看基本信息、使用内容和发布版本。直接上传的资产只能由所有者或空间管理员管理共享和删除。共享智能体的执行环境能读取已绑定的私有文件和技能，分享前应检查内容。
 
 删除资产或删除来源会话时，对相应资产做软删除。普通查询和新绑定不再可见，文件历史仍保留。执行凭据只能读取本次授权的工作区、智能体版本、资产 ID 和版本号对应的内容。[执行授权](../../../server/internal/service/run/resources.go)
 
 ### 4. 接口与升级
 
-列表支持通过 `filters` 按类型、登记人和可见范围组合筛选。会话收录的文件按 `visibility=conversation` 匹配。[保存视图](../viewService/readme.md)
+列表支持通过 `filters` 按类型、登记人和可见范围组合筛选。会话收录的文件按 `access=conversation` 匹配。[保存视图](../viewService/readme.md)
 
 工作区前缀为 `/apis/agentuse.net/v1/namespaces/{namespace}`。上传使用 multipart 的 `file` 字段，遵守 Server 的 `attachment-max-bytes`。
 

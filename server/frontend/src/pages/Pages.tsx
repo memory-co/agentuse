@@ -9,7 +9,9 @@ import { navigate, workspaceHref } from '@/lib/workspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
-import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { useFilterPeople } from '@/services/users';
+import type { Grant } from '@/services/permissions';
 import { PageTree } from '@/components/PageTree';
 
 type DTO = components['schemas'];
@@ -41,11 +43,14 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
   const [editing, setEditing] = useState(false);
   const list = useQuery({ queryKey: ['pages'], queryFn: ({ signal }) => apiData(api.GET('/api/pages', { signal })) });
   const item = list.data?.find((p) => p.name === name);
-  const canEdit = !!item && (item.owner === me.id || me.role === 'admin');
-  const editor = adding || (canEdit && (editing || !item.published));
+  const { names } = useFilterPeople(me);
+  const manage = !!item && (item.owner === me.id || me.role === 'admin');
+  const canEdit = manage || item?.access_role === 'editor';
+  const canReadSource = canEdit || item?.access_role === 'user';
+  const showSource = adding || (canEdit && !item.published) || (canReadSource && editing);
   const head = useQuery({
-    queryKey: ['pages', name, 'source', item?.version],
-    enabled: !!name && editor,
+    queryKey: ['pages', name, canEdit ? 'source' : 'published-source', item?.version],
+    enabled: !!name && showSource,
     queryFn: ({ signal }) =>
       apiData(api.GET('/api/pages/{name}/source', { params: { path: { name: name! } }, signal })),
   });
@@ -79,10 +84,13 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
             {zh ? '新建页面' : 'New page'}
           </Button>
         )}
-        {canEdit && !!item.published && (
+        {item && (manage
+          ? <ResourceAccess kind="pages" owner={item.owner} resource={{ ...item, id: item.name }} names={names} />
+          : <span className="text-xs text-muted-foreground"><RoleLabel resource={item} /></span>)}
+        {canReadSource && item && !!item.published && (
           <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
             <FileCode2 />
-            {editing ? (zh ? '查看发布版' : 'View published') : zh ? '编辑 JSX' : 'Edit JSX'}
+            {editing ? (zh ? '查看发布版' : 'View published') : canEdit ? (zh ? '编辑 JSX' : 'Edit JSX') : (zh ? '查看 JSX' : 'View JSX')}
           </Button>
         )}
       </header>
@@ -91,16 +99,21 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
           <Loading />
         ) : list.isError ? (
           <ErrorState error={list.error} />
-        ) : editor ? (
+        ) : showSource ? (
           name && !head.data ? (
             head.isError ? (
               <ErrorState error={head.error} />
             ) : (
               <Loading />
             )
+          ) : item && !canEdit ? (
+            <pre className="mx-auto max-w-6xl overflow-x-auto rounded-lg border bg-background p-4 text-sm">{head.data?.source}</pre>
           ) : (
             <Editor
-              key={item?.version ?? 0}
+              key={`${item?.name ?? 'new'}-${item?.version ?? 0}`}
+              owner={me.id}
+              names={names}
+              manage={manage}
               item={item}
               head={head.data}
               onSaved={(p) => {
@@ -136,7 +149,7 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
                   <h2 className="truncate font-semibold">{p.title}</h2>
                   <div className="flex gap-2 text-xs text-muted-foreground">
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    {t(('asset.' + p.visibility) as 'asset.private' | 'asset.workspace')} ·{' '}
+                    <AccessLabel resource={p} /> ·{' '}
                     {p.published ? 'v' + p.published : zh ? '草稿' : 'Draft'}
                   </div>
                 </a>
@@ -237,7 +250,7 @@ function Published({ item }: { item: Page }) {
   );
 }
 
-function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']; onSaved: (item: Page) => void }) {
+function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; names: Map<string, string>; manage: boolean; item?: Page; head?: DTO['PageSource']; onSaved: (item: Page) => void }) {
   const zh = useLocale() === 'zh';
   const t = useT();
   const qc = useQueryClient();
@@ -246,7 +259,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
   const [source, setSource] = useState(head?.source ?? example(zh));
   const [title, setTitle] = useState(item?.title ?? '');
   const [name, setName] = useState(item?.name ?? '');
-  const [visibility, setVisibility] = useState<Page['visibility']>(item?.visibility ?? 'private');
+  const [access, setAccess] = useState<Grant[]>([]);
   const [revision, setRevision] = useState(item?.version ?? 0);
   const versions = useQuery({
     queryKey: ['pages', name, 'versions'],
@@ -279,7 +292,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
         source,
         name,
         title,
-        visibility,
+        ...(!item && { access }),
         assets: pins,
         base_version: head?.version ?? 0,
         publish: action === 'publish',
@@ -322,7 +335,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
           disabled={!!item}
           onChange={(e) => setName(e.target.value)}
         />
-        <VisibilitySelect value={visibility} disabled={!!item} onChange={setVisibility} />
+        {!item && <ResourceAccess kind="pages" names={names} owner={owner} value={access} onChange={setAccess} />}
         <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
           <Upload className="size-4" />
           {zh ? '上传 JSX' : 'Upload JSX'}
@@ -412,11 +425,11 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
             >
               {zh ? '发布此版本' : 'Publish revision'}
             </Button>
-            <Confirm title={t('common.delete') + ' ' + item.title} onConfirm={() => save.mutate('delete')}>
+            {manage && <Confirm title={t('common.delete') + ' ' + item.title} onConfirm={() => save.mutate('delete')}>
               <Button aria-label={t('common.delete')} variant="ghost" size="icon">
                 <Trash2 />
               </Button>
-            </Confirm>
+            </Confirm>}
           </>
         )}
         <Button

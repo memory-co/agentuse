@@ -212,7 +212,7 @@ func TestAssetPreviewPinsAuthorizedRevision(t *testing.T) {
 	_, owner := e.user("owner", sdk.RoleUser)
 	_, reader := e.user("reader", sdk.RoleUser)
 	client := sdk.New(e.ts.URL, owner)
-	spec := sdk.AssetUpload{Kind: "file", Filename: "notes.txt", Visibility: "private"}
+	spec := sdk.AssetUpload{Kind: "file", Filename: "notes.txt"}
 	asset, err := client.PublishAsset(context.Background(), "", "", 0, spec, strings.NewReader("original"))
 	if err != nil {
 		t.Fatal(err)

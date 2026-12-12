@@ -14,7 +14,7 @@ Agents default to owner use. [Resource permissions](../permissionService/readme.
 
 #### Filters and saved views
 
-Filter Agents by creator, visibility and harness. Every condition in a group must match, and any group can qualify an Agent. A harness can match the current manager or any executor. Each Agent appears once. Harness filters only match configurations the viewer can read. Shared views respect the viewer’s permissions.
+Filter Agents by creator, sharing and harness. Every condition in a group must match, and any group can qualify an Agent. A harness can match the current manager or any executor. Each Agent appears once. Harness filters only match configurations the viewer can read. Shared views respect the viewer’s permissions.
 
 After changing filters, click **Save view** on the left. On the first save, choose a personal or workspace view. Saving changes to your own view replaces its filters and keeps the link. Other members can copy a shared view from its menu. [View service](../viewService/readme.en.md)
 
@@ -58,11 +58,11 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 
 Recent runs lists the 10 newest runs for this Agent in the workspace, including runs from pinned versions and child conversations. Select a run to open its first input in a new tab. The list contains summaries only. The conversation loads run events on demand.
 
-The optional `filters` query parameter on `GET /agents` accepts a URL-encoded JSON array. Use an account ID from `GET /users/filter-people` for `user_id`. This example matches shared Agents using Codex or Agents owned by Alice.
+The optional `filters` query parameter on `GET /agents` accepts a URL-encoded JSON array. Use an account ID from `GET /users/filter-people` for `user_id`. This example matches Agents usable by the namespace with Codex or Agents owned by Alice.
 
 ```json
 [
-  [{"field":"visibility","value":"workspace"},{"field":"harness","value":"codex"}],
+  [{"field":"access","value":"namespace"},{"field":"harness","value":"codex"}],
   [{"field":"user_id","value":"alice"}]
 ]
 ```

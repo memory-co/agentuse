@@ -33,7 +33,7 @@ func (s *Server) handleChangeDevicePort(w http.ResponseWriter, r *http.Request) 
 	var req *agentuse.DevicePortRequest
 	if r.Method != http.MethodDelete {
 		req = new(agentuse.DevicePortRequest)
-		if err := readJSON(r, req); err != nil {
+		if err := readMessageJSON(r, req); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}

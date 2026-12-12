@@ -41,58 +41,34 @@ type Harness struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
-type AgentVisibility string
-
-const (
-	AgentVisibilityPrivate   AgentVisibility = "private"
-	AgentVisibilityWorkspace AgentVisibility = "workspace"
-)
-
 type Agent struct {
-	AccessRole       string          `json:"access_role,omitempty" enum:"owner,editor,user,viewer" gorm:"-"`
-	Shared           bool            `json:"shared,omitempty" gorm:"-"`
-	WorkspaceID      string          `json:"workspace_id,omitempty"`
-	CurrentVersionID string          `json:"current_version_id"`
-	Version          int             `json:"version"`
-	Manager          *AgentRuntime   `json:"manager,omitempty"`
-	Executors        []AgentRuntime  `json:"executors,omitempty"`
-	Instructions     string          `json:"instructions"`
-	Assets           []AssetRef      `json:"assets"`
-	ID               string          `json:"id"`
-	UserID           string          `json:"user_id"`
-	Visibility       AgentVisibility `json:"visibility" enum:"private,workspace"`
-	Name             string          `json:"name"`
-	Description      string          `json:"description"`
-	CreatedAt        int64           `json:"created_at"`
-	UpdatedAt        int64           `json:"updated_at"`
+	AccessInfo       `gorm:"-"`
+	WorkspaceID      string         `json:"workspace_id,omitempty"`
+	CurrentVersionID string         `json:"current_version_id"`
+	Version          int            `json:"version"`
+	Manager          *AgentRuntime  `json:"manager,omitempty"`
+	Executors        []AgentRuntime `json:"executors,omitempty"`
+	Instructions     string         `json:"instructions"`
+	Assets           []AssetRef     `json:"assets"`
+	ID               string         `json:"id"`
+	UserID           string         `json:"user_id"`
+
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CreatedAt   int64  `json:"created_at"`
+	UpdatedAt   int64  `json:"updated_at"`
 }
 
 type CreateAgentRequest struct {
-	Access     []AccessGrant   `json:"access,omitempty" nullable:"false"`
-	ID         string          `json:"id,omitempty"`
-	Visibility AgentVisibility `json:"visibility,omitempty" enum:"private,workspace"`
+	Access []AccessGrant `json:"access,omitempty" nullable:"false"`
+	ID     string        `json:"id,omitempty"`
+
 	AgentConfig
 }
 
-type UpdateAgentVisibilityRequest struct {
-	Visibility AgentVisibility `json:"visibility" enum:"private,workspace"`
-}
-
-type DeviceVisibility string
-
-const (
-	DeviceVisibilityPrivate   DeviceVisibility = "private"
-	DeviceVisibilityWorkspace DeviceVisibility = "workspace"
-)
-
 type CreateDeviceRequest struct {
-	Access     []AccessGrant    `json:"access,omitempty" nullable:"false"`
-	Name       string           `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
-	Visibility DeviceVisibility `json:"visibility,omitempty" enum:"private,workspace"`
-}
-
-type UpdateDeviceVisibilityRequest struct {
-	Visibility DeviceVisibility `json:"visibility" enum:"private,workspace"`
+	Access []AccessGrant `json:"access,omitempty" nullable:"false"`
+	Name   string        `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
 }
 
 // DeviceMetrics is the latest Client sample. Missing measurements are unavailable.
@@ -121,29 +97,28 @@ type DeviceBytes struct {
 }
 
 type Device struct {
-	AccessRole     string           `json:"access_role,omitempty" enum:"owner,editor,user,viewer" gorm:"-"`
-	Shared         bool             `json:"shared,omitempty" gorm:"-"`
-	Metrics        *DeviceMetrics   `json:"metrics,omitempty"`
-	SN             string           `json:"sn" doc:"Optional hardware serial number reported by the client."`
-	Hostname       string           `json:"hostname" doc:"Hostname reported by the client, independent of the device name."`
-	LocalIP        []string         `json:"local_ip" nullable:"false" doc:"Local interface addresses at client startup."`
-	PublicIPv4     string           `json:"public_ipv4" doc:"Outbound IPv4 observed at client startup. Empty if unavailable."`
-	PublicIPv6     string           `json:"public_ipv6" doc:"Outbound IPv6 observed at client startup. Empty if unavailable."`
-	WorkspaceID    string           `json:"workspace_id,omitempty"`
-	ClientVersion  string           `json:"client_version,omitempty"`
-	ClientUpgrade  *ClientUpgrade   `json:"client_upgrade,omitempty"`
-	Capabilities   []string         `json:"capabilities"`
-	ID             string           `json:"id"`
-	UserID         string           `json:"user_id"`
-	Name           string           `json:"name"`
-	Visibility     DeviceVisibility `json:"visibility" enum:"private,workspace"`
-	Status         string           `json:"status" enum:"pending,online,offline"`
-	LastSeenAt     *int64           `json:"last_seen_at"`
-	CreatedAt      int64            `json:"created_at"`
-	Harnesses      []DeviceHarness  `json:"harnesses"`
-	SetupToken     string           `json:"setup_token,omitempty" doc:"OpenSSH private key body returned by device creation and reset."`
-	SetupServerPin string           `json:"setup_server_pin,omitempty" doc:"Server CA fingerprint returned with the registration command."`
-	SetupCommand   string           `json:"setup_command,omitempty" doc:"Registration command containing the device key, returned by creation and reset."`
+	AccessInfo    `gorm:"-"`
+	Metrics       *DeviceMetrics `json:"metrics,omitempty"`
+	SN            string         `json:"sn" doc:"Optional hardware serial number reported by the client."`
+	Hostname      string         `json:"hostname" doc:"Hostname reported by the client, independent of the device name."`
+	LocalIP       []string       `json:"local_ip" nullable:"false" doc:"Local interface addresses at client startup."`
+	PublicIPv4    string         `json:"public_ipv4" doc:"Outbound IPv4 observed at client startup. Empty if unavailable."`
+	PublicIPv6    string         `json:"public_ipv6" doc:"Outbound IPv6 observed at client startup. Empty if unavailable."`
+	WorkspaceID   string         `json:"workspace_id,omitempty"`
+	ClientVersion string         `json:"client_version,omitempty"`
+	ClientUpgrade *ClientUpgrade `json:"client_upgrade,omitempty"`
+	Capabilities  []string       `json:"capabilities"`
+	ID            string         `json:"id"`
+	UserID        string         `json:"user_id"`
+	Name          string         `json:"name"`
+
+	Status         string          `json:"status" enum:"pending,online,offline"`
+	LastSeenAt     *int64          `json:"last_seen_at"`
+	CreatedAt      int64           `json:"created_at"`
+	Harnesses      []DeviceHarness `json:"harnesses"`
+	SetupToken     string          `json:"setup_token,omitempty" doc:"OpenSSH private key body returned by device creation and reset."`
+	SetupServerPin string          `json:"setup_server_pin,omitempty" doc:"Server CA fingerprint returned with the registration command."`
+	SetupCommand   string          `json:"setup_command,omitempty" doc:"Registration command containing the device key, returned by creation and reset."`
 }
 
 type ClientUpgrade struct {

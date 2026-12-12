@@ -30,9 +30,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0003_v4_assets", Migrate: migrateAssets},
 		{ID: "0004_v4_workspace_items", Migrate: migrateItems},
 		{ID: "0005_v4_conversation_members_inbox", Migrate: migrateConversationMembers},
-		{ID: "0006_v4_agent_visibility", Migrate: migrateAgentVisibility},
 		{ID: "0007_v4_server_security", Migrate: migrateServerSecurity},
-		{ID: "0008_v4_device_visibility", Migrate: migrateDeviceVisibility},
 		{ID: "0009_v4_settings", Migrate: migrateSettings},
 		{ID: "0010_v4_item_followers", Migrate: migrateItemFollowers},
 		{ID: "0011_v4_harness_packages", Migrate: migrateHarnessPackages},
@@ -45,7 +43,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0018_v4_item_view_filters", Migrate: migrateItemViewFilters},
 		{ID: "0019_v4_agent_assets", Migrate: func(db *gorm.DB) error {
 			m := db.Migrator()
-			if !m.HasTable(&models.AgentAsset{}) || !m.HasColumn(&models.Asset{}, "DeletedAt") || !m.HasColumn(&models.Asset{}, "Visibility") || !m.HasColumn(&models.Asset{}, "Description") {
+			if !m.HasTable(&models.AgentAsset{}) || !m.HasColumn(&models.Asset{}, "DeletedAt") || !m.HasColumn(&models.Asset{}, "Description") {
 				return errors.New("agent assets require a fresh database or a manually migrated schema")
 			}
 			return nil
@@ -128,7 +126,12 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.AutoMigrate(&models.Page{}, &models.PageAsset{}, &models.PagePublication{})
 		}},
-		{ID: "0029_v4_resource_permissions", Migrate: migratePermissions},
+		{ID: "0029_v4_resource_permissions", Migrate: func(db *gorm.DB) error {
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			return db.AutoMigrate(&models.ResourcePermission{})
+		}},
 	}
 }
 
@@ -251,21 +254,6 @@ func migrateItemFollowers(db *gorm.DB) error {
 		db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 	}
 	return db.AutoMigrate(&models.ItemFollower{})
-}
-
-func migrateDeviceVisibility(db *gorm.DB) error {
-	m := db.Migrator()
-	if m.HasColumn(&models.Device{}, "Visibility") {
-		return nil
-	}
-	return m.AddColumn(&models.Device{}, "Visibility")
-}
-
-func migrateAgentVisibility(db *gorm.DB) error {
-	if db.Migrator().HasColumn(&models.Agent{}, "Visibility") {
-		return nil
-	}
-	return db.Exec("ALTER TABLE agents ADD COLUMN visibility VARCHAR(16) NOT NULL DEFAULT 'private'").Error
 }
 
 func migrateBrowserJWT(db *gorm.DB) error {

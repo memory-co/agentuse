@@ -14,17 +14,18 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/page"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func (s *Server) pageResult(w http.ResponseWriter, status int, v any, err error) {
 	switch {
-	case errors.Is(err, page.ErrDenied), errors.Is(err, asset.ErrDenied):
+	case errors.Is(err, permission.ErrForbidden), errors.Is(err, page.ErrDenied), errors.Is(err, asset.ErrDenied):
 		writeErr(w, 403, err.Error())
 	case errors.Is(err, database.ErrNotFound), errors.Is(err, gorm.ErrRecordNotFound):
 		writeErr(w, 404, "页面、版本或数据源不存在")
 	case errors.Is(err, database.ErrResourceConflict), errors.Is(err, file.ErrVersionConflict), errors.Is(err, gorm.ErrDuplicatedKey):
 		writeErr(w, 409, "名称已占用或版本已变更")
-	case errors.Is(err, page.ErrInvalid), errors.Is(err, asset.ErrInvalid), errors.Is(err, asset.ErrQuery):
+	case errors.Is(err, permission.ErrInvalid), errors.Is(err, page.ErrInvalid), errors.Is(err, asset.ErrInvalid), errors.Is(err, asset.ErrQuery):
 		writeErr(w, 400, err.Error())
 	case err != nil:
 		s.log.Printf("page: %v", err)

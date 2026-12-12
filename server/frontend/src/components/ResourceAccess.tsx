@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ErrorState, Loading } from '@/components/Shared';
 import { useT } from '@/lib/i18n';
-import { useResourceAccess, type AccessInfo, type Grant, type ResourceKind } from '@/services/permissions';
+import { canUseInNamespace, useResourceAccess, type AccessInfo, type Grant, type ResourceKind } from '@/services/permissions';
 
 type Role = Grant['role'];
 type Props = {
@@ -16,7 +16,7 @@ type Props = {
 
 export function AccessLabel({ resource }: { resource: AccessInfo }) {
   const t = useT();
-  return t(resource.visibility === 'workspace' ? 'access.namespaceUse' : resource.shared ? 'access.shared' : 'access.private');
+  return t(canUseInNamespace(resource) ? 'access.namespaceUse' : resource.shared ? 'access.shared' : 'access.private');
 }
 
 export function RoleLabel({ resource }: { resource: AccessInfo }) {
