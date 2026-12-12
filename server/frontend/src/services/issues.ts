@@ -6,6 +6,7 @@ import type { ViewFilters } from '@/services/views';
 
 export type ItemTag = components['schemas']['ItemTag'];
 export type Issue = components['schemas']['Issue'];
+export const issueStatuses = ['open', 'closed'] as const;
 export type IssueDetail = components['schemas']['IssueDetail'];
 export type CreateItemComment = components['schemas']['CreateItemCommentRequest'];
 export type IssueUpdate = components['schemas']['IssueUpdate'];

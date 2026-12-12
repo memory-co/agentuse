@@ -4,6 +4,7 @@ import { Bot, ChevronDown, GitBranch, MessageSquare, Users } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Loading } from '@/components/Shared';
 import { MentionComposer } from '@/components/MentionComposer';
@@ -13,7 +14,7 @@ import { ItemTags } from '@/components/ItemTags';
 import { ItemFollowers } from '@/components/ItemFollowers';
 import { Markdown } from '@/components/Markdown';
 import { IssueLabel, IssueLinks } from '@/pages/Issues';
-import { useCreateItemComment, useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, useItemFollowers, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
+import { issueStatuses, useCreateItemComment, useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, useItemFollowers, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
 import { cn, fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
@@ -55,18 +56,32 @@ type IssuePropertiesProps = {
   issue: Issue;
   canManageTags: boolean;
   mode: string;
-  statusAction: ReactNode;
+  onSetClosed?: (closed: boolean) => void;
+  statusPending?: boolean;
+  canClose?: boolean;
   executionStatus?: ReactNode;
 };
 
-function IssueProperties({ issue, canManageTags, mode, statusAction, executionStatus }: IssuePropertiesProps) {
+function IssueProperties({ issue, canManageTags, mode, onSetClosed, statusPending, canClose = true, executionStatus }: IssuePropertiesProps) {
   const t = useT();
+  const statuses = issueStatuses.map(value => ({ value, label: t(`issue.${value}`) }));
   return <>
     <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-baseline gap-x-3 gap-y-3.5 text-[0.8125rem] leading-5 [&>dd]:min-w-0 [&>dd]:wrap-break-word [&>dt]:text-muted-foreground">
       <dt>{t('issue.number')}</dt>
       <dd className="tabular-nums">#{issue.issue_id}</dd>
       <dt>{t('issue.status')}</dt>
-      <dd className="flex flex-wrap items-center gap-1.5"><IssueLabel issue={issue} />{statusAction}</dd>
+      <dd>
+        {onSetClosed ? <Select value={issue.status} items={statuses} disabled={statusPending} onValueChange={value => {
+          if (value && value !== issue.status) onSetClosed(value === 'closed');
+        }}>
+          <SelectTrigger size="sm" className="w-full bg-background" aria-label={t('issue.status')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end" alignItemWithTrigger={false} className="min-w-24 p-1">
+            {statuses.map(({ value, label }) => <SelectItem key={value} value={value} disabled={!canClose && value === 'closed'}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select> : <IssueLabel issue={issue} />}
+      </dd>
       {executionStatus && <><dt>{t('issue.execution')}</dt><dd>{executionStatus}</dd></>}
       <dt>{t('nest.mode')}</dt>
       <dd>{mode}</dd>

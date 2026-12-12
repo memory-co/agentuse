@@ -201,7 +201,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const initialTargets = lastSent?.to_agent_ids ?? (x.parent_agent_id ? [x.parent_agent_id] : undefined);
   const availableAgents = conversationAgents(agents.data, x.user_id).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
   const meta = t(`nest.${x.mode}`);
-  const statusAction = canManage && detail && selectedRound === undefined && (settled || closed) && (
+  const canChangeIssueStatus = canManage && selectedRound === undefined;
+  const statusAction = canChangeIssueStatus && detail && (settled || closed) && (
     <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
       {closed ? <RotateCcw /> : <CircleCheck />}{actionLabel}
     </Button>
@@ -210,7 +211,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     issue: detail.issue,
     canManageTags: currentUser?.role === 'admin' || sender === detail.issue.created_by,
     mode: meta,
-    statusAction,
+    onSetClosed: canChangeIssueStatus ? resolve.mutate : undefined,
+    statusPending: resolve.isPending,
+    canClose: settled || closed,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
   const hasSidebar = !!header && (!issueView || !!issueProperties);
