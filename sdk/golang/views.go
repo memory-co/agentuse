@@ -28,6 +28,10 @@ type SaveView struct {
 	Config json.RawMessage `json:"config"`
 }
 
+type UpdateIssueViewFilters struct {
+	Filters IssueFilterGroups `json:"filters" nullable:"false"`
+}
+
 type IssueViewConfig struct {
 	Layout  string            `json:"layout" enum:"list,board"`
 	Filters IssueFilterGroups `json:"filters,omitempty" nullable:"false"`

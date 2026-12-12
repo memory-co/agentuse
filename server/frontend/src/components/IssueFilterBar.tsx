@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Filter, Plus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -66,12 +66,14 @@ function FilterSelect<Value extends string>({ label, value, placeholder, options
   </Select>;
 }
 
-export function IssueFilterBar({ filters, personNames, tagNames, onChange, results, children }: {
+export function IssueFilterBar({ filters, personNames, tagNames, onChange, results, leading, triggerRef, children }: {
   filters: IssueViewFilters;
   personNames: ReadonlyMap<string, string>;
   tagNames: ReadonlyMap<string, string>;
   onChange: (filters: IssueViewFilters) => void;
   results: ReactNode;
+  leading?: ReactNode;
+  triggerRef?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
   const t = useT();
@@ -103,6 +105,7 @@ export function IssueFilterBar({ filters, personNames, tagNames, onChange, resul
 
   return <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
     <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {leading}
       {results}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={t('issue.activeFilters')}>
         <IssueFilterChips filters={filters} personNames={personNames} tagNames={tagNames} />
@@ -115,7 +118,7 @@ export function IssueFilterBar({ filters, personNames, tagNames, onChange, resul
         if (next) setDraft(filters);
         setOpen(next);
       }}>
-        <PopoverTrigger render={<Button size="sm" variant="outline" />}>
+        <PopoverTrigger render={<Button ref={triggerRef} size="sm" variant="outline" />}>
           <Filter />{t('v4.filters')}
           {count > 0 && <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{count}</span>}
         </PopoverTrigger>

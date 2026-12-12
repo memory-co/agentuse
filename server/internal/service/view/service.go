@@ -109,6 +109,38 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 	return savedView(row, config), generatedKey, nil
 }
 
+func (s *Service) UpdateIssueFilters(ctx context.Context, owner, key string, filters sdk.IssueFilterGroups) (sdk.View, error) {
+	if filters == nil || !filters.Valid() {
+		return sdk.View{}, ErrInvalid
+	}
+	var updated sdk.View
+	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row models.View
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "workspace_id=? AND kind=? AND owner=? AND view_key=?",
+			workspace.ID(ctx), sdk.ViewKindIssue, owner, key).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return database.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		previous, err := decodeIssueConfig(json.RawMessage(row.Config))
+		if err != nil {
+			return err
+		}
+		config, err := json.Marshal(sdk.IssueViewConfig{Layout: previous.Layout, Filters: filters})
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&row).UpdateColumn("config", models.JSON(config)).Error; err != nil {
+			return err
+		}
+		updated = savedView(row, config)
+		return nil
+	})
+	return updated, err
+}
+
 func (s *Service) DeleteIssue(ctx context.Context, owner, key string) error {
 	result := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=? AND owner=? AND view_key=?",
 		workspace.ID(ctx), sdk.ViewKindIssue, owner, key).Delete(&models.View{})

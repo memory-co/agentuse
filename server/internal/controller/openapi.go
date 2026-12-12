@@ -83,8 +83,10 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
+	for _, dto := range []any{agentuse.IssueViewConfig{}, agentuse.UpdateIssueViewFilters{}} {
+		api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref).Properties["filters"].Items.Nullable = false
+	}
 	issueConfig := schema(agentuse.IssueViewConfig{})
-	api.OpenAPI().Components.Schemas.SchemaFromRef(issueConfig.Ref).Properties["filters"].Items.Nullable = false
 	viewConfig := &huma.Schema{OneOf: []*huma.Schema{issueConfig, schema(agentuse.NavigationViewConfig{})}}
 	for _, dto := range []any{agentuse.View{}, agentuse.SaveView{}} {
 		component := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref)
@@ -282,6 +284,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	saveView := bind("POST", "/api/views", "save-view", "创建问题视图或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
 	saveView.Description = "保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
 	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
+	bind("PATCH", "/api/views/{key}", "update-issue-view-filters", "更新本人保存的问题视图的筛选条件", "view", user,
+		agentuse.UpdateIssueViewFilters{}, agentuse.View{}, 200, s.handleUpdateIssueViewFilters, viewActor)
 	bind("DELETE", "/api/views/{key}", "delete-issue-view", "删除当前用户保存的问题视图", "view", user, nil, nil, 204, s.handleDeleteIssueView, viewActor)
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)

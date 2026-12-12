@@ -28,9 +28,9 @@ var kinds = map[string]viewKind{
 }
 
 func issueConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) {
-	var input sdk.IssueViewConfig
-	if err := decodeConfig(raw, &input); err != nil || (input.Layout != "list" && input.Layout != "board") {
-		return nil, ErrInvalid
+	input, err := decodeIssueConfig(raw)
+	if err != nil {
+		return nil, err
 	}
 	filters := input.Filters
 	if filters == nil {
@@ -43,6 +43,14 @@ func issueConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) 
 		return nil, ErrInvalid
 	}
 	return json.Marshal(sdk.IssueViewConfig{Layout: input.Layout, Filters: filters})
+}
+
+func decodeIssueConfig(raw json.RawMessage) (sdk.IssueViewConfig, error) {
+	var config sdk.IssueViewConfig
+	if err := decodeConfig(raw, &config); err != nil || (config.Layout != "list" && config.Layout != "board") {
+		return sdk.IssueViewConfig{}, ErrInvalid
+	}
+	return config, nil
 }
 
 func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilterGroups {

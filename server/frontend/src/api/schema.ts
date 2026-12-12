@@ -1642,7 +1642,8 @@ export interface paths {
         delete: operations["delete-issue-view"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** 更新本人保存的问题视图的筛选条件 */
+        patch: operations["update-issue-view-filters"];
         trace?: never;
     };
     "/api/workspaces": {
@@ -3296,7 +3297,8 @@ export interface paths {
         delete: operations["workspace-delete-issue-view"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** 更新本人保存的问题视图的筛选条件 */
+        patch: operations["workspace-update-issue-view-filters"];
         trace?: never;
     };
     "/data": {
@@ -4188,6 +4190,9 @@ export interface components {
         UpdateDeviceVisibilityRequest: {
             /** @enum {string} */
             visibility: "private" | "workspace";
+        };
+        UpdateIssueViewFilters: {
+            filters: components["schemas"]["IssueFilterCondition"][][];
         };
         UpdateItemDefinitionRequest: {
             item_code: string;
@@ -13898,6 +13903,89 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "update-issue-view-filters": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueViewFilters"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["View"];
+                };
             };
             /** @description Bad Request */
             400: {
@@ -23680,6 +23768,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-update-issue-view-filters": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                key: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIssueViewFilters"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["View"];
+                };
             };
             /** @description Bad Request */
             400: {

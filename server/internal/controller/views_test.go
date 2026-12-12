@@ -195,4 +195,43 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	}
 	assertIssues(adminToken, issuePath, []sdk.View{created})
 	assertIssues(memberToken, issuePath+"&key="+created.Key, []sdk.View{created})
+
+	const filters = `[[{"field":"status","value":"closed"}]]`
+	replace := `{"filters":` + filters + `}`
+	endpoint := path + "/" + created.Key
+	for _, attempt := range []struct{ token, path string }{
+		{memberToken, endpoint},
+		{adminToken, "/api/workspaces/" + team.ID + "/views/" + created.Key},
+		{adminToken, path + "/desktop"},
+		{adminToken, path + "/participating"},
+		{adminToken, path + "/" + shared.Key},
+	} {
+		if status := e.code(attempt.token, http.MethodPatch, attempt.path, replace); status != http.StatusNotFound {
+			t.Errorf("PATCH %s = %d, want 404", attempt.path, status)
+		}
+	}
+	for _, invalid := range []string{`{}`, `{"filters":null}`, `{"filters":[[]]}`, `{"filters":[],"layout":"list"}`} {
+		if status := e.code(adminToken, http.MethodPatch, endpoint, invalid); status != http.StatusBadRequest {
+			t.Errorf("PATCH %s = %d, want 400", invalid, status)
+		}
+	}
+	assertIssues(adminToken, issuePath, []sdk.View{created})
+
+	want := created
+	want.Config = json.RawMessage(`{"layout":"board","filters":` + filters + `}`)
+	for range 2 {
+		var updated sdk.View
+		if status := e.req(adminToken, http.MethodPatch, endpoint, replace, &updated).StatusCode; status != http.StatusOK || !reflect.DeepEqual(updated, want) {
+			t.Fatalf("PATCH issue filters = %d %+v, want %+v", status, updated, want)
+		}
+	}
+	assertIssues(adminToken, issuePath, []sdk.View{want})
+	assertIssues(memberToken, issuePath+"&key="+created.Key, []sdk.View{want})
+
+	var cleared sdk.View
+	if status := e.req(memberToken, http.MethodPatch, path+"/"+existing.ViewKey, `{"filters":[]}`, &cleared).StatusCode; status != http.StatusOK ||
+		string(cleared.Config) != `{"layout":"list"}` {
+		t.Fatalf("clear filters on legacy view = %d %+v", status, cleared)
+	}
+	assertIssues(memberToken, issuePath+"&key="+existing.ViewKey, []sdk.View{cleared})
 }

@@ -32,12 +32,14 @@ Both navigation views belong to the signed-in account and are available across d
 | Action | Method | Path |
 | --- | --- | --- |
 | Read views | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`, with an optional `key` filter |
-| Save a view | `POST` | `/api/workspaces/{workspace_id}/views` |
+| Create an issue view or save navigation settings | `POST` | `/api/workspaces/{workspace_id}/views` |
+| Update the filters of an issue view you saved | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
 | Delete an issue view you saved | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
 - **Issues** use `kind: "issue"` with a name, sharing scope, and filter configuration. The Server assigns a UUID. Members can read their own views and workspace-shared views.
+- To update a saved view, send `{"filters":[...]}`. The Server replaces its filters and returns the same view with its saved name, visibility, and layout. Send `{"filters":[]}` to clear the conditions.
 - Each nonempty array in `filters` is one group. An issue must match every condition in at least one group. A condition holds a `field` and `value`. `created_by`, `follower`, and `conversation_member` store account IDs, `status` accepts `open` or `closed`, `execution` accepts `waiting`, and `tag` stores a workspace tag ID. Omit `filters` or pass an empty array to show all accessible issues. Shared views use the saved account IDs and each viewer's item access.
 - **Navigation** uses `kind: "navigation"` with `key: "mobile"` or `key: "desktop"` for the signed-in account. Supply an ordered list in `config`, such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
 

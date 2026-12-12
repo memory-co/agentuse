@@ -38,6 +38,19 @@ export function useSaveIssueView() {
   });
 }
 
+export function useUpdateIssueViewFilters() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ key, filters }: { key: string; filters: IssueViewFilters }) =>
+      issueView(await apiData(api.PATCH('/api/views/{key}', { params: { path: { key } }, body: { filters } }))),
+    onSuccess: async updated => {
+      await queryClient.cancelQueries({ queryKey: issueViews });
+      queryClient.setQueryData<SavedIssueView[]>(issueViews, views => views?.map(view => view.id === updated.id ? updated : view));
+      void queryClient.invalidateQueries({ queryKey: issueViews });
+    },
+  });
+}
+
 export function useDeleteIssueView() {
   const queryClient = useQueryClient();
   return useMutation({

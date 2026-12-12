@@ -32,12 +32,14 @@
 | 场景 | 方法 | 路径 |
 | --- | --- | --- |
 | 读取视图 | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`，可加 `key` 筛选 |
-| 保存视图 | `POST` | `/api/workspaces/{workspace_id}/views` |
+| 新建问题视图或保存导航配置 | `POST` | `/api/workspaces/{workspace_id}/views` |
+| 更新本人保存的问题视图筛选条件 | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
 | 删除本人保存的问题视图 | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
 
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 
 - **问题**填写 `kind: "issue"`、名称、共享范围和筛选配置，Server 分配 UUID。读取时能看到自己的视图和工作区公共视图。
+- 更新已有视图时提交 `{"filters":[...]}`。Server 替换筛选条件并返回同一视图，名称、共享范围和布局沿用原配置。传 `{"filters":[]}` 可清空条件。
 - `filters` 中的每个非空数组是一组条件。组内全部满足，组间满足任一组即可。条件使用 `field` 和 `value`。`created_by`、`follower` 和 `conversation_member` 保存账号 ID，`status` 支持 `open`、`closed`，`execution` 支持 `waiting`，`tag` 保存工作区标签 ID。省略 `filters` 或传空数组时显示所有可读条目。公共视图使用保存的账号 ID，条目读取权限取决于查看者。
 - **导航**填写 `kind: "navigation"`，以 `key: "mobile"` 或 `key: "desktop"` 定位当前账号的配置，`config` 里提交 `{"items":["explore","agents"]}` 这类有序列表。手机可保存空列表，仍可从「更多」进入全部功能。桌面提交六个入口的完整顺序。
 

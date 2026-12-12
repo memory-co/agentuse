@@ -17,7 +17,7 @@ import { IssueFilterBar, IssueFilterChips } from '@/components/IssueFilterBar';
 import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
-import { useDeleteIssueView, useSavedIssueViews, useSaveIssueView, type IssueViewConfig, type IssueViewFilters, type SavedIssueView } from '@/services/views';
+import { useDeleteIssueView, useSavedIssueViews, useSaveIssueView, useUpdateIssueViewFilters, type IssueViewConfig, type IssueViewFilters, type SavedIssueView } from '@/services/views';
 import { useCreateIssue, useDeleteIssue, useIssue, useIssueFilterPeople, useIssues, useItemTags, useIssueState, type Issue } from '@/services/issues';
 import { fmtTime, cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
@@ -75,8 +75,16 @@ type IssueView = Omit<SavedIssueView, 'owner'> & { owner?: string };
 type IssueViewDraft = {
   config: IssueViewConfig;
   name: string;
-  title: 'v4.savedView' | 'v4.copyView';
+  title: 'v4.saveViewAs' | 'v4.copyView';
 };
+
+function filterSignature(filters: IssueViewFilters) {
+  const groups = filters.map(group => {
+    const conditions = group.map(({ field, value }) => JSON.stringify([field, value]));
+    return JSON.stringify(conditions.sort());
+  });
+  return JSON.stringify(groups.sort());
+}
 
 function SaveIssueViewDialog({ draft, personNames, tagNames, onClose, onSaved, finalFocus }: {
   draft: IssueViewDraft;
@@ -181,12 +189,13 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState('mine');
   const [layoutOverride, setLayout] = useState<IssueView['layout']>();
-  const [filterOverride, setFilterOverride] = useState<IssueViewFilters>();
+  const [filterOverride, setFilterOverride] = useState<{ viewID: string; filters: IssueViewFilters }>();
   const [draft, setDraft] = useState<IssueViewDraft>();
   const [deleting, setDeleting] = useState<IssueView>();
-  const saveButton = useRef<HTMLButtonElement>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
   const dialogTrigger = useRef<HTMLButtonElement | null>(null);
   const saved = useSavedIssueViews();
+  const updateFilters = useUpdateIssueViewFilters();
   const remove = useDeleteIssueView();
   const people = useIssueFilterPeople();
   const tags = useItemTags();
@@ -208,13 +217,22 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
   const views = [...presets.filter(view => !hiddenPresets.includes(view.id)), ...(saved.data ?? [])];
   const view = views.find(view => view.id === selected) ?? views[0] ?? fallbackView;
   const layout = layoutOverride ?? view.layout;
-  const filters = filterOverride ?? view.filters ?? [];
+  const viewFilters = view.filters ?? [];
+  const activeOverride = filterOverride?.viewID === view.id ? filterOverride : undefined;
+  const filters = activeOverride?.filters ?? viewFilters;
+  const savedSignature = filterSignature(viewFilters);
+  const filtersChanged = !!activeOverride && filterSignature(filters) !== savedSignature;
+  const ownsView = view.owner === me.id;
+  const savingFilters = updateFilters.isPending && updateFilters.variables.key === view.id;
   const list = useIssues(filters);
   const detail = useIssue(id ?? 0);
   const canManage = me.role === 'admin' || me.id === detail.data?.issue.created_by;
   const rows = list.data?.pages.flatMap(page => page.items) ?? [];
   const exit = () => { navigate(workspaceHref('/issues')); };
-  const finalFocus = () => dialogTrigger.current?.isConnected ? dialogTrigger.current : saveButton.current;
+  const finalFocus = () => dialogTrigger.current?.isConnected ? dialogTrigger.current : filterTrigger.current;
+  const applyFilters = (next: IssueViewFilters) => {
+    setFilterOverride(!savingFilters && filterSignature(next) === savedSignature ? undefined : { viewID: view.id, filters: next });
+  };
   const selectView = (next: IssueView) => {
     setSelected(next.id);
     setFilterOverride(undefined);
@@ -295,17 +313,25 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
             <Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>
           </div>
         </header>
-        <IssueFilterBar filters={filters} personNames={personNames} tagNames={tagNames} onChange={setFilterOverride}
+        <IssueFilterBar filters={filters} personNames={personNames} tagNames={tagNames} onChange={applyFilters} triggerRef={filterTrigger}
+          leading={filtersChanged && <Button size="sm" variant="outline" disabled={ownsView && updateFilters.isPending}
+            aria-busy={savingFilters} aria-haspopup={ownsView ? undefined : 'dialog'} onClick={event => {
+              if (ownsView) {
+                updateFilters.mutate({ key: view.id, filters }, {
+                  onSuccess: () => setFilterOverride(current => current === activeOverride ? undefined : current),
+                });
+                return;
+              }
+              dialogTrigger.current = event.currentTarget;
+              setDraft({ config: { filters, layout }, name: '', title: 'v4.saveViewAs' });
+            }}>{t(ownsView ? 'v4.savedView' : 'v4.saveViewAs')}</Button>}
           results={!list.isPending && !list.isError && <span className="tabular-nums">{t('v4.results', { count: rows.length })}{list.hasNextPage ? '+' : ''}</span>}>
           <div className="flex rounded-lg border p-0.5">
             <Button size="xs" variant={layout === 'list' ? 'secondary' : 'ghost'} aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>{t('v4.tabList')}</Button>
             <Button size="xs" variant={layout === 'board' ? 'secondary' : 'ghost'} aria-pressed={layout === 'board'} onClick={() => setLayout('board')}>{t('v4.board')}</Button>
           </div>
-          <Button ref={saveButton} size="sm" variant="ghost" aria-haspopup="dialog" onClick={event => {
-            dialogTrigger.current = event.currentTarget;
-            setDraft({ config: { filters, layout }, name: '', title: 'v4.savedView' });
-          }}>{t('v4.savedView')}</Button>
         </IssueFilterBar>
+        {updateFilters.isError && updateFilters.variables.key === view.id && <div role="alert" className="px-4 py-2"><ErrorState error={updateFilters.error} /></div>}
         {saved.isError && <ErrorState error={saved.error} />}
         {tags.isError && <ErrorState error={tags.error} />}
         {adding && <div className="p-3"><CreateIssueForm onClose={() => setAdding(false)} /></div>}
