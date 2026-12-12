@@ -45,13 +45,13 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 ## 结构版本
 
-启动连接数据库后，Server 先取得迁移锁，再执行尚未记录的迁移；全部成功才开始提供 HTTP/WebSocket 服务。`schema_migrations` 保存已完成的版本，当前基线是 `0001_v4_run_file_outputs`。重复启动不会重建表、重复回填或覆盖数据；数据库包含当前二进制不认识的迁移时拒绝启动。
+本次重置后的基线为 `0001_baseline`。**首次部署请使用空数据库和新的文件存储位置。** 旧数据库不能就地升级。请先备份旧数据库、文件和安全材料，使用 `--db` 指向新库，用 `--files-dir` 或 `--s3-prefix` 指定新存储位置。启动后重新创建成员、注册设备。回退时使用原版本和原备份。
 
-迁移定义见 [migrations.go](../../server/internal/database/migrations.go)，初始表结构见 [数据库模型目录](../../server/internal/database/models/)。已发布的迁移保持不变，后续升级新增有序迁移，明确处理字段重命名、删除、数据回填及数据库特有的约束。业务表不会在每次启动时执行 `AutoMigrate`。
+Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../../server/internal/database/migrations.go)。[0001_baseline.go](../../server/internal/database/0001_baseline.go) 使用 [GORM 模型](../../server/internal/database/models/) 一次建齐业务表和索引，写入 Default 空间和事务锁。初始化成功后，`schema_migrations` 只有一条记录。重启会跳过已完成的迁移，保留现有数据。
 
-v4 是重置版，使用全新的空数据库与文件存储前缀。首次启动创建 Default 工作区，随后需要重新创建成员、注册执行设备。v3 及更早版本、使用旧基线的 v4 开发环境都需要新的空库。已有安装请通过 `-db` 指定新库，使用 `-files-dir` 或 S3 的 `-s3-prefix` 指定新存储位置。正式发布后的 v4 版本升级继续使用同一个 v4 数据库。
+未记录迁移的非空库或含未知迁移的数据库都会被拒绝。Server 不会自动删除表或重置数据。MySQL 的 DDL 会隐式提交，如果首次建表失败并留下部分表，排除原因后请用新的空库重新初始化。
 
-MySQL 的 DDL 会隐式提交，不能承诺失败时整批回滚。迁移失败时 Server 停止启动，记录已完成版本；需要处理失败原因后重试，不自动删除表或数据。
+后续结构变更从 `0002` 起追加迁移。升级和空库初始化都要经过测试，尤其是字段重命名、数据回填和数据库特有的约束。
 
 ## 服务端安全身份
 
@@ -60,9 +60,7 @@ MySQL 的 DDL 会隐式提交，不能承诺失败时整批回滚。迁移失败
 - **SQLite。** 默认在数据库文件内保存全部材料，无需单独的密钥文件。Server 把 SQLite 数据文件限制为仅服务进程账号可访问。按私密数据管理数据库备份。也可以在首次写入安全记录前设置 `AGENTUSE_SECURITY_KEY`。启用加密后，恢复备份时也要提供原加密密钥。
 - **MySQL 和 PostgreSQL。** 表内材料采用 AES-256-GCM 加密。数据库备份和 `AGENTUSE_SECURITY_KEY` 分开保管，恢复时一起提供。启动时缺密钥、解密失败或记录损坏会报错。
 
-从 v0.3.2 升级前备份数据库，启动时继续提供原 `AGENTUSE_SECURITY_KEY`（若配置过）。迁移保留 `server_security` 记录的原始加密内容并移除旧表。
-
-从 v0.3.1 升级前，备份数据库和当前实例的 `~/.agentuse/security/identity.json`、`~/.agentuse/security/access-signing.key`、`~/.agentuse/settings.yaml`。首次启动时保留这三个旧文件，或用 `--security-import-dir` 指定包含它们的旧 `.agentuse` 目录。导入会保留当前 CA 和签名密钥，旧文件仅在数据库尚未存储安全材料时读取。确认启动日志的 `ServerID` 和当前设备信任的指纹一致后，再移除部署对旧密钥目录的依赖。鉴权未过期、未撤销的设备、执行票据和网页会话可继续使用。
+使用新的空库时，安全材料与成员、设备登记记录分开管理。首次启动可以用 `--security-import-dir` 指定存放 `security/identity.json`、`security/access-signing.key` 和 `settings.yaml` 的目录，导入 CA 和签名密钥。请通过启动日志中的 `ServerID` 核对身份。导入密钥不会恢复旧库中的账号、设备登记或网页会话。
 
 已有数据库缺少安全记录且旧材料不全时，Server 会停止启动。先尝试恢复当前实例的原材料。确认找不回缺失项才一次性使用 `--recover-server-security`，它会补齐缺失项。若重新生成了 CA，信任旧 CA 的设备需要重新注册。若需回到旧二进制，使用升级前的数据库和旧安全材料备份。
 
@@ -98,4 +96,4 @@ CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/serv
 
 测试覆盖并发初始化、迁移重入与未知版本、约束、消息派发、accepted、最终结果、失败回滚、父子会话、文件路径和并发配额。CI 对三种数据库分别执行这些用例及无 CGO 构建。
 
-升级记录表由 `0001_v4_run_file_outputs` 初始化。表结构和约束见 [自升级文档](upgrades.md)。
+升级记录表由 `0001_baseline` 初始化。表结构和约束见 [自升级文档](upgrades.md)。

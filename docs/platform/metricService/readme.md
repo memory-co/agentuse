@@ -23,7 +23,7 @@ metric:
   retention: 7d
 ```
 
-[迁移 0026](../../../server/internal/database/migrations.go)为 SQLite、MySQL、PostgreSQL 创建两张表。[本地存储](../../../server/internal/service/metric/database.go)使用规范化标签集（含名称和工作区）的 SHA-256 指纹标识序列，并缓存序列 ID。
+[迁移 0001](../../../server/internal/database/0001_baseline.go)为 SQLite、MySQL、PostgreSQL 创建两张表。[本地存储](../../../server/internal/service/metric/database.go)使用规范化标签集（含名称和工作区）的 SHA-256 指纹标识序列，并缓存序列 ID。
 
 | 表 | 内容 |
 | --- | --- |

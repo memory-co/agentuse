@@ -20,7 +20,7 @@ metric:
   retention: 7d
 ```
 
-[Migration 0026](../../../server/internal/database/migrations.go) creates `metric_series` and `metric_samples` on SQLite, MySQL and PostgreSQL. The [SQL adapter](../../../server/internal/service/metric/database.go) hashes the canonical labels including name and namespace with SHA-256 and caches series IDs. Samples use a composite key of series ID and timestamp in milliseconds. The first value wins on duplicates. Cleanup runs every minute in batches. At 11 metrics per device every 10 seconds, 100 devices generate about 9.5 million points per day. Consider an external store for this volume.
+[Migration 0001](../../../server/internal/database/0001_baseline.go) creates `metric_series` and `metric_samples` on SQLite, MySQL and PostgreSQL. The [SQL adapter](../../../server/internal/service/metric/database.go) hashes the canonical labels including name and namespace with SHA-256 and caches series IDs. Samples use a composite key of series ID and timestamp in milliseconds. The first value wins on duplicates. Cleanup runs every minute in batches. At 11 metrics per device every 10 seconds, 100 devices generate about 9.5 million points per day. Consider an external store for this volume.
 
 ### Prometheus
 

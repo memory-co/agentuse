@@ -152,11 +152,11 @@ Go 类型为 `Conversation`、`ConversationRound`、`ConversationDetail`、`Conv
 
 ## 存储与更新
 
-数据库基线 `0001_v4_run_file_outputs` 使用 `conversations` 表。消息、投递、run、事件、请求和控制记录使用 `conversation_id`。原生执行归属继续使用 `session_id`。会话文件通过 `file_use` 的作用域关联会话，见[文件服务](../platform/fileService/readme.md)。
+数据库基线 `0001_baseline` 使用 `conversations` 表。消息、投递、run、事件、请求和控制记录使用 `conversation_id`。原生执行归属继续使用 `session_id`。会话文件通过 `file_use` 的作用域关联会话，见[文件服务](../platform/fileService/readme.md)。
 
 创建对话省略 prompt 即创建空对话。创建或发消息包含 Agent 收件人时，成功结果额外含 `round`，可保留 `round.seq` 用于固定读取/等待。mode 只接受 single/collaborative；不接受 input、defer_start 或旧消息字段；向原生 harness 投递的输入格式由 Client 负责。
 
-首次切换到 v4 时使用空库，后续结构升级由 gormigrate 管理，见[数据库配置与升级](database.md)。附件总量配置使用 `--attachment-conversation-max-bytes` / `AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES`。设计约束见 [Server conversation 设计](../../designs/v3/server-conversation.md)。
+首次切换到此基线时使用空库，后续结构升级由 gormigrate 管理，见[数据库配置与升级](database.md)。附件总量配置使用 `--attachment-conversation-max-bytes` / `AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES`。设计约束见 [Server conversation 设计](../../designs/v3/server-conversation.md)。
 
 
 ## 执行与受理输入

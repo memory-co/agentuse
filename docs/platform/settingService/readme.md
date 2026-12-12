@@ -32,12 +32,10 @@ SQLite 默认把记录保存在数据库文件内，也可在首次生成前配�
 
 进程在启动时加载这份配置。内部代码通过类型明确的方法读取和更新记录，管理页面的设计文档只展示配置结构。 [安全配置实现](../../../server/internal/service/setting/security.go) · [设备服务](../deviceService/readme.md)
 
-### 3. 升级与恢复
+### 3. 初始化与恢复
 
-v0.3.2 的 `server_security` 记录在升级时原样复制到 `settings` 的 `server.security` 键。确认复制成功后移除旧表。重试时核对已复制的值，原 CA 指纹、签名密钥和加密方式都随记录保留。
+`0001_baseline` 直接创建 `settings`。首次启动使用新数据库，安全记录保存在 `server.security`。从本地文件导入 CA 和签名密钥后，通过日志中的 `ServerID` 核对身份。保留原数据库和密钥备份，设备需要在新库重新登记。
 
-更早的安装可以在首次启动时从旧 `.agentuse` 目录导入 CA、执行签名密钥和 `jwtKey`。导入前备份数据库和原材料，升级后用启动日志中的 `ServerID` 核对设备信任。已过期或被撤销的凭据仍按原有规则处理。
-
-[数据库迁移实现](../../../server/internal/database/migrations_settings.go) · [备份与恢复](../../server/database.md#服务端安全身份)
+[数据库迁移实现](../../../server/internal/database/0001_baseline.go) · [备份与恢复](../../server/database.md#服务端安全身份)
 
 启动时从本地 `settings.yaml` 读取 `asset_access`，按资产 ID 配置描述文件摘要、查询模板和凭据。详见[资产服务](../assetService/readme.md)。

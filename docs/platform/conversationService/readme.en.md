@@ -44,7 +44,7 @@ The browser acknowledges the latest message sequence it displayed. The server ad
 
 ### 4. Database tables
 
-Each table name links to its Go model. The v4 migration adds owner and inbox rows for existing conversations and treats their history as read. [Migration](../../../server/internal/database/migrations_inbox.go)
+Each table name links to its Go model. The [initial schema](../../../server/internal/database/0001_baseline.go) includes conversation members and inboxes.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |

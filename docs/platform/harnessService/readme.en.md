@@ -38,6 +38,6 @@ Devices use `harness_package` messages to fetch custom releases. Standard device
 
 ### 4. Rollout
 
-Upgrade the Server and Client together. For databases that used the earlier Server-managed built-in catalog, the migration removes the old built-in catalog and file references while preserving valid custom packages and selections. Resolve any existing cross-workspace duplicates or reserved custom names reported by the migration before upgrading.
+Upgrade the Server and Client together. After switching to the new database, upload custom packages again and select their default versions.
 
 [Agent service](../agentService/readme.en.md) · [Execution service](../runService/readme.en.md) · [harnessctl](../harnessctl/readme.en.md)

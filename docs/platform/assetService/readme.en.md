@@ -51,11 +51,11 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Read or download a version | `GET /assets/{id}/versions/{version}`, `GET /assets/{id}/versions/{version}/content` |
 | [Preview a version](../fileService/readme.en.md#file-previews) | Check `GET /assets/{id}/versions/{version}/preview`, then request `/preview/text`, `/preview/zip` or `/preview/pdf` as needed |
 
-**Upgrade.** Back up the database and file store. Deployments already using unified assets receive data source codes and page tables through migrations 0027 and 0028. Legacy skill tables and bindings still require manual migration. Upgrade the Client to use the page commands.
+**Deployment.** Back up the database and file store. Start with an empty database and a new file storage location, then recreate assets and bindings. Update the Client to use page commands.
 
 ### 5. Data source access
 
-Database and time series codes are unique per workspace and default to the asset ID, including migrated databases. Each workspace gets an immutable `agentuse` source containing only `{"driver":"agentuse"}`. [metricService](../metricService/readme.en.md) limits results to devices visible to the viewer.
+Database and time series codes are unique per workspace and default to the asset ID. Each workspace gets an immutable `agentuse` source containing only `{"driver":"agentuse"}`. [metricService](../metricService/readme.en.md) limits results to devices visible to the viewer.
 
 Verify external destinations, read-only users and query templates. Copy the asset ID and version SHA-256 from asset details, configure `asset_access` in the Server’s private `settings.yaml` and restart. Keep credentials out of descriptors.
 

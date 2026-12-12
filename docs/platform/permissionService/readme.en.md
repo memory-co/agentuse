@@ -61,4 +61,4 @@ Creation accepts an `access` array. Multipart uploads encode it as a JSON string
 - Invoking an agent grants no separate rights to devices or assets. Dispatch checks the agent owner’s device access. New dependencies must also be usable by the editor. Existing executions retain their pinned versions and ticket lifetimes.
 - Collected files inherit conversation access. The system manages the built-in `agentuse` data source. Page data queries use the visitor’s [asset permissions](../assetService/readme.en.md).
 - Port access is independent of device access. Share only with trusted users since applications can accept writes. Revocation invalidates the affected user’s tickets, sessions and streams. Manual forward grants follow the same format and live only in memory. Run-created ports retain the execution ticket and lifetime checks.
-- [Initialization](../../../server/internal/database/migrations.go) creates the grant table on a fresh database. There is no conversion of previous grants or filters.
+- [Initialization](../../../server/internal/database/0001_baseline.go) creates the grant table on a fresh database. There is no conversion of previous grants or filters.

@@ -46,7 +46,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 ### 5. 接口
 
-此版需使用新数据库，现有部署可先手工迁移表结构并初始化对话运行时绑定。Server 和 Client 一起升级。
+首次切换到此基线需使用空数据库。Server 和 Client 一起升级。
 
 以下路径统一加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的智能体，工作区管理员可管理该工作区内的智能体。[Server API](../../server/api.md)
 

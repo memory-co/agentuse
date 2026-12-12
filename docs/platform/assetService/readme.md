@@ -51,11 +51,11 @@
 | 固定版本详情、下载 | `GET /assets/{id}/versions/{version}`、`GET /assets/{id}/versions/{version}/content` |
 | [预览固定版本](../fileService/readme.md#文件预览) | 用 `GET /assets/{id}/versions/{version}/preview` 查询类型，再按需请求 `/preview/text`、`/preview/zip` 或 `/preview/pdf` |
 
-**升级**　先备份数据库和文件后端。已使用统一资产表的部署由迁移 0027、0028 增加数据源标识和页面表，无需重建。仍使用旧技能表的部署须先手工迁移技能和绑定。同步升级 Client 以使用页面命令。
+**部署**　切换到新基线时请备份数据库和文件后端，使用空库和新的文件存储位置，重新创建资产和绑定。同步升级 Client 以使用页面命令。
 
 ### 5. 数据源授权与查询
 
-数据库和时序资产在工作区内使用唯一的 `code`，未指定时使用资产 ID。升级时已有数据库资产也使用 ID。每个工作区自动初始化不可修改的 `agentuse` 时序资产，描述文件只含 `{"driver":"agentuse"}`。内置源调用[指标服务](../metricService/readme.md)，沿用查看者可见的设备范围。
+数据库和时序资产在工作区内使用唯一的 `code`，未指定时使用资产 ID。每个工作区自动初始化不可修改的 `agentuse` 时序资产，描述文件只含 `{"driver":"agentuse"}`。内置源调用[指标服务](../metricService/readme.md)，沿用查看者可见的设备范围。
 
 外部连接由管理员核验地址、只读账号和查询内容后，在 Server 的 `settings.yaml` 中配置 `asset_access` 并重启。资产详情可复制 ID 和当前版本的 SHA-256。保护好配置文件，限制读取权限。凭据仅写在服务器配置中。
 

@@ -38,6 +38,6 @@
 
 ### 4. 上线
 
-Server 和 Client 一起升级。此前试用过 Server 内置包链路的数据库会清理旧内置目录和文件引用，保留合法的自定义包及版本选择。如果旧自定义名称跨工作区重复或占用了内置名称，迁移会报告冲突，需要先处理重名的数据。
+Server 和 Client 一起升级。切换到新数据库后，请重新上传自定义包并选择默认版本。
 
 [智能体服务](../agentService/readme.md) · [执行服务](../runService/readme.md) · [harnessctl](../harnessctl/readme.md)

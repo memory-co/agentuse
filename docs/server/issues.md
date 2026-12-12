@@ -30,6 +30,6 @@ context issue publish --messages MESSAGE_ID,REVIEW_MESSAGE_ID --update UPDATE_ID
 
 正文修改使用 `context issue edit-body --base-version N -- "新的正文"`。如果读到的版本已过期，重新读取后再决定是否提交。发布或修改 Update 时可以引用当前协作会话里已经保存的消息。
 
-v4 从空库启动。此前版本的问题、会话和关联需要在 v4 重新创建。
+首次切换到 `0001_baseline` 时使用空库。此前版本的问题、会话和关联需要重新创建。
 
 [问题设计](../../designs/v3/server-issue.md)

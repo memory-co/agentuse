@@ -24,7 +24,7 @@ Every version defines one `manager` and 1–64 ordered `executors`. Each entry s
 
 Single mode chooses a permitted, enabled executor at random on the first assignment, giving online devices priority. If every eligible device is offline, the message queues for one of them. A collaborative root uses the Agent’s manager. That manager lists available executors and run statistics from the same conversation tree with `context conversation executors`, then selects an executor by its version-local number with `context conversation create --executor N MESSAGE`. Each child keeps its selected runtime and the same Agent identity. Assigning a different executor requires a new child and a handoff of the task context.
 
-The Server pins the Agent version and runtime for each conversation and Agent, including later messages and child results. New bindings use the current Agent version. A fresh database or a manually migrated schema is required. Upgrade Server and Client together.
+The Server pins the Agent version and runtime for each conversation and Agent, including later messages and child results. New bindings use the current Agent version. Switching to this baseline requires an empty database. Upgrade Server and Client together.
 
 ### 3. Devices, assets, and execution
 

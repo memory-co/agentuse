@@ -76,45 +76,6 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	}
 }
 
-func TestBrowserJWTMigrationPreservesUsersAndRemovesSessions(t *testing.T) {
-	config := backendConfig(t)
-	db, err := OpenConfig(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	account := models.User{ID: "account", Name: "account", Email: "account@example.test", TokenHash: identity.HashSecret("token"), CreatedAt: 1}
-	if err := db.db.Create(&account).Error; err != nil {
-		t.Fatal(err)
-	}
-	for _, query := range []string{
-		"ALTER TABLE users DROP COLUMN auth_version",
-		"CREATE TABLE browser_sessions (token_hash VARCHAR(64) PRIMARY KEY)",
-		"DELETE FROM schema_migrations WHERE id = '0002_v4_browser_jwt'",
-	} {
-		if err := db.db.Exec(query).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db, err = OpenConfig(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	var saved models.User
-	if err := db.db.Take(&saved, "id=?", account.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if saved.Email != account.Email || saved.TokenHash != account.TokenHash || saved.AuthVersion != 1 {
-		t.Fatal("the migration should retain the account and initialize its JWT version")
-	}
-	if db.db.Migrator().HasTable("browser_sessions") {
-		t.Fatal("the legacy browser sessions table was not removed")
-	}
-}
-
 func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) {
 	config := backendConfig(t)
 	db, err := OpenConfig(config)
@@ -124,7 +85,7 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 	if err = db.db.Create(&models.User{ID: "u", Name: "original", Email: "u@example.test", TokenHash: identity.HashSecret("token"), CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	steps := append(migrations(), &gormigrate.Migration{ID: "0003_test_column", Migrate: func(tx *gorm.DB) error {
+	steps := append(migrations(), &gormigrate.Migration{ID: "0002_test_column", Migrate: func(tx *gorm.DB) error {
 		return tx.Exec("ALTER TABLE users ADD COLUMN migration_test_value INTEGER NOT NULL DEFAULT 0").Error
 	}})
 	options := *gormigrate.DefaultOptions
@@ -323,7 +284,7 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 	}
 }
 
-func TestV4RejectsPreviousDatabaseWithoutChangingRows(t *testing.T) {
+func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -332,75 +293,20 @@ func TestV4RejectsPreviousDatabaseWithoutChangingRows(t *testing.T) {
 	if err := db.db.Create(&models.User{ID: "old", Name: "old", Email: "old@example.test", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.db.Exec("UPDATE schema_migrations SET id=? WHERE id=?", "0003_email_login", InitialMigration).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := migrate(db.db); !errors.Is(err, gormigrate.ErrUnknownPastMigration) || !strings.Contains(err.Error(), "requires an empty database") {
-		t.Fatal(err)
+	for _, previous := range []string{"0001_initial", "0001_v4_run_file_outputs"} {
+		if err := db.db.Exec("UPDATE schema_migrations SET id=?", previous).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := migrate(db.db); !errors.Is(err, gormigrate.ErrUnknownPastMigration) || !strings.Contains(err.Error(), "requires an empty database") {
+			t.Fatalf("unexpected result for %s: %v", previous, err)
+		}
+		var ids []string
+		if err := db.db.Table("schema_migrations").Pluck("id", &ids).Error; err != nil || len(ids) != 1 || ids[0] != previous {
+			t.Fatal("migration history changed", ids, err)
+		}
 	}
 	var count int64
 	if err := db.db.Model(&models.User{}).Where("id=?", "old").Count(&count).Error; err != nil || count != 1 {
 		t.Fatal(count, err)
-	}
-}
-
-func TestCustomHarnessMigrationKeepsWorkspaceReleases(t *testing.T) {
-	db, err := OpenConfig(backendConfig(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	m := db.db.Migrator()
-	for _, index := range []string{"harness_name", "harness_workspace"} {
-		if err := m.DropIndex(&models.Harness{}, index); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := db.db.Exec("CREATE UNIQUE INDEX harness_scope_name ON harnesses (scope_id, name)").Error; err != nil {
-		t.Fatal(err)
-	}
-	type pick struct {
-		WorkspaceID string `gorm:"size:128;primaryKey"`
-		Name        string `gorm:"size:63;primaryKey"`
-		VersionID   string `gorm:"size:36;not null"`
-	}
-	legacy := db.db.Table("workspace_harnesses")
-	if err := legacy.AutoMigrate(&pick{}); err != nil {
-		t.Fatal(err)
-	}
-	records := []models.Harness{
-		{ID: "server-codex", WorkspaceID: "_platform-harnesses", Name: "codex", SelectedVersionID: "old-codex"},
-		{ID: "workspace-abc", WorkspaceID: "default", Name: "abc", SelectedVersionID: "abc-v1"},
-	}
-	releases := []models.HarnessVersion{
-		{ID: "old-codex", HarnessID: "server-codex", Version: "0.4.4"},
-		{ID: "abc-v1", HarnessID: "workspace-abc", Version: "1.0"},
-		{ID: "abc-v2", HarnessID: "workspace-abc", Version: "2.0"},
-	}
-	if err := db.db.Create(&records).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.db.Create(&releases).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := legacy.Create(&pick{WorkspaceID: "default", Name: "abc", VersionID: "abc-v2"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := migrateCustomHarnessNames(db.db); err != nil {
-		t.Fatal(err)
-	}
-	var got []models.Harness
-	if err := db.db.Find(&got).Error; err != nil || len(got) != 1 || got[0].SelectedVersionID != "abc-v2" {
-		t.Fatalf("migrated harnesses = %+v, %v", got, err)
-	}
-	if err := db.db.Order("id").Find(&releases).Error; err != nil || len(releases) != 2 || releases[0].ID != "abc-v1" || releases[1].ID != "abc-v2" {
-		t.Fatalf("migrated releases = %+v, %v", releases, err)
-	}
-	if db.db.Migrator().HasTable("workspace_harnesses") {
-		t.Fatal("former selection table still exists")
-	}
-	duplicate := models.Harness{ID: "other-abc", WorkspaceID: "other", Name: "abc"}
-	if err := db.db.Create(&duplicate).Error; err == nil {
-		t.Fatal("database accepted a duplicate name in another workspace")
 	}
 }

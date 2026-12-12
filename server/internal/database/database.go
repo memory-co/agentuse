@@ -94,7 +94,7 @@ func OpenConfig(config Config) (*DB, error) {
 	var err error
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		db, err = gorm.Open(dialector, &gorm.Config{Logger: logger.Default.LogMode(logger.Silent), SkipDefaultTransaction: true, TranslateError: true, DisableForeignKeyConstraintWhenMigrating: true})
+		db, err = gorm.Open(dialector, &gorm.Config{Logger: logger.Default.LogMode(logger.Silent), SkipDefaultTransaction: true, TranslateError: true})
 		if err == nil {
 			break
 		}

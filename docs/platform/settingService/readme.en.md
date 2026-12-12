@@ -32,12 +32,10 @@ SQLite stores this record in its database file by default and supports encryptio
 
 The process loads the configuration at startup. Internal callers use typed methods, and the design docs describe the configuration structure. [Security setting implementation](../../../server/internal/service/setting/security.go) · [Device service](../deviceService/readme.en.md)
 
-### 3. Upgrades and recovery
+### 3. Initialization and recovery
 
-An upgrade copies the v0.3.2 `server_security` record into `settings` under `server.security`. Once the copy is verified, the migration drops the old table. Retries compare the copied value. The CA fingerprint, signing keys, and encryption are preserved.
+`0001_baseline` creates `settings` directly. Start with an empty database. Server stores the security record under `server.security`. If you import the CA and signing keys from local files, check the `ServerID` in the startup log. Keep the old database and keys backed up and register devices in the new database.
 
-Earlier installations can import the CA, execution signing key, and `jwtKey` from the old `.agentuse` directory on first startup. Back up the database and original material, then verify the `ServerID` in the startup log. Credential expiry and revocation still apply.
-
-[Migration implementation](../../../server/internal/database/migrations_settings.go) · [Backup and recovery](../../server/database.md#服务端安全身份)
+[Migration implementation](../../../server/internal/database/0001_baseline.go) · [Backup and recovery](../../server/database.md#服务端安全身份)
 
 At startup, `asset_access` in local `settings.yaml` maps asset IDs to descriptor digests, query templates and secrets. See [assetService](../assetService/readme.en.md).
