@@ -1,7 +1,7 @@
 import type { components } from '@/api/schema';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
-import { api, apiData } from '@/api/client';
+import { api, apiData, ApiError } from '@/api/client';
 import type { Agent, AgentVersion, SkillVersion } from '@/lib/types';
 
 const listKey = ['agents'] as const;
@@ -58,15 +58,26 @@ export function useSaveAgent() {
       });
       const body = { ...fields, name: fields.name.trim(), skills };
       if (editing) {
-        await apiData(api.POST('/api/agents/{id}/versions', {
+        return apiData(api.POST('/api/agents/{id}/versions', {
           params: { path: { id: editing.id } }, body: { ...body, base_version_id: editing.current_version_id },
         }));
-        return editing.id;
       }
-      const created = await apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), visibility } }));
-      return created.id;
+      return apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), visibility } }));
     },
-    onSuccess: id => invalidateAgent(queryClient, id),
+    onSuccess: saved => {
+      if ('agent_id' in saved) {
+        const { id: current_version_id, agent_id, created_at, ...config } = saved;
+        queryClient.setQueryData<Agent[]>(listKey, agents => agents?.map(agent =>
+          agent.id === agent_id && agent.version < saved.version
+            ? { ...agent, ...config, current_version_id, updated_at: created_at } : agent));
+        invalidateAgent(queryClient, agent_id);
+      } else {
+        invalidateAgent(queryClient, saved.id);
+      }
+    },
+    onSettled: (_, error, { editing }) => {
+      if (editing && error instanceof ApiError && error.status === 409) invalidateAgent(queryClient, editing.id);
+    },
   });
 }
 

@@ -6,6 +6,8 @@ Users can address an Agent by the same `@ID` as its instructions, skills, or exe
 
 Creating an Agent also publishes version 1. The identity records its workspace, owner, visibility, and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned skill versions.
 
+Owners and workspace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history**, review it in the same pane, and publish it.
+
 Publishing requires the full configuration and a `base_version_id`. When the base is current, the Server writes the version and updates the pointer in one transaction. Identical configurations return the current version. An outdated base returns 409. Restoring an earlier configuration publishes a new version.
 
 Agents default to `private`, which limits use to the owner in their own conversations. `workspace` lets members use the Agent in their conversations while tasks run on the configured device. Execution credentials are scoped to the caller's conversation. Configuration and version history are managed by the owner or workspace admins. Visibility can change independently of configuration versions. Switching to `private` blocks new calls from other members, and submitted tasks retain their pinned version.
