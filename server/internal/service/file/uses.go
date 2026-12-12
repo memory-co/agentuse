@@ -223,7 +223,11 @@ func (s *Service) OpenUse(ctx context.Context, db *gorm.DB, workspaceID, digest 
 		return nil, 0, err
 	}
 	stream, size, err := s.backend.Get(ctx, key)
-	if err == nil && blob.SizeBytes != size {
+	return checkStoredSize(stream, size, blob.SizeBytes, err)
+}
+
+func checkStoredSize(stream io.ReadCloser, size, expected int64, err error) (io.ReadCloser, int64, error) {
+	if err == nil && expected != size {
 		stream.Close()
 		return nil, 0, fmt.Errorf("stored file size differs")
 	}

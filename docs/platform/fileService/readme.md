@@ -59,8 +59,8 @@ Run 产出的文件版本仍属于会话文件树。[执行服务](../runService
 | [`PutUse`](../../../server/internal/service/file/uses.go#L96) | 业务文件树、路径、字节流及可选预期版本，返回写入的 `file_use` |
 | [`LinkUse`](../../../server/internal/service/file/uses.go#L137) | 复用同一空间的已有物理内容，为另一业务范围追加版本 |
 | [`Resolve`](../../../server/internal/service/file/uses.go#L204) / [`OpenUse`](../../../server/internal/service/file/uses.go#L212) | 按路径解析当前或指定版本，再用空间标识与该版本的摘要打开内容 |
-| [`LivePaths`](../../../server/internal/service/file/uses.go#L242) / [`ListVersions`](../../../server/internal/service/file/uses.go#L250) | 列出文件树当前可见路径，或查询某一路径的历史版本 |
-| [`DeletePath`](../../../server/internal/service/file/uses.go#L258) | 删除业务路径，返回该路径的删除版本 |
+| [`LivePaths`](../../../server/internal/service/file/uses.go#L246) / [`ListVersions`](../../../server/internal/service/file/uses.go#L254) | 列出文件树当前可见路径，或查询某一路径的历史版本 |
+| [`DeletePath`](../../../server/internal/service/file/uses.go#L262) | 删除业务路径，返回该路径的删除版本 |
 
 首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。以下路径以 `/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}` 为前缀。
 
@@ -73,11 +73,11 @@ Run 产出的文件版本仍属于会话文件树。[执行服务](../runService
 
 v4 以空数据库和新的文件存储启动。Server 每小时检查并回收无引用的物理对象。见[会话文件与消息附件](../../server/conversation-files.md)和[存储配置](../../server/cli.md)。
 
-### 文件预览（首期设计，待实现）
+### 文件预览
 
 **先问能否预览，再按需取一段内容。** 打开一份 80 MiB 的日志时，先显示开头 64 KiB，用户继续滚动时再读下一段。打开 ZIP 只列出当前目录，打开 PDF 则按需加载目标页所依赖的数据。
 
-[当前文件管理器](../../../server/frontend/src/services/attachments.ts)根据附件类型和大小决定是否整份下载，文本上限为 512 KiB。接入后，fileService 负责识别和分段读取普通文本、ZIP 和 PDF。现有图片预览和原文件下载保持不变。预览不新增数据库表、文件版本或持久化副本。
+[会话文件管理器](../../../server/frontend/src/components/FileManager.tsx)和[资产版本历史](../../../server/frontend/src/pages/Assets.tsx)共用[预览组件](../../../server/frontend/src/components/FilePreview.tsx)。文本、ZIP 和 PDF 通过 [fileService](../../../server/internal/service/file/preview.go) 按需读取。图片仍按原有规则预览，单张上限为 16 MiB。原文件下载保持不变。预览不新增数据库表、文件版本或持久化副本。
 
 #### 能力判断和服务接口
 
@@ -107,7 +107,7 @@ type Previewer interface {
 
 #### 按类型读取
 
-以下数值为首期建议值。偏移从 0 开始，按原文件字节计数。
+偏移从 0 开始，按原文件字节计数。每次请求只处理一个版本。
 
 | 预览类型 | 请求参数 | 返回字段 |
 | --- | --- | --- |
@@ -116,12 +116,12 @@ type Previewer interface {
 | PDF | `offset`、`length` | `offset`、`length`、`size_bytes`、`body` |
 
 - **`PreviewText`** 从 `offset`（默认 0）读取最多 `limit` 字节（默认 64 KiB，范围 4 字节到 256 KiB）。起点须在 UTF-8 字符边界。末尾遇到不完整字符时退到上一边界，调用方用返回的 `next_offset` 续读。读到文件末尾时 `next_offset` 为 `null`，起点恰在文件末尾时返回空串。遇到无效编码或 NUL 停止预览。代码、JSON、HTML 等均按纯文本转义显示。
-- **`PreviewZIP`** 列出 `dir`（默认根目录）的直接子项，每页 `limit` 条（默认 100，范围 1 到 200）。首次省略 `cursor`，末页的 `next_cursor` 为 `null`。只读取尾部记录和中央目录，补齐隐含目录。子项返回 `name` 和 `kind`（`directory` 或 `file`），文件另有 `size_bytes` 和 `compressed_bytes`。目录排在文件前，同类按名称排序。游标绑定固定版本和目录，切换目录后重新分页。只列元数据，不解压、不跟随链接、不打开内嵌包。拒绝越界路径、绝对路径和规范化后重名的条目。解析前检查目录范围，解析中限制实际读取量和条目数（中央目录最多 8 MiB、10,000 项）。
-- **`PreviewPDF`** 从 `offset` 读取一个连续区间，`length` 最多 1 MiB。返回实际长度、文件总长和 `io.ReadCloser` 字节流。前端用 `size_bytes` 初始化 PDF 阅读器（如 PDF.js），通过自定义范围读取器请求数据。用户跳到第 20 页时，阅读器按需请求交叉引用表、该页内容和字体等多个字节段。服务端无须解析页码或生成整份缩略图。关闭整份预取、文档脚本和外部资源加载。遇到加密或损坏且无法显示的文档，提示用户下载原件。
+- **`PreviewZIP`** 列出 `dir`（默认根目录）的直接子项，每页 `limit` 条（默认 100，范围 1 到 200）。首次省略 `cursor`，末页的 `next_cursor` 为 `null`。[ZIP 读取器](../../../server/internal/service/file/preview_zip.go)校验签名后仅从尾部记录和中央目录提取元数据，补齐隐含目录。子项返回 `name` 和 `kind`（`directory` 或 `file`），文件另有 `size_bytes` 和 `compressed_bytes`。目录排在文件前，同类按名称排序。游标绑定固定版本和目录，切换目录后重新分页。只列元数据，不解压、不跟随链接、不打开内嵌包。拒绝越界路径、绝对路径和规范化后重名的条目。解析前检查目录范围，解析中限制实际读取量和条目数（中央目录最多 8 MiB、10,000 项）。仅支持单卷 ZIP 和 UTF-8 路径名，遇到需要 ZIP64 扩展记录的大小或偏移时提示下载。
+- **`PreviewPDF`** 从 `offset` 读取一个连续区间，`length` 最多 1 MiB。返回实际长度、文件总长和 `io.ReadCloser` 字节流。前端仅在打开 PDF 时加载 [PDF.js 阅读器](../../../server/frontend/src/components/PDFPreview.tsx)，用 `size_bytes` 初始化范围读取器。字体和字符映射表等资源随应用提供。用户跳到第 20 页时，阅读器按需请求交叉引用表、该页内容和字体等多个字节段。服务端无须解析页码或生成整份缩略图。关闭整份预取、文档脚本和外部资源加载。遇到加密或损坏且无法显示的文档，提示用户下载原件。
 
 #### 业务入口与示例
 
-拟在 `/apis/agentuse.net/v1/namespaces/{namespace}` 下提供两种固定版本入口，用下列路径替换示例中的 `{ref}`。
+[预览接口](../../../server/internal/controller/file_preview.go)在 `/apis/agentuse.net/v1/namespaces/{namespace}` 下提供两种固定版本入口，用下列路径替换示例中的 `{ref}`。
 
 - 会话文件、消息附件和 Run 产物使用 `/conversations/{id}/attachments/{attachment_id}`。文件树使用选中项的附件 ID。按路径进入时先用 `Scope.Resolve` 选定版本，后续请求始终使用该版本的 ID。
 - 资产使用 `/assets/{id}/versions/{version}`。资产服务按下载规则解析该版本，收录文件沿用来源会话的读取权限。
@@ -158,6 +158,6 @@ Content-Length: 65536
 #### 读取保证与验收
 
 1. **版本和权限。** 每次探测、翻页和分段请求都重新鉴权，按 `Scope` 与 `file_use.id` 一起查找，拒绝删除标记。外部请求不能指定摘要或存储位置。路径更新后已打开的 v1 继续读取 v1。版本被移除或权限被撤销后，下一次读取按原下载接口返回错误，不能切到 v2。所有预览响应设置 `Cache-Control: private, no-store` 和 `X-Content-Type-Options: nosniff`。
-2. **存储也要分段。** 在现有 [Backend](../../../server/internal/service/file/service.go) 上增加 `GetRange(ctx, key, offset, length)`，返回范围流和对象总长度。与 `OpenUse` 共用存储位置和总长度校验。本地使用 `ReaderAt` 和 `SectionReader`，OSS、S3 使用原生 Range，核对实际范围及总长。后端忽略范围请求时关闭流并报错，禁止整份下载再切片。取消请求时关闭流，执行凭据沿用[传输中的权限复查](../../../server/internal/controller/stream_access.go)。
+2. **存储也要分段。** [Backend](../../../server/internal/service/file/service.go) 提供 `GetRange(ctx, key, offset, length)`，返回范围流和对象总长度。与 `OpenUse` 共用存储位置和总长度校验。本地使用 `ReaderAt` 和 `SectionReader`，OSS、S3 使用原生 Range，核对实际范围及总长。后端忽略范围请求时关闭流并报错，禁止整份下载再切片。取消请求时关闭流，执行凭据沿用[传输中的权限复查](../../../server/internal/controller/stream_access.go)。
 3. **失败与降级。** 分段接口自行核验类型和上限。参数、游标或类型不匹配，或 PDF 未指定单段范围时返回 `400`，不可满足的 PDF 范围返回 `416` 并携带 `Content-Range`（如 `bytes */2097152`）。读取时才发现文件损坏或超限返回 `422`。预览失败且仍有下载权限时保留下载入口。
-4. **验收。** 用上述两段文本验证拼接后恰好得到 `ab你好`。验证 ZIP 翻页无重复、跨目录游标无效、超限包不会解压。对本地、OSS、S3 分别验证 PDF 跳页请求的范围和字节内容，确认读取远端文件尾部不会传输其前缀。
+4. **验收。** [接口测试](../../../server/internal/controller/file_preview_test.go)覆盖中文分段、ZIP 游标隔离和 PDF 响应范围。[读取量测试](../../../server/internal/service/file/preview_test.go)限制每次操作的读取量。[存储测试](../../../server/internal/service/file/range_test.go)验证本地读取和模拟 OSS、S3 响应，覆盖忽略范围与返回错误区间的情况。

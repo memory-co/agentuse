@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import type { Attachment } from '@/lib/types';
 import { toast } from 'sonner';
 import { useAddAsset } from '@/services/assets';
-import { attachmentPreviewKind, useAttachmentPreview, useAttachments, useDeleteAttachment, useDownloadAttachment } from '@/services/attachments';
+import { FilePreview, imageLimit, isPreviewImage } from '@/components/FilePreview';
+import { useAttachments, useDeleteAttachment, useDownloadAttachment } from '@/services/attachments';
 
 interface FileNode { name: string; path: string; children: Map<string, FileNode>; file?: Attachment }
 function fileTree(files: Attachment[]) {
@@ -32,26 +33,6 @@ function fileTree(files: Attachment[]) {
 const sortedNodes = (nodes: Map<string, FileNode>) => Array.from(nodes.values()).sort((a, b) =>
   Number(!!a.file) - Number(!!b.file)
   || (a.name === 'user_input' ? -1 : b.name === 'user_input' ? 1 : a.name.localeCompare(b.name)));
-
-function FilePreview({ file, fitWidth }: { file: Attachment; fitWidth: boolean }) {
-  const t = useT();
-  const { kind, query: preview } = useAttachmentPreview(file);
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    if (!(preview.data instanceof Blob)) { setUrl(''); return; }
-    const next = URL.createObjectURL(preview.data);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [preview.data]);
-  if (kind === 'tooLarge' || kind === 'noPreview') return <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{t(kind === 'tooLarge' ? 'attachment.tooLarge' : 'attachment.noPreview')}</div>;
-  if (preview.isError) return <div className="p-6"><ErrorState error={preview.error} /></div>;
-  if (preview.isPending) return <Loading />;
-  return kind === 'image'
-    ? <div className={cn('p-4 sm:p-6', !fitWidth && 'flex h-full items-center justify-center')}>
-        <img src={url} alt={file.filename} className={cn('rounded-md', fitWidth ? 'h-auto w-full' : 'max-h-full max-w-full object-contain')} />
-      </div>
-    : <pre className="min-h-full whitespace-pre-wrap break-words p-4 font-mono text-xs leading-6 sm:p-6 sm:text-sm">{typeof preview.data === 'string' ? preview.data : ''}</pre>;
-}
 
 interface FileManagerProps {
   conversation: string; selected: Attachment | null;
@@ -216,7 +197,7 @@ function FileBrowser({ conversation, files, pending, error, selected, onSelect, 
             <FileIcon mime={selectedFile.content_type} className="size-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium" title={selectedFile.relative_path}>{selectedFile.filename}</p><p className="mt-1 truncate text-xs text-muted-foreground">{selectedFile.size_bytes.toLocaleString()} B{selectedFile.created_by_agent_id && ` · @${selectedFile.created_by_agent_id}`}</p></div>
             <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto">
-              {attachmentPreviewKind(selectedFile) === 'image' && (
+              {isPreviewImage(selectedFile) && selectedFile.size_bytes <= imageLimit && (
                 <Button variant="outline" size="sm" onClick={() => setFitWidth(current => !current)}>
                   {fitWidth ? <ZoomOut /> : <ZoomIn />}
                   {t(fitWidth ? 'attachment.fitImage' : 'attachment.fitWidth')}

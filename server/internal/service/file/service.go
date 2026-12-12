@@ -26,6 +26,8 @@ type Backend interface {
 	Location(key string) (kind, address string)
 	Put(context.Context, string, io.ReadSeeker, int64, bool) error
 	Get(context.Context, string) (io.ReadCloser, int64, error)
+	// GetRange returns exactly length bytes and the full object size.
+	GetRange(ctx context.Context, key string, offset, length int64) (io.ReadCloser, int64, error)
 	List(context.Context, string) ([]Entry, error)
 	Delete(context.Context, string) error
 }
@@ -196,6 +198,17 @@ func (l Local) Put(ctx context.Context, key string, source io.ReadSeeker, size i
 	return dir.Sync()
 }
 func (l Local) Get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	f, size, err := l.openRegular(ctx, key)
+	if err != nil {
+		return nil, 0, err
+	}
+	return f, size, nil
+}
+
+func (l Local) openRegular(ctx context.Context, key string) (*os.File, int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	root, name, err := l.open(key)
 	if err != nil {
 		return nil, 0, err

@@ -20,7 +20,7 @@ Omit passwords, tokens and credentials in URLs. Only the configuration is versio
 
 ### Pin versions
 
-1. Open **Version history** to download any version. Owners and workspace administrators can choose **Publish new version** to replace a file, upload a skill with the same name or edit a configuration.
+1. Open **Version history** to preview or download any version. The viewer supports text, ZIP directories, PDFs and images. Owners and workspace administrators can choose **Publish new version** to replace a file, upload a skill with the same name or edit a configuration.
 2. In the Agent editor, choose **Linked assets** and select one or more assets. Each defaults to its current version. Choose earlier versions as needed and save. Later asset publications leave these pins intact.
 3. On session initialization, the Client places files in `.agentuse-assets` under the working directory, includes their paths in the instructions and loads skills through the harness.
 

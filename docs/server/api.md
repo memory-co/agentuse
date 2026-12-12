@@ -185,6 +185,19 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 附件上传、逐条消息选择文件、独立文件树和容量限制见 [对话文件](conversation-files.md)。AI 读写文件及按路径下载见 [Client context](../client/context.md)。
 
+### 文件预览
+
+会话附件和资产版本共用以下 GET 接口。将 `{ref}` 替换为 `/conversations/{id}/attachments/{attachment_id}` 或 `/assets/{id}/versions/{version}`，前面加上 `/apis/agentuse.net/v1/namespaces/{namespace}`。每次请求按原文件下载权限校验，使用同一固定版本。
+
+| 路径 | 请求方式 | 返回 |
+| --- | --- | --- |
+| `{ref}/preview` | 先判断预览能力 | `can_preview`、`size_bytes` 和 `kind` 或 `reason` |
+| `{ref}/preview/text` | `offset` 和 `limit` 按字节计，默认读取 64 KiB | `text` 和下一次的 `next_offset` |
+| `{ref}/preview/zip` | `dir` 指定包内目录，`cursor` 和 `limit` 控制分页 | 直接子项 `entries` 和 `next_cursor` |
+| `{ref}/preview/pdf` | 请求头 `Range: bytes=start-end`，最多 1 MiB | `206` 和对应的 PDF 字节，`Content-Range` 提供总长度 |
+
+文本和 ZIP 的续读字段为 `null` 时结束。PDF 仅接受单个闭区间，起点超出文件时返回 `416`。详见[文件预览示例](../platform/fileService/readme.md#文件预览)。
+
 ## 用户管理
 
 | 方法 | 路径 | 用途 |

@@ -111,6 +111,12 @@ func TestSkillAssetAndAssignedDeviceDownload(t *testing.T) {
 	if _, err = device.DownloadAssetVersion(ctx, "", skill.ID, next.CurrentVersion); !agentuse.IsStatus(err, 404) {
 		t.Fatal("device downloaded unassigned version", err)
 	}
+	preview := "/api/assets/" + skill.ID + "/versions/"
+	if e.code(key, "GET", preview+"1/preview/zip", nil) != 200 ||
+		e.code(key, "GET", preview+"2/preview", nil) != 404 ||
+		e.code(key, "GET", preview+"2/preview/zip", nil) != 404 {
+		t.Fatal("asset preview must honor the same execution binding as download")
+	}
 	if err = c.DeleteAsset(ctx, "", skill.ID); err != nil {
 		t.Fatal(err)
 	}

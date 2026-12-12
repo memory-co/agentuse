@@ -82,6 +82,20 @@ func (s *OSS) Get(ctx context.Context, key string) (io.ReadCloser, int64, error)
 	return result.Response, size, nil
 }
 
+func (s *OSS) GetRange(ctx context.Context, key string, offset, length int64) (io.ReadCloser, int64, error) {
+	if !validRange(offset, length) {
+		return nil, 0, ErrRange
+	}
+	result, err := s.bucket.DoGetObject(&oss.GetObjectRequest{ObjectKey: s.key(key)},
+		[]oss.Option{oss.WithContext(ctx), oss.Range(offset, offset+length-1)})
+	if err != nil {
+		return nil, 0, ossError(err)
+	}
+	resp := result.Response
+	n, _ := strconv.ParseInt(resp.Headers.Get("Content-Length"), 10, 64)
+	return remoteRange(resp, resp.StatusCode, resp.Headers.Get("Content-Range"), n, offset, length)
+}
+
 func (s *OSS) List(ctx context.Context, prefix string) ([]Entry, error) {
 	out := []Entry{}
 	token := ""

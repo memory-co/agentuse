@@ -47,5 +47,6 @@
 | 收录会话附件 | `POST /assets`，提交 `kind=file`、`conversation_id`、`attachment_id`，可选 `name` |
 | 查询历史、发布新版本 | `GET /assets/{id}/versions`、`POST /assets/{id}/versions`，发布时同时提交 `base_version` |
 | 固定版本详情、下载 | `GET /assets/{id}/versions/{version}`、`GET /assets/{id}/versions/{version}/content` |
+| [预览固定版本](../fileService/readme.md#文件预览) | 用 `GET /assets/{id}/versions/{version}/preview` 查询类型，再按需请求 `/preview/text`、`/preview/zip` 或 `/preview/pdf` |
 
 **升级要求**　Server 与 Client 同步升级。此版本不提供旧技能表和绑定的自动迁移。请先备份数据库和文件后端，使用新库或手工完成结构和数据迁移。新库需重新发布资产并配置智能体。

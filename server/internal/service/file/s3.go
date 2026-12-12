@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/middleware"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 type S3Config struct{ Endpoint, Region, Bucket, Prefix, AccessKey, SecretKey string }
@@ -72,6 +74,26 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, int64, error) 
 	}
 	return out.Body, aws.ToInt64(out.ContentLength), nil
 }
+
+func (s *S3) GetRange(ctx context.Context, key string, offset, length int64) (io.ReadCloser, int64, error) {
+	if !validRange(offset, length) {
+		return nil, 0, ErrRange
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(s.key(key)),
+		Range: aws.String(fmt.Sprintf("bytes=%d-%d", offset, offset+length-1)),
+	})
+	if err != nil {
+		return nil, 0, s3Error(err)
+	}
+	response, ok := middleware.GetRawResponse(out.ResultMetadata).(*smithyhttp.Response)
+	if !ok {
+		out.Body.Close()
+		return nil, 0, fmt.Errorf("missing S3 range response")
+	}
+	return remoteRange(out.Body, response.StatusCode, aws.ToString(out.ContentRange), aws.ToInt64(out.ContentLength), offset, length)
+}
+
 func (s *S3) List(ctx context.Context, prefix string) ([]Entry, error) {
 	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: aws.String(s.bucket), Prefix: aws.String(s.key(prefix))})
 	out := []Entry{}

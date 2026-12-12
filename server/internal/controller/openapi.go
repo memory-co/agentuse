@@ -14,6 +14,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
+	"github.com/memory-co/agentuse/server/internal/service/file"
 )
 
 // Huma registers documentation routes through the same router as business routes.
@@ -199,6 +200,42 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		op.Responses["413"] = jsonResponse(413, apiErrorBody{})
 		op.Responses["415"] = jsonResponse(415, apiErrorBody{})
 	}
+
+	bindPreview := func(base, tag, label string, access apiAccess) {
+		preview := func(kind, summary string, model any, status int, params ...*huma.Param) *huma.Operation {
+			path, id := base+"/preview", "preview-"+tag
+			if kind != "" {
+				path += "/" + kind
+				id += "-" + kind
+			}
+			op := bind("GET", path, id, label+summary, tag, access, nil, model, status, s.filePreview(kind), params...)
+			if kind == "text" || kind == "zip" {
+				op.Responses["422"] = jsonResponse(422, apiErrorBody{})
+			}
+			op.Responses["503"] = jsonResponse(503, apiErrorBody{})
+			return op
+		}
+		zero, four, textMax, zipMax := 0.0, 4.0, float64(file.MaxTextLimit), float64(file.MaxZIPLimit)
+		preview("", "预览能力", file.PreviewInfo{}, 200)
+		preview("text", "分段读取 UTF-8 文本", file.TextChunk{}, 200,
+			query("offset", "从 0 开始的字节偏移，续读使用 next_offset", &huma.Schema{Type: "integer", Minimum: &zero, Default: 0}),
+			query("limit", "本段最多读取的字节数，4 到 262144", &huma.Schema{Type: "integer", Minimum: &four, Maximum: &textMax, Default: file.DefaultTextLimit}))
+		preview("zip", "分页浏览 ZIP 目录", file.ZIPPage{}, 200,
+			query("dir", "包内相对目录，默认根目录"), query("cursor", "同版本同目录的 next_cursor"),
+			query("limit", "每页 1 到 200 条", &huma.Schema{Type: "integer", Minimum: &one, Maximum: &zipMax, Default: file.DefaultZIPLimit}))
+		pdf := preview("pdf", "读取 PDF 字节范围", nil, 206,
+			&huma.Param{Name: "Range", In: "header", Required: true, Description: "bytes=start-end，最多 1 MiB", Schema: &huma.Schema{Type: "string"}})
+		pdf.Responses["206"].Content = map[string]*huma.MediaType{"application/pdf": {Schema: binary}}
+		pdf.Responses["206"].Headers = map[string]*huma.Header{
+			"Accept-Ranges":  {Schema: &huma.Schema{Type: "string", Enum: []any{"bytes"}}},
+			"Content-Length": {Schema: positiveInteger},
+			"Content-Range":  {Schema: &huma.Schema{Type: "string"}, Description: "bytes start-end/size"},
+		}
+		pdf.Responses["416"] = jsonResponse(416, apiErrorBody{})
+		pdf.Responses["416"].Headers = map[string]*huma.Header{"Content-Range": {Schema: &huma.Schema{Type: "string"}, Description: "bytes */size"}}
+	}
+	bindPreview("/api/conversations/{id}/attachments/{attachment_id}", "attachment", "会话附件", attachment)
+	bindPreview("/api/assets/{id}/versions/{version}", "asset", "资产版本", resource)
 
 	emailLogin := bind("POST", "/api/login/email", "email-login", "使用邮箱和密码登录，或完成首次改密", "auth", public, emailLoginBody{}, emailLoginResult{}, 200, s.handleEmailLogin)
 	emailLogin.Description = "首次使用一次性密码时返回 password_change_required，不建立会话。带同一凭据及 new_password 再提交后，一次性密码失效，Server 设置 HttpOnly 会话 Cookie。未预设邮箱的初始管理员使用 setup=true，并在设置密码时提交 email。"

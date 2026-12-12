@@ -20,6 +20,7 @@
     "cmdk": "^1.1.1",
     "lucide-react": "^0.454.0",
     "openapi-fetch": "0.17.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

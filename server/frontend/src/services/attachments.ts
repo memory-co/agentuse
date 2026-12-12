@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { defaultPathSerializer } from 'openapi-fetch';
-import { ApiError, api, apiData, downloadFile, fetchFile, multipartBody } from '@/api/client';
+import { ApiError, api, apiData, downloadFile, multipartBody } from '@/api/client';
 import type { paths } from '@/api/schema';
 import { workspaceAPIPath } from '@/lib/workspace';
 import { clearCurrentUser } from '@/lib/query';
@@ -11,8 +11,6 @@ const attachmentsPath = '/api/conversations/{id}/attachments';
 type Upload = paths[typeof attachmentsPath]['post'];
 type AttachmentPage = paths[typeof attachmentsPath]['get']['responses'][200]['content']['application/json'];
 type UploadedAttachment = Upload['responses'][201]['content']['application/json'];
-const previewKey = (fileId: string) => ['attachment-preview', fileId] as const;
-
 export function attachmentListQuery(conversationId: string) {
   return { queryKey: ['attachments', conversationId] as const, exact: true };
 }
@@ -40,28 +38,6 @@ async function listAttachments(conversationId: string, signal: AbortSignal): Pro
     cursor = page.next_cursor;
   } while (cursor);
   return out;
-}
-
-export function attachmentPreviewKind(file: Attachment) {
-  const image = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.content_type);
-  const text = file.content_type.startsWith('text/') || /application\/(json|xml)/.test(file.content_type);
-  if (file.size_bytes > (image ? 16 * 1024 * 1024 : 512 * 1024)) return 'tooLarge';
-  if (image) return 'image';
-  return text ? 'text' : 'noPreview';
-}
-
-export function useAttachmentPreview(file: Attachment) {
-  const kind = attachmentPreviewKind(file);
-  const query = useQuery({
-    queryKey: previewKey(file.id),
-    enabled: kind === 'image' || kind === 'text',
-    staleTime: Infinity,
-    queryFn: async ({ signal }) => {
-      const response = await fetchFile(file.download_path, signal);
-      return kind === 'image' ? response.blob() : response.text();
-    },
-  });
-  return { kind, query };
 }
 
 export function uploadAttachment(conversationId: string, file: File, progress: (percent: number) => void, workspace: string): Promise<UploadedAttachment> {
@@ -99,8 +75,7 @@ export function useDeleteAttachment(conversationId: string) {
     mutationFn: (file: Attachment) => apiData(api.DELETE('/api/conversations/{id}/attachments/{attachment_id}', {
       params: { path: { id: conversationId, attachment_id: file.id } },
     })),
-    onSuccess: (_, file) => {
-      queryClient.removeQueries({ queryKey: previewKey(file.id), exact: true });
+    onSuccess: () => {
       invalidateAttachmentList(queryClient, conversationId);
     },
   });

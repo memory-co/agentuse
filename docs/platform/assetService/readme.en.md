@@ -47,5 +47,6 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Collect | `POST /assets` with `kind=file`, `conversation_id`, `attachment_id` and optional `name` |
 | List versions, publish | `GET /assets/{id}/versions`, `POST /assets/{id}/versions` with `base_version` |
 | Read or download a version | `GET /assets/{id}/versions/{version}`, `GET /assets/{id}/versions/{version}/content` |
+| [Preview a version](../fileService/readme.en.md#file-previews) | Check `GET /assets/{id}/versions/{version}/preview`, then request `/preview/text`, `/preview/zip` or `/preview/pdf` as needed |
 
 **Upgrade Server and Client together.** Back up the database and file store first. Use a fresh database or migrate the schema and data manually. There is no automatic conversion of skill tables or bindings. Republish assets and configure Agents when starting fresh.

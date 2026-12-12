@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Database, FileText, GitBranch, Sparkles } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { FilePreview } from '@/components/FilePreview';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
 import { useFilterPeople } from '@/services/users';
@@ -91,6 +92,7 @@ function AssetDetails({ item, editable, onDelete }: { item: Asset; editable: boo
   const remove = useDropAsset(item.id);
   const publish = usePublishAssetVersion(item.id);
   const [base, setBase] = useState<AssetVersion>();
+  const [preview, setPreview] = useState<AssetVersion>();
   const [file, setFile] = useState<File>();
   const download = useMutation({
     mutationFn: (version: AssetVersion) => downloadFile(version.download_path, version.filename),
@@ -127,9 +129,22 @@ function AssetDetails({ item, editable, onDelete }: { item: Asset; editable: boo
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{version.size_bytes.toLocaleString(locale)} B · {fmtTime(version.created_at)}</p>
         </div>
+        <Button size="sm" variant="outline" onClick={() => setPreview(version)}>{t('preview.open')}</Button>
         <Button size="sm" variant="outline" disabled={download.isPending} onClick={() => download.mutate(version)}>{t('attachment.download')}</Button>
       </li>)}
     </ul>}
+    <Dialog open={!!preview} onOpenChange={open => { if (!open) setPreview(undefined); }}>
+      <DialogContent className="flex h-[85dvh] max-h-none w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+        {preview && <>
+          <div className="flex shrink-0 items-center gap-3 border-b py-3 pl-4 pr-12">
+            <DialogTitle className="min-w-0 flex-1 truncate text-sm">{preview.filename} · v{preview.version}</DialogTitle>
+            <Button size="sm" variant="outline" disabled={download.isPending} onClick={() => download.mutate(preview)}>{t('attachment.download')}</Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto bg-muted/10"><FilePreview key={preview.id} file={preview} /></div>
+          {download.isError && <ErrorState error={download.error} />}
+        </>}
+      </DialogContent>
+    </Dialog>
     {(remove.isError || download.isError) && <ErrorState error={remove.error ?? download.error} />}
   </section>;
 }

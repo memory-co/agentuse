@@ -42,7 +42,9 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 type APIPath<M extends Method> = ClientPathsWithMethod<typeof transport, M>;
 type ParseOption<Operation> = Operation extends { responses: { 200: { content: Record<string, Blob> } } }
   ? { parseAs: 'blob' }
-  : { parseAs?: never };
+  : Operation extends { responses: { 206: { content: Record<string, Blob> } } }
+    ? { parseAs: 'arrayBuffer' }
+    : { parseAs?: never };
 type APIResponse<M extends Method, P extends APIPath<M>> = FetchResponse<NonNullable<paths[P][M]>, ParseOption<paths[P][M]>, `${string}/${string}`>;
 type APIOptions<M extends Method, P extends APIPath<M>> = Omit<FetchOptions<paths[P][M]>, 'parseAs'> & ParseOption<paths[P][M]>;
 type APIArguments<M extends Method, P extends APIPath<M>> = undefined extends MaybeOptionalInit<paths[P], M>
