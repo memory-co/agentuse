@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -341,6 +342,20 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 		}
 	}
 	coordinator, finishAssignment := accept(parent.Message.ID, "assigned")
+	rootID := parent.Conversation.ID
+	const plan = "## 交付计划\n\n- 验收子会话结果"
+	if got, err := coordinator.GetCoordinationPlan(ctx, rootID); err != nil || got.AgentID != f.agent || got.Markdown != "" {
+		t.Fatal("initial plan", got, err)
+	}
+	if err := human.SetCoordinationPlan(ctx, rootID, plan); !sdk.IsStatus(err, 403) {
+		t.Fatal("human wrote manager plan", err)
+	}
+	if err := coordinator.SetCoordinationPlan(ctx, rootID, strings.Repeat("x", sdk.MaxCoordinationPlanBytes+1)); !sdk.IsStatus(err, 400) {
+		t.Fatal("oversized plan", err)
+	}
+	if err := coordinator.SetCoordinationPlan(ctx, rootID, plan); err != nil {
+		t.Fatal(err)
+	}
 	child, err := coordinator.CreateConversation(ctx, "", sdk.CreateConversationRequest{
 		ParentConversationID: parent.Conversation.ID, Prompt: "Execute", Executor: 1,
 	})
@@ -355,6 +370,11 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 		t.Fatal("unfinished round can be resolved", err)
 	}
 	leaf, finishChild := accept(child.Message.ID, "child-first")
+	for _, target := range []string{id, rootID} {
+		if err := leaf.SetCoordinationPlan(ctx, target, "child"); !sdk.IsStatus(err, 403) {
+			t.Fatal("child wrote plan", target, err)
+		}
+	}
 	if _, err = leaf.ResolveChildConversation(ctx, id, 1); !sdk.IsStatus(err, 403) {
 		t.Fatal("leaf can resolve itself with the creator's Agent ID", err)
 	}
@@ -363,6 +383,22 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 		t.Fatal(err)
 	}
 	peer, _ := accept(peerInput.Message.ID, "peer")
+	if got, err := peer.GetCoordinationPlan(ctx, rootID); err != nil || got.AgentID != peerAgent.ID || got.Markdown != "" {
+		t.Fatal("mixed plans", got, err)
+	}
+	if err := peer.SetCoordinationPlan(ctx, rootID, "Review"); err != nil {
+		t.Fatal(err)
+	}
+	reader := sdk.New(f.e.ts.URL, memberToken)
+	if plans, err := reader.ListCoordinationPlans(ctx, rootID); err != nil || len(plans) != 2 {
+		t.Fatal("workspace plans", plans, err)
+	}
+	if err := peer.SetCoordinationPlan(ctx, rootID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if plans, err := reader.ListCoordinationPlans(ctx, rootID); err != nil || len(plans) != 1 || plans[0].AgentID != f.agent || plans[0].Markdown != plan {
+		t.Fatal("clear peer plan", plans, err)
+	}
 	finishAssignment()
 	var shared sdk.ConversationDetail
 	if code := f.e.req(memberToken, "GET", parentPath, nil, &shared).StatusCode; code != 200 || len(shared.Messages) == 0 {
@@ -390,6 +426,15 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 		t.Fatal("ended run can resolve a child", err)
 	}
 	reviewer, _ := accept(first.Rounds[0].ParentMessageID, "review-notice")
+	if err := coordinator.SetCoordinationPlan(ctx, rootID, "stale"); !sdk.IsStatus(err, 403) {
+		t.Fatal("ended run wrote plan", err)
+	}
+	if got, err := reviewer.GetCoordinationPlan(ctx, rootID); err != nil || got.Markdown != plan {
+		t.Fatal("lost plan between runs", got, err)
+	}
+	if err := reviewer.SetCoordinationPlan(ctx, rootID, "Reviewed"); err != nil {
+		t.Fatal(err)
+	}
 	executors, err := reviewer.ListConversationExecutors(ctx, parent.Conversation.ID)
 	if err != nil || len(executors) != 1 || executors[0].Completed != 1 || executors[0].Failed != 0 {
 		t.Fatal("manager did not see the completed executor run", executors, err)

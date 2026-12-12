@@ -34,6 +34,14 @@ A single conversation uses a randomly selected executor from each Agent's pool, 
 
 An Issue and a Conversation can start independently and be linked later. The conversation response includes the linked `issue_id`. A closed Issue pauses new dispatches from its conversation. [Item service and binding API](../itemService/readme.en.md)
 
+#### Coordination plans
+
+Each manager in a collaborative root keeps a shared Markdown plan across runs. Before assigning or reviewing work, the manager reads its plan with `context conversation plan get`. It records objectives, child IDs, assignments, brief selection criteria, acceptance checks, results and next steps. Omit credentials and private reasoning.
+
+[The service](../../../server/internal/service/conversation/plans.go) identifies the binding from the active manager run. Only that manager can replace its plan with `context conversation plan set --file plan.md`. The workspace-relative file must contain at most 64 KiB of UTF-8 text. Plans start empty. An empty file clears the plan. Only the latest version is stored.
+
+Workspace members can read nonempty plans in the root conversation’s resources panel. Changes refresh the panel without adding chat messages or unread notifications. The server tracks actual assignments and reports separately, so editing the plan leaves delegation and item comment replies unchanged.
+
 ### Conversation members and inbox
 
 Workspace members can read messages, files and run events in all conversations and their children, even without a linked item or conversation membership. The creator owns the top-level conversation and can add or remove members from the same workspace. Conversation members can send messages and upload files. Child conversations inherit the root membership. `to_user_ids` selects the recipients of an individual message. The owner and workspace administrators can manage conversation state and execution. Linking an item lets workspace members mention agents through item comments.
@@ -51,6 +59,8 @@ Each table name links to its Go model. The [initial schema](../../../server/inte
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
 | [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | Root conversation ownership, membership, and join time |
 | [`inbox`](../../../server/internal/database/models/inbox.go) | `(workspace_id, conversation_id, user_id)` | Last activity in milliseconds, latest incoming message sequence, and read cursor |
+| [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | Pinned version and runtime, plus a separately editable `coordination_plan` for each root manager |
+| [`conversation_run_delegations`](../../../server/internal/database/models/conversation_run_delegations.go) | `(parent_run_id, child_conversation_id, child_round_seq)` | Links the assigning run to a child round. The server fills in `report_message_id` on delivery so [item comments](../../../server/internal/service/item/comment_replies.go) can follow the review and publish the reply |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |
 | [`conversation_rounds`](../../../server/internal/database/models/conversation_rounds.go) | `(conversation_id, seq)`, `start_message_seq`, `end_message_seq` | Fixed message range and at most one active round per conversation |
 
@@ -67,6 +77,8 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Scenario | Method and path |
 | --- | --- |
 | Create or list conversations | `POST /conversations`, `GET /conversations`. Use `?parent_conversation_id={id}` to list children, or set the parent ID and `executor` index when creating a child |
+| Read or replace the active manager’s plan with `{"markdown":"…"}` | `GET /conversations/{id}/plan`, `PUT /conversations/{id}/plan` |
+| List nonempty plans for workspace readers | `GET /conversations/{id}/plans` |
 | List executors and their run statistics for the coordinator | `GET /conversations/{id}/executors` |
 | Read a conversation or round | `GET /conversations/{id}`, optionally with `?view=summary` or `?round={seq}` |
 | Members | `GET /conversations/{id}/members`. The owner can use `GET /conversations/{id}/member-candidates` and `PUT` or `DELETE /conversations/{id}/members/{user_id}` |

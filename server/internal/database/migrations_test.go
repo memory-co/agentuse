@@ -293,6 +293,10 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 	if err := db.db.Create(&models.User{ID: "old", Name: "old", Email: "old@example.test", TokenHash: "legacy-test", CreatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// Reproduce a history containing only the previous baseline.
+	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id<>?", InitialMigration).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, previous := range []string{"0001_initial", "0001_v4_run_file_outputs"} {
 		if err := db.db.Exec("UPDATE schema_migrations SET id=?", previous).Error; err != nil {
 			t.Fatal(err)

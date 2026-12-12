@@ -9,7 +9,7 @@ import { LoadingScope } from '@/components/PaneLoading';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleCheck, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
+import { Bot, ChevronRight, CircleCheck, ClipboardList, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -25,7 +25,7 @@ import { canUseInNamespace, canUse } from '@/services/permissions';
 import { useAgents } from '@/services/agents';
 import { useAttachments } from '@/services/attachments';
 import {
-  createConversation, isInvalidConversationRound, sendConversationMessage, useCanManageConversation, useChildren, useConversation,
+  createConversation, isInvalidConversationRound, sendConversationMessage, useCanManageConversation, useChildren, useConversation, useCoordinationPlans,
   useConversationMembers, useMarkInboxRead,
   type ConversationScope,
 } from '@/services/conversations';
@@ -339,6 +339,7 @@ function ConversationResources({ conversation, open, onOpenFiles, onOpenChild }:
   const collaborative = conversation.mode === 'collaborative';
   const files = useAttachments(conversation.id, open);
   const children = useChildren(conversation.id, open && collaborative);
+  const plans = useCoordinationPlans(conversation.id, open && collaborative);
   return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
       <section className="p-3">
         <header className="mb-1 flex items-center justify-between gap-2 px-1">
@@ -358,6 +359,21 @@ function ConversationResources({ conversation, open, onOpenFiles, onOpenChild }:
             </li>)}
           </ul> : <p className="px-1 py-2 text-xs text-muted-foreground">{t('attachment.empty')}</p>}
       </section>
+      {collaborative && <section className="border-t p-3" data-coordination-plans={conversation.id}>
+        <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold">
+          <ClipboardList className="size-4 text-muted-foreground" />{t('nest.plans')}
+        </h2>
+        {plans.isPending ? open && <Loading /> : plans.isError ? <ErrorState error={plans.error} /> :
+          plans.data.length ? plans.data.map(plan => (
+            <details key={plan.agent_id} open className="group min-w-0 rounded-md">
+              <summary className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm font-medium hover:bg-accent">
+                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground group-open:rotate-90" />
+                <span className="truncate" title={plan.agent_id}>{plan.agent_name || plan.agent_id}</span>
+              </summary>
+              <Markdown density="compact" className="mx-2 my-1 max-h-72 overflow-auto border-l pl-3 text-sm">{plan.markdown}</Markdown>
+            </details>
+          )) : <p className="px-1 py-2 text-xs text-muted-foreground">{t('nest.noPlans')}</p>}
+      </section>}
       {collaborative && <section className="border-t p-3" data-conversation-children={conversation.id}>
         <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold">
           <MessagesSquare className="size-4 text-muted-foreground" />{t('nest.children')}

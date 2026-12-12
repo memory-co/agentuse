@@ -327,12 +327,16 @@ agentuse conversation cancel CONVERSATION_ID RUN_ID
 Server 创建 conversation 时指定 `mode=single`（默认）或 `collaborative`。单体模式自己执行，协作模式负责拆分子会话、协调和汇总；子会话固定 single，最多两层。Agent 无需 Server 地址、令牌或父会话 ID，直接使用执行环境中的 `context`：
 
 ```bash
+context conversation plan get
 context conversation executors
 context conversation create --title "搜索接口" --executor 1 "实现并测试接口"
 context conversation list
 context conversation read CHILD_ID
 context conversation send CHILD_ID "使用游标分页"
+context conversation plan set --file plan.md
 ```
+
+管理者用 `plan get` 读取自己在当前父会话的协调计划。`plan set` 用工作目录内的 UTF-8 文件替换整份计划，最多 64 KiB，空文件可清空。派发后记录子会话 ID、目标、分工和验收条件，收到回报后更新结果和下一步。工作区成员可见，请勿写入密钥。
 
 上述能力仅 collaborative 顶层可用。创建/发送含 Agent 收件人的输入时，JSON 返回 `round.seq`。收到 Server 的子会话通知后，按通知的来源和轮次读取：
 

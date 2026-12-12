@@ -20,7 +20,7 @@ import (
 
 func readBinding(ctx context.Context, tx *gorm.DB, conversation, agent string) (models.ConversationAgentBinding, error) {
 	var binding models.ConversationAgentBinding
-	err := tx.WithContext(ctx).Take(&binding, "workspace_id=? AND conversation_id=? AND agent_id=?", workspace.ID(ctx), conversation, agent).Error
+	err := tx.WithContext(ctx).Omit("CoordinationPlan").Take(&binding, "workspace_id=? AND conversation_id=? AND agent_id=?", workspace.ID(ctx), conversation, agent).Error
 	return binding, err
 }
 

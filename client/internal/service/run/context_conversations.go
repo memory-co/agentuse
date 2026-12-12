@@ -38,6 +38,19 @@ func (c *ExecutionContext) ConversationClient(ctx context.Context) (*sdk.Client,
 	return client, err
 }
 
+// PlanClient verifies the manager against its own plan without fetching chat history.
+// As with other context commands, only the initial read can be retried.
+func (c *ExecutionContext) PlanClient(ctx context.Context) (*sdk.Client, sdk.CoordinationPlan, error) {
+	client, err := c.executionSourceClient()
+	if err != nil {
+		return nil, sdk.CoordinationPlan{}, err
+	}
+	plan, err := waitForExecutionRead(ctx, func() (sdk.CoordinationPlan, error) {
+		return client.GetCoordinationPlan(ctx, c.ConversationID)
+	})
+	return client, plan, err
+}
+
 func (c *ExecutionContext) IssueClient(ctx context.Context) (*sdk.Client, sdk.IssueDetail, error) {
 	client, err := c.executionSourceClient()
 	if err != nil {

@@ -13,8 +13,8 @@ func TestInitialSchema(t *testing.T) {
 	}
 	defer db.Close()
 	var ids []string
-	if err := db.db.Table("schema_migrations").Pluck("id", &ids).Error; err != nil || len(ids) != 1 || ids[0] != InitialMigration {
-		t.Fatalf("expected one initial migration, got %v: %v", ids, err)
+	if err := db.db.Table("schema_migrations").Order("id").Pluck("id", &ids).Error; err != nil || len(ids) != len(migrations()) || ids[0] != InitialMigration {
+		t.Fatalf("expected migrations starting with the baseline, got %v: %v", ids, err)
 	}
 	m := db.db.Migrator()
 	for _, table := range []string{

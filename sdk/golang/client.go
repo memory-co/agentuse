@@ -286,6 +286,22 @@ func (c *Client) ListChildren(ctx context.Context, user, parent string) ([]Conve
 	err := c.do(ctx, user, "GET", "/api/conversations?parent_conversation_id="+url.QueryEscape(parent), nil, &out)
 	return out, err
 }
+func (c *Client) GetCoordinationPlan(ctx context.Context, conversation string) (CoordinationPlan, error) {
+	var out CoordinationPlan
+	err := c.do(ctx, "", "GET", "/api/conversations/"+esc(conversation)+"/plan", nil, &out)
+	return out, err
+}
+
+func (c *Client) SetCoordinationPlan(ctx context.Context, conversation, markdown string) error {
+	return c.do(ctx, "", "PUT", "/api/conversations/"+esc(conversation)+"/plan", SetCoordinationPlanRequest{Markdown: &markdown}, nil)
+}
+
+func (c *Client) ListCoordinationPlans(ctx context.Context, conversation string) ([]CoordinationPlan, error) {
+	var out []CoordinationPlan
+	err := c.do(ctx, "", "GET", "/api/conversations/"+esc(conversation)+"/plans", nil, &out)
+	return out, err
+}
+
 func (c *Client) ListConversationExecutors(ctx context.Context, conversation string) ([]ConversationExecutor, error) {
 	out := []ConversationExecutor{}
 	err := c.do(ctx, "", "GET", "/api/conversations/"+esc(conversation)+"/executors", nil, &out)

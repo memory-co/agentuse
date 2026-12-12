@@ -323,6 +323,9 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 		child, e := c.GetConversation(ctx, user, childID)
 		return e == nil && len(child.Runs) == 1 && child.Runs[0].Status == "running"
 	})
+	if plans, err := c.ListCoordinationPlans(ctx, parent.Conversation.ID); err != nil || len(plans) != 1 || plans[0].AgentID != "native" || plans[0].Markdown != "## Assignment\nnest-execute-hold "+release {
+		t.Fatal("coordinator plan", plans, err)
+	}
 	if err = os.WriteFile(release, []byte("finish"), 0600); err != nil {
 		t.Fatal(err)
 	}

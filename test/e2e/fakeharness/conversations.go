@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 
@@ -18,12 +19,26 @@ func contextCommand(args ...string) ([]byte, error) {
 	return b, nil
 }
 func contextConversationSpawn(executor, prompt string) ([]byte, error) {
+	if err := os.WriteFile("plan.md", []byte("## Assignment\n"+prompt), 0600); err != nil {
+		return nil, err
+	}
+	if b, err := contextCommand("conversation", "plan", "set", "--file", "plan.md"); err != nil {
+		return b, err
+	}
 	if b, err := contextCommand("conversation", "executors"); err != nil {
 		return b, err
 	}
 	return contextCommand("conversation", "create", "--title", "Child execution", "--executor", executor, prompt)
 }
 func contextConversationReviewNotification(instructions string) ([]byte, error) {
+	data, err := contextCommand("conversation", "plan", "get")
+	if err != nil {
+		return data, err
+	}
+	var plan agentuse.CoordinationPlan
+	if json.Unmarshal(data, &plan) != nil || plan.Markdown == "" {
+		return data, fmt.Errorf("missing manager assignment on review")
+	}
 	match := regexp.MustCompile(`context conversation read ([a-z0-9-]+) --round ([0-9]+)`).FindStringSubmatch(instructions)
 	if len(match) != 3 {
 		return nil, fmt.Errorf("missing child round reference")

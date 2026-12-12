@@ -1,7 +1,7 @@
 import type { QueryClient, QueryFilters } from '@tanstack/react-query';
 import { agentChangeQueries } from '@/services/agents';
 import { attachmentListQuery } from '@/services/attachments';
-import { conversationChangeQueries, inboxQuery } from '@/services/conversations';
+import { conversationChangeQueries, coordinationPlansKey, inboxQuery } from '@/services/conversations';
 import { harnessCatalogQuery } from '@/services/harnesses';
 import { itemInboxQuery, itemTagChangeQueries } from '@/services/issues';
 import { deviceChangeQuery } from '@/services/devices';
@@ -28,6 +28,7 @@ function queriesForChange(change: Change): QueryFilters[] {
         ...(issueId ? [{ queryKey: ['issues'] }, itemInboxQuery] : []),
       ];
     }
+    case 'coordination_plans': return id ? [{ queryKey: coordinationPlansKey(id) }] : [];
     case 'attachments': return id ? [attachmentListQuery(id), { queryKey: ['assets'] }] : [];
     case 'issues': return [{ queryKey: ['issues'] }, itemInboxQuery];
     case 'agents': return agentChangeQueries(id);

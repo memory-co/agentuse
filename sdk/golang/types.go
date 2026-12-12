@@ -256,6 +256,18 @@ type ConversationRound struct {
 	ParentDeliveryError string `json:"parent_delivery_error,omitempty"`
 }
 
+const MaxCoordinationPlanBytes = 64 << 10
+
+type CoordinationPlan struct {
+	AgentID   string `json:"agent_id"`
+	AgentName string `json:"agent_name"`
+	Markdown  string `json:"markdown"`
+}
+
+type SetCoordinationPlanRequest struct {
+	Markdown *string `json:"markdown" nullable:"false"`
+}
+
 type ConversationDetail struct {
 	Rounds       []ConversationRound `json:"rounds" nullable:"false"`
 	Runs         []Run               `json:"runs" nullable:"false"`

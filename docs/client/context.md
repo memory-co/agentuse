@@ -172,12 +172,16 @@ exit
 創建 conversation 時 mode 為 single（默認）或 collaborative；前者直接執行，後者負責拆分、協調、匯總。協作根對話可使用：
 
 ```bash
+context conversation plan get
 context conversation executors
 context conversation create --title "API" --executor 1 "Implement the API"
 context conversation list
 context conversation read CHILD_ID
 context conversation send CHILD_ID "Use cursor pagination"
+context conversation plan set --file plan.md
 ```
+
+管理者用 `plan get` 讀取自己在目前父對話的協調計畫。`plan set` 用工作目錄內的 UTF-8 檔案替換整份計畫，最多 64 KiB，空檔案可清空。派發後記錄子對話 ID、目標、分工與驗收條件，收到回報後更新結果與下一步。工作區成員可見，請勿寫入密鑰。
 
 每個子對話承載一個原始獨立目標及其產物。新的獨立目標必須用 `create` 新建子對話；同一 Agent 可以執行多個子對話，相同 Agent、倉庫或工具，以及舊子對話已空閒或完成，都不能作為復用它處理新目標的理由。`send` 僅用於原目標的澄清、補充要求、修正、驗收反饋和重試。協調者應把子對話 ID 與原目標一起記錄；無法確定是否屬於原目標時，優先新建，並在首條交辦中帶上相關事實和產物引用。例如，另一篇文章需新建子對話，同一篇文章的修改仍可續用原對話。
 

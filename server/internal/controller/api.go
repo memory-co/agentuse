@@ -462,6 +462,40 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, 201, out)
 }
+func (s *Server) handleListCoordinationPlans(w http.ResponseWriter, r *http.Request) {
+	plans, err := s.service.ConversationService.ListCoordinationPlans(r.Context(), currentUser(r), r.PathValue("id"))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, 200, plans)
+}
+
+func (s *Server) handleCoordinationPlan(w http.ResponseWriter, r *http.Request) {
+	source := currentSource(r)
+	if source == nil {
+		writeErr(w, 403, "active coordinator required")
+		return
+	}
+	var in agentuse.SetCoordinationPlanRequest
+	if r.Method == http.MethodPut {
+		if readMessageJSON(r, &in) != nil || in.Markdown == nil {
+			writeErr(w, 400, "markdown is required")
+			return
+		}
+	}
+	plan, err := s.service.ConversationService.CoordinationPlan(r.Context(), *source, r.PathValue("id"), in.Markdown)
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	if r.Method == http.MethodPut {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, 200, plan)
+}
+
 func (s *Server) handleConversationExecutors(w http.ResponseWriter, r *http.Request) {
 	source := currentSource(r)
 	if source == nil {

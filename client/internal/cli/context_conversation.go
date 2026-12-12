@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	runservice "github.com/memory-co/agentuse/client/internal/service/run"
 	"github.com/memory-co/agentuse/internal/command"
@@ -16,12 +18,18 @@ import (
 const conversationContextUsage = `context conversation — coordinate direct child conversations
 
 Available in a collaborative root conversation:
+  context conversation plan get
+  context conversation plan set --file plan.md
   context conversation executors
   context conversation create [--title TITLE] --executor N [--users IDS] MESSAGE
   context conversation list
   context conversation read CHILD_ID [--round N]
   context conversation send CHILD_ID MESSAGE
   context conversation resolve CHILD_ID --round N
+
+Your plan is shared with workspace readers. Keep a short Markdown summary of
+objectives, assignments, acceptance criteria, progress and next steps. Use a
+workspace-relative UTF-8 file (64 KiB max). An empty file clears your plan.
 
 Each child is dedicated to one original objective and its deliverables. Create a
 new child for every new independent objective, even when the Agent, repository,
@@ -71,11 +79,13 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	}
 	op := args[0]
 	fs := command.NewFlags("context conversation " + op)
-	title, users := "", ""
+	title, users, planFile := "", "", ""
 	var executor int
 	var round int64
 	switch op {
 	case "executors", "list":
+	case "plan":
+		fs.StringVar(&planFile, "file", "", "工作目录内的 Markdown 文件")
 	case "read", "resolve":
 		fs.Int64Var(&round, "round", 0, "指定子会话轮次")
 	case "create":
@@ -112,6 +122,9 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	if err := command.Parse(fs, flags); err != nil {
 		return err
 	}
+	if op == "plan" && (len(values) != 1 || !(values[0] == "get" && fs.NFlag() == 0 || values[0] == "set" && planFile != "")) {
+		return command.UsageErr("context conversation plan get | plan set --file plan.md")
+	}
 	if (op == "executors" || op == "list") && len(values) != 0 {
 		return command.UsageErr("%s 不接受位置参数", op)
 	}
@@ -139,6 +152,23 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 	c, err := runservice.OpenExecutionContext(ctx, path, run)
 	if err != nil {
 		return err
+	}
+	if op == "plan" {
+		client, plan, err := c.PlanClient(ctx)
+		if err != nil {
+			return err
+		}
+		if values[0] == "get" {
+			return json.NewEncoder(os.Stdout).Encode(plan)
+		}
+		markdown, err := readCoordinationPlan(c.Workspace, planFile)
+		if err != nil {
+			return err
+		}
+		if err = client.SetCoordinationPlan(ctx, c.ConversationID, markdown); err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]bool{"saved": true})
 	}
 	client, err := c.ConversationClient(ctx)
 	if err != nil {
@@ -183,4 +213,21 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
+}
+
+func readCoordinationPlan(workspace, path string) (string, error) {
+	f, err := os.OpenInRoot(workspace, path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, sdk.MaxCoordinationPlanBytes+1))
+	if err != nil {
+		return "", err
+	}
+	markdown := string(data)
+	if len(markdown) > sdk.MaxCoordinationPlanBytes || !utf8.ValidString(markdown) || strings.ContainsRune(markdown, 0) {
+		return "", fmt.Errorf("协调计划须为不超过 64 KiB 的 UTF-8 文本，且不能包含空字符")
+	}
+	return markdown, nil
 }

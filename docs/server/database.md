@@ -47,7 +47,7 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 本次重置后的基线为 `0001_baseline`。**首次部署请使用空数据库和新的文件存储位置。** 旧数据库不能就地升级。请先备份旧数据库、文件和安全材料，使用 `--db` 指向新库，用 `--files-dir` 或 `--s3-prefix` 指定新存储位置。启动后重新创建成员、注册设备。回退时使用原版本和原备份。
 
-Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../../server/internal/database/migrations.go)。[0001_baseline.go](../../server/internal/database/0001_baseline.go) 使用 [GORM 模型](../../server/internal/database/models/) 一次建齐业务表和索引，写入 Default 空间和事务锁。初始化成功后，`schema_migrations` 只有一条记录。重启会跳过已完成的迁移，保留现有数据。
+Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../../server/internal/database/migrations.go)。[0001_baseline.go](../../server/internal/database/0001_baseline.go) 使用 [GORM 模型](../../server/internal/database/models/) 一次建齐业务表和索引，写入 Default 空间和事务锁。`0002_coordination_plan` 为已使用该基线的数据库补上管理者计划字段，新库已包含该字段。`schema_migrations` 记录每一步的完成状态。重启会跳过已完成的迁移，保留现有数据。
 
 未记录迁移的非空库或含未知迁移的数据库都会被拒绝。Server 不会自动删除表或重置数据。MySQL 的 DDL 会隐式提交，如果首次建表失败并留下部分表，排除原因后请用新的空库重新初始化。
 

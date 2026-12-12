@@ -9,12 +9,22 @@ import (
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
+
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // Add future migrations in order. A fresh installation starts at the current schema.
 func migrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		{ID: InitialMigration, Migrate: createInitialSchema},
+		{ID: "0002_coordination_plan", Migrate: func(db *gorm.DB) error {
+			// Fresh installations already create the column from the current model.
+			m := db.Migrator()
+			if m.HasColumn(&models.ConversationAgentBinding{}, "CoordinationPlan") {
+				return nil
+			}
+			return m.AddColumn(&models.ConversationAgentBinding{}, "CoordinationPlan")
+		}},
 	}
 }
 

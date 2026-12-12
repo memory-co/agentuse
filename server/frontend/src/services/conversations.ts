@@ -99,6 +99,16 @@ export function useCanManageConversation(conversation?: Conversation) {
   return !!conversation && (conversation.user_id === user?.id || workspace?.role === 'admin');
 }
 
+export const coordinationPlansKey = (id: string) => ['conversations', 'plans', id] as const;
+
+export function useCoordinationPlans(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: coordinationPlansKey(id),
+    queryFn: ({ signal }) => apiData(api.GET('/api/conversations/{id}/plans', { params: { path: { id } }, signal })),
+    enabled,
+  });
+}
+
 export function useChildren(parent: string, enabled = true) {
   return useQuery({
     queryKey: keys.children(parent),
