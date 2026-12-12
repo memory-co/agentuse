@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Asterisk, Check, ChevronDown, ChevronLeft, ChevronRight, Orbit, Pi, Triangle } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,18 +12,20 @@ type Runtime = { device_id: string; harness: string };
 export type RuntimeOptions = { devices?: Device[]; names: Map<string, string>; userID: string };
 
 const selectable = (cli: Harness) => cli.available && cli.enabled;
-const builtins = new Map([
-  ['agy', { name: 'Antigravity', icon: Triangle, color: 'text-blue-500' }],
-  ['claudecode', { name: 'Claude Code', icon: Asterisk, color: 'text-orange-600' }],
-  ['codex', { name: 'Codex', icon: Orbit, color: 'text-foreground' }],
-  ['pi', { name: 'Pi', icon: Pi, color: 'text-violet-500' }],
+// Match adapterarchive.Name: the Client reports the claudecode adapter as "claude".
+const adapterID = (id: string) => id === 'claude' ? 'claudecode' : id;
+const displayNames = new Map([
+  ['agy', 'Antigravity'], ['claudecode', 'Claude Code'], ['codex', 'Codex'], ['pi', 'Pi'],
 ]);
-const cliName = (id: string) => builtins.get(id)?.name ?? id;
+const cliName = (id: string) => displayNames.get(adapterID(id)) ?? id;
+const icons = import.meta.glob<string>('../../../../harnessctl/harness/*/icon.svg', {
+  eager: true, query: '?url', import: 'default',
+});
 
 function CliIcon({ id }: { id: string }) {
-  const builtin = builtins.get(id);
+  const src = icons[`../../../../harnessctl/harness/${adapterID(id)}/icon.svg`];
   return <span aria-hidden="true" title={cliName(id)} className="inline-grid size-[1.15em] shrink-0 place-items-center">
-    {builtin ? <builtin.icon className={cn('size-full', builtin.color)} strokeWidth={2.5} />
+    {src ? <img src={src} alt="" className="size-full object-contain" />
       : <span className="grid size-full place-items-center rounded-[3px] bg-secondary font-mono text-[0.8em] leading-none font-semibold uppercase">{Array.from(id)[0]}</span>}
   </span>;
 }

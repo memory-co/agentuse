@@ -8,6 +8,7 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY client/frontend/ client/frontend/
 COPY server/frontend/ server/frontend/
 COPY docs/ docs/
+COPY harnessctl/harness/ harnessctl/harness/
 COPY internal/workspace/item_icons.txt internal/workspace/item_icons.txt
 RUN npm run build --prefix client/frontend && npm run build --prefix server/frontend
 
