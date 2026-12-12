@@ -149,7 +149,11 @@ Check that a device you can use belongs to the current workspace and that the Cl
 
 1. 打开左侧 **设备**，点击 **添加设备** 并复制注册命令。
 2. 在执行任务的电脑上运行命令。设备在线后会显示 Client 版本和检测到的 Harness。
-3. 打开该设备的详情，启用所需执行器。随后可以在智能体配置里选择这台设备。`],
+3. 打开该设备的详情，启用所需执行器。随后可以在智能体配置里选择这台设备。
+
+## 筛选与保存视图
+
+默认列出你可见的所有设备。按状态、登记人和使用范围添加条件后，点击 **保存视图**。例如选「在线」和「工作区可用」，保存为「在线共享设备」。其他成员打开公共视图时，只能看到自己有权查看的设备。`],
       ['读取设备并管理 Harness', `## 接入设备管理 API
 
 - \`GET /api/workspaces/{workspace_id}/devices\` 读取工作区的设备列表。
@@ -167,7 +171,11 @@ ${apiDocs.zh}`],
 
 1. Open **Devices** from the sidebar, click **Add device**, and copy its registration command.
 2. Run it on the computer that will execute tasks. The online device reports the Client version and detected harnesses.
-3. Open the device details and enable the harnesses you need. You can then select the device when configuring an Agent.`],
+3. Open the device details and enable the harnesses you need. You can then select the device when configuring an Agent.
+
+## Filters and saved views
+
+The page starts with all devices you can see. Filter by status, owner and visibility, then choose **Save view**. For example, combine Online and Workspace to track shared devices currently online. A shared view respects each viewer’s access.`],
       ['List devices and manage harnesses', `## Use the Devices API
 
 - \`GET /api/workspaces/{workspace_id}/devices\` lists devices.

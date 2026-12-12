@@ -34,6 +34,8 @@ Deleting an asset or its source conversation retires the corresponding assets. T
 
 ### 4. API and upgrades
 
+The list accepts grouped `filters` for kind, owner and visibility. For collected files the effective visibility filter is `conversation`. [Saved views](../viewService/readme.en.md)
+
 Prefix paths with `/api/workspaces/{workspace_id}`. Uploads use the multipart `file` field and respect `attachment-max-bytes`.
 
 | Operation | Method and path |

@@ -60,9 +60,37 @@ func (s *Service) withHead(ctx context.Context, db *gorm.DB, user sdk.User) *gor
 		Where("f.file_sha256 IS NOT NULL").Where(file.CurrentVersion)
 }
 
-func (s *Service) List(ctx context.Context, user sdk.User) ([]sdk.Asset, error) {
+func (s *Service) List(ctx context.Context, user sdk.User, filters sdk.AssetFilterGroups) ([]sdk.Asset, error) {
+	if !filters.Valid() {
+		return nil, ErrInvalid
+	}
+	query := s.withHead(ctx, s.DB, user)
+	if len(filters) > 0 {
+		var groups []string
+		var args []any
+		for _, group := range filters {
+			var conditions []string
+			for _, c := range group {
+				switch c.Field {
+				case "kind", "owner":
+					conditions = append(conditions, "a."+c.Field+"=?")
+					args = append(args, c.Value)
+				case "visibility":
+					// A collected file inherits conversation access regardless of its stored default.
+					if c.Value == "conversation" {
+						conditions = append(conditions, "a.conversation_id<>''")
+					} else {
+						conditions = append(conditions, "a.conversation_id='' AND a.visibility=?")
+						args = append(args, c.Value)
+					}
+				}
+			}
+			groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+		}
+		query = query.Where("("+strings.Join(groups, " OR ")+")", args...)
+	}
 	items := []sdk.Asset{}
-	err := s.withHead(ctx, s.DB, user).Order("a.updated_at DESC,a.id DESC").Scan(&items).Error
+	err := query.Order("a.updated_at DESC,a.id DESC").Scan(&items).Error
 	return items, err
 }
 

@@ -37,7 +37,11 @@ func (s *Server) writeAsset(w http.ResponseWriter, status int, result any, err e
 
 func (s *Server) handleAssets(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		result, err := s.service.AssetService.List(r.Context(), currentUser(r))
+		filters, ok := readFilterGroups[sdk.AssetFilterGroups](w, r)
+		if !ok {
+			return
+		}
+		result, err := s.service.AssetService.List(r.Context(), currentUser(r), filters)
 		s.writeAsset(w, 200, result, err)
 		return
 	}

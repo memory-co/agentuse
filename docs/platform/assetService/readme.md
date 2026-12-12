@@ -34,6 +34,8 @@
 
 ### 4. 接口与升级
 
+列表支持通过 `filters` 按类型、登记人和可见范围组合筛选。会话收录的文件按 `visibility=conversation` 匹配。[保存视图](../viewService/readme.md)
+
 工作区前缀为 `/api/workspaces/{workspace_id}`。上传使用 multipart 的 `file` 字段，遵守 Server 的 `attachment-max-bytes`。
 
 | 操作 | 方法与路径 |

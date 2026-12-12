@@ -24,7 +24,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 登录、设备创建、重命名会话、回复 run 等 HTTP 请求体 | [api_types.go](../../server/internal/controller/api_types.go) |
 | 会话、消息、用户、设备和 Agent 请求及响应 | [sdk/golang/types.go](../../sdk/golang/types.go) |
 | 问题、正文版本、Update 及原消息引用 | [sdk/golang/issues.go](../../sdk/golang/issues.go) |
-| 条目及智能体视图、筛选条件、导航配置 | [views.go](../../sdk/golang/views.go) |
+| 条目、智能体、设备和资产视图、筛选条件、导航配置 | [views.go](../../sdk/golang/views.go) |
 | Run 明细、事件分页、Token 用量 | [runs.go](../../sdk/golang/runs.go)、[usage.go](../../sdk/golang/usage.go) |
 | 附件和分页、资产和 Agent 版本、Server 升级 | [attachments.go](../../sdk/golang/attachments.go)、[assets.go](../../sdk/golang/assets.go)、[resources.go](../../sdk/golang/resources.go)、[upgrades.go](../../sdk/golang/upgrades.go) |
 | 前端完整接口类型，按 HTTP 方法和路径或 `operationId` 查找 | [api/schema.ts](../../server/frontend/src/api/schema.ts) |
@@ -64,8 +64,11 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 ## 设备与执行器
 
+`GET /api/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`visibility`。例如 `[[{"field":"status","value":"online"},{"field":"visibility","value":"workspace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
+
 | 方法 | 路径 | 用途 |
 |---|---|---|
+| GET | `/api/devices/{id}` | 读取可见设备详情，不返回注册凭据 |
 | GET / POST | `/api/devices` | 列出设备 / 创建设备并返回私钥正文和注册命令 |
 | PATCH | `/api/devices/{id}/visibility` | 用 `{"visibility":"private"}` 或 `{"visibility":"workspace"}` 修改设备使用范围 |
 | GET | `/api/devices/latest-release` | 查询最新正式 Client 版本 |
@@ -116,6 +119,8 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 发布时提交完整配置及 `base_version_id`，可修改名称、设备、执行器、模型、指令及固定资产版本。冲突返回 409，相同配置返回已有版本。 [Agent 服务设计](../platform/agentService/readme.md)
 
 ## 资产
+
+资产列表的 `filters` 查询参数支持 `kind`、`owner` 和 `visibility`。例如 `[[{"field":"kind","value":"skill"}],[{"field":"visibility","value":"conversation"}]]` 匹配可读的技能或会话收录文件。[视图服务](../platform/viewService/readme.md)
 
 以下接口使用工作区前缀 `/api/workspaces/{workspace_id}`。
 

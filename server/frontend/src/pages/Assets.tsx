@@ -1,6 +1,8 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Catalog } from '@/components/Catalog';
+import { SavedResourcePage } from '@/components/SavedResourcePage';
+import { useListView } from '@/components/SavedViewPage';
+import { useFilterPeople } from '@/services/users';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -9,11 +11,11 @@ import { downloadFile, fetchFile } from '@/api/client';
 import { useLocale, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
-import { workspaceHref } from '@/lib/workspace';
+import { assetHref, workspaceHref } from '@/lib/workspace';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import { Textarea } from '@/components/ui/textarea';
 import { useAttachments } from '@/services/attachments';
-import { useAddAsset, useAssets, useAssetVersions, useDropAsset, usePublishAssetVersion, useUploadAsset, type Asset, type AssetVersion } from '@/services/assets';
+import { useAddAsset, useAsset, useAssets, useAssetVersions, useDropAsset, usePublishAssetVersion, useUploadAsset, type Asset, type AssetVersion } from '@/services/assets';
 import { useConversations } from '@/services/conversations';
 const kinds = ['file', 'skill', 'database', 'repository'] as const;
 const templates = {
@@ -21,26 +23,31 @@ const templates = {
   repository: { url: 'https://git.example.com/team/project.git', ref: 'main', credential_ref: 'git-reader' },
 };
 
-export function Assets({ me }: { me: User }) {
+export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: string }) {
   const t = useT();
-  const assets = useAssets();
+  const state = useListView('asset', viewKey);
+  const assets = useAssets(state.filters, !state.unresolved);
+  const detail = useAsset(state.unresolved ? '' : id, assets.data?.find(asset => asset.id === id));
+  const people = useFilterPeople(me);
   const [adding, setAdding] = useState(false);
   return <>
-    <Catalog title={t('nav.assets')} helpSection="assets" entries={assets.data ?? []} identify={item => item.id} name={item => item.name}
+    <SavedResourcePage state={state} userID={me.id} list={assets} detail={detail} error={people.error}
+      selected={id} href={id => assetHref({ id, viewKey })} name={item => item.name}
+      fields={[
+        { value: 'kind', label: t('v4.assetType'), choices: new Map(kinds.map(kind => [kind, t(`asset.${kind}`)])) },
+        { value: 'owner', label: t('v4.owner'), choices: people.names },
+        { value: 'visibility', label: t('asset.visibility'), choices: new Map([
+          ['private', t('asset.private')], ['workspace', t('asset.workspace')], ['conversation', t('asset.conversation')],
+        ]) },
+      ]}
       actions={<Button size="sm" onClick={() => setAdding(true)}>{t('v4.addAsset')}</Button>}
-      pending={assets.isPending}
-      empty={assets.isError ? <ErrorState error={assets.error} /> : undefined}
-      personal={[{ id: 'mine', label: t('v4.myAssets'), matches: item => item.owner === me.id }]}
-      shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...kinds.map(kind => ({
-        id: kind, label: t(`asset.${kind}`), matches: (item: Asset) => item.kind === kind,
-      }))]}
       columns={[
         { key: 'kind', label: t('v4.assetType'), compact: true, value: item => t(`asset.${item.kind}`) },
         { key: 'version', label: t('v4.version'), value: item => 'v' + item.current_version },
-        { key: 'visibility', label: t('agents.visibility'), value: item => t(`agents.visibility.${item.visibility}`) },
-        { key: 'owner', label: t('v4.owner'), value: item => item.owner === me.id ? t('v4.me') : item.owner },
+        { key: 'visibility', label: t('asset.visibility'), value: item => item.conversation_id ? t('asset.conversation') : t(`asset.${item.visibility}`) },
+        { key: 'owner', label: t('v4.owner'), value: item => people.names.get(item.owner) ?? item.owner },
       ]}
-      detail={item => <AssetDetails key={item.id} item={item} editable={item.owner === me.id || me.role === 'admin'} />}
+      renderDetail={(item, close) => <AssetDetails onDelete={close} key={item.id} item={item} editable={item.owner === me.id || me.role === 'admin'} />}
     />
     <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] overflow-y-auto">
       <DialogTitle>{t('v4.addAsset')}</DialogTitle>
@@ -74,7 +81,7 @@ function AssetContent({ kind, disabled, onChange, previous }: {
   </>;
 }
 
-function AssetDetails({ item, editable }: { item: Asset; editable: boolean }) {
+function AssetDetails({ item, editable, onDelete }: { item: Asset; editable: boolean; onDelete: () => void }) {
   const t = useT();
   const locale = useLocale();
   const versions = useAssetVersions(item.id);
@@ -90,7 +97,7 @@ function AssetDetails({ item, editable }: { item: Asset; editable: boolean }) {
       {editable && base === undefined && versions.data?.some(v => v.version === item.current_version) && <Button size="sm" onClick={() => { publish.reset(); setBase(versions.data?.find(v => v.version === item.current_version)); }}>{t('asset.publishVersion')}</Button>}
       {item.conversation_id && <a className="text-link underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.conversation_id))}>{t('asset.sourceConversation')}</a>}
       {editable && <Confirm title={t('common.delete')} description={t('asset.deleteDescription')}
-        action={t('common.delete')} onConfirm={() => remove.mutate()}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
+        action={t('common.delete')} onConfirm={() => remove.mutate(undefined, { onSuccess: onDelete })}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
     </div>
     {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
     {base !== undefined && <form className="grid gap-3 rounded-lg border p-3" onSubmit={event => {

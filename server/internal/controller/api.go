@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -209,12 +208,9 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 		}
 		sharedOnly = source.DeviceUserID != user.ID
 	}
-	var filters agentuse.AgentFilterGroups
-	if raw, ok := r.URL.Query()["filters"]; ok {
-		if len(raw) != 1 || json.Unmarshal([]byte(raw[0]), &filters) != nil || filters == nil {
-			writeErr(w, http.StatusBadRequest, "invalid agent filter groups")
-			return
-		}
+	filters, ok := readFilterGroups[agentuse.AgentFilterGroups](w, r)
+	if !ok {
+		return
 	}
 	var agents []agentuse.Agent
 	var err error
@@ -285,12 +281,35 @@ func (s *Server) writeDeviceSetup(w http.ResponseWriter, status int, device agen
 }
 
 func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
-	u := currentUser(r)
-	ds, err := s.service.DeviceService.ListDevices(r.Context(), u)
+	filters, ok := readFilterGroups[agentuse.DeviceFilterGroups](w, r)
+	if !ok {
+		return
+	}
+	ds, err := s.service.DeviceService.VisibleDevices(r.Context(), currentUser(r), "", filters)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
 	}
+	s.addDeviceUpgrades(r, ds)
+	writeJSON(w, http.StatusOK, ds)
+}
+
+func (s *Server) handleDeviceDetail(w http.ResponseWriter, r *http.Request) {
+	ds, err := s.service.DeviceService.VisibleDevices(r.Context(), currentUser(r), r.PathValue("id"), nil)
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	if len(ds) == 0 {
+		writeErr(w, http.StatusNotFound, "设备不存在")
+		return
+	}
+	s.addDeviceUpgrades(r, ds)
+	writeJSON(w, http.StatusOK, ds[0])
+}
+
+func (s *Server) addDeviceUpgrades(r *http.Request, ds []agentuse.Device) {
+	u := currentUser(r)
 	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
 		for i := range ds {
 			if u.IsAdmin() || ds[i].UserID == u.ID {
@@ -298,7 +317,6 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, ds)
 }
 
 func (s *Server) handleLatestClientRelease(w http.ResponseWriter, r *http.Request) {

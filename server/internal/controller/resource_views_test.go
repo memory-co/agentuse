@@ -1,0 +1,147 @@
+package controller
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+
+	sdk "github.com/memory-co/agentuse/sdk/golang"
+)
+
+func TestDeviceAndAssetSavedViews(t *testing.T) {
+	e := newEnv(t, Config{})
+	owner, token := e.user("creator", sdk.RoleUser)
+	_, other := e.user("reader", sdk.RoleUser)
+	const base = "/api/workspaces/default/views"
+	for _, tc := range []struct{ kind, field, value, invalid string }{
+		{"asset", "kind", "skill", "harness"},
+		{"device", "status", "online", "kind"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			path := base + "?kind=" + tc.kind
+			check := func(user string, want ...sdk.View) {
+				t.Helper()
+				var got []sdk.View
+				if code := e.req(user, "GET", path, nil, &got).StatusCode; code != 200 || len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {
+					t.Fatalf("views %d %+v, want %+v", code, got, want)
+				}
+			}
+			check(token)
+			check(other)
+			save := func(name string, shared bool) sdk.View {
+				t.Helper()
+				var v sdk.View
+				input := sdk.SaveView{Kind: tc.kind, Name: name, Public: shared, Config: json.RawMessage(`{"filters":[[{"field":"` + tc.field + `","value":"` + tc.value + `"}]]}`)}
+				if code := e.req(token, "POST", base, input, &v).StatusCode; code != 201 || v.Kind != tc.kind || v.Key == "" || v.Owner != owner.ID || v.Public != shared || v.Name != name || string(v.Config) != string(input.Config) {
+					t.Fatal(code, v)
+				}
+				return v
+			}
+			own, shared := save("Mine", false), save("Shared", true)
+			check(token, own, shared)
+			check(other, shared)
+			endpoint := base + "/" + shared.Key
+			if e.code(other, "DELETE", endpoint, nil) != 404 || e.code(other, "PATCH", endpoint, `{"filters":[]}`) != 404 {
+				t.Fatal("member modified another user's view")
+			}
+			for _, bad := range []string{`{"filters":null}`, `{"filters":[[]]}`, `{"filters":[[{"field":"` + tc.invalid + `","value":"skill"}]]}`, `{"filters":[[{"field":"` + tc.field + `","value":"wrong"}]]}`} {
+				if e.code(token, "POST", base, `{"kind":"`+tc.kind+`","name":"bad","config":`+bad+`}`) != 400 || e.code(token, "PATCH", endpoint, bad) != 400 {
+					t.Errorf("accepted %s", bad)
+				}
+			}
+			check(other, shared)
+			for _, config := range []string{`{"filters":[[{"field":"visibility","value":"workspace"}]]}`, `{"filters":[]}`} {
+				var updated sdk.View
+				shared.Config = json.RawMessage(config)
+				if code := e.req(token, "PATCH", endpoint, config, &updated).StatusCode; code != 200 || !reflect.DeepEqual(updated, shared) {
+					t.Fatal(code, updated)
+				}
+				check(other, shared)
+			}
+			if e.code(token, "DELETE", endpoint, nil) != 204 {
+				t.Fatal("delete failed")
+			}
+			check(token, own)
+			check(other)
+		})
+	}
+}
+
+func TestResourceViewFilteringPreservesAccess(t *testing.T) {
+	f := attachmentEnv(t, 4096, 16384)
+	e := f.e
+	ctx := context.Background()
+	member, token := e.user("reader", sdk.RoleUser)
+	const base = "/api/workspaces/default/"
+	newDevice := func(user, name string, visibility sdk.DeviceVisibility) sdk.Device {
+		d, err := e.st.DeviceService.CreateConfiguredDevice(ctx, user, sdk.CreateDeviceRequest{Name: name, Visibility: visibility})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	shared := newDevice(f.u.ID, "public", sdk.DeviceVisibilityWorkspace)
+	own := newDevice(member.ID, "my-device", sdk.DeviceVisibilityPrivate)
+	var detail sdk.Device
+	if code := e.req(token, "GET", base+"devices/"+shared.ID, nil, &detail).StatusCode; code != 200 || detail.ID != shared.ID || detail.SetupToken != "" || detail.SetupCommand != "" {
+		t.Fatal(code, detail.ID)
+	}
+	if e.code(token, "GET", base+"devices/"+f.d.ID, nil) != 404 {
+		t.Fatal("private device exposed")
+	}
+	api := sdk.New(e.ts.URL, f.token)
+	publish := func(kind, visibility, content string) string {
+		a, err := api.PublishAsset(ctx, "", "", 0, sdk.AssetUpload{Filename: "file", Kind: kind, Visibility: visibility}, strings.NewReader(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	file := publish("file", "workspace", "shared")
+	repo := publish("repository", "workspace", `{"url":"https://git.example.com/team/project"}`)
+	private := publish("file", "private", "private")
+	attachment, err := api.UploadAttachment(ctx, "", f.conversation.ID, "test.txt", strings.NewReader("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var collected sdk.Asset
+	if err := api.Request(ctx, "", "POST", "/api/assets", sdk.CreateAsset{Kind: "file", ConversationID: f.conversation.ID, AttachmentID: attachment.ID}, &collected); err != nil {
+		t.Fatal(err)
+	}
+	check := func(user, kind, filters string, want ...string) {
+		t.Helper()
+		var rows []struct {
+			ID string `json:"id"`
+		}
+		code := e.req(user, "GET", base+kind+"?filters="+url.QueryEscape(filters), nil, &rows).StatusCode
+		if code != 200 || len(rows) != len(want) {
+			t.Fatalf("%s %s = %d %v want %v", kind, filters, code, rows, want)
+		}
+		set := map[string]bool{}
+		for _, row := range rows {
+			set[row.ID] = true
+		}
+		for _, id := range want {
+			if !set[id] {
+				t.Fatalf("missing %s in %v", id, rows)
+			}
+		}
+	}
+	check(token, "devices", `[[{"field":"status","value":"pending"},{"field":"user_id","value":"`+f.u.ID+`"}]]`, shared.ID)
+	check(token, "devices", `[[{"field":"visibility","value":"private"}],[{"field":"status","value":"online"}]]`, own.ID)
+	check(f.token, "devices", `[[{"field":"status","value":"online"}]]`, f.d.ID)
+	check(token, "assets", `[[{"field":"kind","value":"file"},{"field":"owner","value":"`+f.u.ID+`"}],[{"field":"visibility","value":"private"}]]`, file)
+	check(token, "assets", `[[{"field":"kind","value":"file"}],[{"field":"kind","value":"repository"}]]`, file, repo)
+	check(f.token, "assets", `[[{"field":"visibility","value":"conversation"}]]`, collected.ID)
+	check(f.token, "assets", `[[{"field":"visibility","value":"private"}]]`, private)
+	for _, kind := range []string{"assets", "devices"} {
+		for _, bad := range []string{"null", "[[]]", "{}", "", `[[{"field":"visibility","value":"bad"}]]`, `[[{"field":"harness","value":"x"}]]`, "[]&filters=[]"} {
+			if e.code(token, "GET", base+kind+"?filters="+bad, nil) != 400 {
+				t.Errorf("accepted %s %q", kind, bad)
+			}
+		}
+	}
+}

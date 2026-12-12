@@ -45,10 +45,13 @@ These are the core v4 tables. Each table name links to its Go definition.
 
 ### 5. APIs
 
+The list accepts grouped `filters` on status, owner and visibility. Details use the same read permissions, including for shared devices. Only the owner or administrator can manage a device. [Saved views](../viewService/readme.en.md)
+
 Prefix management paths with `/api/workspaces/{workspace_id}`. Users manage their own devices. Workspace admins can manage devices in that workspace. See the [Server API](../../server/api.md) for payloads and access rules.
 
 | Scenario | Method and path |
 | --- | --- |
+| Read device details | `GET /devices/{id}` |
 | List or provision a device | `GET /devices`, `POST /devices` |
 | Change visibility | `PATCH /devices/{id}/visibility` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |

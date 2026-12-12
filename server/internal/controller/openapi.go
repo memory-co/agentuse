@@ -83,16 +83,17 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
-	issueConfig, agentConfig := schema(agentuse.IssueViewConfig{}), schema(agentuse.AgentViewConfig{})
+	listConfigs := []*huma.Schema{schema(agentuse.IssueViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.DeviceViewConfig{})}
 	var filterTypes []*huma.Schema
-	for _, config := range []*huma.Schema{issueConfig, agentConfig} {
+	for _, config := range listConfigs {
 		filters := api.OpenAPI().Components.Schemas.SchemaFromRef(config.Ref).Properties["filters"]
 		filters.Items.Nullable = false
 		filterTypes = append(filterTypes, filters)
 	}
 	patch := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(agentuse.UpdateViewFilters{}).Ref)
 	patch.Properties["filters"] = &huma.Schema{AnyOf: filterTypes}
-	viewConfig := &huma.Schema{OneOf: []*huma.Schema{issueConfig, agentConfig, schema(agentuse.NavigationViewConfig{})}}
+	// Several view kinds can have empty or visibility-only filters.
+	viewConfig := &huma.Schema{AnyOf: append(listConfigs, schema(agentuse.NavigationViewConfig{}))}
 	for _, dto := range []any{agentuse.View{}, agentuse.SaveView{}} {
 		component := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref)
 		component.Properties["config"] = viewConfig
@@ -253,7 +254,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 
 	bind("GET", "/api/explore/overview", "get-explore-overview", "Personal conversation and token activity", "catalog", user, nil, agentuse.ExploreOverview{}, 200, s.handleOverview)
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
-	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets)
+	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets,
+		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、workspace、conversation）。组内全部满足，组间满足任一组。"))
 	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
 	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
 	multipart(uploadAsset, map[string]*huma.Schema{"file": binary,
@@ -271,19 +273,21 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/assets/{id}/versions/{version}", "get-asset-version", "读取固定资产版本", "asset", resource, nil, agentuse.AssetVersion{}, 200, s.handleAssetVersion)
 	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", resource, nil, nil, 200, s.handleAssetContent)
 	binaryResponse(assetContent, "*/*")
-	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindNavigation}})
+	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindDevice, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
-	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
+	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题、智能体、设备和资产视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
 		viewKind, query("key", "可选视图键，例如 mobile 或 desktop"), viewActor)
-	saveView := bind("POST", "/api/views", "save-view", "创建问题或智能体视图，或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
-	saveView.Description = "保存问题或智能体视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
+	saveView := bind("POST", "/api/views", "save-view", "创建问题、智能体、设备或资产视图，或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
+	saveView.Description = "保存问题、智能体、设备或资产视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
 	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
-	bind("PATCH", "/api/views/{key}", "update-view-filters", "更新本人保存的问题或智能体视图的筛选条件", "view", user,
+	bind("PATCH", "/api/views/{key}", "update-view-filters", "更新本人保存的问题、智能体、设备或资产视图的筛选条件", "view", user,
 		agentuse.UpdateViewFilters{}, agentuse.View{}, 200, s.handleUpdateViewFilters, viewActor)
-	bind("DELETE", "/api/views/{key}", "delete-view", "删除当前用户保存的问题或智能体视图", "view", user, nil, nil, 204, s.handleDeleteView, viewActor)
+	bind("DELETE", "/api/views/{key}", "delete-view", "删除当前用户保存的问题、智能体、设备或资产视图", "view", user, nil, nil, 204, s.handleDeleteView, viewActor)
 
-	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)
+	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices,
+		query("filters", "设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility。组内全部满足，组间满足任一组。"))
+	bind("GET", "/api/devices/{id}", "get-device", "读取可见的设备详情", "device", user, nil, deviceView{}, 200, s.handleDeviceDetail)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)
 	bind("POST", "/api/devices/{id}/upgrade", "upgrade-device", "请求在线设备升级 Client", "device", user, nil, agentuse.ClientUpgrade{}, 202, s.handleUpgradeDevice)
 	createDevice := bind("POST", "/api/devices", "create-device", "创建设备并返回私钥正文和注册命令", "device", user, agentuse.CreateDeviceRequest{}, deviceView{}, 201, s.handleCreateDevice)

@@ -1,0 +1,52 @@
+import type { ComponentProps, ReactNode } from 'react';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { SavedViewPage } from '@/components/SavedViewPage';
+import { ErrorState, Loading } from '@/components/Shared';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useT } from '@/lib/i18n';
+import { navigate } from '@/lib/workspace';
+import { cn } from '@/lib/utils';
+
+type PageProps = Pick<ComponentProps<typeof SavedViewPage>, 'state' | 'userID' | 'fields' | 'actions'>;
+type Column<T> = { key: string; label: string; compact?: boolean; value: (row: T) => ReactNode };
+
+// The selected record can outlive its membership in the filtered list.
+export function SavedResourcePage<T extends { id: string }>({
+  list, detail, selected, href, name, columns, renderDetail, error, empty, ...page
+}: PageProps & {
+  list: UseQueryResult<T[]>; detail: UseQueryResult<T>; selected: string;
+  href: (id?: string) => string; name: (row: T) => string; columns: Column<T>[];
+  renderDetail: (row: T, close: () => void) => ReactNode;
+  error?: Error | null; empty?: ReactNode;
+}) {
+  const t = useT();
+  const rows = list.data ?? [];
+  const visible = selected ? columns.filter(column => column.compact) : columns;
+  const close = () => navigate(href());
+  return <SavedViewPage {...page}
+    results={list.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}
+    detailLabel={detail.data ? name(detail.data) : selected} onClose={close}
+    detail={selected ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
+      : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{renderDetail(detail.data, close)}</div> : undefined}>
+    {error && <ErrorState error={error} />}
+    {list.isPending ? <Loading variant="list" /> : list.isError ? <ErrorState error={list.error} /> : !rows.length
+      ? <div className="p-4 text-sm text-muted-foreground">{page.state.filters.length ? t('v4.empty') : empty ?? t('v4.empty')}</div>
+      : <Table className="workspace-table">
+        <TableHeader><TableRow><TableHead>{t('common.name')}</TableHead>
+          {visible.map(column => <TableHead key={column.key} className={column.compact ? undefined : 'hidden md:table-cell'}>{column.label}</TableHead>)}
+        </TableRow></TableHeader>
+        <TableBody>{rows.map(row => {
+          const link = href(row.id);
+          return <TableRow key={row.id} data-state={row.id === selected ? 'selected' : undefined} className="cursor-pointer"
+            onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(link); }}>
+            <TableCell className="whitespace-normal">
+              <a href={link} aria-current={row.id === selected ? 'page' : undefined} className="block min-h-8 break-words font-medium hover:underline focus-visible:outline-ring">
+                {name(row)}
+              </a>
+            </TableCell>
+            {visible.map(column => <TableCell key={column.key} className={cn('whitespace-normal', !column.compact && 'hidden md:table-cell')}>{column.value(row)}</TableCell>)}
+          </TableRow>;
+        })}</TableBody>
+      </Table>}
+  </SavedViewPage>;
+}

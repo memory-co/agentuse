@@ -25,3 +25,7 @@ Omit passwords, tokens and credentials in URLs. Only the configuration is versio
 3. On session initialization, the Client places files in `.agentuse-assets` under the working directory, includes their paths in the instructions and loads skills through the harness.
 
 Direct file uploads default to workspace visibility. Other kinds default to private. Collected files follow conversation permissions. Review files and skills before sharing an Agent since its execution environment can read them. Deletion removes assets from selection while preserving existing pins.
+
+## Filter and save a view
+
+The page starts with all assets you can read. Choose **Filter** to combine type, owner and visibility. Conditions within a group must all match. Use **Or** for another group. Choose **Save view** to keep a personal or shared view. Each member sees only the assets they can read.

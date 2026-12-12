@@ -45,10 +45,13 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 ### 5. 接口
 
+列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看共享设备，管理操作仍限所有者和管理员。[保存视图](../viewService/readme.md)
+
 管理接口加前缀 `/api/workspaces/{workspace_id}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
 
 | 场景 | 方法与路径 |
 | --- | --- |
+| 读取设备详情 | `GET /devices/{id}` |
 | 列出或登记设备 | `GET /devices`、`POST /devices` |
 | 修改使用范围 | `PATCH /devices/{id}/visibility` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |

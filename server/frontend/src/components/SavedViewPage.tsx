@@ -12,7 +12,14 @@ import { FilterChips, ViewFilterBar, type FilterField } from '@/components/ViewF
 import { useDeleteView, useSavedViews, useSaveView, useUpdateViewFilters, type ListConfig, type ListKind, type ViewFilters, type SavedView } from '@/services/views';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
-import { agentHref, issueHref, navigate } from '@/lib/workspace';
+import { agentHref, assetHref, deviceHref, issueHref, navigate } from '@/lib/workspace';
+
+const pages = {
+  issue: { section: 'issues', title: 'nav.rail.issues', all: 'v4.allItems', href: issueHref },
+  agent: { section: 'agents', title: 'nav.rail.agents', all: 'v4.allAgents', href: agentHref },
+  asset: { section: 'assets', title: 'nav.assets', all: 'v4.allAssets', href: assetHref },
+  device: { section: 'devices', title: 'nav.rail.devices', all: 'v4.allDevices', href: deviceHref },
+} as const;
 
 type ViewDraft = {
   config: ListConfig;
@@ -136,7 +143,7 @@ export function useListView(kind: ListKind, viewKey: string) {
   const filters = filterOverride ?? viewFilters;
   const savedSignature = filterSignature(viewFilters);
   const filtersChanged = !!filterOverride && filterSignature(filters) !== savedSignature;
-  const href = (key: string) => kind === 'issue' ? issueHref({ viewKey: key }) : agentHref({ viewKey: key });
+  const href = (key: string) => pages[kind].href({ viewKey: key });
 
   function applyFilters(next: ViewFilters) {
     setFilterOverride(!updateFilters.isPending && filterSignature(next) === savedSignature ? undefined : next);
@@ -173,9 +180,9 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   const t = useT();
   const { kind, viewKey, saved, views, view, unresolved, layout, setLayout, filters, filtersChanged,
     applyFilters, selectView, overwrite, updateFilters, root } = state;
-  const section = kind === 'issue' ? 'issues' : 'agents';
-  const title = t(kind === 'issue' ? 'nav.rail.issues' : 'nav.rail.agents');
-  const all = t(kind === 'issue' ? 'v4.allItems' : 'v4.allAgents');
+  const { section, title: titleKey, all: allKey } = pages[kind];
+  const title = t(titleKey);
+  const all = t(allKey);
   const canSave = !view || view.owner === userID;
   const [draft, setDraft] = useState<ViewDraft>();
   const [deleting, setDeleting] = useState<SavedView>();

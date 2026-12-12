@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUpCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Catalog } from '@/components/Catalog';
+import { SavedResourcePage } from '@/components/SavedResourcePage';
+import { useListView } from '@/components/SavedViewPage';
+import { useFilterPeople } from '@/services/users';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -10,11 +12,12 @@ import { Switch } from '@/components/ui/switch';
 import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import {
-  canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevices,
+  canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevice, useDevices,
   useResetDevice, useSetDeviceHarness, useUpdateDeviceVisibility, useUpgradeDevice,
 } from '@/services/devices';
 import type { Device, User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
+import { deviceHref } from '@/lib/workspace';
 import { useT } from '@/lib/i18n';
 
 const TONE = { pending: 'warn', online: 'ok', offline: 'muted' } as const;
@@ -29,24 +32,41 @@ function hasNewerRelease(current: string | undefined, latest: string | undefined
   return different !== -1 && installed[different] < release[different];
 }
 
-export function Devices({ me }: { me: User }) {
+type DevicePageProps = { me: User; id: string; viewKey: string };
+
+export function Devices(props: DevicePageProps) {
+  // Switching views resets draft filters, but must not discard a pending setup command.
+  const commands = useState<Record<string, string>>({});
+  return <DeviceList key={props.viewKey} {...props} commands={commands} />;
+}
+
+function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
+  commands: [Record<string, string>, Dispatch<SetStateAction<Record<string, string>>>];
+}) {
   const t = useT();
-  const devices = useDevices(true);
-  const canUpgrade = devices.data?.some(device => canManageDevice(me, device) && canUpgradeDevice(device)) ?? false;
-  const latest = useClientRelease(canUpgrade);
+  const state = useListView('device', viewKey);
+  const devices = useDevices(true, state.filters, !state.unresolved);
+  const detail = useDevice(state.unresolved ? '' : id, devices.data?.find(d => d.id === id));
+  const people = useFilterPeople(me);
+  const latest = useClientRelease(!!detail.data && canManageDevice(me, detail.data) && canUpgradeDevice(detail.data));
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [visibility, setVisibility] = useState<Device['visibility']>('private');
   const [createdId, setCreatedId] = useState<string>();
-  const [setupCommands, setSetupCommands] = useState<Record<string, string>>({});
+  const [setupCommands, setSetupCommands] = commands;
+  const created = useDevice(adding && createdId ? createdId : '').data;
   useEffect(() => {
-    if (!devices.data) return;
-    const pending = new Set(devices.data.filter(d => d.status === 'pending').map(d => d.id));
+    // Absence from a filtered result does not mean registration completed.
+    const connected = new Set<string>();
+    for (const d of [...(devices.data ?? []), detail.data, created]) {
+      if (d && d.status !== 'pending') connected.add(d.id);
+    }
+    if (!connected.size) return;
     setSetupCommands(current => {
-      const remaining = Object.entries(current).filter(([id]) => pending.has(id));
+      const remaining = Object.entries(current).filter(([id]) => !connected.has(id));
       return remaining.length === Object.keys(current).length ? current : Object.fromEntries(remaining);
     });
-  }, [devices.data]);
+  }, [devices.data, detail.data, created, setSetupCommands]);
   const rememberSetup = (id: string, command: string) => setSetupCommands(current => ({ ...current, [id]: command }));
   const forgetSetup = (id: string) => setSetupCommands(current => {
     const next = { ...current };
@@ -58,13 +78,17 @@ export function Devices({ me }: { me: User }) {
     setCreatedId(id);
   });
   const label = (device: Device) => device.status in TONE ? t(`devices.status.${device.status}`) : device.status;
-  const created = devices.data?.find(device => device.id === createdId);
   const createdCommand = createdId ? setupCommands[createdId] : undefined;
-  return <Catalog title={t('nav.rail.devices')} helpSection="devices" keepDetailOnUpdate entries={devices.data ?? []} identify={device => device.id} name={device => device.name || t('devices.unnamed')}
-    pending={devices.isPending} empty={devices.isError ? <ErrorState error={devices.error} /> : devices.data?.length === 0 ? <Empty>{t('devices.empty')}</Empty> : undefined}
-    personal={[{ id: 'mine', label: t('v4.myDevices'), matches: device => device.user_id === me.id }]}
-    shared={[{ id: 'all', label: t('v4.all'), matches: () => true },
-      ...(['online', 'offline', 'pending'] as const).map(status => ({ id: status, label: t(`devices.status.${status}`), matches: (device: Device) => device.status === status }))]}
+  return <SavedResourcePage state={state} userID={me.id} list={devices} detail={detail} selected={id}
+    href={id => deviceHref({ id, viewKey })} name={device => device.name || t('devices.unnamed')}
+    error={people.error} empty={<Empty>{t('devices.empty')}</Empty>}
+    fields={[
+      { value: 'status', label: t('issue.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
+      { value: 'user_id', label: t('v4.owner'), choices: people.names },
+      { value: 'visibility', label: t('agents.visibility'), choices: new Map([
+        ['private', t('agents.visibility.private')], ['workspace', t('agents.visibility.workspace')],
+      ]) },
+    ]}
     actions={<Dialog open={adding} onOpenChange={open => {
       if (add.isPending) return;
       if (open) {
@@ -102,11 +126,11 @@ export function Devices({ me }: { me: User }) {
       { key: 'status', label: t('issue.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
       { key: 'visibility', label: t('agents.visibility'), value: device => t(`agents.visibility.${device.visibility}`) },
       { key: 'version', label: t('v4.version'), value: device => device.client_version || '—' },
-      { key: 'owner', label: t('v4.owner'), value: device => device.user_id === me.id ? t('v4.me') : device.user_id },
+      { key: 'owner', label: t('v4.owner'), value: device => people.names.get(device.user_id) ?? device.user_id },
       { key: 'seen', label: t('v4.lastSeen'), value: device => device.last_seen_at ? fmtTime(device.last_seen_at) : '—' },
     ]}
-    detail={device => <DeviceCard key={device.id} d={device} me={me} latest={latest.data?.version} releaseUnavailable={latest.isError}
-      setupCommand={setupCommands[device.id]} onSetup={rememberSetup} onDelete={() => forgetSetup(device.id)} />} />;
+    renderDetail={(device, close) => <DeviceCard key={device.id} d={device} me={me} latest={latest.data?.version} releaseUnavailable={latest.isError}
+      setupCommand={setupCommands[device.id]} onSetup={rememberSetup} onDelete={() => { forgetSetup(device.id); close(); }} />} />;
 }
 
 function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, onDelete }: { d: Device; me: User; latest?: string; releaseUnavailable: boolean; setupCommand?: string; onSetup: (id: string, command: string) => void; onDelete: () => void }) {

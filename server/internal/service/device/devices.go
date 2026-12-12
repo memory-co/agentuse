@@ -121,11 +121,36 @@ func (s *Service) GetDevice(ctx context.Context, u agentuse.User, id string) (ag
 
 // ListDevices includes devices that members can select for their Agents.
 func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.Device, error) {
+	return s.VisibleDevices(ctx, u, "", nil)
+}
+
+// VisibleDevices uses the same scope for lists and deep links. It never grants management rights.
+func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string, filters agentuse.DeviceFilterGroups) ([]agentuse.Device, error) {
+	if !filters.Valid() {
+		return nil, errors.New("invalid device filter groups")
+	}
 	where := " WHERE workspace_id=?"
 	args := []any{workspace.ID(ctx)}
 	if !u.IsAdmin() {
 		where += " AND (user_id=? OR visibility=?)"
 		args = append(args, u.ID, agentuse.DeviceVisibilityWorkspace)
+	}
+	if id != "" {
+		where += " AND id=?"
+		args = append(args, id)
+	}
+	if len(filters) > 0 {
+		var groups []string
+		for _, group := range filters {
+			var conditions []string
+			for _, c := range group {
+				// Valid permits only status, user_id and visibility.
+				conditions = append(conditions, c.Field+"=?")
+				args = append(args, c.Value)
+			}
+			groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+		}
+		where += " AND (" + strings.Join(groups, " OR ") + ")"
 	}
 	rows, err := database.Rows(ctx, s.DB, database.DeviceCols+where+database.ListDevicesClause2, args...)
 	if err != nil {

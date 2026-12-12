@@ -136,9 +136,9 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     case 'issues': content = <Issues key={viewKey} viewKey={viewKey} me={me} id={issueId}
       initialView={params.get('view') === 'conversation' ? 'conversation' : 'issue'} update={params.get('update') ?? undefined} />; break;
     case 'agents': content = <Agents key={viewKey} viewKey={viewKey} me={me} id={params.get('agent_id') ?? ''} />; break;
-    case 'devices': content = <Devices me={me} />; break;
+    case 'devices': content = <Devices viewKey={viewKey} me={me} id={params.get('device_id') ?? ''} />; break;
     case 'models': content = <Models />; break;
-    case 'assets': content = <Assets me={me} />; break;
+    case 'assets': content = <Assets key={viewKey} viewKey={viewKey} me={me} id={params.get('asset_id') ?? ''} />; break;
     case 'more': content = <MorePage />; break;
     case 'settings': content = <Settings section={settingsSection} designTopic={subpage} me={me} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
     default:

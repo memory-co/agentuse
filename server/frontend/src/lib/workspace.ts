@@ -94,12 +94,18 @@ export function issueHref({ id, update, viewKey = new URLSearchParams(location.s
   return workspaceHref('/issues' + (id ? '/' + id : '') + (query.size ? '?' + query : ''));
 }
 
-export function agentHref({ id, viewKey }: { id?: string; viewKey: string }) {
+type ListLocation = { id?: string; viewKey: string };
+
+function listHref(kind: 'agent' | 'asset' | 'device', { id, viewKey }: ListLocation) {
   const query = new URLSearchParams();
   if (viewKey) query.set('view_key', viewKey);
-  if (id) query.set('agent_id', id);
-  return workspaceHref('/agents' + (query.size ? '?' + query : ''));
+  if (id) query.set(kind + '_id', id);
+  return workspaceHref('/' + kind + 's' + (query.size ? '?' + query : ''));
 }
+
+export const agentHref = (location: ListLocation) => listHref('agent', location);
+export const assetHref = (location: ListLocation) => listHref('asset', location);
+export const deviceHref = (location: ListLocation) => listHref('device', location);
 
 export function canonicalItemHref(path: string) {
   const id = workspacePrefix.exec(path)?.[1];

@@ -1,12 +1,37 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/service/view"
 )
+
+// List requests use the same condition types as stored views. Reject null,
+// repeated parameters and malformed groups instead of returning all records.
+func readFilterGroups[G interface {
+	~[][]C
+	Valid() bool
+}, C any](w http.ResponseWriter, r *http.Request) (G, bool) {
+	raw, ok := r.URL.Query()["filters"]
+	if !ok {
+		return nil, true
+	}
+	var groups G
+	if len(raw) == 1 {
+		d := json.NewDecoder(strings.NewReader(raw[0]))
+		d.DisallowUnknownFields()
+		if d.Decode(&groups) == nil && groups != nil && d.Decode(new(any)) == io.EOF && groups.Valid() {
+			return groups, true
+		}
+	}
+	writeErr(w, http.StatusBadRequest, "invalid filter groups")
+	return nil, false
+}
 
 func (s *Server) handleListViews(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()

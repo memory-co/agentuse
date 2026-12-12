@@ -2,20 +2,33 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
+import type { ViewFilters } from '@/services/views';
 import type { Device } from '@/lib/types';
 
 const listKey = ['devices'] as const;
-export const deviceChangeQuery = { queryKey: listKey, exact: true };
+export const deviceChangeQuery = { queryKey: listKey };
 const refresh = (queryClient: QueryClient) => queryClient.invalidateQueries(deviceChangeQuery);
 
 export const canUpgradeDevice = (device: Device) => device.status === 'online' && device.capabilities.includes('client-upgrade-v1');
 export const isDeviceUpgrading = (device: Device) => device.client_upgrade?.status === 'downloading' || device.client_upgrade?.status === 'restarting';
 
-export function useDevices(watchUpgrades = false) {
+export function useDevices(watchUpgrades = false, filters: ViewFilters = [], enabled = true) {
   return useQuery({
-    queryKey: listKey,
-    queryFn: async ({ signal }) => (await apiData(api.GET('/api/devices', { signal }))).map(deviceInfo),
+    queryKey: filters.length ? [...listKey, 'list', filters] : listKey,
+    queryFn: async ({ signal }) => (await apiData(api.GET('/api/devices', {
+      signal, params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } },
+    }))).map(deviceInfo),
+    enabled,
     refetchInterval: query => watchUpgrades && query.state.data?.some(isDeviceUpgrading) ? 2000 : false,
+  });
+}
+
+export function useDevice(id: string, placeholderData?: Device) {
+  return useQuery({
+    queryKey: [...listKey, 'detail', id],
+    queryFn: async ({ signal }) => deviceInfo(await apiData(api.GET('/api/devices/{id}', { signal, params: { path: { id } } }))),
+    placeholderData, enabled: !!id,
+    refetchInterval: query => query.state.data && isDeviceUpgrading(query.state.data) ? 2000 : false,
   });
 }
 
@@ -46,6 +59,7 @@ async function publishDeviceSetup(queryClient: QueryClient, device: DeviceDTO, r
   queryClient.setQueryData<Device[]>(listKey, current => current?.some(item => item.id === listed.id)
     ? current.map(item => item.id === listed.id ? listed : item)
     : [...(current ?? []), listed]);
+  queryClient.setQueryData([...listKey, 'detail', listed.id], listed);
   if (command) receiveCommand(listed.id, command);
 }
 

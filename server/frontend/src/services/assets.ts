@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiData, multipartBody } from '@/api/client';
+import type { ViewFilters } from '@/services/views';
 import type { components } from '@/api/schema';
 
 type DTO = components['schemas'];
@@ -8,8 +9,22 @@ export type AssetVersion = DTO['AssetVersion'];
 
 const assetKey = ['assets'] as const;
 
-export function useAssets() {
-  return useQuery({ queryKey: assetKey, queryFn: ({ signal }) => apiData(api.GET('/api/assets', { signal })) });
+export function useAssets(filters: ViewFilters = [], enabled = true) {
+  return useQuery({
+    queryKey: filters.length ? [...assetKey, 'list', filters] : assetKey,
+    queryFn: ({ signal }) => apiData(api.GET('/api/assets', {
+      signal, params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } },
+    })),
+    enabled,
+  });
+}
+
+export function useAsset(id: string, placeholderData?: Asset) {
+  return useQuery({
+    queryKey: [...assetKey, 'detail', id],
+    queryFn: ({ signal }) => apiData(api.GET('/api/assets/{id}', { signal, params: { path: { id } } })),
+    placeholderData, enabled: !!id,
+  });
 }
 
 export function useAssetVersions(id: string) {

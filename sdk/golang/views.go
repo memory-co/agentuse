@@ -10,11 +10,13 @@ import (
 const (
 	ViewKindIssue      = "issue"
 	ViewKindAgent      = "agent"
+	ViewKindDevice     = "device"
+	ViewKindAsset      = "asset"
 	ViewKindNavigation = "navigation"
 )
 
 type View struct {
-	Kind   string          `json:"kind" enum:"issue,agent,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,navigation"`
 	Key    string          `json:"key"`
 	Owner  string          `json:"owner"`
 	Name   string          `json:"name"`
@@ -23,7 +25,7 @@ type View struct {
 }
 
 type SaveView struct {
-	Kind   string          `json:"kind" enum:"issue,agent,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,navigation"`
 	Key    string          `json:"key,omitempty"`
 	Name   string          `json:"name,omitempty"`
 	Public bool            `json:"public,omitempty"`
@@ -33,6 +35,87 @@ type SaveView struct {
 // The stored view kind determines which filter fields are valid on update.
 type UpdateViewFilters struct {
 	Filters json.RawMessage `json:"filters"`
+}
+
+type AssetViewConfig struct {
+	Filters AssetFilterGroups `json:"filters" nullable:"false"`
+}
+
+type AssetFilterCondition struct {
+	Field string `json:"field" enum:"kind,owner,visibility"`
+	Value string `json:"value"`
+}
+
+// AssetFilterGroups match any group whose conditions all match.
+type AssetFilterGroups [][]AssetFilterCondition
+
+func (groups AssetFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, c := range group {
+			switch c.Field {
+			case "kind":
+				switch c.Value {
+				case "file", "skill", "database", "repository":
+				default:
+					return false
+				}
+			case "owner":
+				if !identity.ValidUserID(c.Value) {
+					return false
+				}
+			case "visibility":
+				switch c.Value {
+				case "workspace", "private", "conversation":
+				default:
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+type DeviceViewConfig struct {
+	Filters DeviceFilterGroups `json:"filters" nullable:"false"`
+}
+
+type DeviceFilterCondition struct {
+	Field string `json:"field" enum:"status,user_id,visibility"`
+	Value string `json:"value"`
+}
+
+type DeviceFilterGroups [][]DeviceFilterCondition
+
+func (groups DeviceFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, c := range group {
+			switch c.Field {
+			case "status":
+				if c.Value != DevicePending && c.Value != DeviceOnline && c.Value != DeviceOffline {
+					return false
+				}
+			case "user_id":
+				if !identity.ValidUserID(c.Value) {
+					return false
+				}
+			case "visibility":
+				if c.Value != "workspace" && c.Value != "private" {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type AgentViewConfig struct {

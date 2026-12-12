@@ -39,9 +39,10 @@ export function useSaveView(kind: ListKind) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ config, ...settings }: ViewSettings & { config: ListConfig }) => {
-      const body: DTO['SaveView'] = { kind, ...settings, config: kind === 'issue'
-        ? { layout: config.layout, filters: config.filters as DTO['IssueFilterCondition'][][] }
-        : { filters: config.filters as DTO['AgentFilterCondition'][][] } };
+      const body: DTO['SaveView'] = { kind, ...settings, config: {
+        ...(kind === 'issue' && { layout: config.layout }),
+        filters: config.filters,
+      } as Exclude<DTO['SaveView']['config'], DTO['NavigationViewConfig']> };
       return savedView(kind, await apiData(api.POST('/api/views', { body })));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: listKey(kind) }),

@@ -112,8 +112,14 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 // Only named views have server-generated keys. Navigation slots are personal
 // account settings and cannot be modified through the named-view endpoints.
 func ownedViews(ctx context.Context, db *gorm.DB, owner, key string) *gorm.DB {
+	var named []string
+	for kind, spec := range kinds {
+		if spec.defaults == nil {
+			named = append(named, kind)
+		}
+	}
 	return db.WithContext(ctx).Where("workspace_id=? AND kind IN ? AND owner=? AND view_key=?",
-		workspace.ID(ctx), []string{sdk.ViewKindIssue, sdk.ViewKindAgent}, owner, key)
+		workspace.ID(ctx), named, owner, key)
 }
 
 func (s *Service) UpdateFilters(ctx context.Context, owner, key string, input sdk.UpdateViewFilters) (sdk.View, error) {
