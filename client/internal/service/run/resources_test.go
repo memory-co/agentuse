@@ -115,7 +115,7 @@ func TestRemoteResourceDownloadValidation(t *testing.T) {
 	calls := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.URL.Path != path || r.Header.Get("Authorization") != "Bearer dk_test" {
+		if r.URL.Path != "/apis/agentuse.io/v1/namespaces/default/assets/"+skill+"/versions/1/content" || r.Header.Get("Authorization") != "Bearer dk_test" {
 			t.Error("invalid download scope")
 			w.WriteHeader(403)
 			return

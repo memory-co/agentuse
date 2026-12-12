@@ -149,7 +149,7 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "endpoint unavailable", 503)
 		return
 	}
-	upstream, err := http.NewRequestWithContext(ctx, r.Method, strings.TrimRight(ep.ServerURL, "/")+workspace.APIPath(ep.WorkspaceID, r.URL.RequestURI()), r.Body)
+	upstream, err := http.NewRequestWithContext(ctx, r.Method, strings.TrimRight(ep.ServerURL, "/")+workspace.ResourcePath(ep.WorkspaceID, r.URL.RequestURI()), r.Body)
 	if err != nil {
 		http.Error(w, "invalid request", 400)
 		return

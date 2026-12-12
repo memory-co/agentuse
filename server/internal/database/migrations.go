@@ -73,6 +73,17 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.AutoMigrate(&models.DevicePort{})
 		}},
+		{ID: "0023_v4_resource_metadata", Migrate: func(db *gorm.DB) error {
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			if !db.Migrator().HasColumn(&models.Device{}, "SN") {
+				if err := db.Migrator().AddColumn(&models.Device{}, "SN"); err != nil {
+					return err
+				}
+			}
+			return db.AutoMigrate(&models.ResourceMetadata{})
+		}},
 	}
 }
 

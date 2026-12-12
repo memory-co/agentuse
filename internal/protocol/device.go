@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const MaxLocalIPs = 64
@@ -44,4 +45,20 @@ func (m *Message) validateDeviceNetwork() error {
 		return fmt.Errorf("invalid public IPv6")
 	}
 	return nil
+}
+
+// Serial numbers are optional inventory data, never authentication material.
+func SerialNumber(raw string) string {
+	value := strings.TrimSpace(raw)
+	if len(value) > 128 || !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimRight(value, ".")) {
+	case "none", "unknown", "not specified", "to be filled by o.e.m", "to be filled by oem", "system serial number", "default string", "not applicable", "n/a", "invalid", "not available", "123456789", "0123456789":
+		return ""
+	}
+	if strings.Trim(value, "0-fF ") == "" {
+		return ""
+	}
+	return value
 }

@@ -52,12 +52,27 @@ func validName(name string) (string, error) {
 }
 
 func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspace, error) {
+	return s.CreateNamed(ctx, creator, uuid.NewString(), name, sdk.UpdateItemDefinitionRequest{}, nil)
+}
+func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, definition sdk.UpdateItemDefinitionRequest, meta *database.ResourceWrite) (sdk.Workspace, error) {
 	name, err := validName(name)
 	if err != nil {
 		return sdk.Workspace{}, err
 	}
-	record := models.Workspace{ID: uuid.NewString(), Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
-		ItemCode: scope.DefaultItemCode, ItemName: scope.DefaultItemName, ItemIcon: scope.DefaultItemIcon}
+	if definition.ItemCode == "" {
+		definition.ItemCode = scope.DefaultItemCode
+	}
+	if definition.ItemName == "" {
+		definition.ItemName = scope.DefaultItemName
+	}
+	if definition.ItemIcon == "" {
+		definition.ItemIcon = scope.DefaultItemIcon
+	}
+	if err := validateDefinition(&definition); err != nil {
+		return sdk.Workspace{}, err
+	}
+	record := models.Workspace{ID: id, Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
+		ItemCode: definition.ItemCode, ItemName: definition.ItemName, ItemIcon: definition.ItemIcon}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Workspace{}, err
@@ -67,6 +82,9 @@ func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspa
 		return sdk.Workspace{}, err
 	}
 	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
+		return sdk.Workspace{}, err
+	}
+	if err := meta.Save(tx, "", "namespaces", record.ID); err != nil {
 		return sdk.Workspace{}, err
 	}
 	return workspaceView(record), tx.Commit().Error
@@ -84,16 +102,27 @@ func (s *Service) ItemCode(ctx context.Context, workspaceID string) (string, err
 }
 
 func (s *Service) UpdateItemDefinition(ctx context.Context, actor string, req sdk.UpdateItemDefinitionRequest) (sdk.Workspace, error) {
+	return s.UpdateNamespace(ctx, actor, req, nil)
+}
+
+func validateDefinition(req *sdk.UpdateItemDefinitionRequest) error {
 	if !scope.ValidItemCode(req.ItemCode) {
-		return sdk.Workspace{}, errors.New("条目代码须以小写字母开头，最多 32 个字符，可包含数字和连字符，且不能与系统路径冲突")
+		return errors.New("条目代码须以小写字母开头，最多 32 个字符，可包含数字和连字符，且不能与系统路径冲突")
 	}
 	req.ItemName = strings.TrimSpace(req.ItemName)
 	if !utf8.ValidString(req.ItemName) || req.ItemName == "" || utf8.RuneCountInString(req.ItemName) > scope.MaxItemNameLength ||
 		strings.IndexFunc(req.ItemName, unicode.IsControl) >= 0 {
-		return sdk.Workspace{}, errors.New("条目名称须包含 1–40 个可显示字符")
+		return errors.New("条目名称须包含 1–40 个可显示字符")
 	}
 	if req.ItemIcon != "" && !scope.ValidItemIcon(req.ItemIcon) {
-		return sdk.Workspace{}, errors.New("条目图标无效")
+		return errors.New("条目图标无效")
+	}
+	return nil
+}
+
+func (s *Service) UpdateNamespace(ctx context.Context, actor string, req sdk.UpdateItemDefinitionRequest, meta *database.ResourceWrite) (sdk.Workspace, error) {
+	if err := validateDefinition(&req); err != nil {
+		return sdk.Workspace{}, err
 	}
 	id := scope.ID(ctx)
 	tx, err := database.Begin(ctx, s.DB)
@@ -117,6 +146,9 @@ func (s *Service) UpdateItemDefinition(ctx context.Context, actor string, req sd
 		record.ItemIcon = req.ItemIcon
 	}
 	if err := tx.Model(&record).Select("item_code", "item_name", "item_icon").Updates(&record).Error; err != nil {
+		return sdk.Workspace{}, err
+	}
+	if err := meta.Save(tx, "", "namespaces", record.ID); err != nil {
 		return sdk.Workspace{}, err
 	}
 	return workspaceView(record), tx.Commit().Error

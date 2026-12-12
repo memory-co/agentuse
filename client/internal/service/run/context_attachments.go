@@ -22,10 +22,10 @@ func (c *ExecutionContext) client() (*sdk.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := sdk.New("http://context", "")
+	client := sdk.NewContextClient(httpClient)
 	client.RunID = c.RunID
 	client.Source = c.fileSource
-	client.HTTPClient = httpClient
+
 	return client, nil
 }
 

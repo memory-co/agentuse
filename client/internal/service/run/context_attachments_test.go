@@ -34,9 +34,9 @@ func TestContextUploadsOutputsAndRecoversLostResponseFromServer(t *testing.T) {
 		}
 		mutex.Lock()
 		defer mutex.Unlock()
-		path := "/api/conversations/" + conversation + "/attachments"
+		path := "/apis/agentuse.io/v1/namespaces/default/conversations/" + conversation + "/attachments"
 		switch {
-		case r.Method == "GET" && r.URL.Path == "/api/conversations/"+conversation:
+		case r.Method == "GET" && r.URL.Path == "/apis/agentuse.io/v1/namespaces/default/conversations/"+conversation:
 			if r.Header.Get("X-Agentuse-Conversation") != conversation {
 				t.Error("source check missing conversation identity")
 			}

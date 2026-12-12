@@ -144,6 +144,10 @@ func projection(id, user string, visibility agentuse.AgentVisibility, created, u
 }
 
 func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig) (agentuse.Agent, error) {
+	return s.CreateConfiguredAgentResource(ctx, user, id, visibility, c, nil)
+}
+
+func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig, metadata *database.ResourceWrite) (agentuse.Agent, error) {
 	if visibility == "" {
 		visibility = agentuse.AgentVisibilityPrivate
 	}
@@ -171,6 +175,9 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, vi
 		return agentuse.Agent{}, agentWriteErr(err, id)
 	}
 	if err = s.writeAgentVersion(ctx, tx, v); err != nil {
+		return agentuse.Agent{}, err
+	}
+	if err = metadata.Save(tx, workspace.ID(ctx), "agents", id); err != nil {
 		return agentuse.Agent{}, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -270,6 +277,10 @@ func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string)
 }
 
 func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig) (agentuse.Agent, error) {
+	return s.PublishAgentVersionResource(ctx, u, id, base, c, nil, "")
+}
+
+func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig, metadata *database.ResourceWrite, desired agentuse.AgentVisibility) (agentuse.Agent, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Agent{}, err
@@ -295,11 +306,25 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 	if err != nil {
 		return agentuse.Agent{}, err
 	}
+	sharedChange := false
+	if desired != "" && desired != visibility {
+		if err = validateVisibility(desired); err != nil {
+			return agentuse.Agent{}, err
+		}
+		if err = tx.Model(&agent).Update("visibility", desired).Error; err != nil {
+			return agentuse.Agent{}, err
+		}
+		sharedChange = true
+		visibility = desired
+	}
+	if err = metadata.Save(tx, workspace.ID(ctx), "agents", id); err != nil {
+		return agentuse.Agent{}, err
+	}
 	if reflect.DeepEqual(c, old.AgentConfig) {
 		if err = tx.Commit().Error; err != nil {
 			return agentuse.Agent{}, err
 		}
-		s.publishChange(ctx, id, owner, visibility == agentuse.AgentVisibilityWorkspace)
+		s.publishChange(ctx, id, owner, sharedChange || visibility == agentuse.AgentVisibilityWorkspace)
 		return projection(id, owner, visibility, created, updated, old), nil
 	}
 	now := s.Now().Unix()
@@ -313,7 +338,7 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Agent{}, err
 	}
-	s.publishChange(ctx, id, owner, visibility == agentuse.AgentVisibilityWorkspace)
+	s.publishChange(ctx, id, owner, sharedChange || visibility == agentuse.AgentVisibilityWorkspace)
 	return projection(id, owner, visibility, created, now, v), nil
 }
 

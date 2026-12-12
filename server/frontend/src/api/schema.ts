@@ -3701,6 +3701,8 @@ export interface components {
             setup_server_pin?: string;
             /** @description OpenSSH private key body returned by device creation and reset. */
             setup_token?: string;
+            /** @description Optional hardware serial number reported by the client. */
+            sn: string;
             /** @enum {string} */
             status: "pending" | "online" | "offline";
             user_id: string;

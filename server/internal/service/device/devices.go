@@ -16,6 +16,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
 // CreateDevice provisions a device key and returns its private body for import.
@@ -24,6 +25,9 @@ func (s *Service) CreateDevice(ctx context.Context, userID, name string) (agentu
 }
 
 func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req agentuse.CreateDeviceRequest) (agentuse.Device, error) {
+	return s.CreateDeviceResource(ctx, userID, req, nil)
+}
+func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req agentuse.CreateDeviceRequest, meta *database.ResourceWrite) (agentuse.Device, error) {
 	if req.Visibility == "" {
 		req.Visibility = agentuse.DeviceVisibilityPrivate
 	}
@@ -45,8 +49,19 @@ func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req
 		Status:      agentuse.DevicePending,
 		CreatedAt:   s.Now().Unix(),
 	}
-	err = s.DB.WithContext(ctx).Create(&models.Device{WorkspaceID: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return agentuse.Device{}, err
+	}
+	defer tx.Rollback()
+	err = tx.Create(&models.Device{WorkspaceID: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
 		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt, Visibility: string(d.Visibility)}).Error
+	if err == nil {
+		err = meta.Save(tx, d.WorkspaceID, "devices", d.ID)
+	}
+	if err == nil {
+		err = tx.Commit().Error
+	}
 	if err == nil {
 		s.publishChange(d)
 	}
@@ -78,7 +93,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	}
 	if err = tx.Model(&models.Device{}).Where("id=?", id).Updates(map[string]any{
 		"public_key_hash": keyHash, "setup_token": nil, "key_hash": nil, "status": agentuse.DevicePending, "client_version": "",
-		"hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
+		"sn": "", "hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
 	}).Error; err != nil {
 		return agentuse.Device{}, err
 	}
@@ -94,7 +109,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,hostname,local_ip,public_ipv4,public_ipv6")
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,sn,hostname,local_ip,public_ipv4,public_ipv6")
 }
 
 func deviceView(row models.Device) (agentuse.Device, error) {
@@ -103,7 +118,7 @@ func deviceView(row models.Device) (agentuse.Device, error) {
 		return agentuse.Device{}, err
 	}
 	return agentuse.Device{
-		Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
+		SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion, Visibility: agentuse.DeviceVisibility(row.Visibility),
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
@@ -214,6 +229,9 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err := tx.Delete(&models.Device{}, "id=? AND workspace_id=?", d.ID, d.WorkspaceID).Error; err != nil {
 		return err
 	}
+	if err := database.ForgetResource(tx, workspace.ID(ctx), "devices", d.ID); err != nil {
+		return err
+	}
 	return tx.Commit().Error
 }
 
@@ -222,7 +240,7 @@ func networkUpdates(d agentuse.Device, now int64) map[string]any {
 		d.LocalIP = []string{}
 	}
 	ips, _ := json.Marshal(d.LocalIP)
-	return map[string]any{"last_seen_at": now, "hostname": d.Hostname, "local_ip": string(ips), "public_ipv4": d.PublicIPv4, "public_ipv6": d.PublicIPv6}
+	return map[string]any{"last_seen_at": now, "sn": d.SN, "hostname": d.Hostname, "local_ip": string(ips), "public_ipv4": d.PublicIPv4, "public_ipv6": d.PublicIPv6}
 }
 
 // UpdateNetwork records the startup lookup if it completes after the first heartbeat.
@@ -323,6 +341,13 @@ func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 		return err
 	}
 	defer tx.Rollback()
+	if err := updateHarness(ctx, tx, u, deviceID, harness, enabled, s.Now().Unix()); err != nil {
+		return err
+	}
+	return tx.Commit().Error
+}
+
+func updateHarness(ctx context.Context, tx *gorm.DB, u agentuse.User, deviceID, harness string, enabled bool, now int64) error {
 	q := tx.Model(&models.DeviceHarness{}).Where("device_id=? AND harness=? AND workspace_id=?", deviceID, harness, workspace.ID(ctx))
 	if !u.IsAdmin() {
 		q = q.Where("user_id=?", u.ID)
@@ -331,7 +356,7 @@ func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 	if enabled {
 		flag = 1
 	}
-	result := q.Updates(map[string]any{"enabled": flag, "updated_at": s.Now().Unix()})
+	result := q.Updates(map[string]any{"enabled": flag, "updated_at": now})
 	if result.Error != nil {
 		return result.Error
 	}
@@ -339,7 +364,7 @@ func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 		return database.ErrNotFound
 	}
 
-	return tx.Commit().Error
+	return nil
 }
 
 func capabilityNames(ids []string) ([]string, error) {
@@ -355,4 +380,40 @@ func capabilityNames(ids []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, visibility agentuse.DeviceVisibility, enabled map[string]bool, meta *database.ResourceWrite) error {
+	if err := validateVisibility(visibility); err != nil {
+		return err
+	}
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	d, err := managedDevice(ctx, tx, u, id)
+	if err != nil {
+		return err
+	}
+	if err = meta.Save(tx, d.WorkspaceID, "devices", id); err != nil {
+		return err
+	}
+	if err = tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, d.WorkspaceID).Updates(map[string]any{"name": name, "visibility": visibility}).Error; err != nil {
+		return err
+	}
+	for key, on := range enabled {
+		if err = updateHarness(ctx, tx, u, id, key, on, s.Now().Unix()); err != nil {
+			return err
+		}
+	}
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
+	if d.Visibility != visibility {
+		s.Changes.PublishWorkspace(notification.Change{WorkspaceID: d.WorkspaceID, Resource: "devices", ID: id})
+	} else {
+		s.publishChange(d)
+	}
+	s.Notifier.KickUser(d.UserID)
+	return nil
 }

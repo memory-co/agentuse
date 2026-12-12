@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -129,5 +130,31 @@ func TestDeviceNetworkOnceAcrossEndpoints(t *testing.T) {
 		if lookups.Load() != tc.requests {
 			t.Fatalf("got %d public IP queries, want %d", lookups.Load(), tc.requests)
 		}
+	}
+}
+
+func TestSerialFallbackAndHeartbeat(t *testing.T) {
+	for _, dmi := range []string{"", "To be filled by O.E.M."} {
+		serial := linuxSerial(func(path string) ([]byte, error) {
+			if strings.HasSuffix(path, "product_serial") {
+				if dmi == "" {
+					return nil, os.ErrPermission
+				}
+				return []byte(dmi), nil
+			}
+			return []byte("ARM-test-123\x00\n"), nil
+		})
+		if serial != "ARM-test-123" {
+			t.Fatal("device tree fallback failed")
+		}
+		s := &Service{}
+		s.network.sn = serial
+		conn := endpointConnection{cfg: Config{RunService: s}}
+		if conn.heartbeat().SN != serial {
+			t.Fatal("serial missing from heartbeat")
+		}
+	}
+	if linuxSerial(func(string) ([]byte, error) { return nil, os.ErrPermission }) != "" {
+		t.Fatal("inaccessible serial should be empty")
 	}
 }

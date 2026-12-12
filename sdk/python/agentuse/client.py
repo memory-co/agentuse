@@ -142,11 +142,21 @@ class Client:
     按那个用户的身份执行;传 None 就是 admin 本身。
     """
 
-    def __init__(self, base_url, token, timeout=30, source=None):
+    def __init__(self, base_url, token, timeout=30, source=None, namespace="default"):
+        self.namespace = namespace
         self.base_url = base_url.rstrip("/")
         self.source = source
         self.token = token
         self.timeout = timeout
+
+    def _path(self, path):
+        resource = path.split("?", 1)[0].split("/")[2]
+        if resource not in {"agents", "devices", "assets", "conversations", "harnesses", "issues", "models"}:
+            return path
+        suffix = path[len("/api/") + len(resource):]
+        if resource == "issues":
+            resource = "items"
+        return f"/apis/agentuse.io/v1/namespaces/{_q(self.namespace)}/{resource}{suffix}"
 
     def _source_headers(self):
         if self.source is None:
@@ -154,14 +164,14 @@ class Client:
         return {"X-Agentuse-Conversation": self.source["conversation_id"], "X-Agentuse-Agent": self.source["agent_id"], "X-Agentuse-Session": self.source["session_id"], "X-Agentuse-Run": self.source["run_id"]}
 
     def _request(self, method, path, user=None, body=None, extra_headers=None):
-        headers = {**self._source_headers(), **(extra_headers or {}), "Authorization": f"Bearer {self.token}", "Accept": "application/json"}
+        headers = {**self._source_headers(), **(extra_headers or {}), "Authorization": f"Bearer {self.token}", "Accept": "application/vnd.agentuse.dto+json"}
         if user:
             headers[USER_HEADER] = user
         data = None
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
+        req = urllib.request.Request(self.base_url + self._path(path), data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 raw = resp.read()
@@ -276,7 +286,7 @@ class Client:
             headers[USER_HEADER] = user
         if content_type:
             headers["Content-Type"] = content_type
-        req = urllib.request.Request(self.base_url + path, data=body, headers=headers, method=method)
+        req = urllib.request.Request(self.base_url + self._path(path), data=body, headers=headers, method=method)
         try:
             return urllib.request.urlopen(req, timeout=self.timeout)
         except urllib.error.HTTPError as e:

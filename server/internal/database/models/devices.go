@@ -1,6 +1,7 @@
 package models
 
 type Device struct {
+	SN                   string  `gorm:"column:sn;size:128;not null;default:''"`
 	Hostname             string  `gorm:"size:255;not null;default:''"`
 	LocalIP              JSON    `gorm:"not null;default:('[]')"`
 	PublicIPv4           string  `gorm:"column:public_ipv4;size:15;not null;default:''"`

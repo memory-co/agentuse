@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/memory-co/agentuse/server/internal/controller/kube"
 	"github.com/memory-co/agentuse/server/internal/hub"
 
 	"github.com/coder/websocket"
@@ -165,7 +166,7 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 
 	report := func(id, hostname string, ips []string, v4, v6 string) {
 		t.Helper()
-		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
+		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, SN: "SN-" + id, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
 		if err := channel.Write(ctx, msg); err != nil {
 			t.Fatal(err)
 		}
@@ -181,8 +182,12 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 		if code := f.e.req(f.token, "GET", "/api/workspaces/default/devices/"+f.d.ID, nil, &detail).StatusCode; code != http.StatusOK {
 			t.Fatal("device detail", code)
 		}
+		var obj kube.Object
+		if code := f.e.req(f.token, "GET", kube.Prefix+"/namespaces/default/devices/"+kube.DeviceName(f.d.ID), nil, &obj).StatusCode; code != 200 || obj.Status["sn"] != "SN-"+id {
+			t.Fatal("serial missing from device resource", code)
+		}
 		for _, device := range []agentuse.Device{list[0], detail} {
-			if device.Name != "laptop" || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
+			if device.Name != "laptop" || device.SN != "SN-"+id || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
 				device.PublicIPv4 != v4 || device.PublicIPv6 != v6 {
 				t.Fatalf("%s got name %q hostname %q local %v IPv4 %q IPv6 %q", id, device.Name, device.Hostname, device.LocalIP, device.PublicIPv4, device.PublicIPv6)
 			}
@@ -197,7 +202,7 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	report("h:empty", "", nil, "", "")
 	report("h:updated", "build-03", ips, "203.0.113.42", "2001:db8::4")
 	reset, err := client.ResetDevice(ctx, "", f.d.ID)
-	if err != nil || reset.Hostname != "" || reset.PublicIPv4 != "" || reset.PublicIPv6 != "" || reset.LocalIP == nil || len(reset.LocalIP) != 0 {
+	if err != nil || reset.SN != "" || reset.Hostname != "" || reset.PublicIPv4 != "" || reset.PublicIPv6 != "" || reset.LocalIP == nil || len(reset.LocalIP) != 0 {
 		t.Fatal("reset must clear network details", err)
 	}
 }

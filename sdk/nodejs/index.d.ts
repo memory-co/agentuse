@@ -48,6 +48,7 @@ export interface Device {
   user_id: string;
   name: string;
   status: "pending" | "online" | "offline";
+  sn: string;
   hostname: string;
   local_ip: string[];
   public_ipv4: string;
@@ -122,6 +123,7 @@ export interface MessageInput { reply_to_message_id?:string; attachment_ids?:str
 
 export interface ConversationSource {conversation_id:string;agent_id:string;session_id:string;run_id:string}
 export interface ClientOptions {
+  namespace?: string;
  source?: ConversationSource;
   baseUrl: string;
   token: string;

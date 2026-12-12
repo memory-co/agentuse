@@ -205,6 +205,10 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
           <dd>{d.hostname || '—'}</dd>
         </div>
         <div>
+          <dt className="mb-1 text-xs text-muted-foreground">{t('devices.sn')}</dt>
+          <dd className="break-all font-mono text-[13px]">{d.sn || '—'}</dd>
+        </div>
+        <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('devices.localIP')}</dt>
           {d.local_ip.length ? d.local_ip.map(ip => <dd key={ip} className="text-[13px] tabular-nums">{ip}</dd>) : <dd>—</dd>}
         </div>

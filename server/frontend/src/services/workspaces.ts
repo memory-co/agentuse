@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { api, apiData } from '@/api/client';
+import { api, apiData, getResource, type Resource } from '@/api/client';
 import type { components } from '@/api/schema';
 import { queryClient, workspacesKey as key } from '@/lib/query';
 
@@ -7,11 +7,23 @@ export type Workspace = components['schemas']['Workspace'];
 
 export type ItemDefinition = components['schemas']['UpdateItemDefinitionRequest'];
 
+type Namespace = Resource<
+  { displayName: string; itemName: string; itemCode: string; itemIcon: string },
+  { role: Workspace['role'] }
+>;
+
 export function useWorkspaces(enabled = true) {
   return useQuery({
     queryKey: key,
     enabled,
-    queryFn: ({ signal }) => apiData(api.GET('/api/workspaces', { signal })),
+    queryFn: async ({ signal }) => {
+      const { items } = await getResource<{ items: Namespace[] }>('/api/v1/namespaces', signal);
+      return items.map(({ metadata, spec, status }): Workspace => ({
+        workspace_id: metadata.name, name: spec.displayName, role: status.role,
+        item_code: spec.itemCode, item_name: spec.itemName, item_icon: spec.itemIcon,
+        created_at: Date.parse(metadata.creationTimestamp) / 1000,
+      }));
+    },
   }, queryClient);
 }
 

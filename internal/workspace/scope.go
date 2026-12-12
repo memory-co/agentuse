@@ -55,3 +55,37 @@ func Bound(ctx context.Context) bool {
 	id, _ := ctx.Value(scopeKey{}).(string)
 	return id != ""
 }
+
+// ResourcePath scopes business requests to the same namespace as kubectl.
+// Account administration stays at instance scope unless explicitly scoped.
+func ResourcePath(id, path string) string {
+	if path == "/api/workspaces" || strings.HasPrefix(path, "/api/workspaces?") {
+		return "/api/v1/namespaces" + strings.TrimPrefix(path, "/api/workspaces")
+	}
+	if scoped, ok := strings.CutPrefix(path, "/api/workspaces/"); ok {
+		namespace, resource, found := strings.Cut(scoped, "/")
+		if !found || strings.HasPrefix(resource, "members/") || resource == "item-definition" {
+			return "/api/v1/namespaces/" + scoped
+		}
+		if resource == "issues" || strings.HasPrefix(resource, "issues/") || strings.HasPrefix(resource, "issues?") {
+			resource = "items" + strings.TrimPrefix(resource, "issues")
+		}
+		return "/apis/agentuse.io/v1/namespaces/" + namespace + "/" + resource
+	}
+	if id == "" && strings.HasPrefix(path, "/api/users") {
+		return path
+	}
+	rest, ok := strings.CutPrefix(path, "/api/")
+	if !ok {
+		return path
+	}
+	resource, _, _ := strings.Cut(strings.SplitN(rest, "?", 2)[0], "/")
+	switch resource {
+	case "agents", "assets", "browser", "conversations", "devices", "explore", "harnesses", "models", "users", "views":
+	case "issues":
+		rest = "items" + strings.TrimPrefix(rest, "issues")
+	default:
+		return path
+	}
+	return "/apis/agentuse.io/v1/namespaces/" + url.PathEscape(OrDefault(id)) + "/" + rest
+}

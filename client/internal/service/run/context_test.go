@@ -127,7 +127,7 @@ func TestContextAttachmentsComeFromConversationAndDownloadOnDemand(t *testing.T)
 			w.WriteHeader(403)
 			return
 		}
-		prefix := "/api/conversations/" + image.ConversationID + "/attachments"
+		prefix := "/apis/agentuse.io/v1/namespaces/default/conversations/" + image.ConversationID + "/attachments"
 		switch r.URL.Path {
 		case prefix:
 			lists++

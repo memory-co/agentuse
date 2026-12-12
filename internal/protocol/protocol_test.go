@@ -92,3 +92,14 @@ func TestDevicePortsSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestInventorySerial(t *testing.T) {
+	for _, raw := range []string{"", "unknown", "To Be Filled By O.E.M.", "System Serial Number", "0000000", "a\nb", "Default string"} {
+		if got := SerialNumber(raw); got != "" {
+			t.Errorf("placeholder %q passed through", got)
+		}
+	}
+	if SerialNumber("  SN-1234\n") != "SN-1234" {
+		t.Fatal("missing serial")
+	}
+}

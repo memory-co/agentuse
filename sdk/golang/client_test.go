@@ -39,7 +39,7 @@ func TestRequests(t *testing.T) {
 		switch {
 		case r.Method == "DELETE":
 			w.WriteHeader(http.StatusNoContent)
-		case strings.HasPrefix(r.Path, "/api/conversations/"):
+		case strings.HasPrefix(r.Path, "/apis/agentuse.io/v1/namespaces/default/conversations/"):
 			w.Write([]byte(`{"conversation":{"id":"ss_1","status":"idle"},"messages":[],"events":[]}`))
 		default:
 			w.Write([]byte(`{"id":"x"}`))
@@ -62,11 +62,11 @@ func TestRequests(t *testing.T) {
 	want := []recorded{
 		{"GET", "/api/me", "Bearer ut_admin", "", "", ""},
 		{"GET", "/api/me", "Bearer ut_admin", "u 1", "", ""},
-		{"POST", "/api/conversations", "Bearer ut_admin", "u1", "application/json", `{"to_agent_ids":["coder"],"to_user_ids":["u1"],"prompt":"hi"}`},
-		{"POST", "/api/agents/a%2Fb/versions", "Bearer ut_admin", "u1", "application/json", `{"base_version_id":"v1","name":"新名字","description":"","manager":{"device_id":"device","harness":"codex"},"executors":[{"device_id":"device","harness":"codex"}],"instructions":"","assets":[]}`},
-		{"PUT", "/api/devices/dm_1/harnesses/claude", "Bearer ut_admin", "u1", "application/json", `{"enabled":true}`},
-		{"DELETE", "/api/conversations/ss_1", "Bearer ut_admin", "u1", "", ""},
-		{"GET", "/api/conversations/ss_1", "Bearer ut_admin", "u1", "", ""},
+		{"POST", "/apis/agentuse.io/v1/namespaces/default/conversations", "Bearer ut_admin", "u1", "application/json", `{"to_agent_ids":["coder"],"to_user_ids":["u1"],"prompt":"hi"}`},
+		{"POST", "/apis/agentuse.io/v1/namespaces/default/agents/a%2Fb/versions", "Bearer ut_admin", "u1", "application/json", `{"base_version_id":"v1","name":"新名字","description":"","manager":{"device_id":"device","harness":"codex"},"executors":[{"device_id":"device","harness":"codex"}],"instructions":"","assets":[]}`},
+		{"PUT", "/apis/agentuse.io/v1/namespaces/default/devices/dm_1/harnesses/claude", "Bearer ut_admin", "u1", "application/json", `{"enabled":true}`},
+		{"DELETE", "/apis/agentuse.io/v1/namespaces/default/conversations/ss_1", "Bearer ut_admin", "u1", "", ""},
+		{"GET", "/apis/agentuse.io/v1/namespaces/default/conversations/ss_1", "Bearer ut_admin", "u1", "", ""},
 	}
 	if len(*reqs) != len(want) {
 		t.Fatalf("requests: %+v", *reqs)
@@ -81,7 +81,7 @@ func TestRequests(t *testing.T) {
 func TestErrors(t *testing.T) {
 	c, _ := server(t, func(w http.ResponseWriter, r recorded) {
 		switch r.Path {
-		case "/api/conversations/busy/messages":
+		case "/apis/agentuse.io/v1/namespaces/default/conversations/busy/messages":
 			w.WriteHeader(http.StatusConflict)
 			w.Write([]byte(`{"error":"会话还在等 harness 回复"}`))
 		case "/api/users":

@@ -64,6 +64,9 @@ func (s *Service) notify(ctx context.Context, record models.Issue) {
 }
 
 func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
+	return s.CreateResource(ctx, u, req, nil)
+}
+func (s *Service) CreateResource(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest, meta *database.ResourceWrite) (sdk.IssueDetail, error) {
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
 		return sdk.IssueDetail{}, fmt.Errorf("问题标题不能为空")
@@ -94,6 +97,9 @@ func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueReq
 	}
 	version := models.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: models.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
 	if err := tx.Create(&version).Error; err != nil {
+		return sdk.IssueDetail{}, err
+	}
+	if err := meta.Save(tx, workspace.ID(ctx), "items", fmt.Sprint(id)); err != nil {
 		return sdk.IssueDetail{}, err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -269,6 +275,9 @@ func (s *Service) Delete(ctx context.Context, u sdk.User, id int64, recursive bo
 }
 
 func (s *Service) archive(ctx context.Context, tx *gorm.DB, id int64) error {
+	if err := database.ForgetResource(tx, workspace.ID(ctx), "items", fmt.Sprint(id)); err != nil {
+		return err
+	}
 	return tx.WithContext(ctx).Model(&models.Issue{}).
 		Where("workspace_id=? AND issue_id=? AND deleted_at IS NULL", workspace.ID(ctx), id).
 		UpdateColumn("deleted_at", s.Now().Unix()).Error
@@ -476,6 +485,9 @@ func (s *Service) ListVersions(ctx context.Context, u sdk.User, source *run.Agen
 }
 
 func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSource, id int64, req sdk.IssueBodyRequest) (sdk.IssueVersion, error) {
+	return s.EditResource(ctx, u, source, id, req, "", nil)
+}
+func (s *Service) EditResource(ctx context.Context, u sdk.User, source *run.AgentSource, id int64, req sdk.IssueBodyRequest, title string, meta *database.ResourceWrite) (sdk.IssueVersion, error) {
 	if req.BaseVersion < 1 {
 		return sdk.IssueVersion{}, fmt.Errorf("base_version 须为正整数")
 	}
@@ -494,6 +506,29 @@ func (s *Service) EditBody(ctx context.Context, u sdk.User, source *run.AgentSou
 	old, err := versionAt(ctx, tx, id, record.Version)
 	if err != nil {
 		return sdk.IssueVersion{}, err
+	}
+	if meta != nil {
+		if record.Version != req.BaseVersion {
+			return sdk.IssueVersion{}, ErrConflict
+		}
+		if err = meta.Save(tx, workspace.ID(ctx), "items", fmt.Sprint(id)); err != nil {
+			return sdk.IssueVersion{}, err
+		}
+		if title != string(record.Title) {
+			if strings.TrimSpace(title) == "" {
+				return sdk.IssueVersion{}, errors.New("title required")
+			}
+			if err = tx.Model(&record).Updates(map[string]any{"title": title, "updated_at": s.Now().Unix()}).Error; err != nil {
+				return sdk.IssueVersion{}, err
+			}
+		}
+		if old.Body == req.Body {
+			if err = tx.Commit().Error; err != nil {
+				return sdk.IssueVersion{}, err
+			}
+			s.notify(ctx, record)
+			return old, nil
+		}
 	}
 	if old.Body == req.Body {
 		return old, nil
@@ -576,4 +611,35 @@ func (s *Service) Messages(ctx context.Context, u sdk.User, source *run.AgentSou
 		Joins("LEFT JOIN users u ON u.id=m.author_user_id").
 		Where("m.conversation_id=?", v.ID).Order("m.seq DESC").Limit(30).Scan(&out).Error
 	return out, err
+}
+
+// CurrentItems joins only the current revision of each visible item so that
+// a resource list and a single GET contain the same body and version.
+func (s *Service) CurrentItems(ctx context.Context) ([]sdk.IssueDetail, error) {
+	var rows []struct {
+		models.Issue
+		Body      models.Text
+		Execution string
+	}
+	err := s.visibleItems(ctx, s.DB).
+		Joins("JOIN issue_versions v ON v.workspace_id=i.workspace_id AND v.issue_id=i.issue_id AND v.version=i.version").
+		Joins("LEFT JOIN conversations c ON c.workspace_id=i.workspace_id AND c.id=i.conversation_id").
+		Select("i.*,v.body,COALESCE(c.status,'') AS execution").Order("i.issue_id DESC").Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	items := make([]sdk.Issue, len(rows))
+	for i, row := range rows {
+		items[i] = view(row.Issue)
+		items[i].Execution = row.Execution
+	}
+	if err = s.fillTags(ctx, items); err != nil {
+		return nil, err
+	}
+	out := make([]sdk.IssueDetail, len(rows))
+	for i, row := range rows {
+		out[i].Issue = items[i]
+		out[i].Body.Body = string(row.Body)
+	}
+	return out, nil
 }

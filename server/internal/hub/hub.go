@@ -181,6 +181,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func deviceSnapshot(d agentuse.Device, m protocol.Message) agentuse.Device {
+	d.SN = protocol.SerialNumber(m.SN)
 	d.Hostname, d.LocalIP = m.Hostname, m.LocalIP
 	d.PublicIPv4, d.PublicIPv6 = m.PublicIPv4, m.PublicIPv6
 	return d
@@ -291,7 +292,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					if err := h.reportHarnesses(ctx, c, m); err != nil {
 						return err
 					}
-				} else if m.Hostname != c.capacity.Hostname || !slices.Equal(m.LocalIP, c.capacity.LocalIP) ||
+				} else if m.SN != c.capacity.SN || m.Hostname != c.capacity.Hostname || !slices.Equal(m.LocalIP, c.capacity.LocalIP) ||
 					m.PublicIPv4 != c.capacity.PublicIPv4 || m.PublicIPv6 != c.capacity.PublicIPv6 {
 					if err := h.service.DeviceService.UpdateNetwork(ctx, deviceSnapshot(c.d, m)); err != nil {
 						return err

@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
-import { api, apiData } from '@/api/client';
+import { api, apiData, getResource, type Resource } from '@/api/client';
 import type { components } from '@/api/schema';
 import type { ViewFilters } from '@/services/views';
 import type { Device } from '@/lib/types';
@@ -15,9 +15,11 @@ export const isDeviceUpgrading = (device: Device) => device.client_upgrade?.stat
 export function useDevices(watchUpgrades = false, filters: ViewFilters = [], enabled = true) {
   return useQuery({
     queryKey: filters.length ? [...listKey, 'list', filters] : listKey,
-    queryFn: async ({ signal }) => (await apiData(api.GET('/api/devices', {
-      signal, params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } },
-    }))).map(deviceInfo),
+    queryFn: async ({ signal }) => {
+      const query = filters.length ? '?' + new URLSearchParams({ filters: JSON.stringify(filters) }) : '';
+      const { items } = await getResource<{ items: DeviceResource[] }>('/api/devices' + query, signal);
+      return items.map(fromResource);
+    },
     enabled,
     refetchInterval: query => watchUpgrades && query.state.data?.some(isDeviceUpgrading) ? 2000 : false,
   });
@@ -26,7 +28,7 @@ export function useDevices(watchUpgrades = false, filters: ViewFilters = [], ena
 export function useDevice(id: string, placeholderData?: Device) {
   return useQuery({
     queryKey: [...listKey, 'detail', id],
-    queryFn: async ({ signal }) => deviceInfo(await apiData(api.GET('/api/devices/{id}', { signal, params: { path: { id } } }))),
+    queryFn: async ({ signal }) => fromResource(await getResource<DeviceResource>('/api/devices/' + encodeURIComponent(id), signal)),
     placeholderData, enabled: !!id,
     refetchInterval: query => query.state.data && isDeviceUpgrading(query.state.data) ? 2000 : false,
   });
@@ -43,6 +45,18 @@ export function useClientRelease(enabled: boolean) {
 }
 
 type DeviceDTO = components['schemas']['Device'];
+type DeviceResource = Resource<
+  { displayName: string; visibility: 'private' | 'namespace' },
+  Omit<DeviceDTO, 'name' | 'visibility' | 'workspace_id'>
+>;
+
+function fromResource({ metadata, spec, status }: DeviceResource): Device {
+  return deviceInfo({
+    ...status, id: metadata.uid, workspace_id: metadata.namespace, name: spec.displayName,
+    visibility: spec.visibility === 'namespace' ? 'workspace' : 'private',
+  });
+}
+
 type ReceiveSetupCommand = (id: string, command: string) => void;
 
 function deviceInfo(dto: DeviceDTO): Device {

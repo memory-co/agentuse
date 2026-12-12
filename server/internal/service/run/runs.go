@@ -238,3 +238,20 @@ type AgentSource struct {
 
 var ErrExecutionSource = errors.New("execution source is outside the verified device scope")
 var ErrRunState = errors.New("会话状态不对")
+
+// NamespaceRuns is a summary projection. Output and raw events stay on subresources.
+func (s *Service) NamespaceRuns(ctx context.Context, id string) ([]agentuse.Run, error) {
+	q := s.DB.WithContext(ctx).Where("workspace_id=?", workspace.ID(ctx)).Omit("AccessTokenHash", "AccessExpiresAt", "Output", "Error", "Result")
+	if id != "" {
+		q = q.Where("id=?", id)
+	}
+	var rows []models.Run
+	if err := q.Order("created_at DESC,id DESC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]agentuse.Run, len(rows))
+	for i, row := range rows {
+		out[i], _ = runView(row, true)
+	}
+	return out, nil
+}

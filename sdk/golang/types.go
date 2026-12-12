@@ -92,6 +92,7 @@ type UpdateDeviceVisibilityRequest struct {
 }
 
 type Device struct {
+	SN             string           `json:"sn" doc:"Optional hardware serial number reported by the client."`
 	Hostname       string           `json:"hostname" doc:"Hostname reported by the client, independent of the device name."`
 	LocalIP        []string         `json:"local_ip" nullable:"false" doc:"Local interface addresses at client startup."`
 	PublicIPv4     string           `json:"public_ipv4" doc:"Outbound IPv4 observed at client startup. Empty if unavailable."`

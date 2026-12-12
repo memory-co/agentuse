@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
+
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -50,7 +50,7 @@ func attachmentPath(conversation string) string {
 	return "/api/conversations/" + esc(conversation) + "/attachments"
 }
 func (c *Client) attachmentRequest(ctx context.Context, user, method, path, ctype string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+workspace.APIPath(c.WorkspaceID, path), body)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+c.path(path), body)
 	if err != nil {
 		return nil, err
 	}

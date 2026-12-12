@@ -131,3 +131,18 @@ func (s *Service) ChangePort(ctx context.Context, u agentuse.User, deviceID, id 
 	s.publishChange(device)
 	return portView(row), nil
 }
+
+func (s *Service) NamespacePorts(ctx context.Context, u agentuse.User) ([]agentuse.DevicePort, error) {
+	var rows []models.DevicePort
+	err := s.DB.WithContext(ctx).Table("device_ports p").Select("p.*").
+		Joins("JOIN devices d ON d.workspace_id=p.workspace_id AND d.id=p.device_id").
+		Where("p.workspace_id=? AND (d.user_id=? OR (p.visibility=? AND p.enabled=?))", workspace.ID(ctx), u.ID, agentuse.DeviceVisibilityWorkspace, true).Order("p.device_id,p.port").Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	ports := make([]agentuse.DevicePort, len(rows))
+	for i, row := range rows {
+		ports[i] = portView(row)
+	}
+	return ports, nil
+}

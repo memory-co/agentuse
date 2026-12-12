@@ -7,7 +7,7 @@ export const defaultItemCode = 'issue';
 export const defaultItemName = '问题';
 const lastWorkspaceKey = 'agentuse.workspace';
 const businessResource = /^\/api\/(agents|assets|browser|conversations|devices|explore|harnesses|issues|models|users|views)(?=[/?]|$)/;
-const workspacePrefix = /^\/(default|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=\/|$)/;
+const workspacePrefix = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?=\/|$)/;
 const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|more|settings|users|harnesses|upgrades)(?:\/|$)/;
 const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets', 'harnesses'] as const;
 export type HelpSection = typeof helpSections[number];
@@ -72,8 +72,10 @@ export function workspaceRoute(path: string) {
 }
 
 export function workspaceAPIPath(path: string, id = currentWorkspaceID()) {
+  if (/^\/api\/workspaces(?=[/?]|$)/.test(path)) return path.replace('/api/workspaces', '/api/v1/namespaces');
   if (!businessResource.test(path)) return path;
-  return `/api/workspaces/${id}${itemPath(path.slice(4), id)}`;
+  const resource = itemPath(path.slice(4), id).replace(/^\/devices\/dev_/, '/devices/dev-');
+  return `/apis/agentuse.io/v1/namespaces/${encodeURIComponent(id)}${resource}`;
 }
 
 function itemPath(path: string, id: string) {

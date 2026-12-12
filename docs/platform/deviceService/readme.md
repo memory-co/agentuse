@@ -18,6 +18,10 @@
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
+**设备序列号（SN）** 由 Client 启动时在后台尝试读取一次。Linux 优先读取 DMI 的 `product_serial`，不可用时尝试设备树的 `serial-number`。macOS 读取 `IOPlatformSerialNumber`，Windows 查询 `Win32_BIOS.SerialNumber`。采集使用 Client 当前权限，读取失败、权限不足、厂商占位值或无效值均留空。首次心跳时尚未完成的结果随后续心跳上报，不阻塞连接。
+
+Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 沿用设备可见范围。一个 Client 的各登记会收到相同的本机 SN。序列号可能重复或缺失，仅用于资产核对，认证仍依赖设备凭据。
+
 **主机名和 IP** 在设备列表和详情中显示，跟随设备的可见范围。主机名与设备名称分别保存。本地 IP 包含启用网卡上的 IPv4 和 IPv6 地址，列表只显示第一个地址和其余地址数量，详情列出所有地址。
 
 启用远程连接的 Client 在启动时读取一次主机名和本地 IP，同时在后台分别查询公网 IPv4 和 IPv6。两项查询并行执行，每项按顺序尝试 ipify、icanhazip 和 ident.me 的对应地址，每次 HTTPS 请求最多等待 2 秒。每项查到首个有效地址即停止，失败的字段留空。使用 NAT 或代理时，显示的是外部服务看到的出口地址。

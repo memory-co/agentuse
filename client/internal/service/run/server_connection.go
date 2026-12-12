@@ -127,6 +127,7 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	d.cfg.RunService.localMu.Lock()
 	defer d.cfg.RunService.localMu.Unlock()
 	info := &d.cfg.RunService.network
+	m.SN = info.sn
 	m.Hostname, m.LocalIP = info.hostname, info.localIP
 	m.PublicIPv4, m.PublicIPv6 = info.publicIPv4, info.publicIPv6
 	for _, a := range d.cfg.RunService.localRuns {

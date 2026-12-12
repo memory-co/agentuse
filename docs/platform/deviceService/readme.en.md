@@ -14,6 +14,10 @@
 
 A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
 
+**Serial number (SN).** At startup, the Client tries once in the background with its existing privileges. Linux reads DMI `product_serial` and falls back to the device tree `serial-number`. macOS reads `IOPlatformSerialNumber`. Windows queries `Win32_BIOS.SerialNumber`. Missing, inaccessible, invalid or placeholder values yield an empty string. If the first heartbeat precedes the lookup, a later heartbeat delivers the result.
+
+The server stores the last report in `devices.sn`. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. All registrations of the same Client receive the same host serial. Serial numbers may repeat and serve only as inventory information. Credentials continue to establish identity.
+
 **Hostname and IP addresses** are visible to people who can view the device. The hostname is stored separately from the display name. The list shows the first local address and a count of additional addresses. Device details show all reported IPv4 and IPv6 addresses.
 
 When a remote endpoint is enabled, the Client reads the hostname and local IPs once at startup. It checks public IPv4 and IPv6 in parallel. Each lookup tries the corresponding HTTPS endpoints of ipify, icanhazip and ident.me in order, allowing up to two seconds per service. Each stops at the first valid address of the requested family. If a lookup fails, its field stays empty. With NAT or a proxy, the IP reflects the outbound address observed by the external service.

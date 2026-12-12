@@ -23,18 +23,34 @@ const UserHeader = "X-Agentuse-User"
 // 除了用户管理，每个方法 ctx 之后的参数 user 是网站的 user id,请求带 X-Agentuse-User
 // 按那个用户的身份执行;传 "" 就是 admin 本身。
 type Client struct {
-	WorkspaceID string
-	Source      *ConversationSource
-	RunID       string
-	BaseURL     string
-	Token       string
-	HTTPClient  *http.Client // 为空时用 http.DefaultClient
+	localContext bool
+	WorkspaceID  string
+	Source       *ConversationSource
+	RunID        string
+	BaseURL      string
+	Token        string
+	HTTPClient   *http.Client // 为空时用 http.DefaultClient
 }
 
 // New 返回一个以 token 身份调用 baseURL 的客户端。
 func New(baseURL, token string) *Client {
 	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), Token: token}
 }
+
+// NewContextClient calls the local daemon. Only the daemon may choose the upstream namespace.
+func NewContextClient(hc *http.Client) *Client {
+	return &Client{BaseURL: "http://context", HTTPClient: hc, localContext: true}
+}
+
+func (c *Client) path(path string) string {
+	if c.localContext {
+		return path
+	}
+	return workspace.ResourcePath(c.WorkspaceID, path)
+}
+
+// WithNamespace selects an AgentUse namespace for business resources.
+func (c *Client) WithNamespace(name string) *Client { return c.WithWorkspace(name) }
 
 // WithWorkspace returns a copy that uses explicit workspace routes for business resources.
 func (c *Client) WithWorkspace(id string) *Client {
@@ -66,7 +82,7 @@ func (c *Client) do(ctx context.Context, user, method, path string, body, out an
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+workspace.APIPath(c.WorkspaceID, path), rd)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+c.path(path), rd)
 	if err != nil {
 		return err
 	}
@@ -77,7 +93,13 @@ func (c *Client) do(ctx context.Context, user, method, path string, body, out an
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	c.runHeaders(req)
-	req.Header.Set("Accept", "application/json")
+	// Explicit resource URLs request the Kubernetes object. Typed methods
+	// use the application projection at the same URL.
+	if strings.HasPrefix(path, "/apis/") || strings.HasPrefix(path, "/api/v1/") {
+		req.Header.Set("Accept", "application/json")
+	} else {
+		req.Header.Set("Accept", "application/vnd.agentuse.dto+json")
+	}
 	if user != "" {
 		req.Header.Set(UserHeader, user)
 	}

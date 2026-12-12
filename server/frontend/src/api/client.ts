@@ -25,6 +25,10 @@ class WorkspaceRequest extends Request {
       input = url;
     }
     super(input, init);
+    // The UI uses typed views (including pagination and conversation snapshots).
+    if (input instanceof URL && (input.pathname.startsWith('/apis/') || input.pathname.startsWith('/api/v1/namespaces'))) {
+      this.headers.set('Accept', 'application/vnd.agentuse.dto+json');
+    }
   }
 }
 
@@ -64,6 +68,18 @@ export function multipartBody(fields: Record<string, string | Blob | undefined>)
     if (value !== undefined) body.append(key, value);
   }
   return body;
+}
+
+export type Resource<Spec, Status> = {
+  metadata: { name: string; uid: string; namespace: string; creationTimestamp: string };
+  spec: Spec;
+  status: Status;
+};
+
+export async function getResource<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(workspaceAPIPath(path), { signal, headers: { Accept: 'application/json' } });
+  await checkResponse(response, path);
+  return response.json();
 }
 
 export async function fetchFile(path: string, signal?: AbortSignal) {

@@ -18,12 +18,18 @@ const q = encodeURIComponent;
 // 除了用户管理，每个方法第一个参数是网站的 user id,请求带 X-Agentuse-User
 // 按那个用户的身份执行;传 null 就是 admin 本身。
 export class Client {
-  constructor({ baseUrl, token, source, fetch: fetchImpl } = {}) {
+  constructor({ baseUrl, token, source, namespace = "default", fetch: fetchImpl } = {}) {
     if (!baseUrl) throw new Error("agentuse: baseUrl is required");
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.token = token;
     this.source = source;
+    this.namespace = namespace;
     this._fetch = fetchImpl || globalThis.fetch;
+  }
+
+  _path(path) {
+    return path.replace(/^\/api\/(agents|devices|assets|conversations|harnesses|issues|models)(?=[/?]|$)/,
+      (_, resource) => `/apis/agentuse.io/v1/namespaces/${q(this.namespace)}/${resource === "issues" ? "items" : resource}`);
   }
 
   _sourceHeaders() {
@@ -32,14 +38,14 @@ export class Client {
   }
 
   async _request(method, path, user, body, extraHeaders = {}) {
-    const headers = { ...this._sourceHeaders(), ...extraHeaders, Authorization: `Bearer ${this.token}`, Accept: "application/json" };
+    const headers = { ...this._sourceHeaders(), ...extraHeaders, Authorization: `Bearer ${this.token}`, Accept: "application/vnd.agentuse.dto+json" };
     if (user) headers[USER_HEADER] = user;
     const init = { method, headers };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
     }
-    const res = await this._fetch(this.baseUrl + path, init);
+    const res = await this._fetch(this.baseUrl + this._path(path), init);
     const text = await res.text();
     if (!res.ok) {
       let msg = text || res.statusText;
@@ -104,7 +110,7 @@ export class Client {
     const headers = { ...this._sourceHeaders(), Authorization: `Bearer ${this.token}` };
     if (user) headers[USER_HEADER] = user;
     if (contentType) headers["Content-Type"] = contentType;
-    const res = await this._fetch(this.baseUrl + path, { method, headers, ...(body ? {body, duplex: "half"} : {}) });
+    const res = await this._fetch(this.baseUrl + this._path(path), { method, headers, ...(body ? {body, duplex: "half"} : {}) });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new AgentuseError(res.status, data.error || res.statusText);

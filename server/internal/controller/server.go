@@ -108,6 +108,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) routes() {
+	s.cloudRoutes()
 	s.mux.HandleFunc("/", s.handleWeb)
 	s.mux.HandleFunc("/api/", s.handleUnknownAPI)
 	s.mux.HandleFunc("/api/workspaces/{workspace_id}/{item_code}", s.handleWorkspaceItemAlias)

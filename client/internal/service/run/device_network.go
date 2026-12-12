@@ -17,6 +17,7 @@ import (
 
 type deviceNetwork struct {
 	once       sync.Once
+	sn         string
 	hostname   string
 	localIP    []string
 	publicIPv4 string
@@ -33,6 +34,12 @@ func (s *Service) startDeviceNetwork(client *http.Client) {
 			s.network.hostname = name
 		}
 		s.network.localIP = localAddresses()
+		s.localWG.Go(func() {
+			sn := machineSerial(s.localCtx)
+			s.localMu.Lock()
+			s.network.sn = sn
+			s.localMu.Unlock()
+		})
 		lookup := func(dst *string, family func(netip.Addr) bool, urls ...string) {
 			s.localWG.Go(func() {
 				ip := firstPublicIP(s.localCtx, client, family, urls...)

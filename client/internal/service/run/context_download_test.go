@@ -29,7 +29,7 @@ func TestContextDownloadResolvesConversationPathsAcrossPagesViaDaemon(t *testing
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		prefix := "/api/conversations/" + selected.ConversationID + "/attachments"
+		prefix := "/apis/agentuse.io/v1/namespaces/default/conversations/" + selected.ConversationID + "/attachments"
 		switch {
 		case r.URL.Path == prefix && r.URL.Query().Get("cursor") == "":
 			next := "second-page"
