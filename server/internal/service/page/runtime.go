@@ -231,7 +231,7 @@ func (r *session) evaluate(script string, pins map[string]int64) (output string,
 			err = fmt.Errorf("%w: JavaScript 超时或超出资源限制", ErrInvalid)
 		}
 	}()
-	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Second)
+	ctx, cancel := context.WithCancel(r.ctx)
 	defer cancel()
 	// qjs defaults to mounting the working directory. Supply an absent guest
 	// root in a private temporary directory so it cannot access host files.
@@ -245,6 +245,10 @@ func (r *session) evaluate(script string, pins map[string]int64) (output string,
 		return "", err
 	}
 	defer vm.Close()
+	// The first VM compiles QuickJS WASM under the overall render deadline.
+	// Start the per-page execution budget only once the VM is ready.
+	timer := time.AfterFunc(5*time.Second, cancel)
+	defer timer.Stop()
 	var queryErr error
 	vm.Context().SetFunc("__query", func(t *qjs.This) (*qjs.Value, error) {
 		if len(t.Args()) != 1 || !t.Args()[0].IsString() {
