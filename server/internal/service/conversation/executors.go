@@ -82,7 +82,7 @@ func (s *Service) executorAvailability(ctx context.Context, tx *gorm.DB, owner s
 		return "", false, err
 	}
 	var name, status string
-	err := database.Row(ctx, tx, "SELECT name,status FROM devices WHERE workspace_id=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Scan(&name, &status)
+	err := tx.Model(&models.Device{}).Select("name,status").Where("workspace_id=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
 	return name, status == sdk.DeviceOnline, err
 }
 
@@ -97,7 +97,7 @@ func (s *Service) managerVersion(ctx context.Context, tx *gorm.DB, from sdk.Conv
 	if binding.Executor != 0 || binding.AgentVersionID != source.AgentVersionID || binding.DeviceID != source.DeviceID {
 		return sdk.AgentVersion{}, "", ErrConversationScope
 	}
-	a, err := database.ScanAgent(database.Row(ctx, tx, database.AgentCols+" WHERE workspace_id=? AND id=?", workspace.ID(ctx), source.AgentID))
+	a, err := database.CurrentAgent(ctx, tx, source.AgentID)
 	if err != nil {
 		return sdk.AgentVersion{}, "", err
 	}
@@ -152,30 +152,27 @@ func (s *Service) Executors(ctx context.Context, source runservice.AgentSource, 
 		}
 		out[i] = sdk.ConversationExecutor{Number: i + 1, DeviceName: name, Harness: runtime.Harness, Model: runtime.Model, Available: online}
 	}
-	rows, err := database.Rows(ctx, s.DB, `
-		SELECT b.executor, SUM(CASE WHEN r.status='completed' THEN 1 ELSE 0 END),
-			SUM(CASE WHEN r.status IN ('failed','cancelled') THEN 1 ELSE 0 END),
-			SUM(r.updated_at-r.created_at), COUNT(*)
-		FROM conversation_agent_bindings b
-		JOIN conversations c ON c.id=b.conversation_id AND c.workspace_id=b.workspace_id
-		JOIN runs r ON r.conversation_id=b.conversation_id AND r.agent_id=b.agent_id AND r.agent_version_id=b.agent_version_id
-		WHERE c.parent_conversation_id=? AND b.workspace_id=? AND b.agent_id=? AND b.agent_version_id=?
-			AND r.status IN ('completed','failed','cancelled')
-		GROUP BY b.executor`, conversation, workspace.ID(ctx), source.AgentID, version.ID)
+	var stats []struct {
+		Executor                          int
+		Completed, Failed, Seconds, Total int64
+	}
+	err = s.DB.WithContext(ctx).Table("conversation_agent_bindings b").
+		Select(`b.executor, SUM(CASE WHEN r.status='completed' THEN 1 ELSE 0 END) AS completed,
+ SUM(CASE WHEN r.status IN ('failed','cancelled') THEN 1 ELSE 0 END) AS failed,
+ SUM(r.updated_at-r.created_at) AS seconds,COUNT(*) AS total`).
+		Joins("JOIN conversations c ON c.id=b.conversation_id AND c.workspace_id=b.workspace_id").
+		Joins("JOIN runs r ON r.conversation_id=b.conversation_id AND r.agent_id=b.agent_id AND r.agent_version_id=b.agent_version_id").
+		Where("c.parent_conversation_id=? AND b.workspace_id=? AND b.agent_id=? AND b.agent_version_id=?", conversation, workspace.ID(ctx), source.AgentID, version.ID).
+		Where("r.status IN ('completed','failed','cancelled')").Group("b.executor").Scan(&stats).Error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var number int
-		var completed, failed, seconds, total int64
-		if err := rows.Scan(&number, &completed, &failed, &seconds, &total); err != nil {
-			return nil, err
-		}
-		if number >= 1 && number <= len(out) {
-			out[number-1].Completed, out[number-1].Failed = completed, failed
-			out[number-1].AverageDurationSeconds = seconds / total
+	for _, stat := range stats {
+		if stat.Executor >= 1 && stat.Executor <= len(out) {
+			entry := &out[stat.Executor-1]
+			entry.Completed, entry.Failed = stat.Completed, stat.Failed
+			entry.AverageDurationSeconds = stat.Seconds / stat.Total
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }

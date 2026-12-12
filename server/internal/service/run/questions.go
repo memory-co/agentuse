@@ -2,7 +2,6 @@ package run
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,35 +10,39 @@ import (
 
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func (s *Service) RunQuestions(ctx context.Context, conversation string) ([]agentuse.Question, error) {
-	return s.QuestionsIn(ctx, s.DB, `conversation_id=?`, conversation)
+	return s.QuestionsIn(ctx, s.DB, conversation, "")
 }
 
-func (s *Service) QuestionsIn(ctx context.Context, q *gorm.DB, where string, args ...any) ([]agentuse.Question, error) {
-	rows, err := database.Rows(ctx, q, `SELECT request_id,conversation_id,run_id,payload,state,answer,answered_by,created_at,COALESCE((SELECT error FROM run_controls c WHERE c.request_id=run_requests.request_id AND c.kind='answer' ORDER BY c.created_at DESC,c.seq DESC LIMIT 1),'') FROM run_requests WHERE `+where+` ORDER BY created_at,request_id`, args...)
-	if err != nil {
+func (s *Service) QuestionsIn(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.Question, error) {
+	query := q.WithContext(ctx).Model(&models.RunRequest{}).Where("conversation_id=?", conversation)
+	if runID != "" {
+		query = query.Where("run_id=?", runID)
+	}
+	latest := q.WithContext(ctx).Table("run_controls c").Select("c.error").
+		Where("c.request_id=run_requests.request_id AND c.kind='answer'").Order("c.created_at DESC,c.seq DESC").Limit(1)
+	var rows []struct {
+		models.RunRequest
+		DeliveryError string
+	}
+	if err := query.Select("run_requests.*,(?) AS delivery_error", latest).Order("created_at,request_id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []agentuse.Question{}
-	for rows.Next() {
-		var r agentuse.Question
-		var raw string
-		var answer, by sql.NullString
-		if err = rows.Scan(&r.RequestID, &r.ConversationID, &r.RunID, &raw, &r.State, &answer, &by, &r.CreatedAt, &r.DeliveryError); err != nil {
-			return nil, err
+	out := make([]agentuse.Question, len(rows))
+	for i, row := range rows {
+		r := agentuse.Question{RequestID: row.RequestID, ConversationID: row.ConversationID, RunID: row.RunID, Payload: json.RawMessage(row.Payload), State: row.State, CreatedAt: row.CreatedAt, DeliveryError: row.DeliveryError}
+		if row.Answer != nil {
+			r.Answer = json.RawMessage(*row.Answer)
 		}
-		r.Payload = json.RawMessage(raw)
-		if answer.Valid {
-			r.Answer = json.RawMessage(answer.String)
+		if row.AnsweredBy != nil {
+			r.AnsweredBy = *row.AnsweredBy
 		}
-		r.AnsweredBy = by.String
-		out = append(out, r)
+		out[i] = r
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Service) ReplyRequest(ctx context.Context, u agentuse.User, conversation, run, request string, answer json.RawMessage) error {
@@ -54,7 +57,7 @@ func (s *Service) ReplyRequest(ctx context.Context, u agentuse.User, conversatio
 		return fmt.Errorf("answer must be JSON")
 	}
 	var state string
-	if err = database.Row(ctx, s.DB, `SELECT state FROM run_requests WHERE request_id=? AND run_id=?`, request, run).Scan(&state); err != nil {
+	if err = s.DB.WithContext(ctx).Model(&models.RunRequest{}).Select("state").Where("request_id=? AND run_id=?", request, run).Row().Scan(&state); err != nil {
 		return err
 	}
 	if state != "pending" {

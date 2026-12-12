@@ -2,17 +2,16 @@ package conversation
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/google/uuid"
+	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -20,20 +19,16 @@ import (
 )
 
 func (s *Service) insertMessage(ctx context.Context, tx *gorm.DB, conversationID, role string, content string, now int64) (sdk.Message, error) {
-	var seq int64
-	if err := database.Row(ctx, tx, "SELECT COALESCE(MAX(seq),0)+1 FROM messages WHERE conversation_id=?", conversationID).Scan(&seq); err != nil {
+	seq, err := nextMessageSeq(tx, conversationID)
+	if err != nil {
 		return sdk.Message{}, err
 	}
 	id := uuid.NewString()
-	_, err := database.Exec(ctx, tx, database.InsertMessageInsert, workspace.ID(ctx), id, seq, conversationID, role, content, now)
+	err = tx.Create(&models.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: models.Text(content), CreatedAt: now}).Error
 	if err != nil {
 		return sdk.Message{}, err
 	}
 	return sdk.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: content, CreatedAt: now, ToAgentIDs: []string{}, ToUserIDs: []string{}, Attachments: []sdk.Attachment{}}, nil
-}
-
-func (s *Service) scanConversation(row database.Scanner) (sdk.Conversation, error) {
-	return database.ScanConversation(row)
 }
 
 func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string) (sdk.Conversation, error) {
@@ -41,17 +36,9 @@ func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User
 }
 
 func (s *Service) lookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string, allowLinkedReader bool) (sdk.Conversation, error) {
-	query := database.ConversationCols + database.GetConversationClause + " AND workspace_id=?"
-	args := []any{id, workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		membership := database.ConversationMembership
-		if allowLinkedReader {
-			membership = "(" + membership + " OR " + database.ConversationLinkedItem + ")"
-		}
-		query += " AND " + membership
-		args = append(args, u.ID)
-	}
-	return s.scanConversation(database.Row(ctx, q, query, args...))
+	var row sdk.Conversation
+	err := readableConversations(ctx, q, u, allowLinkedReader).Where("conversations.id=?", id).Take(&row).Error
+	return row, database.RecordError(err)
 }
 
 func (s *Service) GetConversation(ctx context.Context, u sdk.User, id string) (sdk.Conversation, error) {
@@ -60,13 +47,8 @@ func (s *Service) GetConversation(ctx context.Context, u sdk.User, id string) (s
 
 // ListConversations lists visible top-level conversations.
 func (s *Service) ListConversations(ctx context.Context, u sdk.User, limit int) ([]sdk.Conversation, error) {
-	q := database.ConversationCols + database.ListConversationsClause + " AND workspace_id=?"
-	args := []any{workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		q += " AND (" + database.ConversationMembership + " OR " + database.ConversationLinkedItem + ")"
-		args = append(args, u.ID)
-	}
-	return s.listConversations(ctx, q, limit, args...)
+	q := readableConversations(ctx, s.DB, u, true).Where("parent_conversation_id IS NULL")
+	return listConversations(q, limit)
 }
 
 // ListChildren lists only direct children of an existing, authorized parent.
@@ -74,34 +56,24 @@ func (s *Service) ListChildren(ctx context.Context, u sdk.User, parent string, l
 	if _, err := s.GetConversation(ctx, u, parent); err != nil {
 		return nil, err
 	}
-	return s.listConversations(ctx, database.ConversationCols+` WHERE parent_conversation_id=? AND workspace_id=?`, limit, parent, workspace.ID(ctx))
+	q := conversationQuery(ctx, s.DB).Where("conversations.workspace_id=? AND parent_conversation_id=?", workspace.ID(ctx), parent)
+	return listConversations(q, limit)
 }
 
-func (s *Service) listConversations(ctx context.Context, q string, limit int, args ...any) ([]sdk.Conversation, error) {
-	q += database.ListConversationsClause3
-	args = append(args, limit)
-	rows, err := database.Rows(ctx, s.DB, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []sdk.Conversation{}
-	for rows.Next() {
-		ss, err := s.scanConversation(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ss)
-	}
-	return out, rows.Err()
+func listConversations(q *gorm.DB, limit int) ([]sdk.Conversation, error) {
+	var out []sdk.Conversation
+	err := q.Order("conversations.updated_at DESC, conversations.id DESC").Limit(limit).Find(&out).Error
+	return out, err
 }
 
 func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string) error {
 	return s.deleteConversation(ctx, u, id, false)
 }
+
 func (s *Service) DeleteTree(ctx context.Context, u sdk.User, id string) error {
 	return s.deleteConversation(ctx, u, id, true)
 }
+
 func (s *Service) deleteConversation(ctx context.Context, u sdk.User, id string, recursive bool) error {
 	if s.IssueLifecycle != nil {
 		return s.IssueLifecycle.DeleteConversation(ctx, u, id, recursive)
@@ -135,22 +107,8 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	if !CanManage(u, root) {
 		return nil, ErrConversationOwner
 	}
-	children := []sdk.Conversation{}
-	rows, err := database.Rows(ctx, tx, database.ConversationCols+` WHERE parent_conversation_id=?`, id)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		v, e := s.scanConversation(rows)
-		if e != nil {
-			rows.Close()
-			return nil, e
-		}
-		children = append(children, v)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
+	var children []sdk.Conversation
+	if err = conversationQuery(ctx, tx).Where("parent_conversation_id=?", id).Find(&children).Error; err != nil {
 		return nil, err
 	}
 	if len(children) > 0 && !recursive {
@@ -165,13 +123,11 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 			return nil, ErrConversationBusy
 		}
 		if v.ParentConversationID != "" && v.ParentConversationID != root.ID {
-			var pending bool
-			if err = database.Row(ctx, tx, `
-				SELECT EXISTS(SELECT 1 FROM conversation_rounds r JOIN conversations c ON c.id=r.conversation_id
-					WHERE r.conversation_id=? AND `+s.pendingParentRound()+`)`, v.ID).Scan(&pending); err != nil {
+			var pending int64
+			if err = pendingParentRounds(tx).Where("r.conversation_id=?", v.ID).Count(&pending).Error; err != nil {
 				return nil, err
 			}
-			if pending {
+			if pending > 0 {
 				return nil, ErrConversationBusy
 			}
 		}
@@ -193,7 +149,7 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 		if err = s.deleteConversationContents(ctx, tx, v.ID); err != nil {
 			return nil, err
 		}
-		if _, err = database.Exec(ctx, tx, database.DeleteConversationDelete, v.ID); err != nil {
+		if err = tx.Delete(&models.Conversation{}, "id=? AND workspace_id=?", v.ID, v.WorkspaceID).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -211,31 +167,20 @@ func (s *Service) Messages(ctx context.Context, conversationID string) ([]sdk.Me
 }
 
 func (s *Service) messages(ctx context.Context, q *gorm.DB, conversationID string) ([]sdk.Message, error) {
-	rows, err := database.Rows(ctx, q, database.MessageCols+database.MessagesClause, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []sdk.Message{}
-	for rows.Next() {
-		m, err := database.ScanMessage(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return readMessages(messageQuery(ctx, q, conversationID))
 }
 
 func (s *Service) ProjectStatus(ctx context.Context, tx *gorm.DB, conversation string, now int64) error {
-	tq := database.MessageTargets(s.DB, "m", "t")
-
-	_, err := database.Exec(ctx, tx, `UPDATE conversations SET status=CASE WHEN EXISTS(SELECT 1 FROM runs WHERE conversation_id=? AND status='waiting') THEN 'waiting' WHEN EXISTS(SELECT 1 FROM runs WHERE conversation_id=? AND status='running') THEN 'running' WHEN EXISTS(SELECT 1 FROM `+tq.From+` WHERE m.conversation_id=? AND `+tq.Pending+`) THEN 'pending' WHEN status='resolved' THEN 'resolved' ELSE 'idle' END,updated_at=? WHERE id=?`, conversation, conversation, conversation, now, conversation)
+	runs := func(status string) *gorm.DB {
+		return tx.Model(&models.Run{}).Select("1").Where("conversation_id=? AND status=?", conversation, status)
+	}
+	status := gorm.Expr(`CASE
+		WHEN EXISTS (?) THEN 'waiting'
+		WHEN EXISTS (?) THEN 'running'
+		WHEN EXISTS (?) THEN 'pending'
+		WHEN status='resolved' THEN 'resolved' ELSE 'idle' END`,
+		runs("waiting"), runs("running"), pendingMessageTargets(tx, conversation))
+	err := tx.Model(&models.Conversation{}).Where("id=?", conversation).Updates(map[string]any{"status": status, "updated_at": now}).Error
 	if err != nil {
 		return err
 	}
@@ -293,7 +238,9 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	} else if parent != "" || executor != 0 {
 		return v, nil, ErrConversationScope
 	}
-	if _, err = database.Exec(ctx, tx, database.InsertConversationInsert, workspace.ID(ctx), v.ID, v.UserID, v.CreatedBy, database.NullIfEmpty(v.ParentConversationID), database.NullIfEmpty(v.ParentAgentID), mode, title, v.CreatedAt, v.UpdatedAt); err != nil {
+	if err = tx.Create(&models.Conversation{WorkspaceID: workspace.ID(ctx), ID: v.ID, UserID: v.UserID, CreatedBy: v.CreatedBy,
+		ParentConversationID: optionalID(v.ParentConversationID), ParentAgentID: optionalID(v.ParentAgentID),
+		Mode: mode, Title: models.Text(title), Status: "idle", CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}).Error; err != nil {
 		return v, nil, err
 	}
 	if v.ParentConversationID == "" {
@@ -323,6 +270,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 func (s *Service) CheckAgentAccess(ctx context.Context, source runservice.AgentSource, target string, write bool) error {
 	return s.checkAgentAccessIn(ctx, s.DB, source, target, write)
 }
+
 func (s *Service) checkAgentAccessIn(ctx context.Context, q *gorm.DB, source runservice.AgentSource, target string, write bool) error {
 	if err := s.checkExecutionCredential(ctx, q); err != nil {
 		return err
@@ -346,6 +294,7 @@ func (s *Service) checkAgentAccessIn(ctx context.Context, q *gorm.DB, source run
 	}
 	return nil
 }
+
 func (s *Service) SendAgentMessage(ctx context.Context, source runservice.AgentSource, target, input string, agents, users, attachments []string, replyTo string) (sdk.Reply, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -370,15 +319,18 @@ func (s *Service) SendAgentMessage(ctx context.Context, source runservice.AgentS
 	s.Notifier.KickAll()
 	return r, nil
 }
+
 func (s *Service) setAgentAuthor(ctx context.Context, tx *gorm.DB, m *sdk.Message, source *runservice.AgentSource) error {
-	if _, err := database.Exec(ctx, tx, `UPDATE messages SET author_role='agent',author_user_id=NULL,author_agent_id=?,author_agent_version_id=? WHERE id=?`, source.AgentID, source.AgentVersionID, m.ID); err != nil {
+	if err := tx.Model(&models.Message{}).Where("id=?", m.ID).Updates(map[string]any{
+		"author_role": "agent", "author_user_id": nil, "author_agent_id": source.AgentID, "author_agent_version_id": source.AgentVersionID,
+	}).Error; err != nil {
 		return err
 	}
 	m.AuthorRole = sdk.RoleAgentMsg
 	m.AuthorUserID = ""
 	m.AuthorAgentID = source.AgentID
 	m.AuthorAgentVersionID = source.AgentVersionID
-	return database.Row(ctx, tx, `SELECT name FROM agent_versions WHERE id=? AND agent_id=?`, source.AgentVersionID, source.AgentID).Scan(&m.AuthorName)
+	return tx.Model(&models.AgentVersion{}).Select("name").Where("id=? AND agent_id=?", source.AgentVersionID, source.AgentID).Row().Scan(&m.AuthorName)
 }
 
 func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation string, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string) (sdk.Reply, error) {
@@ -397,6 +349,7 @@ func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation stri
 	}
 	return out, tx.Commit().Error
 }
+
 func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string, source *runservice.AgentSource, itemComment bool) (sdk.Reply, error) {
 	if !utf8.ValidString(input) || (strings.TrimSpace(input) == "" && len(attachmentIDs) == 0) {
 		return sdk.Reply{}, fmt.Errorf("message text or attachments required")
@@ -405,12 +358,9 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		if uuid.Validate(replyToMessageID) != nil {
 			return sdk.Reply{}, fmt.Errorf("invalid reply_to_message_id")
 		}
-		var found int
-		if err := database.Row(ctx, tx, `SELECT 1 FROM messages WHERE id=? AND conversation_id=?`, replyToMessageID, ss.ID).Scan(&found); err != nil {
-			if err == sql.ErrNoRows {
-				return sdk.Reply{}, database.ErrNotFound
-			}
-			return sdk.Reply{}, err
+		var reply models.Message
+		if err := tx.Select("id").Take(&reply, "id=? AND conversation_id=?", replyToMessageID, ss.ID).Error; err != nil {
+			return sdk.Reply{}, database.RecordError(err)
 		}
 	}
 	toAgentIDs, err := recipientIDs(toAgentIDs)
@@ -428,7 +378,8 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		return sdk.Reply{}, err
 	}
 	for _, id := range toUserIDs {
-		recipient, err := database.ScanUser(database.Row(ctx, tx, `SELECT u.id,u.name,m.role,u.created_at,u.email FROM users u JOIN workspace_members m ON m.user_id=u.id WHERE u.id=? AND m.workspace_id=?`, id, workspace.ID(ctx)))
+		var recipient sdk.User
+		err := database.RecordError(database.WorkspaceUsers(ctx, tx).Where("u.id=?", id).Take(&recipient).Error)
 		if err != nil {
 			return sdk.Reply{}, err
 		}
@@ -447,7 +398,10 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	}
 	agentJSON, _ := json.Marshal(toAgentIDs)
 	userJSON, _ := json.Marshal(toUserIDs)
-	if _, err = database.Exec(ctx, tx, `UPDATE messages SET author_user_id=?,to_agent_ids=?,to_user_ids=?,attachments=?,reply_to_message_id=? WHERE id=?`, u.ID, string(agentJSON), string(userJSON), string(mustAttachmentJSON(files)), database.NullIfEmpty(replyToMessageID), m.ID); err != nil {
+	if err = tx.Model(&models.Message{}).Where("id=?", m.ID).Updates(map[string]any{
+		"author_user_id": u.ID, "to_agent_ids": string(agentJSON), "to_user_ids": string(userJSON),
+		"attachments": string(mustAttachmentJSON(files)), "reply_to_message_id": optionalID(replyToMessageID),
+	}).Error; err != nil {
 		return sdk.Reply{}, err
 	}
 	m.AuthorUserID, m.ToAgentIDs, m.ToUserIDs, m.Attachments = u.ID, toAgentIDs, toUserIDs, files
@@ -467,7 +421,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		title = title[:50]
 	}
 	if ss.Title == "" {
-		if _, err = database.Exec(ctx, tx, database.RenameConversationUpdate, string(title), ss.ID); err != nil {
+		if err = tx.Model(&models.Conversation{}).Where("id=?", ss.ID).Update("title", string(title)).Error; err != nil {
 			return sdk.Reply{}, err
 		}
 	}
@@ -498,7 +452,6 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	return out, nil
 }
 
-// recipientIDs preserves the explicit recipient order and stores omitted arrays as [].
 // deleteConversationContents coordinates each owner's cleanup in one transaction.
 func (s *Service) deleteConversationContents(ctx context.Context, tx *gorm.DB, id string) error {
 	if err := s.RunService.DeleteConversationExecution(ctx, tx, id); err != nil {
@@ -510,14 +463,19 @@ func (s *Service) deleteConversationContents(ctx context.Context, tx *gorm.DB, i
 	if err := conversationFileScope(ctx, id).Clear(ctx, tx); err != nil {
 		return err
 	}
-	for _, query := range []string{`DELETE FROM conversation_run_delegations WHERE parent_conversation_id=?`, `DELETE FROM conversation_rounds WHERE conversation_id=?`, `DELETE FROM conversation_agent_bindings WHERE conversation_id=?`, `DELETE FROM messages WHERE conversation_id=?`} {
-		if _, err := database.Exec(ctx, tx, query, id); err != nil {
-			return err
-		}
+	if err := tx.Delete(&models.ConversationRunDelegation{}, "parent_conversation_id=?", id).Error; err != nil {
+		return err
 	}
-	return nil
+	if err := tx.Delete(&models.ConversationRound{}, "conversation_id=?", id).Error; err != nil {
+		return err
+	}
+	if err := tx.Delete(&models.ConversationAgentBinding{}, "conversation_id=?", id).Error; err != nil {
+		return err
+	}
+	return tx.Delete(&models.Message{}, "conversation_id=?", id).Error
 }
 
+// recipientIDs preserves the explicit recipient order and stores omitted arrays as [].
 func recipientIDs(ids []string) ([]string, error) {
 	out := []string{}
 	seen := make(map[string]bool, len(ids))

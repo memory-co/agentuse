@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
@@ -20,7 +22,6 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/service/file"
-	"gorm.io/gorm"
 )
 
 var (
@@ -150,9 +151,9 @@ func (s *Service) Selected(ctx context.Context) ([]agentuse.HarnessPackage, erro
 		Name string
 	}
 	scope := workspace.ID(ctx)
-	err := s.DB.WithContext(ctx).Raw(`SELECT v.*, h.name FROM harnesses h
-		JOIN harness_versions v ON v.harness_id=h.id AND v.id=h.default_version_id
-		WHERE h.scope_id=? ORDER BY h.name`, scope).Scan(&rows).Error
+	err := s.DB.WithContext(ctx).Table("harnesses h").Select("v.*,h.name").
+		Joins("JOIN harness_versions v ON v.harness_id=h.id AND v.id=h.default_version_id").
+		Where("h.scope_id=?", scope).Order("h.name").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

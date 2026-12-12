@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/memory-co/agentuse/internal/workspace"
 	"gorm.io/gorm"
 
+	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
@@ -41,12 +41,11 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 		CommentRoute             `gorm:"embedded"`
 		AgentName, DeliveryError string
 	}
-	if err := tx.WithContext(ctx).Raw(`SELECT m.id AS origin_id,`+targets.Key+` AS agent_id,
-		COALESCE(v.name,'') AS agent_name,COALESCE(`+targets.Error+`,'null') AS delivery_error
-		FROM `+targets.From+`
-		LEFT JOIN agent_versions v ON v.workspace_id=m.workspace_id AND v.id=`+targets.Version+`
-		WHERE m.workspace_id=? AND m.conversation_id=? AND m.id IN ?
-		ORDER BY `+targets.Key, conversation.WorkspaceID, conversation.ID, origins).Scan(&routes).Error; err != nil {
+	if err := tx.WithContext(ctx).Table(targets.From).
+		Select("m.id AS origin_id,? AS agent_id,COALESCE(v.name,'') AS agent_name,COALESCE(?,'null') AS delivery_error", gorm.Expr(targets.Key), gorm.Expr(targets.Error)).
+		Joins("LEFT JOIN agent_versions v ON v.workspace_id=m.workspace_id AND v.id=?", gorm.Expr(targets.Version)).
+		Where("m.workspace_id=? AND m.conversation_id=? AND m.id IN ?", conversation.WorkspaceID, conversation.ID, origins).
+		Order(targets.Key).Scan(&routes).Error; err != nil {
 		return err
 	}
 
@@ -66,6 +65,10 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 	// A review run inherits the originating comment only through the report
 	// of a child round assigned by a run already in the chain.
 	reportTargets := database.MessageTargets(s.DB, "report", "target")
+	pending := tx.Table(reportTargets.From).Select("1").
+		Where("report.id=d.report_message_id").
+		Where("r.agent_id=?", gorm.Expr(reportTargets.Key)).
+		Where(reportTargets.Pending)
 	var executions []commentExecution
 	if err := tx.WithContext(ctx).Raw(`
 		WITH RECURSIVE chain(origin_id, run_id, agent_id) AS (
@@ -83,10 +86,7 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 				WHEN d.report_message_id IS NULL AND EXISTS (
 					SELECT 1 FROM conversations child WHERE child.id=d.child_conversation_id
 				) THEN 'pending'
-				WHEN EXISTS (
-					SELECT 1 FROM `+reportTargets.From+` WHERE report.id=d.report_message_id
-						AND `+reportTargets.Key+`=r.agent_id AND `+reportTargets.Pending+`
-				) THEN 'pending'
+				WHEN EXISTS (?) THEN 'pending'
 				ELSE 'unavailable'
 			END AS state
 			FROM (SELECT DISTINCT run_id FROM chain) executions
@@ -109,7 +109,7 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 		FROM chain JOIN runs r ON r.id=chain.run_id
 		JOIN messages first_input ON first_input.id=r.first_message_id
 		LEFT JOIN messages answer ON answer.id=r.result_message_id AND answer.conversation_id=r.conversation_id
-		ORDER BY first_input.seq,r.id`, conversation.WorkspaceID, conversation.ID, origins).Scan(&executions).Error; err != nil {
+		ORDER BY first_input.seq,r.id`, conversation.WorkspaceID, conversation.ID, origins, pending).Scan(&executions).Error; err != nil {
 		return err
 	}
 
@@ -163,7 +163,7 @@ func (state *commentProgress) record(execution commentExecution) {
 // requesting manager. A comment response is already included in the activity.
 func (s *Service) IsCommentDelivery(ctx context.Context, tx *gorm.DB, conversation, message, agent string) (bool, error) {
 	var count int64
-	err := database.Row(ctx, tx, `
+	err := tx.WithContext(ctx).Raw(`
 		WITH RECURSIVE ancestors(message_id) AS (
 			SELECT id FROM messages WHERE id=? AND workspace_id=? AND conversation_id=?
 			UNION
@@ -173,6 +173,6 @@ func (s *Service) IsCommentDelivery(ctx context.Context, tx *gorm.DB, conversati
 			JOIN run_inputs i ON i.run_id=r.id
 		)
 		SELECT COUNT(*) FROM ancestors a JOIN issue_updates u ON u.conversation_message_id=a.message_id`,
-		message, workspace.ID(ctx), conversation, agent).Scan(&count)
+		message, workspace.ID(ctx), conversation, agent).Scan(&count).Error
 	return count > 0, err
 }

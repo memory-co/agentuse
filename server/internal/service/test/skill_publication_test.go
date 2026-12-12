@@ -10,7 +10,7 @@ import (
 
 	"github.com/memory-co/agentuse/internal/testdb"
 
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/service/file"
@@ -44,8 +44,8 @@ func TestFailedSkillPublicationRollsBackReferences(t *testing.T) {
 	if e = s.DB.Table("file_use").Where("scope_kind=?", "asset").Count(&refs).Error; e != nil || refs != 0 {
 		t.Fatal("unpublished reference leaked", refs, e)
 	}
-	var count int
-	if e = database.Row(context.Background(), s.DB, `SELECT count(*) FROM asset`).Scan(&count); e != nil || count != 0 {
+	var count int64
+	if e = s.DB.WithContext(ctx).Model(&models.Asset{}).Count(&count).Error; e != nil || count != 0 {
 		t.Fatal(count, e)
 	}
 }

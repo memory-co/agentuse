@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/memory-co/agentuse/server/internal/database"
-
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service"
 )
 
@@ -27,9 +27,11 @@ func runFixture(t *testing.T) (*service.Service, agentuse.User, agentuse.Device,
 	}
 	return s, u, d, a
 }
+
 func acceptedEvent(run, input, text string) map[string]any {
 	return map[string]any{"type": "accepted", "ts": "2026-11-03T00:00:00Z", "run_id": run, "input_id": input, "text": text}
 }
+
 func reportNative(t *testing.T, s *service.Service, d agentuse.Device, p protocol.ConversationMessage, conversation string, seq int64, event map[string]any) protocol.ClientEvent {
 	t.Helper()
 	raw, _ := json.Marshal(event)
@@ -42,6 +44,7 @@ func reportNative(t *testing.T, s *service.Service, d agentuse.Device, p protoco
 	}
 	return e
 }
+
 func TestRunsComeFromClientAcceptedAndKeepSupplementMembership(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
@@ -56,8 +59,8 @@ func TestRunsComeFromClientAcceptedAndKeepSupplementMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var allocated int
-	if err := database.Row(ctx, s.DB, `SELECT count(*) FROM run_inputs`).Scan(&allocated); err != nil || allocated != 0 {
+	var allocated int64
+	if err := s.DB.WithContext(ctx).Model(&models.RunInput{}).Count(&allocated).Error; err != nil || allocated != 0 {
 		t.Fatal("dispatch allocated an input before accepted", allocated, err)
 	}
 	id := uuid.NewString()
@@ -117,6 +120,7 @@ func TestRunsComeFromClientAcceptedAndKeepSupplementMembership(t *testing.T) {
 		t.Fatal("server merged two client runs", rows)
 	}
 }
+
 func TestClientRequestReplyCancelAndDisconnectAreAuthoritative(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
@@ -156,6 +160,7 @@ func TestClientRequestReplyCancelAndDisconnectAreAuthoritative(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
 func TestClientEventsCannotCrossOwnershipOrRebindInputs(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()

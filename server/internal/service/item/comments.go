@@ -74,8 +74,7 @@ func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64
 	if err := insertActivity(ctx, tx, &record); err != nil {
 		return sdk.IssueUpdate{}, err
 	}
-	if _, err := database.Exec(ctx, tx, `UPDATE item_followers SET updates_at=?,updates_seq=updates_seq+1 WHERE workspace_id=? AND item_id=? AND user_id<>?`,
-		s.Now().UnixMilli(), item.WorkspaceID, itemID, user.ID); err != nil {
+	if err := s.updateFollowers(tx.Where("workspace_id=? AND item_id=? AND user_id<>?", item.WorkspaceID, itemID, user.ID)); err != nil {
 		return sdk.IssueUpdate{}, err
 	}
 	out := []sdk.IssueUpdate{updateView(record)}
@@ -99,8 +98,8 @@ func (s *Service) replayComment(ctx context.Context, tx *gorm.DB, user sdk.User,
 	var targets []string
 	if record.ConversationMessageID != nil {
 		var raw string
-		if err := database.Row(ctx, tx, "SELECT to_agent_ids FROM messages WHERE workspace_id=? AND conversation_id=? AND id=?",
-			item.WorkspaceID, conversation.ID, *record.ConversationMessageID).Scan(&raw); err != nil {
+		if err := tx.Model(&models.Message{}).Select("to_agent_ids").Where("workspace_id=? AND conversation_id=? AND id=?", item.WorkspaceID, conversation.ID, *record.ConversationMessageID).
+			Row().Scan(&raw); err != nil {
 			return sdk.IssueUpdate{}, err
 		}
 		if err := json.Unmarshal([]byte(raw), &targets); err != nil {

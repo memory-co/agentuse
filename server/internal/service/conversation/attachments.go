@@ -8,14 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
-
-	"github.com/memory-co/agentuse/internal/identity"
 
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/attachment"
+	"github.com/memory-co/agentuse/internal/identity"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -40,7 +39,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 		if a.BrowserSession {
 			authID, role, err = s.UserService.BrowserWorkspacePrincipal(ctx, q, a.Token)
 		} else {
-			err = database.Row(ctx, q, database.AttachmentConversationSelect3, identity.HashSecret(a.Token), workspace.ID(ctx)).Scan(&authID, &role)
+			err = database.WorkspaceUsers(ctx, q).Select("u.id,m.role").Where("u.token_hash=?", identity.HashSecret(a.Token)).Row().Scan(&authID, &role)
 		}
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) || errors.Is(err, database.ErrNotFound) {
@@ -53,7 +52,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 		}
 		if authID == u.ID {
 			u.Role = role
-		} else if err := database.Row(ctx, q, "SELECT role FROM workspace_members WHERE workspace_id=? AND user_id=?", workspace.ID(ctx), u.ID).Scan(&u.Role); err != nil {
+		} else if err := q.WithContext(ctx).Model(&models.WorkspaceMember{}).Select("role").Where("workspace_id=? AND user_id=?", workspace.ID(ctx), u.ID).Row().Scan(&u.Role); err != nil {
 			return agentuse.Conversation{}, ErrAttachmentUnauthorized
 		}
 	}
@@ -62,8 +61,8 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 		return ss, err
 	}
 	if a.DeviceID != "" {
-		var allowed int
-		if err := database.Row(ctx, q, `SELECT count(*) FROM `+tq.From+` WHERE `+tq.Device+`=? AND m.conversation_id=? AND `+tq.Dispatched, a.DeviceID, ss.ID).Scan(&allowed); err != nil {
+		var allowed int64
+		if err := q.WithContext(ctx).Table(tq.From).Where(tq.ForDevice(a.DeviceID)).Where("m.conversation_id=?", ss.ID).Where(tq.Dispatched).Count(&allowed).Error; err != nil {
 			return ss, err
 		}
 		// An explicit execution source narrows even a device that also executes
@@ -75,8 +74,10 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 			if upload || a.SourceConversationID == "" {
 				return ss, database.ErrNotFound
 			}
-			var valid int
-			err := database.Row(ctx, q, `SELECT count(*) FROM conversations c JOIN runs r ON r.conversation_id=c.id WHERE c.id=? AND c.user_id=? AND r.device_id=? AND r.agent_id=? AND ((c.mode='collaborative' AND c.parent_conversation_id IS NULL AND c.id=?) OR c.parent_conversation_id=?)`, a.SourceConversationID, ss.UserID, a.DeviceID, a.SourceAgentID, ss.ParentConversationID, ss.ID).Scan(&valid)
+			var valid int64
+			err := q.WithContext(ctx).Table("conversations c").Joins("JOIN runs r ON r.conversation_id=c.id").
+				Where("c.id=? AND c.user_id=? AND r.device_id=? AND r.agent_id=?", a.SourceConversationID, ss.UserID, a.DeviceID, a.SourceAgentID).
+				Where("((c.mode='collaborative' AND c.parent_conversation_id IS NULL AND c.id=?) OR c.parent_conversation_id=?)", ss.ParentConversationID, ss.ID).Count(&valid).Error
 			if err != nil {
 				return ss, err
 			}
@@ -158,8 +159,43 @@ func (s *Service) publishAttachmentsChanged(ctx context.Context, conversation st
 
 func (s *Service) NewAttachmentID() string { return identity.NewID("at_") }
 
+func attachments(ctx context.Context, db *gorm.DB, conversation string) *gorm.DB {
+	return db.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
+		Joins("LEFT JOIN run_file_outputs o ON o.file_use_id=f.id AND o.workspace_id=f.workspace_id").
+		Joins("LEFT JOIN runs r ON r.id=o.run_id AND r.workspace_id=o.workspace_id AND r.conversation_id=f.scope_id").
+		Joins("LEFT JOIN devices d ON d.id=r.device_id AND d.workspace_id=r.workspace_id").
+		Where("f.workspace_id=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL", workspace.ID(ctx), conversation).
+		Select(`f.id,f.scope_id AS conversation_id,f.filename,f.content_type,storage_file.size_bytes,f.file_sha256 AS sha256,f.created_by,
+ CASE WHEN r.id IS NULL THEN 'user' ELSE 'device' END AS source,d.id AS device_id,f.created_at,
+ r.id AS created_by_run_id,r.agent_id AS created_by_agent_id,f.path AS relative_path,f.workspace_id,f.version`)
+}
+
+func setDownloadPath(a *attachment.Attachment) {
+	a.DownloadPath = workspace.PublicPath(a.WorkspaceID, "/api/conversations/"+a.ConversationID+"/attachments/"+a.ID+"/content")
+}
+
+func lookupAttachment(ctx context.Context, db *gorm.DB, conversation, id string) (attachment.Attachment, error) {
+	var file attachment.Attachment
+	if err := attachments(ctx, db, conversation).Where("f.id=?", id).Take(&file).Error; err != nil {
+		return file, database.RecordError(err)
+	}
+	setDownloadPath(&file)
+	return file, nil
+}
+
+func readAttachments(q *gorm.DB) ([]attachment.Attachment, error) {
+	var files []attachment.Attachment
+	if err := q.Order("f.created_at,f.id").Find(&files).Error; err != nil {
+		return nil, err
+	}
+	for i := range files {
+		setDownloadPath(&files[i])
+	}
+	return files, nil
+}
+
 func (s *Service) GetAttachment(ctx context.Context, conversation, id string) (attachment.Attachment, error) {
-	return database.ScanAttachment(database.Row(ctx, s.DB, database.AttachmentCols+database.GetAttachmentClause, workspace.ID(ctx), conversation, id))
+	return lookupAttachment(ctx, s.DB, conversation, id)
 }
 
 func (s *Service) ListAttachments(ctx context.Context, conversation, cursor string, limit int, run string) (attachment.Page, error) {
@@ -176,28 +212,17 @@ func (s *Service) ListAttachments(ctx context.Context, conversation, cursor stri
 			return out, ErrAttachmentCursor
 		}
 	}
-	filter := " AND " + fileservice.CurrentVersion
-	args := []any{workspace.ID(ctx), conversation}
+	q := attachments(ctx, s.DB, conversation)
 	if run != "" {
-		filter = database.AttachmentRunClause
-		args = append(args, run)
+		q = q.Where("r.id=?", run)
+	} else {
+		q = q.Where(fileservice.CurrentVersion)
 	}
-	args = append(args, after.Time, after.Time, after.ID, limit+1)
-	rows, err := database.Rows(ctx, s.DB, database.AttachmentCols+database.AttachmentScope+filter+database.ListAttachmentsClause, args...)
+	files, err := readAttachments(q.Where("(f.created_at>? OR (f.created_at=? AND f.id>?))", after.Time, after.Time, after.ID).Limit(limit + 1))
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		a, e := database.ScanAttachment(rows)
-		if e != nil {
-			return out, e
-		}
-		out.Attachments = append(out.Attachments, a)
-	}
-	if err = rows.Err(); err != nil {
-		return out, err
-	}
+	out.Attachments = files
 	if len(out.Attachments) > limit {
 		out.Attachments = out.Attachments[:limit]
 		last := out.Attachments[limit-1]
@@ -219,12 +244,12 @@ func (s *Service) DeleteAttachment(ctx context.Context, a AttachmentAccess, conv
 		if _, err := s.attachmentConversation(ctx, tx, a, conversation, false); err != nil {
 			return err
 		}
-		v, err := database.ScanAttachment(database.Row(ctx, tx, database.AttachmentCols+database.GetAttachmentClause, scope.WorkspaceID, conversation, id))
+		v, err := lookupAttachment(ctx, tx, conversation, id)
 		if err != nil {
 			return err
 		}
-		var referenced int
-		if err := database.Row(ctx, tx, database.AttachmentReferences(s.DB), conversation, id).Scan(&referenced); err != nil {
+		var referenced int64
+		if err := database.AttachmentReferences(tx, conversation, id).Count(&referenced).Error; err != nil {
 			return err
 		}
 		if referenced > 0 {
@@ -269,9 +294,17 @@ func (s *Service) AttachmentExists(ctx context.Context, conversation, id string)
 func (s *Service) AttachmentRun(ctx context.Context, a AttachmentAccess, conversation, run string) error {
 	return s.attachmentRun(ctx, s.DB, a, conversation, run, false)
 }
+
 func (s *Service) attachmentRun(ctx context.Context, q *gorm.DB, a AttachmentAccess, conversation, run string, active bool) error {
-	var count int
-	err := database.Row(ctx, q, `SELECT count(*) FROM runs WHERE workspace_id=? AND id=? AND conversation_id=? AND (?='' OR device_id=?) AND (?=0 OR status IN ('running','waiting'))`, workspace.ID(ctx), run, conversation, a.DeviceID, a.DeviceID, active).Scan(&count)
+	var count int64
+	query := q.WithContext(ctx).Model(&models.Run{}).Where("workspace_id=? AND id=? AND conversation_id=?", workspace.ID(ctx), run, conversation)
+	if a.DeviceID != "" {
+		query = query.Where("device_id=?", a.DeviceID)
+	}
+	if active {
+		query = query.Where("status IN ('running','waiting')")
+	}
+	err := query.Count(&count).Error
 	if err != nil {
 		return err
 	}

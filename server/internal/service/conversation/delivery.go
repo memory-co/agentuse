@@ -54,7 +54,11 @@ pass --update UPDATE_ID to revise that entry.
 		}
 	}
 
-	source, err := database.ScanMessage(database.Row(ctx, tx, database.MessageCols+` WHERE id=? AND conversation_id=?`, p.MessageID, p.ConversationID))
+	var sourceRow messageRow
+	if err := messageQuery(ctx, tx, p.ConversationID).Where("id=?", p.MessageID).Take(&sourceRow).Error; err != nil {
+		return out, database.RecordError(err)
+	}
+	source, err := sourceRow.view()
 	if err != nil {
 		return out, err
 	}

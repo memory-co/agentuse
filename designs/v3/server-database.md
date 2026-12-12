@@ -4,15 +4,22 @@ Server 使用 GORM 和 gormigrate，支持 SQLite、MySQL、PostgreSQL。默认 
 
 ## 分层与模型
 
-service 继续持有业务逻辑、事务边界和各表的写入权限，跨服务操作传递同一个 `*gorm.DB` 事务。database 管理数据库连接、GORM 模型、迁移、方言和投影扫描。API/SDK DTO 不带 GORM 持久化标签，不把数据库关联或默认软删除行为引入协议。
+各 service 负责业务查询、事务边界和各自表的写入。跨服务写入传递同一个 `*gorm.DB` 事务。database 管理连接、GORM 模型、迁移、方言和多处复用的查询。API/SDK DTO 独立于持久化模型。
 
 数据库入口类型为 `database.DB`，service 的 `Database` 字段持有它，`DB` 字段持有事务查询所用的 `*gorm.DB`。凭据和前缀 ID 工具归 `internal/identity`，UUID 使用 `google/uuid`；内容摘要由标准库在对应业务中计算。
 
-普通写入和冲突处理使用 GORM；复杂投影可保留显式 SQL，通过 GORM 绑定参数。JSON 对象展开、属性提取和附件引用查询的三库差异只在 [dialect.go](../../server/internal/database/dialect.go) 中实现，业务层不包含 SQLite 专有函数。消息目标仍属于 messages.agent_targets，不恢复 message_agents、Work 或预分配 run/input。
+## 查询与筛选
+
+普通读写使用 GORM 的 `Model`、`Where`、`Take`、`Find`、`Create`、`Updates` 和 `Delete`。固定条件可以写成 `Where("workspace_id=?", workspace.ID(ctx))`。列名、排序和关联关系由代码确定，外部输入作为参数绑定。更新空字符串、0 或 NULL 时用显式列或字段映射，避免结构体更新忽略零值。
+
+- [Agent](../../server/internal/service/agent/agents.go)、[Item](../../server/internal/service/item/service.go)、[设备](../../server/internal/service/device/devices.go)和[资产](../../server/internal/service/asset/service.go) 分别解释自己的筛选字段。视图负责保存条件。每组内的条件用 `clause.And`，组之间用 `clause.Or`。工作区、可见性及分页约束始终作用于整组筛选结果。比如 `工作区 AND 可见范围 AND ((创建人 A AND 状态打开) OR 标签 B)` 中，命中标签 B 也必须满足可见范围。
+- 同一业务的查询在所属 service 内复用。跨服务调用传会话 ID、Run ID 等业务参数。多个服务都需要的[当前智能体版本](../../server/internal/database/agents.go)和[工作区成员](../../server/internal/database/queries.go)由 database 提供共享查询。
+- 联表结果按列名或别名映射到模型或查询专用结构。列表通过关联或批量读取补齐资产引用、设备能力等信息。完整事件历史和用量报表采用游标逐行读取，减少大字段的内存占用。
+- 递归评论查询、带条件的 `INSERT … SELECT` 和初始化存在性检查保留参数化 SQL。JSON 展开、属性提取和附件引用匹配的三库差异集中在 [dialect.go](../../server/internal/database/dialect.go)。消息目标仍保存在 `messages.agent_targets`，只有 Client 确认受理后才记录 Run 和输入。
 
 路由元数据及附件快照在 SQLite 使用 TEXT，MySQL 使用 JSON，PostgreSQL 使用 JSONB。原始 run_events.payload、run_requests.payload 和 runs.result 使用文本，避免 JSONB 改写原始事件字节。model、usage 仍由已保存的 result 投影，不重复增加数据库列。
 
-所有时间继续使用 Unix 秒，字段声明禁用 GORM 自动时间戳。可空字段使用指针；不会因 GORM 更新时忽略零值而丢失明确的 0。Agent/Skill 的逻辑删除仍使用现有 deleted_at 业务规则。
+所有时间继续使用 Unix 秒，字段声明禁用 GORM 自动时间戳。可空字段使用指针。Agent/Asset 的逻辑删除仍使用现有 deleted_at 业务规则。
 
 ## 初始化与升级
 
@@ -24,7 +31,7 @@ SQLite 的 IMMEDIATE 事务覆盖版本检查、建表及版本写入。PostgreS
 
 ## 元数据事务
 
-本次保留原有串行元数据事务语义，覆盖消息序号、Agent/Skill 版本推进、派发快照、事件去重、run 结果与最终回复、轮次结束和文件配额。SQLite 保持单连接和 IMMEDIATE 事务；MySQL/PostgreSQL 的事务先 SELECT store_locks 固定行 FOR UPDATE，提交或回滚时释放。
+本次保留原有串行元数据事务语义，覆盖消息序号、Agent/Asset 版本推进、派发快照、事件去重、run 结果与最终回复、轮次结束和文件配额。SQLite 保持单连接和 IMMEDIATE 事务；MySQL/PostgreSQL 的事务先 SELECT store_locks 固定行 FOR UPDATE，提交或回滚时释放。
 
 锁在数据库中生效，不依赖 Go mutex，多个连接也不能同时通过“查询后写入”的业务判断。它没有把元数据事务优化成按 conversation 并发；若后续细化锁范围，需要一起验证父子会话和跨服务清理的锁顺序。MySQL 固定开启 clientFoundRows，使匹配但未改变值的更新计数与另外两库一致。原子单条语句仍可直接执行。通知与文件补偿保持原有提交时序。
 

@@ -8,14 +8,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+
 	"github.com/memory-co/agentuse/internal/identity"
 	"github.com/memory-co/agentuse/internal/workspace"
-
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
-	"gorm.io/gorm"
 )
 
 type duplicateNameError string
@@ -110,48 +110,40 @@ func (s *Service) ResetUserToken(ctx context.Context, id string) (agentuse.User,
 	if err != nil {
 		return agentuse.User{}, "", err
 	}
-	if _, err := database.Exec(ctx, s.DB, database.ResetUserTokenUpdate, identity.HashSecret(token), id); err != nil {
+	if err := s.DB.WithContext(ctx).Model(&models.User{}).Where("id=?", id).Update("token_hash", identity.HashSecret(token)).Error; err != nil {
 		return agentuse.User{}, "", err
 	}
 	s.Changes.Publish(notification.Change{Resource: "users", ID: u.ID})
 	return u, token, nil
 }
 
+func lookupUser(q *gorm.DB) (agentuse.User, error) {
+	var u agentuse.User
+	err := q.Model(&models.User{}).Select("id,name,role,created_at,email").Take(&u).Error
+	return u, database.RecordError(err)
+}
+
 func (s *Service) GetUser(ctx context.Context, id string) (agentuse.User, error) {
-	return database.ScanUser(database.Row(ctx, s.DB, database.GetUserSelect, id))
+	return lookupUser(s.DB.WithContext(ctx).Where("id=?", id))
 }
 
 // FirstAdmin 是最早建的管理员，服务第一次启动自动建的 admin 一般就是它。
 func (s *Service) FirstAdmin(ctx context.Context) (agentuse.User, error) {
-	return database.ScanUser(database.Row(ctx, s.DB,
-		database.FirstAdminSelect, agentuse.RoleAdmin))
+	return lookupUser(s.DB.WithContext(ctx).Where("role=?", agentuse.RoleAdmin).Order("created_at,id"))
 }
 
 func (s *Service) UserByToken(ctx context.Context, token string) (agentuse.User, error) {
-	return database.ScanUser(database.Row(ctx, s.DB,
-		database.UserByTokenSelect, identity.HashSecret(token)))
+	return lookupUser(s.DB.WithContext(ctx).Where("token_hash=?", identity.HashSecret(token)))
 }
 
 func (s *Service) CountUsers(ctx context.Context) (int, error) {
-	var n int
-	err := database.Row(ctx, s.DB, database.CountUsersSelect).Scan(&n)
-	return n, err
+	var n int64
+	err := s.DB.WithContext(ctx).Model(&models.User{}).Count(&n).Error
+	return int(n), err
 }
 
 func (s *Service) ListUsers(ctx context.Context) ([]agentuse.User, error) {
-	rows, err := database.Rows(ctx, s.DB, `SELECT u.id,u.name,m.role,u.created_at,u.email FROM users u
- JOIN workspace_members m ON m.user_id=u.id WHERE m.workspace_id=? ORDER BY u.created_at,u.name`, workspace.ID(ctx))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []agentuse.User{}
-	for rows.Next() {
-		u, err := database.ScanUser(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, u)
-	}
-	return out, rows.Err()
+	var out []agentuse.User
+	err := database.WorkspaceUsers(ctx, s.DB).Order("u.created_at,u.name").Find(&out).Error
+	return out, err
 }

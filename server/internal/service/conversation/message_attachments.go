@@ -9,9 +9,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/attachment"
-	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func (s *Service) messageAttachments(ctx context.Context, q *gorm.DB, conversation string, ids []string) ([]sdk.Attachment, error) {
@@ -28,7 +27,7 @@ func (s *Service) messageAttachments(ctx context.Context, q *gorm.DB, conversati
 			continue
 		}
 		seen[id] = true
-		file, err := database.ScanAttachment(database.Row(ctx, q, database.AttachmentCols+database.GetAttachmentClause, workspace.ID(ctx), conversation, id))
+		file, err := lookupAttachment(ctx, q, conversation, id)
 		if err != nil {
 			return nil, err
 		}
@@ -36,27 +35,12 @@ func (s *Service) messageAttachments(ctx context.Context, q *gorm.DB, conversati
 	}
 	return files, nil
 }
+
 func mustAttachmentJSON(files []sdk.Attachment) []byte { data, _ := json.Marshal(files); return data }
 func (s *Service) attachRunOutputs(ctx context.Context, tx *gorm.DB, run sdk.Run, message string) error {
-	files := []sdk.Attachment{}
-	rows, err := database.Rows(ctx, tx, database.AttachmentCols+database.AttachmentScope+database.AttachmentRunClause+
-		` ORDER BY f.created_at,f.id`, workspace.ID(ctx), run.ConversationID, run.ID)
+	files, err := readAttachments(attachments(ctx, tx, run.ConversationID).Where("r.id=?", run.ID))
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		file, e := database.ScanAttachment(rows)
-		if e != nil {
-			rows.Close()
-			return e
-		}
-		files = append(files, file)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return err
-	}
-	_, err = database.Exec(ctx, tx, `UPDATE messages SET attachments=? WHERE id=?`, string(mustAttachmentJSON(files)), message)
-	return err
+	return tx.Model(&models.Message{}).Where("id=?", message).Update("attachments", string(mustAttachmentJSON(files))).Error
 }

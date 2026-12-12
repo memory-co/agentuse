@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"strings"
 
+	"gorm.io/gorm"
+
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/run"
-	"gorm.io/gorm"
 )
 
 func (s *Service) RenameConversation(ctx context.Context, u agentuse.User, id, title string) (agentuse.Conversation, error) {
@@ -32,7 +34,7 @@ func (s *Service) RenameConversation(ctx context.Context, u agentuse.User, id, t
 	if conversation.Title == title {
 		return conversation, nil
 	}
-	if _, err = database.Exec(ctx, tx, database.RenameConversationUpdate, title, id); err != nil {
+	if err = tx.Model(&models.Conversation{}).Where("id=?", id).Update("title", title).Error; err != nil {
 		return agentuse.Conversation{}, err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -102,7 +104,7 @@ func (s *Service) setResolved(ctx context.Context, u agentuse.User, id string, r
 		return agentuse.Conversation{}, fmt.Errorf("%w:现在是 %s", ErrConversationState, ss.Status)
 	}
 	now := s.Now().Unix()
-	if _, err := database.Exec(ctx, tx, database.SetResolvedUpdate, to, now, ss.ID); err != nil {
+	if err := tx.Model(&models.Conversation{}).Where("id=?", ss.ID).Updates(map[string]any{"status": to, "updated_at": now}).Error; err != nil {
 		return agentuse.Conversation{}, err
 	}
 	ss.Status, ss.UpdatedAt = to, now
@@ -114,7 +116,7 @@ func (s *Service) setResolved(ctx context.Context, u agentuse.User, id string, r
 }
 
 func (s *Service) requireLatestReportedRound(ctx context.Context, tx *gorm.DB, id string, seq int64) error {
-	round, err := scanRound(database.Row(ctx, tx, roundColumns+` WHERE conversation_id=? ORDER BY seq DESC LIMIT 1`, id))
+	round, err := lookupRound(roundQuery(ctx, tx, id).Order("seq DESC"))
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}

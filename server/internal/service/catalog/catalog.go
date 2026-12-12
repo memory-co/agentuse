@@ -6,10 +6,12 @@ import (
 	"sort"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	"gorm.io/gorm"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 type Service struct {
@@ -42,14 +44,14 @@ type report struct {
 
 // Result summaries contain model and usage. Personal usage follows execution ownership.
 func (s *Service) reports(ctx context.Context, user sdk.User, since int64, personal bool, read func(report)) error {
-	query := "SELECT runs.harness,runs.agent_id,runs.status,runs.updated_at,c.user_id,c.created_by," + database.RunResultSummary(s.DB) +
-		" FROM runs JOIN conversations c ON c.id=runs.conversation_id AND c.workspace_id=runs.workspace_id WHERE runs.workspace_id=? AND runs.updated_at>=? AND runs.result IS NOT NULL"
-	args := []any{workspace.ID(ctx), since}
+	query := s.DB.WithContext(ctx).Model(&models.Run{}).
+		Select("runs.harness,runs.agent_id,runs.status,runs.updated_at,c.user_id,c.created_by,"+database.RunResultSummary(s.DB)).
+		Joins("JOIN conversations c ON c.id=runs.conversation_id AND c.workspace_id=runs.workspace_id").
+		Where("runs.workspace_id=? AND runs.updated_at>=? AND runs.result IS NOT NULL", workspace.ID(ctx), since)
 	if personal || !user.IsAdmin() {
-		query += " AND (c.user_id=? OR c.created_by=?)"
-		args = append(args, user.ID, user.ID)
+		query = query.Where("(c.user_id=? OR c.created_by=?)", user.ID, user.ID)
 	}
-	rows, err := database.Rows(ctx, s.DB, query, args...)
+	rows, err := query.Rows()
 	if err != nil {
 		return err
 	}
@@ -82,7 +84,8 @@ func (s *Service) Overview(ctx context.Context, user sdk.User) (sdk.ExploreOverv
 		Count  int64
 	}
 	err := s.DB.WithContext(ctx).Table("conversations").Select("status,COUNT(*) AS count").
-		Where("workspace_id=? AND parent_conversation_id IS NULL AND "+database.ConversationMembership, workspace.ID(ctx), user.ID).
+		Where("workspace_id=? AND parent_conversation_id IS NULL", workspace.ID(ctx)).
+		Where(database.ConversationMembership, user.ID).
 		Group("status").Scan(&counts).Error
 	if err != nil {
 		return result, err

@@ -3,29 +3,30 @@ package item
 import (
 	"context"
 	"errors"
-	"fmt"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
-	"gorm.io/gorm"
 )
 
 func (s *Service) RecordConversationActivity(ctx context.Context, tx *gorm.DB, message sdk.Message) error {
-	_, err := database.Exec(ctx, tx, `UPDATE item_followers SET conversation_at=?, conversation_seq=conversation_seq+1
-		WHERE workspace_id=? AND item_id=(SELECT i.issue_id FROM issues i
-			WHERE i.workspace_id=? AND i.conversation_id=? AND i.deleted_at IS NULL)
-		AND level='conversation' AND user_id<>? AND EXISTS (
-			SELECT 1 FROM workspace_members wm
-			WHERE wm.workspace_id=item_followers.workspace_id AND wm.user_id=item_followers.user_id)`,
-		s.Now().UnixMilli(), message.WorkspaceID, message.WorkspaceID, message.ConversationID, message.AuthorUserID)
-	return err
+	item := tx.Model(&models.Issue{}).Select("issue_id").Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", message.WorkspaceID, message.ConversationID)
+	return tx.WithContext(ctx).Model(&models.ItemFollower{}).Where("workspace_id=? AND item_id=(?)", message.WorkspaceID, item).
+		Where("level='conversation' AND user_id<>?", message.AuthorUserID).
+		Where("EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=item_followers.workspace_id AND wm.user_id=item_followers.user_id)").
+		Updates(map[string]any{"conversation_at": s.Now().UnixMilli(), "conversation_seq": gorm.Expr("conversation_seq+1")}).Error
 }
 
 func (s *Service) recordUpdateActivity(ctx context.Context, tx *gorm.DB, id int64) error {
-	_, err := database.Exec(ctx, tx, `UPDATE item_followers SET updates_at=?, updates_seq=updates_seq+1 WHERE workspace_id=? AND item_id=?`, s.Now().UnixMilli(), workspace.ID(ctx), id)
-	return err
+	return s.updateFollowers(tx.WithContext(ctx).Where("workspace_id=? AND item_id=?", workspace.ID(ctx), id))
+}
+
+func (s *Service) updateFollowers(q *gorm.DB) error {
+	return q.Model(&models.ItemFollower{}).Updates(map[string]any{"updates_at": s.Now().UnixMilli(), "updates_seq": gorm.Expr("updates_seq+1")}).Error
 }
 
 func (s *Service) Inbox(ctx context.Context, user sdk.User) ([]sdk.ItemInboxEntry, error) {
@@ -42,8 +43,8 @@ func (s *Service) Inbox(ctx context.Context, user sdk.User) ([]sdk.ItemInboxEntr
 			CASE WHEN f.conversation_seq>f.conversation_read THEN 1 ELSE 0 END AS unread,c.id AS conversation_id`).
 		Joins("JOIN conversations c ON c.workspace_id=i.workspace_id AND c.id=i.conversation_id").
 		Where("f.level='conversation' AND f.conversation_seq>0")
-	err := s.DB.WithContext(ctx).Raw(`SELECT * FROM (? UNION ALL ?) activity
-		ORDER BY activity_at DESC,item_id DESC,kind LIMIT 100`, updates, conversations).Scan(&out).Error
+	err := s.DB.WithContext(ctx).Table("(? UNION ALL ?) activity", updates, conversations).
+		Order("activity_at DESC,item_id DESC,kind").Limit(100).Scan(&out).Error
 	return out, err
 }
 
@@ -60,11 +61,10 @@ func (s *Service) MarkInboxRead(ctx context.Context, user sdk.User, id, seq int6
 	default:
 		return errors.New("invalid item activity kind")
 	}
-	query := fmt.Sprintf(`UPDATE item_followers SET %s=?
-		WHERE workspace_id=? AND item_id=? AND user_id=? AND %s<? AND %s>=?`, cursor, cursor, latest)
-	rows, err := database.Exec(ctx, s.DB, query, seq, workspace.ID(ctx), id, user.ID, seq, seq)
-	if err == nil && rows > 0 {
+	result := s.DB.WithContext(ctx).Model(&models.ItemFollower{}).Where("workspace_id=? AND item_id=? AND user_id=?", workspace.ID(ctx), id, user.ID).
+		Where(clause.Lt{Column: cursor, Value: seq}).Where(clause.Gte{Column: latest, Value: seq}).Update(cursor, seq)
+	if result.Error == nil && result.RowsAffected > 0 {
 		s.Changes.PublishUser(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "item_inbox"}, user.ID)
 	}
-	return err
+	return result.Error
 }

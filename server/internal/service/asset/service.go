@@ -14,13 +14,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/memory-co/agentuse/internal/attachment"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/file"
-	"gorm.io/gorm"
 )
 
 var (
@@ -49,7 +51,11 @@ func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User) *gor
 	if user.IsAdmin() {
 		return query.Where("(a.conversation_id='' OR conversations.id IS NOT NULL)")
 	}
-	return query.Where("((a.conversation_id='' AND (a.visibility='workspace' OR a.owner=?)) OR "+database.ConversationMembership+" OR "+database.ConversationLinkedItem+")", user.ID, user.ID)
+	return query.Where(clause.And(clause.Or(
+		gorm.Expr("(a.conversation_id='' AND (a.visibility='workspace' OR a.owner=?))", user.ID),
+		gorm.Expr(database.ConversationMembership, user.ID),
+		gorm.Expr(database.ConversationLinkedItem),
+	)))
 }
 
 func (s *Service) withHead(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
@@ -66,28 +72,25 @@ func (s *Service) List(ctx context.Context, user sdk.User, filters sdk.AssetFilt
 	}
 	query := s.withHead(ctx, s.DB, user)
 	if len(filters) > 0 {
-		var groups []string
-		var args []any
+		groups := make([]clause.Expression, 0, len(filters))
 		for _, group := range filters {
-			var conditions []string
+			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
 				switch c.Field {
 				case "kind", "owner":
-					conditions = append(conditions, "a."+c.Field+"=?")
-					args = append(args, c.Value)
+					terms = append(terms, clause.Eq{Column: clause.Column{Table: "a", Name: c.Field}, Value: c.Value})
 				case "visibility":
 					// A collected file inherits conversation access regardless of its stored default.
 					if c.Value == "conversation" {
-						conditions = append(conditions, "a.conversation_id<>''")
+						terms = append(terms, clause.Neq{Column: "a.conversation_id", Value: ""})
 					} else {
-						conditions = append(conditions, "a.conversation_id='' AND a.visibility=?")
-						args = append(args, c.Value)
+						terms = append(terms, clause.Eq{Column: "a.conversation_id", Value: ""}, clause.Eq{Column: "a.visibility", Value: c.Value})
 					}
 				}
 			}
-			groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+			groups = append(groups, clause.And(terms...))
 		}
-		query = query.Where("("+strings.Join(groups, " OR ")+")", args...)
+		query = query.Where(clause.And(clause.Or(groups...)))
 	}
 	items := []sdk.Asset{}
 	err := query.Order("a.updated_at DESC,a.id DESC").Scan(&items).Error

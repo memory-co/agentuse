@@ -11,12 +11,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/memory-co/agentuse/internal/identity"
-	"github.com/memory-co/agentuse/server/internal/database/models"
-
 	"github.com/go-gormigrate/gormigrate/v2"
-	"github.com/memory-co/agentuse/internal/testdb"
 	"gorm.io/gorm"
+
+	"github.com/memory-co/agentuse/internal/identity"
+	"github.com/memory-co/agentuse/internal/testdb"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func backendConfig(t *testing.T) Config {
@@ -136,7 +136,7 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 		}
 	}
 	var name string
-	if err = Row(context.Background(), db.db, "SELECT name FROM users WHERE id=?", "u").Scan(&name); err != nil || name != "original" {
+	if err = db.db.Model(&models.User{}).Select("name").Where("id=?", "u").Row().Scan(&name); err != nil || name != "original" {
 		t.Fatal(name, err)
 	}
 	db.Close()
@@ -231,7 +231,7 @@ func TestProjectionErrorsRemainErrors(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var value int
-	if err = Row(ctx, db.db, "SELECT 1").Scan(&value); !errors.Is(err, context.Canceled) {
+	if err = db.db.WithContext(ctx).Model(&models.User{}).Select("COUNT(*)").Scan(&value).Error; !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -308,7 +308,7 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 			t.Fatal(err)
 		}
 		var id, conversation, key, version, device, harness, model, content, dispatch, receipt string
-		if err = Row(context.Background(), db.db, target.Columns()).Scan(&id, &conversation, &key, &version, &device, &harness, &model, &content, &dispatch, &receipt); err != nil {
+		if err = db.db.Table(target.From).Select(target.Columns()).Row().Scan(&id, &conversation, &key, &version, &device, &harness, &model, &content, &dispatch, &receipt); err != nil {
 			t.Fatal(err)
 		}
 		if id != "m" || conversation != "conversation" || key != "coder" || version != "v" || device != "d" || harness != "h" || content != "body" {
@@ -316,8 +316,8 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 		}
 		var pending, dispatched bool
 		var uncertain int
-		query := "SELECT (" + target.Pending + ")," + target.Dispatched + "," + target.Uncertain + " FROM " + target.From
-		if err = Row(context.Background(), db.db, query).Scan(&pending, &dispatched, &uncertain); err != nil || pending != test.pending || dispatched != test.dispatched || uncertain != test.uncertain {
+		query := db.db.Table(target.From).Select("(" + target.Pending + ")," + target.Dispatched + "," + target.Uncertain)
+		if err = query.Row().Scan(&pending, &dispatched, &uncertain); err != nil || pending != test.pending || dispatched != test.dispatched || uncertain != test.uncertain {
 			t.Fatal(pending, dispatched, uncertain, err)
 		}
 	}

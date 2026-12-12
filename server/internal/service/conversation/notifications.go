@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
@@ -24,8 +24,8 @@ func (s *Service) publishConversationChange(ctx context.Context, conversation ag
 		return
 	}
 	if conversation.IssueID == 0 && conversation.ParentConversationID != "" {
-		err := database.Row(ctx, s.DB, `SELECT issue_id FROM issues WHERE workspace_id=? AND conversation_id=? AND deleted_at IS NULL`,
-			conversation.WorkspaceID, conversation.ParentConversationID).Scan(&conversation.IssueID)
+		err := s.DB.WithContext(ctx).Model(&models.Issue{}).Select("issue_id").
+			Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", conversation.WorkspaceID, conversation.ParentConversationID).Row().Scan(&conversation.IssueID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) && s.Log != nil {
 			s.Log.Printf("conversation %s linked item: %v", conversation.ID, err)
 		}
@@ -52,7 +52,8 @@ func (s *Service) notifyConversation(ctx context.Context, id string, detailOnly 
 	if !s.Changes.HasSubscribers() {
 		return
 	}
-	if conversation, err := database.ScanConversation(database.Row(ctx, s.DB, database.ConversationCols+` WHERE id=?`, id)); err == nil {
+	var conversation agentuse.Conversation
+	if err := conversationQuery(ctx, s.DB).Where("conversations.id=?", id).Take(&conversation).Error; err == nil {
 		s.publishConversationChange(ctx, conversation, "conversations", detailOnly)
 	}
 }

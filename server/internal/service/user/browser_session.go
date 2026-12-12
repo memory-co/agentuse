@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/memory-co/agentuse/internal/workspace"
+	"gorm.io/gorm"
+
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	"gorm.io/gorm"
 )
 
 const (
@@ -68,7 +68,7 @@ func (s *Service) UserByBrowserSession(ctx context.Context, token string) (agent
 	if err != nil {
 		return agentuse.User{}, err
 	}
-	return database.ScanUser(database.Row(ctx, s.DB, database.UserByBrowserSessionSelect, claims.Subject, claims.AuthVersion))
+	return lookupUser(s.DB.WithContext(ctx).Where("id=? AND auth_version=? AND password_hash IS NOT NULL", claims.Subject, claims.AuthVersion))
 }
 
 // BrowserWorkspacePrincipal revalidates the signing claims and current role on
@@ -78,6 +78,6 @@ func (s *Service) BrowserWorkspacePrincipal(ctx context.Context, q *gorm.DB, tok
 	if err != nil {
 		return "", "", err
 	}
-	err = database.Row(ctx, q, database.BrowserWorkspacePrincipalSelect, claims.Subject, claims.AuthVersion, workspace.ID(ctx)).Scan(&id, &role)
+	err = database.WorkspaceUsers(ctx, q).Select("u.id,m.role").Where("u.id=? AND u.auth_version=? AND u.password_hash IS NOT NULL", claims.Subject, claims.AuthVersion).Row().Scan(&id, &role)
 	return id, role, err
 }

@@ -2,9 +2,7 @@ package run
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"unicode/utf8"
@@ -12,6 +10,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 const DefaultEventPageSize = 20
@@ -22,12 +21,9 @@ func (s *Service) authorizeEventRead(ctx context.Context, u agentuse.User, conve
 	if _, err := s.ConversationService.GetConversation(ctx, u, conversation); err != nil {
 		return err
 	}
-	var exists int
-	err := database.Row(ctx, s.DB, `SELECT 1 FROM runs WHERE conversation_id=? AND id=?`, conversation, runID).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return database.ErrNotFound
-	}
-	return err
+	var row models.Run
+	err := s.DB.WithContext(ctx).Select("id").Take(&row, "conversation_id=? AND id=?", conversation, runID).Error
+	return database.RecordError(err)
 }
 
 func (s *Service) PageEvents(ctx context.Context, u agentuse.User, conversation, runID string, after int64, limit int, processOnly bool) (agentuse.RunEventPage, error) {
@@ -40,30 +36,23 @@ func (s *Service) PageEvents(ctx context.Context, u agentuse.User, conversation,
 	}
 	// Bound each projection before reading it from the database. One extra
 	// row detects the end of the page without counting or reading the tail.
-	query := `SELECT id,kind,created_at,SUBSTR(payload,1,?) FROM run_events WHERE conversation_id=? AND run_id=? AND id>?`
-	args := []any{eventPreviewChars + 1, conversation, runID, after}
+	query := s.DB.WithContext(ctx).Model(&models.RunEvent{}).Select("id,kind,created_at,SUBSTR(payload,1,?) AS payload", eventPreviewChars+1).
+		Where("conversation_id=? AND run_id=? AND id>?", conversation, runID, after)
 	if processOnly {
-		query += ` AND kind IN (?,?,?)`
-		args = append(args, protocol.EventPrettyTrace, protocol.EventThinkingProcess, "message")
+		query = query.Where("kind IN ?", []string{protocol.EventPrettyTrace, protocol.EventThinkingProcess, "message"})
 	}
-	rows, err := database.Rows(ctx, s.DB, query+` ORDER BY id LIMIT ?`, append(args, limit+1)...)
-	if err != nil {
+	var rows []models.RunEvent
+	if err := query.Order("id").Limit(limit + 1).Find(&rows).Error; err != nil {
 		return page, err
 	}
-	defer rows.Close()
-	for rows.Next() {
+	for _, row := range rows {
 		if len(page.Events) == limit {
 			cursor := page.Events[limit-1].ID
 			page.NextCursor = &cursor
 			break
 		}
-		var id int64
-		var raw string
-		var event agentuse.RunEventPreview
-		if err := rows.Scan(&id, &event.Kind, &event.CreatedAt, &raw); err != nil {
-			return page, err
-		}
-		event.ID = strconv.FormatInt(id, 10)
+		raw := string(row.Payload)
+		event := agentuse.RunEventPreview{ID: strconv.FormatInt(row.ID, 10), Kind: row.Kind, CreatedAt: row.CreatedAt}
 		if utf8.RuneCountInString(raw) > eventPreviewChars {
 			_, size := utf8.DecodeLastRuneInString(raw)
 			event.PayloadPreview = raw[:len(raw)-size]
@@ -72,17 +61,14 @@ func (s *Service) PageEvents(ctx context.Context, u agentuse.User, conversation,
 		}
 		page.Events = append(page.Events, event)
 	}
-	return page, rows.Err()
+	return page, nil
 }
 
 func (s *Service) EventPayload(ctx context.Context, u agentuse.User, conversation, runID string, id int64) (string, error) {
 	if err := s.authorizeEventRead(ctx, u, conversation, runID); err != nil {
 		return "", err
 	}
-	var payload string
-	err := database.Row(ctx, s.DB, `SELECT payload FROM run_events WHERE conversation_id=? AND run_id=? AND id=?`, conversation, runID, id).Scan(&payload)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", database.ErrNotFound
-	}
-	return payload, err
+	var row models.RunEvent
+	err := s.DB.WithContext(ctx).Select("payload").Take(&row, "conversation_id=? AND run_id=? AND id=?", conversation, runID, id).Error
+	return string(row.Payload), database.RecordError(err)
 }

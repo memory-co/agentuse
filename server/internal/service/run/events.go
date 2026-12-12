@@ -2,17 +2,17 @@ package run
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"strings"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -64,38 +64,41 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 	applied := false
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
 		var completed *agentuse.Run
-		var existing, existingConversation, existingAgent, existingVersion, existingMessage string
-		err := database.Row(ctx, tx, `SELECT payload,conversation_id,agent_id,agent_version_id,message_id FROM run_events WHERE device_id=? AND session_id=? AND event_seq=?`, device, envelope.SessionID, envelope.Seq).Scan(&existing, &existingConversation, &existingAgent, &existingVersion, &existingMessage)
+		var existing models.RunEvent
+		err := tx.Select("payload,conversation_id,agent_id,agent_version_id,message_id").
+			Take(&existing, "device_id=? AND session_id=? AND event_seq=?", device, envelope.SessionID, envelope.Seq).Error
 		if err == nil {
-			if existing != string(envelope.Event) || existingConversation != envelope.ConversationID || existingAgent != envelope.AgentID || existingVersion != envelope.AgentVersionID || existingMessage != envelope.MessageID {
+			if string(existing.Payload) != string(envelope.Event) || existing.ConversationID != envelope.ConversationID || existing.AgentID != envelope.AgentID || existing.AgentVersionID != envelope.AgentVersionID || existing.MessageID != envelope.MessageID {
 				return fmt.Errorf("event sequence conflict")
 			}
 			return nil
 		}
-		if err != sql.ErrNoRows {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		var authorized int
-		if err = database.Row(ctx, tx, `SELECT count(*) FROM `+tq.From+` WHERE `+tq.Device+`=? AND m.conversation_id=? AND `+tq.Key+`=? AND `+tq.Version+`=? AND `+tq.Dispatched, device, envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID).Scan(&authorized); err != nil {
+		var authorized int64
+		if err = tx.Table(tq.From).Where(tq.ForDevice(device)).Where("m.conversation_id=?", envelope.ConversationID).
+			Where(tq.ForAgent(envelope.AgentID)).Where(tq.ForVersion(envelope.AgentVersionID)).Where(tq.Dispatched).Count(&authorized).Error; err != nil {
 			return err
 		}
 		if authorized == 0 {
 			return database.ErrNotFound
 		}
-		var rebound int
-		if err = database.Row(ctx, tx, `SELECT count(*) FROM run_events WHERE device_id=? AND session_id=? AND (conversation_id<>? OR agent_id<>? OR agent_version_id<>?)`, device, envelope.SessionID, envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID).Scan(&rebound); err != nil {
+		var rebound int64
+		if err = tx.Model(&models.RunEvent{}).Where("device_id=? AND session_id=?", device, envelope.SessionID).
+			Where("conversation_id<>? OR agent_id<>? OR agent_version_id<>?", envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID).Count(&rebound).Error; err != nil {
 			return err
 		}
 		if rebound > 0 {
 			return fmt.Errorf("client session route conflict")
 		}
 		if event.Type == "log" && event.RunID != "" {
-			var owner, clientSessionID, agentID string
-			err := database.Row(ctx, tx, `SELECT device_id,session_id,agent_id FROM runs WHERE id=?`, event.RunID).Scan(&owner, &clientSessionID, &agentID)
-			if err != nil && err != sql.ErrNoRows {
+			var owner models.Run
+			err := tx.Select("device_id,session_id,agent_id").Take(&owner, "id=?", event.RunID).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			if err == nil && (owner != device || clientSessionID != envelope.SessionID || agentID != envelope.AgentID) {
+			if err == nil && (owner.DeviceID != device || owner.SessionID != envelope.SessionID || owner.AgentID != envelope.AgentID) {
 				return database.ErrNotFound
 			}
 		}
@@ -111,19 +114,22 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if prompt.AgentVersionID != envelope.AgentVersionID {
 				return fmt.Errorf("accepted Agent version conflict")
 			}
-			var previousRun, previousInput string
-			err = database.Row(ctx, tx, `SELECT i.run_id,i.input_id FROM run_inputs i JOIN runs r ON r.id=i.run_id WHERE i.message_id=? AND r.agent_id=?`, prompt.MessageID, prompt.AgentID).Scan(&previousRun, &previousInput)
-			if err != nil && err != sql.ErrNoRows {
+			var previous models.RunInput
+			err = tx.Table("run_inputs i").Select("i.run_id,i.input_id").Joins("JOIN runs r ON r.id=i.run_id").
+				Where("i.message_id=? AND r.agent_id=?", prompt.MessageID, prompt.AgentID).Take(&previous).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			if previousRun != "" && (previousRun != event.RunID || previousInput != event.InputID) {
+			if previous.RunID != "" && (previous.RunID != event.RunID || previous.InputID != event.InputID) {
 				return fmt.Errorf("message already bound to another accepted input")
 			}
-			if previousRun == "" && prompt.Error != nil && !prompt.Error.Uncertain {
+			if previous.RunID == "" && prompt.Error != nil && !prompt.Error.Uncertain {
 				return fmt.Errorf("message was rejected before acceptance")
 			}
-			var reused int
-			if err = database.Row(ctx, tx, `SELECT count(*) FROM run_inputs i JOIN runs r ON r.id=i.run_id WHERE r.device_id=? AND r.session_id=? AND i.input_id=? AND (i.run_id<>? OR i.message_id<>?)`, device, envelope.SessionID, event.InputID, event.RunID, prompt.MessageID).Scan(&reused); err != nil {
+			var reused int64
+			if err = tx.Table("run_inputs i").Joins("JOIN runs r ON r.id=i.run_id").
+				Where("r.device_id=? AND r.session_id=? AND i.input_id=?", device, envelope.SessionID, event.InputID).
+				Where("i.run_id<>? OR i.message_id<>?", event.RunID, prompt.MessageID).Count(&reused).Error; err != nil {
 				return err
 			}
 			if reused > 0 {
@@ -136,11 +142,11 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&models.Run{WorkspaceID: workspace.ID(ctx), AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: models.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 				return err
 			}
-			r, err := database.ScanRun(database.Row(ctx, tx, nativeRunCols+` WHERE id=?`, event.RunID))
+			r, err := s.LookupRun(ctx, tx, event.RunID)
 			if err != nil {
 				return err
 			}
-			if r.DeviceID != device || r.SessionID != envelope.SessionID || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || (previousRun == "" && (r.Status == "completed" || r.Status == "failed" || r.Status == "cancelled")) {
+			if r.DeviceID != device || r.SessionID != envelope.SessionID || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || (previous.RunID == "" && (r.Status == "completed" || r.Status == "failed" || r.Status == "cancelled")) {
 				return fmt.Errorf("accepted run ownership or lifecycle conflict")
 			}
 			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&models.RunInput{WorkspaceID: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
@@ -150,7 +156,8 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				return err
 			}
 		} else if event.Type != "log" && !protocol.IsProcessEvent(event.Type) {
-			r, err := database.ScanRun(database.Row(ctx, tx, nativeRunCols+` WHERE id=? AND device_id=? AND session_id=? AND conversation_id=? AND agent_id=? AND agent_version_id=?`, event.RunID, device, envelope.SessionID, envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID))
+			r, err := readRun(tx.Where("id=? AND device_id=? AND session_id=?", event.RunID, device, envelope.SessionID).
+				Where("conversation_id=? AND agent_id=? AND agent_version_id=?", envelope.ConversationID, envelope.AgentID, envelope.AgentVersionID))
 			if err != nil {
 				return err
 			}
@@ -161,19 +168,21 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				if event.RequestID == "" || len(event.RequestID) > 128 || (event.State != "pending" && event.State != "replied" && event.State != "expired") {
 					return fmt.Errorf("invalid public request")
 				}
-				var ownerRun, ownerDevice string
-				ownerErr := database.Row(ctx, tx, `SELECT run_id,device_id FROM run_requests WHERE request_id=?`, event.RequestID).Scan(&ownerRun, &ownerDevice)
-				if ownerErr != nil && ownerErr != sql.ErrNoRows {
+				var owner models.RunRequest
+				ownerErr := tx.Select("run_id,device_id").Take(&owner, "request_id=?", event.RequestID).Error
+				if ownerErr != nil && !errors.Is(ownerErr, gorm.ErrRecordNotFound) {
 					return ownerErr
 				}
-				if ownerErr == nil && (ownerRun != r.ID || ownerDevice != device) {
+				if ownerErr == nil && (owner.RunID != r.ID || owner.DeviceID != device) {
 					return fmt.Errorf("request identity belongs to another run")
 				}
 				request := models.RunRequest{WorkspaceID: workspace.ID(ctx), RequestID: event.RequestID, ConversationID: r.ConversationID, RunID: r.ID, SessionID: r.SessionID, DeviceID: device, Payload: models.Text(envelope.Event), State: event.State, CreatedAt: now, UpdatedAt: now}
 				if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_id"}}, DoUpdates: clause.AssignmentColumns([]string{"payload", "state", "updated_at"})}).Create(&request).Error; err != nil {
 					return err
 				}
-				if _, err = database.Exec(ctx, tx, `UPDATE runs SET status=CASE WHEN EXISTS(SELECT 1 FROM run_requests WHERE run_id=? AND state='pending') THEN 'waiting' ELSE 'running' END,updated_at=? WHERE id=? AND status IN ('running','waiting')`, r.ID, now, r.ID); err != nil {
+				status := gorm.Expr("CASE WHEN EXISTS(SELECT 1 FROM run_requests WHERE run_id=? AND state='pending') THEN 'waiting' ELSE 'running' END", r.ID)
+				if err = tx.Model(&models.Run{}).Where("id=? AND status IN ('running','waiting')", r.ID).
+					Updates(map[string]any{"status": status, "updated_at": now}).Error; err != nil {
 					return err
 				}
 			}
@@ -221,14 +230,20 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				if event.Error != nil {
 					errorText = *event.Error
 				}
-				if _, err = database.Exec(ctx, tx, `UPDATE runs SET status=?,output=?,error=?,result=?,updated_at=? WHERE id=?`, event.Status, event.Output, errorText, string(envelope.Event), now, r.ID); err != nil {
+				if err = tx.Model(&models.Run{}).Where("id=?", r.ID).Updates(map[string]any{
+					"status": event.Status, "output": event.Output, "error": errorText, "result": string(envelope.Event), "updated_at": now,
+				}).Error; err != nil {
 					return err
 				}
 
 				completed = &r
 			}
 		}
-		if _, err = database.Exec(ctx, tx, `INSERT INTO run_events(workspace_id,conversation_id,session_id,run_id,agent_id,agent_version_id,device_id,event_seq,message_id,kind,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, workspace.ID(ctx), envelope.ConversationID, envelope.SessionID, event.RunID, envelope.AgentID, envelope.AgentVersionID, device, envelope.Seq, envelope.MessageID, event.Type, string(envelope.Event), now); err != nil {
+		if err = tx.Create(&models.RunEvent{
+			WorkspaceID: workspace.ID(ctx), ConversationID: envelope.ConversationID, SessionID: envelope.SessionID, RunID: event.RunID,
+			AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, EventSeq: envelope.Seq,
+			MessageID: envelope.MessageID, Kind: event.Type, Payload: models.Text(envelope.Event), CreatedAt: now,
+		}).Error; err != nil {
 			return err
 		}
 		if err := consumer.Applied(ctx, tx, envelope, event, completed); err != nil {
@@ -242,9 +257,11 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 	}
 	return err
 }
+
 func (s *Service) RunEvents(ctx context.Context, conversation string) ([]agentuse.ConversationEvent, error) {
 	return s.EventsIn(ctx, s.DB, conversation)
 }
+
 func (s *Service) EventsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.ConversationEvent, error) {
 	return s.readEvents(ctx, q, conversation, "")
 }
@@ -254,13 +271,12 @@ func (s *Service) EventsForRun(ctx context.Context, q *gorm.DB, conversation str
 }
 
 func (s *Service) readEvents(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.ConversationEvent, error) {
-	query := `SELECT id,conversation_id,session_id,run_id,agent_id,agent_version_id,device_id,event_seq,kind,payload,created_at FROM run_events WHERE conversation_id=?`
-	args := []any{conversation}
+	// Stream full payloads to avoid materializing a second copy of the event history.
+	query := q.WithContext(ctx).Model(&models.RunEvent{}).Where("conversation_id=?", conversation)
 	if runID != "" {
-		query += ` AND run_id=?`
-		args = append(args, runID)
+		query = query.Where("run_id=?", runID)
 	}
-	rows, err := database.Rows(ctx, q, query+` ORDER BY id`, args...)
+	rows, err := query.Select("id,conversation_id,session_id,run_id,agent_id,agent_version_id,device_id,event_seq,kind,payload,created_at").Order("id").Rows()
 	if err != nil {
 		return nil, err
 	}

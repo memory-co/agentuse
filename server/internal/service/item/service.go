@@ -366,7 +366,8 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 		q = q.Where("i.owner=?", u.ID)
 	}
 	if filter.Scope == "participating" {
-		q = q.Where("(i.owner=? OR "+hasItemFollow+")", u.ID, u.ID)
+		terms := issuePeopleConditions(sdk.IssuePeopleFilter{CreatedBy: u.ID, Follower: u.ID})
+		q = q.Where(clause.And(clause.Or(terms...)))
 	}
 	if terms := issuePeopleConditions(filter.IssuePeopleFilter); len(terms) != 0 {
 		if filter.MatchAnyPerson {
@@ -423,14 +424,14 @@ func issueFilterCondition(condition sdk.IssueFilterCondition) clause.Expression 
 	value := []any{condition.Value}
 	switch condition.Field {
 	case "created_by":
-		return clause.Expr{SQL: "i.owner=?", Vars: value}
+		return clause.Eq{Column: "i.owner", Value: condition.Value}
 	case "follower":
 		return clause.Expr{SQL: hasItemFollow, Vars: value}
 	case "tag":
 		return clause.Expr{SQL: `EXISTS (SELECT 1 FROM item_tag_assignments a
 			WHERE a.workspace_id=i.workspace_id AND a.item_id=i.issue_id AND a.tag_id=?)`, Vars: value}
 	case "status":
-		return clause.Expr{SQL: "i.status=?", Vars: value}
+		return clause.Eq{Column: "i.status", Value: condition.Value}
 	}
 	return clause.Expr{SQL: "1=0"}
 }

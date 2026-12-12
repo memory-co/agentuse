@@ -4,11 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+
+	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func (s *Service) resolveEventRoute(ctx context.Context, device string, e *protocol.ClientEvent) error {
@@ -21,59 +25,63 @@ func (s *Service) resolveEventRoute(ctx context.Context, device string, e *proto
 	if err := json.Unmarshal(e.Event, &raw); err != nil {
 		return err
 	}
-	var conversation, agent, version, harness, revision string
+	var route struct {
+		ConversationID, AgentID, AgentVersionID, Harness, HarnessRevision string
+		Dispatch                                                          protocol.ConversationMessage `gorm:"serializer:json"`
+	}
 	if raw.Type == "accepted" || (raw.Type == "log" && e.MessageID != "") {
 		if e.MessageID == "" || e.AgentID == "" {
 			return fmt.Errorf("source message and Agent required")
 		}
-		var dispatch string
-		err := database.Row(ctx, s.DB, `SELECT m.conversation_id,`+tq.Key+`,`+tq.Version+`,`+tq.Harness+`,
-			COALESCE((SELECT harness_revision FROM device_harnesses h WHERE h.device_id=`+tq.Device+` AND h.harness=`+tq.Harness+`),''),`+
-			tq.Dispatch+` FROM `+tq.From+` WHERE m.id=? AND `+tq.Key+`=? AND `+tq.Device+`=? AND `+tq.Dispatched,
-			e.MessageID, e.AgentID, device).Scan(&conversation, &agent, &version, &harness, &revision, &dispatch)
+		err := dispatched(s.DB.WithContext(ctx), tq, e.MessageID, e.AgentID, device).Table(tq.From).
+			Joins("LEFT JOIN device_harnesses h ON h.device_id=? AND h.harness=?", device, gorm.Expr(tq.Harness)).
+			Select("m.conversation_id,? AS agent_id,? AS agent_version_id,? AS harness,? AS dispatch,h.harness_revision",
+				gorm.Expr(tq.Key), gorm.Expr(tq.Version), gorm.Expr(tq.Harness), gorm.Expr(tq.Dispatch)).
+			Take(&route).Error
 		if err != nil {
-			return err
+			return database.RecordError(err)
 		}
-		var delivered protocol.ConversationMessage
-		if err := json.Unmarshal([]byte(dispatch), &delivered); err != nil {
-			return err
-		}
-		if delivered.HarnessRevision != "" {
-			revision = delivered.HarnessRevision
+		if route.Dispatch.HarnessRevision != "" {
+			route.HarnessRevision = route.Dispatch.HarnessRevision
 			// A previously accepted session can keep its adapter after the
 			// endpoint switches the default for newly opened sessions.
-			err := database.Row(ctx, s.DB, `SELECT harness_revision FROM runs
-				WHERE device_id=? AND conversation_id=? AND agent_version_id=? AND session_id=? ORDER BY created_at LIMIT 1`,
-				device, conversation, version, e.SessionID).Scan(&revision)
+			err := s.DB.WithContext(ctx).Model(&models.Run{}).Select("harness_revision").
+				Where("device_id=? AND conversation_id=? AND agent_version_id=? AND session_id=?", device, route.ConversationID, route.AgentVersionID, e.SessionID).
+				Order("created_at").Limit(1).Row().Scan(&route.HarnessRevision)
 			if err != nil && err != sql.ErrNoRows {
 				return err
 			}
-			if e.Revision != "" && e.Revision != revision {
+			if e.Revision != "" && e.Revision != route.HarnessRevision {
 				return fmt.Errorf("event harness revision conflicts with delivery or session")
 			}
 		}
 	} else {
-		err := database.Row(ctx, s.DB, `SELECT conversation_id,agent_id,agent_version_id,harness,harness_revision FROM runs WHERE device_id=? AND session_id=? AND id=?`, device, e.SessionID, raw.RunID).Scan(&conversation, &agent, &version, &harness, &revision)
-		if err != nil && raw.Type == "log" {
-			err = database.Row(ctx, s.DB, `SELECT conversation_id,agent_id,agent_version_id,'','' FROM run_events WHERE device_id=? AND session_id=? LIMIT 1`, device, e.SessionID).Scan(&conversation, &agent, &version, &harness, &revision)
+		err := s.DB.WithContext(ctx).Model(&models.Run{}).Select("conversation_id,agent_id,agent_version_id,harness,harness_revision").
+			Where("device_id=? AND session_id=? AND id=?", device, e.SessionID, raw.RunID).Take(&route).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) && raw.Type == "log" {
+			err = s.DB.WithContext(ctx).Model(&models.RunEvent{}).Select("conversation_id,agent_id,agent_version_id").
+				Where("device_id=? AND session_id=?", device, e.SessionID).Take(&route).Error
 		}
 		if err != nil {
-			return err
+			return database.RecordError(err)
 		}
 	}
-	if e.ConversationID != "" && e.ConversationID != conversation || e.AgentID != "" && e.AgentID != agent || e.AgentVersionID != "" && e.AgentVersionID != version || e.Harness != "" && harness != "" && e.Harness != harness {
+	if e.ConversationID != "" && e.ConversationID != route.ConversationID ||
+		e.AgentID != "" && e.AgentID != route.AgentID ||
+		e.AgentVersionID != "" && e.AgentVersionID != route.AgentVersionID ||
+		e.Harness != "" && route.Harness != "" && e.Harness != route.Harness {
 		return fmt.Errorf("event route conflict")
 	}
-	e.ConversationID = conversation
-	e.AgentID = agent
-	e.AgentVersionID = version
+	e.ConversationID = route.ConversationID
+	e.AgentID = route.AgentID
+	e.AgentVersionID = route.AgentVersionID
 	if e.Harness == "" {
-		e.Harness = harness
+		e.Harness = route.Harness
 	}
 	if adapterarchive.BuiltinName(e.Harness) {
 		e.Revision = ""
 	} else if e.Revision == "" {
-		e.Revision = revision
+		e.Revision = route.HarnessRevision
 	}
 	return nil
 }

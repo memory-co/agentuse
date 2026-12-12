@@ -2,29 +2,23 @@ package device
 
 import (
 	"context"
+
 	"github.com/memory-co/agentuse/internal/workspace"
-
-	"github.com/memory-co/agentuse/server/internal/database"
-
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // ListHarnesses exposes reported identities only, never adapter configuration.
 func (s *Service) ListHarnesses(ctx context.Context) ([]agentuse.Harness, error) {
-	rows, err := database.Rows(ctx, s.DB, `SELECT DISTINCT harness FROM device_harnesses WHERE available=1 AND workspace_id=? ORDER BY harness`, workspace.ID(ctx))
-	if err != nil {
+	var names []string
+	if err := s.DB.WithContext(ctx).Model(&models.DeviceHarness{}).Distinct("harness").Where("available=1 AND workspace_id=?", workspace.ID(ctx)).Order("harness").Pluck("harness", &names).Error; err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []agentuse.Harness{}
-	for rows.Next() {
-		var name string
-		if err = rows.Scan(&name); err != nil {
-			return nil, err
-		}
+	out := make([]agentuse.Harness, 0, len(names))
+	for _, name := range names {
 		out = append(out, agentuse.Harness{Name: name, Kind: "reported", DisplayName: name})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ReportedHarness is the public identity snapshot reported by a connected device.

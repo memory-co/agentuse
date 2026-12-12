@@ -3,23 +3,44 @@ package device
 
 import (
 	"context"
+	"encoding/json"
 
-	"github.com/memory-co/agentuse/server/internal/database"
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
-func (s *Service) deviceCapabilities(ctx context.Context, id string) ([]string, error) {
-	rows, err := database.Rows(ctx, s.DB, database.DeviceCapabilitiesSelect, id)
-	if err != nil {
-		return nil, err
+// Load both collections in bounded batches, including devices with no reports.
+func (s *Service) loadCapabilities(ctx context.Context, byID map[string]*agentuse.Device) error {
+	ids := make([]string, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
 	}
-	defer rows.Close()
-	out := []string{}
-	for rows.Next() {
-		var c string
-		if err := rows.Scan(&c); err != nil {
-			return nil, err
+	for len(ids) > 0 {
+		batch := ids[:min(len(ids), 500)]
+		ids = ids[len(batch):]
+		var caps []models.DeviceCapability
+		if err := s.DB.WithContext(ctx).Where("device_id IN ?", batch).Order("capability").Find(&caps).Error; err != nil {
+			return err
 		}
-		out = append(out, c)
+		for _, r := range caps {
+			d := byID[r.DeviceID]
+			d.Capabilities = append(d.Capabilities, r.Capability)
+		}
+		var rows []models.DeviceHarness
+		if err := s.DB.WithContext(ctx).Where("device_id IN ?", batch).Order("harness").Find(&rows).Error; err != nil {
+			return err
+		}
+		for _, r := range rows {
+			h := agentuse.DeviceHarness{DeviceID: r.DeviceID, UserID: r.UserID, Harness: r.Harness, HarnessRevision: string(r.HarnessRevision), Available: r.Available != 0, Enabled: r.Enabled != 0, UpdatedAt: r.UpdatedAt}
+			if r.Version != nil {
+				h.Version = *r.Version
+			}
+			if err := json.Unmarshal([]byte(r.Capabilities), &h.Capabilities); err != nil {
+				return err
+			}
+			d := byID[r.DeviceID]
+			d.Harnesses = append(d.Harnesses, h)
+		}
 	}
-	return out, rows.Err()
+	return nil
 }

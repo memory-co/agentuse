@@ -10,17 +10,16 @@ import (
 
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
 )
 
 // CheckRuntime verifies the Agent owner's access and the selected harness.
 // Offline devices can still receive queued work when they reconnect.
 func (s *Service) CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceID, harness string) error {
 	var available, enabled sql.NullBool
-	err := database.Row(ctx, q, `SELECT h.available,h.enabled FROM devices d
-		LEFT JOIN device_harnesses h ON h.device_id=d.id AND h.workspace_id=d.workspace_id AND h.harness=?
-		WHERE d.id=? AND d.workspace_id=? AND (d.user_id=? OR d.visibility=?)`,
-		harness, deviceID, workspace.ID(ctx), ownerID, agentuse.DeviceVisibilityWorkspace).Scan(&available, &enabled)
+	err := q.WithContext(ctx).Table("devices d").Select("h.available,h.enabled").
+		Joins("LEFT JOIN device_harnesses h ON h.device_id=d.id AND h.workspace_id=d.workspace_id AND h.harness=?", harness).
+		Where("d.id=? AND d.workspace_id=? AND (d.user_id=? OR d.visibility=?)", deviceID, workspace.ID(ctx), ownerID, agentuse.DeviceVisibilityWorkspace).
+		Row().Scan(&available, &enabled)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return fmt.Errorf("%w: 设备已不可用或未向智能体所有者共享，请选择可用的设备", ErrRuntimeUnavailable)

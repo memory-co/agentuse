@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"gorm.io/gorm"
+
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func TestTxRollback(t *testing.T) {
@@ -17,7 +19,7 @@ func TestTxRollback(t *testing.T) {
 	ctx := context.Background()
 	stop := errors.New("abort business operation")
 	err = st.Tx(ctx, func(tx *gorm.DB) error {
-		if _, e := Exec(ctx, tx, `INSERT INTO users(id,name,email,role,token_hash,created_at) VALUES('rollback','rollback','rollback@example.test','user','hash',1)`); e != nil {
+		if e := tx.Create(&models.User{ID: "rollback", Name: "rollback", Email: "rollback@example.test", Role: "user", TokenHash: "hash", CreatedAt: 1}).Error; e != nil {
 			return e
 		}
 		return stop
@@ -25,8 +27,8 @@ func TestTxRollback(t *testing.T) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	var count int
-	if err = Row(ctx, st.Connection(), `SELECT COUNT(*) FROM users WHERE id='rollback'`).Scan(&count); err != nil || count != 0 {
+	var count int64
+	if err = st.Connection().WithContext(ctx).Model(&models.User{}).Where("id=?", "rollback").Count(&count).Error; err != nil || count != 0 {
 		t.Fatalf("rollback: count=%d err=%v", count, err)
 	}
 }

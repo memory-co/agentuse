@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
@@ -26,17 +26,11 @@ func (s *Service) UpdateVisibility(ctx context.Context, u agentuse.User, id stri
 		return err
 	}
 	defer tx.Rollback()
-	query := database.DeviceCols + database.GetDeviceClause + " AND workspace_id=?"
-	args := []any{id, workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		query += database.GetDeviceClause2
-		args = append(args, u.ID)
-	}
-	d, err := database.ScanDevice(database.Row(ctx, tx, query, args...))
+	d, err := managedDevice(ctx, tx, u, id)
 	if err != nil || d.Visibility == visibility {
 		return err
 	}
-	if _, err := database.Exec(ctx, tx, "UPDATE devices SET visibility=? WHERE id=? AND workspace_id=?", visibility, id, d.WorkspaceID); err != nil {
+	if err := tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, d.WorkspaceID).Update("visibility", visibility).Error; err != nil {
 		return err
 	}
 	if err := tx.Commit().Error; err != nil {

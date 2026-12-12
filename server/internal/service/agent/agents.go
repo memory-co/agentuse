@@ -2,23 +2,24 @@ package agent
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/memory-co/agentuse/internal/identity"
 	"github.com/memory-co/agentuse/internal/workspace"
-
-	"gorm.io/gorm"
-
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 var ErrConflict = errors.New("agent version has changed")
@@ -74,8 +75,8 @@ func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id
 		}
 		seen[*runtime] = true
 	}
-	var count int
-	if err = database.Row(ctx, tx, `SELECT count(*) FROM agents a JOIN agent_versions v ON v.id=a.current_version_id WHERE a.user_id=? AND a.deleted_at IS NULL AND a.id<>? AND v.name=? AND a.workspace_id=?`, user, id, c.Name, workspace.ID(ctx)).Scan(&count); err != nil {
+	var count int64
+	if err = database.CurrentAgents(ctx, tx).Where("a.user_id=? AND a.id<>? AND v.name=?", user, id, c.Name).Count(&count).Error; err != nil {
 		return err
 	}
 	if count > 0 {
@@ -121,16 +122,21 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	if err != nil {
 		return err
 	}
-	_, err = database.Exec(ctx, tx, `INSERT INTO agent_versions(workspace_id,id,agent_id,version,name,description,manager,executors,instructions,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, workspace.ID(ctx), v.ID, v.AgentID, v.Version, v.Name, v.Description, string(manager), string(executors), v.Instructions, v.CreatedAt)
+	err = tx.Create(&models.AgentVersion{
+		WorkspaceID: workspace.ID(ctx), ID: v.ID, AgentID: v.AgentID, Version: int64(v.Version), Name: models.Text(v.Name), Description: models.Text(v.Description),
+		Manager: models.Text(manager), Executors: models.Text(executors), Instructions: models.Text(v.Instructions), CreatedAt: v.CreatedAt,
+	}).Error
 	if err != nil {
 		return err
 	}
-	for i, ref := range v.Assets {
-		if _, err = database.Exec(ctx, tx, `INSERT INTO agent_assets(workspace_id,agent_version_id,asset_id,asset_version,position) VALUES(?,?,?,?,?)`, workspace.ID(ctx), v.ID, ref.AssetID, ref.AssetVersion, i); err != nil {
-			return err
-		}
+	if len(v.Assets) == 0 {
+		return nil
 	}
-	return nil
+	refs := make([]models.AgentAsset, len(v.Assets))
+	for i, ref := range v.Assets {
+		refs[i] = models.AgentAsset{WorkspaceID: workspace.ID(ctx), AgentVersionID: v.ID, AssetID: ref.AssetID, AssetVersion: ref.AssetVersion, Position: int64(i)}
+	}
+	return tx.Create(&refs).Error
 }
 
 func projection(id, user string, visibility agentuse.AgentVisibility, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
@@ -160,7 +166,8 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, vi
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: 1, AgentConfig: c, CreatedAt: now}
-	if _, err = database.Exec(ctx, tx, `INSERT INTO agents(workspace_id,id,user_id,visibility,current_version_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, workspace.ID(ctx), id, user, visibility, v.ID, now, now); err != nil {
+	if err = tx.Create(&models.Agent{WorkspaceID: workspace.ID(ctx), ID: id, UserID: user, Visibility: string(visibility),
+		CurrentVersionID: v.ID, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return agentuse.Agent{}, agentWriteErr(err, id)
 	}
 	if err = s.writeAgentVersion(ctx, tx, v); err != nil {
@@ -173,48 +180,74 @@ func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, vi
 	return projection(id, user, visibility, now, now, v), nil
 }
 
-func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agentuse.AgentVersion, error) {
-	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx)}
-	var manager, executors string
-	err := database.Row(ctx, q, `SELECT id,agent_id,version,name,description,manager,executors,instructions,created_at FROM agent_versions WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&v.ID, &v.AgentID, &v.Version, &v.Name, &v.Description, &manager, &executors, &v.Instructions, &v.CreatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = database.ErrNotFound
+// Fetch the ordered asset references for the requested versions in bounded batches.
+// An empty list is part of the version config and matters for no-op publication.
+func versionAssets(ctx context.Context, db *gorm.DB, ids []string) (map[string][]agentuse.AssetRef, error) {
+	byVersion := make(map[string][]agentuse.AssetRef, len(ids))
+	for _, id := range ids {
+		byVersion[id] = []agentuse.AssetRef{}
 	}
-	if err != nil {
-		return v, err
-	}
-	if err = json.Unmarshal([]byte(manager), &v.Manager); err != nil {
-		return v, err
-	}
-	if err = json.Unmarshal([]byte(executors), &v.Executors); err != nil {
-		return v, err
-	}
-	rows, err := database.Rows(ctx, q, `SELECT asset_id,asset_version FROM agent_assets WHERE agent_version_id=? ORDER BY position`, id)
-	if err != nil {
-		return v, err
-	}
-	defer rows.Close()
-	v.Assets = []agentuse.AssetRef{}
-	for rows.Next() {
-		var ref agentuse.AssetRef
-		if err = rows.Scan(&ref.AssetID, &ref.AssetVersion); err != nil {
-			return v, err
+	for batch := range slices.Chunk(ids, 500) {
+		var refs []models.AgentAsset
+		err := db.WithContext(ctx).Select("agent_version_id,asset_id,asset_version").
+			Where("workspace_id=? AND agent_version_id IN ?", workspace.ID(ctx), batch).
+			Order("agent_version_id,position").Find(&refs).Error
+		if err != nil {
+			return nil, err
 		}
-		v.Assets = append(v.Assets, ref)
+		for _, ref := range refs {
+			byVersion[ref.AgentVersionID] = append(byVersion[ref.AgentVersionID], agentuse.AssetRef{
+				AssetID: ref.AssetID, AssetVersion: ref.AssetVersion,
+			})
+		}
 	}
-	return v, rows.Err()
+	return byVersion, nil
 }
 
-func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, version string) (agentuse.AgentVersion, error) {
-	var owner string
-	err := database.Row(ctx, s.DB, `SELECT user_id FROM agents WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&owner)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = database.ErrNotFound
+func readVersions(ctx context.Context, db *gorm.DB, rows []models.AgentVersion) ([]agentuse.AgentVersion, error) {
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
 	}
+	assets, err := versionAssets(ctx, db, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agentuse.AgentVersion, len(rows))
+	for i, row := range rows {
+		v := agentuse.AgentVersion{
+			WorkspaceID: row.WorkspaceID, ID: row.ID, AgentID: row.AgentID, Version: int(row.Version), CreatedAt: row.CreatedAt,
+			AgentConfig: agentuse.AgentConfig{Name: string(row.Name), Description: string(row.Description), Instructions: string(row.Instructions), Assets: assets[row.ID]},
+		}
+		if err := json.Unmarshal([]byte(row.Manager), &v.Manager); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(row.Executors), &v.Executors); err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
+}
+
+func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agentuse.AgentVersion, error) {
+	var row models.AgentVersion
+	if err := q.WithContext(ctx).Take(&row, "id=? AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+		return agentuse.AgentVersion{}, database.RecordError(err)
+	}
+	versions, err := readVersions(ctx, q, []models.AgentVersion{row})
 	if err != nil {
 		return agentuse.AgentVersion{}, err
 	}
-	if !u.IsAdmin() && owner != u.ID {
+	return versions[0], nil
+}
+
+func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, version string) (agentuse.AgentVersion, error) {
+	var agent models.Agent
+	if err := s.DB.WithContext(ctx).Select("user_id").Take(&agent, "id=? AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+		return agentuse.AgentVersion{}, database.RecordError(err)
+	}
+	if !u.IsAdmin() && agent.UserID != u.ID {
 		return agentuse.AgentVersion{}, database.ErrNotFound
 	}
 	v, err := s.ReadVersion(ctx, s.DB, version)
@@ -228,33 +261,12 @@ func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string)
 	if _, err := s.managedAgent(ctx, s.DB, u, id); err != nil {
 		return nil, err
 	}
-	rows, err := database.Rows(ctx, s.DB, `SELECT id FROM agent_versions WHERE agent_id=? ORDER BY version DESC`, id)
-	if err != nil {
+	var rows []models.AgentVersion
+	if err := s.DB.WithContext(ctx).Where("agent_id=? AND workspace_id=?", id, workspace.ID(ctx)).
+		Order("version DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	out := []agentuse.AgentVersion{}
-	for _, id := range ids {
-		v, e := s.ReadVersion(ctx, s.DB, id)
-		if e != nil {
-			return nil, e
-		}
-		out = append(out, v)
-	}
-	return out, nil
+	return readVersions(ctx, s.DB, rows)
 }
 
 func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig) (agentuse.Agent, error) {
@@ -263,16 +275,13 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 		return agentuse.Agent{}, err
 	}
 	defer tx.Rollback()
-	var owner, head string
-	var visibility agentuse.AgentVisibility
-	var created, updated int64
-	err = database.Row(ctx, tx, `SELECT user_id,visibility,current_version_id,created_at,updated_at FROM agents WHERE id=? AND deleted_at IS NULL AND workspace_id=?`, id, workspace.ID(ctx)).Scan(&owner, &visibility, &head, &created, &updated)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = database.ErrNotFound
+	var agent models.Agent
+	if err = tx.Take(&agent, "id=? AND deleted_at IS NULL AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+		return agentuse.Agent{}, database.RecordError(err)
 	}
-	if err != nil {
-		return agentuse.Agent{}, err
-	}
+	owner, head := agent.UserID, agent.CurrentVersionID
+	visibility := agentuse.AgentVisibility(agent.Visibility)
+	created, updated := agent.CreatedAt, agent.UpdatedAt
 	if !u.IsAdmin() && u.ID != owner {
 		return agentuse.Agent{}, database.ErrNotFound
 	}
@@ -298,7 +307,7 @@ func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, 
 	if err = s.writeAgentVersion(ctx, tx, v); err != nil {
 		return agentuse.Agent{}, err
 	}
-	if _, err = database.Exec(ctx, tx, `UPDATE agents SET current_version_id=?,updated_at=? WHERE id=?`, v.ID, now, id); err != nil {
+	if err = tx.Model(&agent).Updates(map[string]any{"current_version_id": v.ID, "updated_at": now}).Error; err != nil {
 		return agentuse.Agent{}, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -318,7 +327,9 @@ func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) e
 	if err != nil {
 		return err
 	}
-	if _, err = database.Exec(ctx, tx, `UPDATE agents SET deleted_at=?,updated_at=? WHERE id=?`, s.Now().Unix(), s.Now().Unix(), id); err != nil {
+	now := s.Now().Unix()
+	if err = tx.Model(&models.Agent{}).Where("id=? AND workspace_id=?", id, a.WorkspaceID).
+		Updates(map[string]any{"deleted_at": now, "updated_at": now}).Error; err != nil {
 		return err
 	}
 	err = tx.Commit().Error
@@ -332,7 +343,7 @@ func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) e
 }
 
 func (s *Service) managedAgent(ctx context.Context, db *gorm.DB, u agentuse.User, id string) (agentuse.Agent, error) {
-	a, err := database.ScanAgent(database.Row(ctx, db, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
+	a, err := database.CurrentAgent(ctx, db, id)
 	if err == nil && !u.IsAdmin() && a.UserID != u.ID {
 		err = database.ErrNotFound
 	}
@@ -340,28 +351,57 @@ func (s *Service) managedAgent(ctx context.Context, db *gorm.DB, u agentuse.User
 }
 
 func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (agentuse.Agent, error) {
-	a, err := database.ScanAgent(database.Row(ctx, s.DB, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
+	query := s.visibleAgents(ctx, u, false).Where("a.id=?", id)
+	agents, err := s.readAgents(ctx, u, query)
 	if err != nil {
-		return a, err
+		return agentuse.Agent{}, err
 	}
-	if !u.IsAdmin() && a.UserID != u.ID && a.Visibility != agentuse.AgentVisibilityWorkspace {
+	if len(agents) == 0 {
 		return agentuse.Agent{}, database.ErrNotFound
 	}
-	err = s.loadVisibleConfig(ctx, u, &a)
-	return a, err
+	return agents[0], nil
 }
 
-func (s *Service) loadVisibleConfig(ctx context.Context, u agentuse.User, a *agentuse.Agent) error {
-	if !u.IsAdmin() && a.UserID != u.ID {
-		a.Instructions = ""
-		a.Manager = nil
-		a.Executors = nil
-		a.Assets = []agentuse.AssetRef{}
-		return nil
+func (s *Service) visibleAgents(ctx context.Context, u agentuse.User, sharedOnly bool) *gorm.DB {
+	q := database.CurrentAgents(ctx, s.DB)
+	if sharedOnly {
+		return q.Where("a.visibility=?", agentuse.AgentVisibilityWorkspace)
 	}
-	v, err := s.ReadVersion(ctx, s.DB, a.CurrentVersionID)
-	a.Assets = v.Assets
-	return err
+	if !u.IsAdmin() {
+		return q.Where("(a.user_id=? OR a.visibility=?)", u.ID, agentuse.AgentVisibilityWorkspace)
+	}
+	return q
+}
+
+func (s *Service) readAgents(ctx context.Context, u agentuse.User, q *gorm.DB) ([]agentuse.Agent, error) {
+	var rows []database.AgentSnapshot
+	if err := q.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make([]agentuse.Agent, len(rows))
+	var ids []string
+	for i, row := range rows {
+		a := row.View()
+		if u.IsAdmin() || a.UserID == u.ID {
+			ids = append(ids, a.CurrentVersionID)
+		} else {
+			a.Instructions = ""
+			a.Manager = nil
+			a.Executors = nil
+			a.Assets = []agentuse.AssetRef{}
+		}
+		out[i] = a
+	}
+	assets, err := versionAssets(ctx, s.DB, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if refs, ok := assets[out[i].CurrentVersionID]; ok {
+			out[i].Assets = refs
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) ListAgents(ctx context.Context, u agentuse.User, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
@@ -373,64 +413,30 @@ func (s *Service) ListSharedAgents(ctx context.Context, filters agentuse.AgentFi
 }
 
 func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bool, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
-	q := database.AgentCols + " WHERE workspace_id=?"
-	args := []any{workspace.ID(ctx)}
-	if sharedOnly {
-		q += ` AND visibility=?`
-		args = append(args, agentuse.AgentVisibilityWorkspace)
-	} else if !u.IsAdmin() {
-		q += ` AND (user_id=? OR visibility=?)`
-		args = append(args, u.ID, agentuse.AgentVisibilityWorkspace)
+	q := s.visibleAgents(ctx, u, sharedOnly)
+	if !filters.Valid() {
+		return nil, errors.New("invalid agent filter groups")
 	}
 	if len(filters) > 0 {
-		if !filters.Valid() {
-			return nil, errors.New("invalid agent filter groups")
-		}
-		var groups []string
+		groups := make([]clause.Expression, 0, len(filters))
 		for _, group := range filters {
-			var conditions []string
+			var terms []clause.Expression
 			for _, condition := range group {
 				switch condition.Field {
 				case "user_id", "visibility":
-					conditions = append(conditions, condition.Field+"=?")
-					args = append(args, condition.Value)
+					terms = append(terms, clause.Eq{Column: clause.Column{Table: "a", Name: condition.Field}, Value: condition.Value})
 				case "harness":
-					// A filter must not reveal configuration hidden by loadVisibleConfig.
+					// Match only configuration that readAgents can disclose.
 					if !u.IsAdmin() {
-						conditions = append(conditions, "user_id=?")
-						args = append(args, u.ID)
+						terms = append(terms, clause.Eq{Column: "a.user_id", Value: u.ID})
 					}
-					conditions = append(conditions, database.AgentHarnessMatch(s.DB))
-					args = append(args, condition.Value, condition.Value)
+					terms = append(terms, clause.Expr{SQL: database.AgentHarnessMatch(s.DB), Vars: []any{condition.Value, condition.Value}})
 				}
 			}
-			groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+			groups = append(groups, clause.And(terms...))
 		}
-		q += " AND (" + strings.Join(groups, " OR ") + ")"
+		// Keep the entire disjunction inside the workspace and access restrictions.
+		q = q.Where(clause.And(clause.Or(groups...)))
 	}
-	q += ` ORDER BY name,id`
-	rows, err := database.Rows(ctx, s.DB, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	out := []agentuse.Agent{}
-	for rows.Next() {
-		a, e := database.ScanAgent(rows)
-		if e != nil {
-			rows.Close()
-			return nil, e
-		}
-		out = append(out, a)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
-	}
-	for i := range out {
-		if err := s.loadVisibleConfig(ctx, u, &out[i]); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return s.readAgents(ctx, u, q.Order("v.name,a.id"))
 }

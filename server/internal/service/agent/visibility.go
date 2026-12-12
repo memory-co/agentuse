@@ -7,6 +7,7 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
@@ -30,7 +31,8 @@ func (s *Service) UpdateVisibility(ctx context.Context, user agentuse.User, id s
 	if err != nil || a.Visibility == visibility {
 		return err
 	}
-	if _, err = database.Exec(ctx, tx, `UPDATE agents SET visibility=?,updated_at=? WHERE id=? AND workspace_id=?`, visibility, s.Now().Unix(), id, a.WorkspaceID); err != nil {
+	if err = tx.Model(&models.Agent{}).Where("id=? AND workspace_id=?", id, a.WorkspaceID).
+		Updates(map[string]any{"visibility": visibility, "updated_at": s.Now().Unix()}).Error; err != nil {
 		return err
 	}
 	if err = tx.Commit().Error; err != nil {

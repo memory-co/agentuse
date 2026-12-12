@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // TargetQuery is a dialect-specific projection of message routing metadata.
@@ -74,7 +75,7 @@ func jsonType(db *gorm.DB, column, path string) string {
 }
 
 // AgentHarnessMatch matches the manager or any executor in the current
-// agent_snapshot. Both arguments are the same exact harness name.
+// agent version. Both arguments are the same exact harness name.
 func AgentHarnessMatch(db *gorm.DB) string {
 	switch db.Dialector.Name() {
 	case "postgres":
@@ -86,14 +87,16 @@ func AgentHarnessMatch(db *gorm.DB) string {
 	}
 }
 
-func AttachmentReferences(db *gorm.DB) string {
+// AttachmentReferences selects message attachments by their immutable ID.
+func AttachmentReferences(db *gorm.DB, conversation, id string) *gorm.DB {
+	q := db.Table("messages m").Where("m.conversation_id=?", conversation)
 	switch db.Dialector.Name() {
 	case "postgres":
-		return "SELECT COUNT(*) FROM messages m CROSS JOIN jsonb_array_elements(m.attachments) f(value) WHERE m.conversation_id=? AND f.value->>'id'=?"
+		return q.Joins("CROSS JOIN jsonb_array_elements(m.attachments) f(value)").Where("f.value->>'id'=?", id)
 	case "mysql":
-		return "SELECT COUNT(*) FROM messages m CROSS JOIN JSON_TABLE(m.attachments, '$[*]' COLUMNS(attachment_id VARCHAR(128) PATH '$.id')) f WHERE m.conversation_id=? AND f.attachment_id=?"
+		return q.Joins("CROSS JOIN JSON_TABLE(m.attachments, '$[*]' COLUMNS(attachment_id VARCHAR(128) PATH '$.id')) f").Where("f.attachment_id=?", id)
 	default:
-		return "SELECT COUNT(*) FROM messages m CROSS JOIN json_each(m.attachments) f WHERE m.conversation_id=? AND json_extract(f.value,'$.id')=?"
+		return q.Joins("CROSS JOIN json_each(m.attachments) f").Where("json_extract(f.value,'$.id')=?", id)
 	}
 }
 
@@ -107,6 +110,22 @@ func RunResultSummary(db *gorm.DB) string {
 	}
 }
 
+// Target fields may be JSON expressions. Only the expressions come from the
+// dialect. Values such as IDs always go through GORM parameter binding.
+func (t TargetQuery) ForDevice(id string) clause.Expression {
+	return clause.Eq{Column: gorm.Expr(t.Device), Value: id}
+}
+
+func (t TargetQuery) ForAgent(id string) clause.Expression {
+	return clause.Eq{Column: gorm.Expr(t.Key), Value: id}
+}
+
+func (t TargetQuery) ForVersion(id string) clause.Expression {
+	return clause.Eq{Column: gorm.Expr(t.Version), Value: id}
+}
+
 func (t TargetQuery) Columns() string {
-	return fmt.Sprintf("SELECT %s.id,%s.conversation_id,%s,%s,%s,%s,%s,%s.content,COALESCE(%s,'null'),COALESCE(%s,'null') FROM %s", t.message, t.message, t.Key, t.Version, t.Device, t.Harness, t.Model, t.message, t.Dispatch, t.Error, t.From)
+	return fmt.Sprintf(`%s.id AS message_id,%s.conversation_id,%s AS agent_id,%s AS agent_version_id,
+ %s AS device_id,%s AS harness,%s AS model,%s.content,COALESCE(%s,'null') AS dispatch,COALESCE(%s,'null') AS receipt`,
+		t.message, t.message, t.Key, t.Version, t.Device, t.Harness, t.Model, t.message, t.Dispatch, t.Error)
 }

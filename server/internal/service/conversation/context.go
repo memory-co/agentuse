@@ -6,6 +6,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // CompleteMessages renders only the history missing from this actual local
@@ -25,8 +26,9 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 		return out, err
 	}
 	// A known local address cannot be borrowed from another conversation/version.
-	var conflicts int
-	err = database.Row(ctx, tx, `SELECT count(*) FROM run_events WHERE device_id=? AND session_id=? AND (conversation_id<>? OR agent_id<>? OR agent_version_id<>?)`, device, localSession, conversation, agent, p.AgentVersionID).Scan(&conflicts)
+	var conflicts int64
+	err = tx.Model(&models.RunEvent{}).Where("device_id=? AND session_id=?", device, localSession).
+		Where("conversation_id<>? OR agent_id<>? OR agent_version_id<>?", conversation, agent, p.AgentVersionID).Count(&conflicts).Error
 	if err != nil {
 		return out, err
 	}
@@ -34,23 +36,21 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 		return out, fmt.Errorf("client session route conflict")
 	}
 	var current, after int64
-	if err = database.Row(ctx, tx, `SELECT seq FROM messages WHERE id=? AND conversation_id=?`, message, conversation).Scan(&current); err != nil {
+	if err = tx.Model(&models.Message{}).Select("seq").Where("id=? AND conversation_id=?", message, conversation).Row().Scan(&current); err != nil {
 		return out, err
 	}
-	err = database.Row(ctx, tx, `SELECT COALESCE(MAX(m.seq),0) FROM run_inputs i JOIN runs r ON r.id=i.run_id JOIN messages m ON m.id=i.message_id WHERE r.conversation_id=? AND r.agent_id=? AND r.agent_version_id=? AND r.device_id=? AND r.session_id=? AND m.seq<?`, conversation, agent, p.AgentVersionID, device, localSession, current).Scan(&after)
+	err = tx.Table("run_inputs i").Joins("JOIN runs r ON r.id=i.run_id").Joins("JOIN messages m ON m.id=i.message_id").
+		Where("r.conversation_id=? AND r.agent_id=? AND r.agent_version_id=? AND r.device_id=? AND r.session_id=?", conversation, agent, p.AgentVersionID, device, localSession).
+		Where("m.seq<?", current).Select("COALESCE(MAX(m.seq),0)").Scan(&after).Error
 	if err != nil {
 		return out, err
 	}
-	rows, err := database.Rows(ctx, tx, database.MessageCols+` WHERE conversation_id=? AND seq>? AND seq<? AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.result_message_id=messages.id AND r.device_id=? AND r.session_id=?) ORDER BY seq`, conversation, after, current, device, localSession)
+	messages, err := readMessages(messageQuery(ctx, tx, conversation).Where("seq>? AND seq<?", after, current).
+		Where("NOT EXISTS(SELECT 1 FROM runs r WHERE r.result_message_id=messages.id AND r.device_id=? AND r.session_id=?)", device, localSession))
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		m, e := database.ScanMessage(rows)
-		if e != nil {
-			return out, e
-		}
+	for _, m := range messages {
 		authorRole, authorID := m.AuthorRole, m.AuthorUserID
 		if m.AuthorRole == agentuse.RoleAgentMsg {
 			authorID = m.AuthorAgentID
@@ -59,5 +59,5 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 		}
 		out.CompleteMessages = append(out.CompleteMessages, agentuse.CompleteMessage{ID: m.ID, Seq: m.Seq, AuthorRole: authorRole, AuthorID: authorID, AuthorRoundSeq: m.AuthorRoundSeq, Text: m.Content, ToAgentIDs: m.ToAgentIDs, ToUserIDs: m.ToUserIDs, Attachments: m.Attachments})
 	}
-	return out, rows.Err()
+	return out, nil
 }

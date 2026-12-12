@@ -3,11 +3,12 @@ package conversation
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"gorm.io/gorm"
 )
 
 func conversationRoot(conversation sdk.Conversation) string {
@@ -22,13 +23,15 @@ func CanManage(user sdk.User, conversation sdk.Conversation) bool {
 	return user.IsAdmin() || user.ID == conversation.UserID
 }
 
-const activeMembers = `FROM conversation_member cm
-	JOIN workspace_members wm ON wm.workspace_id=cm.workspace_id AND wm.user_id=cm.user_id`
+func activeMembers(ctx context.Context, db *gorm.DB, c sdk.Conversation) *gorm.DB {
+	return db.WithContext(ctx).Table("conversation_member cm").
+		Joins("JOIN workspace_members wm ON wm.workspace_id=cm.workspace_id AND wm.user_id=cm.user_id").
+		Where("cm.workspace_id=? AND cm.conversation_id=?", c.WorkspaceID, conversationRoot(c))
+}
 
 func conversationMemberIDs(ctx context.Context, q *gorm.DB, conversation sdk.Conversation) ([]string, error) {
 	var ids []string
-	err := q.WithContext(ctx).Raw(`SELECT cm.user_id `+activeMembers+`
-		WHERE cm.workspace_id=? AND cm.conversation_id=?`, conversation.WorkspaceID, conversationRoot(conversation)).Scan(&ids).Error
+	err := activeMembers(ctx, q, conversation).Pluck("cm.user_id", &ids).Error
 	return ids, err
 }
 
@@ -39,9 +42,9 @@ func (s *Service) ConversationMembers(ctx context.Context, user sdk.User, id str
 		if err != nil {
 			return err
 		}
-		return tx.Raw(`SELECT cm.user_id,u.name,cm.role,cm.joined_at `+activeMembers+`
-			JOIN users u ON u.id=cm.user_id WHERE cm.workspace_id=? AND cm.conversation_id=?
-			ORDER BY CASE WHEN cm.role='owner' THEN 0 ELSE 1 END,u.name,cm.user_id`, conversation.WorkspaceID, conversationRoot(conversation)).Scan(&members).Error
+		return activeMembers(ctx, tx, conversation).Joins("JOIN users u ON u.id=cm.user_id").
+			Select("cm.user_id,u.name,cm.role,cm.joined_at").
+			Order("CASE WHEN cm.role='owner' THEN 0 ELSE 1 END,u.name,cm.user_id").Scan(&members).Error
 	})
 	return members, err
 }
@@ -56,10 +59,9 @@ func (s *Service) MemberCandidates(ctx context.Context, user sdk.User, id string
 		if user.ID != conversation.UserID || conversation.ParentConversationID != "" {
 			return ErrConversationOwner
 		}
-		return tx.Raw(`SELECT u.id AS user_id,u.name FROM users u JOIN workspace_members wm ON wm.user_id=u.id
-			WHERE wm.workspace_id=? AND NOT EXISTS (SELECT 1 FROM conversation_member cm
-			WHERE cm.workspace_id=wm.workspace_id AND cm.conversation_id=? AND cm.user_id=u.id)
-			ORDER BY u.name,u.id`, conversation.WorkspaceID, id).Scan(&candidates).Error
+		return database.WorkspaceUsers(ctx, tx).Select("u.id AS user_id,u.name").
+			Where("NOT EXISTS (SELECT 1 FROM conversation_member cm WHERE cm.workspace_id=m.workspace_id AND cm.conversation_id=? AND cm.user_id=u.id)", id).
+			Order("u.name,u.id").Scan(&candidates).Error
 	})
 	return candidates, err
 }
@@ -97,7 +99,7 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 			return err
 		}
 		var seq int64
-		if err := database.Row(ctx, tx, `SELECT COALESCE(MAX(seq),0) FROM messages WHERE workspace_id=? AND conversation_id=?`, conversation.WorkspaceID, id).Scan(&seq); err != nil {
+		if err := tx.Model(&models.Message{}).Select("COALESCE(MAX(seq),0)").Where("workspace_id=? AND conversation_id=?", conversation.WorkspaceID, id).Scan(&seq).Error; err != nil {
 			return err
 		}
 		changed = true

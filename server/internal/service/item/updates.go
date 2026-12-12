@@ -68,7 +68,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 		if err := tx.Model(&record).Select("summary", "updated_by", "updated_at").Updates(&record).Error; err != nil {
 			return sdk.IssueUpdate{}, err
 		}
-		if _, err := database.Exec(ctx, tx, "DELETE FROM issue_update_messages WHERE update_id=?", updateID); err != nil {
+		if err := tx.Delete(&models.IssueUpdateMessage{}, "update_id=?", updateID).Error; err != nil {
 			return sdk.IssueUpdate{}, err
 		}
 	}
@@ -106,8 +106,8 @@ func updateView(row models.IssueUpdate) sdk.IssueUpdate {
 }
 
 func insertActivity(ctx context.Context, tx *gorm.DB, record *models.IssueUpdate) error {
-	if err := database.Row(ctx, tx, "SELECT COALESCE(MAX(seq),0)+1 FROM issue_updates WHERE workspace_id=? AND issue_id=?",
-		record.WorkspaceID, record.IssueID).Scan(&record.Seq); err != nil {
+	if err := tx.WithContext(ctx).Model(&models.IssueUpdate{}).Select("COALESCE(MAX(seq),0)+1").
+		Where("workspace_id=? AND issue_id=?", record.WorkspaceID, record.IssueID).Scan(&record.Seq).Error; err != nil {
 		return err
 	}
 	return tx.Create(record).Error

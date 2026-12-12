@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -50,6 +51,17 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	next, e := s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config)
 	if e != nil || next.Version != 3 {
 		t.Fatal(next, e)
+	}
+	agents, err := s.AgentService.ListAgents(ctx, u, nil)
+	if err != nil || len(agents) != 2 || len(agents[0].Assets) != 1 || len(agents[1].Assets) != 1 ||
+		agents[0].Assets[0].AssetVersion != v2.CurrentVersion || agents[1].Assets[0].AssetVersion != v1.CurrentVersion {
+		t.Fatalf("expected each agent's own asset version, got %+v, %v", agents, err)
+	}
+	versions, err := s.AgentService.AgentVersions(ctx, u, a.ID)
+	if err != nil || len(versions) != 3 || len(versions[0].Assets) != 1 || len(versions[1].Assets) != 1 ||
+		versions[0].Assets[0].AssetVersion != v2.CurrentVersion || versions[1].Assets[0].AssetVersion != v1.CurrentVersion ||
+		versions[2].Assets == nil || len(versions[2].Assets) != 0 {
+		t.Fatalf("unexpected asset history: %+v, %v", versions, err)
 	}
 	if _, e = s.AgentService.PublishAgentVersion(ctx, u, a.ID, a.CurrentVersionID, config); !errors.Is(e, agent.ErrConflict) {
 		t.Fatal("stale base accepted", e)

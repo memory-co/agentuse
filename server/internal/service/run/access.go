@@ -13,7 +13,6 @@ import (
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
-	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
@@ -33,7 +32,7 @@ type AccessPrincipal struct {
 
 func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent string) (MessageTarget, error) {
 	var raw string
-	if err := database.Row(ctx, q, `SELECT agent_targets FROM messages WHERE id=? AND workspace_id=?`, message, workspace.ID(ctx)).Scan(&raw); err != nil {
+	if err := q.WithContext(ctx).Model(&models.Message{}).Select("agent_targets").Where("id=? AND workspace_id=?", message, workspace.ID(ctx)).Row().Scan(&raw); err != nil {
 		return MessageTarget{}, err
 	}
 	targets := map[string]MessageTarget{}
@@ -68,9 +67,9 @@ func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token stri
 	}
 	var generation int64
 	p := AccessPrincipal{Claims: c, DeviceID: c.DeviceID}
-	if err = database.Row(ctx, q, `SELECT d.credential_generation,d.user_id,conv.user_id FROM devices d
-		JOIN conversations conv ON conv.workspace_id=d.workspace_id AND conv.id=?
-		WHERE d.id=? AND d.workspace_id=?`, c.ConversationID, c.DeviceID, workspaceID).Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
+	if err = q.WithContext(ctx).Table("devices d").Select("d.credential_generation,d.user_id,conv.user_id").
+		Joins("JOIN conversations conv ON conv.workspace_id=d.workspace_id AND conv.id=?", c.ConversationID).
+		Where("d.id=? AND d.workspace_id=?", c.DeviceID, workspaceID).Row().Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
 		return AccessPrincipal{}, t, ErrAccess
 	}
 	return p, t, nil

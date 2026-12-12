@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/memory-co/agentuse/server/internal/database"
-
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
 
@@ -25,8 +24,8 @@ func TestInputWakeupRunsAfterCommit(t *testing.T) {
 	ctx := context.Background()
 	calls := 0
 	s.SetNotifier(committedNotifier{kick: func() {
-		var count int
-		if err := database.Row(ctx, s.DB, `SELECT count(*) FROM messages`).Scan(&count); err != nil || count == 0 {
+		var count int64
+		if err := s.DB.WithContext(ctx).Model(&models.Message{}).Count(&count).Error; err != nil || count == 0 {
 			t.Fatalf("input not committed: %d %v", count, err)
 		}
 		calls++
@@ -90,8 +89,8 @@ func TestCompletedConversationDeletesExecutionRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"run_inputs", "runs", "run_events", "run_requests", "run_controls"} {
-		var n int
-		if err = database.Row(ctx, s.DB, "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != 0 {
+		var n int64
+		if err = s.DB.WithContext(ctx).Table(table).Count(&n).Error; err != nil || n != 0 {
 			t.Fatalf("orphan %s: %d %v", table, n, err)
 		}
 	}

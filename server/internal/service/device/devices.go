@@ -2,20 +2,20 @@ package device
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"github.com/memory-co/agentuse/internal/identity"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
-
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"gorm.io/gorm/clause"
 )
 
 // CreateDevice provisions a device key and returns its private body for import.
@@ -44,9 +44,8 @@ func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req
 		Status:      agentuse.DevicePending,
 		CreatedAt:   s.Now().Unix(),
 	}
-	_, err = database.Exec(ctx, s.DB,
-		database.CreateDeviceInsert,
-		d.WorkspaceID, d.ID, d.UserID, d.Name, keyHash, d.Status, d.CreatedAt, d.Visibility)
+	err = s.DB.WithContext(ctx).Create(&models.Device{WorkspaceID: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
+		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt, Visibility: string(d.Visibility)}).Error
 	if err == nil {
 		s.publishChange(d)
 	}
@@ -60,16 +59,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	query := database.ResetDeviceSetupSelect + " AND workspace_id=?"
-	args := []any{id, workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		query += database.ResetDeviceSetupClause
-		args = append(args, u.ID)
-	}
-	var one int
-	if err = database.Row(ctx, tx, query, args...).Scan(&one); errors.Is(err, sql.ErrNoRows) {
-		return agentuse.Device{}, database.ErrNotFound
-	} else if err != nil {
+	if _, err = managedDevice(ctx, tx, u, id); err != nil {
 		return agentuse.Device{}, err
 	}
 	if err := s.revokeCertificates(ctx, tx, id); err != nil {
@@ -82,7 +72,9 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err != nil {
 		return agentuse.Device{}, err
 	}
-	if _, err = database.Exec(ctx, tx, database.ResetDeviceSetupUpdate, keyHash, agentuse.DevicePending, id); err != nil {
+	if err = tx.Model(&models.Device{}).Where("id=?", id).Updates(map[string]any{
+		"public_key_hash": keyHash, "setup_token": nil, "key_hash": nil, "status": agentuse.DevicePending, "client_version": "",
+	}).Error; err != nil {
 		return agentuse.Device{}, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -95,28 +87,41 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	return d, err
 }
 
-func (s *Service) scanDevice(row database.Scanner) (agentuse.Device, error) {
-	return database.ScanDevice(row)
+func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
+	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility")
+}
+
+func deviceView(row models.Device) agentuse.Device {
+	return agentuse.Device{
+		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
+		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion, Visibility: agentuse.DeviceVisibility(row.Visibility),
+		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
+	}
+}
+
+func managedDevice(ctx context.Context, db *gorm.DB, u agentuse.User, id string) (agentuse.Device, error) {
+	q := deviceQuery(ctx, db).Where("id=?", id)
+	if !u.IsAdmin() {
+		q = q.Where("user_id=?", u.ID)
+	}
+	var row models.Device
+	if err := q.Take(&row).Error; err != nil {
+		return agentuse.Device{}, database.RecordError(err)
+	}
+	return deviceView(row), nil
 }
 
 // GetDevice loads management details for the device owner or workspace admin.
 func (s *Service) GetDevice(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
-	q := database.DeviceCols + database.GetDeviceClause + " AND workspace_id=?"
-	args := []any{id, workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		q += database.GetDeviceClause2
-		args = append(args, u.ID)
-	}
-	d, err := s.scanDevice(database.Row(ctx, s.DB, q, args...))
+	d, err := managedDevice(ctx, s.DB, u, id)
 	if err != nil {
 		return d, err
 	}
-	harnesses, err := s.deviceHarnesses(ctx, database.GetDeviceClause3, d.ID)
-	d.Harnesses = harnesses
-	if err == nil {
-		d.Capabilities, err = s.deviceCapabilities(ctx, d.ID)
+	if err := s.loadCapabilities(ctx, map[string]*agentuse.Device{id: &d}); err != nil {
+		return d, err
 	}
-	return d, err
+	return d, nil
 }
 
 // ListDevices includes devices that members can select for their Agents.
@@ -129,89 +134,39 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	where := " WHERE workspace_id=?"
-	args := []any{workspace.ID(ctx)}
+	q := deviceQuery(ctx, s.DB)
 	if !u.IsAdmin() {
-		where += " AND (user_id=? OR visibility=?)"
-		args = append(args, u.ID, agentuse.DeviceVisibilityWorkspace)
+		q = q.Where("(user_id=? OR visibility=?)", u.ID, agentuse.DeviceVisibilityWorkspace)
 	}
 	if id != "" {
-		where += " AND id=?"
-		args = append(args, id)
+		q = q.Where("id=?", id)
 	}
 	if len(filters) > 0 {
-		var groups []string
+		groups := make([]clause.Expression, 0, len(filters))
 		for _, group := range filters {
-			var conditions []string
+			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
 				// Valid permits only status, user_id and visibility.
-				conditions = append(conditions, c.Field+"=?")
-				args = append(args, c.Value)
+				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
 			}
-			groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+			groups = append(groups, clause.And(terms...))
 		}
-		where += " AND (" + strings.Join(groups, " OR ") + ")"
+		q = q.Where(clause.And(clause.Or(groups...)))
 	}
-	rows, err := database.Rows(ctx, s.DB, database.DeviceCols+where+database.ListDevicesClause2, args...)
-	if err != nil {
+	var rows []models.Device
+	if err := q.Order("created_at,id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := []agentuse.Device{}
-	byID := map[string]int{}
-	for rows.Next() {
-		d, err := s.scanDevice(rows)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		byID[d.ID] = len(out)
-		out = append(out, d)
+	out := make([]agentuse.Device, len(rows))
+	byID := make(map[string]*agentuse.Device, len(rows))
+	for i, row := range rows {
+		out[i] = deviceView(row)
+		byID[row.ID] = &out[i]
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	if err := s.loadCapabilities(ctx, byID); err != nil {
 		return nil, err
-	}
-	harnesses, err := s.deviceHarnesses(ctx, "WHERE device_id IN (SELECT id FROM devices"+where+")", args...)
-	if err != nil {
-		return nil, err
-	}
-	for _, a := range harnesses {
-		if i, ok := byID[a.DeviceID]; ok {
-			out[i].Harnesses = append(out[i].Harnesses, a)
-		}
-	}
-	for i := range out {
-		caps, e := s.deviceCapabilities(ctx, out[i].ID)
-		if e != nil {
-			return nil, e
-		}
-		out[i].Capabilities = caps
 	}
 	return out, nil
-}
-
-func (s *Service) deviceHarnesses(ctx context.Context, where string, args ...any) ([]agentuse.DeviceHarness, error) {
-	rows, err := database.Rows(ctx, s.DB,
-		database.DeviceHarnessesSelect+where+database.DeviceHarnessesClause, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []agentuse.DeviceHarness{}
-	for rows.Next() {
-		var a agentuse.DeviceHarness
-		var ver sql.NullString
-		var capabilities string
-		if err := rows.Scan(&a.DeviceID, &a.UserID, &a.Harness, &ver, &a.HarnessRevision, &capabilities, &a.Available, &a.Enabled, &a.UpdatedAt); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(capabilities), &a.Capabilities); err != nil {
-			return nil, err
-		}
-		a.Version = ver.String
-		out = append(out, a)
-	}
-	return out, rows.Err()
 }
 
 // DeleteDevice revokes credentials without manufacturing native run results.
@@ -221,18 +176,11 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 		return err
 	}
 	defer tx.Rollback()
-	q := database.DeleteDeviceDelete + " AND workspace_id=?"
-	args := []any{d.ID, workspace.ID(ctx)}
-	if !u.IsAdmin() {
-		q += database.DeleteDeviceClause
-		args = append(args, u.ID)
-	}
-	check := strings.Replace(q, database.DeleteDeviceDelete2, "SELECT user_id,workspace_id,visibility FROM", 1)
-	if err := database.Row(ctx, tx, check, args...).Scan(&d.UserID, &d.WorkspaceID, &d.Visibility); errors.Is(err, sql.ErrNoRows) {
-		return database.ErrNotFound
-	} else if err != nil {
+	device, err := managedDevice(ctx, tx, u, d.ID)
+	if err != nil {
 		return err
 	}
+	*d = device
 	if err := s.revokeCertificates(ctx, tx, d.ID); err != nil {
 		return err
 	}
@@ -240,12 +188,13 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 		return err
 	}
 
-	for _, query := range []string{`DELETE FROM device_harnesses WHERE device_id=?`, `DELETE FROM device_capabilities WHERE device_id=?`} {
-		if _, err := database.Exec(ctx, tx, query, d.ID); err != nil {
-			return err
-		}
+	if err := tx.Delete(&models.DeviceHarness{}, "device_id=?", d.ID).Error; err != nil {
+		return err
 	}
-	if _, err := database.Exec(ctx, tx, q, args...); err != nil {
+	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
+		return err
+	}
+	if err := tx.Delete(&models.Device{}, "id=? AND workspace_id=?", d.ID, d.WorkspaceID).Error; err != nil {
 		return err
 	}
 	return tx.Commit().Error
@@ -260,7 +209,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := database.Exec(ctx, tx, database.DeviceConnectedDelete, d.ID); err != nil {
+	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
 		return nil, err
 	}
 	if len(caps) > 0 {
@@ -271,10 +220,12 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		}
 	}
 	now := s.Now().Unix()
-	if _, err := database.Exec(ctx, tx, database.DeviceConnectedUpdate, agentuse.DeviceOnline, now, d.ClientVersion, d.ID); err != nil {
+	if err := tx.Model(&models.Device{}).Where("id=?", d.ID).Updates(map[string]any{
+		"status": agentuse.DeviceOnline, "last_seen_at": now, "client_version": d.ClientVersion,
+	}).Error; err != nil {
 		return nil, err
 	}
-	if _, err := database.Exec(ctx, tx, database.DeviceConnectedUpdate2, now, d.ID); err != nil {
+	if err := tx.Model(&models.DeviceHarness{}).Where("device_id=?", d.ID).Updates(map[string]any{"available": 0, "updated_at": now}).Error; err != nil {
 		return nil, err
 	}
 	for _, a := range reported {
@@ -291,9 +242,11 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		}
 	}
 
-	if err := database.Row(ctx, tx, "SELECT workspace_id,visibility FROM devices WHERE id=?", d.ID).Scan(&d.WorkspaceID, &d.Visibility); err != nil {
-		return nil, err
+	var refreshed models.Device
+	if err := tx.Select("workspace_id,visibility").Take(&refreshed, "id=?", d.ID).Error; err != nil {
+		return nil, database.RecordError(err)
 	}
+	d.WorkspaceID, d.Visibility = refreshed.WorkspaceID, agentuse.DeviceVisibility(refreshed.Visibility)
 	err = tx.Commit().Error
 	if err == nil {
 		s.publishChange(d)
@@ -302,8 +255,8 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 }
 
 func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
-	_, err := database.Exec(ctx, s.DB, database.DeviceDisconnectedUpdate,
-		agentuse.DeviceOffline, s.Now().Unix(), id, agentuse.DeviceOnline)
+	err := s.DB.WithContext(ctx).Model(&models.Device{}).Where("id=? AND status=?", id, agentuse.DeviceOnline).
+		Updates(map[string]any{"status": agentuse.DeviceOffline, "last_seen_at": s.Now().Unix()}).Error
 	if err == nil {
 		if d, e := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, id); e == nil {
 			s.publishChange(d)
@@ -313,14 +266,12 @@ func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
 }
 
 func (s *Service) TouchDevice(ctx context.Context, id string) error {
-	_, err := database.Exec(ctx, s.DB, database.TouchDeviceUpdate, s.Now().Unix(), id)
-	return err
+	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("id=?", id).Update("last_seen_at", s.Now().Unix()).Error
 }
 
 // MarkAllDevicesOffline 在服务启动时调用:上次进程留下的 online 都不作数了。
 func (s *Service) MarkAllDevicesOffline(ctx context.Context) error {
-	_, err := database.Exec(ctx, s.DB, database.MarkAllDevicesOfflineUpdate, agentuse.DeviceOffline, agentuse.DeviceOnline)
-	return err
+	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("status=?", agentuse.DeviceOnline).Update("status", agentuse.DeviceOffline).Error
 }
 
 // SetDeviceHarnessEnabled 开关某台 device 上的某个 harness。只能开本机上报可用的。
@@ -331,17 +282,19 @@ func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 		return err
 	}
 	defer tx.Rollback()
-	q := database.SetDeviceHarnessEnabledUpdate + " AND workspace_id=?"
-	args := []any{enabled, s.Now().Unix(), deviceID, harness, workspace.ID(ctx)}
+	q := tx.Model(&models.DeviceHarness{}).Where("device_id=? AND harness=? AND workspace_id=?", deviceID, harness, workspace.ID(ctx))
 	if !u.IsAdmin() {
-		q += database.SetDeviceHarnessEnabledClause
-		args = append(args, u.ID)
+		q = q.Where("user_id=?", u.ID)
 	}
-	res, err := database.Exec(ctx, tx, q, args...)
-	if err != nil {
-		return err
+	var flag int16
+	if enabled {
+		flag = 1
 	}
-	if res == 0 {
+	result := q.Updates(map[string]any{"enabled": flag, "updated_at": s.Now().Unix()})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
 		return database.ErrNotFound
 	}
 

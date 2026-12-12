@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"time"
 
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
@@ -25,7 +26,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, ss agentus
 
 	targets := map[string]run.MessageTarget{}
 	for _, id := range agents {
-		a, err := database.ScanAgent(database.Row(ctx, tx, database.AgentCols+` WHERE id=? AND workspace_id=?`, id, workspace.ID(ctx)))
+		a, err := database.CurrentAgent(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -46,7 +47,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, ss agentus
 
 func (s *Service) messageTargets(ctx context.Context, tx *gorm.DB, message string) (map[string]run.MessageTarget, error) {
 	var raw string
-	if err := database.Row(ctx, tx, `SELECT agent_targets FROM messages WHERE workspace_id=? AND id=?`, workspace.ID(ctx), message).Scan(&raw); err != nil {
+	if err := tx.Model(&models.Message{}).Select("agent_targets").Where("workspace_id=? AND id=?", workspace.ID(ctx), message).Row().Scan(&raw); err != nil {
 		return nil, err
 	}
 	targets := map[string]run.MessageTarget{}
@@ -59,8 +60,7 @@ func (s *Service) saveMessageTargets(ctx context.Context, tx *gorm.DB, message s
 	if err != nil {
 		return err
 	}
-	_, err = database.Exec(ctx, tx, `UPDATE messages SET agent_targets=? WHERE id=?`, string(raw), message)
-	return err
+	return tx.Model(&models.Message{}).Where("id=?", message).Update("agent_targets", string(raw)).Error
 }
 
 // SaveMessageDispatch freezes the first transmitted envelope for identical replay.
@@ -78,7 +78,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 	}
 	if s.AccessSigner != nil {
 		var generation int64
-		if err = database.Row(ctx, tx, `SELECT credential_generation FROM devices WHERE id=? AND workspace_id=?`, target.DeviceID, workspace.ID(ctx)).Scan(&generation); err != nil {
+		if err = tx.Model(&models.Device{}).Select("credential_generation").Where("id=? AND workspace_id=?", target.DeviceID, workspace.ID(ctx)).Row().Scan(&generation); err != nil {
 			return err
 		}
 		prepare := s.PrepareTimeout
@@ -128,34 +128,21 @@ func (s *Service) SaveMessageError(ctx context.Context, tx *gorm.DB, message, ag
 func (s *Service) RetireDeviceMessages(ctx context.Context, tx *gorm.DB, device, reason string) error {
 	tq := database.MessageTargets(s.DB, "m", "t")
 
-	rows, err := database.Rows(ctx, tx, `SELECT m.id,m.conversation_id,`+tq.Key+`,`+tq.Dispatched+` FROM `+tq.From+` WHERE `+tq.Device+`=? AND `+tq.Pending, device)
-	if err != nil {
-		return err
+	var affected []struct {
+		ID, ConversationID, AgentID string
+		Dispatched                  bool
 	}
-	type target struct {
-		message, conversation, agent string
-		dispatched                   bool
-	}
-	var affected []target
-	for rows.Next() {
-		var item target
-		if err = rows.Scan(&item.message, &item.conversation, &item.agent, &item.dispatched); err != nil {
-			rows.Close()
-			return err
-		}
-		affected = append(affected, item)
-	}
-	err = rows.Err()
-	rows.Close()
+	err := tx.Table(tq.From).Select("m.id,m.conversation_id," + tq.Key + " AS agent_id," + tq.Dispatched + " AS dispatched").
+		Where(tq.ForDevice(device)).Where(tq.Pending).Scan(&affected).Error
 	if err != nil {
 		return err
 	}
 	conversations := map[string]bool{}
 	for _, item := range affected {
-		if err = s.SaveMessageError(ctx, tx, item.message, item.agent, &agentuse.MessageError{Error: reason, Uncertain: item.dispatched}); err != nil {
+		if err = s.SaveMessageError(ctx, tx, item.ID, item.AgentID, &agentuse.MessageError{Error: reason, Uncertain: item.Dispatched}); err != nil {
 			return err
 		}
-		conversations[item.conversation] = true
+		conversations[item.ConversationID] = true
 	}
 	for id := range conversations {
 		if err = s.ProjectStatus(ctx, tx, id, s.Now().Unix()); err != nil {
@@ -169,18 +156,10 @@ func (s *Service) RetireDeviceMessages(ctx context.Context, tx *gorm.DB, device,
 func (s *Service) NotifyDeviceConversations(ctx context.Context, id string) {
 	tq := database.MessageTargets(s.DB, "m", "t")
 
-	rows, err := database.Rows(ctx, s.DB, `SELECT DISTINCT m.conversation_id FROM `+tq.From+` WHERE `+tq.Device+`=?`, id)
-	if err != nil {
+	var ids []string
+	if err := s.DB.WithContext(ctx).Table(tq.From).Where(tq.ForDevice(id)).Distinct("m.conversation_id").Pluck("m.conversation_id", &ids).Error; err != nil {
 		return
 	}
-	var ids []string
-	for rows.Next() {
-		var conversation string
-		if rows.Scan(&conversation) == nil {
-			ids = append(ids, conversation)
-		}
-	}
-	rows.Close()
 	for _, conversation := range ids {
 		s.NotifyConversation(ctx, conversation)
 	}

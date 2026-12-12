@@ -12,17 +12,28 @@ import (
 
 	mysqldriver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
-	"github.com/memory-co/agentuse/internal/privatefile"
 	sqlite3 "github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/gormlite"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
+
+	"github.com/memory-co/agentuse/internal/privatefile"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // ErrNotFound 表示要找的行不存在(或不属于当前用户)。
 var ErrNotFound = errors.New("database: not found")
+
+// RecordError preserves the service error contract for single-record lookups.
+func RecordError(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
 
 // Config selects the metadata backend. SQLite is the default; DSN is its file
 // path or a MySQL/PostgreSQL connection string, depending on Driver.
@@ -147,6 +158,24 @@ func (s *DB) Close() error {
 
 // Connection supplies the ORM executor for service-owned transactions.
 func (s *DB) Connection() *gorm.DB { return s.db }
+
+// Begin preserves the serialized metadata transaction boundary previously
+// provided by SQLite IMMEDIATE. The database row lock also covers separate
+// connections/processes; correctness never depends on a Go mutex.
+func Begin(ctx context.Context, db *gorm.DB) (*gorm.DB, error) {
+	tx := db.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	if db.Dialector.Name() != "sqlite" {
+		var lock models.TransactionLock
+		if err := tx.Session(&gorm.Session{NewDB: true}).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&lock, "id=?", 1).Error; err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+	}
+	return tx.Session(&gorm.Session{NewDB: true}), nil
+}
 
 func (s *DB) Tx(ctx context.Context, fn func(*gorm.DB) error) error {
 	tx, err := Begin(ctx, s.db)

@@ -6,9 +6,48 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/server/internal/database"
 )
+
+func TestDispatchActiveStreamsStayWithinDeviceAndPendingTargets(t *testing.T) {
+	s, u, d, a := runFixture(t)
+	ctx := context.Background()
+	otherDevice := registered(t, s, u, "second", a.Manager.Harness)
+	other, err := s.AgentService.CreateAgent(ctx, u.ID, "other", "Other", otherDevice.ID, a.Manager.Harness, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := func(text, agent, version string) protocol.StreamRef {
+		t.Helper()
+		c, _, err := s.ConversationService.CreateConversation(ctx, u, "", "", text, []string{agent}, nil, "", 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return protocol.StreamRef{ConversationID: c.ID, AgentID: agent, AgentVersionID: version}
+	}
+	waiting := queue("needs a new session", a.ID, a.CurrentVersionID)
+	active := queue("reuse session", a.ID, a.CurrentVersionID)
+	foreign := queue("different device", other.ID, other.CurrentVersionID)
+	capacity := protocol.Message{ActiveStreams: []protocol.StreamRef{active, foreign}}
+	input, err := s.RunService.DispatchMessage(ctx, d, capacity)
+	if err != nil || input.ConversationID != active.ConversationID {
+		t.Fatalf("dispatch to active stream: got %q, %v", input.ConversationID, err)
+	}
+	// Neither an already dispatched target nor another device can be selected by the OR group.
+	if _, err := s.RunService.DispatchMessage(ctx, d, capacity); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("expected no eligible targets, got %v", err)
+	}
+	input, err = s.RunService.DispatchMessage(ctx, d, protocol.Message{FreeSessions: 1})
+	if err != nil || input.ConversationID != waiting.ConversationID {
+		t.Fatalf("dispatch with free capacity: got %q, %v", input.ConversationID, err)
+	}
+	input, err = s.RunService.DispatchMessage(ctx, otherDevice, capacity)
+	if err != nil || input.ConversationID != foreign.ConversationID {
+		t.Fatalf("dispatch on second device: got %q, %v", input.ConversationID, err)
+	}
+}
 
 func TestRunInputsRecordOnlyAcceptedTargetsOfAMultiAgentMessage(t *testing.T) {
 	s, u, d, a := runFixture(t)
