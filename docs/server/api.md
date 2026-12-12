@@ -83,7 +83,11 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 | POST | `/devices/{id}/upgrade` | 请求在线设备通过 WebSocket 开始升级，返回 202 和升级状态 |
 | PUT | `/devices/{id}/harnesses/{harness}` | 用 `{"enabled":true}` 启用或关闭该设备的执行器 |
 | GET | `/devices/{id}/ports` | 返回 `available` 和当前用户可见的 `ports` |
-| POST | `/devices/{id}/ports` | 添加本机 HTTP 端口，默认启用且仅登记人可用 |
+| POST | `/devices/{id}/ports` | 添加本机 HTTP 端口，默认启用 60 分钟且仅登记人可用 |
+| GET | `/devices/{id}/ports/history` | 设备登记人读取最近 100 条操作，按事件 ID 倒序 |
+| GET | `/conversations/{id}/ports` | 活动 Run 列出当前智能体在该会话及其直接子会话中可管理的端口 |
+| POST | `/conversations/{id}/ports` | 活动 Run 在执行设备开启或续期私有预览 |
+| POST | `/conversations/{id}/ports/{port_id}/close` | 活动 Run 关闭临时预览，协调者可跨设备关闭直接子会话的端口 |
 | PUT | `/devices/{id}/ports/{port_id}` | 更新端口、名称、启用状态和访问范围 |
 | DELETE | `/devices/{id}/ports/{port_id}` | 删除端口并撤销预览访问 |
 | POST | `/devices/{id}/reset` | 撤销设备旧凭据并返回新私钥 |
@@ -107,11 +111,14 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 ### 设备端口预览
 
 ```json
-{"name":"开发服务","port":3000,"enabled":true,"visibility":"private"}
+{"name":"开发服务","port":3000,"enabled":true,"visibility":"private","ttl_minutes":60}
 ```
 
-新增和编辑都要求 `port` 为 1 到 65535 的整数。同一设备最多配置 32 个不同的端口。`name` 省略或留空时使用 `HTTP <端口号>`。更新时省略 `enabled`、`visibility` 会沿用已保存的值。只接受本机 HTTP 端口，支持 WebSocket。所有配置操作限设备登记人本人，禁止代为用户操作。重置凭据和删除设备都会清除端口配置。
+新增和编辑都要求 `port` 为 1 到 65535 的整数。同一设备最多配置 32 个不同的端口。`name` 省略或留空时使用 `HTTP <端口号>`。更新时省略 `enabled`、`visibility` 会沿用已保存的值。只接受本机 HTTP 端口，支持 WebSocket。设备配置接口限设备登记人本人，禁止代为用户操作。重置凭据和删除设备都会清除端口配置。
 
+- `ttl_minutes` 创建时默认 60，编辑时省略则沿用。设备登记人可指定 1 至 525600 分钟，显式传 0 表示永久开放。重新启用、修改时长或换端口会重新计时，改名和访问预览不会续期。`expires_at` 为 Unix 秒，启用时 0 表示永久。
+- 会话端口接口只接受活动 Run 票据，`{id}` 必须是票据绑定的会话。开启请求使用 `{"port":7788,"name":"demo","ttl_minutes":60}`，时长限 1 至 1440 分钟。重复开启本会话同一智能体的端口会续期。返回的 `device_path` 指向设备详情，用户可在此打开预览。
+- 历史事件含 `actor_type`（`human`、`ai`、`system`）、`action`、`user_id`、`agent_id`、`run_id`、`actor_device_id` 与 `actor_conversation_id`。`device_id`、`port_id`、`conversation_id` 和 `parent_conversation_id` 标识被操作的端口和所属会话。详见[端口生命周期](../platform/agentuse-proxy/readme.md)。
 - `private` 仅限登记人，`workspace` 允许工作区成员访问已启用的端口。端口权限与设备执行权限独立。
 - `available` 表示 Server 已提供预览服务，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
 - 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 默认为主站的 `/proxy/<port_id>/`，配置独立预览域名后为 `https://<port_id>.<preview_domain>/`，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。

@@ -186,6 +186,9 @@ func testManagedPorts(t *testing.T, domain bool) {
 		return cookie
 	}
 	oldCookie := preview(token, "first")
+	if events, err := api.DevicePortHistory(ctx, id); err != nil || len(events) != 2 || events[0].Action != "preview" || events[1].ActorType != "human" || events[1].TTLMinutes != 60 {
+		t.Fatal("preview audit", events, err)
+	}
 	if !domain {
 		checkPathPreview(t, ctx, address, root, oldCookie)
 	}
@@ -247,6 +250,28 @@ func testManagedPorts(t *testing.T, domain bool) {
 	await(second)
 	assertControl()
 	preview(token, "second")
+	if !domain {
+		c, err := api.CreateConversation(ctx, "", sdk.CreateConversationRequest{Prompt: fmt.Sprintf("test-preview %d", first), ToAgentIDs: []string{"resilient"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait, stop := context.WithTimeout(ctx, 15*time.Second)
+		defer stop()
+		result, err := api.WaitMessageRuns(wait, "", c.Conversation.ID, c.Message.ID, 50*time.Millisecond)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Runs) != 1 {
+			t.Fatal("missing run")
+		}
+		if !strings.Contains(result.Runs[0].Output, "preview closed") {
+			t.Fatalf("context port command failed: %v", result.Runs[0].Output)
+		}
+		events, err := api.DevicePortHistory(ctx, id)
+		if err != nil || len(events) < 2 || events[0].Action != "close" || events[1].Action != "open" || events[1].RunID != result.Runs[0].ID || events[1].ActorType != "ai" || events[1].TTLMinutes != 15 || events[1].ConversationID != c.Conversation.ID {
+			t.Fatal("AI audit", events, err)
+		}
+	}
 	off := false
 	if _, err := api.UpdateDevicePort(ctx, id, port.ID, sdk.DevicePortRequest{Port: second, Enabled: &off}); err != nil {
 		t.Fatal(err)

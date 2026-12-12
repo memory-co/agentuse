@@ -103,11 +103,12 @@ type SavePreview struct {
 }
 
 type previewEntry struct {
-	key    forwardKey
-	owner  string
-	info   Preview
-	ctx    context.Context
-	cancel context.CancelFunc
+	expiresAt int64
+	key       forwardKey
+	owner     string
+	info      Preview
+	ctx       context.Context
+	cancel    context.CancelFunc
 }
 
 type authorization struct {
@@ -243,7 +244,7 @@ func (s *Server) Save(workspace, user string, req SavePreview) (Preview, error) 
 }
 
 func (p *previewEntry) allows(user string) bool {
-	return p.owner == user || p.info.Visibility == Workspace
+	return p.ctx.Err() == nil && (p.expiresAt == 0 || time.Now().Unix() < p.expiresAt) && (p.owner == user || p.info.Visibility == Workspace)
 }
 
 func (s *Server) Remove(workspace, user, id string) error {

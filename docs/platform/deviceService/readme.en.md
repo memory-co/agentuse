@@ -32,7 +32,9 @@ A **harness is a local execution integration**, such as Codex, Claude, or Pi. Th
 
 Switching back to `private` blocks new tasks from Agents configured on the device by other members until they switch devices or the device is shared again. Submitted tasks retain their pinned versions. Agent visibility is independent, so the device owner can still provide execution through their own shared Agents. [Agent service](../agentService/readme.en.md)
 
-**Ports.** Only the device owner can configure a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. A port's visibility is separate from device visibility. Resetting a device key removes all managed ports.
+**Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. A port's visibility is separate from device visibility. Resetting a device key removes all managed ports.
+
+An accepted Run may also open private previews on its execution device if the conversation owner owns that device. An agent coordinating a parent conversation can list and close previews from direct children it created. Server records both the acting Run and the target conversation pair. See [preview lifecycle](../agentuse-proxy/readme.en.md).
 
 ### 3. Server identity and device credentials
 
@@ -53,7 +55,8 @@ These are the core v4 tables. Each table name links to its Go definition.
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `visibility`, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`, `enabled`, custom package version, and its `harness_revision` |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, visibility, enabled state and timestamps |
+| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, visibility, enabled state and timestamps, TTL, expiry and originating conversations |
+| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
 
 ### 5. APIs
@@ -68,6 +71,8 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | --- | --- |
 | Read device details | `GET /devices/{id}` |
 | Manage device ports | `GET /devices/{id}/ports`, `POST /devices/{id}/ports`, `PUT /devices/{id}/ports/{port_id}`, `DELETE /devices/{id}/ports/{port_id}` |
+| Owner activity log | `GET /devices/{id}/ports/history` |
+| Active Run previews | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
 | List or provision a device | `GET /devices`, `POST /devices` |
 | Change visibility | `PATCH /devices/{id}/visibility` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |

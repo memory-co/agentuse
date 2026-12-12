@@ -1,9 +1,15 @@
 package proxy
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 
 	"github.com/memory-co/agentuse/server/internal/service"
 )
@@ -43,4 +49,27 @@ func TestPreviewMode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestManagedPreviewDeadlineCancelsStreamsWithoutSweep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, err := New(t.Context(), Config{WindowMiB: 4, MaxStreams: 16}, &service.Service{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := deviceKey{"default", "device", true}
+		deadline := time.Now().Add(time.Minute)
+		if err := s.applyPortsLocked(key, "owner", []sdk.DevicePort{{ID: "app", Port: 7788, ExpiresAt: deadline.Unix()}, {ID: "api", Port: 7789}}); err != nil {
+			t.Fatal(err)
+		}
+		p := s.previews["app"]
+		if !p.allows("owner") {
+			t.Fatal("preview not accessible before deadline")
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if p.allows("owner") || !errors.Is(p.ctx.Err(), context.DeadlineExceeded) || !s.previews["api"].allows("owner") {
+			t.Fatal("expiry failed to cancel only the expired preview")
+		}
+	})
 }

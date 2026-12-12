@@ -84,6 +84,17 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.AutoMigrate(&models.ResourceMetadata{})
 		}},
+		{ID: "0024_v4_port_history_ttl", Migrate: func(db *gorm.DB) error {
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			if err := db.AutoMigrate(&models.DevicePort{}, &models.DevicePortEvent{}); err != nil {
+				return err
+			}
+			return db.Model(&models.DevicePort{}).Where("ttl_minutes = 0").Updates(map[string]any{
+				"ttl_minutes": 60, "expires_at": gorm.Expr("CASE WHEN enabled THEN ? ELSE 0 END", time.Now().Add(time.Hour).Unix()),
+			}).Error
+		}},
 	}
 }
 

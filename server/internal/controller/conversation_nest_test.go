@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
 )
 
@@ -85,6 +87,85 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		t.Fatal(child)
 	}
 	accept(other, childClient, "child-session", "executor-model")
+	t.Run("cross-device port lifecycle", func(t *testing.T) {
+		proxy, err := deviceproxy.New(t.Context(), deviceproxy.Config{WindowMiB: 4, MaxStreams: 16}, e.st, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.srv.cfg.Proxy = proxy
+		defer func() { e.srv.cfg.Proxy = nil }()
+		pid, cid := parent.Conversation.ID, child.Conversation.ID
+		req := sdk.OpenRunPortRequest{Port: 7788, Name: "demo"}
+		if _, err := human.OpenRunPort(ctx, cid, req); !sdk.IsStatus(err, 403) {
+			t.Fatal("human used AI API", err)
+		}
+		if _, err := childClient.OpenRunPort(ctx, pid, req); !sdk.IsStatus(err, 403) {
+			t.Fatal("spoofed parent", err)
+		}
+		if _, err := childClient.CreateDevicePort(ctx, other.ID, sdk.DevicePortRequest{Port: 7788}); err == nil {
+			t.Fatal("AI used human API")
+		}
+		zero := 0
+		if _, err := childClient.OpenRunPort(ctx, cid, sdk.OpenRunPortRequest{Port: 7788, TTLMinutes: &zero}); err == nil {
+			t.Fatal("permanent AI port")
+		}
+		p, err := childClient.OpenRunPort(ctx, cid, req)
+		if err != nil || p.ParentConversationID != pid || p.ConversationID != cid || p.DeviceID != other.ID || p.TTLMinutes != 60 || p.Visibility != "private" {
+			t.Fatal(p, err)
+		}
+		if _, err := childClient.OpenRunPort(ctx, cid, req); err != nil {
+			t.Fatal(err)
+		}
+		ports, err := parentClient.ListRunPorts(ctx, pid)
+		if err != nil || len(ports) != 1 || ports[0].ID != p.ID {
+			t.Fatal(ports, err)
+		}
+		if _, err := parentClient.CloseRunPort(ctx, pid, p.ID); err != nil {
+			t.Fatal(err)
+		}
+		events, err := human.DevicePortHistory(ctx, other.ID)
+		if err != nil || len(events) != 3 {
+			t.Fatal(events, err)
+		}
+		for i, action := range []string{"close", "renew", "open"} {
+			actor, run, dev := cid, childClient.Source.RunID, other.ID
+			if i == 0 {
+				actor, run, dev = pid, parentClient.Source.RunID, d.ID
+			}
+			ev := events[i]
+			if ev.Action != action || ev.ActorType != "ai" || ev.ActorConversationID != actor || ev.RunID != run || ev.ActorDeviceID != dev || ev.ConversationID != cid || ev.ParentConversationID != pid || ev.DeviceID != other.ID || ev.AgentID != a.ID || ev.UserID != u.ID {
+				t.Fatal(ev)
+			}
+		}
+		// Expiry releases the temporary mapping even without a live tunnel.
+		temporary, err := childClient.OpenRunPort(ctx, cid, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ds := e.st.DeviceService
+		clock := ds.Now
+		ds.Now = func() time.Time { return time.Unix(temporary.ExpiresAt, 0) }
+		err = ds.ExpirePorts(ctx)
+		ds.Now = clock
+		if err != nil {
+			t.Fatal(err)
+		}
+		events, err = human.DevicePortHistory(ctx, other.ID)
+		if err != nil || len(events) != 5 || events[0].Action != "expire" || events[0].ActorType != "system" || events[0].ConversationID != cid || events[0].ParentConversationID != pid {
+			t.Fatal(events, err)
+		}
+		manual, err := human.CreateDevicePort(ctx, other.ID, sdk.DevicePortRequest{Port: 7788})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := childClient.OpenRunPort(ctx, cid, req); err == nil {
+			t.Fatal("AI stole human port")
+		}
+		if _, err := parentClient.CloseRunPort(ctx, pid, manual.ID); err == nil {
+			t.Fatal("manager closed human port")
+		}
+	})
+
 	renameBody := map[string]string{"title": "New child title"}
 	childPath := "/api/conversations/" + child.Conversation.ID
 	if code := e.code(childClient.Token, "PATCH", childPath, renameBody); code != 401 {

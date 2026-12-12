@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -21,7 +22,7 @@ func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.
 			continue
 		}
 		port, ok := next[id]
-		if !ok || owner != p.owner || proxywire.PortName(port.Port) != p.key.name || string(port.Visibility) != p.info.Visibility {
+		if !ok || port.ExpiresAt != p.expiresAt || owner != p.owner || proxywire.PortName(port.Port) != p.key.name || string(port.Visibility) != p.info.Visibility {
 			// Cancel streams, cookies and unredeemed tickets before reusing the ID.
 			s.removeLocked(id, p)
 		} else {
@@ -33,9 +34,15 @@ func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.
 		return ErrCapacity
 	}
 	for id, port := range next {
-		ctx, cancel := context.WithCancel(s.ctx)
+		var ctx context.Context
+		var cancel context.CancelFunc
+		if port.ExpiresAt > 0 {
+			ctx, cancel = context.WithDeadline(s.ctx, time.Unix(port.ExpiresAt, 0))
+		} else {
+			ctx, cancel = context.WithCancel(s.ctx)
+		}
 		info := Preview{ID: id, DeviceID: key.id, Name: port.Name, Visibility: string(port.Visibility), URL: s.portURL(id)}
-		s.previews[id] = &previewEntry{key: forwardKey{key, proxywire.PortName(port.Port)}, owner: owner, info: info, ctx: ctx, cancel: cancel}
+		s.previews[id] = &previewEntry{key: forwardKey{key, proxywire.PortName(port.Port)}, owner: owner, info: info, expiresAt: port.ExpiresAt, ctx: ctx, cancel: cancel}
 	}
 	return nil
 }
@@ -89,6 +96,6 @@ func (s *Server) DescribePort(workspaceID string, p *agentuse.DevicePort) {
 	defer s.mu.Unlock()
 	tunnel := s.tunnels[key]
 	preview := s.previews[p.ID]
-	p.Online = tunnel != nil && preview != nil && preview.key.deviceKey == key &&
+	p.Online = tunnel != nil && preview != nil && preview.ctx.Err() == nil && preview.key.deviceKey == key &&
 		preview.key.name == proxywire.PortName(p.Port) && tunnel.targets[preview.key.name] != nil
 }

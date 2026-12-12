@@ -201,3 +201,17 @@ create/send 有 Agent 輸入時會返回 round.seq；空對話、備註、上傳
 人類可用 `agentuse context --path CONTEXT_JSON --run RUN_UUID conversation …` 調試同一命令組。Server 地址和執行來源由綁定取得；沒有獨立工具下載或工作授權流程。詳細接口見 [Conversation](../server/conversations.md#模式与嵌套)。
 
 本地 IPC 独立于 Web UI；关闭本机页面不会关闭 context。守护进程每次查询适配器的真实 status，不根据最新 accepted 猜测当前 run；指定其他排队或历史 run 不会取得其权限。准备期仅允许源 conversation 元数据与固定资源初始化，不开放普通附件。
+
+## 預覽本機 HTTP 服務
+
+在活動 Run 中啓動並確認自己的服務可通過 `127.0.0.1:7788` 訪問後，使用下列命令。開啓前請確認用戶要求預覽該服務。
+
+```sh
+context port open 7788 --name demo --ttl 60
+context port list
+context port close "$PORT_ID"
+```
+
+`--ttl` 單位爲分鐘，默認 60，可設爲 1 至 1440。返回值的 `id` 用於關閉，`device_path` 是交給用戶的設備詳情頁路徑。`online` 爲真時，用戶可以點「打開預覽」取得瀏覽器授權。Run 結束後，預覽仍可用至到期或主動關閉。服務本身需要保持運行。
+
+在協作模式中，父會話的協調者用 `context port list` 可看到自己建立的直接子會話開啓的預覽，可按 `id` 跨設備關閉。開啓只限執行所在設備，設備登記人須與會話所有者一致。不能指定其他用戶、設備或會話。從外部用 `agentuse context --path CONTEXT_JSON --run RUN_UUID port list` 調試時也使用該 Run 身份，記錄爲 AI 操作。人工配置請使用設備頁。

@@ -32,7 +32,9 @@ Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操�
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
 
-**端口。** 只有设备登记人可以配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
+**端口。** 设备登记人可以在设备页配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
+
+已受理的活动 Run 可在当前执行设备上开启私有临时端口，要求会话所有者与设备登记人一致。父会话协调者能查看、关闭自己创建的直接子会话所开的端口。Server 同时记录实际操作的 Run 和端口所属的父子会话。详见[端口生命周期](../agentuse-proxy/readme.md)。
 
 ### 3. 服务端身份与设备凭据
 
@@ -53,7 +55,8 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、使用范围 `visibility`、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、自定义框架的发布版本和 `harness_revision` |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、访问范围和时间戳 |
+| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、访问范围和时间戳、有效期、到期时间、所属会话与父会话 |
+| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
 
 ### 5. 接口
@@ -68,6 +71,8 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | --- | --- |
 | 读取设备详情 | `GET /devices/{id}` |
 | 管理设备端口 | `GET /devices/{id}/ports`, `POST /devices/{id}/ports`, `PUT /devices/{id}/ports/{port_id}`, `DELETE /devices/{id}/ports/{port_id}` |
+| 登记人查看记录 | `GET /devices/{id}/ports/history` |
+| 活动 Run 管理预览 | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
 | 列出或登记设备 | `GET /devices`、`POST /devices` |
 | 修改使用范围 | `PATCH /devices/{id}/visibility` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |

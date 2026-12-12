@@ -162,3 +162,12 @@ export function useChangeDevicePort(id: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: portsKey(id) }),
   });
 }
+
+export function usePortHistory(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...portsKey(id), 'history'],
+    enabled,
+    queryFn: ({ signal }) => apiData(api.GET('/api/devices/{id}/ports/history', { signal, params: { path: { id } } })),
+    refetchInterval: 10000,
+  });
+}

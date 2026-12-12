@@ -2,12 +2,14 @@ package device
 
 import (
 	"context"
-	"github.com/memory-co/agentuse/internal/securews"
 	"time"
+
+	"github.com/memory-co/agentuse/internal/securews"
 
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
 // Service owns the device business operations. Peers are explicit contracts.
@@ -21,6 +23,10 @@ type Service struct {
 		KickUser(string)
 	}
 	ConversationService conversationService
+	Runs                interface {
+		AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
+	}
+	PortsChanged func(workspaceID, deviceID string)
 }
 
 type conversationService interface {

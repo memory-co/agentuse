@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -71,5 +72,63 @@ func TestDevicePorts(t *testing.T) {
 	}
 	if ports, err := ds.EnabledPorts(ctx, d.ID); err != nil || len(ports) != 0 {
 		t.Fatal("deleted device retained ports", err)
+	}
+}
+
+func TestPortExpiryAndAudit(t *testing.T) {
+	s := newService(t)
+	ctx := context.Background()
+	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
+	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleAdmin)
+	d := registered(t, s, alice, "ttl")
+	ds := s.DeviceService
+	now := time.Now()
+	ds.Now = func() time.Time { return now }
+	req := agentuse.DevicePortRequest{Port: 3000, Visibility: "workspace"}
+	p, err := ds.ChangePort(ctx, alice, d.ID, "", &req)
+	if err != nil || p.ExpiresAt != now.Unix()+3600 {
+		t.Fatal(p, err)
+	}
+	if err := ds.RecordPortPreview(ctx, bob, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ds.PortHistory(ctx, bob, d.ID); err == nil {
+		t.Fatal("admin read owner's history")
+	}
+	now = now.Add(30 * time.Minute)
+	req.Name = "rename"
+	if edited, err := ds.ChangePort(ctx, alice, d.ID, p.ID, &req); err != nil || edited.ExpiresAt != p.ExpiresAt {
+		t.Fatal(edited, err)
+	}
+	now = now.Add(30 * time.Minute)
+	if rows, err := ds.EnabledPorts(ctx, d.ID); err != nil || len(rows) > 0 {
+		t.Fatal(rows, err)
+	}
+	if rows, err := ds.VisiblePorts(ctx, bob, d.ID); err != nil || len(rows) > 0 {
+		t.Fatal(rows, err)
+	}
+	if err := ds.RecordPortPreview(ctx, alice, p.ID); err == nil {
+		t.Fatal("expired preview")
+	}
+	for i := 0; i < 2; i++ {
+		if err := ds.ExpirePorts(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, err := ds.PortHistory(ctx, alice, d.ID)
+	if err != nil || len(events) != 4 || events[0].Action != "expire" || events[0].ActorType != "system" || events[2].Action != "preview" || events[2].UserID != bob.ID || events[3].ActorType != "human" {
+		t.Fatal(events, err)
+	}
+	on, zero := true, 0
+	req.Enabled, req.TTLMinutes = &on, &zero
+	if _, err := ds.ChangePort(ctx, alice, d.ID, p.ID, &req); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(365 * 24 * time.Hour)
+	if err := ds.ExpirePorts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := ds.EnabledPorts(ctx, d.ID); err != nil || len(rows) != 1 || rows[0].ExpiresAt != 0 {
+		t.Fatal(rows, err)
 	}
 }

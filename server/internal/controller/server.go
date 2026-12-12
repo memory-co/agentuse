@@ -92,6 +92,7 @@ func New(st *service.Service, cfg Config) *Server {
 			}
 		}
 		st.ConfigureFiles(files)
+		st.DeviceService.PortsChanged = s.refreshDevicePorts
 	}
 	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
 		transport.PortsEnabled = s.cfg.Proxy != nil

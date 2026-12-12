@@ -45,12 +45,6 @@ func (s *Server) handleChangeDevicePort(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ws := workspace.ID(r.Context())
-	if err := s.cfg.Proxy.RefreshPorts(ws, id); err != nil {
-		s.log.Printf("refresh device previews %s: %v", id, err)
-	}
-	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
-		transport.NotifyPorts(id)
-	}
 	if req == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -61,4 +55,71 @@ func (s *Server) handleChangeDevicePort(w http.ResponseWriter, r *http.Request) 
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, port)
+}
+
+func (s *Server) refreshDevicePorts(ws, id string) {
+	if s.cfg.Proxy == nil {
+		return
+	}
+	if err := s.cfg.Proxy.RefreshPorts(ws, id); err != nil {
+		s.log.Printf("refresh device previews %s: %v", id, err)
+	}
+	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
+		transport.NotifyPorts(id)
+	}
+}
+
+func (s *Server) handleDevicePortHistory(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.proxyActor(w, r) {
+		return
+	}
+	events, err := s.service.DeviceService.PortHistory(r.Context(), currentUser(r), r.PathValue("id"))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, events)
+}
+
+func (s *Server) handleRunPorts(w http.ResponseWriter, r *http.Request) {
+	if currentSource(r) == nil {
+		writeErr(w, http.StatusForbidden, "active execution required")
+		return
+	}
+	if !s.proxyRequest(w, r) {
+		return
+	}
+	ctx, u, id := r.Context(), currentUser(r), r.PathValue("id")
+	ds := s.service.DeviceService
+	if r.Method == http.MethodGet {
+		ports, err := ds.ListRunPorts(ctx, u, id)
+		if err != nil {
+			s.serviceErr(w, err)
+			return
+		}
+		for i := range ports {
+			s.cfg.Proxy.DescribePort(workspace.ID(ctx), &ports[i])
+		}
+		writeJSON(w, http.StatusOK, ports)
+		return
+	}
+	var p agentuse.DevicePort
+	var err error
+	if portID := r.PathValue("port_id"); portID != "" {
+		p, err = ds.CloseRunPort(ctx, u, id, portID)
+	} else {
+		var req agentuse.OpenRunPortRequest
+		if err := readJSON(r, &req); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		p, err = ds.OpenRunPort(ctx, u, id, req)
+	}
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	s.cfg.Proxy.DescribePort(workspace.ID(ctx), &p)
+	writeJSON(w, http.StatusOK, p)
 }

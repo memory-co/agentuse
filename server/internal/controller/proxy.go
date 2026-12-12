@@ -108,6 +108,12 @@ func (s *Server) handleOpenPreview(w http.ResponseWriter, r *http.Request) {
 		proxyError(w, err)
 		return
 	}
+	if launch.Managed {
+		if err := s.service.DeviceService.RecordPortPreview(r.Context(), currentUser(r), r.PathValue("id")); err != nil {
+			s.serviceErr(w, err)
+			return
+		}
+	}
 	s.cfg.Proxy.RenderLaunch(w, launch)
 }
 

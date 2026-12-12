@@ -262,7 +262,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			if s.cfg.Proxy != nil {
 				s.cfg.Proxy.DescribePort(ns, &v)
 			}
-			add(v.ID, v.CreatedAt, kube.Map{"device": kube.DeviceName(v.DeviceID), "port": v.Port, "enabled": v.Enabled, "visibility": publicVisibility(string(v.Visibility))}, v, kube.DeviceName(v.DeviceID), v.Port, v.Enabled)
+			add(v.ID, v.CreatedAt, kube.Map{"device": kube.DeviceName(v.DeviceID), "port": v.Port, "ttlMinutes": v.TTLMinutes, "enabled": v.Enabled, "visibility": publicVisibility(string(v.Visibility))}, v, kube.DeviceName(v.DeviceID), v.Port, v.Enabled)
 		}
 	}
 	if d.Has("patch") {

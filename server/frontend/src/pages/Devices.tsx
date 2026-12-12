@@ -152,11 +152,11 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
       { key: 'owner', label: t('v4.owner'), value: device => people.names.get(device.user_id) ?? device.user_id },
       { key: 'seen', label: t('v4.lastSeen'), value: device => device.last_seen_at ? fmtTime(device.last_seen_at) : '—' },
     ]}
-    renderDetail={(device, close) => <DeviceCard key={device.id} d={device} me={me} latest={latest.data?.version} releaseUnavailable={latest.isError}
+    renderDetail={(device, close) => <DeviceCard key={device.id} names={people.names} d={device} me={me} latest={latest.data?.version} releaseUnavailable={latest.isError}
       setupCommand={setupCommands[device.id]} onSetup={rememberSetup} onDelete={() => { forgetSetup(device.id); close(); }} />} />;
 }
 
-function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, onDelete }: { d: Device; me: User; latest?: string; releaseUnavailable: boolean; setupCommand?: string; onSetup: (id: string, command: string) => void; onDelete: () => void }) {
+function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, onSetup, onDelete }: { d: Device; me: User; names: Map<string, string>; latest?: string; releaseUnavailable: boolean; setupCommand?: string; onSetup: (id: string, command: string) => void; onDelete: () => void }) {
   const t = useT();
   const del = useDeleteDevice(d.id);
   const reset = useResetDevice(d.id, onSetup);
@@ -252,6 +252,6 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
       </div> : <p className="text-sm text-muted-foreground">{t('devices.noHarnesses')}</p>}
     </CardContent>
   </Card>
-  <DevicePorts device={d} owner={me.id === d.user_id} />
+  <DevicePorts device={d} names={names} owner={me.id === d.user_id} />
   </div>;
 }

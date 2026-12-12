@@ -14,7 +14,7 @@ func TestContextHelpOnlyAdvertisesExecutionTools(t *testing.T) {
 		t.Fatal(code, stderr)
 	}
 	help := out + stderr
-	for _, expected := range []string{"context status", "context attachment list", "context attachment download PATH", "context attachment upload FILE"} {
+	for _, expected := range []string{"context status", "context port help", "context attachment list", "context attachment download PATH", "context attachment upload FILE"} {
 		if !strings.Contains(help, expected) {
 			t.Fatal("missing execution tool", expected)
 		}
@@ -81,6 +81,24 @@ func TestContextConversationRejectsRemovedWaitCommand(t *testing.T) {
 		_, stderr = capture(t, func() { code = Main(append([]string{"context"}, args...)) })
 		if code != 2 || !strings.Contains(stderr, "未知 conversation 命令 wait") {
 			t.Fatal("removed human context command accepted", code, stderr)
+		}
+	}
+}
+
+func TestContextPortRequiresExecutionAndValidTTL(t *testing.T) {
+	t.Setenv("AGENTUSE_CONTEXT", "")
+	for _, args := range []string{"open 0", "open 7788 --ttl 0", "open 7788 --ttl 1441", "open 7788 --device other", "list --conversation other", "close"} {
+		var code int
+		capture(t, func() { code = ContextMain(strings.Fields("port " + args)) })
+		if code != 2 {
+			t.Fatal(args, code)
+		}
+	}
+	for _, args := range []string{"open 7788 --name test --ttl 60", "list", "close id"} {
+		var code int
+		_, stderr := capture(t, func() { code = ContextMain(strings.Fields("port " + args)) })
+		if code != 1 || !strings.Contains(stderr, "未进入执行上下文") {
+			t.Fatal(args, code, stderr)
 		}
 	}
 }

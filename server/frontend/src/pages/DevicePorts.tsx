@@ -9,10 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useT } from '@/lib/i18n';
 import type { Device } from '@/lib/types';
-import { workspaceAPIPath } from '@/lib/workspace';
-import { type DevicePort, useChangeDevicePort, useDevicePorts } from '@/services/devices';
+import { workspaceAPIPath, workspaceHref } from '@/lib/workspace';
+import { type DevicePort, useChangeDevicePort, useDevicePorts, usePortHistory } from '@/services/devices';
 
-export function DevicePorts({ device, owner }: { device: Device; owner: boolean }) {
+export function DevicePorts({ device, owner, names }: { device: Device; owner: boolean; names: Map<string, string> }) {
   const t = useT();
   const query = useDevicePorts(device.id);
   const change = useChangeDevicePort(device.id);
@@ -53,6 +53,10 @@ export function DevicePorts({ device, owner }: { device: Device; owner: boolean 
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   <code>127.0.0.1:{p.port}</code><span>·</span>{t(`agents.visibility.${p.visibility}`)}
+                  <span>·</span>
+                  {p.ttl_minutes === 0 ? t('ports.permanent') : p.enabled ? t('ports.until', { time: new Date(p.expires_at * 1000).toLocaleString() })
+                    : t('ports.duration', { minutes: p.ttl_minutes })}
+                  {p.agent_id && <span>· AI {p.agent_id}</span>}
                 </div>
               </div>
             </div>
@@ -76,6 +80,7 @@ export function DevicePorts({ device, owner }: { device: Device; owner: boolean 
           </li>;
         })}
       </ul>}
+      {owner && <PortHistory names={names} key={device.id} deviceID={device.id} />}
     </CardContent>
     {editing && <PortEditor deviceID={device.id} port={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)} />}
   </Card>;
@@ -87,6 +92,8 @@ function PortEditor({ deviceID, port, close }: { deviceID: string; port?: Device
   const [value, setValue] = useState(port ? String(port.port) : '');
   const [name, setName] = useState(port?.name ?? '');
   const [visibility, setVisibility] = useState<DevicePort['visibility']>(port?.visibility ?? 'private');
+  const [permanent, setPermanent] = useState(port?.ttl_minutes === 0);
+  const [ttl, setTTL] = useState(String(port?.ttl_minutes || 60));
   const hint = useId();
   const valid = /^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535;
   return <Dialog open onOpenChange={open => { if (!open && !change.isPending) close(); }}>
@@ -98,7 +105,7 @@ function PortEditor({ deviceID, port, close }: { deviceID: string; port?: Device
       <form className="grid gap-4" onSubmit={event => {
         event.preventDefault();
         if (!valid || change.isPending) return;
-        change.mutate({ portID: port?.id, body: { port: Number(value), name: name.trim(), visibility, enabled: port?.enabled ?? true } }, { onSuccess: close });
+        change.mutate({ portID: port?.id, body: { port: Number(value), name: name.trim(), visibility, ttl_minutes: permanent ? 0 : Number(ttl), ...(port ? {} : { enabled: true }) } }, { onSuccess: close });
       }}>
         <div className="grid gap-1.5">
           <label htmlFor={hint + '-port'} className="font-medium">{t('ports.local')}</label>
@@ -116,6 +123,15 @@ function PortEditor({ deviceID, port, close }: { deviceID: string; port?: Device
           </div>
           {visibility === 'workspace' && <p className="text-xs text-muted-foreground">{t('ports.shareHint')}</p>}
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="grid gap-1.5 text-sm font-medium">{t('ports.ttl')}
+            <Input className="w-36" type="number" min={1} max={525600} required disabled={permanent}
+              value={permanent ? '' : ttl} onChange={e => setTTL(e.target.value)} />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={permanent} onCheckedChange={setPermanent} />{t('ports.permanent')}
+          </label>
+        </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={close} disabled={change.isPending}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={!valid || change.isPending}>{t(port ? 'common.save' : 'ports.add')}</Button>
@@ -123,4 +139,35 @@ function PortEditor({ deviceID, port, close }: { deviceID: string; port?: Device
       </form>
     </DialogContent>
   </Dialog>;
+}
+
+function PortHistory({ deviceID, names }: { deviceID: string; names: Map<string, string> }) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  const history = usePortHistory(deviceID, expanded);
+  const link = (id: string, label: string, acting?: string) => <a className="hover:underline" href={workspaceHref('/explorer/conversations/' + encodeURIComponent(id))}
+    title={id} target="_blank" rel="noopener noreferrer">{label}{id === acting && ` (${t('ports.actor')})`} · {id.slice(0, 8)} ↗</a>;
+  return <details className="min-w-0 border-t pt-3" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary className="cursor-pointer text-sm font-medium">{t('ports.history')}</summary>
+    {expanded && (history.isError ? <ErrorState error={history.error} /> : history.isPending ? <CardDescription>{t('common.loading')}</CardDescription>
+      : !history.data.length ? <CardDescription>{t('ports.noEvents')}</CardDescription>
+      : <ol className="mt-2 max-h-80 divide-y overflow-y-auto text-xs [overflow-wrap:anywhere]">
+        {history.data.map(event => <li key={event.id} className="grid gap-1.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone="muted">{t(`ports.${event.actor_type}`)}</StatusBadge>
+            <span className="font-medium">{event.agent_id ?? names.get(event.user_id ?? '') ?? event.user_id} {t(`ports.event.${event.action}`)}</span>
+            <span>{event.name} · {event.port}</span>
+            <span className="text-muted-foreground">{event.ttl_minutes ? t('ports.duration', { minutes: event.ttl_minutes }) : t('ports.permanent')}</span>
+            <time className="ml-auto text-muted-foreground">{new Date(event.created_at * 1000).toLocaleString()}</time>
+          </div>
+          {event.conversation_id && <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+            {event.parent_conversation_id && link(event.parent_conversation_id, t('ports.parent'), event.actor_conversation_id)}
+            {link(event.conversation_id, t('ports.source'), event.actor_conversation_id)}
+            {event.actor_device_id && event.actor_device_id !== deviceID && <a className="hover:underline" target="_blank" rel="noopener noreferrer"
+              href={workspaceHref('/devices?device_id=' + encodeURIComponent(event.actor_device_id))}>{event.actor_device_id} ↗</a>}
+            {event.run_id && <span title={event.run_id}>Run · {event.run_id.slice(0, 8)}</span>}
+          </div>}
+        </li>)}
+      </ol>)}
+  </details>;
 }

@@ -112,6 +112,31 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 			return 1
 		}
 		out := reply("claude", prompt, resume)
+		if port, ok := strings.CutPrefix(prompt, "test-preview "); ok {
+			var instructions []byte
+			for i, arg := range args {
+				if arg == "--append-system-prompt-file" && i+1 < len(args) {
+					instructions, _ = os.ReadFile(args[i+1])
+				}
+			}
+			if !strings.Contains(string(instructions), "context port open") {
+				fmt.Fprintln(os.Stderr, "missing preview instructions")
+				return 2
+			}
+			b, err := contextCommand("port", "open", port, "--name", "demo", "--ttl", "15")
+			var preview struct {
+				ID string `json:"id"`
+			}
+			if err != nil || json.Unmarshal(b, &preview) != nil || preview.ID == "" {
+				out = "open failed: " + string(b)
+			} else if b, err = contextCommand("port", "list"); err != nil || !strings.Contains(string(b), preview.ID) {
+				out = "list failed: " + string(b)
+			} else if b, err = contextCommand("port", "close", preview.ID); err != nil {
+				out = "close failed: " + string(b)
+			} else {
+				out = "preview closed"
+			}
+		}
 		if prompt == "context-image" {
 			var err error
 			out, err = contextProof(false)

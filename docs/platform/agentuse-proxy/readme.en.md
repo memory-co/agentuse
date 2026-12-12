@@ -31,6 +31,14 @@ The execution connection carries the [enabled port list](../../../designs/v3/pro
 
 Managed targets are restricted to `127.0.0.1`. The first registration sets `managed: true`. Each device has independent manual and managed tunnels. Server matches `port-<number>` to an enabled row, with a preview URL bound to the row ID. Changing targets or visibility revokes existing grants and streams. A connected tunnel confirms registration. The first request tests the local service.
 
+### Managed port lifetime and activity
+
+Managed ports default to **60 minutes**. Device owners can set a lifetime in minutes or explicitly select indefinite access (`ttl_minutes=0`). On upgrade, enabled ports receive one hour from migration. Disabled ports start their timer when enabled. Server persists absolute deadlines. Reconnects, restarts and opening the preview do not extend them. At expiry the proxy refuses new grants and cancels existing streams. Every five seconds Server processes a batch of expired ports and notifies Clients. Manual entries remain disabled. Temporary AI entries are removed to release capacity. Closing a preview leaves the local application running. Standalone `--forward` entries remain locally managed.
+
+An active Run can use `context port open 7788 --name demo --ttl 60` on its own execution device when the conversation owner owns that device. The port is private for 1 to 1440 minutes. Only the same agent in the same conversation can renew it. Editing it in the device page transfers control to the owner. The preview can outlive the Run. Use `device_path` to direct the user to the device page for authorized launch.
+
+Suppose child C opens a port on device B. Its creating coordinator in parent P can run `context port list` on device A and `context port close "$PORT_ID"` to close that port on B. The [port service](../../../server/internal/service/device/port_events.go) derives identity from the authenticated user or accepted Run. It writes `device_port_events` in the same transaction as the change. The close event identifies P, A and the acting Run separately from the target C, P and B. The port ID connects the events even after deletion. Actor types are `human`, `ai` and `system`. A `preview` event records issuing a launch page separately from opening the mapping. Owners can view the latest 100 events. No tickets, cookies or traffic content enter this log.
+
 ## 2. Ports and preview access
 
 - The device operator configures one or more named forwards. The destination is a specified TCP port at `127.0.0.1` or `::1`. Proxy resolves it using its local mapping.

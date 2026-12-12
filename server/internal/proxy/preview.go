@@ -34,8 +34,9 @@ func randomToken(bytes int) string {
 func tokenKey(value string) [sha256.Size]byte { return sha256.Sum256([]byte(value)) }
 
 type Launch struct {
-	Action string
-	Ticket string
+	Managed bool
+	Action  string
+	Ticket  string
 }
 
 func (s *Server) Open(workspace, user, id string) (Launch, error) {
@@ -59,7 +60,7 @@ func (s *Server) Open(workspace, user, id string) (Launch, error) {
 	}
 	raw := randomToken(32)
 	s.tickets[tokenKey(raw)] = authorization{preview: id, user: user, deadline: now.Add(ticketLifetime)}
-	return Launch{Action: strings.TrimRight(p.info.URL, "/") + exchangePath, Ticket: raw}, nil
+	return Launch{Managed: p.key.managed, Action: strings.TrimRight(p.info.URL, "/") + exchangePath, Ticket: raw}, nil
 }
 
 func removeExpired(tokens map[[sha256.Size]byte]authorization, now time.Time) {

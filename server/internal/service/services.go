@@ -85,6 +85,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService.AssetReferences = s.AssetService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
+	s.DeviceService.Runs = s.RunService
 	s.AgentService.DeviceService, s.AgentService.ConversationService = s.DeviceService, s.ConversationService
 	s.ConversationService.RunService = s.RunService
 	s.ConversationService.UserService = s.UserService
@@ -137,6 +138,20 @@ func (s *Service) ConfigureFiles(files *file.Service) {
 	s.HarnessService.Files = files
 }
 func (s *Service) Run(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			if err := s.DeviceService.ExpirePorts(ctx); err != nil && ctx.Err() == nil {
+				s.Log.Printf("expire device ports: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	if s.Files != nil {
 		go s.collectFiles(ctx)
 	}
