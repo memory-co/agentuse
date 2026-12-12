@@ -55,7 +55,7 @@ export function Login({ activation, onSignedIn, onBack }: {
     <Button variant="ghost" size="sm" className="absolute right-4 top-4" onClick={() => setLocale(getLocale() === 'zh' ? 'en' : 'zh')}><Languages />{t('nav.language')}</Button>
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <img src="/agentuse-mark.png" alt="" width={40} height={40} className="mb-2 size-10 rounded-lg grayscale" />
+        <img src="/agentuse.svg" alt="" width={40} height={40} className="mb-2 size-10 dark:rounded-lg dark:bg-white dark:p-1" />
         <CardTitle role="heading" aria-level={1}>{t(changing ? 'login.choosePassword' : 'login.title')}</CardTitle>
         <CardDescription>{t(changing ? setup ? 'login.initialAdminSetup' : 'login.firstSignIn' : 'login.text')}</CardDescription>
       </CardHeader>

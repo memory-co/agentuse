@@ -7,6 +7,7 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --prefix client/frontend && npm ci --prefix server/frontend
 COPY client/frontend/ client/frontend/
 COPY server/frontend/ server/frontend/
+COPY assets/brand/ assets/brand/
 COPY docs/ docs/
 COPY harnessctl/harness/ harnessctl/harness/
 COPY internal/workspace/item_icons.txt internal/workspace/item_icons.txt

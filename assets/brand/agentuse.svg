@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -55 110 110" color="#006452" fill="currentColor">
+  <g transform="rotate(-40)">
+    <path d="M-10 43.5Q0 45 10 43.5A10.3 10.3 0 0 1-10 43.5Z"/>
+    <path d="M40-1A40 36 0 0 1-23.51 29.12M-40 1A40 36 0 0 1 23.51-29.12"
+      fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="40" r="12.5"/>
+    <circle cx="40" r="5.5" fill="#43bfa3"/>
+    <circle cx="-40" r="12.5"/>
+    <circle cx="-40" r="5.5" fill="#fa9244"/>
+  </g>
+  <circle r="13.5" fill="none" stroke="currentColor" stroke-width="9"/>
+</svg>
