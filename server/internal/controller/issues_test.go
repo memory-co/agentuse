@@ -29,7 +29,7 @@ func TestIssueFilterGroups(t *testing.T) {
 		return out.Issue.ID
 	}
 	closed := create(adminToken, "Closed issue from admin")
-	create(adminToken, "Open issue from admin")
+	otherOpen := create(adminToken, "Open issue from admin")
 	open := create(memberToken, "Open issue from member")
 	closedPath := fmt.Sprintf("%s/%d", path, closed)
 	if status := e.code(adminToken, http.MethodPost, closedPath+"/close", nil); status != http.StatusOK {
@@ -64,11 +64,11 @@ func TestIssueFilterGroups(t *testing.T) {
 	}, closed, open)
 	assertList(memberToken, sdk.IssueFilterGroups{
 		{{Field: "status", Value: "open"}},
-	}, open)
+	}, open, otherOpen)
 	assertList(memberToken, sdk.IssueFilterGroups{
 		{{Field: "created_by", Value: admin.ID}},
 		{{Field: "status", Value: "open"}},
-	}, closed, open)
+	}, closed, open, otherOpen)
 	for _, raw := range []string{`[[]]`, `[[{"field":"status","value":"waiting"}]]`, `[[{"field":"author","value":"admin"}]]`} {
 		if status := e.code(adminToken, http.MethodGet, path+"?filters="+url.QueryEscape(raw), nil); status != http.StatusBadRequest {
 			t.Errorf("list with %s: %d, want 400", raw, status)
@@ -124,7 +124,7 @@ func TestIssueConversationLifecycleAndBodyVersions(t *testing.T) {
 	if status := f.e.code(f.token, "PUT", link, nil); status != 204 {
 		t.Fatal(status)
 	}
-	if status := f.e.code(outsider, "GET", path, nil); status != 404 {
+	if status := f.e.code(outsider, "GET", path, nil); status != 200 {
 		t.Fatal(status)
 	}
 	edit, err := human.EditIssueBody(ctx, root.Issue.ID, sdk.IssueBodyRequest{BaseVersion: 1, Body: "Confirmed scope"})
@@ -240,12 +240,12 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 		t.Helper()
 		status(token, "PUT", itemPath+"/followers/"+user, sdk.SetItemFollowerRequest{Level: level}, want)
 	}
-	status(updateToken, "GET", itemPath, nil, 404)
+	status(updateToken, "GET", itemPath, nil, 200)
 	setFollower(f.token, updateFollower.ID, sdk.ItemFollowUpdates, 204)
 	setFollower(f.token, conversationFollower.ID, sdk.ItemFollowConversation, 204)
 	status(f.token, "PUT", conversationPath+"/members/"+conversationFollower.ID, nil, 204)
 	status(updateToken, "GET", itemPath, nil, 200)
-	status(updateToken, "GET", conversationPath, nil, 404)
+	status(updateToken, "GET", conversationPath, nil, 200)
 	status(updateToken, "POST", itemPath+"/close", nil, 403)
 	setFollower(updateToken, conversationFollower.ID, sdk.ItemFollowUpdates, 403)
 	setFollower(updateToken, updateFollower.ID, "", 400)
@@ -256,7 +256,7 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	}
 	var list sdk.IssuePage
 	if got := f.e.req(updateToken, "GET", "/api/issues?scope=participating", nil, &list).StatusCode; got != 200 ||
-		len(list.Items) != 1 || list.Items[0].ID != id || list.Items[0].ConversationID != "" || list.Items[0].CreatedBy != issue.Issue.CreatedBy {
+		len(list.Items) != 1 || list.Items[0].ID != id || list.Items[0].ConversationID != root.Conversation.ID || list.Items[0].CreatedBy != issue.Issue.CreatedBy {
 		t.Fatal(got, list)
 	}
 	for _, filter := range []struct {
@@ -268,7 +268,7 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 		{"created_by=" + updateFollower.ID + "&follower=" + updateFollower.ID + "&match_any_person=true", 1},
 		{"created_by=" + issue.Issue.CreatedBy + "&follower=" + updateFollower.ID + "&status=open", 1},
 		{"follower=" + updateFollower.ID + "&status=closed", 0},
-		{"conversation_member=" + conversationFollower.ID, 0},
+		{"conversation_member=" + conversationFollower.ID, 1},
 	} {
 		var filtered sdk.IssuePage
 		if got := f.e.req(updateToken, "GET", "/api/workspaces/default/issue?"+filter.query, nil, &filtered).StatusCode; got != 200 ||
@@ -355,7 +355,7 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	}
 	inbox(updateToken, 2, 0)
 	visibleUpdates, err := sdk.New(f.e.ts.URL, updateToken).ListIssueUpdates(ctx, id, 0)
-	if err != nil || len(visibleUpdates.Items) != 1 || len(visibleUpdates.Items[0].Sources) != 0 {
+	if err != nil || len(visibleUpdates.Items) != 1 || len(visibleUpdates.Items[0].Sources) != 1 {
 		t.Fatal(visibleUpdates, err)
 	}
 	status(updateToken, "PUT", itemPath+"/inbox/read", sdk.ReadItemInboxRequest{Kind: sdk.ItemFollowUpdates, ActivitySeq: 1}, 204)
@@ -378,7 +378,7 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	inbox(conversationToken, 2, 0)
 	status(updateToken, "DELETE", itemPath+"/followers/"+updateFollower.ID, nil, 204)
 	inbox(updateToken, 0, 0)
-	status(updateToken, "GET", itemPath, nil, 404)
+	status(updateToken, "GET", itemPath, nil, 200)
 
 	if _, err = coordinator.PublishIssueUpdate(ctx, id, result.ID, update); !sdk.IsStatus(err, 403) {
 		t.Fatal(err)

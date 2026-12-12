@@ -10,10 +10,10 @@ import type { DraftFile } from '@/hooks/use-message-files';
 import type { Agent } from '@/lib/types';
 import type { ConversationPerson } from '@/services/conversations';
 
-export function MentionComposer({ agents, users = [], busy, onSend, initialTargets = [], placeholder, children, showAgentPicker = false, allowAgents = true, files = [], onFiles, onRemoveFile }: {
+export function MentionComposer({ agents, users = [], busy, onSend, initialTargets = [], placeholder, children, showAgentPicker = false, allowAgents = true, comment = false, files = [], onFiles, onRemoveFile }: {
   agents: Agent[]; users?: ConversationPerson[]; busy?: boolean; onSend: (text: string, toAgentIds: string[], toUserIds: string[]) => Promise<unknown>;
   files?: DraftFile[]; onFiles?: (files: File[]) => void; onRemoveFile?: (key: string) => void;
-  initialTargets?: string[]; placeholder: string; children?: ReactNode; showAgentPicker?: boolean; allowAgents?: boolean;
+  initialTargets?: string[]; placeholder: string; children?: ReactNode; showAgentPicker?: boolean; allowAgents?: boolean; comment?: boolean;
 }) {
   const t = useT();
   const [text, setText] = useState('');
@@ -52,15 +52,16 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   const typedRecipient = singleMatch?.user_id ?? (matchingUsers.length ? '' : userNeedle);
   const addTypedUser = () => { if (userNeedle && typedRecipient) pickUser(typedRecipient); };
 
-  const options = agents.filter(a => !targets.includes(a.id) && `${a.id} ${a.name}`.toLowerCase().includes((query ?? '').toLowerCase()));
-  const manual = query && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(query)
+  const options = agents.filter(a => (comment || !targets.includes(a.id)) && `${a.id} ${a.name}`.toLowerCase().includes((query ?? '').toLowerCase()));
+  const manual = !comment && query && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(query)
     && !targets.includes(query) && !options.some(a => a.id === query) ? query : null;
   const ids = [...options.map(a => a.id), ...(manual ? [manual] : [])];
   const pick = (id: string) => {
-    if (targets.length >= 8 && !targets.includes(id)) { setQuery(null); return; }
-    changeTargets(v => v.includes(id) ? v : [...v, id]);
+    if (!comment && targets.length >= 8 && !targets.includes(id)) { setQuery(null); return; }
+    if (!comment) changeTargets(v => v.includes(id) ? v : [...v, id]);
     const range = mention.current;
     if (range) setText(v => v.slice(0, range.start) + `@${id} ` + v.slice(range.end));
+    else if (comment) setText(value => `${value.trimEnd()}${value.trim() ? ' ' : ''}@${id} `);
     mention.current = null;
     setQuery(null);
     setCursor(0);
@@ -69,7 +70,11 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   const submit = () => {
     if ((!text.trim() && !files.length) || busy) return;
     setQuery(null);
-    void onSend(text, allowAgents ? targets : [], userTargets).then(() => setText(''), () => undefined);
+    const mentions = comment
+      ? [...new Set(Array.from(text.matchAll(/(?:^|[\s([{，。；：、！？])@([a-z0-9][a-z0-9_-]{0,63})(?![a-z0-9_-])/gi), match => match[1].toLowerCase()))]
+        .filter(id => agents.some(agent => agent.id === id))
+      : targets;
+    void onSend(text, allowAgents ? mentions : [], userTargets).then(() => setText(''), () => undefined);
   };
   return <form className="relative min-w-0 rounded-xl bg-card p-2.5 shadow-xs ring-1 ring-input/75 transition-shadow focus-within:ring-ring/60 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
     {allowAgents && showAgentPicker && <div className="mb-2 border-b px-2 pb-3">
@@ -95,7 +100,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
         </PopoverContent>
       </Popover>
     </div>}
-    <div className="flex flex-wrap gap-1 px-2">
+    {!comment && <div className="flex flex-wrap gap-1 px-2">
       {allowAgents && targets.map(id => <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-2 py-1 text-xs text-accent-foreground">
         <span className="truncate" title={id}>{agents.find(agent => agent.id === id)?.name || id}</span>
         <button type="button" disabled={busy} aria-label={`${t('mention.remove')} ${id}`} onClick={() => changeTargets(v => v.filter(x => x !== id))}><X className="size-3" /></button>
@@ -104,7 +109,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
         <UserRound className="size-3 shrink-0" /><span className="truncate">{users.find(user => user.user_id === id)?.name || id}</span>
         <button type="button" disabled={busy} aria-label={`${t('mention.removeUser')} ${id}`} onClick={() => setUserTargets(v => v.filter(x => x !== id))}><X className="size-3" /></button>
       </span>)}
-    </div>
+    </div>}
     <DraftFiles files={files} busy={busy} onRemove={onRemoveFile ?? (() => undefined)} />
     <Textarea ref={textarea} value={text} disabled={busy} placeholder={placeholder} enterKeyHint="send"
       className="max-h-60 min-h-[44px] field-sizing-fixed resize-none border-0 bg-transparent p-2 text-base leading-6 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
@@ -118,7 +123,8 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
       onChange={e => {
         const value = e.target.value, end = e.target.selectionStart;
         setText(value);
-        const match = allowAgents ? /(?:^|\s)@([a-z0-9_-]*)$/i.exec(value.slice(0, end)) : null;
+        const mentionPattern = comment ? /(?:^|[\s([{，。；：、！？])@([a-z0-9_-]*)$/i : /(?:^|\s)@([a-z0-9_-]*)$/i;
+        const match = allowAgents ? mentionPattern.exec(value.slice(0, end)) : null;
         mention.current = match ? { start: end - match[1].length - 1, end } : null;
         setQuery(match?.[1] ?? null);
         setCursor(0);
@@ -160,7 +166,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
           if (query !== null) { setQuery(null); return; }
           mention.current = null; setQuery(''); setCursor(0); requestAnimationFrame(() => search.current?.focus());
         }}><AtSign className="size-4" />{t('mention.choose')}</Button>}
-      <Popover onOpenChange={() => setUserQuery('')}>
+      {!comment && <Popover onOpenChange={() => setUserQuery('')}>
         <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" disabled={busy} />}><UserRound />{t('mention.users')}</PopoverTrigger>
         <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-3">
           <div className="flex gap-2">
@@ -173,10 +179,10 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
           </div>
           <p className="mt-2 text-xs text-muted-foreground">{t('mention.userHint')}</p>
         </PopoverContent>
-      </Popover>
-      <span className="text-xs text-muted-foreground">{(allowAgents && targets.length) || userTargets.length ? t('mention.recipients', { agents: allowAgents ? targets.length : 0, users: userTargets.length }) : t('mention.note')}</span>
+      </Popover>}
+      {!comment && <span className="text-xs text-muted-foreground">{(allowAgents && targets.length) || userTargets.length ? t('mention.recipients', { agents: allowAgents ? targets.length : 0, users: userTargets.length }) : t('mention.note')}</span>}
       {children}
-      <Button type="submit" size="icon" className="ml-auto size-8 rounded-full" disabled={busy || (!text.trim() && !files.length)} aria-label={t('conversation.send')}><ArrowUp /></Button>
+      <Button type="submit" size="icon" className="ml-auto size-8 rounded-full" disabled={busy || (!text.trim() && !files.length)} aria-label={t(comment ? 'issue.postComment' : 'conversation.send')}><ArrowUp /></Button>
     </div>
   </form>;
 }

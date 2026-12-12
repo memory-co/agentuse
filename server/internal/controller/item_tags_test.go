@@ -81,13 +81,13 @@ func TestItemTagsAndWorkspaceFilters(t *testing.T) {
 	filter(admin, sdk.IssueFilterGroups{{hasTag}}, first, second)
 	filter(admin, sdk.IssueFilterGroups{{hasTag, hasPriority}}, first)
 	filter(admin, sdk.IssueFilterGroups{{hasTag, {Field: "status", Value: "closed"}}, {hasPriority}}, first)
-	filter(reader, sdk.IssueFilterGroups{{hasTag}})
+	filter(reader, sdk.IssueFilterGroups{{hasTag}}, first, second)
 
-	// Following grants read access, including to the assigned tags, without granting edits.
+	// Workspace readers can see assignments. Following does not grant edits.
 	if err := admin.Request(ctx, "", "PUT", fmt.Sprintf("%s/%d/followers/%s", path, first, follower.ID), sdk.SetItemFollowerRequest{Level: sdk.ItemFollowUpdates}, nil); err != nil {
 		t.Fatal(err)
 	}
-	filter(reader, sdk.IssueFilterGroups{{hasTag}}, first)
+	filter(reader, sdk.IssueFilterGroups{{hasTag}}, first, second)
 	if _, err := reader.AddItemTag(ctx, first, "read only"); !sdk.IsStatus(err, http.StatusForbidden) {
 		t.Fatal(err)
 	}

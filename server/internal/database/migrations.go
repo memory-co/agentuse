@@ -40,6 +40,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0014_v4_expand_workspace_item_icon", Migrate: migrateWorkspaceItemIconLength},
 		{ID: "0015_v4_agent_roles", Migrate: requireAgentRolesSchema},
 		{ID: "0016_v4_item_tags", Migrate: migrateItemTags},
+		{ID: "0017_v4_item_comments", Migrate: migrateItemComments},
 	}
 }
 
@@ -141,6 +142,13 @@ func migrateCustomHarnessNames(db *gorm.DB) error {
 		return m.DropTable("workspace_harnesses")
 	}
 	return nil
+}
+
+func migrateItemComments(db *gorm.DB) error {
+	if db.Dialector.Name() == "mysql" {
+		db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+	}
+	return db.AutoMigrate(&models.IssueUpdate{}, &models.ConversationRunDelegation{})
 }
 
 func migrateItemTags(db *gorm.DB) error {

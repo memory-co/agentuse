@@ -1,16 +1,19 @@
 import { workspaceHref } from '@/lib/workspace';
-import { useState, type ReactNode } from 'react';
-import { ChevronDown, GitBranch, ListChecks, Users } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Bot, ChevronDown, GitBranch, MessageSquare, Users } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorState, Loading } from '@/components/Shared';
+import { MentionComposer } from '@/components/MentionComposer';
+import { useAgents } from '@/services/agents';
+import { useCurrentUser } from '@/services/session';
 import { ItemTags } from '@/components/ItemTags';
 import { ItemFollowers } from '@/components/ItemFollowers';
 import { Markdown } from '@/components/Markdown';
 import { IssueLabel, IssueLinks } from '@/pages/Issues';
-import { useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, useItemFollowers, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
+import { useCreateItemComment, useEditIssueBody, useItemRelations, useChangeItemRelation, useIssueUpdates, useIssueUpdate, useIssueVersion, useIssueVersions, useItemFollowers, type Issue, type IssueDetail, type IssueUpdate } from '@/services/issues';
 import { cn, fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
@@ -143,14 +146,14 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
     <Tabs key={selectedUpdate ?? 'all'} defaultValue="updates" className="min-w-0">
       <TabsList variant="line" activateOnFocus className="w-full justify-start gap-3 border-b px-0">
         <TabsTrigger value="updates" className="flex-none px-2 after:bg-primary data-active:text-primary">
-          <ListChecks className="size-4" />{t('issue.updates')}
+          <MessageSquare className="size-4" />{t('issue.updates')}
         </TabsTrigger>
         <TabsTrigger value="related" className="flex-none px-2 after:bg-primary data-active:text-primary">
           <GitBranch className="size-4" />{t('issue.related')}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="updates">
-        <IssueUpdates issue={issue} selectedUpdate={selectedUpdate} />
+        <IssueActivity key={issue.issue_id} issue={issue} selectedUpdate={selectedUpdate} />
       </TabsContent>
       <TabsContent value="related">
         <RelatedIssues issue={issue} readOnly={readOnly} />
@@ -181,19 +184,71 @@ function RelatedIssues({ issue, readOnly }: { issue: Issue; readOnly: boolean })
   </div>;
 }
 
-function IssueUpdates({ issue, selectedUpdate }: { issue: Issue; selectedUpdate?: string }) {
+function IssueActivity({ issue, selectedUpdate }: { issue: Issue; selectedUpdate?: string }) {
   const t = useT();
+  const user = useCurrentUser().data;
+  const allowAgents = !!issue.conversation_id && issue.status !== 'closed';
+  const agents = useAgents().data ?? [];
+  const choices = agents.filter(agent => agent.visibility === 'workspace' || (agent.user_id === user?.id && user?.id === issue.created_by));
+  const create = useCreateItemComment(issue.issue_id);
+  const draft = useRef<{ id: string; payload: string }>();
   const updates = useIssueUpdates(issue.issue_id, !selectedUpdate);
   const update = useIssueUpdate(issue.issue_id, selectedUpdate);
-  const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items) ?? [];
+  const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items).reverse() ?? [];
   const timelineQuery = selectedUpdate ? update : updates;
   return <div className="grid min-w-0 gap-3">
     {selectedUpdate && <a className="justify-self-end text-xs text-link underline" href={workspaceHref(`/issues/${issue.issue_id}`)}>{t('issue.allUpdates')}</a>}
+    {!selectedUpdate && updates.hasNextPage && <Button variant="outline" size="sm" className="justify-self-center" disabled={updates.isFetchingNextPage} onClick={() => void updates.fetchNextPage()}>{t('issue.earlierActivity')}</Button>}
     {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
-      ? timeline.map(item => <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
+      ? timeline.map(item => item.kind === 'comment'
+        ? <CommentItem key={item.update_id} item={item} conversation={issue.conversation_id} />
+        : <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
       : <p className="text-sm text-muted-foreground">{t('issue.noUpdates')}</p>}
-    {!selectedUpdate && updates.hasNextPage && <Button variant="outline" size="sm" className="justify-self-center" disabled={updates.isFetchingNextPage} onClick={() => void updates.fetchNextPage()}>{t('issue.more')}</Button>}
+    {create.isError && <ErrorState error={create.error} />}
+    <MentionComposer comment agents={choices} allowAgents={allowAgents} placeholder={t('issue.commentPlaceholder')}
+      busy={create.isPending} onSend={async (body, targets) => {
+        const payload = JSON.stringify([body, targets]);
+        if (draft.current?.payload !== payload) draft.current = { payload, id: commentID() };
+        await create.mutateAsync({ id: draft.current.id, body, to_agent_ids: targets });
+        draft.current = undefined;
+      }}>
+      {!issue.conversation_id && <span className="px-2 text-xs text-muted-foreground">{t('issue.bindToMention')}</span>}
+    </MentionComposer>
   </div>;
+}
+
+function commentID() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function CommentItem({ item, conversation }: { item: IssueUpdate; conversation?: string }) {
+  const t = useT();
+  const replies = item.replies ?? [];
+  const conversationLink = (message: string) => workspaceHref(`/explore/conversations/${encodeURIComponent(conversation ?? '')}?message=${encodeURIComponent(message)}`);
+  return <article className="min-w-0 rounded-xl border bg-card" aria-label={t('issue.comment')}>
+    <div className="grid min-w-0 gap-2 px-4 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">{item.author_name || item.published_by}</span>
+        <time>{fmtTime(item.published_at)}</time>
+        {conversation && item.conversation_message_id && <a className="ml-auto hover:underline" href={conversationLink(item.conversation_message_id)}>{t('issue.viewConversationMessage')}</a>}
+      </div>
+      <Markdown density="compact">{item.summary}</Markdown>
+    </div>
+    {replies.map(reply => <div key={reply.agent_id} className="grid min-w-0 gap-2 border-t px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <Bot className="size-4" /><span className="font-semibold text-foreground">{reply.agent_name || reply.agent_id}</span>
+        {reply.status !== 'completed' && <span>{t(`issue.commentRun.${reply.status}`)}</span>}
+        {reply.created_at && <time>{fmtTime(reply.created_at)}</time>}
+        {conversation && reply.message_id && <a className="ml-auto hover:underline" href={conversationLink(reply.message_id)}>{t('issue.viewConversationMessage')}</a>}
+      </div>
+      {(reply.body || reply.error) && <Markdown density="compact">{reply.body || reply.error || ''}</Markdown>}
+    </div>)}
+  </article>;
 }
 
 export function CompactIssueProperties(props: IssuePropertiesProps) {

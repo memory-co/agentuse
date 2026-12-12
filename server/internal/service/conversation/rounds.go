@@ -191,6 +191,10 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		if err != nil {
 			return err
 		}
+		if _, err = database.Exec(ctx, tx, `UPDATE conversation_run_delegations SET report_message_id=?
+			WHERE workspace_id=? AND child_conversation_id=? AND child_round_seq=?`, id, workspace.ID(ctx), childID, seq); err != nil {
+			return err
+		}
 		if err := s.recordInboxMessage(ctx, tx, agentuse.Message{WorkspaceID: parent.WorkspaceID, ConversationID: parent.ID, Seq: messageSeq}); err != nil {
 			return err
 		}

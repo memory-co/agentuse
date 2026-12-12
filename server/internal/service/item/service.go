@@ -37,6 +37,8 @@ type Service struct {
 		DeleteConversationIn(context.Context, *gorm.DB, sdk.User, string, bool) (*conversation.DeletedConversations, error)
 		FinishDelete(context.Context, *conversation.DeletedConversations)
 		NotifyConversation(context.Context, string)
+		SendItemCommentIn(context.Context, *gorm.DB, sdk.User, sdk.Conversation, string, []string) (sdk.Reply, error)
+		MessageCommitted(context.Context, string)
 	}
 	Runs interface {
 		AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
@@ -58,17 +60,7 @@ func (s *Service) notify(ctx context.Context, record models.Issue) {
 	if record.ConversationID != "" {
 		s.Conversations.NotifyConversation(ctx, record.ConversationID)
 	}
-	if !s.Changes.HasSubscribers() {
-		return
-	}
-	var audience []string
-	if err := s.DB.WithContext(ctx).Table("item_followers f").
-		Joins("JOIN workspace_members wm ON wm.workspace_id=f.workspace_id AND wm.user_id=f.user_id").
-		Where("f.workspace_id=? AND f.item_id=?", record.WorkspaceID, record.IssueID).Pluck("f.user_id", &audience).Error; err != nil && s.Log != nil {
-		s.Log.Printf("item %d notification audience: %v", record.IssueID, err)
-	}
-	change := notification.Change{WorkspaceID: record.WorkspaceID, Resource: "issues", IssueID: record.IssueID}
-	s.Changes.Publish(change, append(audience, record.Owner)...)
+	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: record.WorkspaceID, Resource: "issues", IssueID: record.IssueID})
 }
 
 func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
@@ -325,16 +317,6 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 	}
 	if record.ConversationID != "" {
 		v, err = s.Conversations.LookupConversation(ctx, db, u, record.ConversationID)
-		if err == nil || source != nil || !errors.Is(err, database.ErrNotFound) {
-			return
-		}
-	} else if canManageItem(u, record) {
-		return
-	}
-	var follows bool
-	follows, err = isFollower(ctx, db, u, record)
-	if err == nil && !follows {
-		err = database.ErrNotFound
 	}
 	return
 }
@@ -379,14 +361,14 @@ type ListFilter struct {
 
 func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter ListFilter) (sdk.IssuePage, error) {
 	page := sdk.IssuePage{Items: []sdk.Issue{}}
-	q := s.visibleItems(ctx, s.DB, u)
+	q := s.visibleItems(ctx, s.DB)
 	if filter.Scope == "mine" {
 		q = q.Where("i.owner=?", u.ID)
 	}
 	if filter.Scope == "participating" {
 		q = q.Where("(i.owner=? OR "+hasItemFollow+" OR "+hasConversationMembership+")", u.ID, u.ID, u.ID)
 	}
-	if terms := issuePeopleConditions(u, filter.IssuePeopleFilter); len(terms) != 0 {
+	if terms := issuePeopleConditions(filter.IssuePeopleFilter); len(terms) != 0 {
 		if filter.MatchAnyPerson {
 			q = q.Where(clause.And(clause.Or(terms...)))
 		} else {
@@ -397,14 +379,14 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 		q = q.Where("i.status=?", filter.Status)
 	}
 	if filter.Execution != "" && filter.Execution != "all" {
-		q = q.Where(issueFilterCondition(u, sdk.IssueFilterCondition{Field: "execution", Value: filter.Execution}))
+		q = q.Where(issueFilterCondition(sdk.IssueFilterCondition{Field: "execution", Value: filter.Execution}))
 	}
 	if len(filter.Filters) != 0 {
 		groups := make([]clause.Expression, 0, len(filter.Filters))
 		for _, group := range filter.Filters {
 			terms := make([]clause.Expression, 0, len(group))
 			for _, condition := range group {
-				terms = append(terms, issueFilterCondition(u, condition))
+				terms = append(terms, issueFilterCondition(condition))
 			}
 			groups = append(groups, clause.And(terms...))
 		}
@@ -427,7 +409,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 	return page, s.fillTags(ctx, page.Items)
 }
 
-func issuePeopleConditions(viewer sdk.User, filter sdk.IssuePeopleFilter) []clause.Expression {
+func issuePeopleConditions(filter sdk.IssuePeopleFilter) []clause.Expression {
 	var terms []clause.Expression
 	for _, condition := range []sdk.IssueFilterCondition{
 		{Field: "created_by", Value: filter.CreatedBy},
@@ -435,13 +417,13 @@ func issuePeopleConditions(viewer sdk.User, filter sdk.IssuePeopleFilter) []clau
 		{Field: "conversation_member", Value: filter.ConversationMember},
 	} {
 		if condition.Value != "" {
-			terms = append(terms, issueFilterCondition(viewer, condition))
+			terms = append(terms, issueFilterCondition(condition))
 		}
 	}
 	return terms
 }
 
-func issueFilterCondition(viewer sdk.User, condition sdk.IssueFilterCondition) clause.Expression {
+func issueFilterCondition(condition sdk.IssueFilterCondition) clause.Expression {
 	value := []any{condition.Value}
 	switch condition.Field {
 	case "created_by":
@@ -449,22 +431,14 @@ func issueFilterCondition(viewer sdk.User, condition sdk.IssueFilterCondition) c
 	case "follower":
 		return clause.Expr{SQL: hasItemFollow, Vars: value}
 	case "conversation_member":
-		term := clause.Expr{SQL: hasConversationMembership, Vars: value}
-		if !viewer.IsAdmin() && condition.Value != viewer.ID {
-			return clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}})
-		}
-		return term
+		return clause.Expr{SQL: hasConversationMembership, Vars: value}
 	case "tag":
 		return clause.Expr{SQL: `EXISTS (SELECT 1 FROM item_tag_assignments a
 			WHERE a.workspace_id=i.workspace_id AND a.item_id=i.issue_id AND a.tag_id=?)`, Vars: value}
 	case "status":
 		return clause.Expr{SQL: "i.status=?", Vars: value}
 	case "execution":
-		term := clause.Expr{SQL: "c.status=?", Vars: value}
-		if !viewer.IsAdmin() {
-			return clause.And(term, clause.Expr{SQL: hasConversationMembership, Vars: []any{viewer.ID}})
-		}
-		return term
+		return clause.Expr{SQL: "c.status=?", Vars: value}
 	}
 	return clause.Expr{SQL: "1=0"}
 }

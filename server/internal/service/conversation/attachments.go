@@ -57,7 +57,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 			return agentuse.Conversation{}, ErrAttachmentUnauthorized
 		}
 	}
-	ss, err := s.LookupConversation(ctx, q, u, id)
+	ss, err := s.lookupConversation(ctx, q, u, id, !upload)
 	if err != nil {
 		return ss, err
 	}

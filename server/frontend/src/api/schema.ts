@@ -980,6 +980,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/issues/{issue_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布条目评论并可在绑定对话中调用智能体 */
+        post: operations["create-item-comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/issues/{issue_id}/conversation": {
         parameters: {
             query?: never;
@@ -1163,7 +1180,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页读取条目更新
+         * 分页读取条目动态
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["list-issue-updates"];
@@ -1187,7 +1204,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取指定条目更新
+         * 读取指定条目动态
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
         get: operations["get-issue-update"];
@@ -2655,6 +2672,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/issues/{issue_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发布条目评论并可在绑定对话中调用智能体
+         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         */
+        post: operations["workspace-create-item-comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/issues/{issue_id}/conversation": {
         parameters: {
             query?: never;
@@ -2871,7 +2908,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页读取条目更新
+         * 分页读取条目动态
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
          */
         get: operations["workspace-list-issue-updates"];
@@ -2895,7 +2932,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取指定条目更新
+         * 读取指定条目动态
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
          */
         get: operations["workspace-get-issue-update"];
@@ -3587,6 +3624,12 @@ export interface components {
             conversation_id?: string;
             title: string;
         };
+        CreateItemCommentRequest: {
+            body: string;
+            /** Format: uuid */
+            id?: string;
+            to_agent_ids?: string[] | null;
+        };
         CreateUserRequest: {
             /** Format: email */
             email: string;
@@ -3736,9 +3779,14 @@ export interface components {
             next_cursor?: number;
         };
         IssueUpdate: {
+            author_name?: string;
+            conversation_message_id?: string;
+            /** @enum {string} */
+            kind: "update" | "comment";
             /** Format: int64 */
             published_at: number;
             published_by: string;
+            replies?: components["schemas"]["ItemCommentReply"][] | null;
             /** Format: int64 */
             seq: number;
             sources: components["schemas"]["IssueUpdateSource"][];
@@ -3801,6 +3849,17 @@ export interface components {
             scope?: "all" | "mine" | "participating";
             /** @enum {string} */
             status?: "all" | "open" | "closed";
+        };
+        ItemCommentReply: {
+            agent_id: string;
+            agent_name: string;
+            body?: string;
+            /** Format: int64 */
+            created_at?: number;
+            error?: string;
+            message_id?: string;
+            /** @enum {string} */
+            status: "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled";
         };
         ItemFollower: {
             /** @enum {string} */
@@ -10097,6 +10156,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "create-item-comment": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                issue_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateItemCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -20073,6 +20215,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-create-item-comment": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                issue_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateItemCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueUpdate"];
                 };
             };
             /** @description Bad Request */

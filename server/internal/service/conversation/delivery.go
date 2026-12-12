@@ -23,17 +23,35 @@ func (s *Service) PrepareMessage(ctx context.Context, tx *gorm.DB, p run.Message
 	out := protocol.ConversationMessage{ConversationID: p.ConversationID, MessageID: p.MessageID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID, Harness: p.Harness, Model: p.Model, Content: p.Content, Attachments: []attachment.Attachment{}}
 	instructions := executionPolicy(ss)
 	if ss.IssueID != 0 {
+		isComment := false
+		if s.IssueLifecycle != nil {
+			isComment, err = s.IssueLifecycle.IsCommentDelivery(ctx, tx, ss.ID, p.MessageID, p.AgentID)
+			if err != nil {
+				return out, err
+			}
+		}
 		instructions += fmt.Sprintf(`
 # Issue #%d
 Read the current goal and acceptance criteria with context issue read before coordinating.
 Use context issue versions and read --version N to review confirmed earlier scope.
 Change the Issue body only when the user has confirmed a change to the goal, scope,
 constraints or acceptance criteria. Keep intermediate progress in this conversation.
+`, ss.IssueID)
+		if isComment {
+			instructions += `
+The user asked through an item comment. The completed conversation reply will
+appear automatically below that comment. Give the user the final answer in your
+conversation reply after any delegated work is reviewed. Do not publish a
+separate issue update to repeat the same answer.
+`
+		} else {
+			instructions += `
 After reviewing a completed outcome, use context issue messages for saved source IDs
 and context issue publish --messages ID,ID -- SUMMARY to publish a concise Update.
 For a correction or follow-up to the same outcome, list context issue updates and
 pass --update UPDATE_ID to revise that entry.
-`, ss.IssueID)
+`
+		}
 	}
 
 	source, err := database.ScanMessage(database.Row(ctx, tx, database.MessageCols+` WHERE id=? AND conversation_id=?`, p.MessageID, p.ConversationID))

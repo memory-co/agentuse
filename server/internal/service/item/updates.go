@@ -45,14 +45,11 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	var record models.IssueUpdate
 	if updateID == "" {
 		record = models.IssueUpdate{WorkspaceID: workspace.ID(ctx), UpdateID: uuid.NewString(), IssueID: id, Summary: models.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
-		if err := database.Row(ctx, tx, "SELECT COALESCE(MAX(seq),0)+1 FROM issue_updates WHERE issue_id=?", id).Scan(&record.Seq); err != nil {
-			return sdk.IssueUpdate{}, err
-		}
-		if err := tx.Create(&record).Error; err != nil {
+		if err := insertActivity(ctx, tx, &record); err != nil {
 			return sdk.IssueUpdate{}, err
 		}
 	} else {
-		if err := tx.Take(&record, "issue_id=? AND update_id=?", id, updateID).Error; err != nil {
+		if err := tx.Take(&record, "issue_id=? AND update_id=? AND kind='update'", id, updateID).Error; err != nil {
 			return sdk.IssueUpdate{}, notFound(err)
 		}
 		if string(record.Summary) == req.Summary && record.UpdatedBy == source.AgentID {
@@ -97,7 +94,23 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 }
 
 func updateView(row models.IssueUpdate) sdk.IssueUpdate {
-	return sdk.IssueUpdate{WorkspaceID: row.WorkspaceID, ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
+	kind := row.Kind
+	if kind == "" {
+		kind = "update"
+	}
+	out := sdk.IssueUpdate{Kind: kind, WorkspaceID: row.WorkspaceID, ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
+	if row.ConversationMessageID != nil {
+		out.ConversationMessageID = *row.ConversationMessageID
+	}
+	return out
+}
+
+func insertActivity(ctx context.Context, tx *gorm.DB, record *models.IssueUpdate) error {
+	if err := database.Row(ctx, tx, "SELECT COALESCE(MAX(seq),0)+1 FROM issue_updates WHERE workspace_id=? AND issue_id=?",
+		record.WorkspaceID, record.IssueID).Scan(&record.Seq); err != nil {
+		return err
+	}
+	return tx.Create(record).Error
 }
 
 func (s *Service) ListUpdates(ctx context.Context, u sdk.User, source *run.AgentSource, id, before int64) (sdk.IssueUpdatePage, error) {
@@ -126,7 +139,7 @@ func (s *Service) ListUpdates(ctx context.Context, u sdk.User, source *run.Agent
 	for _, row := range rows {
 		page.Items = append(page.Items, updateView(row))
 	}
-	if err := loadSources(ctx, tx, v.ID, page.Items); err != nil {
+	if err := s.loadActivity(ctx, tx, v, page.Items); err != nil {
 		return page, err
 	}
 	return page, tx.Commit().Error
@@ -147,7 +160,7 @@ func (s *Service) GetUpdate(ctx context.Context, u sdk.User, source *run.AgentSo
 		return sdk.IssueUpdate{}, notFound(err)
 	}
 	out := []sdk.IssueUpdate{updateView(row)}
-	if err := loadSources(ctx, tx, v.ID, out); err != nil {
+	if err := s.loadActivity(ctx, tx, v, out); err != nil {
 		return sdk.IssueUpdate{}, err
 	}
 	return out[0], tx.Commit().Error

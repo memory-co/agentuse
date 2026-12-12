@@ -12,22 +12,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// A follow grants read access to the item. A conversation notice still
-// requires the follower's own access to the bound conversation.
-const followerConversationAccess = `(wm.role='admin' OR EXISTS (
-	SELECT 1 FROM conversation_member cm WHERE cm.workspace_id=c.workspace_id
-	AND cm.conversation_id=COALESCE(c.parent_conversation_id,c.id) AND cm.user_id=wm.user_id))`
-
 func (s *Service) RecordConversationActivity(ctx context.Context, tx *gorm.DB, message sdk.Message) error {
 	_, err := database.Exec(ctx, tx, `UPDATE item_followers SET conversation_at=?, conversation_seq=conversation_seq+1
 		WHERE workspace_id=? AND item_id=(SELECT i.issue_id FROM issues i
 			WHERE i.workspace_id=? AND i.conversation_id=? AND i.deleted_at IS NULL)
 		AND level='conversation' AND user_id<>? AND EXISTS (
 			SELECT 1 FROM workspace_members wm
-			JOIN conversations c ON c.workspace_id=wm.workspace_id AND c.id=?
-			WHERE wm.workspace_id=item_followers.workspace_id AND wm.user_id=item_followers.user_id
-			AND `+followerConversationAccess+`)`,
-		s.Now().UnixMilli(), message.WorkspaceID, message.WorkspaceID, message.ConversationID, message.AuthorUserID, message.ConversationID)
+			WHERE wm.workspace_id=item_followers.workspace_id AND wm.user_id=item_followers.user_id)`,
+		s.Now().UnixMilli(), message.WorkspaceID, message.WorkspaceID, message.ConversationID, message.AuthorUserID)
 	return err
 }
 
@@ -49,7 +41,7 @@ func (s *Service) Inbox(ctx context.Context, user sdk.User) ([]sdk.ItemInboxEntr
 	conversations := base.Select(`f.item_id,i.title,'conversation' AS kind,f.conversation_at AS activity_at,f.conversation_seq AS activity_seq,
 			CASE WHEN f.conversation_seq>f.conversation_read THEN 1 ELSE 0 END AS unread,c.id AS conversation_id`).
 		Joins("JOIN conversations c ON c.workspace_id=i.workspace_id AND c.id=i.conversation_id").
-		Where("f.level='conversation' AND f.conversation_seq>0 AND " + followerConversationAccess)
+		Where("f.level='conversation' AND f.conversation_seq>0")
 	err := s.DB.WithContext(ctx).Raw(`SELECT * FROM (? UNION ALL ?) activity
 		ORDER BY activity_at DESC,item_id DESC,kind LIMIT 100`, updates, conversations).Scan(&out).Error
 	return out, err

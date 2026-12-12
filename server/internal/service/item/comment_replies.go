@@ -1,0 +1,178 @@
+package item
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/memory-co/agentuse/internal/workspace"
+	"gorm.io/gorm"
+
+	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
+)
+
+type CommentRoute struct {
+	OriginID string
+	AgentID  string
+}
+
+type commentExecution struct {
+	CommentRoute      `gorm:"embedded"`
+	Status            string
+	MessageID         string
+	Body              string
+	Error             string
+	CreatedAt         int64
+	Delegated         bool
+	AwaitingReview    bool
+	ReviewUnavailable bool
+}
+
+type commentProgress struct {
+	reply             sdk.ItemCommentReply
+	waiting           bool
+	running           bool
+	reviewUnavailable bool
+}
+
+func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.IssueUpdate, origins []string, positions map[string]int) error {
+	targets := database.MessageTargets(s.DB, "m", "t")
+	var routes []struct {
+		CommentRoute             `gorm:"embedded"`
+		AgentName, DeliveryError string
+	}
+	if err := tx.WithContext(ctx).Raw(`SELECT m.id AS origin_id,`+targets.Key+` AS agent_id,
+		COALESCE(v.name,'') AS agent_name,COALESCE(`+targets.Error+`,'null') AS delivery_error
+		FROM `+targets.From+`
+		LEFT JOIN agent_versions v ON v.workspace_id=m.workspace_id AND v.id=`+targets.Version+`
+		WHERE m.workspace_id=? AND m.conversation_id=? AND m.id IN ?
+		ORDER BY `+targets.Key, conversation.WorkspaceID, conversation.ID, origins).Scan(&routes).Error; err != nil {
+		return err
+	}
+
+	progress := make(map[CommentRoute]*commentProgress, len(routes))
+	for _, route := range routes {
+		reply := sdk.ItemCommentReply{AgentID: route.AgentID, AgentName: route.AgentName, Status: "pending"}
+		var failure *sdk.MessageError
+		if err := json.Unmarshal([]byte(route.DeliveryError), &failure); err != nil {
+			return err
+		}
+		if failure != nil && !failure.Uncertain {
+			reply.Status, reply.Error = "failed", failure.Error
+		}
+		progress[route.CommentRoute] = &commentProgress{reply: reply}
+	}
+
+	// A review run inherits the originating comment only through the report
+	// of a child round assigned by a run already in the chain.
+	reportTargets := database.MessageTargets(s.DB, "report", "target")
+	var executions []commentExecution
+	if err := tx.WithContext(ctx).Raw(`
+		WITH RECURSIVE chain(origin_id, run_id, agent_id) AS (
+			SELECT i.message_id, r.id, r.agent_id FROM run_inputs i JOIN runs r ON r.id=i.run_id
+			WHERE r.workspace_id=? AND r.conversation_id=? AND i.message_id IN ?
+			UNION
+			SELECT previous.origin_id, review.id, review.agent_id
+			FROM chain previous
+			JOIN conversation_run_delegations d ON d.parent_run_id=previous.run_id
+			JOIN run_inputs i ON i.message_id=d.report_message_id
+			JOIN runs review ON review.id=i.run_id AND review.agent_id=previous.agent_id
+			AND review.workspace_id=d.workspace_id AND review.conversation_id=d.parent_conversation_id
+		), unreviewed AS (
+			SELECT r.id AS run_id, CASE
+				WHEN d.report_message_id IS NULL AND EXISTS (
+					SELECT 1 FROM conversations child WHERE child.id=d.child_conversation_id
+				) THEN 'pending'
+				WHEN EXISTS (
+					SELECT 1 FROM `+reportTargets.From+` WHERE report.id=d.report_message_id
+						AND `+reportTargets.Key+`=r.agent_id AND `+reportTargets.Pending+`
+				) THEN 'pending'
+				ELSE 'unavailable'
+			END AS state
+			FROM (SELECT DISTINCT run_id FROM chain) executions
+			JOIN runs r ON r.id=executions.run_id
+			JOIN conversation_run_delegations d ON d.parent_run_id=r.id
+			WHERE NOT EXISTS (
+				SELECT 1 FROM run_inputs i JOIN runs review ON review.id=i.run_id
+				WHERE i.message_id=d.report_message_id AND review.agent_id=r.agent_id
+			)
+		)
+		SELECT chain.origin_id,chain.agent_id,r.status,
+			COALESCE(answer.id,'') AS message_id, COALESCE(answer.content,'') AS body,
+			r.error, COALESCE(answer.created_at,r.updated_at) AS created_at,
+			CASE WHEN EXISTS (SELECT 1 FROM conversation_run_delegations d WHERE d.parent_run_id=r.id)
+				THEN 1 ELSE 0 END AS delegated,
+			CASE WHEN EXISTS (SELECT 1 FROM unreviewed u WHERE u.run_id=r.id AND u.state='pending')
+				THEN 1 ELSE 0 END AS awaiting_review,
+			CASE WHEN EXISTS (SELECT 1 FROM unreviewed u WHERE u.run_id=r.id AND u.state='unavailable')
+				THEN 1 ELSE 0 END AS review_unavailable
+		FROM chain JOIN runs r ON r.id=chain.run_id
+		JOIN messages first_input ON first_input.id=r.first_message_id
+		LEFT JOIN messages answer ON answer.id=r.result_message_id AND answer.conversation_id=r.conversation_id
+		ORDER BY first_input.seq,r.id`, conversation.WorkspaceID, conversation.ID, origins).Scan(&executions).Error; err != nil {
+		return err
+	}
+
+	for _, execution := range executions {
+		state := progress[execution.CommentRoute]
+		if state != nil {
+			state.record(execution)
+		}
+	}
+	for _, route := range routes {
+		state := progress[route.CommentRoute]
+		reply := state.reply
+		switch {
+		case state.waiting || state.running:
+			if state.waiting {
+				reply.Status = "waiting"
+			} else {
+				reply.Status = "running"
+			}
+			reply.MessageID, reply.Body, reply.Error, reply.CreatedAt = "", "", "", 0
+		case conversation.IssueStatus == "closed" && (reply.Status == "pending" || state.reviewUnavailable):
+			reply.Status = "cancelled"
+			reply.MessageID, reply.Body, reply.Error, reply.CreatedAt = "", "", "", 0
+		case state.reviewUnavailable:
+			reply.Status = "failed"
+			reply.MessageID, reply.Body, reply.Error, reply.CreatedAt = "", "", "", 0
+		}
+		i := positions[route.OriginID]
+		items[i].Replies = append(items[i].Replies, reply)
+	}
+	return nil
+}
+
+func (state *commentProgress) record(execution commentExecution) {
+	state.reviewUnavailable = state.reviewUnavailable || (execution.Status == "completed" && execution.ReviewUnavailable)
+	switch {
+	case execution.Status == "waiting":
+		state.waiting = true
+	case execution.Status == "running" || (execution.Status == "completed" && execution.AwaitingReview):
+		state.running = true
+	case !execution.Delegated || execution.Status != "completed":
+		state.reply.Status = execution.Status
+		state.reply.MessageID = execution.MessageID
+		state.reply.Body = execution.Body
+		state.reply.Error = execution.Error
+		state.reply.CreatedAt = execution.CreatedAt
+	}
+}
+
+// IsCommentDelivery walks back from a child report to the inputs of the
+// requesting manager. A comment response is already included in the activity.
+func (s *Service) IsCommentDelivery(ctx context.Context, tx *gorm.DB, conversation, message, agent string) (bool, error) {
+	var count int64
+	err := database.Row(ctx, tx, `
+		WITH RECURSIVE ancestors(message_id) AS (
+			SELECT id FROM messages WHERE id=? AND workspace_id=? AND conversation_id=?
+			UNION
+			SELECT i.message_id FROM ancestors a
+			JOIN conversation_run_delegations d ON d.report_message_id=a.message_id
+			JOIN runs r ON r.id=d.parent_run_id AND r.agent_id=?
+			JOIN run_inputs i ON i.run_id=r.id
+		)
+		SELECT COUNT(*) FROM ancestors a JOIN issue_updates u ON u.conversation_message_id=a.message_id`,
+		message, workspace.ID(ctx), conversation, agent).Scan(&count)
+	return count > 0, err
+}

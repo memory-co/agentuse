@@ -65,6 +65,7 @@ type runService interface {
 }
 
 type issueLifecycle interface {
+	IsCommentDelivery(context.Context, *gorm.DB, string, string, string) (bool, error)
 	RecordConversationActivity(context.Context, *gorm.DB, agentuse.Message) error
 	DeleteConversation(context.Context, agentuse.User, string, bool) error
 	SetConversationClosed(context.Context, agentuse.User, string, bool) (agentuse.Conversation, bool, error)

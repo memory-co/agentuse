@@ -124,9 +124,11 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const rootID = conversation?.parent_conversation_id || conversation?.id || '';
   const members = useConversationMembers(rootID);
   const canManage = useCanManageConversation(conversation);
+  const isMember = members.data?.some(member => member.user_id === sender);
+  const canWriteConversation = canManage || isMember;
   const isHelp = !!helpRoute(useAppPath().split('?')[0]);
   const readingInbox = q.isSuccess && id === rootID && !issueView && !isHelp && selectedRound === undefined && !selectedMessage
-    && members.data?.some(member => member.user_id === sender);
+    && isMember;
   useMarkInboxRead(readingInbox ? id : undefined, q.data?.messages.slice(-1)[0]?.seq ?? 0);
   const issueId = q.data?.conversation.issue_id;
   const linkedIssue = useIssue(issueView && !issueDetail ? issueId ?? 0 : 0);
@@ -295,9 +297,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
         <div ref={bottom} />
       </div>
     </div>)}
-    {selectedRound === undefined && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", columnWidth, issueView && !detail && "hidden")}>
+    {!issueView && selectedRound === undefined && canWriteConversation && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", columnWidth)}>
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
-      {issueView && reply.isSuccess && <p role="status" className="mb-2 text-xs text-muted-foreground">{t('issue.sent')}</p>}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`}
         allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={availableAgents} users={members.data}
         placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}
@@ -318,7 +319,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
      </div>
    </aside>}
    <FileManager open={filesOpen} onOpenChange={setFilesOpen} conversation={id}
-     selected={selectedFile} onSelect={setSelectedFile} onAttach={attachFile} busy={reply.isPending} readOnly={selectedRound !== undefined}
+     selected={selectedFile} onSelect={setSelectedFile} onAttach={attachFile} busy={reply.isPending} readOnly={selectedRound !== undefined || !canWriteConversation}
      getReturnFocus={() => fileReturnFocus.current?.isConnected ? fileReturnFocus.current : false}
      referenced={new Set(messages.flatMap(message => message.attachments.map(file => file.id)))} />
    </div>

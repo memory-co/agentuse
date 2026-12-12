@@ -20,10 +20,16 @@
 
 创建时将发起账号写入 `issues.owner`，API 的 `created_by` 始终取该值。创建人或工作区管理员可添加和移除关注人，每位关注人可以修改自己的通知范围或取消关注。能查看条目的成员可以自行关注。新增关注从后续活动开始。
 
-- `updates` 在发布或编辑进展（Update）时生成提醒。
-- `conversation` 也接收关联会话中新保存的消息提醒，包括智能体回复。有会话访问权限的关注人才会收到这类提醒，自己发送的消息沿用会话收件箱的规则。
+- `updates` 接收新增评论以及进展发布或编辑的提醒。
+- `conversation` 同时接收关联会话的新消息提醒，包括智能体回复。自己发出的内容沿用收件箱规则。
 
-关注人可以读取条目和发布的进展。会话正文、引用消息和预览继续按会话权限读取。条目关注提醒在收件箱的「关注动态」中显示，每种活动单独记录未读进度。保存进展或消息时在同一事务内更新收件记录，浏览器通过已有 WebSocket 收到刷新提示。离开工作区时清理该成员的关注记录。
+工作区成员都可以读取条目、动态、关联会话及其子会话，也可以发表评论。编辑条目正文、管理标签和绑定会话继续按条目创建者与工作区管理员权限执行。条目关注提醒在收件箱的「关注动态」中显示，按活动类型记录未读进度。动态或消息与收件记录在同一事务中保存，提交后通过 WebSocket 提示浏览器刷新。离开工作区时清理对应的关注记录。
+
+### 动态与评论
+
+「动态」按顺序展示进展和评论。普通评论只写入条目动态，任何条目都可以发表评论。已绑定会话的开放条目支持在评论中 @ 可用的智能体。服务端在同一事务中保存评论和关联会话消息，通过既有的会话调度执行智能体。客户端可以用同一个评论 ID 重试发布。
+
+智能体的回复按话题显示在发起评论下方，并链接到会话中的原消息。单体模式使用接收评论的 Run 的最终回复。协作模式沿委派的子轮次和管理者接收的回报继续追踪，等管理者汇总完成后展示最终回复。历史进展、引用和序号继续保留。[评论发布](../../../server/internal/service/item/comments.go) · [回复关联](../../../server/internal/service/item/comment_replies.go)
 
 ### 标签
 
@@ -42,7 +48,7 @@
 | [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(workspace_id, item_id, tag_id)` | 条目和标签的多对多关联 |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | 正文版本与作者、来源消息 |
-| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`、`(issue_id, seq)` | 有序进展及发布、编辑记录 |
+| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`、`(issue_id, seq)`、`kind`、`conversation_message_id` | 有序进展和评论，带智能体的评论引用会话消息 |
 | [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`、`position` | 进展引用的原消息与顺序 |
 
 正文修改基于当前版本号。活动根协作 Run 可发布进展并引用已保存的会话消息。
@@ -60,7 +66,8 @@
 | 标签目录与标记 | `GET /{item_code}/tags`、`PUT /{item_code}/{issue_id}/tags`（提交 `name`）、`DELETE /{item_code}/{issue_id}/tags/{tag_id}` |
 | 查询和修改关联 | `GET /{item_code}/{issue_id}/relations`、`PUT` 或 `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
 | 绑定会话与反查 | `PUT /{item_code}/{issue_id}/conversation`、`GET /conversations/{id}/issue` |
-| 正文、消息和进展 | 在 `/{item_code}/{issue_id}` 下使用 `/body`、`/versions`、`/messages` 和 `/updates` |
+| 发表评论 | `POST /{item_code}/{issue_id}/comments`，提交 `body`，可带 `id` 和 `to_agent_ids` |
+| 正文、消息和动态 | 在 `/{item_code}/{issue_id}` 下使用 `/body`、`/versions`、`/messages` 和 `/updates` |
 | 关闭、重开和软删除 | `POST /{item_code}/{issue_id}/close`、`POST /{item_code}/{issue_id}/reopen`、`DELETE /{item_code}/{issue_id}` |
 
 [条目使用说明](../../server/issues/use/readme.md) · [工作空间服务](../workspaceService/readme.md) · [API 文档](../../server/api.md)

@@ -92,14 +92,6 @@ func (s *Service) SetFollower(ctx context.Context, user sdk.User, id int64, foll
 	return nil
 }
 
-func isFollower(ctx context.Context, db *gorm.DB, user sdk.User, item models.Issue) (bool, error) {
-	var count int64
-	err := db.WithContext(ctx).Table("item_followers f").
-		Joins("JOIN workspace_members wm ON wm.workspace_id=f.workspace_id AND wm.user_id=f.user_id").
-		Where("f.workspace_id=? AND f.item_id=? AND f.user_id=?", item.WorkspaceID, item.IssueID, user.ID).Count(&count).Error
-	return count != 0, err
-}
-
 func (s *Service) RemoveWorkspaceFollower(ctx context.Context, tx *gorm.DB, workspaceID, userID string) error {
 	return tx.WithContext(ctx).Delete(&models.ItemFollower{}, "workspace_id=? AND user_id=?", workspaceID, userID).Error
 }

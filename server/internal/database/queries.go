@@ -91,6 +91,11 @@ const ConversationMembership = `EXISTS (SELECT 1 FROM conversation_member cm
 	JOIN workspace_members wm ON wm.workspace_id=cm.workspace_id AND wm.user_id=cm.user_id
 	WHERE cm.workspace_id=conversations.workspace_id AND cm.conversation_id=COALESCE(conversations.parent_conversation_id,conversations.id) AND cm.user_id=?)`
 
+// ConversationLinkedItem is evaluated against the conversation root.
+const ConversationLinkedItem = `EXISTS (SELECT 1 FROM issues i
+	WHERE i.workspace_id=conversations.workspace_id AND i.deleted_at IS NULL
+	AND i.conversation_id=COALESCE(conversations.parent_conversation_id,conversations.id))`
+
 const MessageCols = `SELECT id,conversation_id,author_role,content,created_at,COALESCE(author_agent_id,''),CASE WHEN author_role='agent' THEN COALESCE((SELECT name FROM agent_versions WHERE id=messages.author_agent_version_id),'') WHEN author_role='child_conversation' THEN COALESCE((SELECT title FROM conversations WHERE id=messages.author_conversation_id),'') ELSE COALESCE((SELECT name FROM users WHERE id=messages.author_user_id),'') END,to_agent_ids,to_user_ids,COALESCE(author_user_id,''),COALESCE(reply_to_message_id,''),COALESCE(author_agent_version_id,''),seq,attachments,COALESCE(author_conversation_id,''),COALESCE(author_round_seq,0),agent_targets,workspace_id FROM messages`
 
 const GetConversationClause = ` WHERE id = ?`

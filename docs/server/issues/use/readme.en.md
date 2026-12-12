@@ -1,7 +1,7 @@
 ## Manage items
 
-1. Open an item from the list or board to review its goal, body versions, and updates. Use the new-item button to create one. The sidebar shows the workspace's configured name, such as Issue or Requirement.
-2. Select **Conversation** beside the title to view or bind a conversation on the same page. Messages sent from a bound item appear in that conversation.
+1. Open an item from the list or board to review its goal, body versions, and activity. Use the new-item button to create one. The sidebar shows the workspace's configured name, such as Issue or Requirement.
+2. Select **Conversation** beside the title to view or bind a conversation on the same page. Use **Activity** to post a comment. Plain comments stay on the item. On an open item with a linked conversation, mention an available agent with @. The comment also appears in the conversation, and the agent’s final answer appears under the comment.
 3. Open the **Related** tab and enter another item's ID to link it. The items keep their own state and conversations.
 4. View and manage followers below the item properties. On a narrow screen, expand the properties section.
 5. The list shows its active filters. Open **Filter** to add conditions for the creator, follower, conversation member, status, execution status, or tag. An issue matches when it meets all conditions in any one group. Select **Add OR group** to add another group, then select **Done** to apply. Review the groups in the save dialog before saving a view with those filters and the current layout.

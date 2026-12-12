@@ -20,10 +20,16 @@ Item IDs are random eight-digit numbers. The primary key prevents collisions, an
 
 Creation records the initiating account in `issues.owner`. The API returns that account as `created_by`. The creator or a workspace administrator can add and remove followers. Anyone who can read the item may follow it, and each follower can choose their own level or unfollow. New follows receive activity from that point forward.
 
-- `updates` alerts the follower when a progress update is published or edited.
-- `conversation` also alerts the follower when a new message is saved in the linked conversation, including agent replies. Conversation alerts require access to that conversation and skip messages the follower sent.
+- `updates` alerts the follower when a comment is posted or a progress update is published or edited.
+- `conversation` also alerts the follower when a new message is saved in the linked conversation, including agent replies. Alerts follow the inbox rules for the sender’s own activity.
 
-Followers can read the item and its published updates. Conversation access still controls message content, source references, and previews. Followed activity appears in the inbox with a separate read cursor for each kind of activity. Activity is recorded in the same transaction as the update or message, and the existing browser WebSocket signals clients to refresh. Removing a workspace member clears their follows in that workspace.
+Workspace members can read items, activity, linked conversations, and their children. They can also post comments. Editing the item body, managing tags, and binding a conversation follow the existing rules for item creators and workspace administrators. Followed activity appears in the inbox with a separate read cursor for each activity type. The activity and inbox entry are saved in the same transaction, and the browser receives a WebSocket notification after commit. Removing a workspace member clears their follows in that workspace.
+
+### Activity and comments
+
+Activity shows progress updates and comments in sequence. Anyone in the workspace can post a comment on any item. Plain comments are saved to the item only. On an open item with a linked conversation, members can mention an available agent. The server writes the comment and its conversation message in one transaction, then dispatches the message through the existing conversation flow. Clients can reuse the comment ID on retry.
+
+The final agent answer appears under its originating comment and links to the original conversation message. Single mode uses the result of the run that accepted the comment. Collaborative mode follows delegated child rounds and the manager runs that receive their reports, then shows the final reviewed answer. Existing progress updates, citations, and sequences are preserved. [Comment creation](../../../server/internal/service/item/comments.go) · [Reply links](../../../server/internal/service/item/comment_replies.go)
 
 ### Tags
 
@@ -42,7 +48,7 @@ A list condition uses `field: "tag"` and a tag ID. The server applies both item 
 | [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(workspace_id, item_id, tag_id)` | Many-to-many item assignments |
 | [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | Body revisions with authors and source messages |
-| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)` | Ordered progress and publication metadata |
+| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)`, `kind`, `conversation_message_id` | Ordered progress updates and comments, with a message reference for agent mentions |
 | [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`, `position` | Source messages cited by updates and their ordering |
 
 Body edits use the current version number. An active root collaborative Run can publish updates that cite saved conversation messages.
@@ -60,7 +66,8 @@ Use the prefix `/api/workspaces/{workspace_id}`. Substitute the workspace code f
 | List and apply tags | `GET /{item_code}/tags`, `PUT /{item_code}/{issue_id}/tags` with `name`, `DELETE /{item_code}/{issue_id}/tags/{tag_id}` |
 | Read or change relations | `GET /{item_code}/{issue_id}/relations`, `PUT` or `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
 | Bind or find a conversation | `PUT /{item_code}/{issue_id}/conversation`, `GET /conversations/{id}/issue` |
-| Body, messages, and updates | `/body`, `/versions`, `/messages`, and `/updates` under `/{item_code}/{issue_id}` |
+| Post a comment | `POST /{item_code}/{issue_id}/comments` with `body` and optional `id` and `to_agent_ids` |
+| Body, messages, and activity | `/body`, `/versions`, `/messages`, and `/updates` under `/{item_code}/{issue_id}` |
 | Close, reopen, or soft-delete | `POST /{item_code}/{issue_id}/close`, `POST /{item_code}/{issue_id}/reopen`, `DELETE /{item_code}/{issue_id}` |
 
 [Using items](../../server/issues/use/readme.en.md) · [Workspace service](../workspaceService/readme.en.md) · [API reference](../../server/api.md)

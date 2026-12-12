@@ -154,16 +154,36 @@ type IssueUpdateSource struct {
 	Preview    string `json:"preview,omitempty"`
 }
 
+type CreateItemCommentRequest struct {
+	ID         string   `json:"id,omitempty" format:"uuid"`
+	Body       string   `json:"body"`
+	ToAgentIDs []string `json:"to_agent_ids,omitempty"`
+}
+
+type ItemCommentReply struct {
+	AgentID   string `json:"agent_id"`
+	AgentName string `json:"agent_name"`
+	Status    string `json:"status" enum:"pending,running,waiting,completed,failed,cancelled"`
+	MessageID string `json:"message_id,omitempty"`
+	Body      string `json:"body,omitempty"`
+	Error     string `json:"error,omitempty"`
+	CreatedAt int64  `json:"created_at,omitempty"`
+}
+
 type IssueUpdate struct {
-	WorkspaceID string              `json:"workspace_id,omitempty"`
-	ID          string              `json:"update_id"`
-	Seq         int64               `json:"seq"`
-	Summary     string              `json:"summary"`
-	PublishedBy string              `json:"published_by"`
-	UpdatedBy   string              `json:"updated_by"`
-	PublishedAt int64               `json:"published_at"`
-	UpdatedAt   int64               `json:"updated_at"`
-	Sources     []IssueUpdateSource `json:"sources" nullable:"false"`
+	Kind                  string              `json:"kind" enum:"update,comment"`
+	AuthorName            string              `json:"author_name,omitempty"`
+	ConversationMessageID string              `json:"conversation_message_id,omitempty"`
+	Replies               []ItemCommentReply  `json:"replies,omitempty"`
+	WorkspaceID           string              `json:"workspace_id,omitempty"`
+	ID                    string              `json:"update_id"`
+	Seq                   int64               `json:"seq"`
+	Summary               string              `json:"summary"`
+	PublishedBy           string              `json:"published_by"`
+	UpdatedBy             string              `json:"updated_by"`
+	PublishedAt           int64               `json:"published_at"`
+	UpdatedAt             int64               `json:"updated_at"`
+	Sources               []IssueUpdateSource `json:"sources" nullable:"false"`
 }
 
 type IssueUpdatePage struct {
@@ -198,6 +218,11 @@ func (c *Client) ListIssueVersions(ctx context.Context, id, before int64) (out I
 
 func (c *Client) EditIssueBody(ctx context.Context, id int64, input IssueBodyRequest) (out IssueVersion, err error) {
 	err = c.do(ctx, "", "PATCH", fmt.Sprintf("/api/issues/%d/body", id), input, &out)
+	return
+}
+
+func (c *Client) CreateItemComment(ctx context.Context, itemID int64, request CreateItemCommentRequest) (out IssueUpdate, err error) {
+	err = c.do(ctx, "", "POST", fmt.Sprintf("/api/issues/%d/comments", itemID), request, &out)
 	return
 }
 

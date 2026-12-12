@@ -7,6 +7,7 @@ import type { IssueViewFilters } from '@/services/views';
 export type ItemTag = components['schemas']['ItemTag'];
 export type Issue = components['schemas']['Issue'];
 export type IssueDetail = components['schemas']['IssueDetail'];
+export type CreateItemComment = components['schemas']['CreateItemCommentRequest'];
 export type IssueUpdate = components['schemas']['IssueUpdate'];
 const key = (id: number) => ['issues', 'detail', id] as const;
 const issuePath = (id: number) => ({ issue_id: String(id) });
@@ -75,6 +76,19 @@ export function useIssueUpdates(id: number, enabled: boolean) {
     getNextPageParam: last => last.next_cursor,
     enabled,
     refetchOnWindowFocus: false,
+  });
+}
+
+export function useCreateItemComment(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateItemComment) => apiData(api.POST('/api/issues/{issue_id}/comments', {
+      params: { path: issuePath(id) }, body,
+    })),
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: key(id) }),
+      client.invalidateQueries(itemInboxQuery),
+    ]),
   });
 }
 

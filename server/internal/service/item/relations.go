@@ -14,17 +14,12 @@ import (
 
 type listRow struct {
 	models.Issue
-	Execution              string
-	ConversationAccessible bool
+	Execution string
 }
 
 func (row listRow) view() sdk.Issue {
 	item := view(row.Issue)
-	if row.ConversationAccessible {
-		item.Execution = row.Execution
-	} else {
-		item.ConversationID = ""
-	}
+	item.Execution = row.Execution
 	return item
 }
 
@@ -33,15 +28,11 @@ const hasItemFollow = `EXISTS (SELECT 1 FROM item_followers f
 const hasConversationMembership = `EXISTS (SELECT 1 FROM conversation_member cm
 	WHERE cm.workspace_id=i.workspace_id AND cm.conversation_id=COALESCE(c.parent_conversation_id,c.id) AND cm.user_id=?)`
 
-func (s *Service) visibleItems(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
-	query := db.WithContext(ctx).Table("issues i").
+func (s *Service) visibleItems(ctx context.Context, db *gorm.DB) *gorm.DB {
+	return db.WithContext(ctx).Table("issues i").
 		Joins("LEFT JOIN conversations c ON c.id=i.conversation_id AND c.workspace_id=i.workspace_id").
-		Where("i.workspace_id=? AND i.deleted_at IS NULL", workspace.ID(ctx))
-	if user.IsAdmin() {
-		return query.Select("i.*, COALESCE(c.status,'') AS execution, 1 AS conversation_accessible")
-	}
-	return query.Select("i.*, COALESCE(c.status,'') AS execution, CASE WHEN "+hasConversationMembership+" THEN 1 ELSE 0 END AS conversation_accessible", user.ID).
-		Where("(i.owner=? OR "+hasConversationMembership+" OR "+hasItemFollow+")", user.ID, user.ID, user.ID)
+		Where("i.workspace_id=? AND i.deleted_at IS NULL", workspace.ID(ctx)).
+		Select("i.*, COALESCE(c.status,'') AS execution")
 }
 
 func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.Issue, error) {
@@ -52,7 +43,7 @@ func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.I
 		Select("CASE WHEN item_id=? THEN related_item_id ELSE item_id END", id).
 		Where("workspace_id=? AND deleted_at IS NULL AND (item_id=? OR related_item_id=?)", workspace.ID(ctx), id, id)
 	var rows []listRow
-	if err := s.visibleItems(ctx, s.DB, user).Where("i.issue_id IN (?)", other).
+	if err := s.visibleItems(ctx, s.DB).Where("i.issue_id IN (?)", other).
 		Order("i.issue_id DESC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}

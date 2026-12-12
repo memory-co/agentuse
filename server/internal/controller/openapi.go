@@ -324,9 +324,10 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/issues/inbox", "list-item-inbox", "读取我关注的条目动态", "item", user, nil, []agentuse.ItemInboxEntry{}, 200, s.handleItemInbox)
 	bind("PUT", "/api/issues/{issue_id}/inbox/read", "read-item-inbox", "标记已查看的条目动态", "item", user, agentuse.ReadItemInboxRequest{}, nil, 204, s.handleReadItemInbox)
 
+	bind("POST", "/api/issues/{issue_id}/comments", "create-item-comment", "发布条目评论并可在绑定对话中调用智能体", "item", user, agentuse.CreateItemCommentRequest{}, agentuse.IssueUpdate{}, 201, s.handleItemComment)
 	bind("GET", "/api/issues/{issue_id}/messages", "list-issue-source-messages", "读取最近会话消息 ID 和简短预览", "item", conversation, nil, []agentuse.IssueUpdateSource{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取条目更新", "item", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定条目更新", "item", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
+	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取条目动态", "item", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
+	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定条目动态", "item", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
 	issueCoordinator := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅绑定会话的协调 Agent 可调用。"}
 	bind("POST", "/api/issues/{issue_id}/updates", "publish-issue-update", "发布条目更新并引用原消息", "item", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 201, s.handleIssue)
 	bind("PATCH", "/api/issues/{issue_id}/updates/{update_id}", "edit-issue-update", "修改原条目更新", "item", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 200, s.handleIssue)
