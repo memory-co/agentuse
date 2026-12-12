@@ -10,16 +10,13 @@ import type { IssueFilterCondition, IssueViewFilters } from '@/services/views';
 const fieldLabels = {
   created_by: 'item.creator',
   follower: 'item.followers',
-  conversation_member: 'issue.filterConversationMember',
   status: 'issue.status',
-  execution: 'issue.execution',
   tag: 'item.tag',
 } as const;
 const statusOptions = [
   { value: 'open', label: 'issue.open' },
   { value: 'closed', label: 'issue.closed' },
 ] as const;
-const executionOptions = [{ value: 'waiting', label: 'v4.waiting' }] as const;
 const emptyCondition: IssueFilterCondition = { field: 'created_by', value: '' };
 const chipClass = 'h-auto min-h-5 max-w-full border-transparent bg-muted font-normal whitespace-normal text-muted-foreground [overflow-wrap:anywhere]';
 
@@ -36,8 +33,7 @@ export function IssueFilterChips({ filters, personNames, tagNames, showEmpty = f
     {groupIndex > 0 && <span className="shrink-0 px-0.5">{t('issue.filterOr')}</span>}
     <div className={group.length > 1 ? 'flex min-w-0 flex-wrap items-center gap-1 rounded-lg border px-1 py-0.5' : 'flex min-w-0'}>
       {group.map(({ field, value }, conditionIndex) => {
-        const option = field === 'status' ? statusOptions.find(item => item.value === value)
-          : field === 'execution' ? executionOptions.find(item => item.value === value) : undefined;
+        const option = field === 'status' ? statusOptions.find(item => item.value === value) : undefined;
         const names = field === 'tag' ? tagNames : personNames;
         const label = option ? t(option.label) : names.get(value) ?? value;
         return <div key={conditionIndex} className="flex min-w-0 max-w-full items-center gap-1">
@@ -85,9 +81,7 @@ export function IssueFilterBar({ filters, personNames, tagNames, onChange, resul
     tag: Array.from(tagNames, ([value, label]) => ({ value, label })),
     created_by: people,
     follower: people,
-    conversation_member: people,
     status: statusOptions.map(({ value, label }) => ({ value, label: t(label) })),
-    execution: executionOptions.map(({ value, label }) => ({ value, label: t(label) })),
   };
   const count = filters.reduce((total, group) => total + group.length, 0);
   const complete = draft.every(group => group.every(condition => condition.value !== ''));

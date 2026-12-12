@@ -25,14 +25,12 @@ func (row listRow) view() sdk.Issue {
 
 const hasItemFollow = `EXISTS (SELECT 1 FROM item_followers f
 	WHERE f.workspace_id=i.workspace_id AND f.item_id=i.issue_id AND f.user_id=?)`
-const hasConversationMembership = `EXISTS (SELECT 1 FROM conversation_member cm
-	WHERE cm.workspace_id=i.workspace_id AND cm.conversation_id=COALESCE(c.parent_conversation_id,c.id) AND cm.user_id=?)`
 
 func (s *Service) visibleItems(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Table("issues i").
-		Joins("LEFT JOIN conversations c ON c.id=i.conversation_id AND c.workspace_id=i.workspace_id").
 		Where("i.workspace_id=? AND i.deleted_at IS NULL", workspace.ID(ctx)).
-		Select("i.*, COALESCE(c.status,'') AS execution")
+		Select(`i.*, COALESCE((SELECT c.status FROM conversations c
+			WHERE c.id=i.conversation_id AND c.workspace_id=i.workspace_id),'') AS execution`)
 }
 
 func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.Issue, error) {

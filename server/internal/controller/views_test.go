@@ -71,8 +71,12 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		t.Fatalf("list both navigation slots = %d %+v", status, navigation)
 	}
 
-	const issueConfig = `{"scope":"mine","status":"open","layout":"board","execution":"waiting"}`
-	normalized := `{"layout":"board","filters":[[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"},{"field":"execution","value":"waiting"}]]}`
+	var initial []sdk.View
+	if status := e.req(adminToken, "GET", issuePath, nil, &initial).StatusCode; status != http.StatusOK || len(initial) != 0 {
+		t.Fatalf("new account must start with no item views: %d %+v", status, initial)
+	}
+	const issueConfig = `{"scope":"mine","status":"open","layout":"board"}`
+	normalized := `{"layout":"board","filters":[[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}]]}`
 	saveIssue := func(name string, shared bool) sdk.View {
 		t.Helper()
 		input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: name, Public: shared, Config: json.RawMessage(issueConfig)}
@@ -121,6 +125,10 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		`{"kind":"issue","name":"View","config":{"items":[]}}`,
 		`{"kind":"issue","name":"View","config":{"status":"all","layout":"list","follower":"$me"}}`,
 		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[]]}}`,
+		`{"kind":"issue","name":"View","config":{"layout":"list","conversation_member":"` + admin.ID + `"}}`,
+		`{"kind":"issue","name":"View","config":{"layout":"list","execution":"waiting"}}`,
+		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"execution","value":"waiting"}]]}}`,
+		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"conversation_member","value":"` + admin.ID + `"}]]}}`,
 		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"follower","value":"$me"}]]}}`,
 		`{"kind":"issue","key":"mobile","name":"View","config":` + issueConfig + `}`,
 		`{"kind":"unknown","config":{}}`,
@@ -210,7 +218,11 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 			t.Errorf("PATCH %s = %d, want 404", attempt.path, status)
 		}
 	}
-	for _, invalid := range []string{`{}`, `{"filters":null}`, `{"filters":[[]]}`, `{"filters":[],"layout":"list"}`} {
+	for _, invalid := range []string{
+		`{}`, `{"filters":null}`, `{"filters":[[]]}`, `{"filters":[],"layout":"list"}`,
+		`{"filters":[[{"field":"execution","value":"waiting"}]]}`,
+		`{"filters":[[{"field":"conversation_member","value":"` + admin.ID + `"}]]}`,
+	} {
 		if status := e.code(adminToken, http.MethodPatch, endpoint, invalid); status != http.StatusBadRequest {
 			t.Errorf("PATCH %s = %d, want 400", invalid, status)
 		}

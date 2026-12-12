@@ -84,6 +84,16 @@ export function workspaceHref(route: string, id = currentWorkspaceID()) {
   return `/${id}${itemPath(route.replace(/^\/explore(?=\/|\?|$)/, '/explorer'), id)}`;
 }
 
+// Keep the list view when following item links. The detail tab uses its own "view" parameter.
+export function issueHref({ id, update, viewKey = new URLSearchParams(location.search).get('view_key') ?? '' }: {
+  id?: number; update?: string; viewKey?: string;
+} = {}) {
+  const query = new URLSearchParams();
+  if (viewKey) query.set('view_key', viewKey);
+  if (update) query.set('update', update);
+  return workspaceHref('/issues' + (id ? '/' + id : '') + (query.size ? '?' + query : ''));
+}
+
 export function canonicalItemHref(path: string) {
   const id = workspacePrefix.exec(path)?.[1];
   const route = workspaceRoute(path);

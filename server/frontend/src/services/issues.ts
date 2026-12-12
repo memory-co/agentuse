@@ -12,9 +12,10 @@ export type IssueUpdate = components['schemas']['IssueUpdate'];
 const key = (id: number) => ['issues', 'detail', id] as const;
 const issuePath = (id: number) => ({ issue_id: String(id) });
 
-export function useIssues(filter: IssueViewFilters) {
+export function useIssues(filter: IssueViewFilters, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: ['issues', 'list', filter],
+    enabled,
     queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues', {
       params: { query: { filters: filter.length ? JSON.stringify(filter) : undefined, before: pageParam } },
       signal,

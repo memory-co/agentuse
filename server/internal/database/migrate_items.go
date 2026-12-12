@@ -1,6 +1,8 @@
 package database
 
 import (
+	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -75,6 +77,59 @@ func migrateItems(db *gorm.DB) error {
 	}
 	if !m.HasIndex(&models.Issue{}, "issues_workspace_active") {
 		return db.Exec("CREATE INDEX issues_workspace_active ON issues (workspace_id,deleted_at,issue_id)").Error
+	}
+	return nil
+}
+
+// Remove conversation conditions once, including from views saved before filter groups.
+func migrateItemViewFilters(db *gorm.DB) error {
+	var views []models.View
+	if err := db.Where("kind = ?", "issue").Find(&views).Error; err != nil {
+		return err
+	}
+	for _, view := range views {
+		var config map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(view.Config), &config); err != nil {
+			return err
+		}
+		changed := config["execution"] != nil || config["conversation_member"] != nil
+		delete(config, "execution")
+		delete(config, "conversation_member")
+		if raw := config["filters"]; raw != nil {
+			var groups [][]map[string]string
+			if err := json.Unmarshal(raw, &groups); err != nil {
+				return err
+			}
+			kept := groups[:0]
+			for _, group := range groups {
+				conditions := slices.DeleteFunc(group, func(c map[string]string) bool {
+					return c["field"] == "conversation_member" || c["field"] == "execution"
+				})
+				changed = changed || len(conditions) != len(group)
+				if len(conditions) != 0 {
+					kept = append(kept, conditions)
+				}
+			}
+			if len(kept) == 0 {
+				delete(config, "filters")
+			} else {
+				filters, err := json.Marshal(kept)
+				if err != nil {
+					return err
+				}
+				config["filters"] = filters
+			}
+		}
+		if !changed {
+			continue
+		}
+		updated, err := json.Marshal(config)
+		if err != nil {
+			return err
+		}
+		if err := db.Model(&view).UpdateColumn("config", models.JSON(updated)).Error; err != nil {
+			return err
+		}
 	}
 	return nil
 }

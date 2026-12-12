@@ -1,4 +1,4 @@
-import { workspaceHref } from '@/lib/workspace';
+import { issueHref, workspaceHref } from '@/lib/workspace';
 import { useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronDown, GitBranch, MessageSquare, Users } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -24,7 +24,7 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
       <span>{item.published_by}</span>
       <time>{fmtTime(item.published_at)}</time>
       {item.updated_at !== item.published_at && <span>{t('issue.updatedAt')} {fmtTime(item.updated_at)}</span>}
-      <a href={workspaceHref(`/issues/${issueId}?update=${encodeURIComponent(item.update_id)}`)} className="ml-auto underline">{t('issue.updateLink')}</a>
+      <a href={issueHref({ id: issueId, update: item.update_id })} className="ml-auto underline">{t('issue.updateLink')}</a>
     </div>
     <Markdown density="compact">{item.summary}</Markdown>
     <ul className="grid gap-1 text-xs">{item.sources.map(source => <li key={source.message_id}>
@@ -197,7 +197,7 @@ function IssueActivity({ issue, selectedUpdate }: { issue: Issue; selectedUpdate
   const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items).reverse() ?? [];
   const timelineQuery = selectedUpdate ? update : updates;
   return <div className="grid min-w-0 gap-3">
-    {selectedUpdate && <a className="justify-self-end text-xs text-link underline" href={workspaceHref(`/issues/${issue.issue_id}`)}>{t('issue.allUpdates')}</a>}
+    {selectedUpdate && <a className="justify-self-end text-xs text-link underline" href={issueHref({ id: issue.issue_id })}>{t('issue.allUpdates')}</a>}
     {!selectedUpdate && updates.hasNextPage && <Button variant="outline" size="sm" className="justify-self-center" disabled={updates.isFetchingNextPage} onClick={() => void updates.fetchNextPage()}>{t('issue.earlierActivity')}</Button>}
     {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
       ? timeline.map(item => item.kind === 'comment'

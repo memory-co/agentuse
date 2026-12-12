@@ -41,10 +41,18 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	for key := range q {
+		switch key {
+		case "before", "scope", "status", "created_by", "follower", "match_any_person", "filters":
+		default:
+			writeErr(w, http.StatusBadRequest, "unknown query parameter: "+key)
+			return
+		}
+	}
 	filter := itemservice.ListFilter{
-		Scope: q.Get("scope"), Status: q.Get("status"), Execution: q.Get("execution"),
+		Scope: q.Get("scope"), Status: q.Get("status"),
 		IssuePeopleFilter: sdk.IssuePeopleFilter{
-			CreatedBy: q.Get("created_by"), Follower: q.Get("follower"), ConversationMember: q.Get("conversation_member"),
+			CreatedBy: q.Get("created_by"), Follower: q.Get("follower"),
 		},
 	}
 	if raw := q.Get("filters"); raw != "" {
@@ -61,8 +69,7 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if (filter.Scope != "" && filter.Scope != "all" && filter.Scope != "mine" && filter.Scope != "participating") ||
-		(filter.Status != "" && filter.Status != "all" && filter.Status != "open" && filter.Status != "closed") ||
-		(filter.Execution != "" && filter.Execution != "all" && filter.Execution != "waiting") {
+		(filter.Status != "" && filter.Status != "all" && filter.Status != "open" && filter.Status != "closed") {
 		writeErr(w, 400, "invalid issue filter")
 		return
 	}

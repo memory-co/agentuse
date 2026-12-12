@@ -1,4 +1,4 @@
-import { navigate, useWorkspaceID, workspaceHref } from '@/lib/workspace';
+import { issueHref, navigate, workspaceHref } from '@/lib/workspace';
 import { useRef, useState, type FormEvent } from 'react';
 import { Copy, Ellipsis, Plus, Trash2 } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
@@ -33,7 +33,7 @@ export function IssueLinks({ issues, onUnlink, disabled }: {
   const t = useT();
   return <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card ring-1 ring-border">
     {issues.map(issue => <li key={issue.issue_id} className="flex items-center gap-1 pr-2">
-      <a href={workspaceHref(`/issues/${issue.issue_id}`)} className="flex min-h-12 flex-wrap items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+      <a href={issueHref({ id: issue.issue_id })} className="flex min-h-12 flex-wrap items-center gap-2 px-3.5 py-2.5 transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">#{issue.issue_id}</span>
         <span className="min-w-0 flex-1 break-words text-sm font-medium">{issue.title || `#${issue.issue_id}`}</span>
         <IssueLabel issue={issue} />
@@ -52,7 +52,7 @@ function CreateIssueForm({ onClose }: { onClose: () => void }) {
     event.preventDefault();
     create.mutate({ title, body }, { onSuccess: ({ issue }) => {
       onClose();
-      navigate(workspaceHref(`/issues/${issue.issue_id}`));
+      navigate(issueHref({ id: issue.issue_id }));
     } });
   }
   return <form onSubmit={submit} className="grid gap-3 rounded-lg border p-4">
@@ -70,11 +70,10 @@ function CreateIssueForm({ onClose }: { onClose: () => void }) {
   </form>;
 }
 
-type IssueView = Omit<SavedIssueView, 'owner'> & { owner?: string };
 type IssueViewDraft = {
   config: IssueViewConfig;
   name: string;
-  title: 'v4.saveViewAs' | 'v4.copyView';
+  title: 'v4.savedView' | 'v4.copyView';
 };
 
 function filterSignature(filters: IssueViewFilters) {
@@ -180,17 +179,18 @@ function IssueViewMenu({ name, onCopy, onDelete }: {
   </Menu.Root>;
 }
 
-export function Issues({ me, id, initialView, update }: { me: User; id?: number; initialView: IssueConversationView; update?: string }) {
+export function Issues({ me, id, viewKey, initialView, update }: {
+  me: User; id?: number; viewKey: string; initialView: IssueConversationView; update?: string;
+}) {
   const t = useT();
   const [selection, setSelection] = useState({ id, initialView, view: initialView });
   const detailView = selection.id === id && selection.initialView === initialView ? selection.view : initialView;
   if (selection.id !== id || selection.initialView !== initialView) setSelection({ id, initialView, view: initialView });
   const [adding, setAdding] = useState(false);
-  const [selected, setSelected] = useState('mine');
-  const [layoutOverride, setLayout] = useState<IssueView['layout']>();
-  const [filterOverride, setFilterOverride] = useState<{ viewID: string; filters: IssueViewFilters }>();
+  const [layoutOverride, setLayout] = useState<IssueViewConfig['layout']>();
+  const [filterOverride, setFilterOverride] = useState<IssueViewFilters>();
   const [draft, setDraft] = useState<IssueViewDraft>();
-  const [deleting, setDeleting] = useState<IssueView>();
+  const [deleting, setDeleting] = useState<SavedIssueView>();
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const dialogTrigger = useRef<HTMLButtonElement | null>(null);
   const saved = useSavedIssueViews();
@@ -201,86 +201,55 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
   const tagNames = new Map(tags.data?.map(tag => [tag.id, tag.name]));
   const personNames = new Map<string, string>([[me.id, me.name || me.id]]);
   for (const person of people.data ?? []) personNames.set(person.user_id, person.name || person.user_id);
-  const workspaceID = useWorkspaceID();
-  const hiddenPresetsKey = `agentuse.hiddenIssuePresets.${workspaceID}.${me.id}`;
-  const [hiddenPresets, setHiddenPresets] = useState(() => {
-    try { return (localStorage.getItem(hiddenPresetsKey) ?? '').split(',').filter(Boolean); }
-    catch { return []; }
-  });
-  const fallbackView: IssueView = { id: '', name: t('v4.all'), public: false, layout: 'list' };
-  const presets: IssueView[] = [
-    { id: 'mine', name: t('v4.mine'), public: false, layout: 'list', filters: [[{ field: 'created_by', value: me.id }]] },
-    { id: 'participating', name: t('v4.participating'), public: false, layout: 'list',
-      filters: (['created_by', 'follower', 'conversation_member'] as const).map(field => [{ field, value: me.id }]) },
-  ];
-  const views = [...presets.filter(view => !hiddenPresets.includes(view.id)), ...(saved.data ?? [])];
-  const view = views.find(view => view.id === selected) ?? views[0] ?? fallbackView;
-  const layout = layoutOverride ?? view.layout;
-  const viewFilters = view.filters ?? [];
-  const activeOverride = filterOverride?.viewID === view.id ? filterOverride : undefined;
-  const filters = activeOverride?.filters ?? viewFilters;
+  const views = saved.data ?? [];
+  const view = views.find(item => item.id === viewKey);
+  const unresolved = !!viewKey && !view;
+  const layout = layoutOverride ?? view?.layout ?? 'list';
+  const viewFilters = view?.filters ?? [];
+  const filters = filterOverride ?? viewFilters;
   const savedSignature = filterSignature(viewFilters);
-  const filtersChanged = !!activeOverride && filterSignature(filters) !== savedSignature;
-  const ownsView = view.owner === me.id;
-  const savingFilters = updateFilters.isPending && updateFilters.variables.key === view.id;
-  const list = useIssues(filters);
+  const filtersChanged = !!filterOverride && filterSignature(filters) !== savedSignature;
+  const canSave = !view || view.owner === me.id;
+  const list = useIssues(filters, !unresolved);
   const detail = useIssue(id ?? 0);
   const canManage = me.role === 'admin' || me.id === detail.data?.issue.created_by;
   const rows = list.data?.pages.flatMap(page => page.items) ?? [];
-  const exit = () => { navigate(workspaceHref('/issues')); };
+  const exit = () => navigate(issueHref({ viewKey }));
   const finalFocus = () => dialogTrigger.current?.isConnected ? dialogTrigger.current : filterTrigger.current;
   const applyFilters = (next: IssueViewFilters) => {
-    setFilterOverride(!savingFilters && filterSignature(next) === savedSignature ? undefined : { viewID: view.id, filters: next });
+    setFilterOverride(!updateFilters.isPending && filterSignature(next) === savedSignature ? undefined : next);
   };
-  const selectView = (next: IssueView) => {
-    setSelected(next.id);
+  const selectView = (key: string) => {
     setFilterOverride(undefined);
     setLayout(undefined);
+    navigate(issueHref({ viewKey: key }));
   };
-  const filter = (key: string) => {
-    const next = views.find(view => view.id === key);
-    if (!next) return;
-    selectView(next);
-    if (id) exit();
-  };
-  const storeHiddenPresets = (presets: string[]) => {
-    setHiddenPresets(presets);
-    try {
-      if (presets.length) localStorage.setItem(hiddenPresetsKey, presets.join(','));
-      else localStorage.removeItem(hiddenPresetsKey);
-    } catch { /* storage unavailable */ }
-  };
-  const deleteView = (target: IssueView) => {
-    const finish = () => {
+  const deleteView = (target: SavedIssueView) => {
+    remove.mutate(target.id, { onSuccess: () => {
       setDeleting(undefined);
-      if (target.id === view.id) selectView(views.find(item => item.id !== target.id) ?? fallbackView);
-    };
-    if (target.owner) {
-      remove.mutate(target.id, { onSuccess: finish });
-    } else {
-      storeHiddenPresets([...hiddenPresets, target.id]);
-      finish();
-    }
+      if (target.id === viewKey) navigate(workspaceHref('/issues'), { replace: true });
+    } });
   };
-  const labels = (shared: boolean): CatalogView<Issue>[] => views.filter(view => view.public === shared).map(view => ({
-    id: view.id,
-    label: view.name,
+  const labels = (shared: boolean): CatalogView<Issue>[] => views.filter(item => item.public === shared).map(item => ({
+    id: item.id,
+    label: item.name,
     matches: () => true,
-    actions: closeSidebar => <IssueViewMenu name={view.name} onCopy={source => {
+    actions: closeSidebar => <IssueViewMenu name={item.name} onCopy={source => {
       dialogTrigger.current = source;
       closeSidebar?.();
-      setDraft({ config: { filters: view.filters, layout: view.layout }, name: t('v4.copyViewName', { name: view.name }).slice(0, 80), title: 'v4.copyView' });
-    }} onDelete={(!view.owner || view.owner === me.id) ? source => {
+      const config = item.id === viewKey ? { filters, layout } : { filters: item.filters, layout: item.layout };
+      setDraft({ config, name: t('v4.copyViewName', { name: item.name }).slice(0, 80), title: 'v4.copyView' });
+    }} onDelete={item.owner === me.id ? source => {
       dialogTrigger.current = source;
       closeSidebar?.();
       remove.reset();
-      setDeleting(view);
+      setDeleting(item);
     } : undefined} />,
   }));
   const execution = (issue: Issue) => issue.execution
     ? <StatusBadge tone={STATUS_TONE[issue.execution]}>{statusLabel(issue.execution)}</StatusBadge>
     : <span className="text-muted-foreground">—</span>;
-  const row = (issue: Issue) => <a key={issue.issue_id} href={workspaceHref('/issues/' + issue.issue_id)}
+  const row = (issue: Issue) => <a key={issue.issue_id} href={issueHref({ id: issue.issue_id })}
     aria-current={id === issue.issue_id ? 'page' : undefined}
     className={cn('grid min-h-16 gap-1 border-b px-4 py-2.5 text-sm hover:bg-accent/60', id === issue.issue_id && 'bg-accent')}>
     <span className="min-w-0 break-words font-medium">{issue.title || '#' + issue.issue_id}</span>
@@ -292,9 +261,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
     </span>
   </a>;
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    <PageViews current={view.id} onSelect={filter} personal={labels(false)} shared={labels(true)}
-      footer={presets.some(preset => hiddenPresets.includes(preset.id)) && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground"
-        onClick={() => storeHiddenPresets([])}>{t('v4.restoreViews')}</Button>} />
+    <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={labels(true)} />
     <SplitContent helpSection="issues" detailLabel={detail.data?.issue.title || (id ? '#' + id : undefined)} onClose={exit}
       detailNavigation={<IssueViewSwitch view={detailView} onChange={view => setSelection({ id, initialView, view })} />}
       detail={id ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
@@ -303,33 +270,39 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
         : detailView === 'conversation' ? canManage ? <IssueBinding key={id} issueId={id} />
           : <p className="p-4 text-sm text-muted-foreground">{t('item.noConversationAccess')}</p>
         : <UnboundIssue key={id} detail={detail.data} update={update} onDeleted={exit} canManage={canManage} /> : undefined}
-      list={<section className="grid">
+      list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4 text-sm">
+        {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
+        <a href={workspaceHref('/issues')} className="text-link underline">{t('v4.allItems')}</a>
+      </div> : <section className="grid">
         <header className="workspace-pane-header justify-between">
-          <h1 className="text-sm font-semibold"><span className="font-medium text-muted-foreground">{t('nav.rail.issues')} / </span>{view.name}</h1>
+          <h1 className="text-sm font-semibold">{view ? <>
+            <a className="font-medium text-muted-foreground hover:underline" title={t('v4.allItems')} href={workspaceHref('/issues')}>{t('nav.rail.issues')}</a>
+            <span className="text-muted-foreground"> / </span>{view.name}
+          </> : t('nav.rail.issues')}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <HelpLink section="issues" />
             <Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>
           </div>
         </header>
         <IssueFilterBar filters={filters} personNames={personNames} tagNames={tagNames} onChange={applyFilters} triggerRef={filterTrigger}
-          leading={filtersChanged && <Button size="sm" variant="outline" disabled={ownsView && updateFilters.isPending}
-            aria-busy={savingFilters} aria-haspopup={ownsView ? undefined : 'dialog'} onClick={event => {
-              if (ownsView) {
+          leading={filtersChanged && canSave && <Button size="sm" variant="outline" disabled={updateFilters.isPending}
+            aria-busy={updateFilters.isPending} aria-haspopup={view ? undefined : 'dialog'} onClick={event => {
+              if (view) {
                 updateFilters.mutate({ key: view.id, filters }, {
-                  onSuccess: () => setFilterOverride(current => current === activeOverride ? undefined : current),
+                  onSuccess: () => setFilterOverride(current => current === filters ? undefined : current),
                 });
-                return;
+              } else {
+                dialogTrigger.current = event.currentTarget;
+                setDraft({ config: { filters, layout }, name: '', title: 'v4.savedView' });
               }
-              dialogTrigger.current = event.currentTarget;
-              setDraft({ config: { filters, layout }, name: '', title: 'v4.saveViewAs' });
-            }}>{t(ownsView ? 'v4.savedView' : 'v4.saveViewAs')}</Button>}
+            }}>{t('v4.savedView')}</Button>}
           results={!list.isPending && !list.isError && <span className="tabular-nums">{t('v4.results', { count: rows.length })}{list.hasNextPage ? '+' : ''}</span>}>
           <div className="flex rounded-lg border p-0.5">
             <Button size="xs" variant={layout === 'list' ? 'secondary' : 'ghost'} aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>{t('v4.tabList')}</Button>
             <Button size="xs" variant={layout === 'board' ? 'secondary' : 'ghost'} aria-pressed={layout === 'board'} onClick={() => setLayout('board')}>{t('v4.board')}</Button>
           </div>
         </IssueFilterBar>
-        {updateFilters.isError && updateFilters.variables.key === view.id && <div role="alert" className="px-4 py-2"><ErrorState error={updateFilters.error} /></div>}
+        {updateFilters.isError && <div role="alert" className="px-4 py-2"><ErrorState error={updateFilters.error} /></div>}
         {saved.isError && <ErrorState error={saved.error} />}
         {tags.isError && <ErrorState error={tags.error} />}
         {adding && <div className="p-3"><CreateIssueForm onClose={() => setAdding(false)} /></div>}
@@ -342,7 +315,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
               <TableHead className="hidden md:table-cell">{t('users.createdAt')}</TableHead>
             </TableRow></TableHeader>
             <TableBody>{rows.map(issue => <TableRow key={issue.issue_id}>
-              <TableCell className="whitespace-normal"><a href={workspaceHref('/issues/' + issue.issue_id)} className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 font-medium hover:underline focus-visible:outline-ring">
+              <TableCell className="whitespace-normal"><a href={issueHref({ id: issue.issue_id })} className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 font-medium hover:underline focus-visible:outline-ring">
                 <span className="text-xs font-normal tabular-nums text-muted-foreground">#{issue.issue_id}</span>
                 <span className="break-words">{issue.title || '#' + issue.issue_id}</span>
                 <ItemTagChips tags={issue.tags} />
@@ -358,7 +331,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
             </section>)}</div>}
         {list.hasNextPage && <Button variant="outline" className="m-3 justify-self-center" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('issue.more')}</Button>}
       </section>} />
-    {draft && <SaveIssueViewDialog draft={draft} personNames={personNames} tagNames={tagNames} finalFocus={finalFocus} onClose={() => setDraft(undefined)} onSaved={selectView} />}
+    {draft && <SaveIssueViewDialog draft={draft} personNames={personNames} tagNames={tagNames} finalFocus={finalFocus} onClose={() => setDraft(undefined)} onSaved={created => selectView(created.id)} />}
     <AlertDialog open={!!deleting} onOpenChange={(open, event) => {
       if (remove.isPending) event.cancel();
       else if (!open) setDeleting(undefined);
@@ -366,7 +339,7 @@ export function Issues({ me, id, initialView, update }: { me: User; id?: number;
       <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('v4.deleteView', { name: deleting?.name ?? '' })}</AlertDialogTitle>
-          <AlertDialogDescription>{t(deleting?.owner ? 'v4.deleteViewText' : 'v4.removePresetText')}</AlertDialogDescription>
+          <AlertDialogDescription>{t('v4.deleteViewText')}</AlertDialogDescription>
         </AlertDialogHeader>
         {remove.isError && <div role="alert"><ErrorState error={remove.error} /></div>}
         <AlertDialogFooter>

@@ -36,14 +36,13 @@ type IssueViewConfig struct {
 	Layout  string            `json:"layout" enum:"list,board"`
 	Filters IssueFilterGroups `json:"filters,omitempty" nullable:"false"`
 	// Older clients may still submit these flat filters.
-	Scope     string `json:"scope,omitempty" enum:"all,mine,participating"`
-	Status    string `json:"status,omitempty" enum:"all,open,closed"`
-	Execution string `json:"execution,omitempty" enum:"waiting"`
+	Scope  string `json:"scope,omitempty" enum:"all,mine,participating"`
+	Status string `json:"status,omitempty" enum:"all,open,closed"`
 	IssuePeopleFilter
 }
 
 type IssueFilterCondition struct {
-	Field string `json:"field" enum:"created_by,follower,conversation_member,status,execution,tag"`
+	Field string `json:"field" enum:"created_by,follower,status,tag"`
 	Value string `json:"value"`
 }
 
@@ -57,7 +56,7 @@ func (groups IssueFilterGroups) Valid() bool {
 		}
 		for _, condition := range group {
 			switch condition.Field {
-			case "created_by", "follower", "conversation_member":
+			case "created_by", "follower":
 				if !identity.ValidUserID(condition.Value) {
 					return false
 				}
@@ -69,10 +68,6 @@ func (groups IssueFilterGroups) Valid() bool {
 				if condition.Value != "open" && condition.Value != "closed" {
 					return false
 				}
-			case "execution":
-				if condition.Value != "waiting" {
-					return false
-				}
 			default:
 				return false
 			}
@@ -82,10 +77,9 @@ func (groups IssueFilterGroups) Valid() bool {
 }
 
 type IssuePeopleFilter struct {
-	CreatedBy          string `json:"created_by,omitempty" maxLength:"128"`
-	Follower           string `json:"follower,omitempty" maxLength:"128"`
-	ConversationMember string `json:"conversation_member,omitempty" maxLength:"128"`
-	MatchAnyPerson     bool   `json:"match_any_person,omitempty"`
+	CreatedBy      string `json:"created_by,omitempty" maxLength:"128"`
+	Follower       string `json:"follower,omitempty" maxLength:"128"`
+	MatchAnyPerson bool   `json:"match_any_person,omitempty"`
 }
 
 type NavigationViewConfig struct {

@@ -299,10 +299,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,
-		issuePageCursor, query("scope", "all, mine, participating"), query("status", "all, open, closed"), query("execution", "all, waiting"),
-		query("filters", "条件组的 JSON 数组，每组内的条件同时满足，组之间满足任一即可"),
+		issuePageCursor, query("scope", "all, mine, participating（本人创建或关注）"), query("status", "all, open, closed"),
+		query("filters", "条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可"),
 		query("created_by", "创建人的账号 ID"), query("follower", "关注人的账号 ID"),
-		query("conversation_member", "关联会话成员的账号 ID"),
 		query("match_any_person", "任一人员条件匹配即可，缺省时要求全部匹配", &huma.Schema{Type: "boolean"}))
 	bind("GET", "/api/issues/tags", "list-item-tags", "列出当前工作区可复用的条目标签", "item", user, nil, []agentuse.ItemTag{}, 200, s.handleItemTags)
 	bind("PUT", "/api/issues/{issue_id}/tags", "add-item-tag", "按名称复用或创建标签并添加到条目", "item", user, agentuse.AddItemTagRequest{}, agentuse.ItemTag{}, 200, s.handleItemTagAssignment)

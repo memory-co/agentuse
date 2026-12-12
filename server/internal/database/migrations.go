@@ -41,6 +41,7 @@ func migrations() []*gormigrate.Migration {
 		{ID: "0015_v4_agent_roles", Migrate: requireAgentRolesSchema},
 		{ID: "0016_v4_item_tags", Migrate: migrateItemTags},
 		{ID: "0017_v4_item_comments", Migrate: migrateItemComments},
+		{ID: "0018_v4_item_view_filters", Migrate: migrateItemViewFilters},
 	}
 }
 

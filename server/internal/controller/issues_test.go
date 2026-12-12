@@ -69,7 +69,15 @@ func TestIssueFilterGroups(t *testing.T) {
 		{{Field: "created_by", Value: admin.ID}},
 		{{Field: "status", Value: "open"}},
 	}, closed, open, otherOpen)
-	for _, raw := range []string{`[[]]`, `[[{"field":"status","value":"waiting"}]]`, `[[{"field":"author","value":"admin"}]]`} {
+	for _, query := range []string{"execution=waiting", "conversation_member=" + admin.ID} {
+		if status := e.code(adminToken, http.MethodGet, path+"?"+query, nil); status != http.StatusBadRequest {
+			t.Errorf("list with %s: %d, want 400", query, status)
+		}
+	}
+	for _, raw := range []string{
+		`[[]]`, `[[{"field":"status","value":"waiting"}]]`, `[[{"field":"author","value":"admin"}]]`,
+		`[[{"field":"execution","value":"waiting"}]]`, `[[{"field":"conversation_member","value":"` + admin.ID + `"}]]`,
+	} {
 		if status := e.code(adminToken, http.MethodGet, path+"?filters="+url.QueryEscape(raw), nil); status != http.StatusBadRequest {
 			t.Errorf("list with %s: %d, want 400", raw, status)
 		}
@@ -242,8 +250,12 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	}
 	status(updateToken, "GET", itemPath, nil, 200)
 	setFollower(f.token, updateFollower.ID, sdk.ItemFollowUpdates, 204)
-	setFollower(f.token, conversationFollower.ID, sdk.ItemFollowConversation, 204)
 	status(f.token, "PUT", conversationPath+"/members/"+conversationFollower.ID, nil, 204)
+	var memberOnly sdk.IssuePage
+	if got := f.e.req(conversationToken, "GET", "/api/issues?scope=participating", nil, &memberOnly).StatusCode; got != 200 || len(memberOnly.Items) != 0 {
+		t.Fatalf("conversation membership alone matched an item: %d %+v", got, memberOnly)
+	}
+	setFollower(f.token, conversationFollower.ID, sdk.ItemFollowConversation, 204)
 	status(updateToken, "GET", itemPath, nil, 200)
 	status(updateToken, "GET", conversationPath, nil, 200)
 	status(updateToken, "POST", itemPath+"/close", nil, 403)
@@ -256,7 +268,7 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 	}
 	var list sdk.IssuePage
 	if got := f.e.req(updateToken, "GET", "/api/issues?scope=participating", nil, &list).StatusCode; got != 200 ||
-		len(list.Items) != 1 || list.Items[0].ID != id || list.Items[0].ConversationID != root.Conversation.ID || list.Items[0].CreatedBy != issue.Issue.CreatedBy {
+		len(list.Items) != 1 || list.Items[0].ID != id || list.Items[0].ConversationID != root.Conversation.ID || list.Items[0].Execution == "" || list.Items[0].CreatedBy != issue.Issue.CreatedBy {
 		t.Fatal(got, list)
 	}
 	for _, filter := range []struct {
@@ -268,7 +280,7 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 		{"created_by=" + updateFollower.ID + "&follower=" + updateFollower.ID + "&match_any_person=true", 1},
 		{"created_by=" + issue.Issue.CreatedBy + "&follower=" + updateFollower.ID + "&status=open", 1},
 		{"follower=" + updateFollower.ID + "&status=closed", 0},
-		{"conversation_member=" + conversationFollower.ID, 1},
+		{"follower=" + conversationFollower.ID, 1},
 	} {
 		var filtered sdk.IssuePage
 		if got := f.e.req(updateToken, "GET", "/api/workspaces/default/issue?"+filter.query, nil, &filtered).StatusCode; got != 200 ||

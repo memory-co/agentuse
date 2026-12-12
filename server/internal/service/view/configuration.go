@@ -61,16 +61,12 @@ func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilter
 		if input.Follower == "" {
 			input.Follower = owner
 		}
-		if input.ConversationMember == "" {
-			input.ConversationMember = owner
-		}
 		input.MatchAnyPerson = true
 	}
 	var people, common []sdk.IssueFilterCondition
 	for _, condition := range []sdk.IssueFilterCondition{
 		{Field: "created_by", Value: input.CreatedBy},
 		{Field: "follower", Value: input.Follower},
-		{Field: "conversation_member", Value: input.ConversationMember},
 	} {
 		if condition.Value != "" {
 			people = append(people, condition)
@@ -78,9 +74,6 @@ func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilter
 	}
 	if input.Status != "" && input.Status != "all" {
 		common = append(common, sdk.IssueFilterCondition{Field: "status", Value: input.Status})
-	}
-	if input.Execution != "" {
-		common = append(common, sdk.IssueFilterCondition{Field: "execution", Value: input.Execution})
 	}
 	if input.MatchAnyPerson && len(people) > 1 {
 		groups := make(sdk.IssueFilterGroups, 0, len(people))

@@ -20,7 +20,7 @@ function queriesForChange(change: Change): QueryFilters[] {
     case 'inbox': return [inboxQuery];
     case 'item_tags': return itemTagChangeQueries;
     case 'item_inbox': return [itemInboxQuery];
-    case 'conversation_members': return [{ queryKey: ['conversations'] }, inboxQuery, itemInboxQuery, { queryKey: ['explore-overview'] }, { queryKey: ['issues'] }];
+    case 'conversation_members': return [{ queryKey: ['conversations'] }, inboxQuery, itemInboxQuery, { queryKey: ['explore-overview'] }];
     case 'conversations': {
       const runs = id ? [runChangeQueries(id, !!detailOnly)] : [];
       if (detailOnly) return runs;

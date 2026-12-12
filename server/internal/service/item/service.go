@@ -354,7 +354,7 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 }
 
 type ListFilter struct {
-	Scope, Status, Execution string
+	Scope, Status string
 	sdk.IssuePeopleFilter
 	Filters sdk.IssueFilterGroups
 }
@@ -366,7 +366,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 		q = q.Where("i.owner=?", u.ID)
 	}
 	if filter.Scope == "participating" {
-		q = q.Where("(i.owner=? OR "+hasItemFollow+" OR "+hasConversationMembership+")", u.ID, u.ID, u.ID)
+		q = q.Where("(i.owner=? OR "+hasItemFollow+")", u.ID, u.ID)
 	}
 	if terms := issuePeopleConditions(filter.IssuePeopleFilter); len(terms) != 0 {
 		if filter.MatchAnyPerson {
@@ -377,9 +377,6 @@ func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter Lis
 	}
 	if filter.Status != "" && filter.Status != "all" {
 		q = q.Where("i.status=?", filter.Status)
-	}
-	if filter.Execution != "" && filter.Execution != "all" {
-		q = q.Where(issueFilterCondition(sdk.IssueFilterCondition{Field: "execution", Value: filter.Execution}))
 	}
 	if len(filter.Filters) != 0 {
 		groups := make([]clause.Expression, 0, len(filter.Filters))
@@ -414,7 +411,6 @@ func issuePeopleConditions(filter sdk.IssuePeopleFilter) []clause.Expression {
 	for _, condition := range []sdk.IssueFilterCondition{
 		{Field: "created_by", Value: filter.CreatedBy},
 		{Field: "follower", Value: filter.Follower},
-		{Field: "conversation_member", Value: filter.ConversationMember},
 	} {
 		if condition.Value != "" {
 			terms = append(terms, issueFilterCondition(condition))
@@ -430,15 +426,11 @@ func issueFilterCondition(condition sdk.IssueFilterCondition) clause.Expression 
 		return clause.Expr{SQL: "i.owner=?", Vars: value}
 	case "follower":
 		return clause.Expr{SQL: hasItemFollow, Vars: value}
-	case "conversation_member":
-		return clause.Expr{SQL: hasConversationMembership, Vars: value}
 	case "tag":
 		return clause.Expr{SQL: `EXISTS (SELECT 1 FROM item_tag_assignments a
 			WHERE a.workspace_id=i.workspace_id AND a.item_id=i.issue_id AND a.tag_id=?)`, Vars: value}
 	case "status":
 		return clause.Expr{SQL: "i.status=?", Vars: value}
-	case "execution":
-		return clause.Expr{SQL: "c.status=?", Vars: value}
 	}
 	return clause.Expr{SQL: "1=0"}
 }

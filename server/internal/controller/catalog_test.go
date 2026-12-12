@@ -76,7 +76,7 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	for _, public := range []bool{false, true} {
 		var view sdk.View
 		request := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: "View", Public: public,
-			Config: json.RawMessage(`{"scope":"mine","status":"open","layout":"board","execution":"waiting"}`)}
+			Config: json.RawMessage(`{"scope":"mine","status":"open","layout":"board"}`)}
 		if err := admin.Request(ctx, "", "POST", "/api/views", request, &view); err != nil || view.Kind != sdk.ViewKindIssue {
 			t.Fatal(view, err)
 		}

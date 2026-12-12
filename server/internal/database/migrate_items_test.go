@@ -1,6 +1,8 @@
 package database
 
 import (
+	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/memory-co/agentuse/server/internal/database/models"
@@ -68,5 +70,50 @@ func TestItemMigrationPreservesRelationsAndReservedNumbers(t *testing.T) {
 	var workspace models.Workspace
 	if err := db.db.Take(&workspace, "id=?", "default").Error; err != nil || workspace.ItemCode != "issue" || workspace.ItemName != "问题" {
 		t.Fatal(err, workspace)
+	}
+}
+
+func TestItemViewFilterMigration(t *testing.T) {
+	config := backendConfig(t)
+	db, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		before, after models.JSON
+	}{
+		{`{"layout":"list","execution":"waiting","conversation_member":"a","follower":"b"}`, `{"layout":"list","follower":"b"}`},
+		{`{"layout":"board","filters":[[{"field":"conversation_member","value":"a"}],[{"field":"status","value":"open"},{"field":"execution","value":"waiting"}],[{"field":"follower","value":"b"}]]}`,
+			`{"layout":"board","filters":[[{"field":"status","value":"open"}],[{"field":"follower","value":"b"}]]}`},
+		{`{"layout":"list","filters":[[{"field":"execution","value":"waiting"}]]}`, `{"layout":"list"}`},
+		{`{"layout":"list","filters":[[{"field":"created_by","value":"a"}]]}`, `{"layout":"list","filters":[[{"field":"created_by","value":"a"}]]}`},
+	}
+	for i, tc := range tests {
+		row := models.View{WorkspaceID: "default", Kind: "issue", Owner: "a", ViewKey: string(rune('a' + i)), Name: "Example", Public: true, Config: tc.before}
+		if err := db.db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id='0018_v4_item_view_filters'").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var views []models.View
+	if err := db.db.Order("view_key").Find(&views).Error; err != nil || len(views) != len(tests) {
+		t.Fatal(err, views)
+	}
+	for i, view := range views {
+		var got, want any
+		if json.Unmarshal([]byte(view.Config), &got) != nil || json.Unmarshal([]byte(tests[i].after), &want) != nil ||
+			!reflect.DeepEqual(got, want) || view.Name != "Example" || !view.Public {
+			t.Fatalf("migrated view %d = %+v, want %s", i, view, tests[i].after)
+		}
 	}
 }

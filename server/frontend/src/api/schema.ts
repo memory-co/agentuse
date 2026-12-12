@@ -3772,7 +3772,7 @@ export interface components {
         };
         IssueFilterCondition: {
             /** @enum {string} */
-            field: "created_by" | "follower" | "conversation_member" | "status" | "execution" | "tag";
+            field: "created_by" | "follower" | "status" | "tag";
             value: string;
         };
         IssuePage: {
@@ -3838,10 +3838,7 @@ export interface components {
             version: number;
         };
         IssueViewConfig: {
-            conversation_member?: string;
             created_by?: string;
-            /** @enum {string} */
-            execution?: "waiting";
             filters?: components["schemas"]["IssueFilterCondition"][][];
             follower?: string;
             /** @enum {string} */
@@ -9710,19 +9707,15 @@ export interface operations {
             query?: {
                 /** @description 上一页的 next_cursor */
                 before?: number;
-                /** @description 关联会话成员的账号 ID */
-                conversation_member?: string;
                 /** @description 创建人的账号 ID */
                 created_by?: string;
-                /** @description all, waiting */
-                execution?: string;
-                /** @description 条件组的 JSON 数组，每组内的条件同时满足，组之间满足任一即可 */
+                /** @description 条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可 */
                 filters?: string;
                 /** @description 关注人的账号 ID */
                 follower?: string;
                 /** @description 任一人员条件匹配即可，缺省时要求全部匹配 */
                 match_any_person?: boolean;
-                /** @description all, mine, participating */
+                /** @description all, mine, participating（本人创建或关注） */
                 scope?: string;
                 /** @description all, open, closed */
                 status?: string;
@@ -19844,19 +19837,15 @@ export interface operations {
             query?: {
                 /** @description 上一页的 next_cursor */
                 before?: number;
-                /** @description 关联会话成员的账号 ID */
-                conversation_member?: string;
                 /** @description 创建人的账号 ID */
                 created_by?: string;
-                /** @description all, waiting */
-                execution?: string;
-                /** @description 条件组的 JSON 数组，每组内的条件同时满足，组之间满足任一即可 */
+                /** @description 条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可 */
                 filters?: string;
                 /** @description 关注人的账号 ID */
                 follower?: string;
                 /** @description 任一人员条件匹配即可，缺省时要求全部匹配 */
                 match_any_person?: boolean;
-                /** @description all, mine, participating */
+                /** @description all, mine, participating（本人创建或关注） */
                 scope?: string;
                 /** @description all, open, closed */
                 status?: string;

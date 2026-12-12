@@ -45,9 +45,8 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, help
   </div>;
 }
 
-export function PageViews<T>({ current, onSelect, personal, shared, items, footer }: {
+export function PageViews<T>({ current, onSelect, personal, shared, items }: {
   current: string; onSelect: (id: string) => void; personal: CatalogView<T>[]; shared: CatalogView<T>[]; items?: T[];
-  footer?: ReactNode;
 }) {
   const t = useT();
   return <WorkspaceSidebar className="p-3 pt-4">{close => <>
@@ -61,7 +60,6 @@ export function PageViews<T>({ current, onSelect, personal, shared, items, foote
         {view.actions?.(close)}
       </div>)}
     </section>)}
-    {footer}
   </>}</WorkspaceSidebar>;
 }
 
