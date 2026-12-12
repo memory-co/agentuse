@@ -10,6 +10,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func (s *Service) portChanged(d agentuse.Device) {
@@ -63,7 +64,7 @@ func (s *Service) OpenRunPort(ctx context.Context, u agentuse.User, conversation
 		return agentuse.DevicePort{}, access.ErrAccess
 	}
 	enabled := true
-	return s.changePort(ctx, u, "", "", &agentuse.DevicePortRequest{Port: req.Port, Name: req.Name, TTLMinutes: req.TTLMinutes, Enabled: &enabled, Visibility: agentuse.DeviceVisibilityPrivate}, conversation)
+	return s.changePort(ctx, u, "", "", &agentuse.DevicePortRequest{Port: req.Port, Name: req.Name, TTLMinutes: req.TTLMinutes, Enabled: &enabled}, conversation)
 }
 
 func (s *Service) CloseRunPort(ctx context.Context, u agentuse.User, conversation, id string) (agentuse.DevicePort, error) {
@@ -75,7 +76,7 @@ func (s *Service) CloseRunPort(ctx context.Context, u agentuse.User, conversatio
 
 func writePortEvent(tx *gorm.DB, row models.DevicePort, action string, event models.DevicePortEvent, now int64) error {
 	event.WorkspaceID, event.DeviceID, event.PortID = row.WorkspaceID, row.DeviceID, row.ID
-	event.Name, event.Port, event.Visibility = row.Name, row.Port, row.Visibility
+	event.Name, event.Port = row.Name, row.Port
 	event.Action, event.CreatedAt, event.TTLMinutes, event.ExpiresAt = action, now, row.TTLMinutes, row.ExpiresAt
 	if row.ConversationID != "" {
 		event.ConversationID, event.ParentConversationID = row.ConversationID, row.ParentConversationID
@@ -104,9 +105,19 @@ func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id str
 	defer tx.Rollback()
 	var row models.DevicePort
 	now := s.Now().Unix()
-	owners := tx.Model(&models.Device{}).Select("id").Where("workspace_id=? AND user_id=?", workspace.ID(ctx), u.ID)
-	if err := activePorts(tx.Model(&models.DevicePort{}), now).Where("workspace_id=? AND id=? AND (visibility=? OR device_id IN (?))", workspace.ID(ctx), id, agentuse.DeviceVisibilityWorkspace, owners).Take(&row).Error; err != nil {
+	if err := activePorts(tx.Model(&models.DevicePort{}), now).Where("workspace_id=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
 		return database.RecordError(err)
+	}
+	var owner string
+	if err = tx.Model(&models.Device{}).Select("user_id").Where("workspace_id=? AND id=?", row.WorkspaceID, row.DeviceID).Take(&owner).Error; err != nil {
+		return database.RecordError(err)
+	}
+	ok, err := s.Permissions.Can(ctx, tx, u.ID, permission.Resource{Kind: permission.Port, ID: id, Owner: owner}, permission.Use)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return database.ErrNotFound
 	}
 	if err := writePortEvent(tx, row, "preview", models.DevicePortEvent{ActorType: "human", UserID: u.ID}, now); err != nil {
 		return err
@@ -120,6 +131,9 @@ func (s *Service) clearPorts(ctx context.Context, tx *gorm.DB, userID, deviceID,
 		return err
 	}
 	for _, row := range rows {
+		if err := s.Permissions.DeleteAccess(ctx, tx, permission.Port, row.ID); err != nil {
+			return err
+		}
 		if err := writePortEvent(tx, row, action, models.DevicePortEvent{ActorType: "human", UserID: userID}, s.Now().Unix()); err != nil {
 			return err
 		}
@@ -150,6 +164,9 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 	devices := map[string]agentuse.Device{}
 	for _, row := range rows {
 		if row.ConversationID != "" {
+			if err = s.Permissions.DeleteAccess(workspace.WithID(ctx, row.WorkspaceID), tx, permission.Port, row.ID); err != nil {
+				return err
+			}
 			err = tx.Delete(&row).Error
 		} else {
 			err = tx.Model(&row).Updates(map[string]any{"enabled": false, "updated_at": now}).Error
@@ -165,7 +182,7 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 			if err := tx.Where("workspace_id=? AND id=?", row.WorkspaceID, row.DeviceID).Take(&d).Error; err != nil {
 				return err
 			}
-			devices[row.DeviceID] = agentuse.Device{ID: d.ID, WorkspaceID: d.WorkspaceID, UserID: d.UserID, Visibility: agentuse.DeviceVisibility(d.Visibility)}
+			devices[row.DeviceID] = agentuse.Device{ID: d.ID, WorkspaceID: d.WorkspaceID, UserID: d.UserID}
 		}
 	}
 	if err := tx.Commit().Error; err != nil {

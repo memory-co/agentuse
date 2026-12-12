@@ -18,7 +18,7 @@ func TestRecentAgentRuns(t *testing.T) {
 	if _, err := client.RecentAgentRuns(ctx, "", f.agent); !sdk.IsStatus(err, 404) {
 		t.Fatal("private agent should not be listed", err)
 	}
-	if status := f.e.code(f.token, "PATCH", path+"/visibility", sdk.UpdateAgentVisibilityRequest{Visibility: sdk.AgentVisibilityWorkspace}); status != 204 {
+	if status := f.e.code(f.token, "PUT", path+"/access", sdk.ResourceAccess{Access: namespaceUse()}); status != 204 {
 		t.Fatal(status)
 	}
 	if rows, err := client.RecentAgentRuns(ctx, "", f.agent); err != nil || rows == nil || len(rows) != 0 {

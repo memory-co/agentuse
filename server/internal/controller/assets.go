@@ -1,10 +1,13 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -12,12 +15,13 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func (s *Server) writeAsset(w http.ResponseWriter, status int, result any, err error) {
 	var tooLarge *http.MaxBytesError
 	switch {
-	case errors.Is(err, asset.ErrInvalid):
+	case errors.Is(err, permission.ErrInvalid), errors.Is(err, asset.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, gorm.ErrDuplicatedKey):
 		writeErr(w, 409, "数据源标识已存在")
@@ -101,12 +105,21 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	for key, values := range r.MultipartForm.Value {
-		allowed := key == "code" || key == "name" || key == "kind" || key == "description" || key == "visibility"
+		allowed := key == "code" || key == "name" || key == "kind" || key == "description" || key == "access"
 		if id != "" {
 			allowed = key == "base_version"
 		}
 		if !allowed || len(values) != 1 {
 			writeErr(w, 400, "未知或重复的 multipart 字段")
+			return
+		}
+	}
+	var access []sdk.AccessGrant
+	if _, ok := r.MultipartForm.Value["access"]; ok {
+		dec := json.NewDecoder(strings.NewReader(r.PostFormValue("access")))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&access) != nil || access == nil || dec.Decode(new(any)) != io.EOF {
+			writeErr(w, 400, "invalid access")
 			return
 		}
 	}
@@ -124,7 +137,7 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer src.Close()
-	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Code: r.PostFormValue("code"), Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Visibility: r.PostFormValue("visibility"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
+	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Access: access, Code: r.PostFormValue("code"), Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
 	s.writeAsset(w, 201, result, err)
 }
 

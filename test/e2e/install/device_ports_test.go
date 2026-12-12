@@ -99,7 +99,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 		root, host = "/", port.ID+".preview.example.net"
 		wantURL = "https://" + host + "/"
 	}
-	if err != nil || !port.Enabled || port.Online || port.Visibility != "private" || port.URL != wantURL {
+	if err != nil || !port.Enabled || port.Online || port.Shared || port.URL != wantURL {
 		t.Fatalf("offline config: %#v %v", port, err)
 	}
 	if list, err := other.ListDevicePorts(ctx, id); err != nil || len(list.Ports) != 0 {
@@ -207,7 +207,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 		t.Fatal(err)
 	}
 	checkPortResponse(t, ctx, address+root, host, oldCookie, 200, "first")
-	port, err = api.UpdateDevicePort(ctx, id, port.ID, sdk.DevicePortRequest{Name: "Second", Port: second, Visibility: "workspace"})
+	port, err = api.UpdateDevicePort(ctx, id, port.ID, sdk.DevicePortRequest{Name: "Second", Port: second, Access: []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: "NamespaceMembers"}, Role: "user"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,10 +217,25 @@ func testManagedPorts(t *testing.T, domain bool) {
 		t.Fatal("hot reload restarted Proxy")
 	}
 	shared := preview(member.Token, "second")
+	ownerSession := preview(token, "second")
+	single := []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: "User", Name: member.User.ID}, Role: "viewer"}}
+	if err = api.SetResourceAccess(ctx, "", "deviceports", port.ID, single); err != nil {
+		t.Fatal(err)
+	}
+	checkPortResponse(t, ctx, address+root, host, shared, 403, "")
+	checkPortResponse(t, ctx, address+root, host, ownerSession, 200, "second")
+	if list, err := other.ListDevicePorts(ctx, id); err != nil || len(list.Ports) != 1 || list.Ports[0].URL != "" || list.Ports[0].AccessRole != "viewer" {
+		t.Fatal("invalid viewer projection", list, err)
+	}
+	single[0].Role = "user"
+	if err = api.SetResourceAccess(ctx, "", "deviceports", port.ID, single); err != nil {
+		t.Fatal(err)
+	}
+	shared = preview(member.Token, "second")
 	if list, err := other.ListDevicePorts(ctx, id); err != nil || len(list.Ports) != 1 {
 		t.Fatal("shared port unavailable", err)
 	}
-	port, err = api.UpdateDevicePort(ctx, id, port.ID, sdk.DevicePortRequest{Port: second, Visibility: "private"})
+	port, err = api.UpdateDevicePort(ctx, id, port.ID, sdk.DevicePortRequest{Port: second, Access: []sdk.AccessGrant{}})
 	if err != nil {
 		t.Fatal(err)
 	}

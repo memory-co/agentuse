@@ -12,14 +12,14 @@ import { useFilterPeople } from '@/services/users';
 import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
 import { IssueBinding } from '@/components/IssueBinding';
 import { ConversationView, STATUS_TONE, statusLabel } from '@/pages/Conversations';
-import { useCreateIssue, useDeleteIssue, useIssue, useIssues, useItemTags, useIssueState, type Issue } from '@/services/issues';
+import { issueStatuses, useCreateIssue, useDeleteIssue, useIssue, useIssues, useItemTags, useIssueState, type Issue } from '@/services/issues';
 import { fmtTime, cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 
 export function IssueLabel({ issue }: { issue: Issue }) {
   const t = useT();
-  return <StatusBadge tone={issue.status === 'closed' ? 'muted' : 'ok'}>{t(issue.status === 'closed' ? 'issue.closed' : 'issue.open')}</StatusBadge>;
+  return <StatusBadge tone={issue.status === 'closed' ? 'muted' : 'ok'}>{t(`issue.${issue.status}`)}</StatusBadge>;
 }
 
 export function IssueLinks({ issues, onUnlink, disabled }: {
@@ -100,7 +100,7 @@ export function Issues({ me, id, viewKey, initialView, update }: {
     fields={[
       { value: 'created_by', label: t('item.creator'), choices: people.names },
       { value: 'follower', label: t('item.followers'), choices: people.names },
-      { value: 'status', label: t('issue.status'), choices: new Map([['open', t('issue.open')], ['closed', t('issue.closed')]]) },
+      { value: 'status', label: t('issue.status'), choices: new Map(issueStatuses.map(value => [value, t(`issue.${value}`)])) },
       { value: 'tag', label: t('item.tag'), choices: new Map(tags.data?.map(tag => [tag.id, tag.name])) },
     ]}
     actions={<Button size="sm" aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus />{t('issue.create')}</Button>}
@@ -135,8 +135,8 @@ export function Issues({ me, id, viewKey, initialView, update }: {
           <TableCell className="hidden text-xs tabular-nums text-muted-foreground md:table-cell">{fmtTime(issue.created_at)}</TableCell>
         </TableRow>)}</TableBody>
       </Table>
-      : <div className={cn('grid gap-3 p-3', !id && 'md:grid-cols-2')}>{(['open', 'closed'] as const).map(column =>
-        <section key={column} className="overflow-hidden rounded-lg border"><h2 className="border-b bg-muted p-2 text-sm font-medium">{t(column === 'open' ? 'issue.open' : 'issue.closed')}</h2>
+      : <div className={cn('grid gap-3 p-3', !id && 'md:grid-cols-2')}>{issueStatuses.map(column =>
+        <section key={column} className="overflow-hidden rounded-lg border"><h2 className="border-b bg-muted p-2 text-sm font-medium">{t(`issue.${column}`)}</h2>
           {rows.filter(issue => issue.status === column).map(row)}
         </section>)}</div>}
     {list.hasNextPage && <Button variant="outline" className="m-3 justify-self-center" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('issue.more')}</Button>}
@@ -147,12 +147,12 @@ function UnboundIssue({ detail, update, onDeleted, canManage }: { detail: NonNul
   const t = useT();
   const state = useIssueState(detail.issue.issue_id);
   const remove = useDeleteIssue(detail.issue.issue_id);
-  const closed = detail.issue.status === 'closed';
   const properties = {
     issue: detail.issue,
     canManageTags: canManage,
     mode: '—',
-    statusAction: canManage && <Button size="sm" variant="ghost" disabled={state.isPending} onClick={() => state.mutate(!closed)}>{t(closed ? 'issue.reopen' : 'issue.close')}</Button>,
+    onSetClosed: canManage ? state.mutate : undefined,
+    statusPending: state.isPending,
   };
   return <div className="flex min-h-0 flex-1 overflow-hidden">
     <div className="min-h-0 min-w-0 flex-1 overflow-auto p-4 sm:p-6">

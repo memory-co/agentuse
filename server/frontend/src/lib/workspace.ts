@@ -6,7 +6,7 @@ export const defaultWorkspace = 'default';
 export const defaultItemCode = 'issue';
 export const defaultItemName = '问题';
 const lastWorkspaceKey = 'agentuse.workspace';
-const businessResource = /^\/api\/(agents|assets|pages|browser|conversations|devices|explore|harnesses|issues|metrics|models|users|views)(?=[/?]|$)/;
+const businessResource = /^\/api\/(agents|assets|pages|browser|conversations|devices|deviceports|explore|harnesses|issues|metrics|models|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?=\/|$)/;
 const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|pages|more|settings|users|harnesses|upgrades)(?:\/|$)/;
 const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets', 'harnesses'] as const;

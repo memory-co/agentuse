@@ -72,7 +72,7 @@ Repeat `--forward` to map up to 32 named ports from one proxy process and one `/
 
 ## Open a preview
 
-Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. Each forward appears separately. For example, enabling both `web` and `docs` gives you two preview URLs with independent visibility settings. Users with access open each preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
+Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. Each forward appears separately. For example, enabling both `web` and `docs` gives you two preview URLs with independent access grants for individual users or the entire namespace. Users with access open each preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
 
 Manually created preview settings are held in memory. Device page settings persist across Server restarts. When the device reconnects, its named forwards become available again. After a Server restart, the owner enables the preview again.
 

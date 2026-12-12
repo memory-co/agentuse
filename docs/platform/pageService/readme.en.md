@@ -2,7 +2,7 @@
 
 Open **Pages → New page**, edit the device example or upload a `.jsx` file, preview and save a draft or publish it. Viewers can change the time range, refresh every 30 seconds, inspect data points and export a report. The built-in `agentuse` source is ready to use.
 
-**Pages** lists all pages you can read. Filter by publication status, creator or visibility, then save a personal or shared [view](../viewService/readme.en.md). Sharing a view shares its filters and keeps page permissions intact. Select a row to open the dashboard or edit an unpublished draft. The back arrow returns to the filtered list.
+**Pages** lists all pages you can read. Filter by publication status, creator or sharing scope, then save a personal or shared [view](../viewService/readme.en.md). Sharing a view shares its filters and keeps page permissions intact. Select a row to open the dashboard or edit an unpublished draft. The back arrow returns to the filtered list.
 
 ```jsx
 import { Page, Grid, Stat, TimeSeries, Table } from "@agentuse/ui"
@@ -54,14 +54,15 @@ export default ({ region = "cn" }) => (
 
 ### Storage and API
 
-`pages` records ownership, immutable visibility, latest version and publication pointer. `page_assets` pins dependencies and `page_publications` records published revisions. Use up to 63 lowercase letters, digits and interior hyphens. The name `render` and prefix `x-` are reserved. Owners and administrators can write drafts, publish and soft-delete. Rolling back moves the publication pointer. Previously published versions remain available for explicit embeds.
+`pages` records ownership, latest version and publication pointer. `page_assets` pins dependencies and `page_publications` records published revisions. Use up to 63 lowercase letters, digits and interior hyphens. The name `render` and prefix `x-` are reserved. Pages start with owner access. [Resource permissions](../permissionService/readme.en.md) let viewers see the published page, users read published source and editors write drafts, publish and roll back. Only owners and namespace administrators can manage grants or delete pages. Rolling back moves the publication pointer. Previously published versions remain available for explicit embeds.
 
-Prefix requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI and SDK use `Accept: application/vnd.agentuse.dto+json`. For kubectl use `agentuse.net/v1` kind `Page` with `spec.title`, `source`, `visibility` (`private` or `namespace`), `publish` and optional `assets`. Supported commands include get, apply and delete.
+Prefix requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI and SDK use `Accept: application/vnd.agentuse.dto+json`. For kubectl use `agentuse.net/v1` kind `Page` with `spec.title`, `source`, `access`, `publish` and optional `assets`. Supported commands include get, apply and delete.
 
 | Operation | Path |
 | --- | --- |
 | List or create | `GET /pages` accepts optional JSON filter groups in `filters`. Create with `POST /pages` |
 | Metadata | `GET /pages/{name}` |
+| Sharing | `GET /pages/{name}/access`, `PUT /pages/{name}/access` |
 | Read or save | `GET /pages/{name}/source?version=1`, `PUT /pages/{name}/source`. Pass `base_version` on update. Conflicts return 409 |
 | History and publication | `GET /pages/{name}/versions`, `POST /pages/{name}/publish` with `version` and `base_version` |
 | Render | `GET /pages/{name}/render?format=png&width=1200&var-region=cn` or `POST /pages/render?format=json` with `name` or `source`, optional `assets`, `params`, `from`, `to` and `width` |
@@ -84,7 +85,7 @@ context page save report.jsx --name report --title "Report" --publish
 context page save report.jsx --name report --title "Report" --base-version 1 --publish
 ```
 
-- Saves default to private drafts. Use `--publish` to publish the new version. For workspace sharing, specify `--visibility workspace` at creation and retain it on updates. Use the latest `version` from the list as `--base-version`. Conflicts return 409.
+- Saves default to private drafts. Use `--publish` to publish the new version. A Run may grant view-only access when creating a page. For example, `--access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'` lets all namespace members view published versions. Omit `--access` on updates to retain the current grants. Use the latest `version` from the list as `--base-version`. Conflicts return 409.
 - Runs act as the conversation owner with ordinary member privileges. Lists and updates are scoped to pages created by the same conversation and owner in the current workspace. The Server renders the JSX with default parameters before saving and pins the queried sources. Each query requires an assigned asset version, including the built-in source. Runs cannot read saved source or preview other pages via `PageEmbed`.
 - The Server records the creating conversation and Run in `pages.conversation_id` and `pages.run_id`. A child retains its own conversation ID. Edits, publication and rollbacks preserve this origin. Existing pages and direct browser, user CLI or kubectl creations have no conversation origin. Open the source conversation in a new tab from the list or detail header.
 - Share the `page_path` returned by save or list, for example `/default/pages/report`. For a one-off file, use `context page render report.jsx --output report.png` and `context attachment upload report.png`. Rendering alone creates no page.

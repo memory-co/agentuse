@@ -1,6 +1,7 @@
+import type { Grant } from './permissions';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
-import { api, apiData, getResource, type Resource } from '@/api/client';
+import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
 import type { ViewFilters } from '@/services/views';
 import type { Device } from '@/lib/types';
@@ -16,9 +17,10 @@ export function useDevices(watchStatus = false, filters: ViewFilters = [], enabl
   return useQuery({
     queryKey: filters.length ? [...listKey, 'list', filters] : listKey,
     queryFn: async ({ signal }) => {
-      const query = filters.length ? '?' + new URLSearchParams({ filters: JSON.stringify(filters) }) : '';
-      const { items } = await getResource<{ items: DeviceResource[] }>('/api/devices' + query, signal);
-      return items.map(fromResource);
+      const devices = await apiData(api.GET('/api/devices', {
+        params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } }, signal,
+      }));
+      return devices.map(deviceInfo);
     },
     enabled,
     refetchInterval: ({ state: { data } }) => {
@@ -32,7 +34,7 @@ export function useDevices(watchStatus = false, filters: ViewFilters = [], enabl
 export function useDevice(id: string, placeholderData?: Device) {
   return useQuery({
     queryKey: [...listKey, 'detail', id],
-    queryFn: async ({ signal }) => fromResource(await getResource<DeviceResource>('/api/devices/' + encodeURIComponent(id), signal)),
+    queryFn: async ({ signal }) => deviceInfo(await apiData(api.GET('/api/devices/{id}', { params: { path: { id } }, signal }))),
     placeholderData, enabled: !!id,
     refetchInterval: ({ state: { data } }) => data && isDeviceUpgrading(data) ? 2000 : data?.status === 'online' ? 10000 : false,
   });
@@ -49,18 +51,6 @@ export function useClientRelease(enabled: boolean) {
 }
 
 type DeviceDTO = components['schemas']['Device'];
-type DeviceResource = Resource<
-  { displayName: string; visibility: 'private' | 'namespace' },
-  Omit<DeviceDTO, 'name' | 'visibility' | 'workspace_id'>
->;
-
-function fromResource({ metadata, spec, status }: DeviceResource): Device {
-  return deviceInfo({
-    ...status, id: metadata.uid, workspace_id: metadata.namespace, name: spec.displayName,
-    visibility: spec.visibility === 'namespace' ? 'workspace' : 'private',
-  });
-}
-
 type ReceiveSetupCommand = (id: string, command: string) => void;
 
 function deviceInfo(dto: DeviceDTO): Device {
@@ -84,20 +74,11 @@ async function publishDeviceSetup(queryClient: QueryClient, device: DeviceDTO, r
 export function useCreateDevice(receiveCommand: ReceiveSetupCommand) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, visibility }: { name: string; visibility: Device['visibility'] }) => {
-      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), visibility } }));
+    mutationFn: async ({ name, access }: { name: string; access: Grant[] }) => {
+      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), access } }));
       await publishDeviceSetup(queryClient, device, receiveCommand);
     },
     onSuccess: () => { void refresh(queryClient); },
-  });
-}
-
-export function useUpdateDeviceVisibility(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (visibility: Device['visibility']) =>
-      apiData(api.PATCH('/api/devices/{id}/visibility', { params: { path: { id } }, body: { visibility } })),
-    onSuccess: () => refresh(queryClient),
   });
 }
 
@@ -144,7 +125,9 @@ const portsKey = (id: string) => [...listKey, 'detail', id, 'ports'] as const;
 export function useDevicePorts(id: string) {
   return useQuery({
     queryKey: portsKey(id),
-    queryFn: ({ signal }) => apiData(api.GET('/api/devices/{id}/ports', { signal, params: { path: { id } } })),
+    queryFn: ({ signal }) => !id
+      ? apiData(api.GET('/api/deviceports', { signal }))
+      : apiData(api.GET('/api/devices/{id}/ports', { signal, params: { path: { id } } })),
     refetchInterval: ({ state: { data } }) => data?.available && data.ports?.some(p => p.enabled) ? 4000 : false,
   });
 }
@@ -163,7 +146,7 @@ export function useChangeDevicePort(id: string) {
         await apiData(api.POST('/api/devices/{id}/ports', { params: { path: { id } }, body }));
       }
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: portsKey(id) }),
+    onSuccess: () => client.invalidateQueries(deviceChangeQuery),
   });
 }
 

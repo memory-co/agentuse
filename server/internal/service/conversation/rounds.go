@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -16,6 +17,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func roundQuery(ctx context.Context, db *gorm.DB, conversation string) *gorm.DB {
@@ -117,15 +119,22 @@ func (s *Service) projectRoundDelivery(ctx context.Context, q *gorm.DB, r *agent
 	}
 	r.ParentDelivery = "pending"
 	var agentOwner string
-	var visibility agentuse.AgentVisibility
-	err = q.WithContext(ctx).Model(&models.Agent{}).Select("user_id,visibility").Where("id=? AND workspace_id=? AND deleted_at IS NULL", agent, workspace.ID(ctx)).Row().Scan(&agentOwner, &visibility)
+
+	err = q.WithContext(ctx).Model(&models.Agent{}).Select("user_id").Where("id=? AND workspace_id=? AND deleted_at IS NULL", agent, workspace.ID(ctx)).Row().Scan(&agentOwner)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		r.ParentDelivery = "failed"
 		r.ParentDeliveryError = "The creating parent Agent was deleted"
 	case err != nil:
 		return err
-	case agentOwner != owner && visibility != agentuse.AgentVisibilityWorkspace:
+	default:
+		allowed, e := s.Permissions.Can(ctx, q, owner, permission.Resource{Kind: permission.Agent, ID: agent, Owner: agentOwner}, permission.Use)
+		if e != nil {
+			return e
+		}
+		if allowed {
+			return nil
+		}
 		r.ParentDelivery = "failed"
 		r.ParentDeliveryError = "The creating parent Agent is private"
 	}
@@ -254,7 +263,7 @@ func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 	var pending []models.ConversationRound
 	err := pendingParentRounds(s.DB.WithContext(ctx)).Select("r.conversation_id,r.seq,r.workspace_id").
 		Joins("JOIN agents a ON a.id=c.parent_agent_id AND a.workspace_id=c.workspace_id AND a.deleted_at IS NULL").
-		Where("(a.user_id=c.user_id OR a.visibility=?)", agentuse.AgentVisibilityWorkspace).
+		Where(permission.Allowed(s.DB, permission.Agent, "a", "user_id", clause.Column{Table: "c", Name: "user_id"}, permission.Use)).
 		Order("r.finished_at,r.conversation_id,r.seq").Find(&pending).Error
 	if err != nil {
 		return err

@@ -20,6 +20,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 var ErrConflict = errors.New("agent version has changed")
@@ -48,7 +49,7 @@ func agentWriteErr(err error, id string) error {
 // CreateAgent is the internal convenience form for a version-one configuration.
 func (s *Service) CreateAgent(ctx context.Context, user, id, name, device, harness, description string) (agentuse.Agent, error) {
 	runtime := agentuse.AgentRuntime{DeviceID: device, Harness: harness}
-	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: name, Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}, Description: description})
+	return s.CreateConfiguredAgent(ctx, user, id, agentuse.AgentConfig{Name: name, Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}, Description: description})
 }
 
 func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id string, c *agentuse.AgentConfig) error {
@@ -139,21 +140,16 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	return tx.Create(&refs).Error
 }
 
-func projection(id, user string, visibility agentuse.AgentVisibility, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
-	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, Visibility: visibility, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
+func projection(id, user string, info agentuse.AccessInfo, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
+	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, AccessInfo: info, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
 }
 
-func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig) (agentuse.Agent, error) {
-	return s.CreateConfiguredAgentResource(ctx, user, id, visibility, c, nil)
+func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, c agentuse.AgentConfig) (agentuse.Agent, error) {
+	return s.CreateConfiguredAgentResource(ctx, user, agentuse.CreateAgentRequest{ID: id, AgentConfig: c}, nil)
 }
 
-func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user, id string, visibility agentuse.AgentVisibility, c agentuse.AgentConfig, metadata *database.ResourceWrite) (agentuse.Agent, error) {
-	if visibility == "" {
-		visibility = agentuse.AgentVisibilityPrivate
-	}
-	if err := validateVisibility(visibility); err != nil {
-		return agentuse.Agent{}, err
-	}
+func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user string, req agentuse.CreateAgentRequest, metadata *database.ResourceWrite) (agentuse.Agent, error) {
+	id, c, grants := req.ID, req.AgentConfig, req.Access
 	id = strings.TrimSpace(id)
 	if id == "" {
 		id = identity.NewID("ag_")
@@ -170,12 +166,17 @@ func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user, id st
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: 1, AgentConfig: c, CreatedAt: now}
-	if err = tx.Create(&models.Agent{WorkspaceID: workspace.ID(ctx), ID: id, UserID: user, Visibility: string(visibility),
+	if err = tx.Create(&models.Agent{WorkspaceID: workspace.ID(ctx), ID: id, UserID: user,
 		CurrentVersionID: v.ID, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return agentuse.Agent{}, agentWriteErr(err, id)
 	}
 	if err = s.writeAgentVersion(ctx, tx, v); err != nil {
 		return agentuse.Agent{}, err
+	}
+	if len(grants) > 0 {
+		if err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: user}, permission.Resource{Kind: permission.Agent, ID: id, Owner: user}, grants); err != nil {
+			return agentuse.Agent{}, err
+		}
 	}
 	if err = metadata.Save(tx, workspace.ID(ctx), "agents", id); err != nil {
 		return agentuse.Agent{}, err
@@ -183,8 +184,8 @@ func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user, id st
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Agent{}, err
 	}
-	s.publishChange(ctx, id, user, visibility == agentuse.AgentVisibilityWorkspace)
-	return projection(id, user, visibility, now, now, v), nil
+	s.Permissions.Publish(ctx, permission.Resource{Kind: permission.Agent, ID: id, Owner: user}, grants)
+	return projection(id, user, permission.Info(grants, user, user), now, now, v), nil
 }
 
 // Fetch the ordered asset references for the requested versions in bounded batches.
@@ -254,8 +255,8 @@ func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, vers
 	if err := s.DB.WithContext(ctx).Select("user_id").Take(&agent, "id=? AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
 		return agentuse.AgentVersion{}, database.RecordError(err)
 	}
-	if !u.IsAdmin() && agent.UserID != u.ID {
-		return agentuse.AgentVersion{}, database.ErrNotFound
+	if err := s.requireEditor(ctx, s.DB, u, id, agent.UserID); err != nil {
+		return agentuse.AgentVersion{}, err
 	}
 	v, err := s.ReadVersion(ctx, s.DB, version)
 	if err == nil && v.AgentID != id {
@@ -265,7 +266,11 @@ func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, vers
 }
 
 func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string) ([]agentuse.AgentVersion, error) {
-	if _, err := s.managedAgent(ctx, s.DB, u, id); err != nil {
+	a, err := database.CurrentAgent(ctx, s.DB, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.requireEditor(ctx, s.DB, u, id, a.UserID); err != nil {
 		return nil, err
 	}
 	var rows []models.AgentVersion
@@ -276,11 +281,25 @@ func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string)
 	return readVersions(ctx, s.DB, rows)
 }
 
-func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig) (agentuse.Agent, error) {
-	return s.PublishAgentVersionResource(ctx, u, id, base, c, nil, "")
+func (s *Service) requireEditor(ctx context.Context, db *gorm.DB, u agentuse.User, id, owner string) error {
+	if u.IsAdmin() {
+		return nil
+	}
+	ok, err := s.Permissions.Can(ctx, db, u.ID, permission.Resource{Kind: permission.Agent, ID: id, Owner: owner}, permission.Editor)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return database.ErrNotFound
+	}
+	return nil
 }
 
-func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig, metadata *database.ResourceWrite, desired agentuse.AgentVisibility) (agentuse.Agent, error) {
+func (s *Service) PublishAgentVersion(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig) (agentuse.Agent, error) {
+	return s.PublishAgentVersionResource(ctx, u, id, base, c, nil)
+}
+
+func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.User, id, base string, c agentuse.AgentConfig, metadata *database.ResourceWrite) (agentuse.Agent, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Agent{}, err
@@ -291,10 +310,9 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 		return agentuse.Agent{}, database.RecordError(err)
 	}
 	owner, head := agent.UserID, agent.CurrentVersionID
-	visibility := agentuse.AgentVisibility(agent.Visibility)
 	created, updated := agent.CreatedAt, agent.UpdatedAt
-	if !u.IsAdmin() && u.ID != owner {
-		return agentuse.Agent{}, database.ErrNotFound
+	if err = s.requireEditor(ctx, tx, u, id, owner); err != nil {
+		return agentuse.Agent{}, err
 	}
 	if base == "" || base != head {
 		return agentuse.Agent{}, ErrConflict
@@ -306,17 +324,40 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 	if err != nil {
 		return agentuse.Agent{}, err
 	}
-	sharedChange := false
-	if desired != "" && desired != visibility {
-		if err = validateVisibility(desired); err != nil {
-			return agentuse.Agent{}, err
+	// Editors cannot attach a device or asset they cannot use themselves.
+	if u.ID != owner && !u.IsAdmin() {
+		for _, rt := range append([]agentuse.AgentRuntime{c.Manager}, c.Executors...) {
+			if rt == old.Manager || slices.Contains(old.Executors, rt) {
+				continue
+			}
+			if err = s.DeviceService.CheckRuntime(ctx, tx, u.ID, rt.DeviceID, rt.Harness); err != nil {
+				return agentuse.Agent{}, err
+			}
 		}
-		if err = tx.Model(&agent).Update("visibility", desired).Error; err != nil {
-			return agentuse.Agent{}, err
+		for _, ref := range c.Assets {
+			if slices.Contains(old.Assets, ref) {
+				continue
+			}
+			if _, err = s.Assets.Version(ctx, tx, u, ref.AssetID, ref.AssetVersion); err != nil {
+				return agentuse.Agent{}, err
+			}
 		}
-		sharedChange = true
-		visibility = desired
 	}
+	grants, err := s.Permissions.Grants(ctx, tx, permission.Agent, id)
+	if err != nil {
+		return agentuse.Agent{}, err
+	}
+	access := grants
+	if metadata != nil && metadata.Access != nil {
+		access = metadata.Access
+	}
+	r := permission.Resource{Kind: permission.Agent, ID: id, Owner: owner}
+	if !slices.Equal(grants, access) {
+		if err = s.Permissions.Replace(ctx, tx, u, r, access); err != nil {
+			return agentuse.Agent{}, err
+		}
+	}
+	info := permission.Info(access, u.ID, owner)
 	if err = metadata.Save(tx, workspace.ID(ctx), "agents", id); err != nil {
 		return agentuse.Agent{}, err
 	}
@@ -324,8 +365,8 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 		if err = tx.Commit().Error; err != nil {
 			return agentuse.Agent{}, err
 		}
-		s.publishChange(ctx, id, owner, sharedChange || visibility == agentuse.AgentVisibilityWorkspace)
-		return projection(id, owner, visibility, created, updated, old), nil
+		s.Permissions.Publish(ctx, r, grants, access)
+		return projection(id, owner, info, created, updated, old), nil
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: old.Version + 1, AgentConfig: c, CreatedAt: now}
@@ -338,8 +379,8 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Agent{}, err
 	}
-	s.publishChange(ctx, id, owner, sharedChange || visibility == agentuse.AgentVisibilityWorkspace)
-	return projection(id, owner, visibility, created, now, v), nil
+	s.Permissions.Publish(ctx, r, grants, access)
+	return projection(id, owner, info, created, now, v), nil
 }
 
 func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) error {
@@ -357,9 +398,16 @@ func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) e
 		Updates(map[string]any{"deleted_at": now, "updated_at": now}).Error; err != nil {
 		return err
 	}
+	grants, err := s.Permissions.Grants(ctx, tx, permission.Agent, id)
+	if err != nil {
+		return err
+	}
+	if err = s.Permissions.DeleteAccess(ctx, tx, permission.Agent, id); err != nil {
+		return err
+	}
 	err = tx.Commit().Error
 	if err == nil {
-		s.publishChange(ctx, id, a.UserID, a.Visibility == agentuse.AgentVisibilityWorkspace)
+		s.Permissions.Publish(ctx, permission.Resource{Kind: permission.Agent, ID: id, Owner: a.UserID}, grants)
 		if s.ConversationService != nil {
 			s.ConversationService.ParentAgentDeleted(ctx, id)
 		}
@@ -376,8 +424,8 @@ func (s *Service) managedAgent(ctx context.Context, db *gorm.DB, u agentuse.User
 }
 
 func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (agentuse.Agent, error) {
-	query := s.visibleAgents(ctx, u, false).Where("a.id=?", id)
-	agents, err := s.readAgents(ctx, u, query)
+	query := s.visibleAgents(ctx, u, permission.Viewer).Where("a.id=?", id)
+	agents, err := s.readAgents(ctx, u, query, false)
 	if err != nil {
 		return agentuse.Agent{}, err
 	}
@@ -390,7 +438,7 @@ func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (age
 // RecentRuns spans pinned agent versions and includes child conversations.
 func (s *Service) RecentRuns(ctx context.Context, u agentuse.User, id string) ([]agentuse.AgentRun, error) {
 	var agent models.Agent
-	if err := s.visibleAgents(ctx, u, false).Select("a.id").Where("a.id=?", id).Take(&agent).Error; err != nil {
+	if err := s.visibleAgents(ctx, u, permission.Use).Select("a.id").Where("a.id=?", id).Take(&agent).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	rows := []agentuse.AgentRun{}
@@ -402,27 +450,29 @@ func (s *Service) RecentRuns(ctx context.Context, u agentuse.User, id string) ([
 	return rows, err
 }
 
-func (s *Service) visibleAgents(ctx context.Context, u agentuse.User, sharedOnly bool) *gorm.DB {
-	q := database.CurrentAgents(ctx, s.DB)
-	if sharedOnly {
-		return q.Where("a.visibility=?", agentuse.AgentVisibilityWorkspace)
-	}
-	if !u.IsAdmin() {
-		return q.Where("(a.user_id=? OR a.visibility=?)", u.ID, agentuse.AgentVisibilityWorkspace)
-	}
-	return q
+func (s *Service) visibleAgents(ctx context.Context, u agentuse.User, minimum string) *gorm.DB {
+	return database.CurrentAgents(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Agent, "a", "user_id", minimum))
 }
 
-func (s *Service) readAgents(ctx context.Context, u agentuse.User, q *gorm.DB) ([]agentuse.Agent, error) {
+func (s *Service) readAgents(ctx context.Context, u agentuse.User, q *gorm.DB, execution bool) ([]agentuse.Agent, error) {
 	var rows []database.AgentSnapshot
 	if err := q.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	keys := make([]string, len(rows))
+	for i := range rows {
+		keys[i] = rows[i].ID
+	}
+	grants, err := s.Permissions.ListMany(ctx, s.DB, permission.Agent, keys)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]agentuse.Agent, len(rows))
 	var ids []string
 	for i, row := range rows {
 		a := row.View()
-		if u.IsAdmin() || a.UserID == u.ID {
+		a.AccessInfo = permission.Info(grants[a.ID], u.ID, a.UserID)
+		if !execution && (u.IsAdmin() || a.UserID == u.ID || a.AccessRole == permission.Editor) {
 			ids = append(ids, a.CurrentVersionID)
 		} else {
 			a.Instructions = ""
@@ -448,12 +498,19 @@ func (s *Service) ListAgents(ctx context.Context, u agentuse.User, filters agent
 	return s.listAgents(ctx, u, false, filters)
 }
 
-func (s *Service) ListSharedAgents(ctx context.Context, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
-	return s.listAgents(ctx, agentuse.User{}, true, filters)
+// A coordinator can choose usable agents, but its execution ticket does not
+// authorize access to other agents' private instructions or attached assets.
+// A coordinator running on another user's device sees namespace grants only.
+func (s *Service) ListUsableAgents(ctx context.Context, userID string, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
+	return s.listAgents(ctx, agentuse.User{ID: userID}, true, filters)
 }
 
-func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bool, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
-	q := s.visibleAgents(ctx, u, sharedOnly)
+func (s *Service) listAgents(ctx context.Context, u agentuse.User, execution bool, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
+	minimum := permission.Viewer
+	if execution {
+		minimum = permission.Use
+	}
+	q := s.visibleAgents(ctx, u, minimum)
 	if !filters.Valid() {
 		return nil, errors.New("invalid agent filter groups")
 	}
@@ -463,12 +520,18 @@ func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bo
 			var terms []clause.Expression
 			for _, condition := range group {
 				switch condition.Field {
-				case "user_id", "visibility":
+				case "access":
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Agent, "a", condition.Value))
+				case "user_id":
 					terms = append(terms, clause.Eq{Column: clause.Column{Table: "a", Name: condition.Field}, Value: condition.Value})
 				case "harness":
 					// Match only configuration that readAgents can disclose.
+					if execution {
+						terms = append(terms, clause.Expr{SQL: "1=0"})
+						continue
+					}
 					if !u.IsAdmin() {
-						terms = append(terms, clause.Eq{Column: "a.user_id", Value: u.ID})
+						terms = append(terms, permission.Allowed(s.DB, permission.Agent, "a", "user_id", u.ID, permission.Editor))
 					}
 					terms = append(terms, clause.Expr{SQL: database.AgentHarnessMatch(s.DB), Vars: []any{condition.Value, condition.Value}})
 				}
@@ -478,5 +541,5 @@ func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bo
 		// Keep the entire disjunction inside the workspace and access restrictions.
 		q = q.Where(clause.And(clause.Or(groups...)))
 	}
-	return s.readAgents(ctx, u, q.Order("v.name,a.id"))
+	return s.readAgents(ctx, u, q.Order("v.name,a.id"), execution)
 }

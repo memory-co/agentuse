@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
@@ -54,7 +55,7 @@ func TestPageLifecycle(t *testing.T) {
    const rows=await query("agentuse","vector(21)")
    return <Page title="测试"><Stat title="Answer" value={rows[0].value*2}/><TimeSeries query="vector(5)"/></Page>
  }`
-	input := sdk.PageInput{Name: "report", Title: "Report", Visibility: "workspace", Source: src, Publish: true}
+	input := sdk.PageInput{Name: "report", Title: "Report", Access: namespaceUse(), Source: src, Publish: true}
 	var saved sdk.Page
 	req(token, "POST", "", input, &saved, 200)
 	if saved.Published != 1 {
@@ -206,12 +207,15 @@ func TestPageRunAccess(t *testing.T) {
 		input.Assets = pins
 		save(403)
 		input.Assets = nil
+		input.Access = namespaceUse()
+		save(403)
+		input.Access = nil
 		check(sdk.RenderRequest{Source: `import {PageEmbed} from "@agentuse/ui";export default <PageEmbed name="secret"/>`}, 403)
 		if assigned {
 			source.Assets = nil
 			check(source, 200)
 			p := save(200)
-			if p.Owner != f.u.ID || p.ConversationID != f.conversation.ID || p.RunID != run || p.PagePath != "/default/pages/chart" || p.Visibility != "private" || p.Published != 1 {
+			if p.Owner != f.u.ID || p.ConversationID != f.conversation.ID || p.RunID != run || p.PagePath != "/default/pages/chart" || p.Shared || p.AccessRole != "owner" || p.Published != 1 {
 				t.Fatal(p)
 			}
 			human := sdk.New(f.e.ts.URL, f.token)
@@ -223,6 +227,9 @@ func TestPageRunAccess(t *testing.T) {
 				t.Fatal("execution read saved source")
 			}
 			input.BaseVersion = 1
+			input.Access = []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: "NamespaceMembers"}, Role: "viewer"}}
+			save(403)
+			input.Access = nil
 			input.Publish = false
 			if p = save(200); p.Version != 2 || p.Published != 1 || p.RunID != run {
 				t.Fatal(p)
@@ -249,7 +256,8 @@ func TestPageRunAccess(t *testing.T) {
 			check(source, 403)
 			save(403)
 			input.Source = `import {Stat} from "@agentuse/ui"; export default <Stat value={7}/>`
-			if p := save(200); p.ConversationID != f.conversation.ID {
+			input.Access = []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: "NamespaceMembers"}, Role: "viewer"}}
+			if p := save(200); p.ConversationID != f.conversation.ID || p.NamespaceRole != "viewer" {
 				t.Fatal(p)
 			}
 		}

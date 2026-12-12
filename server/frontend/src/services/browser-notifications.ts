@@ -33,6 +33,8 @@ function queriesForChange(change: Change): QueryFilters[] {
     case 'agents': return agentChangeQueries(id);
     case 'assets': return [{ queryKey: ['assets'] }];
     case 'harness_catalog': return [harnessCatalogQuery];
+    case 'pages': return [{ queryKey: ['pages'] }];
+    case 'deviceports':
     case 'devices': return [deviceChangeQuery];
     case 'users': return [userChangeQuery];
     case 'upgrades': return [upgradeChangeQuery];

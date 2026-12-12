@@ -256,7 +256,11 @@ func TestRunContextPage(t *testing.T) {
 		t.Fatalf("context page failed: %s %s", run.Status, run.Output)
 	}
 	pages, err := c.ListPages(ctx)
-	if err != nil || len(pages) != 1 || pages[0].ConversationID != created.Conversation.ID || pages[0].RunID != run.ID || pages[0].Published != 2 || pages[0].Visibility != "private" {
+	if err != nil || len(pages) != 1 || pages[0].ConversationID != created.Conversation.ID || pages[0].RunID != run.ID || pages[0].Published != 2 || pages[0].Shared || pages[0].Owner != user || pages[0].AccessRole == "owner" {
 		t.Fatal(pages, err)
+	}
+	var owned sdk.Page
+	if err := c.Request(ctx, user, "GET", "/api/pages/report", nil, &owned); err != nil || owned.AccessRole != "owner" || owned.Shared {
+		t.Fatal(owned, err)
 	}
 }

@@ -14,14 +14,16 @@ import (
 	"time"
 
 	"github.com/hashicorp/yamux"
-	"github.com/memory-co/agentuse/internal/proxywire"
-	"github.com/memory-co/agentuse/server/internal/service"
 	"golang.org/x/net/publicsuffix"
+
+	"github.com/memory-co/agentuse/internal/proxywire"
+	"github.com/memory-co/agentuse/internal/workspace"
+	"github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/service"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 const (
-	Private        = "private"
-	Workspace      = "workspace"
 	checkInterval  = 5 * time.Second
 	ticketLifetime = time.Minute
 	grantLifetime  = 15 * time.Minute
@@ -80,11 +82,12 @@ type deviceTunnel struct {
 }
 
 type Preview struct {
-	ID         string `json:"id"`
-	DeviceID   string `json:"device_id"`
-	Name       string `json:"name"`
-	Visibility string `json:"visibility" enum:"private,workspace"`
-	URL        string `json:"url"`
+	ID       string `json:"id"`
+	DeviceID string `json:"device_id"`
+	Name     string `json:"name"`
+	agentuse.AccessInfo
+	Access []agentuse.AccessGrant `json:"access,omitempty"`
+	URL    string                 `json:"url"`
 }
 
 type Forward struct {
@@ -97,12 +100,13 @@ type Forward struct {
 }
 
 type SavePreview struct {
-	DeviceID   string `json:"device_id"`
-	Name       string `json:"name"`
-	Visibility string `json:"visibility" enum:"private,workspace"`
+	DeviceID string                 `json:"device_id"`
+	Name     string                 `json:"name"`
+	Access   []agentuse.AccessGrant `json:"access" nullable:"false"`
 }
 
 type previewEntry struct {
+	access    []agentuse.AccessGrant
 	expiresAt int64
 	key       forwardKey
 	owner     string
@@ -114,6 +118,8 @@ type previewEntry struct {
 type authorization struct {
 	preview, user string
 	deadline      time.Time
+	ctx           context.Context
+	cancel        context.CancelFunc
 }
 
 func New(ctx context.Context, cfg Config, st *service.Service, logger *log.Logger) (*Server, error) {
@@ -185,11 +191,21 @@ func (s *Server) List(workspace, user string) []Forward {
 		}
 	}
 	for _, p := range s.previews {
-		if p.key.workspace != workspace || !p.allows(user) {
+		if p.key.workspace != workspace || !p.active() {
 			continue
 		}
 		tunnel := s.tunnels[p.key.deviceKey]
 		info := p.info
+		info.AccessInfo = permission.Info(p.access, user, p.owner)
+		if info.AccessRole == "" {
+			continue
+		}
+		if info.AccessRole == permission.Viewer {
+			info.URL = ""
+		}
+		if p.owner == user {
+			info.Access = slices.Clone(p.access)
+		}
 		rows = append(rows, Forward{DeviceID: info.DeviceID, Name: info.Name, Owner: p.owner == user, Managed: p.key.managed,
 			Online: tunnel != nil && tunnel.owner == p.owner && tunnel.targets[p.key.name] != nil, Preview: &info})
 	}
@@ -202,28 +218,28 @@ func (s *Server) List(workspace, user string) []Forward {
 	return rows
 }
 
-func (s *Server) Save(workspace, user string, req SavePreview) (Preview, error) {
-	if !proxywire.ValidName(req.Name) || (req.Visibility != Private && req.Visibility != Workspace) {
-		return Preview{}, errors.New("invalid forward name or preview visibility")
+func (s *Server) Save(ctx context.Context, user string, req SavePreview) (Preview, error) {
+	if !proxywire.ValidName(req.Name) {
+		return Preview{}, errors.New("invalid forward name")
 	}
-	key := forwardKey{deviceKey{workspace: workspace, id: req.DeviceID}, req.Name}
+	key := forwardKey{deviceKey{workspace: workspace.ID(ctx), id: req.DeviceID}, req.Name}
+	s.registryMu.Lock()
+	defer s.registryMu.Unlock()
+	if err := s.service.PermissionService.Validate(ctx, user, req.Access); err != nil {
+		return Preview{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if existing := s.previews[s.byForward[key]]; existing != nil {
 		if existing.owner != user {
 			return Preview{}, ErrDenied
 		}
-		existing.info.Visibility = req.Visibility
-		if req.Visibility == Private {
-			for _, entries := range []map[[sha256.Size]byte]authorization{s.tickets, s.grants} {
-				for token, grant := range entries {
-					if grant.preview == existing.info.ID && grant.user != user {
-						delete(entries, token)
-					}
-				}
-			}
+		if !slices.Equal(existing.access, req.Access) {
+			s.replaceAccessLocked(existing, req.Access, "")
 		}
-		return existing.info, nil
+		info := existing.info
+		info.AccessInfo = permission.Info(existing.access, user, user)
+		return info, nil
 	}
 	tunnel := s.tunnels[key.deviceKey]
 	if tunnel == nil || tunnel.targets[key.name] == nil {
@@ -237,14 +253,19 @@ func (s *Server) Save(workspace, user string, req SavePreview) (Preview, error) 
 	}
 	id := randomToken(16)
 	ctx, cancel := context.WithCancel(s.ctx)
-	info := Preview{ID: id, DeviceID: req.DeviceID, Name: req.Name, Visibility: req.Visibility, URL: s.portURL(id)}
-	s.previews[id] = &previewEntry{key: key, owner: user, info: info, ctx: ctx, cancel: cancel}
+	info := Preview{ID: id, DeviceID: req.DeviceID, Name: req.Name, URL: s.portURL(id)}
+	s.previews[id] = &previewEntry{access: slices.Clone(req.Access), key: key, owner: user, info: info, ctx: ctx, cancel: cancel}
 	s.byForward[key] = id
+	info.AccessInfo = permission.Info(req.Access, user, user)
 	return info, nil
 }
 
+func (p *previewEntry) active() bool {
+	return p.ctx.Err() == nil && (p.expiresAt == 0 || time.Now().Unix() < p.expiresAt)
+}
+
 func (p *previewEntry) allows(user string) bool {
-	return p.ctx.Err() == nil && (p.expiresAt == 0 || time.Now().Unix() < p.expiresAt) && (p.owner == user || p.info.Visibility == Workspace)
+	return p.active() && permission.Allows(p.access, user, p.owner, permission.Use)
 }
 
 func (s *Server) Remove(workspace, user, id string) error {
@@ -303,6 +324,41 @@ func (s *Server) clearPreviewsLocked(key deviceKey) {
 	for id, p := range s.previews {
 		if p.key.deviceKey == key {
 			s.removeLocked(id, p)
+		}
+	}
+}
+
+// Invalidate only users losing the right to connect. Keeping the owner's
+// session alive also avoids interrupting unrelated long-lived streams.
+func (s *Server) replaceAccessLocked(p *previewEntry, grants []agentuse.AccessGrant, removed string) {
+	p.access = slices.Clone(grants)
+	for _, entries := range []map[[sha256.Size]byte]authorization{s.tickets, s.grants} {
+		for token, auth := range entries {
+			if auth.preview == p.info.ID && (auth.user == removed || !p.allows(auth.user)) {
+				if auth.cancel != nil {
+					auth.cancel()
+				}
+				delete(entries, token)
+			}
+		}
+	}
+}
+
+// RevokeMember also purges per-user grants on temporary, in-memory forwards.
+func (s *Server) RevokeMember(namespace, user string) {
+	s.registryMu.Lock()
+	defer s.registryMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.previews {
+		if p.key.workspace != namespace {
+			continue
+		}
+		next := slices.DeleteFunc(slices.Clone(p.access), func(g agentuse.AccessGrant) bool {
+			return g.Subject.Kind == permission.Person && g.Subject.Name == user
+		})
+		if len(next) != len(p.access) || p.allows(user) {
+			s.replaceAccessLocked(p, next, user)
 		}
 	}
 }

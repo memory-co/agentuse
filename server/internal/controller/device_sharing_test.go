@@ -25,11 +25,11 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 			t.Fatalf("%s %s = %d, want %d", method, path, got, want)
 		}
 	}
-	if device.Visibility != sdk.DeviceVisibilityPrivate {
-		t.Fatalf("default device visibility = %q", device.Visibility)
+	if device.Shared {
+		t.Fatalf("default device access = %+v", device.AccessInfo)
 	}
-	checkStatus(ownerToken, "POST", "/api/devices", sdk.CreateDeviceRequest{Visibility: "public"}, 400)
-	checkStatus(ownerToken, "PATCH", devicePath+"/visibility", sdk.UpdateDeviceVisibilityRequest{Visibility: "public"}, 400)
+	checkStatus(ownerToken, "POST", "/api/devices", map[string]string{"visibility": "workspace"}, 400)
+	checkStatus(ownerToken, "PUT", devicePath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{memberGrant("unknown", "public")}}, 400)
 	config := sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Member Agent", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}}
 	checkStatus(memberToken, "POST", "/api/agents", config, 400)
 	if devices, err := memberAPI.ListDevices(ctx, ""); err != nil || len(devices) != 0 {
@@ -40,11 +40,11 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	defer stop()
 	outside, stopOutside := e.st.BrowserChanges.SubscribeWorkspace("another-workspace", member.ID, false)
 	defer stopOutside()
-	shared, err := ownerAPI.CreateConfiguredDevice(ctx, "", sdk.CreateDeviceRequest{Visibility: sdk.DeviceVisibilityWorkspace})
-	if err != nil || shared.Visibility != sdk.DeviceVisibilityWorkspace || shared.SetupCommand == "" {
+	shared, err := ownerAPI.CreateConfiguredDevice(ctx, "", sdk.CreateDeviceRequest{Access: namespaceUse()})
+	if err != nil || shared.NamespaceRole != "user" || shared.SetupCommand == "" {
 		t.Fatal("could not provision a shared device with registration command", err)
 	}
-	if err = ownerAPI.UpdateDeviceVisibility(ctx, "", device.ID, sdk.DeviceVisibilityWorkspace); err != nil {
+	if err = ownerAPI.SetResourceAccess(ctx, "", "devices", device.ID, namespaceUse()); err != nil {
 		t.Fatal(err)
 	}
 	if changes := sub.Drain(); len(changes) != 2 || len(outside.Drain()) != 0 {
@@ -62,7 +62,7 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 			t.Fatal("shared device list is missing the enabled harness")
 		}
 	}
-	checkStatus(memberToken, "PATCH", devicePath+"/visibility", sdk.UpdateDeviceVisibilityRequest{Visibility: sdk.DeviceVisibilityPrivate}, 404)
+	checkStatus(memberToken, "PUT", devicePath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{}}, 404)
 	checkStatus(memberToken, "POST", devicePath+"/reset", nil, 404)
 	checkStatus(memberToken, "POST", devicePath+"/upgrade", nil, 404)
 	checkStatus(memberToken, "PUT", devicePath+"/harnesses/claude", toggleHarnessBody{Enabled: false}, 404)
@@ -76,14 +76,14 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	if _, err := otherAPI.CreateAgent(ctx, "", config); !sdk.IsStatus(err, http.StatusBadRequest) {
 		t.Fatal("another workspace could bind the device", err)
 	}
-	if err := otherAPI.UpdateDeviceVisibility(ctx, "", device.ID, sdk.DeviceVisibilityPrivate); !sdk.IsStatus(err, http.StatusNotFound) {
-		t.Fatal("another workspace could change visibility", err)
+	if err := otherAPI.SetResourceAccess(ctx, "", "devices", device.ID, []sdk.AccessGrant{}); !sdk.IsStatus(err, http.StatusNotFound) {
+		t.Fatal("another workspace could change sharing", err)
 	}
 	agent, err := memberAPI.CreateAgent(ctx, "", config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownSharedAgent, err := ownerAPI.CreateAgent(ctx, "", sdk.CreateAgentRequest{Visibility: sdk.AgentVisibilityWorkspace, AgentConfig: sdk.AgentConfig{Name: "Owner Agent", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
+	ownSharedAgent, err := ownerAPI.CreateAgent(ctx, "", sdk.CreateAgentRequest{Access: namespaceUse(), AgentConfig: sdk.AgentConfig{Name: "Owner Agent", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub.Drain()
-	if err := adminAPI.UpdateDeviceVisibility(ctx, "", device.ID, sdk.DeviceVisibilityPrivate); err != nil {
+	if err := adminAPI.SetResourceAccess(ctx, "", "devices", device.ID, []sdk.AccessGrant{}); err != nil {
 		t.Fatal(err)
 	}
 	if changes := sub.Drain(); len(changes) != 1 || changes[0].ID != device.ID {

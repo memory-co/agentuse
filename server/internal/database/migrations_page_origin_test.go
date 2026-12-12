@@ -13,7 +13,7 @@ func TestPageOriginMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	old := models.Page{ID: "existing", WorkspaceID: "default", Name: "report", Title: "Report", Owner: "author", Visibility: "private", Version: 3, Published: 2}
+	old := models.Page{ID: "existing", WorkspaceID: "default", Name: "report", Title: "Report", Owner: "author", Version: 3, Published: 2}
 	if err = db.db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}

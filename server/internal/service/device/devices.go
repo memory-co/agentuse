@@ -16,7 +16,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // CreateDevice provisions a device key and returns its private body for import.
@@ -28,12 +28,7 @@ func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req
 	return s.CreateDeviceResource(ctx, userID, req, nil)
 }
 func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req agentuse.CreateDeviceRequest, meta *database.ResourceWrite) (agentuse.Device, error) {
-	if req.Visibility == "" {
-		req.Visibility = agentuse.DeviceVisibilityPrivate
-	}
-	if err := validateVisibility(req.Visibility); err != nil {
-		return agentuse.Device{}, err
-	}
+	grants := req.Access
 	token, keyHash, err := securews.GenerateDeviceKey()
 	if err != nil {
 		return agentuse.Device{}, err
@@ -44,7 +39,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		UserID:      userID,
 		Name:        strings.TrimSpace(req.Name),
 		LocalIP:     []string{},
-		Visibility:  req.Visibility,
+		AccessInfo:  permission.Info(grants, userID, userID),
 		SetupToken:  token,
 		Status:      agentuse.DevicePending,
 		CreatedAt:   s.Now().Unix(),
@@ -55,7 +50,10 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 	}
 	defer tx.Rollback()
 	err = tx.Create(&models.Device{WorkspaceID: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
-		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt, Visibility: string(d.Visibility)}).Error
+		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt}).Error
+	if err == nil && len(grants) > 0 {
+		err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: userID}, deviceResource(d), grants)
+	}
 	if err == nil {
 		err = meta.Save(tx, d.WorkspaceID, "devices", d.ID)
 	}
@@ -63,7 +61,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		err = tx.Commit().Error
 	}
 	if err == nil {
-		s.publishChange(d)
+		s.Permissions.Publish(ctx, deviceResource(d), grants)
 	}
 	return d, err
 }
@@ -109,7 +107,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
 }
 
 func deviceView(row models.Device) (agentuse.Device, error) {
@@ -126,7 +124,7 @@ func deviceView(row models.Device) (agentuse.Device, error) {
 	return agentuse.Device{
 		Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
-		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion, Visibility: agentuse.DeviceVisibility(row.Visibility),
+		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion,
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
 	}, nil
 }
@@ -149,6 +147,11 @@ func (s *Service) GetDevice(ctx context.Context, u agentuse.User, id string) (ag
 	if err != nil {
 		return d, err
 	}
+	grants, err := s.Permissions.Grants(ctx, s.DB, permission.Device, id)
+	if err != nil {
+		return d, err
+	}
+	setAccess(&d, u.ID, grants)
 	if err := s.loadCapabilities(ctx, map[string]*agentuse.Device{id: &d}); err != nil {
 		return d, err
 	}
@@ -161,11 +164,7 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 }
 
 func (s *Service) visibleQuery(ctx context.Context, u agentuse.User) *gorm.DB {
-	q := deviceQuery(ctx, s.DB)
-	if !u.IsAdmin() {
-		q = q.Where("(user_id=? OR visibility=?)", u.ID, agentuse.DeviceVisibilityWorkspace)
-	}
-	return q
+	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "devices", "user_id", permission.Viewer))
 }
 
 func (s *Service) VisibleIDs(ctx context.Context, u agentuse.User) ([]string, error) {
@@ -188,7 +187,10 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 		for _, group := range filters {
 			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
-				// Valid permits only status, user_id and visibility.
+				if c.Field == "access" {
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "devices", c.Value))
+					continue
+				}
 				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
 			}
 			groups = append(groups, clause.And(terms...))
@@ -209,10 +211,26 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 		out[i] = d
 		byID[row.ID] = &out[i]
 	}
+	keys := make([]string, len(out))
+	for i := range out {
+		keys[i] = out[i].ID
+	}
+	grants, err := s.Permissions.ListMany(ctx, s.DB, permission.Device, keys)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		d := &out[i]
+		setAccess(d, u.ID, grants[d.ID])
+	}
 	if err := s.loadCapabilities(ctx, byID); err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+func setAccess(d *agentuse.Device, user string, grants []agentuse.AccessGrant) {
+	d.AccessInfo = permission.Info(grants, user, d.UserID)
 }
 
 // DeleteDevice revokes credentials without manufacturing native run results.
@@ -246,10 +264,21 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err := tx.Delete(&models.Device{}, "id=? AND workspace_id=?", d.ID, d.WorkspaceID).Error; err != nil {
 		return err
 	}
+	grants, err := s.Permissions.Grants(ctx, tx, permission.Device, d.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.Permissions.DeleteAccess(ctx, tx, permission.Device, d.ID); err != nil {
+		return err
+	}
 	if err := database.ForgetResource(tx, workspace.ID(ctx), "devices", d.ID); err != nil {
 		return err
 	}
-	return tx.Commit().Error
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
+	s.Permissions.Publish(ctx, deviceResource(*d), grants)
+	return nil
 }
 
 // Store the latest sample in the same write as the heartbeat. A Client
@@ -346,10 +375,10 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 
 	var refreshed models.Device
-	if err := tx.Select("workspace_id,visibility").Take(&refreshed, "id=?", d.ID).Error; err != nil {
+	if err := tx.Select("workspace_id,user_id").Take(&refreshed, "id=?", d.ID).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
-	d.WorkspaceID, d.Visibility = refreshed.WorkspaceID, agentuse.DeviceVisibility(refreshed.Visibility)
+	d.WorkspaceID, d.UserID = refreshed.WorkspaceID, refreshed.UserID
 	err = tx.Commit().Error
 	if err == nil {
 		s.publishChange(d)
@@ -398,7 +427,9 @@ func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 func updateHarness(ctx context.Context, tx *gorm.DB, u agentuse.User, deviceID, harness string, enabled bool, now int64) error {
 	q := tx.Model(&models.DeviceHarness{}).Where("device_id=? AND harness=? AND workspace_id=?", deviceID, harness, workspace.ID(ctx))
 	if !u.IsAdmin() {
-		q = q.Where("user_id=?", u.ID)
+		editable := tx.Model(&models.Device{}).Select("id").Where("workspace_id=?", workspace.ID(ctx)).
+			Where(permission.Allowed(tx, permission.Device, "devices", "user_id", u.ID, permission.Editor))
+		q = q.Where("device_id IN (?)", editable)
 	}
 	var flag int16
 	if enabled {
@@ -430,23 +461,34 @@ func capabilityNames(ids []string) ([]string, error) {
 	return out, nil
 }
 
-func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, visibility agentuse.DeviceVisibility, enabled map[string]bool, meta *database.ResourceWrite) error {
-	if err := validateVisibility(visibility); err != nil {
-		return err
-	}
+func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, enabled map[string]bool, meta *database.ResourceWrite) error {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	d, err := managedDevice(ctx, tx, u, id)
+	var row models.Device
+	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "devices", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
+		return database.RecordError(err)
+	}
+	if err = meta.Save(tx, row.WorkspaceID, "devices", id); err != nil {
+		return err
+	}
+	r := permission.Resource{Kind: permission.Device, ID: id, Owner: row.UserID}
+	previous, err := s.Permissions.Grants(ctx, tx, permission.Device, id)
 	if err != nil {
 		return err
 	}
-	if err = meta.Save(tx, d.WorkspaceID, "devices", id); err != nil {
-		return err
+	var grants []agentuse.AccessGrant
+	if meta != nil && meta.Access != nil {
+		grants = meta.Access
 	}
-	if err = tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, d.WorkspaceID).Updates(map[string]any{"name": name, "visibility": visibility}).Error; err != nil {
+	if grants != nil {
+		if err = s.Permissions.Replace(ctx, tx, u, r, grants); err != nil {
+			return err
+		}
+	}
+	if err = tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, row.WorkspaceID).Update("name", name).Error; err != nil {
 		return err
 	}
 	for key, on := range enabled {
@@ -457,11 +499,7 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	if err = tx.Commit().Error; err != nil {
 		return err
 	}
-	if d.Visibility != visibility {
-		s.Changes.PublishWorkspace(notification.Change{WorkspaceID: d.WorkspaceID, Resource: "devices", ID: id})
-	} else {
-		s.publishChange(d)
-	}
-	s.Notifier.KickUser(d.UserID)
+	s.Permissions.Publish(ctx, r, previous, grants)
+	s.Notifier.KickUser(row.UserID)
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
 )
 
 func (s *Service) DeleteDevice(ctx context.Context, u agentuse.User, id string) error {
@@ -14,7 +15,6 @@ func (s *Service) DeleteDevice(ctx context.Context, u agentuse.User, id string) 
 	s.Notifier.Disconnect(id)
 	s.ConversationService.NotifyDeviceConversations(ctx, id)
 	s.Notifier.KickUser(d.UserID)
-	s.publishChange(d)
 	return nil
 }
 
@@ -32,7 +32,7 @@ func (s *Service) SetDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 	if err := s.setDeviceHarnessEnabled(ctx, u, id, harness, enabled); err != nil {
 		return err
 	}
-	d, err := s.GetDevice(ctx, u, id)
+	d, err := s.VisibleDevice(ctx, u, id)
 	if err != nil {
 		return err
 	}
@@ -41,4 +41,15 @@ func (s *Service) SetDeviceHarnessEnabled(ctx context.Context, u agentuse.User, 
 		s.Notifier.KickUser(d.UserID)
 	}
 	return nil
+}
+
+func (s *Service) VisibleDevice(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
+	rows, err := s.VisibleDevices(ctx, u, id, nil)
+	if err != nil {
+		return agentuse.Device{}, err
+	}
+	if len(rows) != 1 || id == "" {
+		return agentuse.Device{}, database.ErrNotFound
+	}
+	return rows[0], nil
 }

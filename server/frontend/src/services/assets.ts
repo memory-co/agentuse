@@ -27,9 +27,9 @@ export function useAsset(id: string, placeholderData?: Asset) {
   });
 }
 
-export function useAssetVersions(id: string) {
+export function useAssetVersions(id: string, enabled = true) {
   return useQuery({
-    queryKey: [...assetKey, id, 'versions'],
+    queryKey: [...assetKey, id, 'versions'], enabled,
     queryFn: ({ signal }) => apiData(api.GET('/api/assets/{id}/versions', { params: { path: { id } }, signal })),
   });
 }
@@ -45,8 +45,8 @@ export function useAddAsset() {
 export function useUploadAsset() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: Pick<Asset, 'name' | 'kind' | 'visibility' | 'description' | 'code'> & { file: File }) =>
-      apiData(api.POST('/api/assets/upload', { body, bodySerializer: multipartBody })),
+    mutationFn: ({ access, ...body }: Pick<Asset, 'name' | 'kind' | 'description' | 'code'> & { file: File; access: DTO['AccessGrant'][] }) =>
+      apiData(api.POST('/api/assets/upload', { body: { ...body, access: JSON.stringify(access) }, bodySerializer: multipartBody })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
   });
 }

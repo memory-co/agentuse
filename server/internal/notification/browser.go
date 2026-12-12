@@ -2,8 +2,9 @@
 package notification
 
 import (
-	"github.com/memory-co/agentuse/internal/workspace"
 	"sync"
+
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 // Change invalidates a resource; it never contains message content or credentials.
@@ -70,7 +71,12 @@ func (b *Broker) Publish(change Change, owners ...string) {
 }
 
 func (b *Broker) PublishUser(change Change, user string) {
-	b.publish(change, false, false, []string{user})
+	b.PublishUsers(change, user)
+}
+
+// PublishUsers sends a change only to the specified users, without implicit admin access.
+func (b *Broker) PublishUsers(change Change, users ...string) {
+	b.publish(change, false, false, users)
 }
 
 func (b *Broker) PublishWorkspace(change Change) {

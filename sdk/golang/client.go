@@ -7,13 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 // UserHeader 是代为某个用户调用时带的请求头，只有 admin 令牌能用。
@@ -180,10 +181,6 @@ func (c *Client) CreateAgent(ctx context.Context, user string, req CreateAgentRe
 	return &a, c.do(ctx, user, "POST", "/api/agents", req, &a)
 }
 
-func (c *Client) UpdateAgentVisibility(ctx context.Context, user, agentID string, visibility AgentVisibility) error {
-	return c.do(ctx, user, "PATCH", "/api/agents/"+esc(agentID)+"/visibility", UpdateAgentVisibilityRequest{Visibility: visibility}, nil)
-}
-
 func (c *Client) GetAgent(ctx context.Context, user, agentID string) (*Agent, error) {
 	var a Agent
 	return &a, c.do(ctx, user, "GET", "/api/agents/"+esc(agentID), nil, &a)
@@ -220,10 +217,6 @@ func (c *Client) CreateDevice(ctx context.Context, user, name string) (*Device, 
 func (c *Client) CreateConfiguredDevice(ctx context.Context, user string, req CreateDeviceRequest) (*Device, error) {
 	var d Device
 	return &d, c.do(ctx, user, "POST", "/api/devices", req, &d)
-}
-
-func (c *Client) UpdateDeviceVisibility(ctx context.Context, user, deviceID string, visibility DeviceVisibility) error {
-	return c.do(ctx, user, "PATCH", "/api/devices/"+esc(deviceID)+"/visibility", UpdateDeviceVisibilityRequest{Visibility: visibility}, nil)
 }
 
 func (c *Client) ResetDevice(ctx context.Context, user, deviceID string) (*Device, error) {
@@ -344,4 +337,33 @@ func (c *Client) runHeaders(r *http.Request) {
 	if c.RunID != "" && (c.Source == nil || c.Source.RunID == "") {
 		r.Header.Set("X-Agentuse-Run", c.RunID)
 	}
+}
+
+func resourceAccessPath(resource, id string) (string, error) {
+	switch resource {
+	case "agents", "devices", "assets", "pages", "deviceports":
+		return "/api/" + resource + "/" + esc(id) + "/access", nil
+	default:
+		return "", fmt.Errorf("unsupported access resource %q", resource)
+	}
+}
+
+// GetResourceAccess returns explicit grants for a namespaced resource.
+func (c *Client) GetResourceAccess(ctx context.Context, user, resource, id string) ([]AccessGrant, error) {
+	path, err := resourceAccessPath(resource, id)
+	if err != nil {
+		return nil, err
+	}
+	var a ResourceAccess
+	err = c.do(ctx, user, "GET", path, nil, &a)
+	return a.Access, err
+}
+
+// SetResourceAccess replaces the complete grant list. An empty slice revokes sharing.
+func (c *Client) SetResourceAccess(ctx context.Context, user, resource, id string, access []AccessGrant) error {
+	path, err := resourceAccessPath(resource, id)
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, user, "PUT", path, ResourceAccess{Access: access}, nil)
 }

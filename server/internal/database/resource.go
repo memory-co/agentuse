@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"errors"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -13,6 +14,8 @@ import (
 var ErrResourceConflict = errors.New("resource changed or name already taken, read it again")
 
 type ResourceWrite struct {
+	KeepAnnotations                     bool              // editors never receive the owner's last-applied configuration
+	Access                              []sdk.AccessGrant // nil preserves grants on an existing resource
 	Name, Previous, Labels, Annotations string
 }
 
@@ -30,7 +33,11 @@ func (m *ResourceWrite) Save(tx *gorm.DB, ns, resource, id string) error {
 		}
 		return err
 	}
-	res := tx.Model(&row).Where("revision=? AND resource_id=?", m.Previous, id).Updates(map[string]any{"revision": row.Revision, "labels": row.Labels, "annotations": row.Annotations})
+	changes := map[string]any{"revision": row.Revision, "labels": row.Labels}
+	if !m.KeepAnnotations {
+		changes["annotations"] = row.Annotations
+	}
+	res := tx.Model(&row).Where("revision=? AND resource_id=?", m.Previous, id).Updates(changes)
 	if res.Error != nil {
 		return res.Error
 	}

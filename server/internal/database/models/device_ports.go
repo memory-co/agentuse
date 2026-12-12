@@ -7,7 +7,6 @@ type DevicePort struct {
 	Port                 int    `gorm:"not null;uniqueIndex:device_ports_target"`
 	Name                 string `gorm:"size:128;not null"`
 	Enabled              bool   `gorm:"not null"`
-	Visibility           string `gorm:"size:16;not null;default:private"`
 	TTLMinutes           int    `gorm:"not null;default:0"`
 	ExpiresAt            int64  `gorm:"not null;default:0;index"`
 	ConversationID       string `gorm:"size:128;not null;default:'';index"`
@@ -26,7 +25,6 @@ type DevicePortEvent struct {
 	PortID               string `gorm:"size:32;not null;index"`
 	Port                 int    `gorm:"not null"`
 	Name                 string `gorm:"size:128;not null"`
-	Visibility           string `gorm:"size:16;not null"`
 	TTLMinutes           int    `gorm:"not null"`
 	ExpiresAt            int64  `gorm:"not null"`
 	Action               string `gorm:"size:24;not null"`

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
@@ -20,7 +21,7 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 	admin, reader := sdk.New(e.ts.URL, ownerToken), sdk.New(e.ts.URL, memberToken)
 	device := e.deviceWith(owner, "codex")
 	runtime := sdk.AgentRuntime{DeviceID: device.ID, Harness: "codex"}
-	agent, err := admin.CreateAgent(ctx, "", sdk.CreateAgentRequest{ID: "comment-bot", Visibility: sdk.AgentVisibilityWorkspace,
+	agent, err := admin.CreateAgent(ctx, "", sdk.CreateAgentRequest{ID: "comment-bot", Access: namespaceUse(),
 		AgentConfig: sdk.AgentConfig{Name: "Comment bot", Manager: runtime, Executors: []sdk.AgentRuntime{runtime}}})
 	if err != nil {
 		t.Fatal(err)

@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import { ExternalLink, Network, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Confirm, ErrorState, StatusBadge } from '@/components/Shared';
-import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { canUse, type Grant } from '@/services/permissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useT } from '@/lib/i18n';
@@ -12,10 +13,38 @@ import type { Device } from '@/lib/types';
 import { workspaceAPIPath, workspaceHref } from '@/lib/workspace';
 import { type DevicePort, useChangeDevicePort, useDevicePorts, usePortHistory } from '@/services/devices';
 
+// A member can receive a port grant without seeing the underlying device.
+export function SharedPorts({ names }: { names: Map<string, string> }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger render={<Button variant="outline" size="sm" aria-label={t('ports.shared')} />}><Network /><span className="hidden sm:inline">{t('ports.shared')}</span></DialogTrigger>
+    {open && <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogHeader><DialogTitle>{t('ports.shared')}</DialogTitle><DialogDescription>{t('access.deviceports')}</DialogDescription></DialogHeader>
+      <SharedPortList names={names} />
+    </DialogContent>}
+  </Dialog>;
+}
+
+function SharedPortList({ names }: { names: Map<string, string> }) {
+  const t = useT();
+  const query = useDevicePorts('');
+  const [editing, setEditing] = useState<DevicePort>();
+  if (query.isError) return <ErrorState error={query.error} />;
+  if (query.isPending) return <CardDescription>{t('common.loading')}</CardDescription>;
+  const ports = (query.data.ports ?? []).filter(p => p.access_role !== 'owner');
+  return <>
+    {!ports.length && <CardDescription>{t('ports.noShared')}</CardDescription>}
+    <ul className="min-w-0 divide-y">{ports.map(p =>
+      <PortRow key={p.id} p={p} available={query.data.available} names={names} onEdit={setEditing} />
+    )}</ul>
+    {editing && <PortEditor deviceID={editing.device_id} port={editing} names={names} close={() => setEditing(undefined)} />}
+  </>;
+}
+
 export function DevicePorts({ device, owner, names }: { device: Device; owner: boolean; names: Map<string, string> }) {
   const t = useT();
   const query = useDevicePorts(device.id);
-  const change = useChangeDevicePort(device.id);
   const [editing, setEditing] = useState<DevicePort | 'new'>();
   const ports = query.data?.ports ?? [];
   const available = query.data?.available;
@@ -37,61 +66,70 @@ export function DevicePorts({ device, owner, names }: { device: Device; owner: b
           ? <CardDescription>{t('ports.unsupported')}</CardDescription>
           : !ports.length && <CardDescription>{t('ports.empty')}</CardDescription>}
       {!!ports.length && <ul className="min-w-0 divide-y">
-        {ports.map(p => {
-          const ready = available && p.online;
-          const status = !p.enabled ? 'devices.disabled' : ready ? 'ports.connected'
-            : device.status === 'online' && available && supported ? 'ports.waiting' : 'ports.disconnected';
-          return <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            <div className="flex min-w-0 items-center gap-3">
-              {owner && <Switch checked={p.enabled} disabled={!available || change.isPending}
-                aria-label={t('ports.toggle', { port: p.port })}
-                onCheckedChange={enabled => change.mutate({ portID: p.id, body: { name: p.name, port: p.port, visibility: p.visibility, enabled } })} />}
-              <div className="grid min-w-0 gap-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium [overflow-wrap:anywhere]">{p.name}</span>
-                  <StatusBadge tone={ready ? 'ok' : status === 'ports.waiting' ? 'warn' : 'muted'}>{t(status)}</StatusBadge>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                  <code>127.0.0.1:{p.port}</code><span>·</span>{t(`agents.visibility.${p.visibility}`)}
-                  <span>·</span>
-                  {p.ttl_minutes === 0 ? t('ports.permanent') : p.enabled ? t('ports.until', { time: new Date(p.expires_at * 1000).toLocaleString() })
-                    : t('ports.duration', { minutes: p.ttl_minutes })}
-                  {p.agent_id && <span>· AI {p.agent_id}</span>}
-                </div>
-              </div>
-            </div>
-            <div className="ml-auto flex items-center gap-1">
-              {p.enabled && <form method="post" target="_blank" rel="noopener"
-                action={workspaceAPIPath(`/api/devices/proxy/previews/${p.id}/open`)}>
-                <Button type="submit" size="sm" variant="outline" title={p.url} disabled={!ready}>
-                  <ExternalLink />{t('ports.open')}
-                </Button>
-              </form>}
-              {owner && <>
-                <Button size="icon-sm" variant="ghost" aria-label={t('ports.edit')} title={t('common.edit')}
-                  disabled={!available || change.isPending} onClick={() => setEditing(p)}><Pencil /></Button>
-                <Confirm title={t('ports.delete', { name: p.name })} description={t('ports.deleteText')} action={t('common.delete')}
-                  onConfirm={() => change.mutate({ portID: p.id })}>
-                  <Button size="icon-sm" variant="ghost" className="text-destructive" aria-label={t('common.delete')}
-                    title={t('common.delete')} disabled={!available || change.isPending}><Trash2 /></Button>
-                </Confirm>
-              </>}
-            </div>
-          </li>;
-        })}
+        {ports.map(p => <PortRow key={p.id} p={p} device={device} names={names}
+          available={!!available} onEdit={setEditing} />)}
       </ul>}
       {owner && <PortHistory names={names} key={device.id} deviceID={device.id} />}
     </CardContent>
-    {editing && <PortEditor deviceID={device.id} port={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)} />}
+    {editing && <PortEditor names={names} ownerID={device.user_id} deviceID={device.id} port={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)} />}
   </Card>;
 }
 
-function PortEditor({ deviceID, port, close }: { deviceID: string; port?: DevicePort; close: () => void }) {
+function PortRow({ p, device, available, names, onEdit }: {
+  p: DevicePort; device?: Device; available: boolean; names: Map<string, string>; onEdit: (p: DevicePort) => void;
+}) {
+  const t = useT();
+  const change = useChangeDevicePort(p.device_id);
+  const owner = p.access_role === 'owner';
+  const editable = owner || (p.access_role === 'editor' && !p.conversation_id);
+  const supported = device?.capabilities.includes('device-ports-v1');
+  const ready = available && p.online;
+  const status = !p.enabled ? 'devices.disabled' : ready ? 'ports.connected'
+    : device?.status === 'online' && available && supported ? 'ports.waiting' : 'ports.disconnected';
+  return <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+    <div className="flex min-w-0 items-center gap-3">
+      {editable && <Switch checked={p.enabled} disabled={!available || change.isPending}
+        aria-label={t('ports.toggle', { port: p.port })}
+        onCheckedChange={enabled => change.mutate({ portID: p.id, body: { name: p.name, port: p.port, enabled } })} />}
+      <div className="grid min-w-0 gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium [overflow-wrap:anywhere]">{p.name}</span>
+          <StatusBadge tone={ready ? 'ok' : status === 'ports.waiting' ? 'warn' : 'muted'}>{t(status)}</StatusBadge>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <code>{device ? '127.0.0.1' : p.device_id}:{p.port}</code>{!owner && <><span>·</span><RoleLabel resource={p} /></>}
+          <span>·</span>
+          {p.ttl_minutes === 0 ? t('ports.permanent') : p.enabled ? t('ports.until', { time: new Date(p.expires_at * 1000).toLocaleString() })
+            : t('ports.duration', { minutes: p.ttl_minutes })}
+          {p.agent_id && <span>· AI {p.agent_id}</span>}
+        </div>
+      </div>
+    </div>
+    <div className="ml-auto flex flex-wrap items-center gap-1">
+      {owner && device && <ResourceAccess kind="deviceports" names={names} owner={device.user_id} resource={p} />}
+      {p.enabled && canUse(p) && <form method="post" target="_blank" rel="noopener"
+        action={workspaceAPIPath(`/api/devices/proxy/previews/${p.id}/open`)}>
+        <Button type="submit" size="sm" variant="outline" title={p.url} disabled={!ready}>
+          <ExternalLink />{t('ports.open')}
+        </Button>
+      </form>}
+      {editable && <Button size="icon-sm" variant="ghost" aria-label={t('ports.edit')} title={t('common.edit')}
+          disabled={!available || change.isPending} onClick={() => onEdit(p)}><Pencil /></Button>}
+      {owner && <Confirm title={t('ports.delete', { name: p.name })} description={t('ports.deleteText')} action={t('common.delete')}
+          onConfirm={() => change.mutate({ portID: p.id })}>
+          <Button size="icon-sm" variant="ghost" className="text-destructive" aria-label={t('common.delete')}
+            title={t('common.delete')} disabled={!available || change.isPending}><Trash2 /></Button>
+        </Confirm>}
+    </div>
+  </li>;
+}
+
+function PortEditor({ deviceID, port, close, names, ownerID }: { names: Map<string, string>; ownerID?: string; deviceID: string; port?: DevicePort; close: () => void }) {
   const t = useT();
   const change = useChangeDevicePort(deviceID);
   const [value, setValue] = useState(port ? String(port.port) : '');
   const [name, setName] = useState(port?.name ?? '');
-  const [visibility, setVisibility] = useState<DevicePort['visibility']>(port?.visibility ?? 'private');
+  const [access, setAccess] = useState<Grant[]>([]);
   const [permanent, setPermanent] = useState(port?.ttl_minutes === 0);
   const [ttl, setTTL] = useState(String(port?.ttl_minutes || 60));
   const hint = useId();
@@ -105,24 +143,21 @@ function PortEditor({ deviceID, port, close }: { deviceID: string; port?: Device
       <form className="grid gap-4" onSubmit={event => {
         event.preventDefault();
         if (!valid || change.isPending) return;
-        change.mutate({ portID: port?.id, body: { port: Number(value), name: name.trim(), visibility, ttl_minutes: permanent ? 0 : Number(ttl), ...(port ? {} : { enabled: true }) } }, { onSuccess: close });
+        change.mutate({ portID: port?.id, body: { port: Number(value), name: name.trim(), ttl_minutes: permanent ? 0 : Number(ttl), ...(port ? {} : { enabled: true, access }) } }, { onSuccess: close });
       }}>
         <div className="grid gap-1.5">
           <label htmlFor={hint + '-port'} className="font-medium">{t('ports.local')}</label>
-          <Input autoFocus id={hint + '-port'} aria-invalid={!!value && !valid} aria-describedby={value && !valid ? hint : undefined}
+          <Input autoFocus disabled={port?.access_role === 'editor'} id={hint + '-port'} aria-invalid={!!value && !valid} aria-describedby={value && !valid ? hint : undefined}
             inputMode="numeric" placeholder="3000" required value={value} onChange={e => setValue(e.target.value)} />
           {value && !valid && <span id={hint} className="text-xs text-destructive">{t('ports.range')}</span>}
         </div>
         <label className="grid gap-1.5 text-sm font-medium">{t('ports.name')}
           <Input value={name} maxLength={128} onChange={e => setName(e.target.value)} />
         </label>
-        <div className="grid gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium">{t('agents.visibility')}</span>
-            <VisibilitySelect value={visibility} onChange={setVisibility} />
-          </div>
-          {visibility === 'workspace' && <p className="text-xs text-muted-foreground">{t('ports.shareHint')}</p>}
-        </div>
+        {!port && ownerID && <div className="flex items-center justify-between gap-2">
+          <span className="font-medium">{t('access.scope')}</span>
+          <ResourceAccess kind="deviceports" names={names} owner={ownerID} value={access} onChange={setAccess} />
+        </div>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="grid gap-1.5 text-sm font-medium">{t('ports.ttl')}
             <Input className="w-36" type="number" min={1} max={525600} required disabled={permanent}

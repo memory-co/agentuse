@@ -3,16 +3,18 @@ package proxy
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // Managed previews exist only while a managed data connection is registered.
-// The tunnel alone cannot create a preview or change its visibility.
-func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.DevicePort) error {
+// The tunnel alone cannot create a preview or change its access grants.
+func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.DevicePort, access map[string][]agentuse.AccessGrant) error {
 	next := make(map[string]agentuse.DevicePort, len(ports))
 	for _, port := range ports {
 		next[port.ID] = port
@@ -22,10 +24,13 @@ func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.
 			continue
 		}
 		port, ok := next[id]
-		if !ok || port.ExpiresAt != p.expiresAt || owner != p.owner || proxywire.PortName(port.Port) != p.key.name || string(port.Visibility) != p.info.Visibility {
+		if !ok || port.ExpiresAt != p.expiresAt || owner != p.owner || proxywire.PortName(port.Port) != p.key.name {
 			// Cancel streams, cookies and unredeemed tickets before reusing the ID.
 			s.removeLocked(id, p)
 		} else {
+			if !slices.Equal(access[id], p.access) {
+				s.replaceAccessLocked(p, access[id], "")
+			}
 			p.info.Name = port.Name
 			delete(next, id)
 		}
@@ -41,8 +46,8 @@ func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.
 		} else {
 			ctx, cancel = context.WithCancel(s.ctx)
 		}
-		info := Preview{ID: id, DeviceID: key.id, Name: port.Name, Visibility: string(port.Visibility), URL: s.portURL(id)}
-		s.previews[id] = &previewEntry{key: forwardKey{key, proxywire.PortName(port.Port)}, owner: owner, info: info, expiresAt: port.ExpiresAt, ctx: ctx, cancel: cancel}
+		info := Preview{ID: id, DeviceID: key.id, Name: port.Name, URL: s.portURL(id)}
+		s.previews[id] = &previewEntry{access: access[id], key: forwardKey{key, proxywire.PortName(port.Port)}, owner: owner, info: info, expiresAt: port.ExpiresAt, ctx: ctx, cancel: cancel}
 	}
 	return nil
 }
@@ -59,14 +64,14 @@ func (s *Server) RefreshPorts(workspaceID, deviceID string) error {
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, proxywire.DialTimeout)
 	defer cancel()
-	ports, err := s.service.DeviceService.EnabledPorts(workspace.WithID(ctx, workspaceID), deviceID)
+	ports, access, err := s.service.DeviceService.ProxyPorts(workspace.WithID(ctx, workspaceID), deviceID)
 	s.mu.Lock()
 	if s.tunnels[key] != d {
 		s.mu.Unlock()
 		return nil
 	}
 	if err == nil {
-		err = s.applyPortsLocked(key, d.owner, ports)
+		err = s.applyPortsLocked(key, d.owner, ports, access)
 	}
 	if err != nil {
 		// Revoke stale access. Reconnection will load a fresh snapshot.
@@ -90,7 +95,9 @@ func (s *Server) DescribePort(workspaceID string, p *agentuse.DevicePort) {
 	if !p.Enabled {
 		return
 	}
-	p.URL = s.portURL(p.ID)
+	if p.AccessRole != permission.Viewer {
+		p.URL = s.portURL(p.ID)
+	}
 	key := deviceKey{workspaceID, p.DeviceID, true}
 	s.mu.Lock()
 	defer s.mu.Unlock()

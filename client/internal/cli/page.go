@@ -17,18 +17,20 @@ import (
 )
 
 const pageUsage = `agentuse page list                                      列出可见页面
-agentuse page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--visibility private|workspace]
+agentuse page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--access JSON]
 agentuse page render FILE.jsx|NAME --output report.png [--from now-7d --to now --width 1200]
 普通用户设置 AGENTUSE_SERVER、AGENTUSE_TOKEN，可指定 --workspace。提交 JSX 时可重复传入 --asset ID@版本。
 `
 
 const contextPageUsage = `context page list                                       列出当前会话创建的页面
-context page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--visibility private|workspace]
+context page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--access JSON]
 context page render FILE.jsx --output report.png [--from now-7d --to now --width 1200]
 使用工作目录内的 JSX 和智能体已绑定的数据源。保存时自动记录当前会话，返回 page_path。渲染结果可用 context attachment upload report.png 交付。
 `
 
-const pageOptions = `save 默认创建私有草稿，--publish 同时发布。修改时指定最新 version 作为 --base-version，并沿用可见范围。
+const pageOptions = `save 默认创建私有草稿，--publish 同时发布。修改时指定最新 version 作为 --base-version，省略 --access 保留原授权。
+创建时共享已发布版本示例 --access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'
+运行中的智能体仅能在创建页面时授予 viewer 权限。
 render 支持 png、svg、pdf、json，输出文件必须不存在。可重复传入 --param key=value。`
 
 func runPage(args []string) error {
@@ -111,7 +113,12 @@ func pageCommand(args []string, path, run string, bound bool) error {
 	case "save":
 		fs.StringVar(&input.Name, "name", "", "页面标识")
 		fs.StringVar(&input.Title, "title", "", "标题")
-		fs.StringVar(&input.Visibility, "visibility", "private", "可见范围")
+		fs.Func("access", "页面共享授权 JSON 数组", func(arg string) error {
+			if input.Access != nil || json.Unmarshal([]byte(arg), &input.Access) != nil || input.Access == nil {
+				return errors.New("--access 必须为一个授权数组，且只能指定一次")
+			}
+			return nil
+		})
 		fs.Int64Var(&input.BaseVersion, "base-version", 0, "当前版本")
 		fs.BoolVar(&input.Publish, "publish", false, "保存并发布")
 	case "render":
@@ -137,7 +144,7 @@ func pageCommand(args []string, path, run string, bound bool) error {
 	if fs.NArg() != 0 {
 		return command.UsageErr("%s", usage)
 	}
-	if action == "save" && (input.Name == "" || strings.TrimSpace(input.Title) == "" || input.BaseVersion < 0 || (input.Visibility != "private" && input.Visibility != "workspace")) {
+	if action == "save" && (input.Name == "" || strings.TrimSpace(input.Title) == "" || input.BaseVersion < 0) {
 		return command.UsageErr("%s", usage)
 	}
 	if action == "render" {

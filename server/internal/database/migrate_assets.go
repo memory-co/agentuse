@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func migrateAssets(db *gorm.DB) error {
@@ -44,7 +45,7 @@ func migrateAssets(db *gorm.DB) error {
 			if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&use).Error; err != nil {
 				return err
 			}
-			row.Kind, row.Visibility = "file", "private"
+			row.Kind = "file"
 			row.UpdatedAt = row.CreatedAt
 			if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 				return err

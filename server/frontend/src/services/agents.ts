@@ -1,3 +1,4 @@
+import type { Grant } from './permissions';
 import type { components } from '@/api/schema';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
@@ -63,7 +64,7 @@ type AgentDraft = {
   manager: AgentRuntime;
   executors: AgentRuntime[];
   instructions: string;
-  visibility: Agent['visibility'];
+  access: Grant[];
   assets: AssetRef[];
 };
 
@@ -71,14 +72,14 @@ export function useSaveAgent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ draft, editing }: { draft: AgentDraft; editing: Agent | null }) => {
-      const { id, visibility, ...fields } = draft;
+      const { id, access, ...fields } = draft;
       const body = { ...fields, name: fields.name.trim() };
       if (editing) {
         return apiData(api.POST('/api/agents/{id}/versions', {
           params: { path: { id: editing.id } }, body: { ...body, base_version_id: editing.current_version_id },
         }));
       }
-      return apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), visibility } }));
+      return apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), access } }));
     },
     onSuccess: saved => {
       if ('agent_id' in saved) {
@@ -95,22 +96,6 @@ export function useSaveAgent() {
       if (editing && error instanceof ApiError && error.status === 409) invalidateAgent(queryClient, editing.id);
     },
   });
-}
-
-export function useUpdateAgentVisibility() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, visibility }: { id: string; visibility: Agent['visibility'] }) =>
-      apiData(api.PATCH('/api/agents/{id}/visibility', { params: { path: { id } }, body: { visibility } })),
-    onSuccess: (_, { id, visibility }) => {
-      queryClient.setQueryData<Agent>(detailKey(id), agent => agent && { ...agent, visibility });
-      invalidateAgent(queryClient, id);
-    },
-  });
-}
-
-export function conversationAgents(agents: Agent[] | undefined, owner: string | undefined) {
-  return (agents ?? []).filter(agent => agent.user_id === owner || agent.visibility === 'workspace');
 }
 
 export function useDeleteAgent() {

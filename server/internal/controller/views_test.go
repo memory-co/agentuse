@@ -261,7 +261,7 @@ func TestAgentViews(t *testing.T) {
 		}
 	}
 	assertViews(token, "agent")
-	const config = `{"filters":[[{"field":"harness","value":"codex"},{"field":"visibility","value":"workspace"}]]}`
+	const config = `{"filters":[[{"field":"harness","value":"codex"},{"field":"access","value":"namespace"}]]}`
 	save := func(name string, public bool) sdk.View {
 		t.Helper()
 		input := sdk.SaveView{Kind: sdk.ViewKindAgent, Name: name, Public: public, Config: json.RawMessage(config)}
@@ -281,14 +281,14 @@ func TestAgentViews(t *testing.T) {
 		t.Fatal("member could edit another user's shared view")
 	}
 	for _, invalid := range []string{`{"layout":"board","filters":[]}`, `{"filters":[[]]}`,
-		`{"filters":[[{"field":"created_by","value":"user"}]]}`, `{"filters":[[{"field":"visibility","value":"all"}]]}`} {
+		`{"filters":[[{"field":"created_by","value":"user"}]]}`, `{"filters":[[{"field":"access","value":"all"}]]}`} {
 		if e.code(token, "POST", path, `{"kind":"agent","name":"invalid","config":`+invalid+`}`) != 400 ||
 			e.code(token, "PATCH", endpoint, invalid) != 400 {
 			t.Errorf("invalid agent view accepted: %s", invalid)
 		}
 	}
 	assertViews(other, "agent", shared)
-	for _, body := range []string{`{"filters":[[{"field":"user_id","value":"` + owner.ID + `"}],[{"field":"visibility","value":"workspace"}]]}`, `{"filters":[]}`} {
+	for _, body := range []string{`{"filters":[[{"field":"user_id","value":"` + owner.ID + `"}],[{"field":"access","value":"namespace"}]]}`, `{"filters":[]}`} {
 		var updated sdk.View
 		shared.Config = json.RawMessage(body)
 		if code := e.req(token, "PATCH", endpoint, body, &updated).StatusCode; code != 200 || !reflect.DeepEqual(updated, shared) {

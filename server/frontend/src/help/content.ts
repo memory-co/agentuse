@@ -107,6 +107,8 @@ It appears in the conversation first. Updates are published by the coordinating 
 2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择资产版本。
 3. 打开探索，在发送消息时选中这个智能体。点击列表中的智能体可以直接编辑设置，查看历史版本或发布新版。
 
+在 **共享设置** 中给指定成员或整个空间授权。仅查看能看到基本信息，可使用能调用智能体，可编辑还能读取配置和发布版本。
+
 ## 筛选与保存视图
 
 按创建人、使用范围或执行器添加条件。同一组内的条件需全部满足，不同组之间用「或」连接。执行器只匹配你有权限查看的配置。
@@ -134,9 +136,11 @@ ${apiDocs.zh}`],
 2. Create an Agent, choose a device and harness, and add instructions and any required asset versions.
 3. Select that Agent when you send a message in Explore. Select an Agent in the list to edit its settings, review history or publish a new version.
 
+Open **Sharing settings** to grant view, use or edit access to members or the namespace. Users can invoke the Agent. Editors can also read configuration and publish versions.
+
 ## Filters and saved views
 
-Filter by creator, visibility or harness. All conditions in a group must match. Use **Or** to add another group. Harness filters only match configurations you can read.
+Filter by creator, sharing or harness. All conditions in a group must match. Use **Or** to add another group. Harness filters only match configurations you can read.
 
 After changing filters, click **Save view** on the left. Choose personal or workspace visibility on the first save. Saving changes to your own view replaces the filters and keeps the link. Use the menu next to a view to copy it.`],
       ['Create Agents and publish configurations through the API', `## Use the Agents API
@@ -163,9 +167,11 @@ Check that a device you can use belongs to the current workspace and that the Cl
 2. 在执行任务的电脑上运行命令。设备在线后会显示 Client 版本和检测到的 Harness。
 3. 打开该设备的详情，启用所需执行器。随后可以在智能体配置里选择这台设备。
 
+要把设备提供给其他成员，请打开 **共享设置**，选择成员并授予「可使用」。如需对方启停执行器，请选择「可编辑」。
+
 ## 筛选与保存视图
 
-默认列出你可见的所有设备。按状态、登记人和使用范围添加条件后，点击 **保存视图**。例如选「在线」和「工作区可用」，保存为「在线共享设备」。其他成员打开公共视图时，只能看到自己有权查看的设备。`],
+默认列出你可见的所有设备。按状态、登记人和使用范围添加条件后，点击 **保存视图**。例如选「在线」和「空间可用」，保存为「在线共享设备」。其他成员打开公共视图时，只能看到自己有权查看的设备。`],
       ['读取设备并管理 Harness', `## 接入设备管理 API
 
 ${businessApi.zh}
@@ -187,9 +193,11 @@ ${apiDocs.zh}`],
 2. Run it on the computer that will execute tasks. The online device reports the Client version and detected harnesses.
 3. Open the device details and enable the harnesses you need. You can then select the device when configuring an Agent.
 
+In **Sharing settings**, choose **Can use** to let members select the device. **Can edit** also lets them enable and disable harnesses.
+
 ## Filters and saved views
 
-The page starts with all devices you can see. Filter by status, owner and visibility, then choose **Save view**. For example, combine Online and Workspace to track shared devices currently online. A shared view respects each viewer’s access.`],
+The page starts with all devices you can see. Filter by status, owner and sharing, then choose **Save view**. For example, combine Online and Namespace access to track shared devices currently online. A shared view respects each viewer’s access.`],
       ['List devices and manage harnesses', `## Use the Devices API
 
 ${businessApi.en}
@@ -256,7 +264,7 @@ ${apiDocs.zh}`, 'server/assets/use/readme.md'],
 资产记录名称、所有者和来源。每次发布都会生成一个可独立下载的文件版本。会话中的文件后来有更新时，已收录的版本仍保留。`],
       ['资产的访问权限', `## 为什么看不到收录的资产？
 
-从会话收录的资产沿用来源会话的权限。直接上传的文件默认工作区可见，其他类型默认私有。所有者与工作区管理员可发布和删除。`],
+从会话收录的资产沿用来源会话的权限。直接上传的资产默认仅所有者可用。在 **共享设置** 中选择「可使用」允许读取内容，「可编辑」还允许发布版本。只有所有者和空间管理员可以共享或删除。`],
     ]),
     en: topics('en', [
       ['Add assets and publish versions', assetUseEn, 'server/assets/use/readme.en.md'],
@@ -270,7 +278,7 @@ ${apiDocs.en}`, 'server/assets/use/readme.en.md'],
 An asset has a name, owner, and optional source. Each publication creates an individually downloadable file version. Later changes to a conversation file leave the collected version available.`],
       ['Asset permissions', `## Why can’t I see a collected asset?
 
-Assets collected from a conversation follow that conversation's permissions. Direct file uploads default to workspace visibility. Other kinds default to private. Asset owners and workspace administrators can publish and delete.`],
+Assets collected from a conversation follow that conversation's permissions. Direct uploads start with owner access. Open **Sharing settings** to grant access. Users can read content and editors can publish versions. Only owners and namespace admins can share or delete assets.`],
     ]),
   },
 } satisfies Record<HelpSection, Record<Locale, readonly [HelpTopic, ...HelpTopic[]]>>;

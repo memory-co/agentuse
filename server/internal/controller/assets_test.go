@@ -62,7 +62,7 @@ func TestFileAssetVersionLifecycle(t *testing.T) {
 		}
 		return result
 	}
-	item := upload(ownerToken, basePath+"/upload", "report.txt", "version one", map[string]string{"name": "Report"}, 201)
+	item := upload(ownerToken, basePath+"/upload", "report.txt", "version one", map[string]string{"name": "Report", "access": `[{"subject":{"kind":"NamespaceMembers"},"role":"user"}]`}, 201)
 	if item.Owner != owner.ID || item.WorkspaceID != "default" || item.Kind != "file" ||
 		item.Name != "Report" || item.CurrentVersion != 1 || item.Filename != "report.txt" {
 		t.Fatal(item)
@@ -128,26 +128,29 @@ func TestAssetDescriptors(t *testing.T) {
 	const db = `{"driver":"postgres","host":"localhost","port":5432,"database":"app","username":"reader","credential_ref":"app-reader"}`
 	const repo = `{"url":"ssh://git.example.com/team/repo.git","ref":"feature/test","credential_ref":"git-key"}`
 	for _, tc := range []struct {
-		kind, visibility, content string
-		invalid                   []string
+		kind    string
+		access  []sdk.AccessGrant
+		content string
+		invalid []string
 	}{
-		{"database", "", db, []string{strings.Replace(db, "5432", "0", 1), strings.Replace(db, "5432", "65536", 1), strings.Replace(db, "credential_ref", "password", 1), strings.Replace(db, "app-reader", "user:password", 1), `{"driver":"postgres"}`, db + "{}"}},
-		{"repository", "workspace", repo, []string{`{"url":"https://user:secret@example.com/a"}`, `{"url":"https://example.com/a?token=value"}`, `{"url":"file:///a"}`, `{"url":"ssh://example.com/a","url":"ssh://example.com/b"}`, `{"url":"ssh://example.com/a","token":"secret"}`}},
+		{"database", nil, db, []string{strings.Replace(db, "5432", "0", 1), strings.Replace(db, "5432", "65536", 1), strings.Replace(db, "credential_ref", "password", 1), strings.Replace(db, "app-reader", "user:password", 1), `{"driver":"postgres"}`, db + "{}"}},
+		{"repository", namespaceUse(), repo, []string{`{"url":"https://user:secret@example.com/a"}`, `{"url":"https://example.com/a?token=value"}`, `{"url":"file:///a"}`, `{"url":"ssh://example.com/a","url":"ssh://example.com/b"}`, `{"url":"ssh://example.com/a","token":"secret"}`}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
-			input := sdk.AssetUpload{Kind: tc.kind, Visibility: tc.visibility, Filename: "config.json"}
+			input := sdk.AssetUpload{Kind: tc.kind, Access: tc.access, Filename: "config.json"}
 			a, err := c.PublishAsset(ctx, "", "", 0, input, strings.NewReader(tc.content))
 			if err != nil || a.Kind != tc.kind || a.CurrentVersion != 1 {
 				t.Fatal(a, err)
 			}
 			v, err := reader.GetAssetVersion(ctx, "", a.ID, 1)
-			if tc.visibility == "workspace" {
+			if len(tc.access) > 0 {
 				if err != nil || v.Kind != tc.kind || v.SHA256 == "" {
 					t.Fatal(v, err)
 				}
-			} else if a.Visibility != "private" || !sdk.IsStatus(err, 404) {
+			} else if a.Shared || !sdk.IsStatus(err, 404) {
 				t.Fatal(a, err)
 			}
+			input.Access = nil
 			for _, bad := range tc.invalid {
 				if _, err := c.PublishAsset(ctx, "", a.ID, 1, input, strings.NewReader(bad)); !sdk.IsStatus(err, 400) {
 					t.Fatalf("invalid descriptor %q: %v", bad, err)

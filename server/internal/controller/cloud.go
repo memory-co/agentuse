@@ -8,12 +8,14 @@ import (
 	"net/url"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/controller/kube"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/agent"
 	"github.com/memory-co/agentuse/server/internal/service/item"
-	"gorm.io/gorm"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func (s *Server) cloudRoutes() {
@@ -38,7 +40,7 @@ func resourceError(w http.ResponseWriter, err error) {
 		code = 404
 	case errors.Is(err, database.ErrResourceConflict), errors.Is(err, agent.ErrConflict), errors.Is(err, item.ErrConflict), errors.Is(err, gorm.ErrDuplicatedKey):
 		code = 409
-	case errors.Is(err, item.ErrItemOwner):
+	case errors.Is(err, item.ErrItemOwner), errors.Is(err, permission.ErrForbidden):
 		code = 403
 	}
 	kube.Error(w, code, err.Error())

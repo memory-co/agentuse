@@ -424,7 +424,7 @@ context page save report.jsx --name report --title "交付进度"
 context page save report.jsx --name report --title "交付进度" --base-version 1 --publish
 ```
 
-第一次保存创建私有草稿。第二次保存基于版本 1 创建并发布版本 2。把返回的 `page_path` 作为链接发给用户。更新前从 `list` 确认最新的 `version`，若遇到 409 冲突，先核对变更。需要工作区共享时在创建时指定 `--visibility workspace`，后续保存沿用该值。只有发布后其他成员才可见。
+第一次保存创建私有草稿。第二次保存基于版本 1 创建并发布版本 2。把返回的 `page_path` 作为链接发给用户。更新前从 `list` 确认最新的 `version`，若遇到 409 冲突，先核对变更。创建时传 `--access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'` 可让空间成员查看已发布版本。Run 仅可在创建时授予 `viewer`。更新时省略 `--access`，保留原授权。
 
 仅交付图片时，以下命令不会创建页面。输出文件必须不存在。
 

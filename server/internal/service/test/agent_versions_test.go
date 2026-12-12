@@ -34,7 +34,7 @@ func TestVersionsPinQueuedInputAndPreserveHistoricalResources(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	another, e := s.AgentService.CreateConfiguredAgent(ctx, u.ID, "reviewer", agentuse.AgentVisibilityPrivate, agentuse.AgentConfig{Name: "Reviewer", Assets: config.Assets, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}})
+	another, e := s.AgentService.CreateConfiguredAgent(ctx, u.ID, "reviewer", agentuse.AgentConfig{Name: "Reviewer", Assets: config.Assets, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: a.Manager.Harness}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: a.Manager.Harness}}})
 	if e != nil {
 		t.Fatal(e)
 	}

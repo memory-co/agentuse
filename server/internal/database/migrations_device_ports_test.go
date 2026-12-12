@@ -52,8 +52,8 @@ func TestPortMigrationBoundsExistingPreviews(t *testing.T) {
 	}
 	// Recreate the pre-TTL schema with one live and one disabled mapping.
 	for _, query := range []string{
-		"CREATE TABLE device_ports (id varchar(32) PRIMARY KEY, workspace_id varchar(128) NOT NULL, device_id varchar(128) NOT NULL,port integer NOT NULL, name varchar(128) NOT NULL, enabled boolean NOT NULL, visibility varchar(16) NOT NULL DEFAULT 'private', created_at bigint NOT NULL, updated_at bigint NOT NULL)",
-		"INSERT INTO device_ports VALUES ('a','default','dev',3000,'app',true,'private',1,1),('b','default','dev',3001,'api',false,'private',1,1)",
+		"CREATE TABLE device_ports (id varchar(32) PRIMARY KEY, workspace_id varchar(128) NOT NULL, device_id varchar(128) NOT NULL,port integer NOT NULL, name varchar(128) NOT NULL, enabled boolean NOT NULL, created_at bigint NOT NULL, updated_at bigint NOT NULL)",
+		"INSERT INTO device_ports VALUES ('a','default','dev',3000,'app',true,1,1),('b','default','dev',3001,'api',false,1,1)",
 		"DELETE FROM schema_migrations WHERE id='0024_v4_port_history_ttl'",
 	} {
 		if err := db.db.Exec(query).Error; err != nil {

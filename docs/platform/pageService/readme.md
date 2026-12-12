@@ -2,7 +2,7 @@
 
 页面是一份可版本化的 JSX 仪表盘。打开 **页面 → 新建页面**，粘贴或上传一个 `.jsx` 文件，预览后保存草稿或发布。查看者可以切换时间范围、每 30 秒刷新、查看数据点或下载报告。用下面的例子即可开始，内置数据源 `agentuse` 无需额外配置。
 
-**页面** 默认列出当前账号可读的所有页面。按发布状态、创建人、可见范围筛选后，可保存为个人或公共[视图](../viewService/readme.md)。公共视图只共享筛选条件，页面权限不变。点击列表行打开仪表盘，未发布的草稿会直接进入编辑器。点击左上角的返回箭头回到原来的筛选列表。
+**页面** 默认列出当前账号可读的所有页面。按发布状态、创建人、共享范围筛选后，可保存为个人或公共[视图](../viewService/readme.md)。公共视图只共享筛选条件，页面权限不变。点击列表行打开仪表盘，未发布的草稿会直接进入编辑器。点击左上角的返回箭头回到原来的筛选列表。
 
 ```jsx
 import { Page, Grid, Stat, TimeSeries, Table } from "@agentuse/ui"
@@ -62,14 +62,15 @@ export default ({ region = "cn" }) => (
 
 ### 版本、接口与命令
 
-`pages` 保存名称、所有者、可见性、最新版本和发布指针，`page_assets` 按页面版本固定依赖，`page_publications` 记录已发布版本。页面标识使用 1 至 63 位小写字母、数字和内部连字符，保留 `render` 和 `x-` 前缀。创建时选择私有或工作区可见。作者和管理员可写草稿、发布、回退和软删除。已发布的历史版本仍可固定引用。回退移动发布指针，保留最新源码。
+`pages` 保存名称、所有者、最新版本和发布指针，`page_assets` 按页面版本固定依赖，`page_publications` 记录已发布版本。页面标识使用 1 至 63 位小写字母、数字和内部连字符，保留 `render` 和 `x-` 前缀。页面默认仅所有者可用。[资源权限](../permissionService/readme.md)控制共享。仅查看可浏览发布版，可使用能读取已发布源码，可编辑能读写草稿、发布和回退。只有所有者和空间管理员可管理授权和删除。已发布的历史版本仍可固定引用。回退移动发布指针，保留最新源码。
 
-下表以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。网页和 SDK 通过 `Accept: application/vnd.agentuse.dto+json` 获取业务对象。kubectl 使用 `agentuse.net/v1` 的 `Page`，支持 `get`、`apply`、`delete`。在 `spec` 填写 `title`、`source`、`visibility`（`private` 或 `namespace`）、`publish` 和可选 `assets`。
+下表以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。网页和 SDK 通过 `Accept: application/vnd.agentuse.dto+json` 获取业务对象。kubectl 使用 `agentuse.net/v1` 的 `Page`，支持 `get`、`apply`、`delete`。在 `spec` 填写 `title`、`source`、`access`、`publish` 和可选 `assets`。
 
 | 操作 | 路径 |
 | --- | --- |
 | 列表、创建 | `GET /pages` 可用 `filters` 传入 JSON 条件组，创建使用 `POST /pages` |
 | 页面元数据 | `GET /pages/{name}` |
+| 管理共享 | `GET /pages/{name}/access`、`PUT /pages/{name}/access` |
 | 读取、保存源码 | `GET /pages/{name}/source?version=1`、`PUT /pages/{name}/source`。更新传 `base_version`，冲突返回 409 |
 | 历史、发布或回退 | `GET /pages/{name}/versions`、`POST /pages/{name}/publish`，传 `version` 和 `base_version` |
 | 渲染 | `GET /pages/{name}/render?format=png&width=1200&var-region=cn` 或 `POST /pages/render?format=json`，传 `name` 或 `source`，可附 `assets`、`params`、`from`、`to`、`width` |
@@ -92,7 +93,7 @@ context page save report.jsx --name report --title "周报" --publish
 context page save report.jsx --name report --title "周报" --base-version 1 --publish
 ```
 
-- `save` 默认创建私有草稿。`--publish` 同时发布该版本，`--visibility workspace` 在创建时选择工作区可见。更新需要沿用可见范围并指定 `list` 返回的最新 `version`。版本冲突返回 409。
+- `save` 默认创建私有草稿。`--publish` 同时发布该版本。Run 创建页面时可通过 `--access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'` 允许空间成员查看发布版。Run 只能在创建时授予 `viewer`。更新时省略 `--access` 保留原授权，并指定 `list` 返回的最新 `version`。版本冲突返回 409。
 - Server 以对话所有者的普通成员身份操作，按工作区、所有者和会话限制列举与更新范围。仅能操作本会话创建的页面。保存前在渲染沙箱中验证默认参数下的 JSX，按实际查询固定资产版本。包括内置源在内的查询都需要智能体已绑定对应版本。Run 无法读取已保存页面源码或使用 `PageEmbed` 预览其他页面。
 - `pages.conversation_id` 和 `pages.run_id` 由 Server 根据首次创建时的执行身份写入。子会话创建的页面指向实际执行的子会话。编辑、发布和回退保留原始来源。历史页面及网页、普通用户 CLI、kubectl 直接创建的页面来源留空。列表和详情中的「来源对话」在新标签页打开对应对话。
 - `save` 和 `list` 返回 `page_path`，例如 `/default/pages/report`。让智能体将该路径作为可点击链接交付。若只需要文件，运行 `context page render report.jsx --output report.png` 和 `context attachment upload report.png`，临时渲染不创建页面。

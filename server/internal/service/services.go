@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/memory-co/agentuse/internal/access"
-	"github.com/memory-co/agentuse/internal/securews"
 	"gorm.io/gorm"
 
+	"github.com/memory-co/agentuse/internal/access"
+	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/security"
@@ -25,6 +25,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
 	"github.com/memory-co/agentuse/server/internal/service/page"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
@@ -33,6 +34,7 @@ import (
 )
 
 type Service struct {
+	PermissionService   *permission.Service
 	PageService         *page.Service
 	MetricService       *metric.Service
 	Security            *SecurityState
@@ -73,20 +75,21 @@ func New(db *database.DB) *Service {
 func NewWithSecurity(db *database.DB, config SecurityConfig, material security.Material, metrics metric.Config) (*Service, error) {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
+	s.PermissionService = &permission.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.HarnessService = &harness.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.Catalog = &catalog.Service{DB: s.DB, Now: now}
 	s.ViewService = &view.Service{DB: s.DB}
-	s.WorkspaceService = &workspace.Service{DB: s.DB, Now: now}
+	s.WorkspaceService = &workspace.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
-	s.DeviceService = &device.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
-	s.AgentService = &agent.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
-	s.ConversationService = &conversation.Service{DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
+	s.DeviceService = &device.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
+	s.AgentService = &agent.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
+	s.ConversationService = &conversation.Service{Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.RunService = &run.Service{DB: s.DB, Database: db, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
-	s.AssetService = &asset.Service{Engine: asset.NewQueryEngine(), DB: s.DB, Now: now, Conversations: s.ConversationService}
-	s.PageService = &page.Service{DB: s.DB, Assets: s.AssetService, Now: now}
+	s.AssetService = &asset.Service{Permissions: s.PermissionService, Engine: asset.NewQueryEngine(), DB: s.DB, Now: now, Conversations: s.ConversationService}
+	s.PageService = &page.Service{Permissions: s.PermissionService, DB: s.DB, Assets: s.AssetService, Now: now}
 	s.ConversationService.AssetReferences = s.AssetService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
@@ -97,14 +100,6 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService.DeviceService = s.DeviceService
 	s.ConversationService.AgentService = s.AgentService
 	s.RunService.ConversationService, s.RunService.AgentService = s.ConversationService, s.AgentService
-	s.AssetService.OnChange = func(workspaceID, id, owner, visibility string) {
-		change := notification.Change{WorkspaceID: workspaceID, Resource: "assets", ID: id}
-		if visibility == "workspace" {
-			s.BrowserChanges.PublishWorkspace(change)
-		} else {
-			s.BrowserChanges.Publish(change, owner)
-		}
-	}
 	s.AgentService.Assets, s.RunService.Assets = s.AssetService, s.AssetService
 	s.SetNotifier(notification.DiscardClient{})
 	if err := s.ConfigureSecurity(config, material); err != nil {

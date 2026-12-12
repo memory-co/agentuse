@@ -22,11 +22,12 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"gopkg.in/yaml.v3"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/test/e2e/e2eutil"
-	"gopkg.in/yaml.v3"
 )
 
 const previewMainOrigin = "https://agentuse.example.test"
@@ -219,9 +220,9 @@ func TestDeviceProxy(t *testing.T) {
 		}
 	}
 	waitOnline("docs", "web")
-	save := func(name, visibility string, want int) string {
+	save := func(name string, access []sdk.AccessGrant, want int) string {
 		t.Helper()
-		raw, _ := json.Marshal(map[string]string{"device_id": id, "name": name, "visibility": visibility})
+		raw, _ := json.Marshal(map[string]any{"device_id": id, "name": name, "access": access})
 		resp, body := request("POST", previewDashboardPath+"/previews", "", token, "", "application/json", bytes.NewReader(raw))
 		assertStatus(resp, want, body)
 		var preview struct {
@@ -234,11 +235,11 @@ func TestDeviceProxy(t *testing.T) {
 		}
 		return preview.ID
 	}
-	save("undeclared", "private", 409)
-	pid := save("web", "private", 200)
+	save("undeclared", []sdk.AccessGrant{}, 409)
+	pid := save("web", []sdk.AccessGrant{}, 200)
 	host := pid + ".preview.example.net"
 	path := previewDashboardPath + "/previews/" + pid
-	docsID := save("docs", "private", 200)
+	docsID := save("docs", []sdk.AccessGrant{}, 200)
 	if docsID == pid {
 		t.Fatal("two named ports were assigned the same preview")
 	}
@@ -379,7 +380,7 @@ func TestDeviceProxy(t *testing.T) {
 		response, body := request("GET", "/new-port", docsHost, "", "", "", nil, docsCookie)
 		return response.StatusCode == 200 && body == "replacement docs /new-port"
 	})
-	statusID := save("status", "private", 200)
+	statusID := save("status", []sdk.AccessGrant{}, 200)
 	statusHost := statusID + ".preview.example.net"
 	statusCookie := exchange(statusHost, open(previewDashboardPath+"/previews/"+statusID, token, 200), 303)
 	resp, body = request("GET", "/new-forward", statusHost, "", "", "", nil, statusCookie)
@@ -409,13 +410,13 @@ func TestDeviceProxy(t *testing.T) {
 		t.Fatal("hot reload reconnected the device data channel")
 	}
 
-	if updated := save("web", "workspace", 200); updated != pid {
+	if updated := save("web", []sdk.AccessGrant{{Subject: sdk.AccessSubject{Kind: "NamespaceMembers"}, Role: "user"}}, 200); updated != pid {
 		t.Fatal("sharing changed preview id")
 	}
 	memberCookie := exchange(host, open(path, member.Token, 200), 303)
 	resp, body = request("GET", "/", host, "", "", "", nil, memberCookie)
 	assertStatus(resp, 200, body)
-	save("web", "private", 200)
+	save("web", []sdk.AccessGrant{}, 200)
 	resp, body = request("GET", "/", host, "", "", "", nil, memberCookie)
 	assertStatus(resp, 403, body)
 	worker.Stop()

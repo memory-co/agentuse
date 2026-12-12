@@ -21,7 +21,8 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
-import { conversationAgents, useAgents } from '@/services/agents';
+import { canUseInNamespace, canUse } from '@/services/permissions';
+import { useAgents } from '@/services/agents';
 import { useAttachments } from '@/services/attachments';
 import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useCanManageConversation, useChildren, useConversation,
@@ -76,7 +77,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
         </label>)}
       </div>
     </fieldset>
-    <MentionComposer showAgentPicker agents={conversationAgents(agents.data, sender?.id)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
+    <MentionComposer showAgentPicker agents={(agents.data ?? []).filter(canUse)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
     {draftId && <div className="grid gap-1 text-center text-xs"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
     {agents.isLoading && <Loading />}
@@ -199,9 +200,10 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const recentMessages = [...messages].reverse();
   const lastSent = recentMessages.find(message => message.author_role === 'user' && message.author_user_id === sender);
   const initialTargets = lastSent?.to_agent_ids ?? (x.parent_agent_id ? [x.parent_agent_id] : undefined);
-  const availableAgents = conversationAgents(agents.data, x.user_id).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
+  const availableAgents = (agents.data ?? []).filter(agent => x.user_id === sender ? canUse(agent) : agent.user_id === x.user_id || canUseInNamespace(agent)).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
   const meta = t(`nest.${x.mode}`);
-  const statusAction = canManage && detail && selectedRound === undefined && (settled || closed) && (
+  const canChangeIssueStatus = canManage && selectedRound === undefined;
+  const statusAction = canChangeIssueStatus && detail && (settled || closed) && (
     <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
       {closed ? <RotateCcw /> : <CircleCheck />}{actionLabel}
     </Button>
@@ -210,7 +212,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     issue: detail.issue,
     canManageTags: currentUser?.role === 'admin' || sender === detail.issue.created_by,
     mode: meta,
-    statusAction,
+    onSetClosed: canChangeIssueStatus ? resolve.mutate : undefined,
+    statusPending: resolve.isPending,
+    canClose: settled || closed,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
   const hasSidebar = !!header && (!issueView || !!issueProperties);

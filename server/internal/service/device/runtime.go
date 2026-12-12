@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/workspace"
-	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // CheckRuntime verifies the Agent owner's access and the selected harness.
@@ -18,7 +18,8 @@ func (s *Service) CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceI
 	var available, enabled sql.NullBool
 	err := q.WithContext(ctx).Table("devices d").Select("h.available,h.enabled").
 		Joins("LEFT JOIN device_harnesses h ON h.device_id=d.id AND h.workspace_id=d.workspace_id AND h.harness=?", harness).
-		Where("d.id=? AND d.workspace_id=? AND (d.user_id=? OR d.visibility=?)", deviceID, workspace.ID(ctx), ownerID, agentuse.DeviceVisibilityWorkspace).
+		Where("d.id=? AND d.workspace_id=?", deviceID, workspace.ID(ctx)).
+		Where(permission.Allowed(q, permission.Device, "d", "user_id", ownerID, permission.Use)).
 		Row().Scan(&available, &enabled)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):

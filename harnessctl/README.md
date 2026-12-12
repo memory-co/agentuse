@@ -16,12 +16,14 @@ harnessctl/
 │   ├── codex/                      完整独立包
 │   │   ├── harnessctl
 │   │   ├── manifest.json
+│   │   ├── icon.svg                Server 构建时读取的图标
 │   │   ├── README.md
 │   │   ├── LICENSE
 │   │   └── lib/{runtime.py,codex.py}
 │   ├── claudecode/                 完整独立包
 │   │   ├── harnessctl
 │   │   ├── manifest.json
+│   │   ├── icon.svg                Server 构建时读取的图标
 │   │   ├── README.md
 │   │   ├── LICENSE
 │   │   └── lib/{runtime.py,claudecode.py}
@@ -33,6 +35,12 @@ harnessctl/
 **每个 `harness/<name>/` 目录就是一个分发包。** 单独复制其中一个目录即可运行，不依赖父目录、其他适配器、AgentUse 模块或服务。入口只加载包内 lib，不使用包外符号链接或运行时下载补齐依赖。包按只读使用，运行状态保存在调用方的事件文件旁边。
 
 当前依赖 Linux、Python 3.9+ 标准库以及用户安装并配置认证的原生 CLI（`codex`、`claude`、`agy` 或 `pi`）。原生 CLI 自身的依赖仍需满足。manifest 声明 harnessctl/3、支持的命令、stdin 支持、平台、基础依赖和实测后端版本。认证沿用原生 CLI 的配置和继承环境。
+
+### 适配器图标
+
+将自包含的方形 SVG 放在 `harness/<name>/icon.svg`，保留图标来源和许可声明。AgentUse Server 构建前端时自动收集并内联这些图标。替换图标后重新构建 Server 即可，Client 的执行包和设备上报协议无需更新。
+
+选择器按适配器目录名匹配图标。设备上报的 `claude` 和 `claudecode` 都使用 `harness/claudecode/icon.svg`。没有内置图标的执行器显示名称首字母。
 
 ## 2. 公开命令
 

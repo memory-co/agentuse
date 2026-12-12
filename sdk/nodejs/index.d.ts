@@ -18,8 +18,18 @@ export interface Harness {
   created_at: number;
 }
 
-export interface Agent {
- current_version_id:string;version:number;manager?:AgentRuntime;executors?:AgentRuntime[];visibility:"private"|"workspace";instructions:string;assets:AssetRef[];
+export type AccessResource = "agents" | "devices" | "assets" | "pages" | "deviceports";
+export interface AccessGrant {
+  subject: { kind: "User"; name: string } | { kind: "NamespaceMembers" };
+  role: "viewer" | "user" | "editor";
+}
+export interface AccessInfo {
+  access_role?: "owner" | AccessGrant["role"];
+  namespace_role?: AccessGrant["role"];
+  shared?: boolean;
+}
+export interface Agent extends AccessInfo {
+ current_version_id:string;version:number;manager?:AgentRuntime;executors?:AgentRuntime[];instructions:string;assets:AssetRef[];
   id: string;
   user_id: string;
   name: string;
@@ -40,9 +50,7 @@ export interface DeviceHarness {
   updated_at: number;
 }
 
-export type DeviceVisibility = "private" | "workspace";
-export interface Device {
-  visibility: DeviceVisibility;
+export interface Device extends AccessInfo {
  capabilities: string[];
   id: string;
   user_id: string;
@@ -167,7 +175,7 @@ export declare class Client {
   listHarnesses(user: UserId): Promise<Harness[]>;
 
   listAgents(user: UserId): Promise<Agent[]>;
-  createAgent(user: UserId, agent: Pick<AgentConfig,"name"|"manager"|"executors"> & Partial<AgentConfig> & { id?: string; visibility?: Agent["visibility"] }): Promise<Agent>;
+  createAgent(user: UserId, agent: Pick<AgentConfig,"name"|"manager"|"executors"> & Partial<AgentConfig> & { id?: string; access?: AccessGrant[] }): Promise<Agent>;
   getAgent(user: UserId, agentId: string): Promise<Agent>;
   publishAgentVersion(user:UserId,agentId:string,config:AgentConfig & {base_version_id:string}):Promise<AgentVersion>;
   listAgentVersions(user:UserId,agentId:string):Promise<AgentVersion[]>;
@@ -184,8 +192,9 @@ export declare class Client {
   listDevices(user: UserId): Promise<Device[]>;
   latestClientRelease(user: UserId): Promise<{ version: string }>;
   upgradeDevice(user: UserId, deviceId: string): Promise<ClientUpgrade>;
-  createDevice(user: UserId, name?: string, visibility?: DeviceVisibility): Promise<Device>;
-  updateDeviceVisibility(user: UserId, deviceId: string, visibility: DeviceVisibility): Promise<void>;
+  createDevice(user: UserId, name?: string, access?: AccessGrant[]): Promise<Device>;
+  getResourceAccess(user: UserId, resource: AccessResource, id: string): Promise<AccessGrant[]>;
+  setResourceAccess(user: UserId, resource: AccessResource, id: string, access: AccessGrant[]): Promise<void>;
   resetDevice(user: UserId, deviceId: string): Promise<Device>;
   setDeviceHarness(user: UserId, deviceId: string, harness: string, enabled: boolean): Promise<Device>;
   deleteDevice(user: UserId, deviceId: string): Promise<void>;
@@ -216,6 +225,6 @@ export interface AgentConfig {name:string;description:string;manager:AgentRuntim
 export interface ConversationExecutor {number:number;device_name:string;harness:string;model?:string;available:boolean;completed:number;failed:number;average_duration_seconds:number}
 export interface AgentVersion extends AgentConfig {id:string;agent_id:string;version:number;created_at:number}
 export type AssetKind = "file" | "skill" | "database" | "timeseries" | "repository";
-export interface AssetUpload {code?:string;filename:string;kind?:AssetKind;name?:string;description?:string;visibility?:"private"|"workspace"}
+export interface AssetUpload {code?:string;filename:string;kind?:AssetKind;name?:string;description?:string;access?:AccessGrant[]}
 export interface AssetVersion {id:string;code?:string;asset_id:string;kind:AssetKind;version:number;name:string;filename:string;content_type:string;sha256:string;size_bytes:number;download_path:string;created_by:string;created_at:number}
-export interface Asset {code?:string;id:string;workspace_id:string;owner:string;kind:AssetKind;name:string;description:string;visibility:"private"|"workspace";conversation_id?:string;attachment_id?:string;filename:string;current_version:number;created_at:number;updated_at:number}
+export interface Asset extends AccessInfo {code?:string;id:string;workspace_id:string;owner:string;kind:AssetKind;name:string;description:string;conversation_id?:string;attachment_id?:string;filename:string;current_version:number;created_at:number;updated_at:number}

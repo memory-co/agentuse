@@ -9,9 +9,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/proxywire"
-
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	"github.com/memory-co/agentuse/server/internal/service/file"
@@ -93,7 +93,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	patch := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(agentuse.UpdateViewFilters{}).Ref)
 	patch.Properties["filters"] = &huma.Schema{AnyOf: filterTypes}
-	// Several view kinds can have empty or visibility-only filters.
+	// Several view kinds can have empty or access-only filters.
 	viewConfig := &huma.Schema{AnyOf: append(listConfigs, schema(agentuse.NavigationViewConfig{}))}
 	for _, dto := range []any{agentuse.View{}, agentuse.SaveView{}} {
 		component := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref)
@@ -149,7 +149,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			}
 		}
 		for _, credentials := range access.security {
-			if _, ok := credentials["bearerAuth"]; ok && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/ports") {
+			if _, ok := credentials["bearerAuth"]; ok && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/ports") && !strings.HasPrefix(path, "/api/deviceports") {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: actAsHeader, In: "header", Description: "仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。", Schema: &huma.Schema{Type: "string"}})
 				break
 			}
@@ -264,12 +264,21 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/harnesses/catalog/{id}/selection", "select-harness-version", "选择或回退工作区运行框架版本", "harness", admin, agentuse.SelectHarnessVersionRequest{}, nil, 204, s.handleSelectHarness)
 	harnessArchive := bind("GET", "/api/harnesses/versions/{version_id}/archive", "download-harness-archive", "下载固定的运行框架 ZIP", "harness", user, nil, nil, 200, s.handleHarnessArchive)
 	binaryResponse(harnessArchive, "application/zip")
+	for _, kind := range []string{"agent", "device", "asset", "page", "deviceport"} {
+		tag := kind
+		if kind == "deviceport" {
+			tag = "device"
+		}
+		path := "/api/" + kind + "s/{id}/access"
+		handler := s.resourceAccess(kind + "s")
+		bind("GET", path, "get-"+kind+"-access", "读取资源的共享授权", tag, user, nil, agentuse.ResourceAccess{}, 200, handler)
+		bind("PUT", path, "set-"+kind+"-access", "替换资源的共享授权，空数组取消共享", tag, user, agentuse.ResourceAccess{}, nil, 204, handler)
+	}
 	bind("GET", "/api/agents", "list-agents", "列出可见的 Agent", "agent", conversation, nil, []agentuse.Agent{}, 200, s.handleListAgents,
-		query("filters", "智能体条件组的 JSON 数组，支持 user_id、visibility 和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配"))
+		query("filters", "智能体条件组的 JSON 数组，支持 user_id、access（private、shared、namespace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配"))
 	bind("POST", "/api/agents", "create-agent", "创建 Agent 及其首个配置版本", "agent", user, agentuse.CreateAgentRequest{}, agentuse.Agent{}, 201, s.handleCreateAgent)
 	bind("GET", "/api/agents/{id}", "get-agent", "读取 Agent 当前版本", "agent", user, nil, agentuse.Agent{}, 200, s.handleGetAgent)
 	bind("GET", "/api/agents/{id}/runs", "recent-agent-runs", "按开始时间倒序列出智能体最近 10 次运行", "agent", user, nil, []agentuse.AgentRun{}, 200, s.handleAgentRuns)
-	bind("PATCH", "/api/agents/{id}/visibility", "update-agent-visibility", "设置 Agent 使用范围", "agent", user, agentuse.UpdateAgentVisibilityRequest{}, nil, 204, s.handleUpdateAgentVisibility)
 	publish := bind("POST", "/api/agents/{id}/versions", "publish-agent-version", "发布固定 Agent 配置版本", "agent", user, agentuse.PublishAgentVersionRequest{}, agentuse.AgentVersion{}, 201, s.handlePublishAgentVersion)
 	publish.Responses["200"] = jsonResponse(200, agentuse.AgentVersion{})
 	publish.Description = "base_version_id 必须匹配当前版本，冲突返回 409；内容没有变化时返回现有版本及 200，否则创建新版本并返回 201。"
@@ -294,7 +303,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
 	pageAccess := conversation
 	pageAccess.description = "活动 Run 只能列出和保存当前对话创建的页面，渲染临时 JSX 时仅可查询已分配的数据源。"
-	bind("GET", "/api/pages", "list-pages", "列出页面", "page", pageAccess, nil, []agentuse.Page{}, 200, s.handlePages, query("filters", "按创建人 owner、可见范围 visibility、发布状态 status 分组筛选，组内全部满足，组间满足任一组"))
+	bind("GET", "/api/pages", "list-pages", "列出页面", "page", pageAccess, nil, []agentuse.Page{}, 200, s.handlePages, query("filters", "按创建人 owner、共享范围 access、发布状态 status 分组筛选，组内全部满足，组间满足任一组"))
 	bind("GET", "/api/pages/{name}", "get-page-metadata", "读取页面元数据", "page", user, nil, agentuse.Page{}, 200, s.handlePages)
 	bind("POST", "/api/pages", "create-page", "创建页面", "page", pageAccess, agentuse.PageInput{}, agentuse.Page{}, 201, s.handlePages)
 	bind("PUT", "/api/pages/{name}/source", "save-page", "保存 JSX", "page", pageAccess, agentuse.PageInput{}, agentuse.Page{}, 200, s.handlePages)
@@ -313,13 +322,13 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("POST", "/api/assets/{id}/query", "query-asset", "查询固定版本的数据资产", "asset", user, agentuse.DataQuery{}, []agentuse.DataFrame{}, 200, s.handleDataQuery)
 	bind("POST", "/api/assets/{id}/test", "test-asset", "测试数据源连接", "asset", admin, agentuse.DataQuery{}, []agentuse.DataFrame{}, 200, s.handleDataQuery)
 	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets,
-		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、workspace、conversation）。组内全部满足，组间满足任一组。"))
+		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、access（private、shared、namespace、conversation）。组内全部满足，组间满足任一组。"))
 	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
 	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
 	multipart(uploadAsset, map[string]*huma.Schema{"file": binary,
 		"code":        {Type: "string"},
 		"kind":        {Type: "string", Enum: []any{"file", "skill", "database", "timeseries", "repository"}},
-		"visibility":  {Type: "string", Enum: []any{"private", "workspace"}},
+		"access":      {Type: "string", Description: "共享授权数组的 JSON 字符串，仅在创建时提供"},
 		"description": {Type: "string"}, "name": {Type: "string", Description: "可选，默认使用文件名"}})
 	uploadAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
 	bind("GET", "/api/assets/{id}", "get-asset", "读取资产及当前版本", "asset", user, nil, agentuse.Asset{}, 200, s.handleAsset)
@@ -345,8 +354,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("DELETE", "/api/views/{key}", "delete-view", "删除当前用户保存的问题、智能体、设备、资产或页面视图", "view", user, nil, nil, 204, s.handleDeleteView, viewActor)
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices,
-		query("filters", "设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility。组内全部满足，组间满足任一组。"))
+		query("filters", "设备筛选条件组的 JSON 数组，支持 status、user_id 和 access（private、shared、namespace）。组内全部满足，组间满足任一组。"))
 	bind("GET", "/api/devices/{id}", "get-device", "读取可见的设备详情", "device", user, nil, deviceView{}, 200, s.handleDeviceDetail)
+	bind("GET", "/api/deviceports", "list-namespace-device-ports", "列出本人拥有或获授权的端口", "device", user, nil, agentuse.DevicePorts{}, 200, s.handleDevicePorts)
 	bind("GET", "/api/devices/{id}/ports", "list-device-ports", "列出设备端口与隧道状态", "device", user, nil, agentuse.DevicePorts{}, 200, s.handleDevicePorts)
 	bind("GET", "/api/devices/{id}/ports/history", "device-port-history", "设备登记人查看最近 100 条端口操作", "device", user, nil, []agentuse.DevicePortEvent{}, 200, s.handleDevicePortHistory)
 	portRunAccess := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅活动 Run 可操作，协调者可以查看和关闭直接子会话的临时端口。"}
@@ -362,7 +372,6 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	createDevice.RequestBody.Required = false
 	bind("DELETE", "/api/devices/{id}", "delete-device", "删除设备并断开连接", "device", user, nil, nil, 204, s.handleDeleteDevice)
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
-	bind("PATCH", "/api/devices/{id}/visibility", "update-device-visibility", "设置设备使用范围", "device", user, agentuse.UpdateDeviceVisibilityRequest{}, nil, 204, s.handleUpdateDeviceVisibility)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,

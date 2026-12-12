@@ -1,13 +1,13 @@
 package agentuse
 
 type Page struct {
+	AccessInfo     `gorm:"-"`
 	PagePath       string `json:"page_path"`
 	ConversationID string `json:"conversation_id,omitempty"`
 	RunID          string `json:"run_id,omitempty"`
 	Name           string `json:"name"`
 	Title          string `json:"title"`
 	Owner          string `json:"owner"`
-	Visibility     string `json:"visibility" enum:"private,workspace"`
 	Version        int64  `json:"version"`
 	Published      int64  `json:"published"`
 	CreatedAt      int64  `json:"created_at"`
@@ -15,9 +15,10 @@ type Page struct {
 }
 
 type PageInput struct {
-	Name        string     `json:"name"`
-	Title       string     `json:"title"`
-	Visibility  string     `json:"visibility"`
+	Access []AccessGrant `json:"access,omitzero" nullable:"false"`
+	Name   string        `json:"name"`
+	Title  string        `json:"title"`
+
 	Source      string     `json:"source"`
 	Assets      []AssetRef `json:"assets,omitempty"`
 	BaseVersion int64      `json:"base_version"`

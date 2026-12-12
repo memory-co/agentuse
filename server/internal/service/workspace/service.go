@@ -9,15 +9,19 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	scope "github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 type Service struct {
+	Permissions   *permission.Service
+	MemberRemoved func(namespace, user string)
 	DB            *gorm.DB
 	Now           func() time.Time
 	SeedAssets    func(context.Context, *gorm.DB, string) error
@@ -190,6 +194,9 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 		}
 	}
 	if role == "" {
+		if err := s.Permissions.RemoveMember(tx, id, user); err != nil {
+			return err
+		}
 		if s.ItemFollowers != nil {
 			if err := s.ItemFollowers.RemoveWorkspaceFollower(ctx, tx, id, user); err != nil {
 				return err
@@ -203,5 +210,11 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 	if err != nil {
 		return err
 	}
-	return tx.Commit().Error
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+	if role == "" && s.MemberRemoved != nil {
+		s.MemberRemoved(id, user)
+	}
+	return nil
 }

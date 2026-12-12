@@ -14,6 +14,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
@@ -30,7 +31,11 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, ss agentus
 		if err != nil {
 			return err
 		}
-		if a.Visibility != agentuse.AgentVisibilityWorkspace && (privateOwner == "" || a.UserID != privateOwner) {
+		allowed, err := s.Permissions.Can(ctx, tx, privateOwner, permission.Resource{Kind: permission.Agent, ID: id, Owner: a.UserID}, permission.Use)
+		if err != nil {
+			return err
+		}
+		if !allowed {
 			return database.ErrNotFound
 		}
 		binding, err := s.resolveBinding(ctx, tx, ss, a)

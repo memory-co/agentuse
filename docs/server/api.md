@@ -68,9 +68,17 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 令牌只在可信客户端或网站后端保存。创建账号时必须提供邮箱。网页通过 `POST /api/login/email` 提交邮箱和密码，通过 `POST /api/logout` 退出。[邮箱邀请和首次登录](../platform/userService/readme.md#登录和凭据) · [Server CLI](cli.md#管理命令的地址与凭据)
 
+## 资源授权
+
+智能体、设备、资产、页面和设备端口的 [共享设置](../platform/permissionService/readme.md) 使用同一个接口。`{resource}` 取 `agents`、`devices`、`assets`、`pages` 或 `deviceports`。
+
+- `GET /apis/agentuse.net/v1/namespaces/{namespace}/{resource}/{name}/access` 读取授权名单。
+- `PUT` 同一路径，发送 `{"access":[{"subject":{"kind":"User","name":"alice"},"role":"user"}]}` 替换名单，发送 `{"access":[]}` 取消共享。
+- 创建时默认仅所有者可用。`NamespaceMembers` 授权覆盖当前空间成员。普通资源的所有者和空间管理员可管理授权，端口授权仅设备登记人可以管理。
+
 ## 设备与执行器
 
-`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`visibility`。例如 `[[{"field":"status","value":"online"},{"field":"visibility","value":"workspace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
+`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`access`。例如 `[[{"field":"status","value":"online"},{"field":"access","value":"namespace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
 
 下表路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。
 
@@ -78,10 +86,12 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 |---|---|---|
 | GET | `/devices/{id}` | 读取可见设备详情，不返回注册凭据 |
 | GET / POST | `/devices` | 列出设备 / 创建设备并返回私钥正文和注册命令 |
-| PATCH | `/devices/{id}/visibility` | 用 `{"visibility":"private"}` 或 `{"visibility":"workspace"}` 修改设备使用范围 |
+| GET / PUT | `/devices/{id}/access` | 读取或替换授权 |
 | GET | `/devices/latest-release` | 查询最新正式 Client 版本 |
 | POST | `/devices/{id}/upgrade` | 请求在线设备通过 WebSocket 开始升级，返回 202 和升级状态 |
 | PUT | `/devices/{id}/harnesses/{harness}` | 用 `{"enabled":true}` 启用或关闭该设备的执行器 |
+| GET | `/deviceports` | 列出本人拥有或获授权的端口 |
+| GET / PUT | `/deviceports/{id}/access` | 读取或替换端口授权 |
 | GET | `/devices/{id}/ports` | 返回 `available` 和当前用户可见的 `ports` |
 | POST | `/devices/{id}/ports` | 添加本机 HTTP 端口，默认启用 60 分钟且仅登记人可用 |
 | GET | `/devices/{id}/ports/history` | 设备登记人读取最近 100 条操作，按事件 ID 倒序 |
@@ -102,7 +112,7 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书。业务 HTTP 使用短期输入或 run 票据。旧 `POST /api/client/register` 和 `GET /api/client/me` 返回 426。设备配置顺序见 [快速开始](../client/cli.md#接入-server)。
 
-创建设备时可传入 `visibility`，省略时默认 `private`。普通成员看到自己的设备和同工作区共享设备，可以在创建或发布智能体时选用这些设备。设备所有者和工作区管理员可以修改使用范围和管理设备。
+创建设备时可传 `access`。仅查看可读取设备信息，可使用可为自己的智能体选择设备，可编辑还能修改设备名称和启停执行器。
 
 设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[设备服务](../platform/deviceService/readme.md)。
 
@@ -115,15 +125,15 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 ### 设备端口预览
 
 ```json
-{"name":"开发服务","port":3000,"enabled":true,"visibility":"private","ttl_minutes":60}
+{"name":"开发服务","port":3000,"enabled":true,"access":[],"ttl_minutes":60}
 ```
 
-新增和编辑都要求 `port` 为 1 到 65535 的整数。同一设备最多配置 32 个不同的端口。`name` 省略或留空时使用 `HTTP <端口号>`。更新时省略 `enabled`、`visibility` 会沿用已保存的值。只接受本机 HTTP 端口，支持 WebSocket。设备配置接口限设备登记人本人，禁止代为用户操作。重置凭据和删除设备都会清除端口配置。
+新增和编辑都要求 `port` 为 1 到 65535 的整数。同一设备最多配置 32 个不同的端口。`name` 省略或留空时使用 `HTTP <端口号>`。更新时省略 `enabled`、`access` 会沿用已保存的值。只接受本机 HTTP 端口，支持 WebSocket。仅设备登记人可以新建、删除、更换目标或管理授权。端口禁止代为用户操作。重置凭据和删除设备都会清除端口配置。
 
 - `ttl_minutes` 创建时默认 60，编辑时省略则沿用。设备登记人可指定 1 至 525600 分钟，显式传 0 表示永久开放。重新启用、修改时长或换端口会重新计时，改名和访问预览不会续期。`expires_at` 为 Unix 秒，启用时 0 表示永久。
 - 会话端口接口只接受活动 Run 票据，`{id}` 必须是票据绑定的会话。开启请求使用 `{"port":7788,"name":"demo","ttl_minutes":60}`，时长限 1 至 1440 分钟。重复开启本会话同一智能体的端口会续期。返回的 `device_path` 指向设备详情，用户可在此打开预览。
 - 历史事件含 `actor_type`（`human`、`ai`、`system`）、`action`、`user_id`、`agent_id`、`run_id`、`actor_device_id` 与 `actor_conversation_id`。`device_id`、`port_id`、`conversation_id` 和 `parent_conversation_id` 标识被操作的端口和所属会话。详见[端口生命周期](../platform/agentuse-proxy/readme.md)。
-- `private` 仅限登记人，`workspace` 允许工作区成员访问已启用的端口。端口权限与设备执行权限独立。
+- 端口与设备独立授权。仅查看能读取活动端口信息，可使用能打开预览，可编辑可启停、改名和续期。
 - `available` 表示 Server 已提供预览服务，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
 - 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 默认为主站的 `/proxy/<port_id>/`，配置独立预览域名后为 `https://<port_id>.<preview_domain>/`，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
 
@@ -138,11 +148,11 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | GET / POST | `/agents` | 列出 Agent / 创建身份及 v1 |
 | GET / DELETE | `/agents/{id}` | 读取当前版本 / 软删除身份 |
 | GET | `/agents/{id}/runs` | 按创建时间倒序读取最近 10 次运行摘要，包含历史版本和子会话 |
-| PATCH | `/agents/{id}/visibility` | 设置使用范围 |
+| GET / PUT | `/agents/{id}/access` | 读取或替换授权 |
 | GET / POST | `/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
 | GET | `/agents/{id}/versions/{version_id}` | 读取指定版本 |
 
-`GET /apis/agentuse.net/v1/namespaces/{namespace}/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `visibility` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
+`GET /apis/agentuse.net/v1/namespaces/{namespace}/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `access` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
 
 创建 Agent 前，先注册设备并在 Server 启用其执行器。以下请求让管理者和执行者使用同一台设备。
 
@@ -156,13 +166,13 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 }
 ```
 
-创建时可指定 `visibility`。缺省值 `private` 表示仅自己可用，`workspace` 允许同工作区成员调用。所有者和工作区管理员可用 `PATCH` 提交 `{"visibility":"workspace"}` 或 `{"visibility":"private"}`，成功返回 204。其他成员读取共享 Agent 时只获得目录信息，固定配置和历史版本需要管理权限或绑定到该版本的执行凭据。
+创建时可指定 `access`。仅查看能读取目录信息，可使用能调用智能体，可编辑还可读取运行配置和历史、发布新版本。
 
 发布时提交完整配置及 `base_version_id`，可修改名称、设备、执行器、模型、指令及固定资产版本。冲突返回 409，相同配置返回已有版本。 [Agent 服务设计](../platform/agentService/readme.md)
 
 ## 资产
 
-资产列表的 `filters` 查询参数支持 `kind`、`owner` 和 `visibility`。例如 `[[{"field":"kind","value":"skill"}],[{"field":"visibility","value":"conversation"}]]` 匹配可读的技能或会话收录文件。[视图服务](../platform/viewService/readme.md)
+资产列表的 `filters` 查询参数支持 `kind`、`owner` 和 `access`。例如 `[[{"field":"kind","value":"skill"}],[{"field":"access","value":"conversation"}]]` 匹配可读的技能或会话收录文件。[视图服务](../platform/viewService/readme.md)
 
 以下接口使用工作区前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。
 
@@ -175,7 +185,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | GET | `/assets/{id}/versions/{version}` | 读取固定版本元数据 |
 | GET | `/assets/{id}/versions/{version}/content` | 下载固定版本 |
 
-上传使用 multipart 的 `file` 字段。创建时可传 `kind`（`file`、`skill`、`database` 或 `repository`）、`name`、`description`、`visibility`。发布新版本只传 `file` 和正整数 `base_version`。指定版本时使用版本号。[资产服务](../platform/assetService/readme.md)
+上传使用 multipart 的 `file` 字段。创建时可传 `kind`（`file`、`skill`、`database` 或 `repository`）、`name`、`description`、`access`（JSON 数组字符串）。发布新版本只传 `file` 和正整数 `base_version`。指定版本时使用版本号。[资产服务](../platform/assetService/readme.md)
 
 ## Conversation、执行与文件
 

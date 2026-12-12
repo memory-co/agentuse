@@ -7,13 +7,14 @@ import { useAssets } from '@/services/assets';
 import { useLocale, useT } from '@/lib/i18n';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
-import { useFilterPeople } from '@/services/users';
 import { fmtTime } from '@/lib/utils';
 import { navigate, pageHref, workspaceHref } from '@/lib/workspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
-import { VisibilitySelect } from '@/components/VisibilitySelect';
+import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { useFilterPeople } from '@/services/users';
+import type { Grant } from '@/services/permissions';
 import { PageTree } from '@/components/PageTree';
 
 type DTO = components['schemas'];
@@ -152,11 +153,12 @@ function PageList({
         },
         { value: 'owner', label: t('item.creator'), choices: people.names },
         {
-          value: 'visibility',
-          label: t('asset.visibility'),
+          value: 'access',
+          label: t('access.scope'),
           choices: new Map([
-            ['workspace', t('asset.workspace')],
-            ['private', t('asset.private')],
+            ['private', t('access.private')],
+            ['shared', t('access.shared')],
+            ['namespace', t('access.namespaceUse')],
           ]),
         },
       ]}
@@ -168,9 +170,9 @@ function PageList({
           value: (page) => (page.published ? t('page.published') + ' · v' + page.published : t('page.draft')),
         },
         {
-          key: 'visibility',
-          label: t('asset.visibility'),
-          value: (page) => t(page.visibility === 'workspace' ? 'asset.workspace' : 'asset.private'),
+          key: 'access',
+          label: t('access.scope'),
+          value: (page) => <AccessLabel resource={page} />,
         },
         { key: 'owner', label: t('item.creator'), value: (page) => people.names.get(page.owner) ?? page.owner },
         {
@@ -219,11 +221,14 @@ function PageDetail({
     queryFn: ({ signal }) => apiData(api.GET('/api/pages/{name}', { params: { path: { name: name! } }, signal })),
   });
   const item = detail.data;
-  const canEdit = !!item && (item.owner === me.id || me.role === 'admin');
-  const editor = !name || (canEdit && (editing || !item.published));
+  const { names } = useFilterPeople(me);
+  const manage = !!item && (item.owner === me.id || me.role === 'admin');
+  const canEdit = manage || item?.access_role === 'editor';
+  const canReadSource = canEdit || item?.access_role === 'user';
+  const showSource = !name || (canEdit && !item.published) || (canReadSource && editing);
   const head = useQuery({
-    queryKey: ['pages', name, 'source', item?.version],
-    enabled: !!name && editor,
+    queryKey: ['pages', name, canEdit ? 'source' : 'published-source', item?.version],
+    enabled: !!name && showSource,
     queryFn: ({ signal }) =>
       apiData(api.GET('/api/pages/{name}/source', { params: { path: { name: name! } }, signal })),
   });
@@ -236,10 +241,13 @@ function PageDetail({
         <h1 className="min-w-0 flex-1 truncate font-semibold">{item?.title || t('nav.pages')}</h1>
         {item && <PageOrigin page={item} />}
         <PageHelp />
-        {canEdit && !!item.published && (
+        {item && (manage
+          ? <ResourceAccess kind="pages" owner={item.owner} resource={{ ...item, id: item.name }} names={names} />
+          : <span className="text-xs text-muted-foreground"><RoleLabel resource={item} /></span>)}
+        {canReadSource && item && !!item.published && (
           <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
             <FileCode2 />
-            {editing ? (zh ? '查看发布版' : 'View published') : zh ? '编辑 JSX' : 'Edit JSX'}
+            {editing ? (zh ? '查看发布版' : 'View published') : canEdit ? (zh ? '编辑 JSX' : 'Edit JSX') : (zh ? '查看 JSX' : 'View JSX')}
           </Button>
         )}
       </header>
@@ -248,16 +256,21 @@ function PageDetail({
           <Loading />
         ) : detail.error ? (
           <ErrorState error={detail.error} />
-        ) : editor ? (
+        ) : showSource ? (
           name && !head.data ? (
             head.error ? (
               <ErrorState error={head.error} />
             ) : (
               <Loading />
             )
+          ) : item && !canEdit ? (
+            <pre className="mx-auto max-w-6xl overflow-x-auto rounded-lg border bg-background p-4 text-sm">{head.data?.source}</pre>
           ) : (
             <Editor
-              key={item?.version ?? 0}
+              key={`${item?.name ?? 'new'}-${item?.version ?? 0}`}
+              owner={me.id}
+              names={names}
+              manage={manage}
               item={item}
               head={head.data}
               onSaved={(p) => {
@@ -366,7 +379,7 @@ function Published({ item }: { item: Page }) {
   );
 }
 
-function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']; onSaved: (item?: Page) => void }) {
+function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; names: Map<string, string>; manage: boolean; item?: Page; head?: DTO['PageSource']; onSaved: (item?: Page) => void }) {
   const zh = useLocale() === 'zh';
   const t = useT();
   const qc = useQueryClient();
@@ -375,7 +388,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
   const [source, setSource] = useState(head?.source ?? example(zh));
   const [title, setTitle] = useState(item?.title ?? '');
   const [name, setName] = useState(item?.name ?? '');
-  const [visibility, setVisibility] = useState<Page['visibility']>(item?.visibility ?? 'private');
+  const [access, setAccess] = useState<Grant[]>([]);
   const [revision, setRevision] = useState(item?.version ?? 0);
   const versions = useQuery({
     queryKey: ['pages', name, 'versions'],
@@ -408,7 +421,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
         source,
         name,
         title,
-        visibility,
+        ...(!item && { access }),
         assets: pins,
         base_version: head?.version ?? 0,
         publish: action === 'publish',
@@ -450,7 +463,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
           disabled={!!item}
           onChange={(e) => setName(e.target.value)}
         />
-        <VisibilitySelect value={visibility} disabled={!!item} onChange={setVisibility} />
+        {!item && <ResourceAccess kind="pages" names={names} owner={owner} value={access} onChange={setAccess} />}
         <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
           <Upload className="size-4" />
           {zh ? '上传 JSX' : 'Upload JSX'}
@@ -477,7 +490,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
           <fieldset className="grid gap-2 rounded-xl border bg-background p-4 text-sm">
             <legend className="px-1 font-semibold">{zh ? '数据源' : 'Data sources'}</legend>
             {assets.data
-              ?.filter((a) => a.code)
+              ?.filter((a) => a.code && a.access_role !== 'viewer')
               .map((a) => {
                 const pin = pins.find((p) => p.asset_id === a.id);
                 return (
@@ -540,11 +553,11 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
             >
               {zh ? '发布此版本' : 'Publish revision'}
             </Button>
-            <Confirm title={t('common.delete') + ' ' + item.title} onConfirm={() => save.mutate('delete')}>
+            {manage && <Confirm title={t('common.delete') + ' ' + item.title} onConfirm={() => save.mutate('delete')}>
               <Button aria-label={t('common.delete')} variant="ghost" size="icon">
                 <Trash2 />
               </Button>
-            </Confirm>
+            </Confirm>}
           </>
         )}
         <Button

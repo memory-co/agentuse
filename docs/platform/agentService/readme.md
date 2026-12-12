@@ -4,13 +4,13 @@
 
 ### 1. 身份与版本
 
-创建智能体时同时发布第 1 版。身份保存工作区、所有者、使用范围和当前版本指针。版本保存名称、说明、管理者 `manager`、执行者列表 `executors`、指令及固定的资产版本。管理者恰有一项，执行者可配置 1 至 64 项。每项由设备 ID、CLI 对应的 Harness 名称和可选模型组成。模型留空时使用该 CLI 的默认值。
+创建智能体时同时发布第 1 版。身份保存空间、所有者和当前版本指针。版本保存名称、说明、管理者 `manager`、执行者列表 `executors`、指令及固定的资产版本。管理者恰有一项，执行者可配置 1 至 64 项。每项由设备 ID、CLI 对应的 Harness 名称和可选模型组成。模型留空时使用该 CLI 的默认值。
 
-所有者或工作区管理员可从「智能体」列表点开条目，在设置面板修改配置并发布新版本。也可以从「历史版本」载入旧配置，在同一面板核对后发布。
+所有者、编辑者或空间管理员可从「智能体」列表点开条目，在设置面板修改配置并发布新版本。也可以从「历史版本」载入旧配置，在同一面板核对后发布。
 
 发布时提交完整配置和 `base_version_id`。基准仍是当前版本时，Server 在同一事务保存新版本并更新指针。内容相同则返回当前版本，基准已过期则返回 409。以旧配置恢复时也发布一个新版本。
 
-使用范围默认为 `private`，只有所有者可以在自己的会话里选用。设为 `workspace` 后，同工作区成员可以选用该智能体，任务仍在它配置的设备上执行。调用者保有其会话的访问权限，执行凭据按当前会话限定范围。智能体的配置与历史版本由所有者或工作区管理员管理。切换范围独立于配置版本，改回 `private` 后停止接受其他成员的新调用，已提交的任务按固定版本继续执行。
+智能体默认仅所有者可用。在[共享设置](../permissionService/readme.md)中，可以给空间成员授予仅查看、可使用或可编辑权限。调用在智能体配置的设备上执行。授权变更独立于配置版本，撤权阻止后续调用，已提交的任务按固定版本继续执行。
 
 #### 筛选与保存视图
 
@@ -40,7 +40,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、使用范围 `visibility`、当前版本和软删除状态 |
+| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、当前版本和软删除状态 |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | 主键 `id`，`(agent_id, version)` 唯一 | 不可变的配置快照，包含 `manager`、有序 `executors` 和指令 |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | 主键 `(agent_version_id, asset_id)`，`(agent_version_id, position)` 唯一 | 固定资产版本号 `asset_version` 和加载顺序 |
 
@@ -57,7 +57,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 | 列出或创建智能体 | `GET /agents`、`POST /agents` |
 | 读取当前配置 | `GET /agents/{id}` |
 | 查看最近运行 | `GET /agents/{id}/runs` |
-| 设置使用范围 | `PATCH /agents/{id}/visibility`，请求体含 `visibility` |
+| 管理共享 | `GET /agents/{id}/access`、`PUT /agents/{id}/access` |
 | 发布配置或查看版本历史 | `POST /agents/{id}/versions`、`GET /agents/{id}/versions` |
 | 读取固定版本 | `GET /agents/{id}/versions/{version_id}` |
 | 删除智能体 | `DELETE /agents/{id}` |
@@ -68,7 +68,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 ```json
 [
-  [{"field":"visibility","value":"workspace"},{"field":"harness","value":"codex"}],
+  [{"field":"access","value":"namespace"},{"field":"harness","value":"codex"}],
   [{"field":"user_id","value":"alice"}]
 ]
 ```

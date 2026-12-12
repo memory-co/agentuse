@@ -54,7 +54,7 @@ func TestResourceSavedViews(t *testing.T) {
 				}
 			}
 			check(other, shared)
-			for _, config := range []string{`{"filters":[[{"field":"visibility","value":"workspace"}]]}`, `{"filters":[]}`} {
+			for _, config := range []string{`{"filters":[[{"field":"access","value":"namespace"}]]}`, `{"filters":[]}`} {
 				var updated sdk.View
 				shared.Config = json.RawMessage(config)
 				if code := e.req(token, "PATCH", endpoint, config, &updated).StatusCode; code != 200 || !reflect.DeepEqual(updated, shared) {
@@ -77,15 +77,15 @@ func TestResourceViewFilteringPreservesAccess(t *testing.T) {
 	ctx := context.Background()
 	member, token := e.user("reader", sdk.RoleUser)
 	const base = "/api/workspaces/default/"
-	newDevice := func(user, name string, visibility sdk.DeviceVisibility) sdk.Device {
-		d, err := e.st.DeviceService.CreateConfiguredDevice(ctx, user, sdk.CreateDeviceRequest{Name: name, Visibility: visibility})
+	newDevice := func(user, name string, access []sdk.AccessGrant) sdk.Device {
+		d, err := e.st.DeviceService.CreateConfiguredDevice(ctx, user, sdk.CreateDeviceRequest{Name: name, Access: access})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d
 	}
-	shared := newDevice(f.u.ID, "public", sdk.DeviceVisibilityWorkspace)
-	own := newDevice(member.ID, "my-device", sdk.DeviceVisibilityPrivate)
+	shared := newDevice(f.u.ID, "public", namespaceUse())
+	own := newDevice(member.ID, "my-device", []sdk.AccessGrant{})
 	var detail sdk.Device
 	if code := e.req(token, "GET", base+"devices/"+shared.ID, nil, &detail).StatusCode; code != 200 || detail.ID != shared.ID || detail.SetupToken != "" || detail.SetupCommand != "" {
 		t.Fatal(code, detail.ID)
@@ -94,16 +94,16 @@ func TestResourceViewFilteringPreservesAccess(t *testing.T) {
 		t.Fatal("private device exposed")
 	}
 	api := sdk.New(e.ts.URL, f.token)
-	publish := func(kind, visibility, content string) string {
-		a, err := api.PublishAsset(ctx, "", "", 0, sdk.AssetUpload{Filename: "file", Kind: kind, Visibility: visibility}, strings.NewReader(content))
+	publish := func(kind string, access []sdk.AccessGrant, content string) string {
+		a, err := api.PublishAsset(ctx, "", "", 0, sdk.AssetUpload{Filename: "file", Kind: kind, Access: access}, strings.NewReader(content))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return a.ID
 	}
-	file := publish("file", "workspace", "shared")
-	repo := publish("repository", "workspace", `{"url":"https://git.example.com/team/project"}`)
-	private := publish("file", "private", "private")
+	file := publish("file", namespaceUse(), "shared")
+	repo := publish("repository", namespaceUse(), `{"url":"https://git.example.com/team/project"}`)
+	private := publish("file", nil, "private")
 	attachment, err := api.UploadAttachment(ctx, "", f.conversation.ID, "test.txt", strings.NewReader("test"))
 	if err != nil {
 		t.Fatal(err)
@@ -132,14 +132,14 @@ func TestResourceViewFilteringPreservesAccess(t *testing.T) {
 		}
 	}
 	check(token, "devices", `[[{"field":"status","value":"pending"},{"field":"user_id","value":"`+f.u.ID+`"}]]`, shared.ID)
-	check(token, "devices", `[[{"field":"visibility","value":"private"}],[{"field":"status","value":"online"}]]`, own.ID)
+	check(token, "devices", `[[{"field":"access","value":"private"}],[{"field":"status","value":"online"}]]`, own.ID)
 	check(f.token, "devices", `[[{"field":"status","value":"online"}]]`, f.d.ID)
-	check(token, "assets", `[[{"field":"kind","value":"file"},{"field":"owner","value":"`+f.u.ID+`"}],[{"field":"visibility","value":"private"}]]`, file, collected.ID)
+	check(token, "assets", `[[{"field":"kind","value":"file"},{"field":"owner","value":"`+f.u.ID+`"}],[{"field":"access","value":"private"}]]`, file, collected.ID)
 	check(token, "assets", `[[{"field":"kind","value":"file"}],[{"field":"kind","value":"repository"}]]`, file, repo, collected.ID)
-	check(f.token, "assets", `[[{"field":"visibility","value":"conversation"}]]`, collected.ID)
-	check(f.token, "assets", `[[{"field":"visibility","value":"private"}]]`, private)
+	check(f.token, "assets", `[[{"field":"access","value":"conversation"}]]`, collected.ID)
+	check(f.token, "assets", `[[{"field":"access","value":"private"}]]`, private)
 	for _, kind := range []string{"assets", "devices", "pages"} {
-		for _, bad := range []string{"null", "[[]]", "{}", "", `[[{"field":"visibility","value":"bad"}]]`, `[[{"field":"harness","value":"x"}]]`, "[]&filters=[]"} {
+		for _, bad := range []string{"null", "[[]]", "{}", "", `[[{"field":"access","value":"bad"}]]`, `[[{"field":"harness","value":"x"}]]`, "[]&filters=[]"} {
 			if e.code(token, "GET", base+kind+"?filters="+bad, nil) != 400 {
 				t.Errorf("accepted %s %q", kind, bad)
 			}
@@ -153,9 +153,9 @@ func TestPageViewsPreserveAccess(t *testing.T) {
 	_, reader := e.user("reader", sdk.RoleUser)
 	const base = "/api/workspaces/default/pages"
 	for _, name := range []string{"private", "shared", "draft"} {
-		in := sdk.PageInput{Name: name, Title: name, Source: `export default "OK"`, Visibility: "workspace", Publish: name != "draft"}
+		in := sdk.PageInput{Name: name, Title: name, Source: `export default "OK"`, Access: namespaceUse(), Publish: name != "draft"}
 		if name == "private" {
-			in.Visibility = "private"
+			in.Access = nil
 		}
 		if code := e.code(token, "POST", base, in); code != 201 {
 			t.Fatalf("create %s: %d", name, code)
@@ -168,9 +168,11 @@ func TestPageViewsPreserveAccess(t *testing.T) {
 			t.Fatalf("filter %s: %d %+v, want %s", raw, code, got, want)
 		}
 	}
-	check(token, `[[{"field":"owner","value":"`+owner.ID+`"},{"field":"status","value":"published"},{"field":"visibility","value":"workspace"}]]`, "shared")
+	check(token, `[[{"field":"owner","value":"`+owner.ID+`"},{"field":"status","value":"published"},{"field":"access","value":"namespace"}]]`, "shared")
 	check(token, `[[{"field":"status","value":"draft"}]]`, "draft")
-	check(reader, `[[{"field":"visibility","value":"private"}],[{"field":"visibility","value":"workspace"}]]`, "shared")
+	check(token, `[[{"field":"access","value":"private"}]]`, "private")
+	check(reader, `[[{"field":"access","value":"shared"}]]`, "shared")
+	check(reader, `[[{"field":"access","value":"private"}],[{"field":"access","value":"namespace"}]]`, "shared")
 	for _, name := range []string{"private", "draft"} {
 		if code := e.code(reader, "GET", base+"/"+name, nil); code != 404 {
 			t.Fatalf("read %s: %d", name, code)

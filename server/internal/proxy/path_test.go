@@ -59,7 +59,7 @@ func TestManagedPreviewDeadlineCancelsStreamsWithoutSweep(t *testing.T) {
 		}
 		key := deviceKey{"default", "device", true}
 		deadline := time.Now().Add(time.Minute)
-		if err := s.applyPortsLocked(key, "owner", []sdk.DevicePort{{ID: "app", Port: 7788, ExpiresAt: deadline.Unix()}, {ID: "api", Port: 7789}}); err != nil {
+		if err := s.applyPortsLocked(key, "owner", []sdk.DevicePort{{ID: "app", Port: 7788, ExpiresAt: deadline.Unix()}, {ID: "api", Port: 7789}}, nil); err != nil {
 			t.Fatal(err)
 		}
 		p := s.previews["app"]

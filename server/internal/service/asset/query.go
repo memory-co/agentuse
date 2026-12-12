@@ -69,7 +69,15 @@ var ErrQuery = errors.New("查询失败，请检查连接配置、查询语句�
 func (s *Service) Resolve(ctx context.Context, u sdk.User, code string) (sdk.Asset, error) {
 	var a sdk.Asset
 	r := s.withHead(ctx, s.DB, u).Where("a.code=?", code).Scan(&a)
-	return a, readResult(r)
+	if err := readResult(r); err != nil {
+		return sdk.Asset{}, err
+	}
+	items := []sdk.Asset{a}
+	err := s.decorate(ctx, u, items)
+	if items[0].AccessRole == "viewer" && !u.IsAdmin() {
+		return sdk.Asset{}, database.ErrNotFound
+	}
+	return items[0], err
 }
 
 // The caller resolves a page/agent pin first. Always recheck live asset access
