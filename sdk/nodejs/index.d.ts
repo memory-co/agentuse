@@ -215,7 +215,7 @@ export interface AgentRuntime {device_id:string;harness:string;model?:string}
 export interface AgentConfig {name:string;description:string;manager:AgentRuntime;executors:AgentRuntime[];instructions:string;assets:AssetRef[]}
 export interface ConversationExecutor {number:number;device_name:string;harness:string;model?:string;available:boolean;completed:number;failed:number;average_duration_seconds:number}
 export interface AgentVersion extends AgentConfig {id:string;agent_id:string;version:number;created_at:number}
-export type AssetKind = "file" | "skill" | "database" | "repository";
-export interface AssetUpload {filename:string;kind?:AssetKind;name?:string;description?:string;visibility?:"private"|"workspace"}
-export interface AssetVersion {id:string;asset_id:string;kind:AssetKind;version:number;name:string;filename:string;content_type:string;sha256:string;size_bytes:number;download_path:string;created_by:string;created_at:number}
-export interface Asset {id:string;workspace_id:string;owner:string;kind:AssetKind;name:string;description:string;visibility:"private"|"workspace";conversation_id?:string;attachment_id?:string;filename:string;current_version:number;created_at:number;updated_at:number}
+export type AssetKind = "file" | "skill" | "database" | "timeseries" | "repository";
+export interface AssetUpload {code?:string;filename:string;kind?:AssetKind;name?:string;description?:string;visibility?:"private"|"workspace"}
+export interface AssetVersion {id:string;code?:string;asset_id:string;kind:AssetKind;version:number;name:string;filename:string;content_type:string;sha256:string;size_bytes:number;download_path:string;created_by:string;created_at:number}
+export interface Asset {code?:string;id:string;workspace_id:string;owner:string;kind:AssetKind;name:string;description:string;visibility:"private"|"workspace";conversation_id?:string;attachment_id?:string;filename:string;current_version:number;created_at:number;updated_at:number}

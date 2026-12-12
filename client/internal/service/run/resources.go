@@ -91,7 +91,9 @@ func (s *Service) prepareResources(ctx context.Context, m session.Session, r Req
 				return fail(e)
 			}
 			r.AgentInstructions += fmt.Sprintf("\nAsset file (relative to workspace): %q", path)
-		case "skill", "database", "repository":
+		case "database", "timeseries":
+			r.AgentInstructions += fmt.Sprintf("\nPage data source (%s): %q", resource.Kind, resource.Code)
+		case "skill", "repository":
 		// Skills are extracted below. External descriptors do not open connections.
 		default:
 			return fail(fmt.Errorf("unsupported asset kind %q", resource.Kind))

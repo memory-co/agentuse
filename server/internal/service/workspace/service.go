@@ -20,6 +20,7 @@ import (
 type Service struct {
 	DB            *gorm.DB
 	Now           func() time.Time
+	SeedAssets    func(context.Context, *gorm.DB, string) error
 	ItemFollowers interface {
 		RemoveWorkspaceFollower(context.Context, *gorm.DB, string, string) error
 	}
@@ -83,6 +84,11 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 	}
 	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
 		return sdk.Workspace{}, err
+	}
+	if s.SeedAssets != nil {
+		if err := s.SeedAssets(ctx, tx, record.ID); err != nil {
+			return sdk.Workspace{}, err
+		}
 	}
 	if err := meta.Save(tx, "", "namespaces", record.ID); err != nil {
 		return sdk.Workspace{}, err

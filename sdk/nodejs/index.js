@@ -117,9 +117,9 @@ export class Client {
     }
     return res;
   }
-  async publishAsset(user, assetId, baseVersion, stream, { filename, kind = "file", name, description, visibility }) {
+  async publishAsset(user, assetId, baseVersion, stream, { filename, kind = "file", name, description, visibility, code }) {
     if (!filename || /[\r\n"\/\\]/.test(filename)) throw new Error("invalid filename");
-    const fields = assetId ? { base_version: baseVersion } : { kind, name, description, visibility };
+    const fields = assetId ? { base_version: baseVersion } : { kind, name, description, visibility, code };
     const boundary = "agentuse-" + randomBytes(24).toString("hex");
     async function* body() {
       for (const [key, value] of Object.entries(fields)) {

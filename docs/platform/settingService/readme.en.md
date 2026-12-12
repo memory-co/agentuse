@@ -39,3 +39,5 @@ An upgrade copies the v0.3.2 `server_security` record into `settings` under `ser
 Earlier installations can import the CA, execution signing key, and `jwtKey` from the old `.agentuse` directory on first startup. Back up the database and original material, then verify the `ServerID` in the startup log. Credential expiry and revocation still apply.
 
 [Migration implementation](../../../server/internal/database/migrations_settings.go) · [Backup and recovery](../../server/database.md#服务端安全身份)
+
+At startup, `asset_access` in local `settings.yaml` maps asset IDs to descriptor digests, query templates and secrets. See [assetService](../assetService/readme.en.md).

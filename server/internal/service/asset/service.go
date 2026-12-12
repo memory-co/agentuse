@@ -31,6 +31,7 @@ var (
 )
 
 type Service struct {
+	Engine        *QueryEngine
 	DB            *gorm.DB
 	OnChange      func(space, id, owner, visibility string)
 	Now           func() time.Time
@@ -111,7 +112,7 @@ func readResult(result *gorm.DB) error {
 
 func (s *Service) writable(ctx context.Context, tx *gorm.DB, user sdk.User, id string) (models.Asset, error) {
 	var item models.Asset
-	query := s.readable(ctx, tx, user).Select("a.*").Where("a.id=?", id)
+	query := s.readable(ctx, tx, user).Select("a.*").Where("a.id=? AND (a.code IS NULL OR a.code<>?)", id, BuiltinCode)
 	if !user.IsAdmin() {
 		query = query.Where("a.owner=?", user.ID)
 	}
@@ -134,7 +135,11 @@ func (s *Service) newAsset(ctx context.Context, user sdk.User, name, filename st
 }
 
 func assetView(row models.Asset, use models.FileUse) sdk.Asset {
-	return sdk.Asset{ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name, Description: string(row.Description), Visibility: row.Visibility,
+	var code string
+	if row.Code != nil {
+		code = *row.Code
+	}
+	return sdk.Asset{Code: code, ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name, Description: string(row.Description), Visibility: row.Visibility,
 		Owner: row.Owner, ConversationID: row.ConversationID, AttachmentID: row.AttachmentID, Filename: use.Filename,
 		CurrentVersion: use.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
@@ -257,6 +262,16 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	if id == "" {
 		item, err = s.newAsset(ctx, user, input.Name, filename)
 		item.Kind, item.Visibility, item.Description = input.Kind, input.Visibility, models.Text(input.Description)
+		if item.Kind == "timeseries" || item.Kind == "database" {
+			code := strings.TrimSpace(input.Code)
+			if code == "" {
+				code = item.ID
+			}
+			if !identifier.MatchString(code) || strings.EqualFold(code, BuiltinCode) {
+				return sdk.Asset{}, fmt.Errorf("%w: 数据源标识无效或已保留", ErrInvalid)
+			}
+			item.Code = &code
+		}
 	} else {
 		item, err = s.writable(ctx, tx, user, id)
 		item.UpdatedAt = s.Now().Unix()
@@ -288,7 +303,7 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 
 func revisions(q *gorm.DB) *gorm.DB {
 	return q.Joins("JOIN file_use f ON f.workspace_id=a.workspace_id AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?", models.AssetScopeKind, models.AssetContentPath).
-		Joins(database.FileUseBlobJoin).Select("a.id AS asset_id,a.kind,a.name,f.id,f.version,f.filename,f.content_type,storage_file.size_bytes,storage_file.sha256,f.created_by,f.created_at")
+		Joins(database.FileUseBlobJoin).Select("a.id AS asset_id,a.kind,a.code,a.name,f.id,f.version,f.filename,f.content_type,storage_file.size_bytes,storage_file.sha256,f.created_by,f.created_at")
 }
 
 func downloadPath(ctx context.Context, v sdk.AssetVersion) string {

@@ -39,3 +39,5 @@ v0.3.2 的 `server_security` 记录在升级时原样复制到 `settings` 的 `s
 更早的安装可以在首次启动时从旧 `.agentuse` 目录导入 CA、执行签名密钥和 `jwtKey`。导入前备份数据库和原材料，升级后用启动日志中的 `ServerID` 核对设备信任。已过期或被撤销的凭据仍按原有规则处理。
 
 [数据库迁移实现](../../../server/internal/database/migrations_settings.go) · [备份与恢复](../../server/database.md#服务端安全身份)
+
+启动时从本地 `settings.yaml` 读取 `asset_access`，按资产 ID 配置描述文件摘要、查询模板和凭据。详见[资产服务](../assetService/readme.md)。

@@ -16,6 +16,9 @@ import runZh from '../../../../docs/platform/runService/readme.md?raw';
 import runEn from '../../../../docs/platform/runService/readme.en.md?raw';
 import executionZh from '../../../../docs/platform/runService/execution.svg?url';
 import executionEn from '../../../../docs/platform/runService/execution.en.svg?url';
+import pageZh from '../../../../docs/platform/pageService/readme.md?raw';
+import pageEn from '../../../../docs/platform/pageService/readme.en.md?raw';
+import pageArchitecture from '../../../../docs/platform/pageService/architecture.svg?url';
 import metricZh from '../../../../docs/platform/metricService/readme.md?raw';
 import metricEn from '../../../../docs/platform/metricService/readme.en.md?raw';
 import deviceZh from '../../../../docs/platform/deviceService/readme.md?raw';
@@ -59,6 +62,8 @@ export const platformDocs = {
     { id: 'asset', icon: Box, title: '资产服务', body: assetZh, source: 'platform/assetService/readme.md' },
     { id: 'run', icon: Activity, title: '执行服务', body: runZh, source: 'platform/runService/readme.md',
       images: new Map([['./execution.svg', executionZh]]) },
+    { id: 'page', icon: LayoutGrid, title: '页面服务', body: pageZh, source: 'platform/pageService/readme.md',
+      images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: '指标服务', body: metricZh, source: 'platform/metricService/readme.md' },
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
@@ -82,6 +87,8 @@ export const platformDocs = {
     { id: 'asset', icon: Box, title: 'Asset service', body: assetEn, source: 'platform/assetService/readme.en.md' },
     { id: 'run', icon: Activity, title: 'Execution service', body: runEn, source: 'platform/runService/readme.en.md',
       images: new Map([['./execution.en.svg', executionEn]]) },
+    { id: 'page', icon: LayoutGrid, title: 'Page service', body: pageEn, source: 'platform/pageService/readme.en.md',
+      images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: 'Metric service', body: metricEn, source: 'platform/metricService/readme.en.md' },
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },

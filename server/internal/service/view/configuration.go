@@ -14,7 +14,7 @@ type viewKind struct {
 	normalize func(key, owner string, raw json.RawMessage) (json.RawMessage, error)
 }
 
-var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets"}
+var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
 
 var kinds = map[string]viewKind{
 	sdk.ViewKindIssue:  {shareable: true, normalize: issueConfig},
@@ -106,7 +106,7 @@ func navigationConfig(key, _ string, raw json.RawMessage) (json.RawMessage, erro
 	var input sdk.NavigationViewConfig
 	if err := decodeConfig(raw, &input); err != nil ||
 		input.Items == nil || len(input.Items) > len(desktopItems) ||
-		(key == "desktop" && len(input.Items) != len(desktopItems)) {
+		(key == "desktop" && len(input.Items) != len(desktopItems) && !(len(input.Items) == len(desktopItems)-1 && !slices.Contains(input.Items, "pages"))) {
 		return nil, ErrInvalid
 	}
 	seen := make(map[string]bool, len(input.Items))
@@ -115,6 +115,9 @@ func navigationConfig(key, _ string, raw json.RawMessage) (json.RawMessage, erro
 			return nil, ErrInvalid
 		}
 		seen[item] = true
+	}
+	if key == "desktop" && !slices.Contains(input.Items, "pages") {
+		input.Items = append(input.Items, "pages")
 	}
 	return json.Marshal(input)
 }

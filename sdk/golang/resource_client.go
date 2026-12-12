@@ -55,7 +55,7 @@ func (c *Client) PublishAsset(ctx context.Context, user, id string, base int64, 
 		return nil, errors.New("asset content and a valid filename are required")
 	}
 	path := "/api/assets/upload"
-	fields := map[string]string{"kind": input.Kind, "name": input.Name, "description": input.Description, "visibility": input.Visibility}
+	fields := map[string]string{"code": input.Code, "kind": input.Kind, "name": input.Name, "description": input.Description, "visibility": input.Visibility}
 	if id != "" {
 		path = "/api/assets/" + esc(id) + "/versions"
 		fields = map[string]string{"base_version": strconv.FormatInt(base, 10)}

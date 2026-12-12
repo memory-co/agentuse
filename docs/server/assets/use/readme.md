@@ -1,6 +1,6 @@
 ## 创建资产并绑定到智能体
 
-打开 **资产 → 添加资产**，在顶部选择 **文件、技能、数据库、代码库**。选中 **文件** 后，在 **文件来源** 中选择 **上传文件** 或 **从会话收录**。技能请上传根目录含 `SKILL.md` 的 ZIP，系统从中读取名称与说明。
+打开 **资产 → 添加资产**，在顶部选择 **文件、技能、数据库、时序数据、代码库**。选中 **文件** 后，在 **文件来源** 中选择 **上传文件** 或 **从会话收录**。技能请上传根目录含 `SKILL.md` 的 ZIP，系统从中读取名称与说明。
 
 ### 数据库与代码库
 
@@ -16,7 +16,17 @@
 {"url":"https://git.example.com/team/project.git","ref":"main","credential_ref":"git-reader"}
 ```
 
-请勿填写密码、令牌或带凭据的 URL。当前只管理配置版本，暂不解析凭据、连接数据库或检出代码。
+请勿填写密码、令牌或带凭据的 URL。代码库只记录配置。数据库和时序数据可以在[页面](../../../platform/pageService/readme.md)中查询。
+
+### 时序数据
+
+每个工作区都有一个只读的 `agentuse`，可以直接预览 PromQL。添加自己的 Prometheus 时填写数据源代码，例如 `metrics`，再编辑描述文件。
+
+```json
+{"driver":"prometheus","url":"https://prometheus.example.com","credential_ref":"metrics-reader","timeout":"5s"}
+```
+
+外部数据源需要管理员在 Server 上配置[授权](../../../platform/assetService/readme.md)。完成后在资产详情点击 **测试连接**，再用 **查询预览** 核对结果。
 
 ### 选择版本
 

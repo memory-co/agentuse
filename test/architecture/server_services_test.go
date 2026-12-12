@@ -43,7 +43,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		}
 	}
 	owners := map[string]string{
-		"metric_series": "metric", "metric_samples": "metric",
+		"pages": "page", "page_assets": "page", "page_publications": "page", "metric_series": "metric", "metric_samples": "metric",
 		"users":   "user",
 		"devices": "device", "device_certificates": "device", "device_harnesses": "device", "device_capabilities": "device",
 		"agents": "agent", "agent_versions": "agent", "agent_assets": "agent",
@@ -59,7 +59,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
-		"MetricSeries": "metric_series", "MetricSample": "metric_samples",
+		"Page": "pages", "PageAsset": "page_assets", "PagePublication": "page_publications", "MetricSeries": "metric_series", "MetricSample": "metric_samples",
 		"DeviceCertificate": "device_certificates", "User": "users", "Device": "devices", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
 		"Agent": "agents", "AgentVersion": "agent_versions", "AgentAsset": "agent_assets",
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages",
@@ -193,7 +193,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"user": {}, "device": {}, "agent": {"asset": true},
 		"conversation": {"run": true, "file": true, "device": true}, "run": {"asset": true}, "item": {"conversation": true, "run": true},
-		"asset": {"file": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "metric": {}, "setting": {"file": true, "metric": true},
+		"page": {"file": true, "asset": true}, "asset": {"file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -251,7 +251,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 // dependency container would recreate the removed core layer under another name.
 func TestServerServicesUseDirectModelsAndExplicitDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal")
-	business := map[string]bool{"metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
+	business := map[string]bool{"page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
 	for _, directory := range []string{"service", "database"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

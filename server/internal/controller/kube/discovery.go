@@ -35,6 +35,7 @@ var Resources = []Resource{
 	{"namespaces", "Namespace", "ns", "get list create update patch", []string{"DisplayName", "Role"}},
 	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Visibility", "Version"}},
 	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Visibility", "SN"}},
+	{"pages", "Page", "pg", "get list create update patch delete", []string{"Title", "Version", "Published"}},
 	{"assets", "Asset", "ast", "get list delete", []string{"DisplayName", "Type", "Version"}},
 	{"items", "Item", "it", "get list create update patch delete", []string{"Title", "Status", "Version"}},
 	{"conversations", "Conversation", "conv", "get list delete", []string{"Title", "Mode", "Status"}},
@@ -47,6 +48,7 @@ var Resources = []Resource{
 // Discovery advertises a subresource separately from the parent resource.
 // Nested operations accepting another identifier remain documented in the application API.
 var subresources = []struct{ path, kind, verbs string }{
+	{"pages/render", "PageRender", "create get"},
 	{"devices/status", "Device", "get"},
 	{"devices/reset", "Device", "create"},
 	{"devices/upgrade", "Device", "create"},

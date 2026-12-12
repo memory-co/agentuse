@@ -108,3 +108,5 @@ kubectl get --raw /apis/agentuse.net/v1/namespaces/default/devices/dev-012345678
 5. JSON Merge Patch, JSON Patch and client-side Apply are supported. Watch, Server-Side Apply, server dry-run and Kubernetes controllers are outside the supported subset. Browser updates use the existing notification channel.
 
 Run the [HTTPS integration test](../../../server/internal/controller/cloud_test.go) with `go test -count=1 ./server/internal/controller -run TestKubectlControlPlane -v` and kubectl on PATH.
+
+`Page` supports get, list, create, update, patch, delete and apply. Render with `/pages/render` or `/pages/{name}/render`. See [pageService](../pageService/readme.en.md).

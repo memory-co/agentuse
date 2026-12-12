@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 402" role="img" aria-labelledby="title">
+  <title id="title">Server-side JSX dashboard rendering</title>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M0 0 7 3.5 0 7Z" fill="#64748b"/></marker>
+  </defs>
+  <rect width="960" height="402" rx="18" fill="#f8fafc"/>
+  <rect x="208" y="24" width="532" height="354" rx="16" fill="#eff6ff" stroke="#bfdbfe"/>
+  <g fill="#fff" stroke="#cbd5e1">
+    <rect x="20" y="92" width="162" height="78" rx="10"/>
+    <rect x="20" y="212" width="162" height="78" rx="10"/>
+    <rect x="230" y="152" width="122" height="78" rx="10"/>
+    <rect x="388" y="152" width="160" height="78" rx="10" fill="#1d4ed8" stroke="#1d4ed8"/>
+    <rect x="584" y="152" width="134" height="78" rx="10"/>
+    <rect x="344" y="274" width="248" height="82" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+    <rect x="768" y="92" width="172" height="78" rx="10"/>
+    <rect x="768" y="212" width="172" height="78" rx="10"/>
+  </g>
+  <g fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M182 131H194V180H226"/><path d="M182 251H194V202H226"/>
+    <path d="M352 191H384"/><path d="M548 191H580"/>
+    <path d="M468 235V270" marker-start="url(#arrow)"/>
+    <path d="M718 180H751V131H764"/><path d="M718 202H751V251H764"/>
+  </g>
+  <g text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="600" fill="#0f172a">
+    <text x="474" y="65" fill="#1e40af">pageService · Server BFF</text>
+    <text x="101" y="125">fileService</text><text x="101" y="245">Client / UI</text>
+    <text x="291" y="185">esbuild</text><text x="468" y="185" fill="#fff">QuickJS</text><text x="651" y="185">PageNode</text>
+    <text x="468" y="308" fill="#065f46">assetService</text>
+    <text x="854" y="125">Web</text><text x="854" y="245">Export</text>
+    <g font-size="14" font-weight="400" fill="#475569">
+      <text x="101" y="149">Versioned JSX</text><text x="101" y="269">Temporary JSX</text>
+      <text x="291" y="209">JSX → JS</text><text x="468" y="209" fill="#dbeafe">WASM · wazero</text><text x="651" y="209">Validated tree</text>
+      <text x="468" y="334">metricService · PromQL · SQL</text>
+      <text x="854" y="149">React + ECharts</text><text x="854" y="269">SVG · PNG · PDF</text>
+    </g>
+  </g>
+</svg>

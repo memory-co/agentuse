@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
-import { Box, Cpu, createLucideIcon, ListChecks, MonitorSmartphone, Orbit } from 'lucide-react';
+import { Box, PanelsTopLeft, Cpu, createLucideIcon, ListChecks, MonitorSmartphone, Orbit } from 'lucide-react';
 import { defaultItemIcon, navigationItemIcon } from '@/lib/item-icons';
 
 export const AgentIcon = createLucideIcon('Agent', [
@@ -14,6 +14,7 @@ export const destinations = [
   { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
   { id: 'models', icon: Cpu, label: 'nav.models' },
   { id: 'assets', icon: Box, label: 'nav.assets' },
+  { id: 'pages', icon: PanelsTopLeft, label: 'nav.pages' },
 ] as const;
 
 export type NavigationEntry = typeof destinations[number];

@@ -69,7 +69,7 @@ func TestFileAssetVersionLifecycle(t *testing.T) {
 	}
 	itemPath := basePath + "/" + item.ID
 	var visible []sdk.Asset
-	if code := e.req(readerToken, "GET", basePath, nil, &visible).StatusCode; code != 200 || len(visible) != 1 || visible[0].ID != item.ID {
+	if code := e.req(readerToken, "GET", basePath, nil, &visible).StatusCode; code != 200 || len(visible) != 2 || visible[0].ID != item.ID && visible[1].ID != item.ID {
 		t.Fatal(code, visible)
 	}
 	fields := map[string]string{"base_version": "1"}

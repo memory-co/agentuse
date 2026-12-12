@@ -91,7 +91,11 @@ func New(st *service.Service, cfg Config) *Server {
 				cfg.Logger.Printf("file storage: %v", err)
 			}
 		}
-		st.ConfigureFiles(files)
+		if files != st.Files {
+			if err := st.ConfigureFiles(files); err != nil {
+				cfg.Logger.Printf("initialize workspace assets: %v", err)
+			}
+		}
 		st.DeviceService.PortsChanged = s.refreshDevicePorts
 	}
 	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {

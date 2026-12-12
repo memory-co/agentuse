@@ -1,6 +1,6 @@
 ## assetService · Asset service
 
-Assets have stable identities within a workspace. The [file service](../fileService/readme.en.md) stores content and versions for all four kinds. An Agent can bind several kinds at once.
+Assets have stable identities within a workspace. The [file service](../fileService/readme.en.md) stores content and versions for all five kinds. An Agent can bind several kinds at once.
 
 ### 1. Contents and execution
 
@@ -8,10 +8,11 @@ Assets have stable identities within a workspace. The [file service](../fileServ
 | --- | --- | --- |
 | `file` | Upload or collected conversation attachment | Verify size and SHA-256, save under `.agentuse-assets/<asset ID>/<version>/<filename>` in the shared conversation workspace and add the relative path to the instructions |
 | `skill` | ZIP with a root `SKILL.md` that supplies the name and description | Verify, extract and pass via `--skills-dir`. Keep the skill name unchanged across versions |
-| `database` | JSON with driver, host, port and database | Check pinned metadata. No database connection is opened |
+| `database` | JSON with driver, host, port and database | Add the code to Agent instructions. The server runs SQL in read-only transactions |
+| `timeseries` | Built-in AgentUse or remote Prometheus descriptor | Add the pinned source code to instructions. The server handles PromQL |
 | `repository` | JSON with an HTTPS or SSH repository URL and optional Git ref | Check pinned metadata. No checkout is performed |
 
-External descriptors are limited to 64 KiB. They contain configuration only, excluding data snapshots and Git objects. Use `credential_ref` for credentials. Credential resolution is deferred. [Examples](../../server/assets/use/readme.en.md) · [Validation](../../../server/internal/service/asset/content.go) · [Client initialization](../../../client/internal/service/run/resources.go)
+External descriptors are limited to 64 KiB. They contain configuration only, excluding data snapshots and Git objects. Use `credential_ref` for credentials. The server resolves approved credentials at query time. [Examples](../../server/assets/use/readme.en.md) · [Validation](../../../server/internal/service/asset/content.go) · [Client initialization](../../../client/internal/service/run/resources.go)
 
 ### 2. Storage and versions
 
@@ -49,4 +50,32 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Read or download a version | `GET /assets/{id}/versions/{version}`, `GET /assets/{id}/versions/{version}/content` |
 | [Preview a version](../fileService/readme.en.md#file-previews) | Check `GET /assets/{id}/versions/{version}/preview`, then request `/preview/text`, `/preview/zip` or `/preview/pdf` as needed |
 
-**Upgrade Server and Client together.** Back up the database and file store first. Use a fresh database or migrate the schema and data manually. There is no automatic conversion of skill tables or bindings. Republish assets and configure Agents when starting fresh.
+**Upgrade.** Back up the database and file store. Deployments already using unified assets receive data source codes and page tables through migrations 0027 and 0028. Legacy skill tables and bindings still require manual migration. Upgrade the Client to use the page commands.
+
+### 5. Data source access
+
+Database and time series codes are unique per workspace and default to the asset ID, including migrated databases. Each workspace gets an immutable `agentuse` source containing only `{"driver":"agentuse"}`. [metricService](../metricService/readme.en.md) limits results to devices visible to the viewer.
+
+Verify external destinations, read-only users and query templates. Copy the asset ID and version SHA-256 from asset details, configure `asset_access` in the Server’s private `settings.yaml` and restart. Keep credentials out of descriptors.
+
+```yaml
+asset_access:
+  "<asset-id>":
+    sha256: "<descriptor-sha256>"
+    credential_ref: metrics-reader
+    secret: "<bearer-token>"
+    queries:
+      - up
+  "<database-asset-id>":
+    sha256: "<database-descriptor-sha256>"
+    credential_ref: db-reader
+    secret: "<database-password>"
+    queries:
+      - 'SELECT created_at, amount FROM orders WHERE $__timeFilter(created_at) AND region=$region'
+```
+
+The [query service](../../../server/internal/service/asset/query.go) verifies live access, version, digest and credential reference. Only one digest per external asset is authorized at a time. Rebind older pages after changing the grant. TLS verification is on by default. Prometheus redirects are rejected. Use `allow_insecure: true` only in isolated tests, as it permits HTTP and disables SQL TLS.
+
+- Administrators can `POST /assets/{id}/test` and try new templates via `POST /assets/{id}/query`. Supply `version`, `query` and optional `params` or `from/to/step` in seconds. Regular previews and [pages](../pageService/readme.en.md) require exact external query templates. Logs record the digest, viewer, version, duration and success.
+- PostgreSQL and MySQL use [bound parameters and read-only transactions](../../../server/internal/service/asset/sql.go). Grant SELECT only. Use one SELECT without comments or semicolons. Supported macros include `$__timeFilter(column)`, `$__timeFrom()` and `$__timeTo()`. Leave values such as `$region` unquoted. Limit 10,000 rows and 128 columns.
+- Prometheus uses `/api/v1/query` and `/api/v1/query_range`. Limit 1,000 series and 50,000 samples. The query budget is 15 seconds and eight concurrent requests. Results use columnar DataFrames with names, labels, types and values. HTTP API sources are a TODO.

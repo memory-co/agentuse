@@ -140,7 +140,8 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 	// checked against the Issue's bound Conversation.
 	conversationPath := strings.HasPrefix(r.URL.Path, "/api/conversations/") || r.URL.Path == "/api/conversations" || r.Method == "GET" && r.URL.Path == "/api/agents"
 	conversationMethod := r.Method == "GET" || r.Method == "POST" || r.Method == "PUT"
-	if !(conversationPath && conversationMethod) && !issueContextRequest(r.Method, r.URL.Path) {
+	pageRender := run != "" && r.Method == "POST" && r.URL.Path == "/api/pages/render"
+	if !pageRender && !(conversationPath && conversationMethod) && !issueContextRequest(r.Method, r.URL.Path) {
 		http.Error(w, "unsupported context operation", 403)
 		return
 	}

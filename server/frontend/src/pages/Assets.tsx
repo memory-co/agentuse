@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Database, FileText, GitBranch, Sparkles } from 'lucide-react';
+import { Activity, Database, FileText, GitBranch, Sparkles } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { FilePreview } from '@/components/FilePreview';
@@ -10,7 +10,8 @@ import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { downloadFile, fetchFile } from '@/api/client';
+import { PageTree } from '@/components/PageTree';
+import { api, apiData, downloadFile, fetchFile } from '@/api/client';
 import { useLocale, useT } from '@/lib/i18n';
 import type { User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
@@ -20,9 +21,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAttachments } from '@/services/attachments';
 import { useAddAsset, useAsset, useAssets, useAssetVersions, useDropAsset, usePublishAssetVersion, useUploadAsset, type Asset, type AssetVersion } from '@/services/assets';
 import { useConversations } from '@/services/conversations';
-const kinds = ['file', 'skill', 'database', 'repository'] as const;
-const kindIcons = { file: FileText, skill: Sparkles, database: Database, repository: GitBranch };
+const kinds = ['file', 'skill', 'database', 'timeseries', 'repository'] as const;
+const kindIcons = { file: FileText, skill: Sparkles, database: Database, timeseries: Activity, repository: GitBranch };
 const templates = {
+  timeseries: { driver: 'prometheus', url: 'https://prometheus.example.com', timeout: '15s' },
   database: { driver: 'postgres', host: 'db.example.com', port: 5432, database: 'app', username: 'reader', credential_ref: 'db-reader' },
   repository: { url: 'https://git.example.com/team/project.git', ref: 'main', credential_ref: 'git-reader' },
 };
@@ -49,9 +51,9 @@ export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: str
         { key: 'kind', label: t('v4.assetType'), compact: true, value: item => t(`asset.${item.kind}`) },
         { key: 'version', label: t('v4.version'), value: item => 'v' + item.current_version },
         { key: 'visibility', label: t('asset.visibility'), value: item => item.conversation_id ? t('asset.conversation') : t(`asset.${item.visibility}`) },
-        { key: 'owner', label: t('v4.owner'), value: item => people.names.get(item.owner) ?? item.owner },
+        { key: 'owner', label: t('v4.owner'), value: item => item.code === 'agentuse' ? t('asset.system') : people.names.get(item.owner) ?? item.owner },
       ]}
-      renderDetail={(item, close) => <AssetDetails onDelete={close} key={item.id} item={item} editable={item.owner === me.id || me.role === 'admin'} />}
+      renderDetail={(item, close) => <AssetDetails admin={me.role === 'admin'} onDelete={close} key={item.id} item={item} editable={item.code !== 'agentuse' && (item.owner === me.id || me.role === 'admin')} />}
     />
     <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
       <DialogTitle>{t('v4.addAsset')}</DialogTitle>
@@ -64,7 +66,7 @@ function AssetContent({ kind, disabled, onChange, previous }: {
   kind: Asset['kind']; disabled: boolean; onChange: (file: File | undefined) => void; previous?: string;
 }) {
   const t = useT();
-  const config = kind === 'database' || kind === 'repository';
+  const config = kind === 'timeseries' || kind === 'database' || kind === 'repository';
   const source = useQuery({
     queryKey: ['assets', 'config', previous], enabled: config && !!previous,
     queryFn: async ({ signal }) => (await fetchFile(previous!, signal)).text(),
@@ -85,12 +87,43 @@ function AssetContent({ kind, disabled, onChange, previous }: {
   </>;
 }
 
-function AssetDetails({ item, editable, onDelete }: { item: Asset; editable: boolean; onDelete: () => void }) {
+function DataSourcePreview({ item, version, admin }: { item: Asset; version: AssetVersion; admin: boolean }) {
+  const zh = useLocale() === 'zh';
+  const [query, setQuery] = useState(item.kind === 'database' ? 'SELECT 1' : item.code === 'agentuse' ? 'sum(agentuse_device_online) or vector(0)' : 'up');
+  const preview = useMutation({
+    mutationFn: (test: boolean) => {
+      const params = { path: { id: item.id } };
+      const body = { version: version.version, query };
+      return test ? apiData(api.POST('/api/assets/{id}/test', { params, body }))
+        : apiData(api.POST('/api/assets/{id}/query', { params, body }));
+    },
+  });
+  return <div className="grid min-w-0 gap-3 rounded-xl border p-4">
+    {item.code !== 'agentuse' && <div className="grid gap-1 break-all text-xs text-muted-foreground">
+      <code>ID · {item.id}</code>
+      <code>SHA-256 · {version.sha256}</code>
+      <a className="text-link underline" href={workspaceHref('/settings/design/asset')}>{zh ? '配置数据源授权' : 'Configure data source access'}</a>
+    </div>}
+    <Textarea className="font-mono" aria-label={item.kind === 'database' ? 'SQL' : 'PromQL'} value={query}
+      onChange={e => { setQuery(e.target.value); preview.reset(); }} />
+    <div className="flex flex-wrap justify-end gap-2">
+      {admin && <Button size="sm" variant="outline" disabled={preview.isPending} onClick={() => preview.mutate(true)}>{zh ? '测试连接' : 'Test connection'}</Button>}
+      <Button size="sm" disabled={!query.trim() || preview.isPending} onClick={() => preview.mutate(false)}>{zh ? '查询预览' : 'Preview query'}</Button>
+    </div>
+    {preview.isPending && <Loading />}
+    {preview.error && <ErrorState error={preview.error} />}
+    {preview.isSuccess && (preview.variables ? <p>{zh ? '连接成功' : 'Connected'}</p> : preview.data.length
+      ? <PageTree node={{ type: 'Table', frames: preview.data }} /> : <p>{zh ? '暂无数据' : 'No data'}</p>)}
+  </div>;
+}
+
+function AssetDetails({ item, editable, onDelete, admin }: { admin: boolean; item: Asset; editable: boolean; onDelete: () => void }) {
   const t = useT();
   const locale = useLocale();
   const versions = useAssetVersions(item.id);
   const remove = useDropAsset(item.id);
   const publish = usePublishAssetVersion(item.id);
+  const current = versions.data?.find(v => v.version === item.current_version);
   const [base, setBase] = useState<AssetVersion>();
   const [preview, setPreview] = useState<AssetVersion>();
   const [file, setFile] = useState<File>();
@@ -104,7 +137,9 @@ function AssetDetails({ item, editable, onDelete }: { item: Asset; editable: boo
       {editable && <Confirm title={t('common.delete')} description={t('asset.deleteDescription')}
         action={t('common.delete')} onConfirm={() => remove.mutate(undefined, { onSuccess: onDelete })}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
     </div>
+    {item.code && <div className="flex flex-wrap items-center gap-2">{t('asset.code')} <code>{item.code}</code>{item.code === 'agentuse' && <StatusBadge tone="muted">{t('asset.system')}</StatusBadge>}</div>}
     {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
+    {item.code && current && <DataSourcePreview key={current.id} item={item} version={current} admin={admin} />}
     {base !== undefined && <form className="grid gap-3 rounded-lg border p-3" onSubmit={event => {
       event.preventDefault();
       if (file) publish.mutate({ file, base_version: base.version }, { onSuccess: () => { setBase(undefined); setFile(undefined); } });
@@ -157,6 +192,7 @@ function AddAssetForm({ onSaved }: { onSaved: () => void }) {
 function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (value: Asset['kind']) => void; onSaved: () => void }) {
   const t = useT();
   const [visibility, setVisibility] = useState<Asset['visibility']>(kind === 'file' ? 'workspace' : 'private');
+  const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
   const suggestions = useId();
   const [source, setSource] = useState<'upload' | 'conversation'>('upload');
@@ -176,13 +212,13 @@ function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (va
     if (fromConversation) {
       collect.mutate({ kind: 'file', name, conversation_id: conversation, attachment_id: attachment }, { onSuccess: onSaved });
     } else if (file) {
-      upload.mutate({ file, name, description, kind, visibility }, { onSuccess: onSaved });
+      upload.mutate({ file, name, code: code || undefined, description, kind, visibility }, { onSuccess: onSaved });
     }
   }}>
     {(list.isLoading || files.isLoading) && <Loading />}
     <fieldset disabled={pending} className="min-w-0">
       <legend className="mb-2 font-medium">{t('v4.assetType')}</legend>
-      <div className="grid grid-cols-4 gap-1.5 [html:lang(en)_&]:max-sm:grid-cols-2">
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
         {kinds.map(k => {
           const Icon = kindIcons[k];
           return <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}
@@ -207,6 +243,7 @@ function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (va
       </Tabs>
     </div>}
     {kind !== 'skill' && <Input required={kind !== 'file'} aria-label={t('v4.assetName')} placeholder={t('v4.assetName')} maxLength={191} value={name} disabled={pending} onChange={event => setName(event.target.value)} />}
+    {(kind === 'database' || kind === 'timeseries') && <Input required aria-label={t('asset.code')} placeholder={t('asset.code') + ' · production-' + (kind === 'database' ? 'db' : 'prometheus')} maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" value={code} disabled={pending} onChange={event => setCode(event.target.value)} />}
     {!fromConversation && <>
       {kind !== 'skill' && <Input placeholder={t('asset.description')} aria-label={t('asset.description')} value={description} disabled={pending} onChange={event => setDescription(event.target.value)} />}
       <div className="flex items-center justify-between gap-2 text-sm"><span className="shrink-0">{t('agents.visibility')}</span><VisibilitySelect disabled={pending} value={visibility} onChange={setVisibility} /></div>

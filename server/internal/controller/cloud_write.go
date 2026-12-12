@@ -149,6 +149,8 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 				if err == nil && s.cfg.Proxy != nil {
 					s.cfg.Proxy.DropDevice(workspace.ID(ctx), id, true)
 				}
+			case "pages":
+				_, err = s.service.PageService.Change(ctx, u, id, sdk.PageRevision{}, true)
 			case "assets":
 				err = s.service.AssetService.Delete(ctx, u, id)
 			case "items":
@@ -227,6 +229,22 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 	ctx, u := r.Context(), currentUser(r)
 	id := old.Meta.UID
 	switch o.Kind {
+	case "Page":
+		var spec struct {
+			Title, Visibility, Source string
+			Publish                   bool
+			Assets                    []sdk.AssetRef
+		}
+		if err := decodeSpec(o.Spec, &spec); err != nil {
+			return err
+		}
+		vis, err := domainVisibility(spec.Visibility)
+		if err != nil {
+			return err
+		}
+		base, _ := old.Status["version"].(float64)
+		_, err = s.service.PageService.Save(ctx, u, sdk.PageInput{Name: o.Meta.Name, Title: spec.Title, Source: spec.Source, Visibility: vis, Publish: spec.Publish, Assets: spec.Assets, BaseVersion: int64(base)}, meta)
+		return err
 	case "Namespace":
 		var spec struct{ DisplayName, ItemCode, ItemName, ItemIcon string }
 		if err := decodeSpec(o.Spec, &spec); err != nil && o.Spec != nil {

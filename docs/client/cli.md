@@ -406,3 +406,9 @@ agentuse version
 命令结果写入 stdout，错误和运行日志写入 stderr。`status` 展示检查结果，自动化判断具体连接情况时应读取相应检查信息。
 
 设备私钥可以重复导入，重置后旧私钥和证书失效。旧 `device_key` 配置需要重新注册。context 的 HTTP 请求通过 Client 的私有本地 socket／named pipe 代理，独立于可选 Web UI；context.json 和模型环境不含证书私钥或访问票据。
+
+## 渲染页面
+
+设置 `AGENTUSE_SERVER`、`AGENTUSE_TOKEN` 后，运行 `agentuse page render report.jsx --workspace default --output report.png`。也可把文件名替换为已发布页面标识。支持 `--from now-7d --to now --width 1200` 和 PNG、SVG、PDF、JSON。可重复传入 `--param region=cn`。普通用户渲染临时 JSX 时还可传入 `--asset 资产ID@1` 绑定数据源版本。输出文件必须不存在。
+
+活动 Run 使用 `context page render report.jsx --output report.png`，再执行 `context attachment upload report.png`。仅允许工作目录内的临时文件，查询须使用已绑定的资产版本。参见[页面服务](../platform/pageService/readme.md)。

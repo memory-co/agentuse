@@ -108,3 +108,5 @@ kubectl get --raw /apis/agentuse.net/v1/namespaces/default/devices/dev-012345678
 5. 支持 JSON Merge Patch、JSON Patch 和普通客户端 Apply。未实现 Watch、Server-Side Apply、服务端 dry-run 或完整 Kubernetes 控制器语义。网页继续通过原有通知连接刷新数据。
 
 [原生 kubectl 集成测试](../../../server/internal/controller/cloud_test.go)使用本地 HTTPS Server 和临时 kubeconfig。在已安装 kubectl 的仓库根目录运行 `go test -count=1 ./server/internal/controller -run TestKubectlControlPlane -v`。
+
+`Page` 资源支持 get、list、create、update、patch、delete 和 apply。`/pages/render` 与 `/pages/{name}/render` 是渲染入口。详见[页面服务](../pageService/readme.md)。

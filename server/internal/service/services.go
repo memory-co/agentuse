@@ -24,6 +24,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/harness"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
+	"github.com/memory-co/agentuse/server/internal/service/page"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
@@ -32,6 +33,7 @@ import (
 )
 
 type Service struct {
+	PageService         *page.Service
 	MetricService       *metric.Service
 	Security            *SecurityState
 	Database            *database.DB
@@ -83,7 +85,8 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
-	s.AssetService = &asset.Service{DB: s.DB, Now: now, Conversations: s.ConversationService}
+	s.AssetService = &asset.Service{Engine: asset.NewQueryEngine(), DB: s.DB, Now: now, Conversations: s.ConversationService}
+	s.PageService = &page.Service{DB: s.DB, Assets: s.AssetService, Now: now}
 	s.ConversationService.AssetReferences = s.AssetService
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
@@ -114,6 +117,8 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 		s.UpgradeService.Close()
 		return nil, err
 	}
+	s.AssetService.Engine.Metrics = s.MetricService
+	s.AssetService.Engine.Devices = s.DeviceService
 	return s, nil
 }
 func Open(path string) (*Service, error) {
@@ -124,6 +129,7 @@ func Open(path string) (*Service, error) {
 	return New(db), nil
 }
 func (s *Service) Close() error {
+	s.AssetService.Engine.Close()
 	s.MetricService.Close()
 	s.UpgradeService.Close()
 	return s.Database.Close()
@@ -144,10 +150,16 @@ func (s *Service) SetNotifier(n notification.Client) {
 		s.RunService.Notifier = n
 	}
 }
-func (s *Service) ConfigureFiles(files *file.Service) {
+func (s *Service) ConfigureFiles(files *file.Service) error {
 	s.Files, s.ConversationService.Files = files, files
 	s.AssetService.Files = files
+	s.PageService.Files = files
 	s.HarnessService.Files = files
+	if files == nil {
+		return asset.ErrStorageUnavailable
+	}
+	s.WorkspaceService.SeedAssets = s.AssetService.Seed
+	return s.AssetService.Initialize(context.Background())
 }
 func (s *Service) Run(ctx context.Context) {
 	go func() {

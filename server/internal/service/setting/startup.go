@@ -13,11 +13,13 @@ import (
 	"github.com/memory-co/agentuse/internal/command"
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
 )
 
 type Startup struct {
+	AssetAccess                    map[string]asset.Grant
 	Metric                         metric.Config
 	StateDir                       string
 	Addr                           string
@@ -110,6 +112,7 @@ func loadStartup(args []string, directory string) (Startup, error) {
 	if err != nil {
 		return Startup{}, err
 	}
+	cfg.AssetAccess = local.AssetAccess
 	explicit := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	for _, option := range []struct {

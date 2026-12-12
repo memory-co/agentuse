@@ -63,13 +63,13 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	}
 
 	var visible []sdk.Asset
-	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 2 {
+	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 3 {
 		t.Fatal(visible, err)
 	}
 	if err := regular.Request(ctx, "", "DELETE", "/api/assets/"+saved.ID, nil, nil); !sdk.IsStatus(err, 404) {
 		t.Fatal(err)
 	}
-	if err := sdk.New(e.ts.URL, adminToken).Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 0 {
+	if err := sdk.New(e.ts.URL, adminToken).Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 1 || visible[0].Code != "agentuse" {
 		t.Fatal(visible, err)
 	}
 

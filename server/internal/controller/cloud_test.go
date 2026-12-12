@@ -54,6 +54,24 @@ current-context: test
 		}
 		return strings.TrimSpace(string(out))
 	}
+	const pageManifest = `apiVersion: agentuse.net/v1
+kind: Page
+metadata:
+  name: weekly
+spec:
+  title: Weekly
+  visibility: namespace
+  publish: true
+  source: |
+    import { Stat } from "@agentuse/ui"
+    export default <Stat value={42}/>
+`
+	run(pageManifest, "apply", "-f", "-")
+	run(strings.Replace(pageManifest, "42", "43", 1), "apply", "-f", "-")
+	if got := run("", "get", "pages", "weekly", "-o", "jsonpath={.status.published}"); got != "2" {
+		t.Fatal(got)
+	}
+	run("", "delete", "pages", "weekly", "--wait=false")
 	device := kube.DeviceName(f.d.ID)
 	if !strings.Contains(run("", "api-resources"), "agents") {
 		t.Fatal("missing resources")

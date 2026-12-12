@@ -221,6 +221,8 @@ func reservedAction(plural, name string) bool {
 		return name == "catalog"
 	case "conversations":
 		return name == "inbox"
+	case "pages":
+		return name == "render"
 	case "assets":
 		return name == "upload"
 	}

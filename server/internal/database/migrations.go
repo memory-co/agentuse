@@ -107,6 +107,26 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.AutoMigrate(&models.MetricSeries{}, &models.MetricSample{})
 		}},
+		{ID: "0027_v4_data_assets", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			if !m.HasColumn(&models.Asset{}, "Code") {
+				if err := m.AddColumn(&models.Asset{}, "Code"); err != nil {
+					return err
+				}
+			}
+			if !m.HasIndex(&models.Asset{}, "asset_code") {
+				if err := m.CreateIndex(&models.Asset{}, "asset_code"); err != nil {
+					return err
+				}
+			}
+			return db.Model(&models.Asset{}).Where("kind=? AND code IS NULL", "database").UpdateColumn("code", gorm.Expr("id")).Error
+		}},
+		{ID: "0028_v4_pages", Migrate: func(db *gorm.DB) error {
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			return db.AutoMigrate(&models.Page{}, &models.PageAsset{}, &models.PagePublication{})
+		}},
 	}
 }
 

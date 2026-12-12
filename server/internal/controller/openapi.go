@@ -166,7 +166,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		}
 		api.OpenAPI().AddOperation(op)
 		switch tag {
-		case "browser", "user", "harness", "agent", "file", "device", "conversation", "attachment", "run", "item", "catalog", "asset", "view":
+		case "browser", "user", "harness", "agent", "file", "device", "conversation", "attachment", "run", "item", "catalog", "asset", "page", "view":
 			if !strings.HasPrefix(path, "/api/client/") {
 				scopedOperations = append(scopedOperations, workspaceOperation{op, path, handler})
 				handler = workspaceRoute(handler)
@@ -292,12 +292,30 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 
 	bind("GET", "/api/explore/overview", "get-explore-overview", "Personal conversation and token activity", "catalog", user, nil, agentuse.ExploreOverview{}, 200, s.handleOverview)
 	bind("GET", "/api/models", "list-model-usage", "Observed model usage in the current workspace", "catalog", user, nil, []agentuse.ModelUsage{}, 200, s.handleModels)
+	bind("GET", "/api/pages", "list-pages", "列出页面", "page", user, nil, []agentuse.Page{}, 200, s.handlePages)
+	bind("POST", "/api/pages", "create-page", "创建页面", "page", user, agentuse.PageInput{}, agentuse.Page{}, 201, s.handlePages)
+	bind("PUT", "/api/pages/{name}/source", "save-page", "保存 JSX", "page", user, agentuse.PageInput{}, agentuse.Page{}, 200, s.handlePages)
+	bind("GET", "/api/pages/{name}/source", "get-page", "读取 JSX", "page", user, nil, agentuse.PageSource{}, 200, s.handlePages, query("version", "版本号"))
+	bind("GET", "/api/pages/{name}/versions", "page-versions", "列出页面历史", "page", user, nil, []agentuse.PageVersion{}, 200, s.handlePages)
+	bind("POST", "/api/pages/{name}/publish", "publish-page", "发布或回退到指定版本", "page", user, agentuse.PageRevision{}, agentuse.Page{}, 200, s.handlePages)
+	bind("DELETE", "/api/pages/{name}", "delete-page", "删除页面", "page", user, nil, nil, 204, s.handlePages)
+	renderJSX := bind("POST", "/api/pages/render", "render-jsx", "临时渲染 JSX 或已发布页面", "page", resource, agentuse.RenderRequest{}, agentuse.PageRender{}, 200, s.handleRender, query("format", "json / png / svg / pdf"))
+	renderPage := bind("GET", "/api/pages/{name}/render", "render-page", "渲染已发布页面", "page", user, nil, agentuse.PageRender{}, 200, s.handleRender, query("format", "json / png / svg / pdf"))
+	renderPage.Parameters = append(renderPage.Parameters, query("version", "已发布版本号"), query("from", "起始 Unix 秒"), query("to", "结束 Unix 秒"), query("width", "导出宽度，320 至 2400 像素"))
+	for _, op := range []*huma.Operation{renderPage, renderJSX} {
+		for _, typ := range []string{"image/png", "image/svg+xml", "application/pdf"} {
+			op.Responses["200"].Content[typ] = &huma.MediaType{Schema: binary}
+		}
+	}
+	bind("POST", "/api/assets/{id}/query", "query-asset", "查询固定版本的数据资产", "asset", user, agentuse.DataQuery{}, []agentuse.DataFrame{}, 200, s.handleDataQuery)
+	bind("POST", "/api/assets/{id}/test", "test-asset", "测试数据源连接", "asset", admin, agentuse.DataQuery{}, []agentuse.DataFrame{}, 200, s.handleDataQuery)
 	bind("GET", "/api/assets", "list-assets", "列出当前工作区可见的资产", "asset", user, nil, []agentuse.Asset{}, 200, s.handleAssets,
 		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、visibility（private、workspace、conversation）。组内全部满足，组间满足任一组。"))
 	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
 	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
 	multipart(uploadAsset, map[string]*huma.Schema{"file": binary,
-		"kind":        {Type: "string", Enum: []any{"file", "skill", "database", "repository"}},
+		"code":        {Type: "string"},
+		"kind":        {Type: "string", Enum: []any{"file", "skill", "database", "timeseries", "repository"}},
 		"visibility":  {Type: "string", Enum: []any{"private", "workspace"}},
 		"description": {Type: "string"}, "name": {Type: "string", Description: "可选，默认使用文件名"}})
 	uploadAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})

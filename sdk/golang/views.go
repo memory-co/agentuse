@@ -58,7 +58,7 @@ func (groups AssetFilterGroups) Valid() bool {
 			switch c.Field {
 			case "kind":
 				switch c.Value {
-				case "file", "skill", "database", "repository":
+				case "file", "skill", "database", "timeseries", "repository":
 				default:
 					return false
 				}

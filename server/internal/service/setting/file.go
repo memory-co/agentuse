@@ -7,16 +7,18 @@ import (
 	"io"
 	"os"
 
+	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
 	"gopkg.in/yaml.v3"
 )
 
 type startSettings struct {
-	Metric    metric.Config `yaml:"metric"`
-	Addr      string        `yaml:"addr"`
-	PublicURL string        `yaml:"public_url"`
-	JWTKey    string        `yaml:"jwtKey"` // Imported from older installations.
-	Database  struct {
+	AssetAccess map[string]asset.Grant `yaml:"asset_access"`
+	Metric      metric.Config          `yaml:"metric"`
+	Addr        string                 `yaml:"addr"`
+	PublicURL   string                 `yaml:"public_url"`
+	JWTKey      string                 `yaml:"jwtKey"` // Imported from older installations.
+	Database    struct {
 		Driver string `yaml:"driver"`
 		DSN    string `yaml:"dsn"`
 	} `yaml:"database"`

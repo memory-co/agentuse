@@ -1,0 +1,82 @@
+## pageService · 页面服务
+
+页面是一份可版本化的 JSX 仪表盘。打开 **页面 → 新建页面**，粘贴或上传一个 `.jsx` 文件，预览后保存草稿或发布。查看者可以切换时间范围、每 30 秒刷新、查看数据点或下载报告。用下面的例子即可开始，内置数据源 `agentuse` 无需额外配置。
+
+```jsx
+import { Page, Grid, Stat, TimeSeries, Table } from "@agentuse/ui"
+import { query } from "@agentuse/data"
+
+export default async function Overview({ title = "设备概览" }) {
+  const cpu = await query("agentuse", "agentuse_device_cpu_used_cores")
+  return (
+    <Page title={title}>
+      <Grid columns={12}>
+        <Stat span={6} title="在线设备" query="sum(agentuse_device_online) or vector(0)" />
+        <Stat span={6} title="有 CPU 采样的设备" value={cpu.length} />
+        <TimeSeries title="已用核数" query="agentuse_device_cpu_used_cores" />
+        <Table title="当前值" data={cpu.map(r => ({设备: r.device_id, 核数: r.value}))} />
+      </Grid>
+    </Page>
+  )
+}
+```
+
+### 一份 JSX，两种输出
+
+![从 JSX 到交互页面和报告](./architecture.svg)
+
+1. [文件服务](../fileService/readme.md)保存 `index.jsx`。临时渲染直接提交源码，不创建页面或文件版本。
+2. [esbuild](../../../server/internal/service/page/compiler.go)把 JSX 转为普通 JavaScript。按源码摘要缓存最多 32 份编译结果。单文件可定义函数组件、循环、条件和异步计算。模块限 `@agentuse/ui`、`@agentuse/data` 和 React 的 JSX 运行时入口。
+3. [QuickJS](../../../server/internal/service/page/runtime.go) 在 Server 的 WASM 实例内执行。每份文档单独建实例，只通过查询函数访问数据。没有浏览器 DOM、网络客户端或宿主文件目录。服务端校验返回的组件、属性、字段类型和大小。
+4. 浏览器拿到组件树和数据，使用 [React](../../../server/frontend/src/components/PageTree.tsx) 和 ECharts 渲染交互页面。用户脚本留在服务端。事件回调、React 状态钩子、任意 HTML 和第三方模块不在此接口内。
+5. [导出器](../../../server/internal/service/page/export.go)从同一结构绘制 SVG，再生成 PNG 或单页位图 PDF，无需浏览器。导出重新查询同一时间窗口，布局和交互界面可能不同，长表格仅展示面板可容纳的行。独立安装时可用 `AGENTUSE_PAGE_FONT` 指定中文字体路径，官方镜像包含 Noto CJK。
+
+### 组件与数据
+
+| 组件 | 用法 |
+| --- | --- |
+| `Page`、`Section`、`Card`、`Text` | 包含标题、分组或纯文本。`Text` 用 `value` 或文本子节点 |
+| `Grid`、`Row` | 默认 12 列，子项用 `span` 指定宽度。`Row` 默认均分，窄屏纵向排列 |
+| `Stat`、`Gauge` | 用 `value` 或查询结果的当前数值。`Stat` 可指定 `unit` |
+| `TimeSeries`、`BarChart`、`PieChart`、`Table` | 传入 `query` 或 `data` 行数组。时间列 `time` 用 Unix 毫秒，数字列为系列，字符串列可作分类 |
+| `Query` | 可在同一图表内写多个查询，如 `<Query datasource="metrics" expr="up" legend="存活" />` |
+| `PageEmbed` | 嵌入同一工作区已发布的页面，默认跟随发布版，可固定版本并传参 |
+
+```jsx
+import { Page, PageEmbed, Table } from "@agentuse/ui"
+
+export default ({ region = "cn" }) => (
+  <Page title="运营报告">
+    <PageEmbed name="overview" version={1} params={{ title: "运行状态" }} />
+    <Table title="订单" datasource="orders" params={{ region }}
+      query="SELECT created_at, amount FROM orders WHERE $__timeFilter(created_at) AND region=$region" />
+  </Page>
+)
+```
+
+- `@agentuse/data` 的 `query(code, expression, {range, params})` 返回行数组，Prometheus 行包含标签、`time` 和 `value`。`timeRange.from/to` 是 Unix 秒。`TimeSeries` 默认执行区间查询，其余指标组件默认瞬时查询。参数是字符串，根组件通过 props 或 `usePageProps()` 读取。
+- 在编辑器勾选外部[数据资产](../assetService/readme.md)，固定资产 ID 和版本，JSX 中用 `code` 引用。PostgreSQL、MySQL 和外部 Prometheus 需要管理员批准描述文件摘要和查询模板。内置源通过[指标服务](../metricService/readme.md)按查看者的设备范围查询。HTTP API 数据源留作 TODO。
+- 嵌入时按当前查看者重新检查页面和数据源权限。子页面使用自己的数据源版本。禁止循环，最多 5 层、16 份文档、500 个输出节点、64 次查询。单份源码上限 256 KiB，JS 堆 32 MiB、执行期限 5 秒，整次渲染限 15 秒，查询和输出合计 4 MiB。并发渲染 4 个，同次渲染复用相同查询。
+
+### 版本、接口与命令
+
+`pages` 保存名称、所有者、可见性、最新版本和发布指针，`page_assets` 按页面版本固定依赖，`page_publications` 记录已发布版本。页面标识使用 1 至 63 位小写字母、数字和内部连字符，保留 `render` 和 `x-` 前缀。创建时选择私有或工作区可见。作者和管理员可写草稿、发布、回退和软删除。已发布的历史版本仍可固定引用。回退移动发布指针，保留最新源码。
+
+下表以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。网页和 SDK 通过 `Accept: application/vnd.agentuse.dto+json` 获取业务对象。kubectl 使用 `agentuse.net/v1` 的 `Page`，支持 `get`、`apply`、`delete`。在 `spec` 填写 `title`、`source`、`visibility`（`private` 或 `namespace`）、`publish` 和可选 `assets`。
+
+| 操作 | 路径 |
+| --- | --- |
+| 列表、创建 | `GET /pages`、`POST /pages` |
+| 读取、保存源码 | `GET /pages/{name}/source?version=1`、`PUT /pages/{name}/source`。更新传 `base_version`，冲突返回 409 |
+| 历史、发布或回退 | `GET /pages/{name}/versions`、`POST /pages/{name}/publish`，传 `version` 和 `base_version` |
+| 渲染 | `GET /pages/{name}/render?format=png&width=1200&var-region=cn` 或 `POST /pages/render?format=json`，传 `name` 或 `source`，可附 `assets`、`params`、`from`、`to`、`width` |
+| 删除 | `DELETE /pages/{name}` |
+
+默认最近一小时，最长 31 天，输出格式为 json、svg、png 或 pdf。普通用户设置 `AGENTUSE_SERVER` 和 `AGENTUSE_TOKEN`。输出文件须为新文件。临时 JSX 可重复传入 `--asset 资产ID@版本号` 指定外部数据源。
+
+```sh
+agentuse page render overview --workspace default --from now-7d --output report.pdf
+agentuse page render report.jsx --workspace default --param region=cn --output preview.png
+```
+
+活动 Run 在工作目录中执行 `context page render report.jsx --output report.png`，再用 `context attachment upload report.png` 交付。只允许临时 JSX，禁止通过 PageEmbed 读取用户保存的页面。每个查询还须匹配智能体固定的资产版本，内置源也须绑定。凭据由本地上下文转发，JSX 不接触令牌。

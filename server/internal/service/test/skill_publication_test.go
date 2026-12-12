@@ -41,11 +41,11 @@ func TestFailedSkillPublicationRollsBackReferences(t *testing.T) {
 		t.Fatal("database failure ignored")
 	}
 	var refs int64
-	if e = s.DB.Table("file_use").Where("scope_kind=?", "asset").Count(&refs).Error; e != nil || refs != 0 {
+	if e = s.DB.Table("file_use").Where("scope_kind=?", "asset").Count(&refs).Error; e != nil || refs != 1 {
 		t.Fatal("unpublished reference leaked", refs, e)
 	}
 	var count int64
-	if e = s.DB.WithContext(ctx).Model(&models.Asset{}).Count(&count).Error; e != nil || count != 0 {
+	if e = s.DB.WithContext(ctx).Model(&models.Asset{}).Count(&count).Error; e != nil || count != 1 {
 		t.Fatal(count, e)
 	}
 }
@@ -88,7 +88,7 @@ func TestConcurrentSkillPublicationHasOneWinner(t *testing.T) {
 		t.Fatal(wins, conflicts)
 	}
 	var blobs int64
-	if e = s.DB.Table("file").Count(&blobs).Error; e != nil || blobs != 2 {
+	if e = s.DB.Table("file").Count(&blobs).Error; e != nil || blobs != 3 {
 		t.Fatal("losing upload leaked", blobs, e)
 	}
 	history, e := s.AssetService.Versions(ctx, u, first.ID)

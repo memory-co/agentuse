@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/memory-co/agentuse/internal/skillbundle"
 	"github.com/memory-co/agentuse/server/internal/service/file"
@@ -58,6 +59,20 @@ func validateConfig(kind string, src io.Reader) error {
 			if !identifier.MatchString(v) {
 				return ErrInvalid
 			}
+		case kind == "timeseries" && key == "driver":
+			if v != "prometheus" {
+				return ErrInvalid
+			}
+		case kind == "timeseries" && key == "url":
+			u, e := url.Parse(v)
+			if e != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {
+				return fmt.Errorf("%w: 请使用不含凭据和查询参数的 Prometheus 根地址", ErrInvalid)
+			}
+		case kind == "timeseries" && key == "timeout":
+			t, e := time.ParseDuration(v)
+			if e != nil || t <= 0 || t > 15*time.Second {
+				return ErrInvalid
+			}
 		case kind == "repository" && key == "url":
 			u, err := url.Parse(v)
 			if err != nil || u.Hostname() == "" || len(u.Path) < 2 || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "ssh") {
@@ -73,6 +88,9 @@ func validateConfig(kind string, src io.Reader) error {
 		fields[key] = v
 	}
 	if _, err = d.Token(); err != nil || d.Decode(new(any)) != io.EOF {
+		return ErrInvalid
+	}
+	if kind == "timeseries" && (fields["driver"] == "" || fields["url"] == "") {
 		return ErrInvalid
 	}
 	if kind == "repository" && fields["url"] == "" || kind == "database" && (fields["host"] == "" || fields["driver"] == "" || fields["database"] == "" || fields["port"] == "") {
@@ -97,7 +115,7 @@ func inspect(kind string, src io.Reader, size int64) (skillbundle.Metadata, erro
 		if err != nil {
 			return meta, fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
-	case "repository", "database":
+	case "repository", "database", "timeseries":
 		if size > 64<<10 {
 			return meta, file.ErrTooLarge
 		}

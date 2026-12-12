@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"gorm.io/gorm"
+
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
@@ -17,6 +19,8 @@ func (s *Server) writeAsset(w http.ResponseWriter, status int, result any, err e
 	switch {
 	case errors.Is(err, asset.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, gorm.ErrDuplicatedKey):
+		writeErr(w, 409, "数据源标识已存在")
 	case errors.Is(err, file.ErrVersionConflict):
 		writeErr(w, http.StatusConflict, "资产已有新版本，请刷新后再发布")
 	case errors.Is(err, file.ErrTooLarge), errors.As(err, &tooLarge):
@@ -97,7 +101,7 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	for key, values := range r.MultipartForm.Value {
-		allowed := key == "name" || key == "kind" || key == "description" || key == "visibility"
+		allowed := key == "code" || key == "name" || key == "kind" || key == "description" || key == "visibility"
 		if id != "" {
 			allowed = key == "base_version"
 		}
@@ -120,7 +124,7 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer src.Close()
-	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Visibility: r.PostFormValue("visibility"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
+	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Code: r.PostFormValue("code"), Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Visibility: r.PostFormValue("visibility"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
 	s.writeAsset(w, 201, result, err)
 }
 

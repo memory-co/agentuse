@@ -80,3 +80,5 @@ Responses use `status`, `data.resultType` and `data.result`. Limits are 31 days,
 Call `MetricService.Record(ctx, samples...)` with a namespace-bound context or periodically [Gather](../../../server/internal/service/metric/registry.go) a per-namespace Prometheus registry. Producers own the sampling interval and cumulative values. Gauge, Counter and classic Histogram are supported. The built-in producer is the device heartbeat.
 
 Use the `agentuse_` prefix, up to 256 samples per call and 16 labels per sample. The service owns `namespace` and `agentuse_server`. Series with `device_id` follow device visibility. Other series are namespace-wide. Add access checks before collecting other private resources. Avoid high-cardinality labels such as run or conversation IDs, user input, URLs and secrets.
+
+The built-in `agentuse` asset queries this service with the viewer’s device scope. See [pageService](../pageService/readme.en.md).

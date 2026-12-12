@@ -30,7 +30,12 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
       -ldflags "-s -w -X github.com/memory-co/agentuse/internal/version.Version=$VERSION" \
       -o /out/agentuse-server ./server/cmd/agentuse-server
 
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS fonts
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk
+
 FROM scratch
+COPY --from=fonts /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /usr/share/fonts/opentype/noto/
+COPY --from=fonts /usr/share/doc/fonts-noto-cjk/copyright /usr/share/doc/fonts-noto-cjk/copyright
 LABEL org.opencontainers.image.source=https://github.com/memory-co/agentuse
 ENV HOME=/data TMPDIR=/data AGENTUSE_DIST=/opt/agentuse/dist
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/

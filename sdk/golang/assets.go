@@ -1,9 +1,10 @@
 package agentuse
 
 type Asset struct {
+	Code           string `json:"code,omitempty"`
 	ID             string `json:"id"`
 	WorkspaceID    string `json:"workspace_id"`
-	Kind           string `json:"kind" enum:"file,skill,database,repository"`
+	Kind           string `json:"kind" enum:"file,skill,database,timeseries,repository"`
 	Name           string `json:"name"`
 	Description    string `json:"description"`
 	Visibility     string `json:"visibility" enum:"private,workspace"`
@@ -24,8 +25,9 @@ type CreateAsset struct {
 }
 
 type AssetVersion struct {
+	Code         string `json:"code,omitempty"`
 	AssetID      string `json:"asset_id"`
-	Kind         string `json:"kind" enum:"file,skill,database,repository"`
+	Kind         string `json:"kind" enum:"file,skill,database,timeseries,repository"`
 	Name         string `json:"name"`
 	ID           string `json:"id"`
 	Version      int64  `json:"version"`
@@ -39,6 +41,7 @@ type AssetVersion struct {
 }
 
 type AssetUpload struct {
+	Code        string
 	Kind        string
 	Name        string
 	Description string

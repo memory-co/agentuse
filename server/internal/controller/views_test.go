@@ -24,7 +24,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	desktop := path + "?kind=navigation&key=desktop"
 	issuePath := path + "?kind=issue"
 	defaultMobile := []string{"explore", "agents"}
-	defaultDesktop := []string{"explore", "issues", "agents", "devices", "models", "assets"}
+	defaultDesktop := []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
 
 	assertNavigation := func(got sdk.View, surface string, want []string) {
 		t.Helper()
@@ -60,7 +60,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	listNavigation(adminToken, mobile, "mobile", defaultMobile)
 	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	pinned := []string{"agents", "explore", "assets"}
-	reordered := []string{"agents", "explore", "issues", "devices", "models", "assets"}
+	reordered := []string{"agents", "explore", "issues", "devices", "models", "assets", "pages"}
 	saveNavigation("mobile", pinned)
 	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	saveNavigation("desktop", reordered)

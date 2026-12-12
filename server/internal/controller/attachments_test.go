@@ -242,7 +242,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := f.e.st.Files.List(ctx, "blobs", "workspaces")
-	if err != nil || len(files) != 1 || f.e.code(f.token, "GET", copyPath, nil) != 200 {
+	if err != nil || len(files) != 2 || f.e.code(f.token, "GET", copyPath, nil) != 200 {
 		t.Fatal("collection must keep files referenced in another conversation", files, err)
 	}
 	if code := f.e.code(f.token, "DELETE", "/api/conversations/"+copyConversation.ID, nil); code != 204 {
@@ -252,7 +252,7 @@ func TestConversationAttachmentsUseSharedFileStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err = f.e.st.Files.List(ctx, "blobs", "workspaces")
-	if err != nil || len(files) != 0 {
+	if err != nil || len(files) != 1 { // The built-in data source remains referenced.
 		t.Fatal("unreferenced blobs remain", files, err)
 	}
 	retained, _, err := f.e.st.Files.Get(ctx, "skills", "retained/version/skill.zip")

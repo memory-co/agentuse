@@ -107,3 +107,5 @@ err := services.MetricService.Record(ctx, metric.Sample{
 ```
 
 传入已绑定工作区的上下文。名称以 `agentuse_` 开头，每次最多 256 个样本，每个样本最多 16 个标签。`namespace` 和 `agentuse_server` 由服务控制。带 `device_id` 的序列遵循设备权限，其他序列对工作区成员可见。接入其他私有资源前需先实现相应可见范围。避免把会话 ID、Run ID、用户文本、凭据和任意 URL 放进标签。
+
+每个工作区的内置时序资产 `agentuse` 将查询转发至本服务，按查看者可见设备过滤。详见[页面服务](../pageService/readme.md)。

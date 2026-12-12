@@ -156,6 +156,23 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			delete(o.Status, "visibility")
 			delete(o.Status, "name")
 		}
+	case "pages":
+		list, e := s.service.PageService.List(ctx, u, id)
+		if e != nil {
+			return nil, e
+		}
+		for _, p := range list {
+			spec := kube.Map{"title": p.Title, "visibility": publicVisibility(p.Visibility), "publish": p.Version == p.Published}
+			manage := p.Owner == u.ID || u.IsAdmin()
+			if manage {
+				src, e := s.service.PageService.Source(ctx, u, p.Name, p.Version, true)
+				if e != nil {
+					return nil, e
+				}
+				spec["source"], spec["assets"] = src.Source, src.Assets
+			}
+			add(p.Name, p.CreatedAt, spec, p, p.Title, p.Version, p.Published).Managed = manage
+		}
 	case "assets":
 		var f sdk.AssetFilterGroups
 		if err = filters(&f); err != nil {
@@ -176,7 +193,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		}
 		for _, v := range list {
 			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "description": v.Description, "type": v.Kind, "visibility": publicVisibility(v.Visibility)}, v, v.Name, v.Kind, v.CurrentVersion)
-			o.Managed = u.IsAdmin() || v.Owner == u.ID
+			o.Managed = v.Code != "agentuse" && (u.IsAdmin() || v.Owner == u.ID)
 			delete(o.Status, "name")
 			delete(o.Status, "visibility")
 			delete(o.Status, "description")

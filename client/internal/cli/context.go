@@ -21,6 +21,7 @@ const contextUsage = `context —— 执行身份、状态、文件与对话协�
   context attachment download PATH  下载到 workspace 内的对应相对路径
   context attachment download --id ID 下载消息引用的固定版本
   context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
+  context page help                 渲染 JSX 为图表
   context port help                 查看临时预览端口命令
   context issue help                查看问题正文版本和更新操作
   context conversation help         查看当前对话可用的协作命令
@@ -65,7 +66,7 @@ func contextCommand(args []string, bound bool) error {
 	flags, rest := []string{}, []string{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if arg == "conversation" || arg == "attachment" || arg == "issue" || arg == "port" {
+		if arg == "conversation" || arg == "attachment" || arg == "issue" || arg == "port" || arg == "page" {
 			rest = append(rest, args[i:]...)
 			break
 		}
@@ -97,6 +98,12 @@ func contextCommand(args []string, bound bool) error {
 		if run == "" {
 			run = os.Getenv("AGENTUSE_RUN")
 		}
+	}
+	if len(rest) > 0 && rest[0] == "page" {
+		if path == "" {
+			return command.UsageErr("需要执行上下文")
+		}
+		return renderPage(rest[1:], path, run)
 	}
 	if len(rest) > 0 && rest[0] == "port" {
 		ctx, stop := command.SignalContext()

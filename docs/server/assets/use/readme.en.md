@@ -1,6 +1,6 @@
 ## Create assets and bind them to an Agent
 
-Under **Assets → Add asset**, choose **Files**, **Skills**, **Databases** or **Repositories**. For **Files**, use **File source** to upload a file or select an attachment from a conversation. For a skill, upload a ZIP with a root `SKILL.md` containing its name and description.
+Under **Assets → Add asset**, choose **Files**, **Skills**, **Databases**, **Time series** or **Repositories**. For **Files**, use **File source** to upload a file or select an attachment from a conversation. For a skill, upload a ZIP with a root `SKILL.md` containing its name and description.
 
 ### Databases and repositories
 
@@ -16,7 +16,17 @@ For repositories, specify an HTTPS or SSH URL. The Git ref and credential refere
 {"url":"https://git.example.com/team/project.git","ref":"main","credential_ref":"git-reader"}
 ```
 
-Omit passwords, tokens and credentials in URLs. Only the configuration is versioned. Credential resolution, database connections and repository checkout are pending.
+Omit passwords, tokens and credentials in URLs. Repositories store configuration only. Use SQL and time series sources on [pages](../../../platform/pageService/readme.en.md).
+
+### Time series
+
+Each workspace includes a read-only `agentuse` source for PromQL. To add Prometheus, choose a code like `metrics` and edit the descriptor.
+
+```json
+{"driver":"prometheus","url":"https://prometheus.example.com","credential_ref":"metrics-reader","timeout":"5s"}
+```
+
+Ask the administrator to [authorize](../../../platform/assetService/readme.en.md) the external source, test the connection and preview the query on the asset details screen.
 
 ### Pin versions
 
