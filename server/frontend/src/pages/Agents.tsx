@@ -10,25 +10,18 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RuntimePicker, type RuntimeOptions } from '@/components/RuntimePicker';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import type { Agent, AgentVersion, User, Device, AssetRef } from '@/lib/types';
-import { t, useT } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useAgent, useAgents, useAgentVersions, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
 import { useDevices } from '@/services/devices';
 import { useAssets, useAssetVersions } from '@/services/assets';
 
-// 运行时 = 某台 device + 上面可用并已开启的某个 harness,下拉框的值写成 "device_id/harness"。
-type Runtime = { device_id: string; harness: string };
-const rtKey = (r?: Runtime) => r?.device_id ? `${r.device_id}/${r.harness}` : '';
-const parseRt = (key: string): Runtime => {
-  const [device_id = '', harness = ''] = key.split('/');
-  return { device_id, harness };
-};
 let runtimeRowID = 0;
-const runtimeRow = (runtime?: AgentRuntime) => ({ id: ++runtimeRowID, runtime: rtKey(runtime), model: runtime?.model ?? '' });
+const runtimeRow = (runtime?: AgentRuntime) => ({ id: ++runtimeRowID, device_id: runtime?.device_id ?? '', harness: runtime?.harness ?? '', model: runtime?.model ?? '' });
 type RuntimeRow = ReturnType<typeof runtimeRow>;
 function agentForm(agent?: Agent, version?: AgentVersion) {
   const config = version ?? agent;
@@ -40,38 +33,14 @@ function agentForm(agent?: Agent, version?: AgentVersion) {
   };
 }
 type AgentForm = ReturnType<typeof agentForm>;
-const runtimesOf = (devices: Device[] | undefined, userId: string) =>
-  (devices || []).filter(d => d.user_id === userId || d.visibility === 'workspace').flatMap(d => d.harnesses.filter(h => h.available && h.enabled).map(h => ({
-    key: rtKey({ device_id: d.id, harness: h.harness }),
-    label: `${d.name} · ${h.harness}${d.status === 'online' ? '' : t('agents.offline')}`,
-  })));
 
-function RuntimeSelect({ value, onChange, devices, userId, label }: { value: string; onChange: (v: string) => void; devices?: Device[]; userId: string; label: string }) {
-  const t = useT();
-  const options = runtimesOf(devices, userId);
-  // 当前选的运行时已经不能用了(harness 被关掉或本机没了):照样显示出来，标成不可用，不能再选
-  const stale = value && devices && !options.some(o => o.key === value) ? (() => {
-    const rt = parseRt(value);
-    return { key: value, label: `${devices.find(d => d.id === rt.device_id)?.name ?? rt.device_id} · ${rt.harness}${t('agents.unavailable')}` };
-  })() : null;
-  const items = [...(stale ? [stale] : []), ...options].map(option => ({ value: option.key, label: option.label }));
-  return <Select value={value || null} items={items} onValueChange={next => onChange(next ?? '')}>
-    <SelectTrigger aria-label={label} className={cn("w-full min-w-0", stale && 'text-destructive')} title={stale ? t('agents.unavailableHint') : undefined}><SelectValue placeholder={t('agents.pickRuntime')} /></SelectTrigger>
-    <SelectContent alignItemWithTrigger={false}>
-      {stale && <SelectItem value={stale.key} disabled>{stale.label}</SelectItem>}
-      {options.map(o => <SelectItem key={o.key} value={o.key}>{o.label}</SelectItem>)}
-      {!options.length && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t('agents.noRuntimes')}</p>}
-    </SelectContent>
-  </Select>;
-}
-
-function RuntimeFields({ row, onChange, devices, userId, label }: {
-  row: RuntimeRow; onChange: (row: RuntimeRow) => void; devices?: Device[]; userId: string; label: string;
+function RuntimeFields({ row, onChange, options, label }: {
+  row: RuntimeRow; onChange: (row: RuntimeRow) => void; options: RuntimeOptions; label: string;
 }) {
   const t = useT();
-  return <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-    <RuntimeSelect label={label} value={row.runtime} devices={devices} userId={userId}
-      onChange={runtime => onChange({ ...row, runtime, model: '' })} />
+  return <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <RuntimePicker label={label} value={row} options={options}
+      onChange={runtime => onChange({ ...row, ...runtime, model: '' })} />
     <Input aria-label={`${label} · ${t('run.model')}`} placeholder={t('agents.optionalModel')}
       value={row.model} onChange={event => onChange({ ...row, model: event.target.value })} />
   </div>;
@@ -84,7 +53,7 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
     devices?.find(device => device.id === runtime.device_id)?.name ?? runtime.device_id,
     runtime.harness, runtime.model,
   ].filter(Boolean).join(' · ');
-  return <section className="grid max-w-3xl gap-4 text-sm">
+  return <section className="grid max-w-3xl gap-4 text-sm [overflow-wrap:anywhere]">
     <p className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
     {agent.description && <p>{agent.description}</p>}
     {agent.manager && <div className="grid gap-2">
@@ -102,8 +71,8 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
   </section>;
 }
 
-function AgentEditor({ agent, userID, devices, onClose }: {
-  agent?: Agent; userID: string; devices?: Device[]; onClose: () => void;
+function AgentEditor({ agent, userID, devices, names, onClose }: RuntimeOptions & {
+  agent?: Agent; onClose: () => void;
 }) {
   const t = useT();
   const latestForm = useMemo(() => agentForm(agent), [agent]);
@@ -116,9 +85,10 @@ function AgentEditor({ agent, userID, devices, onClose }: {
   const assets = useAssets();
   const form = draft?.form ?? latestForm;
   const owner = agent?.user_id ?? userID;
+  const options = { userID, names, devices: devices?.filter(d => d.user_id === owner || d.visibility === 'workspace') };
   const busy = save.isPending || remove.isPending;
-  const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.runtime
-    && form.executors.length > 0 && form.executors.every(row => row.runtime) && !busy && !assets.isPending;
+  const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.harness
+    && form.executors.length > 0 && form.executors.every(row => row.harness) && !busy && !assets.isPending;
 
   function changeForm(update: (current: AgentForm) => AgentForm) {
     setDraft(current => ({
@@ -138,7 +108,7 @@ function AgentEditor({ agent, userID, devices, onClose }: {
 
   function submit() {
     const { manager, executors, ...fields } = form;
-    const runtime = (row: RuntimeRow) => ({ ...parseRt(row.runtime), model: row.model.trim() });
+    const runtime = (row: RuntimeRow) => ({ device_id: row.device_id, harness: row.harness, model: row.model.trim() });
     save.mutate({
       draft: { ...fields, manager: runtime(manager), executors: executors.map(runtime) },
       editing: draft?.base ?? null,
@@ -205,14 +175,14 @@ function AgentEditor({ agent, userID, devices, onClose }: {
         <fieldset className="grid min-w-0 gap-2 rounded-lg border px-3 pb-3">
           <legend className="px-1 text-sm font-medium">{t('agents.manager')}</legend>
           <p className="text-xs text-muted-foreground">{t('agents.managerHint')}</p>
-          <RuntimeFields row={form.manager} label={t('agents.manager')} devices={devices} userId={owner}
+          <RuntimeFields row={form.manager} label={t('agents.manager')} options={options}
             onChange={manager => setField('manager', manager)} />
         </fieldset>
         <fieldset className="grid min-w-0 gap-2 rounded-lg border px-3 pb-3">
           <legend className="px-1 text-sm font-medium">{t('agents.executors')}</legend>
           <p className="text-xs text-muted-foreground">{t('agents.executorsHint')}</p>
           {form.executors.map((row, index) => <div className="flex items-start gap-2" key={row.id}>
-            <RuntimeFields row={row} label={`${t('agents.executors')} ${index + 1}`} devices={devices} userId={owner}
+            <RuntimeFields row={row} label={`${t('agents.executors')} ${index + 1}`} options={options}
               onChange={updated => changeForm(current => ({
                 ...current, executors: current.executors.map(item => item.id === row.id ? updated : item),
               }))} />
@@ -301,7 +271,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
         : agent && <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
           {deviceStatus}
           {me.role === 'admin' || agent.user_id === me.id
-            ? <AgentEditor key={agent.id} agent={agent} userID={me.id} devices={devices.data} onClose={exit} />
+            ? <AgentEditor key={agent.id} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
             : <AgentOverview agent={agent} devices={devices.data} />}
         </div> : undefined}>
       {people.error && <ErrorState error={people.error} />}
@@ -340,7 +310,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" aria-describedby={undefined}>
         <DialogTitle>{t('agents.newTitle')}</DialogTitle>
         {deviceStatus}
-        <AgentEditor userID={me.id} devices={devices.data} onClose={() => setCreating(false)} />
+        <AgentEditor userID={me.id} names={people.names} devices={devices.data} onClose={() => setCreating(false)} />
       </DialogContent>
     </Dialog>
   </>;
