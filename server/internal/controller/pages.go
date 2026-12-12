@@ -42,8 +42,17 @@ func (s *Server) handlePages(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "GET":
 		if name == "" {
-			rows, err := svc.List(ctx, u, "")
+			filters, ok := readFilterGroups[sdk.PageFilterGroups](w, r)
+			if !ok {
+				return
+			}
+			rows, err := svc.List(ctx, u, "", filters)
 			s.pageResult(w, 200, rows, err)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/pages/"+name) {
+			item, err := svc.Get(ctx, u, name)
+			s.pageResult(w, 200, item, err)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/versions") {

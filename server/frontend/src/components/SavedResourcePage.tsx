@@ -15,14 +15,18 @@ function columnVisibility<T>(column: Column<T>) {
   return column.wide ? 'hidden min-[90rem]:table-cell' : 'hidden md:table-cell';
 }
 
+type DetailProps<T> = {
+  detail: UseQueryResult<T>; selected: string;
+  renderDetail: (row: T, close: () => void) => ReactNode;
+} | { detail?: never; selected?: never; renderDetail?: never };
+
 // The selected record can outlive its membership in the filtered list.
 export function SavedResourcePage<T extends { id: string }>({
   list, detail, selected, href, name, renderName, columns, renderDetail, error, empty, ...page
-}: PageProps & {
-  list: UseQueryResult<T[]>; detail: UseQueryResult<T>; selected: string;
+}: PageProps & DetailProps<T> & {
+  list: UseQueryResult<T[]>;
   href: (id?: string) => string; name: (row: T) => string; columns: Column<T>[];
   renderName?: (row: T, name: string) => ReactNode;
-  renderDetail: (row: T, close: () => void) => ReactNode;
   error?: Error | null; empty?: ReactNode;
 }) {
   const t = useT();
@@ -31,7 +35,7 @@ export function SavedResourcePage<T extends { id: string }>({
   const close = () => navigate(href());
   return <SavedViewPage {...page}
     results={list.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}
-    detailLabel={detail.data ? name(detail.data) : selected} onClose={close}
+    detailLabel={detail?.data ? name(detail.data) : selected} onClose={close}
     detail={selected ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
       : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{renderDetail(detail.data, close)}</div> : undefined}>
     {error && <ErrorState error={error} />}

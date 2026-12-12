@@ -11,13 +11,14 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-func TestDeviceAndAssetSavedViews(t *testing.T) {
+func TestResourceSavedViews(t *testing.T) {
 	e := newEnv(t, Config{})
 	owner, token := e.user("creator", sdk.RoleUser)
 	_, other := e.user("reader", sdk.RoleUser)
 	const base = "/api/workspaces/default/views"
 	for _, tc := range []struct{ kind, field, value, invalid string }{
 		{"asset", "kind", "skill", "harness"},
+		{"page", "status", "published", "kind"},
 		{"device", "status", "online", "kind"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -137,11 +138,46 @@ func TestResourceViewFilteringPreservesAccess(t *testing.T) {
 	check(token, "assets", `[[{"field":"kind","value":"file"}],[{"field":"kind","value":"repository"}]]`, file, repo, collected.ID)
 	check(f.token, "assets", `[[{"field":"visibility","value":"conversation"}]]`, collected.ID)
 	check(f.token, "assets", `[[{"field":"visibility","value":"private"}]]`, private)
-	for _, kind := range []string{"assets", "devices"} {
+	for _, kind := range []string{"assets", "devices", "pages"} {
 		for _, bad := range []string{"null", "[[]]", "{}", "", `[[{"field":"visibility","value":"bad"}]]`, `[[{"field":"harness","value":"x"}]]`, "[]&filters=[]"} {
 			if e.code(token, "GET", base+kind+"?filters="+bad, nil) != 400 {
 				t.Errorf("accepted %s %q", kind, bad)
 			}
 		}
+	}
+}
+
+func TestPageViewsPreserveAccess(t *testing.T) {
+	e := newEnv(t, Config{FilesDir: t.TempDir()})
+	owner, token := e.user("author", sdk.RoleUser)
+	_, reader := e.user("reader", sdk.RoleUser)
+	const base = "/api/workspaces/default/pages"
+	for _, name := range []string{"private", "shared", "draft"} {
+		in := sdk.PageInput{Name: name, Title: name, Source: `export default "OK"`, Visibility: "workspace", Publish: name != "draft"}
+		if name == "private" {
+			in.Visibility = "private"
+		}
+		if code := e.code(token, "POST", base, in); code != 201 {
+			t.Fatalf("create %s: %d", name, code)
+		}
+	}
+	check := func(user, raw, want string) {
+		t.Helper()
+		var got []sdk.Page
+		if code := e.req(user, "GET", base+"?filters="+url.QueryEscape(raw), nil, &got).StatusCode; code != 200 || len(got) != 1 || got[0].Name != want {
+			t.Fatalf("filter %s: %d %+v, want %s", raw, code, got, want)
+		}
+	}
+	check(token, `[[{"field":"owner","value":"`+owner.ID+`"},{"field":"status","value":"published"},{"field":"visibility","value":"workspace"}]]`, "shared")
+	check(token, `[[{"field":"status","value":"draft"}]]`, "draft")
+	check(reader, `[[{"field":"visibility","value":"private"}],[{"field":"visibility","value":"workspace"}]]`, "shared")
+	for _, name := range []string{"private", "draft"} {
+		if code := e.code(reader, "GET", base+"/"+name, nil); code != 404 {
+			t.Fatalf("read %s: %d", name, code)
+		}
+	}
+	var detail sdk.Page
+	if code := e.req(reader, "GET", base+"/shared", nil, &detail).StatusCode; code != 200 || detail.Name != "shared" || detail.Published != 1 {
+		t.Fatal(code, detail)
 	}
 }

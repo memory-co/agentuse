@@ -5,7 +5,11 @@ import { api, apiData, downloadFile } from '@/api/client';
 import type { components } from '@/api/schema';
 import { useAssets } from '@/services/assets';
 import { useLocale, useT } from '@/lib/i18n';
-import { navigate, workspaceHref } from '@/lib/workspace';
+import { SavedResourcePage } from '@/components/SavedResourcePage';
+import { useListView } from '@/components/SavedViewPage';
+import { useFilterPeople } from '@/services/users';
+import { fmtTime } from '@/lib/utils';
+import { navigate, pageHref, workspaceHref } from '@/lib/workspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
@@ -14,7 +18,6 @@ import { PageTree } from '@/components/PageTree';
 
 type DTO = components['schemas'];
 type Page = DTO['Page'];
-const href = (name = '') => workspaceHref('/pages' + (name ? '/' + name : ''));
 const select = 'rounded-md border bg-background px-2 py-1.5 text-sm';
 const example = (zh: boolean) => `import { Page, Grid, Stat, TimeSeries } from "@agentuse/ui"
 
@@ -34,15 +37,165 @@ export default function Overview() {
   )
 }`;
 
-export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
+function PageHelp() {
+  const t = useT();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      nativeButton={false}
+      className="text-muted-foreground"
+      render={<a href={workspaceHref('/settings/design/page')} />}
+    >
+      <CircleHelp />
+      {t('help.label')}
+    </Button>
+  );
+}
+
+type PageProps = { name?: string; viewKey: string; me: DTO['User'] };
+
+export function Pages({ name, me, viewKey }: PageProps) {
+  const state = useListView('page', viewKey);
+  const [adding, setAdding] = useState(false);
+  const href = (id?: string) => pageHref({ id, viewKey });
+
+  if (name || adding) {
+    const close = () => {
+      setAdding(false);
+      navigate(href());
+    };
+    return (
+      <PageDetail
+        key={name ?? ''}
+        name={name}
+        me={me}
+        close={close}
+        open={(id) => {
+          setAdding(false);
+          navigate(href(id));
+        }}
+      />
+    );
+  }
+  return <PageList me={me} state={state} href={href} create={() => setAdding(true)} />;
+}
+
+function PageList({
+  me,
+  state,
+  href,
+  create,
+}: {
+  me: DTO['User'];
+  state: ReturnType<typeof useListView>;
+  href: (id?: string) => string;
+  create: () => void;
+}) {
   const zh = useLocale() === 'zh';
   const t = useT();
-  const [adding, setAdding] = useState(false);
+  const people = useFilterPeople(me);
+  const { filters, unresolved } = state;
+  const list = useQuery({
+    queryKey: ['pages', 'list', filters],
+    enabled: !unresolved,
+    queryFn: ({ signal }) =>
+      apiData(
+        api.GET('/api/pages', {
+          signal,
+          params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } },
+        }),
+      ),
+    select: (pages) => pages.map((page) => ({ ...page, id: page.name })),
+  });
+  return (
+    <SavedResourcePage
+      state={state}
+      userID={me.id}
+      list={list}
+      error={people.error}
+      href={href}
+      name={(page) => page.title}
+      renderName={(page, title) => (
+        <>
+          {title}
+          <span className="block text-xs font-normal text-muted-foreground">{page.name}</span>
+        </>
+      )}
+      fields={[
+        {
+          value: 'status',
+          label: t('page.status'),
+          choices: new Map([
+            ['published', t('page.published')],
+            ['draft', t('page.draft')],
+          ]),
+        },
+        { value: 'owner', label: t('item.creator'), choices: people.names },
+        {
+          value: 'visibility',
+          label: t('asset.visibility'),
+          choices: new Map([
+            ['workspace', t('asset.workspace')],
+            ['private', t('asset.private')],
+          ]),
+        },
+      ]}
+      columns={[
+        {
+          key: 'status',
+          label: t('page.status'),
+          compact: true,
+          value: (page) => (page.published ? t('page.published') + ' · v' + page.published : t('page.draft')),
+        },
+        {
+          key: 'visibility',
+          label: t('asset.visibility'),
+          value: (page) => t(page.visibility === 'workspace' ? 'asset.workspace' : 'asset.private'),
+        },
+        { key: 'owner', label: t('item.creator'), value: (page) => people.names.get(page.owner) ?? page.owner },
+        { key: 'updated_at', label: t('issue.updatedAt'), value: (page) => fmtTime(page.updated_at) },
+      ]}
+      actions={
+        <>
+          <PageHelp />
+          <Button size="sm" onClick={create}>
+            <Plus />
+            {zh ? '新建页面' : 'New page'}
+          </Button>
+        </>
+      }
+      empty={
+        <div className="mx-auto mt-20 grid max-w-lg justify-items-center gap-3 text-center">
+          <FileCode2 className="size-8" />
+          <h2 className="text-lg font-semibold text-foreground">
+            {zh ? '创建第一个数据页面' : 'Create your first dashboard'}
+          </h2>
+          <p>{zh ? '从设备监控示例开始，或上传 JSX 文件。' : 'Start with device metrics or upload JSX.'}</p>
+          <Button onClick={create}>{zh ? '打开编辑器' : 'Open editor'}</Button>
+        </div>
+      }
+    />
+  );
+}
+
+function PageDetail({
+  name,
+  me,
+  close,
+  open,
+}: Omit<PageProps, 'viewKey'> & { close: () => void; open: (id: string) => void }) {
+  const zh = useLocale() === 'zh';
+  const t = useT();
   const [editing, setEditing] = useState(false);
-  const list = useQuery({ queryKey: ['pages'], queryFn: ({ signal }) => apiData(api.GET('/api/pages', { signal })) });
-  const item = list.data?.find((p) => p.name === name);
+  const detail = useQuery({
+    queryKey: ['pages', 'detail', name],
+    enabled: !!name,
+    queryFn: ({ signal }) => apiData(api.GET('/api/pages/{name}', { params: { path: { name: name! } }, signal })),
+  });
+  const item = detail.data;
   const canEdit = !!item && (item.owner === me.id || me.role === 'admin');
-  const editor = adding || (canEdit && (editing || !item.published));
+  const editor = !name || (canEdit && (editing || !item.published));
   const head = useQuery({
     queryKey: ['pages', name, 'source', item?.version],
     enabled: !!name && editor,
@@ -52,33 +205,11 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
   return (
     <>
       <header className="workspace-pane-header">
-        {(name || adding) && (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={t('nav.pages')}
-            onClick={() => {
-              setAdding(false);
-              navigate(href());
-            }}
-          >
-            <ArrowLeft />
-          </Button>
-        )}
+        <Button size="icon" variant="ghost" aria-label={t('v4.allPages')} onClick={close}>
+          <ArrowLeft />
+        </Button>
         <h1 className="min-w-0 flex-1 truncate font-semibold">{item?.title || t('nav.pages')}</h1>
-        <a
-          title={zh ? '页面帮助' : 'Page help'}
-          href={workspaceHref('/settings/design/page')}
-          className="p-2 text-muted-foreground"
-        >
-          <CircleHelp className="size-4" />
-        </a>
-        {!name && !adding && (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <Plus />
-            {zh ? '新建页面' : 'New page'}
-          </Button>
-        )}
+        <PageHelp />
         {canEdit && !!item.published && (
           <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
             <FileCode2 />
@@ -87,13 +218,13 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
         )}
       </header>
       <div className="min-h-0 flex-1 overflow-auto bg-muted/20 p-4 sm:p-6">
-        {list.isPending ? (
+        {name && detail.isPending ? (
           <Loading />
-        ) : list.isError ? (
-          <ErrorState error={list.error} />
+        ) : detail.error ? (
+          <ErrorState error={detail.error} />
         ) : editor ? (
           name && !head.data ? (
-            head.isError ? (
+            head.error ? (
               <ErrorState error={head.error} />
             ) : (
               <Loading />
@@ -104,45 +235,17 @@ export function Pages({ name, me }: { name?: string; me: DTO['User'] }) {
               item={item}
               head={head.data}
               onSaved={(p) => {
-                setAdding(false);
+                if (!p) {
+                  close();
+                  return;
+                }
                 setEditing(!p.published);
-                navigate(href(p.name));
+                if (name !== p.name) open(p.name);
               }}
             />
           )
-        ) : item ? (
-          <Published item={item} />
-        ) : name ? (
-          <p>{zh ? '页面不存在或不可见' : 'Page unavailable'}</p>
         ) : (
-          <div className="mx-auto max-w-6xl">
-            {list.data.length === 0 && (
-              <div className="mx-auto mt-20 grid max-w-lg justify-items-center gap-3 text-center">
-                <FileCode2 className="size-8 text-muted-foreground" />
-                <h2 className="text-lg font-semibold">{zh ? '创建第一个数据页面' : 'Create your first dashboard'}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {zh ? '从设备监控示例开始，或上传 JSX 文件。' : 'Start with device metrics or upload JSX.'}
-                </p>
-                <Button onClick={() => setAdding(true)}>{zh ? '打开编辑器' : 'Open editor'}</Button>
-              </div>
-            )}
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {list.data.map((p) => (
-                <a
-                  key={p.name}
-                  href={href(p.name)}
-                  className="grid min-w-0 gap-3 rounded-xl border bg-background p-5 hover:border-foreground/40"
-                >
-                  <h2 className="truncate font-semibold">{p.title}</h2>
-                  <div className="flex gap-2 text-xs text-muted-foreground">
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    {t(('asset.' + p.visibility) as 'asset.private' | 'asset.workspace')} ·{' '}
-                    {p.published ? 'v' + p.published : zh ? '草稿' : 'Draft'}
-                  </div>
-                </a>
-              ))}
-            </div>
-          </div>
+          item && <Published item={item} />
         )}
       </div>
     </>
@@ -237,7 +340,7 @@ function Published({ item }: { item: Page }) {
   );
 }
 
-function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']; onSaved: (item: Page) => void }) {
+function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']; onSaved: (item?: Page) => void }) {
   const zh = useLocale() === 'zh';
   const t = useT();
   const qc = useQueryClient();
@@ -302,8 +405,7 @@ function Editor({ item, head, onSaved }: { item?: Page; head?: DTO['PageSource']
     },
     onSuccess: async (p) => {
       await qc.invalidateQueries({ queryKey: ['pages'] });
-      if (p) onSaved(p);
-      else navigate(href());
+      onSaved(p);
     },
   });
   return (

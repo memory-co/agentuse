@@ -157,7 +157,11 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			delete(o.Status, "name")
 		}
 	case "pages":
-		list, e := s.service.PageService.List(ctx, u, id)
+		var f sdk.PageFilterGroups
+		if err = filters(&f); err != nil {
+			return nil, err
+		}
+		list, e := s.service.PageService.List(ctx, u, id, f)
 		if e != nil {
 			return nil, e
 		}

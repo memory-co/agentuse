@@ -2,6 +2,8 @@
 
 页面是一份可版本化的 JSX 仪表盘。打开 **页面 → 新建页面**，粘贴或上传一个 `.jsx` 文件，预览后保存草稿或发布。查看者可以切换时间范围、每 30 秒刷新、查看数据点或下载报告。用下面的例子即可开始，内置数据源 `agentuse` 无需额外配置。
 
+**页面** 默认列出当前账号可读的所有页面。按发布状态、创建人、可见范围筛选后，可保存为个人或公共[视图](../viewService/readme.md)。公共视图只共享筛选条件，页面权限不变。点击列表行打开仪表盘，未发布的草稿会直接进入编辑器。点击左上角的返回箭头回到原来的筛选列表。
+
 ```jsx
 import { Page, Grid, Stat, TimeSeries, Table } from "@agentuse/ui"
 import { query } from "@agentuse/data"
@@ -66,7 +68,8 @@ export default ({ region = "cn" }) => (
 
 | 操作 | 路径 |
 | --- | --- |
-| 列表、创建 | `GET /pages`、`POST /pages` |
+| 列表、创建 | `GET /pages` 可用 `filters` 传入 JSON 条件组，创建使用 `POST /pages` |
+| 页面元数据 | `GET /pages/{name}` |
 | 读取、保存源码 | `GET /pages/{name}/source?version=1`、`PUT /pages/{name}/source`。更新传 `base_version`，冲突返回 409 |
 | 历史、发布或回退 | `GET /pages/{name}/versions`、`POST /pages/{name}/publish`，传 `version` 和 `base_version` |
 | 渲染 | `GET /pages/{name}/render?format=png&width=1200&var-region=cn` 或 `POST /pages/render?format=json`，传 `name` 或 `source`，可附 `assets`、`params`、`from`、`to`、`width` |

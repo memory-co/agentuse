@@ -139,7 +139,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     case 'agents': content = <Agents key={viewKey} viewKey={viewKey} me={me} id={params.get('agent_id') ?? ''} />; break;
     case 'devices': content = <Devices viewKey={viewKey} me={me} id={params.get('device_id') ?? ''} />; break;
     case 'models': content = <Models />; break;
-    case 'pages': content = <Pages key={tail ?? ''} name={tail} me={me} />; break;
+    case 'pages': content = <Pages key={viewKey} viewKey={viewKey} name={tail} me={me} />; break;
     case 'assets': content = <Assets key={viewKey} viewKey={viewKey} me={me} id={params.get('asset_id') ?? ''} />; break;
     case 'more': content = <MorePage />; break;
     case 'settings': content = <Settings section={settingsSection} designTopic={subpage} me={me} instanceAdmin={instanceAdmin} workspace={workspace} />; break;

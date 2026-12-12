@@ -105,6 +105,12 @@ function listHref(kind: 'agent' | 'asset' | 'device', { id, viewKey }: ListLocat
   return workspaceHref('/' + kind + 's' + (query.size ? '?' + query : ''));
 }
 
+export function pageHref({ id, viewKey }: ListLocation) {
+  const query = new URLSearchParams();
+  if (viewKey) query.set('view_key', viewKey);
+  return workspaceHref('/pages' + (id ? '/' + encodeURIComponent(id) : '') + (query.size ? '?' + query : ''));
+}
+
 export const agentHref = (location: ListLocation) => listHref('agent', location);
 export const assetHref = (location: ListLocation) => listHref('asset', location);
 export const deviceHref = (location: ListLocation) => listHref('device', location);

@@ -53,10 +53,42 @@ func view(p models.Page, u sdk.User) sdk.Page {
 	return sdk.Page{Name: p.Name, Title: p.Title, Owner: p.Owner, Visibility: p.Visibility, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
-func (s *Service) List(ctx context.Context, u sdk.User, name string) ([]sdk.Page, error) {
+func (s *Service) Get(ctx context.Context, u sdk.User, name string) (sdk.Page, error) {
+	var p models.Page
+	if err := readable(ctx, s.DB, u).Take(&p, "name=?", name).Error; err != nil {
+		return sdk.Page{}, err
+	}
+	return view(p, u), nil
+}
+
+func (s *Service) List(ctx context.Context, u sdk.User, name string, filters sdk.PageFilterGroups) ([]sdk.Page, error) {
+	if !filters.Valid() {
+		return nil, ErrInvalid
+	}
 	q := readable(ctx, s.DB, u)
 	if name != "" {
 		q = q.Where("name=?", name)
+	}
+	if len(filters) > 0 {
+		groups := make([]clause.Expression, 0, len(filters))
+		for _, group := range filters {
+			terms := make([]clause.Expression, 0, len(group))
+			for _, c := range group {
+				switch c.Field {
+				case "owner", "visibility":
+					terms = append(terms, clause.Eq{Column: c.Field, Value: c.Value})
+				case "status":
+					// A draft saved after publishing leaves the live page published.
+					if c.Value == "published" {
+						terms = append(terms, clause.Gt{Column: "published", Value: 0})
+					} else {
+						terms = append(terms, clause.Eq{Column: "published", Value: 0})
+					}
+				}
+			}
+			groups = append(groups, clause.And(terms...))
+		}
+		q = q.Where(clause.And(clause.Or(groups...)))
 	}
 	var rows []models.Page
 	if err := q.Order("updated_at DESC,name").Find(&rows).Error; err != nil {

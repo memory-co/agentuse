@@ -12,14 +12,16 @@ A view describes how to filter and present the resources in a feature. **List** 
 | Devices | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Models | Used by me, All, Run failures, and Not reported | Built-in filters |
 | Assets | Personal and shared views saved by users | Only user-saved views are written to `views` |
+| Pages | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
-Items, Agents, Devices and Assets each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
+Items, Agents, Devices, Assets and Pages each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
 
 - Item views use `/{namespace}/{item_code}?view_key={key}`.
 - Agent views use `/{namespace}/agents?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
 - Device views use `/{namespace}/devices?view_key={key}`. Details add `device_id`.
 - Asset views use `/{namespace}/assets?view_key={key}`. Details add `asset_id`.
+- Page views use `/{namespace}/pages?view_key={key}`. Opening a dashboard keeps the view at `/{namespace}/pages/{name}?view_key={key}`.
 
 Members can open and copy shared views. Only the owner can open a personal view, replace a view’s filters or delete it. Links resolve to the saved configuration. Unsaved changes stay local to the page. The frontend reads the view and sends its `filters` to the corresponding list endpoint. Each service applies those filters within the viewer’s permissions.
 
@@ -33,6 +35,7 @@ All saved views live in [`views`](../../../server/internal/database/models/views
 | `agent` | UUID of the saved view | `filters` (condition groups) |
 | `device` | UUID of the saved view | `filters` (condition groups) |
 | `asset` | UUID of the saved view | `filters` (condition groups) |
+| `page` | UUID of the saved view | `filters` (condition groups) |
 | `navigation` | `mobile` or `desktop` | Ordered `items` array containing pinned shortcuts on mobile or all shortcuts on desktop |
 
 Both navigation views belong to the signed-in account and are available across devices in the same workspace. With no saved mobile view, Explore and Agents are pinned and More opens all other sections. With no saved desktop view, all sections appear in the default order. If more features add saved views, they can use their own `kind` in this table.
@@ -42,9 +45,9 @@ Both navigation views belong to the signed-in account and are available across d
 | Action | Method | Path |
 | --- | --- | --- |
 | Read views | `GET` | `/apis/agentuse.net/v1/namespaces/{namespace}/views?kind={kind}`, with an optional `key` filter |
-| Create an Item, Agent, Device or Asset view, or save navigation settings | `POST` | `/apis/agentuse.net/v1/namespaces/{namespace}/views` |
-| Update the filters of an Item, Agent, Device or Asset view you saved | `PATCH` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
-| Delete an Item, Agent, Device or Asset view you saved | `DELETE` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
+| Create an Item, Agent, Device, Asset or Page view, or save navigation settings | `POST` | `/apis/agentuse.net/v1/namespaces/{namespace}/views` |
+| Update the filters of an Item, Agent, Device, Asset or Page view you saved | `PATCH` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
+| Delete an Item, Agent, Device, Asset or Page view you saved | `DELETE` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
@@ -54,6 +57,7 @@ Reads return an array of views. Each record contains `kind`, `key`, `owner`, `na
 - **Agents** use `kind: "agent"` with `config.filters` on `user_id` (creator account ID), `visibility` (`private` or `workspace`), and `harness` (harness name). An empty array matches all accessible Agents. Harness filters only match configurations the viewer can read. [Agent service](../agentService/readme.en.md)
 - **Devices** use `kind: "device"`. Filter by `status` (`pending`, `online`, `offline`), `user_id` or `visibility` (`private`, `workspace`). A device may leave the active view when its status changes. Its open details remain available while the viewer has access. [Device service](../deviceService/readme.en.md)
 - **Assets** use `kind: "asset"`. Filter by `kind` (`file`, `skill`, `database`, `repository`), `owner` or `visibility` (`private`, `workspace`, `conversation`). Collected files use the conversation scope. Sharing a view grants no additional access. [Asset service](../assetService/readme.en.md)
+- **Pages** use `kind: "page"`. Filter by creator ID (`owner`), `visibility` (`private` or `workspace`) and `status` (`draft` or `published`). A published page stays in the published list when the author saves a newer draft. [Page service](../pageService/readme.en.md)
 - **Navigation** uses `kind: "navigation"` with `key: "mobile"` or `key: "desktop"` for the signed-in account. Supply an ordered list in `config`, such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
 
 The following Issue view matches open issues created by Alice or any issue followed by Bob.

@@ -2,6 +2,8 @@
 
 Open **Pages → New page**, edit the device example or upload a `.jsx` file, preview and save a draft or publish it. Viewers can change the time range, refresh every 30 seconds, inspect data points and export a report. The built-in `agentuse` source is ready to use.
 
+**Pages** lists all pages you can read. Filter by publication status, creator or visibility, then save a personal or shared [view](../viewService/readme.en.md). Sharing a view shares its filters and keeps page permissions intact. Select a row to open the dashboard or edit an unpublished draft. The back arrow returns to the filtered list.
+
 ```jsx
 import { Page, Grid, Stat, TimeSeries, Table } from "@agentuse/ui"
 import { query } from "@agentuse/data"
@@ -58,7 +60,8 @@ Prefix requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI and 
 
 | Operation | Path |
 | --- | --- |
-| List or create | `GET /pages`, `POST /pages` |
+| List or create | `GET /pages` accepts optional JSON filter groups in `filters`. Create with `POST /pages` |
+| Metadata | `GET /pages/{name}` |
 | Read or save | `GET /pages/{name}/source?version=1`, `PUT /pages/{name}/source`. Pass `base_version` on update. Conflicts return 409 |
 | History and publication | `GET /pages/{name}/versions`, `POST /pages/{name}/publish` with `version` and `base_version` |
 | Render | `GET /pages/{name}/render?format=png&width=1200&var-region=cn` or `POST /pages/render?format=json` with `name` or `source`, optional `assets`, `params`, `from`, `to` and `width` |

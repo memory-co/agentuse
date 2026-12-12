@@ -12,11 +12,12 @@ import { FilterChips, ViewFilterBar, type FilterField } from '@/components/ViewF
 import { useDeleteView, useSavedViews, useSaveView, useUpdateViewFilters, type ListConfig, type ListKind, type ViewFilters, type SavedView } from '@/services/views';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
-import { agentHref, assetHref, deviceHref, issueHref, navigate } from '@/lib/workspace';
+import { agentHref, assetHref, deviceHref, issueHref, navigate, pageHref } from '@/lib/workspace';
 
 const pages = {
   issue: { section: 'issues', title: 'nav.rail.issues', all: 'v4.allItems', href: issueHref },
   agent: { section: 'agents', title: 'nav.rail.agents', all: 'v4.allAgents', href: agentHref },
+  page: { section: undefined, title: 'nav.pages', all: 'v4.allPages', href: pageHref },
   asset: { section: 'assets', title: 'nav.assets', all: 'v4.allAssets', href: assetHref },
   device: { section: 'devices', title: 'nav.rail.devices', all: 'v4.allDevices', href: deviceHref },
 } as const;
@@ -226,7 +227,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
             <span className="text-muted-foreground"> / </span>{view.name}
           </> : title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <HelpLink section={section} />{actions}
+            {section && <HelpLink section={section} />}{actions}
           </div>
         </header>
         <ViewFilterBar filters={filters} fields={fields} onChange={applyFilters} triggerRef={filterTrigger}

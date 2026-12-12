@@ -12,11 +12,12 @@ const (
 	ViewKindAgent      = "agent"
 	ViewKindDevice     = "device"
 	ViewKindAsset      = "asset"
+	ViewKindPage       = "page"
 	ViewKindNavigation = "navigation"
 )
 
 type View struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,navigation"`
 	Key    string          `json:"key"`
 	Owner  string          `json:"owner"`
 	Name   string          `json:"name"`
@@ -25,7 +26,7 @@ type View struct {
 }
 
 type SaveView struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,navigation"`
 	Key    string          `json:"key,omitempty"`
 	Name   string          `json:"name,omitempty"`
 	Public bool            `json:"public,omitempty"`
@@ -35,6 +36,44 @@ type SaveView struct {
 // The stored view kind determines which filter fields are valid on update.
 type UpdateViewFilters struct {
 	Filters json.RawMessage `json:"filters"`
+}
+
+type PageViewConfig struct {
+	Filters PageFilterGroups `json:"filters" nullable:"false"`
+}
+
+type PageFilterCondition struct {
+	Field string `json:"field" enum:"owner,visibility,status"`
+	Value string `json:"value"`
+}
+
+type PageFilterGroups [][]PageFilterCondition
+
+func (groups PageFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, c := range group {
+			switch c.Field {
+			case "owner":
+				if !identity.ValidUserID(c.Value) {
+					return false
+				}
+			case "visibility":
+				if c.Value != "private" && c.Value != "workspace" {
+					return false
+				}
+			case "status":
+				if c.Value != "published" && c.Value != "draft" {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type AssetViewConfig struct {
