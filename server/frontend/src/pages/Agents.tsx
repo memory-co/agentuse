@@ -57,7 +57,7 @@ function RecentRuns({ agentID }: { agentID: string }) {
     <h2 className="mb-2 flex h-8 items-center gap-2 font-semibold"><History className="size-4 text-muted-foreground" />{t('agents.recentRuns')}</h2>
     {runs.isPending ? <Loading variant="list" /> : runs.isError ? <ErrorState error={runs.error} />
       : !runs.data.length ? <p className="text-muted-foreground">{t('agents.noRuns')}</p>
-      : <ol className="divide-y">{runs.data.map(run => {
+      : <ol className="divide-y">{runs.data.slice(0, 10).map(run => {
         const { Icon, className } = runSummaryStyles[run.status];
         const title = run.conversation_title || t('agents.untitled');
         const started = new Date(run.created_at * 1000);
