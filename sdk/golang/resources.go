@@ -12,6 +12,7 @@ type AgentRuntime struct {
 }
 
 type AgentConfig struct {
+	Avatar       string         `json:"avatar,omitempty" doc:"One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB."`
 	Name         string         `json:"name"`
 	Description  string         `json:"description"`
 	Manager      AgentRuntime   `json:"manager"`

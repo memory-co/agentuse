@@ -10,7 +10,8 @@ import { LoadingScope } from '@/components/PaneLoading';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleCheck, ClipboardList, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
+import { AgentAvatar } from '@/components/AgentAvatar';
+import { ChevronRight, CircleCheck, ClipboardList, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -79,7 +80,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
       </div>
     </fieldset>
     <MentionComposer showAgentPicker agents={(agents.data ?? []).filter(canUse)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
-    {draftId && <div className="grid gap-1 text-center"><p>{t('attachment.created')}</p><a className="underline" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
+    {draftId && <div className="grid gap-1 text-center"><p>{t('attachment.created')}</p><a className="ui-link" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
     {agents.isLoading && <Loading />}
     {agents.isError && <ErrorState error={agents.error} />}
@@ -197,6 +198,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const memberNames = new Map(members.data?.map(member => [member.user_id, member.name]));
   if (currentUser?.name) memberNames.set(currentUser.id, currentUser.name);
   const agentNames = new Map(agents.data?.map(agent => [agent.id, agent.name]));
+  const agentAvatars = new Map(agents.data?.map(agent => [agent.id, agent.avatar]));
   const messagesById = new Map(messages.map(message => [message.id, message]));
   const runsByMessage = new Map<string, Run[]>();
   for (const run of q.data.runs) {
@@ -288,7 +290,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", columnWidth)}>
         {!issueDetail && !x.issue_id && toolbar}
 
-        {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="underline" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
+        {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="ui-link" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
         {issueView && detail ? <IssuePanel detail={detail} selectedUpdate={selectedUpdate} readOnly={!canManage}>
@@ -306,7 +308,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
           return <div id={`message-${message.id}`} key={message.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl",
             message.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>
             {x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === message.seq).map(round => <RoundStatus key={round.seq} round={round} />)}
-            <MessageView m={message} authorName={authorName} runDetails={resultRuns.map(run => runDetails(run, true))}
+            <MessageView m={message} authorName={authorName} avatar={agentAvatars.get(authorId)} runDetails={resultRuns.map(run => runDetails(run, true))}
               isRunResult={resultRuns.length > 0} onOpenFile={openFiles} spacious={!!header}
               ownMessage={!!sender && message.author_user_id === sender} memberNames={memberNames} agentNames={agentNames} />
             {runs.filter(run => !resultRuns.includes(run)).map(run => runDetails(run, false))}
@@ -413,7 +415,7 @@ function ConversationResources({ conversation, open, unreadChildren, onOpenFiles
 function RoundStatus({round}:{round:ConversationRound}) {
  const t=useT();
  return <div className="mt-2 flex flex-wrap items-center gap-2 border-t pt-3 text-muted-foreground" data-conversation-round={round.seq}>
-  <a className="hover:underline" href={workspaceHref(`/conversations/${round.conversation_id}?round=${round.seq}`)}>{t('nest.round',{n:round.seq})}</a>
+  <a className="ui-link" href={workspaceHref(`/conversations/${round.conversation_id}?round=${round.seq}`)}>{t('nest.round',{n:round.seq})}</a>
   <span>{t(round.finished_at === undefined ? 'nest.roundActive' : 'nest.roundEnded')}</span>
   {round.parent_delivery && <span className={cn(round.parent_delivery==='failed'&&'text-destructive')} title={round.parent_delivery_error}>{t(`nest.delivery.${round.parent_delivery}`)}{round.parent_delivery_error&&` · ${round.parent_delivery_error}`}</span>}
  </div>;
@@ -435,8 +437,8 @@ function MessageRecipients({ message, memberNames, isRunResult }: {
   </div>;
 }
 
-function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spacious, ownMessage, memberNames, agentNames }: {
-  m: Message; authorName: string; runDetails: ReactNode; isRunResult: boolean;
+function MessageView({ m, authorName, avatar, runDetails, isRunResult, onOpenFile, spacious, ownMessage, memberNames, agentNames }: {
+  m: Message; authorName: string; avatar?: string; runDetails: ReactNode; isRunResult: boolean;
   onOpenFile: (file: Attachment) => void; spacious: boolean; ownMessage: boolean;
   memberNames: Map<string, string>; agentNames: Map<string, string>;
 }) {
@@ -453,7 +455,7 @@ function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spaci
    </summary>
    <div className="grid gap-3 border-t px-3 py-3">
     <p className="text-muted-foreground">{t('nest.roundNotice',{n:m.author_round_seq ?? 0})}</p>
-    <a className="w-fit text-link underline underline-offset-4" href={workspaceHref(`/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`)}>{t('nest.readRound')}</a>
+    <a className="w-fit ui-link" href={workspaceHref(`/conversations/${m.author_conversation_id}?round=${m.author_round_seq}`)}>{t('nest.readRound')}</a>
     {recipients}{errors}
    </div>
   </details>;
@@ -474,7 +476,7 @@ function MessageView({ m, authorName, runDetails, isRunResult, onOpenFile, spaci
  return <div className="grid min-w-0 grid-cols-1 gap-2" title={fmtTime(m.created_at)} data-message-id={m.id}>
   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><Bot className="size-3.5" aria-hidden="true" /></span>
+      <AgentAvatar avatar={avatar} />
       <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
     </span>
     {runDetails}

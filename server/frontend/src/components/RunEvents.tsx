@@ -204,7 +204,7 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
         <ol className="grid gap-2 border-t px-3 py-2">
           {block.rows.map(row => <li key={row.id} className="leading-5 [overflow-wrap:anywhere]">
             <p>{row.detail}</p>
-            {row.links.map(link => <a key={link} href={link} target="_blank" rel="noopener noreferrer" className="block text-muted-foreground underline">{link}</a>)}
+            {row.links.map(link => <a key={link} href={link} target="_blank" rel="noopener noreferrer" className="block text-muted-foreground ui-link">{link}</a>)}
           </li>)}
         </ol>
       </details>;

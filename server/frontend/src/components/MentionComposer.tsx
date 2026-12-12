@@ -1,3 +1,4 @@
+import { AgentAvatar } from '@/components/AgentAvatar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, AtSign, ChevronDown, Paperclip, UserRound, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -52,6 +53,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   const typedRecipient = singleMatch?.user_id ?? (matchingUsers.length ? '' : userNeedle);
   const addTypedUser = () => { if (userNeedle && typedRecipient) pickUser(typedRecipient); };
 
+  const agentsById = new Map(agents.map(agent => [agent.id, agent]));
   const options = agents.filter(a => (comment || !targets.includes(a.id)) && `${a.id} ${a.name}`.toLowerCase().includes((query ?? '').toLowerCase()));
   const manual = !comment && query && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(query)
     && !targets.includes(query) && !options.some(a => a.id === query) ? query : null;
@@ -91,6 +93,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
               return <label key={agent.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-2 hover:bg-muted">
                 <input type="checkbox" checked={selected} disabled={busy || (!selected && targets.length >= 8)}
                   onChange={() => changeTargets(current => current.includes(agent.id) ? current.filter(id => id !== agent.id) : current.length < 8 ? [...current, agent.id] : current)} />
+                <AgentAvatar avatar={agent.avatar} />
                 <span className="min-w-0 break-words">{agent.name || agent.id}{agent.name && agent.name !== agent.id && <span className="ml-1 text-muted-foreground">{agent.id}</span>}</span>
               </label>;
             })}
@@ -102,7 +105,8 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     </div>}
     {!comment && <div className="flex flex-wrap gap-1 px-2">
       {allowAgents && targets.map(id => <span key={id} className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-2 py-1 text-accent-foreground">
-        <span className="truncate" title={id}>{agents.find(agent => agent.id === id)?.name || id}</span>
+        <AgentAvatar avatar={agentsById.get(id)?.avatar} size={18} />
+        <span className="truncate" title={id}>{agentsById.get(id)?.name || id}</span>
         <button type="button" disabled={busy} aria-label={`${t('mention.remove')} ${id}`} onClick={() => changeTargets(v => v.filter(x => x !== id))}><X className="size-3" /></button>
       </span>)}
       {userTargets.map(id => <span key={`user:${id}`} className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1">
@@ -151,7 +155,8 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
           if (ids.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setCursor(c => (c + (e.key === 'ArrowDown' ? 1 : -1) + ids.length) % ids.length); }
         }} />
       {options.map((a, i) => <button key={a.id} type="button" role="option" aria-selected={cursor === i}
-        className="rounded-md px-2 py-2 text-left hover:bg-muted aria-selected:bg-muted" onClick={() => pick(a.id)}>
+        className="grid grid-cols-[auto_1fr] items-center gap-x-2 rounded-md px-2 py-2 text-left hover:bg-muted aria-selected:bg-muted" onClick={() => pick(a.id)}>
+        <span className="row-span-2 flex"><AgentAvatar avatar={a.avatar} /></span>
         <span>{a.name || a.id}{a.name && a.name !== a.id && <span className="ml-1 text-muted-foreground">{a.id}</span>}</span>
         <span className="block break-all text-muted-foreground">{a.user_id}</span>
       </button>)}

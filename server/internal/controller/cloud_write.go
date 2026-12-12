@@ -308,10 +308,10 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		return err
 	case "Agent":
 		var spec struct {
-			DisplayName, Description, Instructions string
-			Manager                                runtimeSpec
-			Executors                              []runtimeSpec
-			Assets                                 []assetPin
+			DisplayName, Avatar, Description, Instructions string
+			Manager                                        runtimeSpec
+			Executors                                      []runtimeSpec
+			Assets                                         []assetPin
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
@@ -324,7 +324,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			device, e := s.resourceID(ctx, "devices", v.Device)
 			return sdk.AgentRuntime{DeviceID: device, Harness: v.Harness, Model: v.Model}, e
 		}
-		config := sdk.AgentConfig{Name: spec.DisplayName, Description: spec.Description, Instructions: spec.Instructions}
+		config := sdk.AgentConfig{Name: spec.DisplayName, Avatar: spec.Avatar, Description: spec.Description, Instructions: spec.Instructions}
 		if config.Manager, err = runtime(spec.Manager); err != nil {
 			return err
 		}

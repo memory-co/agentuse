@@ -58,6 +58,9 @@ func (s *Service) validateAgentConfig(ctx context.Context, tx *gorm.DB, user, id
 	if err != nil {
 		return err
 	}
+	if err = validateAvatar(c.Avatar); err != nil {
+		return err
+	}
 	if err = s.validateRuntime(ctx, tx, user, &c.Manager); err != nil {
 		return fmt.Errorf("manager: %w", err)
 	}
@@ -124,7 +127,7 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 		return err
 	}
 	err = tx.Create(&models.AgentVersion{
-		WorkspaceID: workspace.ID(ctx), ID: v.ID, AgentID: v.AgentID, Version: int64(v.Version), Name: models.Text(v.Name), Description: models.Text(v.Description),
+		WorkspaceID: workspace.ID(ctx), ID: v.ID, AgentID: v.AgentID, Version: int64(v.Version), Name: models.Text(v.Name), Avatar: models.Text(v.Avatar), Description: models.Text(v.Description),
 		Manager: models.Text(manager), Executors: models.Text(executors), Instructions: models.Text(v.Instructions), CreatedAt: v.CreatedAt,
 	}).Error
 	if err != nil {
@@ -141,7 +144,7 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 }
 
 func projection(id, user string, info agentuse.AccessInfo, created, updated int64, v agentuse.AgentVersion) agentuse.Agent {
-	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, AccessInfo: info, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
+	return agentuse.Agent{WorkspaceID: v.WorkspaceID, ID: id, UserID: user, AccessInfo: info, CurrentVersionID: v.ID, Version: v.Version, Name: v.Name, Avatar: v.Avatar, Description: v.Description, Manager: &v.Manager, Executors: v.Executors, Instructions: v.Instructions, Assets: v.Assets, CreatedAt: created, UpdatedAt: updated}
 }
 
 func (s *Service) CreateConfiguredAgent(ctx context.Context, user, id string, c agentuse.AgentConfig) (agentuse.Agent, error) {
@@ -225,7 +228,7 @@ func readVersions(ctx context.Context, db *gorm.DB, rows []models.AgentVersion) 
 	for i, row := range rows {
 		v := agentuse.AgentVersion{
 			WorkspaceID: row.WorkspaceID, ID: row.ID, AgentID: row.AgentID, Version: int(row.Version), CreatedAt: row.CreatedAt,
-			AgentConfig: agentuse.AgentConfig{Name: string(row.Name), Description: string(row.Description), Instructions: string(row.Instructions), Assets: assets[row.ID]},
+			AgentConfig: agentuse.AgentConfig{Name: string(row.Name), Avatar: string(row.Avatar), Description: string(row.Description), Instructions: string(row.Instructions), Assets: assets[row.ID]},
 		}
 		if err := json.Unmarshal([]byte(row.Manager), &v.Manager); err != nil {
 			return nil, err
@@ -471,6 +474,10 @@ func (s *Service) readAgents(ctx context.Context, u agentuse.User, q *gorm.DB, e
 	var ids []string
 	for i, row := range rows {
 		a := row.View()
+		if execution {
+			// A device listing available executors needs no profile images.
+			a.Avatar = ""
+		}
 		a.AccessInfo = permission.Info(grants[a.ID], u.ID, a.UserID)
 		if !execution && (u.IsAdmin() || a.UserID == u.ID || a.AccessRole == permission.Editor) {
 			ids = append(ids, a.CurrentVersionID)

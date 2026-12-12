@@ -120,7 +120,7 @@ function ZIPDirectory({ dir, file, onOpen }: { dir: string; file: PreviewFile; o
         <tbody className="divide-y">{data.entries.map(entry => <tr key={entry.name} className="hover:bg-muted/40">
           <td className="px-4 py-2">
             {entry.kind === 'directory'
-              ? <button className="flex w-full items-center gap-2 rounded text-left hover:underline" onClick={() => onOpen(dir ? dir + '/' + entry.name : entry.name)}>
+              ? <button className="flex w-full items-center gap-2 rounded text-left hover:bg-muted" onClick={() => onOpen(dir ? dir + '/' + entry.name : entry.name)}>
                 <Folder className="size-4 shrink-0" /><span className="break-all">{entry.name}</span></button>
               : <span className="flex items-center gap-2"><File className="size-4 shrink-0 text-muted-foreground" /><span className="break-all">{entry.name}</span></span>}
           </td>

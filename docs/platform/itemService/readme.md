@@ -51,7 +51,7 @@
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`、`(issue_id, seq)`、`kind`、`conversation_message_id` | 有序进展和评论，带智能体的评论引用会话消息 |
 | [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`、`position` | 进展引用的原消息与顺序 |
 
-正文修改基于当前版本号。活动根协作 Run 可发布进展并引用已保存的会话消息。
+在右侧属性中点击版本号，可以分页查看历史正文和作者。窄屏上先展开条目属性。预览旧版不影响当前正文和编辑草稿。正文修改基于当前版本号。活动根协作 Run 可发布进展并引用已保存的会话消息。
 
 ### 接口
 

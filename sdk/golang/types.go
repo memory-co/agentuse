@@ -42,6 +42,7 @@ type Harness struct {
 }
 
 type Agent struct {
+	Avatar           string `json:"avatar,omitempty" doc:"One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB."`
 	AccessInfo       `gorm:"-"`
 	WorkspaceID      string         `json:"workspace_id,omitempty"`
 	CurrentVersionID string         `json:"current_version_id"`

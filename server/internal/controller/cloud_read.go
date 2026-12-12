@@ -112,6 +112,9 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		}
 		for _, v := range list {
 			spec := kube.Map{"displayName": v.Name, "description": v.Description}
+			if v.Avatar != "" {
+				spec["avatar"] = v.Avatar
+			}
 			if v.Manager != nil {
 				spec["manager"] = runtime(*v.Manager)
 				execs := []runtimeSpec{}

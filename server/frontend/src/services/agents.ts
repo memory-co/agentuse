@@ -60,6 +60,7 @@ export type AgentRuntime = components['schemas']['AgentRuntime'];
 type AgentDraft = {
   id: string;
   name: string;
+  avatar: string;
   description: string;
   manager: AgentRuntime;
   executors: AgentRuntime[];
@@ -86,7 +87,7 @@ export function useSaveAgent() {
         const { id: current_version_id, agent_id, created_at, ...config } = saved;
         queryClient.setQueryData<Agent>(detailKey(agent_id), agent =>
           agent && agent.version < saved.version
-            ? { ...agent, ...config, current_version_id, updated_at: created_at } : agent);
+            ? { ...agent, ...config, avatar: saved.avatar, current_version_id, updated_at: created_at } : agent);
         invalidateAgent(queryClient, agent_id);
       } else {
         invalidateAgent(queryClient, saved.id);

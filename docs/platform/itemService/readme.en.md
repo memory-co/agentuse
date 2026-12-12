@@ -51,7 +51,7 @@ A list condition uses `field: "tag"` and a tag ID. The server applies both item 
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)`, `kind`, `conversation_message_id` | Ordered progress updates and comments, with a message reference for agent mentions |
 | [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`, `position` | Source messages cited by updates and their ordering |
 
-Body edits use the current version number. An active root collaborative Run can publish updates that cite saved conversation messages.
+Select the version number in the right properties pane to browse earlier revisions and their authors. On narrow screens, expand the item properties first. Previewing a revision leaves the current body and any draft untouched. Body edits use the current version number. An active root collaborative Run can publish updates that cite saved conversation messages.
 
 ### API
 

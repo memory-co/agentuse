@@ -180,7 +180,7 @@ function PortHistory({ deviceID, names }: { deviceID: string; names: Map<string,
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const history = usePortHistory(deviceID, expanded);
-  const link = (id: string, label: string, acting?: string) => <a className="hover:underline" href={workspaceHref('/explorer/conversations/' + encodeURIComponent(id))}
+  const link = (id: string, label: string, acting?: string) => <a className="ui-link" href={workspaceHref('/explorer/conversations/' + encodeURIComponent(id))}
     title={id} target="_blank" rel="noopener noreferrer">{label}{id === acting && ` (${t('ports.actor')})`} · {id.slice(0, 8)} ↗</a>;
   return <details className="min-w-0 border-t pt-3" onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary className="cursor-pointer">{t('ports.history')}</summary>
@@ -198,7 +198,7 @@ function PortHistory({ deviceID, names }: { deviceID: string; names: Map<string,
           {event.conversation_id && <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
             {event.parent_conversation_id && link(event.parent_conversation_id, t('ports.parent'), event.actor_conversation_id)}
             {link(event.conversation_id, t('ports.source'), event.actor_conversation_id)}
-            {event.actor_device_id && event.actor_device_id !== deviceID && <a className="hover:underline" target="_blank" rel="noopener noreferrer"
+            {event.actor_device_id && event.actor_device_id !== deviceID && <a className="ui-link" target="_blank" rel="noopener noreferrer"
               href={workspaceHref('/devices?device_id=' + encodeURIComponent(event.actor_device_id))}>{event.actor_device_id} ↗</a>}
             {event.run_id && <span title={event.run_id}>Run · {event.run_id.slice(0, 8)}</span>}
           </div>}

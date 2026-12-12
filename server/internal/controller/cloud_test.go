@@ -102,6 +102,7 @@ metadata:
     team: research
 spec:
   displayName: Helper
+  avatar: "🚀"
   access:
     - subject: {kind: NamespaceMembers}
       role: user
@@ -116,8 +117,8 @@ spec:
 	for _, data := range []string{manifest, manifest, strings.Replace(manifest, "initial", "updated", 1)} {
 		run(data, "apply", "-f", "-")
 	}
-	got := run("", "get", "ag", "-l", "team=research", "-o", "jsonpath={.items[0].status.version}:{.items[0].spec.instructions}")
-	if got != "2:updated" {
+	got := run("", "get", "ag", "-l", "team=research", "-o", "jsonpath={.items[0].status.version}:{.items[0].spec.instructions}:{.items[0].spec.avatar}")
+	if got != "2:updated:🚀" {
 		t.Fatal(got)
 	}
 	run("", "label", "agent", "assistant", "environment=test")
@@ -128,7 +129,7 @@ spec:
 	_, other := f.e.user("member", sdk.RoleUser)
 	var public kube.Object
 	root := kube.Prefix + "/namespaces/default/"
-	if f.e.req(other, "GET", root+"agents/assistant", nil, &public).StatusCode != 200 || public.Spec["instructions"] != nil || len(public.Meta.Annotations) > 0 {
+	if f.e.req(other, "GET", root+"agents/assistant", nil, &public).StatusCode != 200 || public.Spec["avatar"] != "🚀" || public.Spec["instructions"] != nil || len(public.Meta.Annotations) > 0 {
 		t.Fatal("private configuration exposed")
 	}
 	// Exercise the client-side apply merge with the real kubectl client.

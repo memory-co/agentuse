@@ -128,3 +128,39 @@ func TestSingleConversationKeepsSelectedExecutorWhenDevicesReconnect(t *testing.
 		t.Fatal("the same execution binding did not resume", second, err)
 	}
 }
+
+func TestAgentAvatarVersions(t *testing.T) {
+	s := newService(t)
+	ctx := context.Background()
+	owner, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
+	device := registered(t, s, owner, "laptop", "claude")
+	runtime := agentuse.AgentRuntime{DeviceID: device.ID, Harness: "claude"}
+	config := agentuse.AgentConfig{Name: "Bot", Avatar: "🚀", Manager: runtime, Executors: []agentuse.AgentRuntime{runtime}}
+	agent, err := s.AgentService.CreateConfiguredAgent(ctx, owner.ID, "bot", config)
+	if err != nil || agent.Avatar != config.Avatar {
+		t.Fatalf("create with avatar: %+v, %v", agent, err)
+	}
+	config.Avatar = "https://example.org/avatar.png"
+	if _, err = s.AgentService.PublishAgentVersion(ctx, owner, agent.ID, agent.CurrentVersionID, config); err == nil {
+		t.Fatal("accepted remote image")
+	}
+	for _, avatar := range []string{"👩🏽‍💻", ""} {
+		config.Avatar = avatar
+		agent, err = s.AgentService.PublishAgentVersion(ctx, owner, agent.ID, agent.CurrentVersionID, config)
+		if err != nil || agent.Avatar != avatar {
+			t.Fatalf("publish avatar: %+v, %v", agent, err)
+		}
+		detail, err := s.AgentService.GetAgent(ctx, owner, agent.ID)
+		if err != nil || detail.Avatar != avatar {
+			t.Fatalf("detail: %+v, %v", detail, err)
+		}
+		agents, err := s.AgentService.ListAgents(ctx, owner, nil)
+		if err != nil || len(agents) != 1 || agents[0].Avatar != avatar {
+			t.Fatalf("list: %+v, %v", agents, err)
+		}
+	}
+	versions, err := s.AgentService.AgentVersions(ctx, owner, agent.ID)
+	if err != nil || len(versions) != 3 || versions[0].Avatar != "" || versions[1].Avatar != "👩🏽‍💻" || versions[2].Avatar != "🚀" {
+		t.Fatalf("history: %+v, %v", versions, err)
+	}
+}

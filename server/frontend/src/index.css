@@ -130,6 +130,7 @@
   body { @apply bg-background text-body font-normal text-foreground; }
   h1, h2, h3, h4, h5, h6, th, legend, strong, b, optgroup, [role="heading"] { @apply font-semibold; }
   button, input, select, textarea { @apply font-normal; }
+  a[href], button:enabled, summary { cursor: pointer; }
   small, sub, sup { font-size: inherit; }
   svg { flex-shrink: 0; }
 }
@@ -143,6 +144,19 @@
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 @layer components {
+  em-emoji-picker {
+    --border-radius: 0;
+    --shadow: none;
+    --color-border: transparent;
+    --font-family: var(--font-sans);
+    --rgb-accent: 63, 63, 70;
+    width: 100%;
+    height: min(22rem, 48dvh);
+  }
+  .dark em-emoji-picker { --rgb-accent: 228, 228, 231; }
+  .ui-link {
+    @apply rounded-sm text-link transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-ring;
+  }
   .workspace-frame {
     @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background outline-none sm:my-2 sm:mr-2 sm:rounded-xl sm:border sm:shadow-xs;
   }

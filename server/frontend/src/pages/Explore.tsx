@@ -144,7 +144,7 @@ function Overview({ conversations: inbox }: { conversations: Conversation[] }) {
     {attention.length > 0 && <section className="rounded-lg border p-4">
       <h2 className="mb-2">{t('v4.attention')}</h2>
       <ul className="divide-y">{attention.map(item => <li key={item.id}>
-        <a className="flex items-center justify-between gap-2 py-2 hover:underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.id))}>
+        <a className="flex items-center justify-between gap-2 rounded-md py-2 hover:bg-muted" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.id))}>
           <span>{item.title || t('nav.new')}</span><span className="text-muted-foreground">{statusLabel(item.status)}</span>
         </a>
       </li>)}</ul>

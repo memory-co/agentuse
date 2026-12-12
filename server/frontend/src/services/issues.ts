@@ -96,24 +96,22 @@ export function useIssueUpdate(id: number, update?: string) {
   });
 }
 
-export function useIssueVersions(id: number, enabled: boolean) {
+export function useIssueVersions(id: number) {
   return useInfiniteQuery({
     queryKey: [...key(id), 'versions'],
     queryFn: ({ pageParam, signal }) => apiData(api.GET('/api/issues/{issue_id}/versions', { params: { path: issuePath(id), query: { before: pageParam } }, signal })),
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
-    enabled,
     refetchOnWindowFocus: false,
   });
 }
 
-export function useIssueVersion(id: number, version?: number) {
+export function useIssueVersion(id: number, version: number) {
   return useQuery({
     queryKey: [...key(id), 'version', version],
     queryFn: ({ signal }) => apiData(api.GET('/api/issues/{issue_id}/versions/{version}', {
       params: { path: { ...issuePath(id), version: String(version) } }, signal,
     })),
-    enabled: version !== undefined,
     refetchOnWindowFocus: false,
   });
 }
@@ -202,9 +200,10 @@ export type ItemFollowLevel = components['schemas']['SetItemFollowerRequest']['l
 const followersKey = (id: number) => [...key(id), 'followers'] as const;
 export const itemInboxQuery = { queryKey: ['item-inbox'] as const, exact: true };
 
-export function useItemFollowers(id: number) {
+export function useItemFollowers(id: number, enabled = true) {
   return useQuery({
     queryKey: followersKey(id),
+    enabled,
     queryFn: ({ signal }) => apiData(api.GET('/api/issues/{issue_id}/followers', { params: { path: issuePath(id) }, signal })),
   });
 }

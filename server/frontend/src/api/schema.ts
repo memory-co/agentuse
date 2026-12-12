@@ -4416,6 +4416,8 @@ export interface components {
             /** @enum {string} */
             access_role?: "owner" | "editor" | "user" | "viewer";
             assets: components["schemas"]["AssetRef"][] | null;
+            /** @description One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB. */
+            avatar?: string;
             /** Format: int64 */
             created_at: number;
             current_version_id: string;
@@ -4459,6 +4461,8 @@ export interface components {
         AgentVersion: {
             agent_id: string;
             assets: components["schemas"]["AssetRef"][] | null;
+            /** @description One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB. */
+            avatar?: string;
             /** Format: int64 */
             created_at: number;
             description: string;
@@ -4696,6 +4700,8 @@ export interface components {
         CreateAgentRequest: {
             access?: components["schemas"]["AccessGrant"][];
             assets: components["schemas"]["AssetRef"][] | null;
+            /** @description One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB. */
+            avatar?: string;
             description: string;
             executors: components["schemas"]["AgentRuntime"][] | null;
             id?: string;
@@ -5352,6 +5358,8 @@ export interface components {
         };
         PublishAgentVersionRequest: {
             assets: components["schemas"]["AssetRef"][] | null;
+            /** @description One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB. */
+            avatar?: string;
             base_version_id: string;
             description: string;
             executors: components["schemas"]["AgentRuntime"][] | null;

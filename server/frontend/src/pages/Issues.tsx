@@ -124,8 +124,9 @@ export function Issues({ me, id, viewKey, initialView, update }: {
           <TableHead className="hidden md:table-cell">{t('issue.execution')}</TableHead>
           <TableHead className="hidden md:table-cell">{t('users.createdAt')}</TableHead>
         </TableRow></TableHeader>
-        <TableBody>{rows.map(issue => <TableRow key={issue.issue_id}>
-          <TableCell className="whitespace-normal"><a href={issueHref({ id: issue.issue_id })} className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 hover:underline focus-visible:outline-ring">
+        <TableBody>{rows.map(issue => <TableRow key={issue.issue_id} className="cursor-pointer"
+          onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(issueHref({ id: issue.issue_id })); }}>
+          <TableCell className="whitespace-normal"><a href={issueHref({ id: issue.issue_id })} className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 focus-visible:outline-ring">
             <span className="font-normal tabular-nums text-muted-foreground">#{issue.issue_id}</span>
             <span className="break-words">{issue.title || '#' + issue.issue_id}</span>
             <ItemTagChips tags={issue.tags} />

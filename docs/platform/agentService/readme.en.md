@@ -4,9 +4,11 @@ Users can address an Agent by the same `@ID` as its instructions, assets, or exe
 
 ### 1. Identity and versions
 
-Creating an Agent also publishes version 1. The identity records its namespace, owner and current version. Each version records the name, description, manager, ordered executors, instructions, and pinned asset versions.
+Creating an Agent also publishes version 1. The identity records its namespace, owner and current version. Each version records the name, avatar, description, manager, ordered executors, instructions, and pinned asset versions.
 
-Owners, editors and namespace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history**, review it in the same pane, and publish it.
+Owners, editors and namespace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history** below **Recent runs** in the right sidebar, review it in the same pane, and publish it.
+
+Each version can set `avatar` to one emoji or a JPEG thumbnail that starts with `data:image/jpeg;base64,`. An empty or omitted value uses the default avatar. The JPEG must be at most 128 pixels per side and 12 KiB before Base64 encoding. The web app accepts JPG, PNG and WebP files up to 10 MiB. It crops a centered square and uploads only the compressed thumbnail. Lists and conversations display the current avatar. Loading a previous version restores its avatar in the draft until you publish.
 
 Publishing requires the full configuration and a `base_version_id`. When the base is current, the Server writes the version and updates the pointer in one transaction. Identical configurations return the current version. An outdated base returns 409. Restoring an earlier configuration publishes a new version.
 

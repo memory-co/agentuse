@@ -13,16 +13,16 @@ import (
 // AgentSnapshot projects the current version for both management and routing.
 type AgentSnapshot struct {
 	models.Agent
-	Version                         int
-	Name, Description, Instructions string
-	Manager                         sdk.AgentRuntime   `gorm:"serializer:json"`
-	Executors                       []sdk.AgentRuntime `gorm:"serializer:json"`
+	Version                                 int
+	Name, Avatar, Description, Instructions string
+	Manager                                 sdk.AgentRuntime   `gorm:"serializer:json"`
+	Executors                               []sdk.AgentRuntime `gorm:"serializer:json"`
 }
 
 func (row AgentSnapshot) View() sdk.Agent {
 	return sdk.Agent{
 		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID,
-		CurrentVersionID: row.CurrentVersionID, Version: row.Version, Name: row.Name, Description: row.Description,
+		CurrentVersionID: row.CurrentVersionID, Version: row.Version, Name: row.Name, Avatar: row.Avatar, Description: row.Description,
 		Manager: &row.Manager, Executors: row.Executors, Instructions: row.Instructions, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -31,7 +31,7 @@ func CurrentAgents(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Table("agents a").
 		Joins("JOIN agent_versions v ON v.id=a.current_version_id AND v.workspace_id=a.workspace_id").
 		Where("a.workspace_id=? AND a.deleted_at IS NULL", workspace.ID(ctx)).
-		Select("a.*,v.version,v.name,v.description,v.instructions,v.manager,v.executors")
+		Select("a.*,v.version,v.name,v.avatar,v.description,v.instructions,v.manager,v.executors")
 }
 
 func CurrentAgent(ctx context.Context, db *gorm.DB, id string) (sdk.Agent, error) {

@@ -30,6 +30,7 @@ class AddItemTagRequest(TypedDict):
 
 class _AgentOptional(TypedDict, total=False):
     access_role: Literal["owner", "editor", "user", "viewer"]
+    avatar: str
     executors: Optional[List[AgentRuntime]]
     manager: AgentRuntime
     namespace_role: Literal["editor", "user", "viewer"]
@@ -73,6 +74,7 @@ class AgentRuntime(_AgentRuntimeOptional):
 
 
 class _AgentVersionOptional(TypedDict, total=False):
+    avatar: str
     workspace_id: str
 
 class AgentVersion(_AgentVersionOptional):
@@ -306,6 +308,7 @@ class CoordinationPlan(TypedDict):
 
 class _CreateAgentRequestOptional(TypedDict, total=False):
     access: List[AccessGrant]
+    avatar: str
     id: str
 
 class CreateAgentRequest(_CreateAgentRequestOptional):
@@ -954,7 +957,10 @@ class PreviewInfo(_PreviewInfoOptional):
     size_bytes: int
 
 
-class PublishAgentVersionRequest(TypedDict):
+class _PublishAgentVersionRequestOptional(TypedDict, total=False):
+    avatar: str
+
+class PublishAgentVersionRequest(_PublishAgentVersionRequestOptional):
     assets: Optional[List[AssetRef]]
     base_version_id: str
     description: str

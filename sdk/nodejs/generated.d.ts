@@ -20,6 +20,7 @@ export interface AddItemTagRequest {
 export interface Agent {
   access_role?: "owner" | "editor" | "user" | "viewer";
   assets: Array<AssetRef> | null;
+  avatar?: string;
   created_at: number;
   current_version_id: string;
   description: string;
@@ -60,6 +61,7 @@ export interface AgentRuntime {
 export interface AgentVersion {
   agent_id: string;
   assets: Array<AssetRef> | null;
+  avatar?: string;
   created_at: number;
   description: string;
   executors: Array<AgentRuntime> | null;
@@ -272,6 +274,7 @@ export interface CoordinationPlan {
 export interface CreateAgentRequest {
   access?: Array<AccessGrant>;
   assets: Array<AssetRef> | null;
+  avatar?: string;
   description: string;
   executors: Array<AgentRuntime> | null;
   id?: string;
@@ -849,6 +852,7 @@ export interface PreviewInfo {
 
 export interface PublishAgentVersionRequest {
   assets: Array<AssetRef> | null;
+  avatar?: string;
   base_version_id: string;
   description: string;
   executors: Array<AgentRuntime> | null;

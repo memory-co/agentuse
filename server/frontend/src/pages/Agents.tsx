@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { AgentAvatar } from '@/components/AgentAvatar';
+import { AgentAvatarPicker } from '@/components/AgentAvatarPicker';
 import { SavedViewPage, useListView } from '@/components/SavedViewPage';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { runSummaryStyles } from '@/components/runStatus';
 import { agentHref, navigate, workspaceHref } from '@/lib/workspace';
 import { useFilterPeople } from '@/services/users';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { ArrowUpRight, History, Plus, Trash2 } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, History, Layers, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -28,7 +30,7 @@ type RuntimeRow = ReturnType<typeof runtimeRow>;
 function agentForm(agent?: Agent, version?: AgentVersion) {
   const config = version ?? agent;
   return {
-    id: agent?.id ?? '', name: config?.name ?? '', description: config?.description ?? '',
+    id: agent?.id ?? '', name: config?.name ?? '', avatar: config?.avatar ?? '', description: config?.description ?? '',
     manager: runtimeRow(config?.manager), executors: config?.executors?.map(runtimeRow) ?? [runtimeRow()],
     instructions: config?.instructions ?? '', assets: config?.assets ?? [],
     access: [] as Grant[],
@@ -48,7 +50,7 @@ function RuntimeFields({ row, onChange, options, label }: {
   </div>;
 }
 
-function RecentRuns({ agentID }: { agentID: string }) {
+function AgentSidebar({ agentID, children }: { agentID: string; children?: ReactNode }) {
   const t = useT();
   const locale = useLocale();
   const runs = useRecentAgentRuns(agentID);
@@ -57,7 +59,7 @@ function RecentRuns({ agentID }: { agentID: string }) {
     <h2 className="mb-2 flex h-8 items-center gap-2"><History className="size-4 text-muted-foreground" />{t('agents.recentRuns')}</h2>
     {runs.isPending ? <Loading variant="list" /> : runs.isError ? <ErrorState error={runs.error} />
       : !runs.data.length ? <p className="text-muted-foreground">{t('agents.noRuns')}</p>
-      : <ol className="divide-y">{runs.data.slice(0, 10).map(run => {
+      : <ol className="-mx-2 max-h-96 divide-y overflow-y-auto px-2">{runs.data.slice(0, 10).map(run => {
         const { Icon, className } = runSummaryStyles[run.status];
         const title = run.conversation_title || t('agents.untitled');
         const started = new Date(run.created_at * 1000);
@@ -78,18 +80,19 @@ function RecentRuns({ agentID }: { agentID: string }) {
           </a>
         </li>;
       })}</ol>}
+    {children}
   </aside>;
 }
 
-function AgentOverview({ agent, devices }: { agent: Agent; devices?: RuntimeDevice[] }) {
+function AgentConfiguration({ agent, devices, assets }: {
+  agent: Agent | AgentVersion; devices?: RuntimeDevice[]; assets?: Asset[];
+}) {
   const t = useT();
-  const assets = useAssets();
   const runtimeName = (runtime: AgentRuntime) => [
     devices?.find(device => device.id === runtime.device_id)?.name ?? runtime.device_id,
     runtime.harness, runtime.model,
   ].filter(Boolean).join(' · ');
-  return <section className="grid max-w-3xl gap-4 [overflow-wrap:anywhere]">
-    <p className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
+  return <div className="grid min-w-0 gap-2 [overflow-wrap:anywhere]">
     {agent.description && <p>{agent.description}</p>}
     {agent.manager && <div className="grid gap-2">
       <div><h3>{t('agents.manager')}</h3><p>{runtimeName(agent.manager)}</p></div>
@@ -97,12 +100,66 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: RuntimeDevi
         <ul>{agent.executors?.map((runtime, index) => <li key={index}>{runtimeName(runtime)}</li>)}</ul>
       </div>
     </div>}
+    {agent.instructions && <div>
+      <h3>{t('agents.instructions')}</h3>
+      <p className="max-h-32 overflow-auto whitespace-pre-wrap">{agent.instructions}</p>
+    </div>}
+    {!!agent.assets?.length && <div><h3 className="mb-2">{t('agents.assets')}</h3><ul className="space-y-1">
+      {agent.assets.map(ref => <li key={ref.asset_id}>{assets?.find(item => item.id === ref.asset_id)?.name ?? ref.asset_id} · v{ref.asset_version}</li>)}
+    </ul></div>}
+  </div>;
+}
+
+function AgentOverview({ agent, devices }: { agent: Agent; devices?: RuntimeDevice[] }) {
+  const t = useT();
+  const assets = useAssets();
+  return <section className="grid max-w-3xl gap-4 [overflow-wrap:anywhere]">
+    <p className="flex items-center gap-2 break-all text-muted-foreground">
+      <AgentAvatar avatar={agent.avatar} size={40} />@{agent.id} · v{agent.version}
+    </p>
+    <AgentConfiguration agent={agent} devices={devices} assets={assets.data} />
     <div className="flex items-center justify-between gap-2 border-y py-3">
       <span>{t('access.scope')}</span><RoleLabel resource={agent} />
     </div>
-    {!!agent.assets?.length && <div><h3 className="mb-2">{t('agents.assets')}</h3><ul className="space-y-1">
-      {agent.assets.map(ref => <li key={ref.asset_id}>{assets.data?.find(item => item.id === ref.asset_id)?.name ?? ref.asset_id} · v{ref.asset_version}</li>)}
-    </ul></div>}
+  </section>;
+}
+
+function AgentHistory({ agent, devices, assets, disabled, onUse }: {
+  devices?: RuntimeDevice[]; assets?: Asset[];
+  agent: Agent; disabled: boolean; onUse: (version: AgentVersion) => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const history = useAgentVersions(open ? agent.id : '');
+  return <section className="mt-4 border-t pt-3">
+    <h2>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-2 font-semibold hover:bg-muted">
+        <Layers className="size-4 text-muted-foreground" />{t('agents.history')}
+        <span aria-live="polite" className="ml-auto font-normal text-muted-foreground tabular-nums">v{agent.version}</span>
+        <ChevronDown className={cn('size-4 text-muted-foreground', open && 'rotate-180')} />
+      </button>
+    </h2>
+    {open && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> :
+      <div className="max-h-96 divide-y overflow-auto">
+        {history.data.map(version => <details key={version.id} className="group py-2">
+          <summary className="flex list-none items-center gap-2 rounded-md p-1 hover:bg-muted">
+            <AgentAvatar avatar={version.avatar} size={28} />
+            <span className="min-w-0">
+              <span className="block truncate">v{version.version} · {version.name}</span>
+              <span className="block text-muted-foreground">{new Date(version.created_at * 1000).toLocaleString()}</span>
+            </span>
+            <ChevronDown className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
+          </summary>
+          <div className="my-2 rounded-md bg-panel p-2">
+            <AgentConfiguration agent={version} devices={devices} assets={assets} />
+          </div>
+          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => {
+            onUse(version);
+            setOpen(false);
+          }}>{t('agents.useVersion')}</Button>
+        </details>)}
+      </div>)}
   </section>;
 }
 
@@ -112,8 +169,8 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
   const t = useT();
   const latestForm = useMemo(() => agentForm(agent), [agent]);
   const [draft, setDraft] = useState<{ base: Agent | null; form: AgentForm }>();
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const history = useAgentVersions(historyOpen ? agent?.id ?? '' : '');
+  const editor = useRef<HTMLElement>(null);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
   const save = useSaveAgent();
   const remove = useDeleteAgent();
   const assets = useAssets();
@@ -123,7 +180,7 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
   const options = { userID, names, devices: userID === owner ? devices : devices?.map(d => ({
     ...d, harnesses: d.harnesses.filter(h => h.scope === 'namespace'),
   })).filter(d => d.harnesses.length) };
-  const busy = save.isPending || remove.isPending;
+  const busy = save.isPending || remove.isPending || processingPhoto;
   const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.harness
     && form.executors.length > 0 && form.executors.every(row => row.harness) && !busy && !assets.isPending;
 
@@ -152,37 +209,24 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
     }, { onSuccess: () => agent ? resetDraft() : onClose() });
   }
 
-  return <section className="grid w-full max-w-3xl gap-4">
+  const settings = <section ref={editor} className="grid w-full max-w-3xl min-w-0 gap-4">
     {assets.isLoading && <Loading />}
     {agent && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p aria-live="polite" className="break-all text-muted-foreground">@{agent.id} · v{agent.version}</p>
-        <div className="flex items-center gap-1">
-          <Button variant="outline" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen(open => !open)}>{t('agents.history')}</Button>
-          {canManage && <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')}
-            onConfirm={() => remove.mutate(agent.id, { onSuccess: onClose })}>
-            <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={t('common.delete')} disabled={busy}><Trash2 /></Button>
-          </Confirm>}
-        </div>
+        <p className="break-all text-muted-foreground">@{agent.id}</p>
+        {canManage && <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')}
+          onConfirm={() => remove.mutate(agent.id, { onSuccess: onClose })}>
+          <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={t('common.delete')} disabled={busy}><Trash2 /></Button>
+        </Confirm>}
       </div>
       {remove.isError && <ErrorState error={remove.error} />}
-      {historyOpen && (history.isPending ? <Loading /> : history.isError ? <ErrorState error={history.error} /> : <div className="grid max-h-72 gap-2 overflow-auto">
-        {history.data.map(version => <details key={version.id} className="rounded-md border p-2">
-          <summary>v{version.version} · {version.name} · {new Date(version.created_at * 1000).toLocaleString()}</summary>
-          <pre className="my-2 max-h-48 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(version, null, 2)}</pre>
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
-            setDraft({ base: agent, form: agentForm(agent, version) });
-            save.reset();
-            setHistoryOpen(false);
-          }}>{t('agents.useVersion')}</Button>
-        </details>)}
-      </div>)}
     </>}
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault();
       if (canSubmit) submit();
     }}>
       <fieldset disabled={busy} className="grid min-w-0 gap-3">
+        <AgentAvatarPicker value={form.avatar} onChange={value => setField('avatar', value)} onBusy={setProcessingPhoto} />
         <div className={cn('grid gap-3', !agent && 'sm:grid-cols-2')}>
           {!agent && <label className="grid gap-1">
             {t('agents.id')}
@@ -262,6 +306,18 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
       </div>
     </form>
   </section>;
+
+  if (!agent) return settings;
+  return <>
+    {settings}
+    <AgentSidebar agentID={agent.id}>
+      <AgentHistory agent={agent} devices={devices} assets={assets.data} disabled={busy} onUse={version => {
+        setDraft({ base: agent, form: agentForm(agent, version) });
+        save.reset();
+        editor.current?.scrollIntoView({ block: 'start' });
+      }} />
+    </AgentSidebar>
+  </>;
 }
 
 function agentHarnesses(agent: Agent) {
@@ -301,14 +357,14 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
       detailLabel={agent?.name || id} onClose={exit}
       detail={id ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
         : agent && <div className="@container min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+          {deviceStatus}
           <div className="grid grid-cols-1 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,48rem)_minmax(18rem,1fr)]">
-            <div className="min-w-0">
-              {deviceStatus}
-              {canManage || agent.access_role === 'editor'
-                ? <AgentEditor key={agent.id} canManage={canManage} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
-                : <AgentOverview agent={agent} devices={devices.data} />}
-            </div>
-            {(canManage || canUse(agent)) && <RecentRuns agentID={agent.id} />}
+            {canManage || agent.access_role === 'editor'
+              ? <AgentEditor key={agent.id} canManage={canManage} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
+              : <>
+                <AgentOverview agent={agent} devices={devices.data} />
+                {canUse(agent) && <AgentSidebar agentID={agent.id} />}
+              </>}
           </div>
         </div> : undefined}>
       {people.error && <ErrorState error={people.error} />}
@@ -329,8 +385,9 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
             return <TableRow key={row.id} data-state={id === row.id ? 'selected' : undefined} className="cursor-pointer"
               onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(href); }}>
               <TableCell className="whitespace-normal">
-                <a href={href} aria-current={id === row.id ? 'page' : undefined} className="block min-h-8 break-words hover:underline focus-visible:outline-ring">
-                  {row.name || row.id}<span className="block font-normal text-muted-foreground">@{row.id}</span>
+                <a href={href} aria-current={id === row.id ? 'page' : undefined} className="flex min-h-8 items-center gap-2 focus-visible:outline-ring">
+                  <AgentAvatar avatar={row.avatar} size={32} />
+                  <span className="min-w-0 break-words">{row.name || row.id}<span className="block font-normal text-muted-foreground">@{row.id}</span></span>
                 </a>
               </TableCell>
               <TableCell className="whitespace-normal break-words">{agentHarnesses(row).join(', ') || '—'}</TableCell>

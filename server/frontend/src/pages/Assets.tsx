@@ -103,7 +103,7 @@ function DataSourcePreview({ item, version, admin }: { item: Asset; version: Ass
     {item.code !== 'agentuse' && <div className="grid gap-1 break-all text-muted-foreground">
       <code>ID · {item.id}</code>
       <code>SHA-256 · {version.sha256}</code>
-      <a className="text-link underline" href={workspaceHref('/settings/design/asset')}>{zh ? '配置数据源授权' : 'Configure data source access'}</a>
+      <a className="ui-link" href={workspaceHref('/settings/design/asset')}>{zh ? '配置数据源授权' : 'Configure data source access'}</a>
     </div>}
     <Textarea className="font-mono" aria-label={item.kind === 'database' ? 'SQL' : 'PromQL'} value={query}
       onChange={e => { setQuery(e.target.value); preview.reset(); }} />
@@ -142,7 +142,7 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
       {editable && !item.conversation_id && <ResourceAccess kind="assets" owner={item.owner} names={names} resource={item} />}
       {!editable && item.access_role && <RoleLabel resource={item} />}
       {canEdit && base === undefined && versions.data?.some(v => v.version === item.current_version) && <Button size="sm" onClick={() => { publish.reset(); setBase(versions.data?.find(v => v.version === item.current_version)); }}>{t('asset.publishVersion')}</Button>}
-      {item.conversation_id && <a className="text-link underline" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.conversation_id))}>{t('asset.sourceConversation')}</a>}
+      {item.conversation_id && <a className="ui-link" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.conversation_id))}>{t('asset.sourceConversation')}</a>}
       {editable && <Confirm title={t('common.delete')} description={t('asset.deleteDescription')}
         action={t('common.delete')} onConfirm={() => remove.mutate(undefined, { onSuccess: onDelete })}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
     </div>

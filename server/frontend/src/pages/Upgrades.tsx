@@ -46,7 +46,7 @@ export function Upgrades() {
               <span>{release.version}</span>
               {available && <StatusBadge tone="warn">{t('upgrade.available')}</StatusBadge>}
               {currentLatest && <StatusBadge tone="ok">{t('upgrade.currentLatest')}</StatusBadge>}
-              {release.url && <a href={release.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted-foreground underline">{t('upgrade.releaseNotes')}<ExternalLink className="size-3" /></a>}
+              {release.url && <a href={release.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted-foreground ui-link">{t('upgrade.releaseNotes')}<ExternalLink className="size-3" /></a>}
             </dd>
           </>}
         </dl>

@@ -49,7 +49,7 @@ function PageOrigin({ page }: { page: Page }) {
       rel="noopener noreferrer"
       title={label + ' · ' + page.conversation_id}
       aria-label={label}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-md p-1 text-muted-foreground hover:text-foreground hover:underline"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-muted"
     >
       <MessagesSquare className="size-4" />
       <span className="hidden sm:inline">{label}</span>

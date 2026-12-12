@@ -219,11 +219,11 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
     <SplitContent helpSection={section} {...(!unresolved && detail)}
       list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4">
         {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
-        <a href={root} className="text-link underline">{all}</a>
+        <a href={root} className="ui-link">{all}</a>
       </div> : <section className="grid min-w-0 grid-cols-1">
         <header className="workspace-pane-header justify-between">
           <h1 className="min-w-0 break-words">{view ? <>
-            <a className="text-muted-foreground hover:underline" title={all} href={root}>{title}</a>
+            <a className="text-muted-foreground ui-link" title={all} href={root}>{title}</a>
             <span className="text-muted-foreground"> / </span>{view.name}
           </> : title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">

@@ -26,6 +26,7 @@ type AddItemTagRequest struct {
 type Agent struct {
 	AccessRole       *string        `json:"access_role,omitzero"`
 	Assets           []AssetRef     `json:"assets"`
+	Avatar           *string        `json:"avatar,omitzero"`
 	CreatedAt        int64          `json:"created_at"`
 	CurrentVersionID string         `json:"current_version_id"`
 	Description      string         `json:"description"`
@@ -66,6 +67,7 @@ type AgentRuntime struct {
 type AgentVersion struct {
 	AgentID      string         `json:"agent_id"`
 	Assets       []AssetRef     `json:"assets"`
+	Avatar       *string        `json:"avatar,omitzero"`
 	CreatedAt    int64          `json:"created_at"`
 	Description  string         `json:"description"`
 	Executors    []AgentRuntime `json:"executors"`
@@ -278,6 +280,7 @@ type CoordinationPlan struct {
 type CreateAgentRequest struct {
 	Access       []AccessGrant  `json:"access,omitzero"`
 	Assets       []AssetRef     `json:"assets"`
+	Avatar       *string        `json:"avatar,omitzero"`
 	Description  string         `json:"description"`
 	Executors    []AgentRuntime `json:"executors"`
 	ID           *string        `json:"id,omitzero"`
@@ -855,6 +858,7 @@ type PreviewInfo struct {
 
 type PublishAgentVersionRequest struct {
 	Assets        []AssetRef     `json:"assets"`
+	Avatar        *string        `json:"avatar,omitzero"`
 	BaseVersionID string         `json:"base_version_id"`
 	Description   string         `json:"description"`
 	Executors     []AgentRuntime `json:"executors"`

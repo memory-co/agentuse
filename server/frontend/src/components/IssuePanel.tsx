@@ -1,7 +1,9 @@
 import { canUseInNamespace, canUse } from '@/services/permissions';
 import { issueHref, workspaceHref } from '@/lib/workspace';
 import { useRef, useState, type ReactNode } from 'react';
-import { Bot, ChevronDown, GitBranch, MessageSquare, Users } from 'lucide-react';
+import { AgentAvatar } from '@/components/AgentAvatar';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { ChevronDown, GitBranch, History, MessageSquare, Users } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,11 +28,11 @@ function UpdateItem({ item, issueId, conversation }: { item: IssueUpdate; issueI
       <span>{item.published_by}</span>
       <time>{fmtTime(item.published_at)}</time>
       {item.updated_at !== item.published_at && <span>{t('issue.updatedAt')} {fmtTime(item.updated_at)}</span>}
-      <a href={issueHref({ id: issueId, update: item.update_id })} className="ml-auto underline">{t('issue.updateLink')}</a>
+      <a href={issueHref({ id: issueId, update: item.update_id })} className="ml-auto ui-link">{t('issue.updateLink')}</a>
     </div>
     <Markdown density="compact">{item.summary}</Markdown>
     <ul className="grid gap-1">{item.sources.map(source => <li key={source.message_id}>
-      <a className="block truncate text-link hover:underline" href={conversation ? workspaceHref(`/explore/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`) : undefined}>
+      <a className="block truncate ui-link" href={conversation ? workspaceHref(`/explore/conversations/${encodeURIComponent(conversation)}?message=${encodeURIComponent(source.message_id)}`) : undefined}>
         {source.author_name ? `${source.author_name} · ` : ''}{source.preview || t('issue.sourceMessage')}
       </a>
     </li>)}</ul>
@@ -63,6 +65,35 @@ type IssuePropertiesProps = {
   executionStatus?: ReactNode;
 };
 
+function IssueBodyVersions({ issue }: { issue: Issue }) {
+  const t = useT();
+  const [picked, setPicked] = useState<number>();
+  const version = picked ?? issue.version;
+  const versions = useIssueVersions(issue.issue_id);
+  const body = useIssueVersion(issue.issue_id, version);
+  const selected = body.data;
+  // The properties pane already loads these people. Opening history only needs the cached names.
+  const people = useItemFollowers(issue.issue_id, false).data;
+  const author = selected?.author_agent_id ? `@${selected.author_agent_id}`
+    : (people && [people.creator, ...people.followers, ...people.candidates].find(person => person.user_id === selected?.author_user_id)?.name)
+      || selected?.author_user_id;
+  return <>
+    <PopoverTitle className="flex items-center gap-2 font-semibold"><History className="size-4" />{t('issue.versions')}</PopoverTitle>
+    {versions.isPending ? <Loading /> : versions.isError ? <ErrorState error={versions.error} /> :
+      <div className="flex max-h-32 shrink-0 flex-wrap gap-1.5 overflow-auto">
+        {versions.data.pages.flatMap(page => page.items).map(v => <Button key={v.version} type="button" size="sm"
+          aria-pressed={v.version === version} variant={v.version === version ? 'default' : 'outline'} onClick={() => setPicked(v.version)}>v{v.version}</Button>)}
+        {versions.hasNextPage && <Button type="button" variant="ghost" size="sm" disabled={versions.isFetchingNextPage}
+          onClick={() => void versions.fetchNextPage()}>{t('issue.more')}</Button>}
+      </div>}
+    {body.isPending ? <Loading /> : body.isError ? <ErrorState error={body.error} /> : selected &&
+      <div className="grid min-h-0 min-w-0 gap-2 overflow-auto border-t pt-2" key={selected.version}>
+        <p className="break-words text-muted-foreground">{[`v${selected.version}`, author, fmtTime(selected.created_at)].filter(Boolean).join(' · ')}</p>
+        {selected.body ? <Markdown>{selected.body}</Markdown> : <p className="text-muted-foreground">{t('issue.bodyPlaceholder')}</p>}
+      </div>}
+  </>;
+}
+
 function IssueProperties({ issue, canManageTags, mode, onSetClosed, statusPending, canClose = true, executionStatus }: IssuePropertiesProps) {
   const t = useT();
   const statuses = issueStatuses.map(value => ({ value, label: t(`issue.${value}`) }));
@@ -87,7 +118,17 @@ function IssueProperties({ issue, canManageTags, mode, onSetClosed, statusPendin
       <dt>{t('nest.mode')}</dt>
       <dd>{mode}</dd>
       <dt>{t('issue.bodyVersion')}</dt>
-      <dd className="tabular-nums">v{issue.version}</dd>
+      <dd>
+        <Popover>
+          <PopoverTrigger render={<Button type="button" size="sm" variant="outline" className="w-full justify-between bg-background tabular-nums" />}
+            aria-label={`${t('issue.versions')} · v${issue.version}`}>
+            v{issue.version}<ChevronDown className="text-muted-foreground" />
+          </PopoverTrigger>
+          <PopoverContent align="end" className="max-h-[min(70dvh,var(--available-height))] w-[min(28rem,calc(100vw-2rem))] overflow-auto p-3">
+            <IssueBodyVersions key={issue.issue_id} issue={issue} />
+          </PopoverContent>
+        </Popover>
+      </dd>
       <dt>{t('issue.createdAt')}</dt>
       <dd><time dateTime={new Date(issue.created_at * 1000).toISOString()}>{fmtTime(issue.created_at)}</time></dd>
       <dt>{t('issue.updatedAt')}</dt>
@@ -115,20 +156,13 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
   const id = issue.issue_id;
   const creator = useItemFollowers(id).data?.creator;
   const [editing, setEditing] = useState<{ body: string; base: number } | null>(null);
-  const [showVersions, setShowVersions] = useState(false);
-  const [pickedVersion, setPickedVersion] = useState<number>();
-  const versions = useIssueVersions(id, showVersions);
-  const historicalBody = useIssueVersion(id, showVersions ? pickedVersion : undefined);
   const edit = useEditIssueBody(id);
-  const history = versions.data?.pages.flatMap(p => p.items) ?? [];
-  const selected = historicalBody.data;
   return <div className="grid min-w-0 gap-8">
     <section className="grid min-w-0 gap-4">
       <header className="flex flex-wrap items-start gap-x-4 gap-y-1">
         <h1 className="min-w-0 flex-1 basis-64 leading-tight [overflow-wrap:anywhere]">{issue.title || `#${id}`}</h1>
         <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
           {!readOnly && !editing && <Button size="sm" variant="ghost" onClick={() => { edit.reset(); setEditing({ body: body.body, base: body.version }); }}>{t('issue.editBody')}</Button>}
-          <Button size="sm" variant="ghost" aria-expanded={showVersions} onClick={() => setShowVersions(v => !v)}>{t('issue.versions')}</Button>
         </div>
       </header>
       <div className="flex min-w-0 flex-wrap gap-x-2 text-muted-foreground">
@@ -146,18 +180,6 @@ export function IssuePanel({ detail, selectedUpdate, children, readOnly = false 
           <Button type="submit" disabled={edit.isPending}>{t('issue.saveBody')}</Button>
         </div>
       </form> : body.body ? <Markdown>{body.body}</Markdown> : <p className="text-muted-foreground">{t('issue.bodyPlaceholder')}</p>}
-      {showVersions && <div className="grid gap-2 rounded-lg border p-3">
-        {versions.isPending ? <Loading /> : versions.isError ? <ErrorState error={versions.error} /> : <div className="flex flex-wrap gap-2">
-          {history.map(v => <Button key={v.version} type="button" variant={v.version === pickedVersion ? 'secondary' : 'outline'} size="sm" onClick={() => setPickedVersion(v.version)}>v{v.version}</Button>)}
-          {versions.hasNextPage && <Button type="button" variant="ghost" size="sm" disabled={versions.isFetchingNextPage} onClick={() => void versions.fetchNextPage()}>{t('issue.more')}</Button>}
-        </div>}
-        {pickedVersion !== undefined && historicalBody.isFetching && <Loading />}
-        {historicalBody.isError && <ErrorState error={historicalBody.error} />}
-        {selected && <div className="grid gap-2 border-t pt-2">
-          <p className="text-muted-foreground">v{selected.version} · {selected.author_agent_id ?? selected.author_user_id} · {fmtTime(selected.created_at)}</p>
-          <Markdown>{selected.body}</Markdown>
-        </div>}
-      </div>}
     </section>
     <Tabs key={selectedUpdate ?? 'all'} defaultValue="updates" className="min-w-0">
       <TabsList variant="line" activateOnFocus className="w-full justify-start gap-3 border-b px-0">
@@ -205,6 +227,7 @@ function IssueActivity({ issue, selectedUpdate }: { issue: Issue; selectedUpdate
   const user = useCurrentUser().data;
   const allowAgents = !!issue.conversation_id && issue.status !== 'closed';
   const agents = useAgents().data ?? [];
+  const avatars = new Map(agents.map(agent => [agent.id, agent.avatar]));
   const choices = agents.filter(agent => canUseInNamespace(agent) || (canUse(agent) && user?.id === issue.created_by));
   const create = useCreateItemComment(issue.issue_id);
   const draft = useRef<{ id: string; payload: string }>();
@@ -213,11 +236,11 @@ function IssueActivity({ issue, selectedUpdate }: { issue: Issue; selectedUpdate
   const timeline = selectedUpdate ? update.data ? [update.data] : [] : updates.data?.pages.flatMap(p => p.items).reverse() ?? [];
   const timelineQuery = selectedUpdate ? update : updates;
   return <div className="grid min-w-0 gap-3">
-    {selectedUpdate && <a className="justify-self-end text-link underline" href={issueHref({ id: issue.issue_id })}>{t('issue.allUpdates')}</a>}
+    {selectedUpdate && <a className="justify-self-end ui-link" href={issueHref({ id: issue.issue_id })}>{t('issue.allUpdates')}</a>}
     {!selectedUpdate && updates.hasNextPage && <Button variant="outline" size="sm" className="justify-self-center" disabled={updates.isFetchingNextPage} onClick={() => void updates.fetchNextPage()}>{t('issue.earlierActivity')}</Button>}
     {timelineQuery.isPending ? <Loading /> : timelineQuery.isError ? <ErrorState error={timelineQuery.error} /> : timeline.length
       ? timeline.map(item => item.kind === 'comment'
-        ? <CommentItem key={item.update_id} item={item} conversation={issue.conversation_id} />
+        ? <CommentItem key={item.update_id} item={item} avatars={avatars} conversation={issue.conversation_id} />
         : <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
       : <p className="text-muted-foreground">{t('issue.noUpdates')}</p>}
     {create.isError && <ErrorState error={create.error} />}
@@ -242,7 +265,7 @@ function commentID() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function CommentItem({ item, conversation }: { item: IssueUpdate; conversation?: string }) {
+function CommentItem({ item, conversation, avatars }: { item: IssueUpdate; conversation?: string; avatars: Map<string, string | undefined> }) {
   const t = useT();
   const replies = item.replies ?? [];
   const conversationLink = (message: string) => workspaceHref(`/explore/conversations/${encodeURIComponent(conversation ?? '')}?message=${encodeURIComponent(message)}`);
@@ -251,16 +274,16 @@ function CommentItem({ item, conversation }: { item: IssueUpdate; conversation?:
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-muted-foreground">
         <span className="font-semibold text-foreground">{item.author_name || item.published_by}</span>
         <time>{fmtTime(item.published_at)}</time>
-        {conversation && item.conversation_message_id && <a className="ml-auto hover:underline" href={conversationLink(item.conversation_message_id)}>{t('issue.viewConversationMessage')}</a>}
+        {conversation && item.conversation_message_id && <a className="ml-auto ui-link" href={conversationLink(item.conversation_message_id)}>{t('issue.viewConversationMessage')}</a>}
       </div>
       <Markdown density="compact">{item.summary}</Markdown>
     </div>
     {replies.map(reply => <div key={reply.agent_id} className="grid min-w-0 gap-2 border-t px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-        <Bot className="size-4" /><span className="font-semibold text-foreground">{reply.agent_name || reply.agent_id}</span>
+        <AgentAvatar avatar={avatars.get(reply.agent_id)} /><span className="font-semibold text-foreground">{reply.agent_name || reply.agent_id}</span>
         {reply.status !== 'completed' && <span>{t(`issue.commentRun.${reply.status}`)}</span>}
         {reply.created_at && <time>{fmtTime(reply.created_at)}</time>}
-        {conversation && reply.message_id && <a className="ml-auto hover:underline" href={conversationLink(reply.message_id)}>{t('issue.viewConversationMessage')}</a>}
+        {conversation && reply.message_id && <a className="ml-auto ui-link" href={conversationLink(reply.message_id)}>{t('issue.viewConversationMessage')}</a>}
       </div>
       {(reply.body || reply.error) && <Markdown density="compact">{reply.body || reply.error || ''}</Markdown>}
     </div>)}

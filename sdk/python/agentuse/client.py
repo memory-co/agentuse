@@ -116,12 +116,14 @@ class Client:
         instructions="",
         assets=None,
         access=None,
+        avatar=None,
     ):
         """id 全局唯一，不传时服务生成 ag_xxx。"""
         return self.api(user).create_agent(
             body=_drop_none(
                 id=id,
                 name=name,
+                avatar=avatar,
                 manager=manager,
                 executors=executors,
                 description=description,
