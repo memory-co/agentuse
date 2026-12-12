@@ -48,10 +48,13 @@ All paths are under `/api/workspaces/{workspace_id}`. Regular users manage their
 | --- | --- |
 | List or create Agents | `GET /agents`, `POST /agents` |
 | Read the current configuration | `GET /agents/{id}` |
+| List recent runs | `GET /agents/{id}/runs` |
 | Set visibility | `PATCH /agents/{id}/visibility` with `visibility` |
 | Publish a configuration or list version history | `POST /agents/{id}/versions`, `GET /agents/{id}/versions` |
 | Read a pinned version | `GET /agents/{id}/versions/{version_id}` |
 | Delete an Agent | `DELETE /agents/{id}` |
+
+Recent runs lists the 10 newest runs for this Agent in the workspace, including runs from pinned versions and child conversations. Select a run to open its first input in a new tab. The list contains summaries only. The conversation loads run events on demand.
 
 The optional `filters` query parameter on `GET /agents` accepts a URL-encoded JSON array. Use an account ID from `GET /users/filter-people` for `user_id`. This example matches shared Agents using Codex or Agents owned by Alice.
 

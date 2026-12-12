@@ -133,8 +133,8 @@ func TestResourceViewFilteringPreservesAccess(t *testing.T) {
 	check(token, "devices", `[[{"field":"status","value":"pending"},{"field":"user_id","value":"`+f.u.ID+`"}]]`, shared.ID)
 	check(token, "devices", `[[{"field":"visibility","value":"private"}],[{"field":"status","value":"online"}]]`, own.ID)
 	check(f.token, "devices", `[[{"field":"status","value":"online"}]]`, f.d.ID)
-	check(token, "assets", `[[{"field":"kind","value":"file"},{"field":"owner","value":"`+f.u.ID+`"}],[{"field":"visibility","value":"private"}]]`, file)
-	check(token, "assets", `[[{"field":"kind","value":"file"}],[{"field":"kind","value":"repository"}]]`, file, repo)
+	check(token, "assets", `[[{"field":"kind","value":"file"},{"field":"owner","value":"`+f.u.ID+`"}],[{"field":"visibility","value":"private"}]]`, file, collected.ID)
+	check(token, "assets", `[[{"field":"kind","value":"file"}],[{"field":"kind","value":"repository"}]]`, file, repo, collected.ID)
 	check(f.token, "assets", `[[{"field":"visibility","value":"conversation"}]]`, collected.ID)
 	check(f.token, "assets", `[[{"field":"visibility","value":"private"}]]`, private)
 	for _, kind := range []string{"assets", "devices"} {

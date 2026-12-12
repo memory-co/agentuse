@@ -150,19 +150,19 @@ func TestAttachmentsLifecycle(t *testing.T) {
 	}
 	bobUser, bob := e.user("bob", agentuse.RoleUser)
 	for _, tok := range []string{bob, ""} {
-		want := 404
+		want := 200
 		if tok == "" {
 			want = 401
 		}
 		if e.code(tok, "GET", first.DownloadPath, nil) != want {
-			t.Fatalf("unauthorized %s", tok)
+			t.Fatalf("unexpected download status, want %d", want)
 		}
 	}
 	_, admin := e.user("admin", agentuse.RoleAdmin)
 	if e.code(admin, "GET", first.DownloadPath, nil) != 200 {
 		t.Fatal("admin")
 	}
-	if e.req(admin, "GET", first.DownloadPath, nil, nil, actAsHeader, bobUser.ID).StatusCode != 404 {
+	if e.req(admin, "GET", first.DownloadPath, nil, nil, actAsHeader, bobUser.ID).StatusCode != 200 {
 		t.Fatal("act as scope")
 	}
 	ss, _, _ := e.st.ConversationService.CreateConversation(context.Background(), f.u, "", "other", "", nil, nil, "", 0, nil)

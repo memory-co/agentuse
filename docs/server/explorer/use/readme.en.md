@@ -10,7 +10,7 @@
 On mobile, tap **Explore** in the bottom bar and open the menu in the upper-left corner to find Inbox and Overview.
 
 - **Inbox** shows conversations you started or joined in the current workspace. New messages move a conversation up and display an unread dot.
-- As the owner, open **Conversation members** in the title bar to add people from the current workspace. They can open the conversation from their Inbox, read its messages and files, and reply.
+- Everyone in the workspace can follow a conversation link to read messages, files and run events. As the owner, open **Conversation members** in the title bar to add people from the current workspace. They can open the conversation from their Inbox, read its messages and files, and reply.
 - **Overview** shows the status of your conversations in this workspace and the token activity reported for them.
 - To track a longer-term goal, select **Issue** next to the conversation title. Enter an Issue number to bind it, or view the Issue already bound to the conversation. Select **Conversation** to return to the messages.
 

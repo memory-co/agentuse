@@ -141,8 +141,11 @@ func TestConversationFilesUseOwnNamespaceAndCleanup(t *testing.T) {
 	if code := e.code(token, "PUT", path, "hello"); code != 204 {
 		t.Fatal(code)
 	}
-	if code := e.code(other, "GET", path, nil); code != 404 {
-		t.Fatal("cross-user file access", code)
+	if code := e.code(other, "GET", path, nil); code != 200 {
+		t.Fatal("workspace file read", code)
+	}
+	if code := e.code(other, "PUT", path, "denied"); code != 404 {
+		t.Fatal("nonparticipant file write", code)
 	}
 	req, _ := http.NewRequest("GET", e.ts.URL+path, nil)
 	req.Header.Set("Authorization", "Bearer "+token)

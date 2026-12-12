@@ -77,13 +77,19 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	status(bobToken, "POST", agentPath+"/versions", sdk.PublishAgentVersionRequest{BaseVersionID: managed.ID}, 404)
 	status(bobToken, "PATCH", agentPath+"/visibility", sdk.UpdateAgentVisibilityRequest{Visibility: sdk.AgentVisibilityPrivate}, 404)
 	status(bobToken, "DELETE", agentPath, nil, 404)
-	status(f.token, "GET", threadPath, nil, 404)
+	status(f.token, "GET", threadPath, nil, 200)
 
 	other, err := admin.CreateWorkspace(ctx, sdk.CreateWorkspaceRequest{Name: "Other workspace"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	outside := admin.WithWorkspace(other.ID)
+	if _, err := outside.RecentAgentRuns(ctx, "", f.agent); !sdk.IsStatus(err, 404) {
+		t.Fatal("cross-workspace agent runs", err)
+	}
+	if _, err := outside.GetConversation(ctx, "", thread.Conversation.ID); !sdk.IsStatus(err, 404) {
+		t.Fatal("cross-workspace conversation", err)
+	}
 	if _, err := outside.GetAgent(ctx, "", f.agent); !sdk.IsStatus(err, http.StatusNotFound) {
 		t.Fatal("agent was visible in another workspace", err)
 	}

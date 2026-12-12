@@ -50,8 +50,8 @@ func TestMessageRecipientsAreExplicitAndOnlyAgentsExecute(t *testing.T) {
 			}
 		})
 	}
-	if code := f.e.code(outsiderToken, http.MethodGet, path, nil); code != 404 {
-		t.Fatal("recipient metadata must not change visibility", code)
+	if code := f.e.code(outsiderToken, http.MethodPost, path+"/messages", map[string]string{"prompt": "no membership"}); code != 404 {
+		t.Fatal("recipient metadata must not grant participation", code)
 	}
 }
 
@@ -87,8 +87,8 @@ func TestInvalidRecipientsRejectTheWholeMessage(t *testing.T) {
 			}
 		})
 	}
-	if code := f.e.code(outsiderToken, http.MethodGet, path, nil); code != 404 {
-		t.Fatal("rejected user recipient gained access", code)
+	if code := f.e.code(outsiderToken, http.MethodPost, path+"/messages", map[string]string{"prompt": "no membership"}); code != 404 {
+		t.Fatal("rejected user recipient gained write access", code)
 	}
 	if code := f.e.code(f.token, http.MethodPost, "/api/conversations", map[string]any{"prompt": "test", "to_user_ids": []string{outsider.ID}}); code != 404 {
 		t.Fatal("invalid initial recipients accepted", code)

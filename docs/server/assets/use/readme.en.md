@@ -1,6 +1,6 @@
 ## Create assets and bind them to an Agent
 
-Choose a type under **Assets → Add asset**. Upload a file or collect an attachment from the conversation file manager. For a skill, upload a ZIP with a root `SKILL.md` containing its name and description.
+Under **Assets → Add asset**, choose **Files**, **Skills**, **Databases** or **Repositories**. For **Files**, use **File source** to upload a file or select an attachment from a conversation. For a skill, upload a ZIP with a root `SKILL.md` containing its name and description.
 
 ### Databases and repositories
 

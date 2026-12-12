@@ -25,7 +25,7 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 		t.Fatal(status)
 	}
 	admin, regular = admin.WithWorkspace(team.ID), regular.WithWorkspace(team.ID)
-	conversation, err := admin.CreateConversation(ctx, "", sdk.CreateConversationRequest{Title: "Private evidence"})
+	conversation, err := admin.CreateConversation(ctx, "", sdk.CreateConversationRequest{Title: "Workspace evidence"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	if err := admin.Request(ctx, "", "POST", "/api/assets", input, &saved); err != nil || saved.CurrentVersion != 1 || saved.Name != file.Filename {
 		t.Fatal(saved, err)
 	}
-	if err := regular.Request(ctx, "", "POST", "/api/assets", input, nil); !sdk.IsStatus(err, 404) {
+	if err := regular.Request(ctx, "", "POST", "/api/assets", input, nil); err != nil {
 		t.Fatal(err)
 	}
 	var versions []sdk.AssetVersion
@@ -46,7 +46,7 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 		len(versions) != 1 || versions[0].SHA256 != file.SHA256 || versions[0].ID == file.ID {
 		t.Fatal(versions, err)
 	}
-	if err := regular.Request(ctx, "", "GET", "/api/assets/"+saved.ID+"/versions", nil, nil); !sdk.IsStatus(err, 404) {
+	if err := regular.Request(ctx, "", "GET", "/api/assets/"+saved.ID+"/versions", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if code := e.code(adminToken, "GET", "/api/workspaces/default/assets/"+saved.ID+"/versions/1/content", nil); code != 404 {
@@ -63,7 +63,7 @@ func TestCatalogResourcesUseWorkspaceAndConversationAccess(t *testing.T) {
 	}
 
 	var visible []sdk.Asset
-	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 0 {
+	if err := regular.Request(ctx, "", "GET", "/api/assets", nil, &visible); err != nil || len(visible) != 2 {
 		t.Fatal(visible, err)
 	}
 	if err := regular.Request(ctx, "", "DELETE", "/api/assets/"+saved.ID, nil, nil); !sdk.IsStatus(err, 404) {

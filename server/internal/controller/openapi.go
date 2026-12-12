@@ -231,6 +231,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		query("filters", "智能体条件组的 JSON 数组，支持 user_id、visibility 和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配"))
 	bind("POST", "/api/agents", "create-agent", "创建 Agent 及其首个配置版本", "agent", user, agentuse.CreateAgentRequest{}, agentuse.Agent{}, 201, s.handleCreateAgent)
 	bind("GET", "/api/agents/{id}", "get-agent", "读取 Agent 当前版本", "agent", user, nil, agentuse.Agent{}, 200, s.handleGetAgent)
+	bind("GET", "/api/agents/{id}/runs", "recent-agent-runs", "按开始时间倒序列出智能体最近 10 次运行", "agent", user, nil, []agentuse.AgentRun{}, 200, s.handleAgentRuns)
 	bind("PATCH", "/api/agents/{id}/visibility", "update-agent-visibility", "设置 Agent 使用范围", "agent", user, agentuse.UpdateAgentVisibilityRequest{}, nil, 204, s.handleUpdateAgentVisibility)
 	publish := bind("POST", "/api/agents/{id}/versions", "publish-agent-version", "发布固定 Agent 配置版本", "agent", user, agentuse.PublishAgentVersionRequest{}, agentuse.AgentVersion{}, 201, s.handlePublishAgentVersion)
 	publish.Responses["200"] = jsonResponse(200, agentuse.AgentVersion{})

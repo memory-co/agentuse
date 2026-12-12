@@ -81,7 +81,7 @@ func (s *Service) DeleteConversationFile(ctx context.Context, a AttachmentAccess
 	}
 	marker := s.fileDeletion(a, path)
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		if _, err := s.attachmentConversation(ctx, tx, a, conversation, false); err != nil {
+		if _, err := s.attachmentConversation(ctx, tx, a, conversation, true); err != nil {
 			return err
 		}
 		return conversationFileScope(ctx, conversation).DeletePath(ctx, tx, marker, expected)

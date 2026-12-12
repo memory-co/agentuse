@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import { Database, FileText, GitBranch, Sparkles } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
@@ -18,6 +20,7 @@ import { useAttachments } from '@/services/attachments';
 import { useAddAsset, useAsset, useAssets, useAssetVersions, useDropAsset, usePublishAssetVersion, useUploadAsset, type Asset, type AssetVersion } from '@/services/assets';
 import { useConversations } from '@/services/conversations';
 const kinds = ['file', 'skill', 'database', 'repository'] as const;
+const kindIcons = { file: FileText, skill: Sparkles, database: Database, repository: GitBranch };
 const templates = {
   database: { driver: 'postgres', host: 'db.example.com', port: 5432, database: 'app', username: 'reader', credential_ref: 'db-reader' },
   repository: { url: 'https://git.example.com/team/project.git', ref: 'main', credential_ref: 'git-reader' },
@@ -49,7 +52,7 @@ export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: str
       ]}
       renderDetail={(item, close) => <AssetDetails onDelete={close} key={item.id} item={item} editable={item.owner === me.id || me.role === 'admin'} />}
     />
-    <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] overflow-y-auto">
+    <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
       <DialogTitle>{t('v4.addAsset')}</DialogTitle>
       {adding && <AddAssetForm onSaved={() => setAdding(false)} />}
     </DialogContent></Dialog>
@@ -132,17 +135,11 @@ function AssetDetails({ item, editable, onDelete }: { item: Asset; editable: boo
 }
 
 function AddAssetForm({ onSaved }: { onSaved: () => void }) {
-  const t = useT();
   const [kind, setKind] = useState<Asset['kind']>('file');
-  return <div className="grid gap-3">
-    <select className="rounded-md border p-2" value={kind} aria-label={t('v4.assetType')} onChange={event => setKind(event.target.value as typeof kind)}>
-      {kinds.map(k => <option key={k} value={k}>{t(`asset.${k}`)}</option>)}
-    </select>
-    <AssetForm key={kind} kind={kind} onSaved={onSaved} />
-  </div>;
+  return <AssetForm key={kind} kind={kind} onKind={setKind} onSaved={onSaved} />;
 }
 
-function AssetForm({ kind, onSaved }: { kind: Asset['kind']; onSaved: () => void }) {
+function AssetForm({ kind, onKind, onSaved }: { kind: Asset['kind']; onKind: (value: Asset['kind']) => void; onSaved: () => void }) {
   const t = useT();
   const [visibility, setVisibility] = useState<Asset['visibility']>(kind === 'file' ? 'workspace' : 'private');
   const [description, setDescription] = useState('');
@@ -158,7 +155,7 @@ function AssetForm({ kind, onSaved }: { kind: Asset['kind']; onSaved: () => void
   const list = useConversations(fromConversation);
   const files = useAttachments(conversation, fromConversation && !!conversation);
   const pending = collect.isPending || upload.isPending;
-  return <form className="grid gap-3" onSubmit={event => {
+  return <form className="grid grid-cols-1 gap-4" onSubmit={event => {
     event.preventDefault();
     if (pending) return;
     if (fromConversation) {
@@ -168,22 +165,43 @@ function AssetForm({ kind, onSaved }: { kind: Asset['kind']; onSaved: () => void
     }
   }}>
     {(list.isLoading || files.isLoading) && <Loading />}
-    {kind === 'file' && <select className="rounded-md border p-2" value={source} disabled={pending} aria-label={t('asset.source')}
-      onChange={event => { setSource(event.target.value as typeof source); setFile(undefined); collect.reset(); upload.reset(); }}>
-      <option value="upload">{t('asset.upload')}</option>
-      <option value="conversation">{t('asset.collect')}</option>
-    </select>}
+    <fieldset disabled={pending} className="min-w-0">
+      <legend className="mb-2 font-medium">{t('v4.assetType')}</legend>
+      <div className="grid grid-cols-4 gap-1.5 [html:lang(en)_&]:max-sm:grid-cols-2">
+        {kinds.map(k => {
+          const Icon = kindIcons[k];
+          return <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}
+            className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-3 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground sm:text-sm">
+            <Icon className="size-5" />{t(`asset.${k}`)}
+          </button>;
+        })}
+      </div>
+    </fieldset>
+    {kind === 'file' && <div className="grid gap-2">
+      <span className="font-medium">{t('asset.source')}</span>
+      <Tabs value={source} onValueChange={value => {
+        setSource(value === 'conversation' ? 'conversation' : 'upload');
+        setFile(undefined);
+        collect.reset();
+        upload.reset();
+      }}>
+        <TabsList className="w-full" aria-label={t('asset.source')}>
+          <TabsTrigger value="upload" disabled={pending}>{t('asset.upload')}</TabsTrigger>
+          <TabsTrigger value="conversation" disabled={pending}>{t('asset.collect')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </div>}
     {kind !== 'skill' && <Input required={kind !== 'file'} aria-label={t('v4.assetName')} placeholder={t('v4.assetName')} maxLength={191} value={name} disabled={pending} onChange={event => setName(event.target.value)} />}
     {!fromConversation && <>
       {kind !== 'skill' && <Input placeholder={t('asset.description')} aria-label={t('asset.description')} value={description} disabled={pending} onChange={event => setDescription(event.target.value)} />}
-      <div className="flex items-center justify-between text-sm">{t('agents.visibility')}<VisibilitySelect disabled={pending} value={visibility} onChange={setVisibility} /></div>
+      <div className="flex items-center justify-between gap-2 text-sm"><span className="shrink-0">{t('agents.visibility')}</span><VisibilitySelect disabled={pending} value={visibility} onChange={setVisibility} /></div>
     </>}
     {fromConversation ? <>
       <Input aria-label={t('v4.conversationID')} placeholder={t('v4.conversationID')} list={suggestions} required disabled={pending} value={conversation}
         onChange={event => { setConversation(event.target.value.trim()); setAttachment(''); }} />
       <datalist id={suggestions}>{list.data?.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</datalist>
       {conversation && files.isError && <ErrorState error={files.error} />}
-      <select className="rounded-md border p-2" aria-label={t('attachment.files')} required disabled={pending} value={attachment} onChange={event => setAttachment(event.target.value)}>
+      <select className="min-w-0 rounded-md border p-2" aria-label={t('attachment.files')} required disabled={pending} value={attachment} onChange={event => setAttachment(event.target.value)}>
         <option value="">{t('attachment.files')}</option>
         {files.data?.map(item => <option key={item.id} value={item.id}>{item.relative_path}</option>)}
       </select>

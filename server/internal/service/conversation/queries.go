@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
@@ -15,24 +14,11 @@ import (
 
 const conversationFields = "conversations.*,linked.issue_id,linked.status AS issue_status"
 
-// The linked item is unique per conversation. Child access follows the root.
+// Workspace members can read every conversation. Participation is checked separately for writes.
 func conversationQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Conversation{}).Select(conversationFields).
+		Where("conversations.workspace_id=?", workspace.ID(ctx)).
 		Joins("LEFT JOIN issues linked ON linked.conversation_id=conversations.id AND linked.workspace_id=conversations.workspace_id AND linked.deleted_at IS NULL")
-}
-
-func readableConversations(ctx context.Context, db *gorm.DB, u sdk.User, allowLinkedReader bool) *gorm.DB {
-	q := conversationQuery(ctx, db).Where("conversations.workspace_id=?", workspace.ID(ctx))
-	if u.IsAdmin() {
-		return q
-	}
-	if allowLinkedReader {
-		return q.Where(clause.And(clause.Or(
-			gorm.Expr(database.ConversationMembership, u.ID),
-			gorm.Expr(database.ConversationLinkedItem),
-		)))
-	}
-	return q.Where(database.ConversationMembership, u.ID)
 }
 
 func pendingMessageTargets(db *gorm.DB, conversation string) *gorm.DB {

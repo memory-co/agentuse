@@ -36,11 +36,11 @@ An Issue and a Conversation can start independently and be linked later. The con
 
 ### Conversation members and inbox
 
-The creator owns the top-level conversation and can add or remove members from the same workspace. Members can read the history and files and send messages. Child conversations inherit the root membership. `to_user_ids` selects the recipients of an individual message. The owner and workspace administrators can manage conversation state and execution. Linking an item lets workspace members read the root conversation and its children and mention agents through item comments.
+Workspace members can read messages, files and run events in all conversations and their children, even without a linked item or conversation membership. The creator owns the top-level conversation and can add or remove members from the same workspace. Conversation members can send messages and upload files. Child conversations inherit the root membership. `to_user_ids` selects the recipients of an individual message. The owner and workspace administrators can manage conversation state and execution. Linking an item lets workspace members mention agents through item comments.
 
 Each member has one inbox entry per top-level conversation. Existing messages are treated as read when a member joins. New messages, committed Agent replies, and child reports written to the parent update the inbox in the transaction that saves the message. Sending a message moves the entry up for the sender too. Incoming messages advance the unread sequence. Streaming output and execution logs remain in the conversation detail.
 
-The browser acknowledges the latest message sequence it displayed. The server advances the user's read cursor monotonically. After committing changes, it sends workspace WebSocket notifications so members can refresh their inboxes. Removing a member deletes that user’s inbox entry. Workspace read access through a linked item still applies.
+The browser acknowledges the latest message sequence it displayed. The server advances the user's read cursor monotonically. After committing changes, it sends workspace WebSocket notifications so members can refresh their inboxes. Removing a member deletes that user’s inbox entry. They retain read access while they belong to the workspace.
 
 ### 4. Database tables
 

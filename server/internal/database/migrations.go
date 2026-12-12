@@ -60,6 +60,13 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0021_v4_recent_agent_runs", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			if m.HasIndex(&models.Run{}, "runs_agent_recent") {
+				return nil
+			}
+			return m.CreateIndex(&models.Run{}, "runs_agent_recent")
+		}},
 	}
 }
 

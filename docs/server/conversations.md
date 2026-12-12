@@ -10,6 +10,8 @@ Server 对话接口统一使用 `/api/conversations`。旧的 `/api/sessions`、
 
 ## HTTP 接口
 
+同一工作区的用户可以读取全部会话、子会话、附件和运行事件。加入会话后可在个人收件箱中跟踪并参与讨论。设备执行票据仍限于获授权的会话和操作。
+
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET / POST | `/api/conversations` | 顶层列表 / 创建对话 |
@@ -31,7 +33,7 @@ Server 对话接口统一使用 `/api/conversations`。旧的 `/api/sessions`、
 | GET | `/api/conversations/{id}/attachments/{attachment_id}/content` | 下载附件内容 |
 | GET / PUT / DELETE | `/api/conversations/{id}/files/{path...}` | 按路径读取、写入或隐藏版本化会话文件 |
 
-父会话与子会话都可在完整会话页的标题旁重命名。接口仅接受有该会话权限的用户凭据，去除标题首尾空白后保存并返回会话对象。重命名只更新 `title`。
+父会话与子会话都可在完整会话页的标题旁重命名。仅会话所有者或工作区管理员可重命名。服务端去除标题首尾空白后保存并返回会话对象。重命名只更新 `title`。
 
 会话页面用 `GET /api/conversations/{id}?view=summary` 读取消息、轮次和运行摘要。可与 `round=N` 一起使用。打开运行详情后，页面才读取该 run 的明细和事件，事件翻页时用返回的 `next_cursor` 继续读取。长于 4096 字元的事件返回 `payload_preview`，可单独下载完整 JSON。省略 `view` 时，会话快照和 run 详情沿用原有完整响应。
 
@@ -43,7 +45,7 @@ Server 对话接口统一使用 `/api/conversations`。旧的 `/api/sessions`、
 {"prompt":"分别看看实现和风险","to_agent_ids":["coder","reviewer"],"to_user_ids":["alice"]}
 ```
 
-前提是这些 Agent 可用于当前用户，用户收件人已拥有会话读取权限。只有 Agent 收件人触发执行，两组都为空时只保存备注。返回包含 `message`、`runs`、`run_inputs`，有 Agent 收件人时额外返回 `round`；实际 run ID 在 Client 的 accepted 后才确定。命令行操作见 [Client conversation 命令](../client/cli.md#conversation远端会话)。
+前提是这些 Agent 可用于当前用户，用户收件人是会话成员或工作区管理员。只有 Agent 收件人触发执行，两组都为空时只保存备注。返回包含 `message`、`runs`、`run_inputs`，有 Agent 收件人时额外返回 `round`；实际 run ID 在 Client 的 accepted 后才确定。命令行操作见 [Client conversation 命令](../client/cli.md#conversation远端会话)。
 
 ## 模式与嵌套
 

@@ -105,7 +105,7 @@ func TestRenameConversation(t *testing.T) {
 	}
 	path := "/api/conversations/" + created.Conversation.ID
 	body := map[string]string{"title": "  網誌配圖調整  "}
-	if code := e.code(other, "PATCH", path, body); code != http.StatusNotFound {
+	if code := e.code(other, "PATCH", path, body); code != http.StatusForbidden {
 		t.Fatalf("unrelated user got status %d", code)
 	}
 	if code := e.code(owner, "PATCH", path, map[string]string{"title": "   "}); code != http.StatusBadRequest {

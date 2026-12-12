@@ -56,7 +56,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 			return agentuse.Conversation{}, ErrAttachmentUnauthorized
 		}
 	}
-	ss, err := s.lookupConversation(ctx, q, u, id, !upload)
+	ss, err := s.lookupConversation(ctx, q, u, id, upload)
 	if err != nil {
 		return ss, err
 	}
@@ -241,7 +241,7 @@ func (s *Service) ListAttachments(ctx context.Context, conversation, cursor stri
 func (s *Service) DeleteAttachment(ctx context.Context, a AttachmentAccess, conversation, id string) error {
 	scope := conversationFileScope(ctx, conversation)
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		if _, err := s.attachmentConversation(ctx, tx, a, conversation, false); err != nil {
+		if _, err := s.attachmentConversation(ctx, tx, a, conversation, true); err != nil {
 			return err
 		}
 		v, err := lookupAttachment(ctx, tx, conversation, id)

@@ -158,8 +158,8 @@ func TestRunEventPagesBoundPayloadAndPreserveFullReads(t *testing.T) {
 	}
 	eventPath := eventsPath + "/" + first.Events[1].ID
 	_, otherToken := f.e.user("unrelated-user", agentuse.RoleUser)
-	if got := f.e.code(otherToken, "GET", eventPath, nil); got != 404 {
-		t.Fatal("event payload exposed across users", got)
+	if got := f.e.code(otherToken, "GET", eventPath, nil); got != 200 {
+		t.Fatal("workspace reader could not read event payload", got)
 	}
 	req, err := http.NewRequest("GET", f.e.ts.URL+eventPath, nil)
 	if err != nil {
@@ -191,8 +191,8 @@ func TestRunEventPagesBoundPayloadAndPreserveFullReads(t *testing.T) {
 		len(remainder.Events) != 1 || remainder.Events[0].Kind != "message" || remainder.NextCursor != nil {
 		t.Fatalf("invalid second process page: %d %+v", r.StatusCode, remainder)
 	}
-	if got := f.e.code(otherToken, "GET", processPath, nil); got != 404 {
-		t.Fatal("process events exposed across users", got)
+	if got := f.e.code(otherToken, "GET", processPath, nil); got != 200 {
+		t.Fatal("workspace reader could not read process events", got)
 	}
 }
 

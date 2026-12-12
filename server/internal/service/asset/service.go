@@ -48,14 +48,10 @@ func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User) *gor
 	query := db.WithContext(ctx).Table("asset a").
 		Joins("LEFT JOIN conversations ON conversations.workspace_id=a.workspace_id AND conversations.id=a.conversation_id").
 		Where("a.workspace_id=? AND a.deleted_at IS NULL", workspace.ID(ctx))
-	if user.IsAdmin() {
-		return query.Where("(a.conversation_id='' OR conversations.id IS NOT NULL)")
+	if !user.IsAdmin() {
+		query = query.Where("(a.conversation_id<>'' OR a.visibility='workspace' OR a.owner=?)", user.ID)
 	}
-	return query.Where(clause.And(clause.Or(
-		gorm.Expr("(a.conversation_id='' AND (a.visibility='workspace' OR a.owner=?))", user.ID),
-		gorm.Expr(database.ConversationMembership, user.ID),
-		gorm.Expr(database.ConversationLinkedItem),
-	)))
+	return query.Where("(a.conversation_id='' OR conversations.id IS NOT NULL)")
 }
 
 func (s *Service) withHead(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {

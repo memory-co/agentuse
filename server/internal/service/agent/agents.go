@@ -362,6 +362,21 @@ func (s *Service) GetAgent(ctx context.Context, u agentuse.User, id string) (age
 	return agents[0], nil
 }
 
+// RecentRuns spans pinned agent versions and includes child conversations.
+func (s *Service) RecentRuns(ctx context.Context, u agentuse.User, id string) ([]agentuse.AgentRun, error) {
+	var agent models.Agent
+	if err := s.visibleAgents(ctx, u, false).Select("a.id").Where("a.id=?", id).Take(&agent).Error; err != nil {
+		return nil, database.RecordError(err)
+	}
+	rows := []agentuse.AgentRun{}
+	err := s.DB.WithContext(ctx).Table("runs r").
+		Joins("JOIN conversations c ON c.workspace_id=r.workspace_id AND c.id=r.conversation_id").
+		Where("r.workspace_id=? AND r.agent_id=?", workspace.ID(ctx), agent.ID).
+		Select("r.id,r.conversation_id,c.title AS conversation_title,r.first_message_id,r.harness,r.status,r.created_at").
+		Order("r.created_at DESC,r.id DESC").Limit(10).Scan(&rows).Error
+	return rows, err
+}
+
 func (s *Service) visibleAgents(ctx context.Context, u agentuse.User, sharedOnly bool) *gorm.DB {
 	q := database.CurrentAgents(ctx, s.DB)
 	if sharedOnly {

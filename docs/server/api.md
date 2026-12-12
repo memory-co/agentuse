@@ -98,6 +98,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 |---|---|---|
 | GET / POST | `/api/agents` | 列出 Agent / 创建身份及 v1 |
 | GET / DELETE | `/api/agents/{id}` | 读取当前版本 / 软删除身份 |
+| GET | `/api/agents/{id}/runs` | 按创建时间倒序读取最近 10 次运行摘要，包含历史版本和子会话 |
 | PATCH | `/api/agents/{id}/visibility` | 设置使用范围 |
 | GET / POST | `/api/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
 | GET | `/api/agents/{id}/versions/{version_id}` | 读取指定版本 |

@@ -4,11 +4,12 @@ import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
 import { Markdown } from '@/components/Markdown';
-import { LoadingDots, LoadingScope } from '@/components/PaneLoading';
-import { useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from 'react';
+import { runSummaryStyles } from '@/components/runStatus';
+import { LoadingScope } from '@/components/PaneLoading';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
+import { Bot, ChevronRight, CircleCheck, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -494,14 +495,6 @@ type RunViewProps = { run: Run; messages: Message[]; round?: number; conversatio
 function isActiveRun(run: Run) {
   return run.status === 'running' || run.status === 'waiting';
 }
-
-const runSummaryStyles = {
-  running: { Icon: LoadingDots, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
-  waiting: { Icon: CircleHelp, className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300' },
-  completed: { Icon: CircleCheck, className: 'text-muted-foreground' },
-  failed: { Icon: CircleAlert, className: 'bg-destructive/10 text-destructive' },
-  cancelled: { Icon: CircleMinus, className: 'text-muted-foreground' },
-} satisfies Record<Run['status'], { Icon: ComponentType<{ className?: string }>; className: string }>;
 
 function runDuration(seconds: number, locale: string) {
  const units = [

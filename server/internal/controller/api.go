@@ -249,6 +249,15 @@ func (s *Server) handleGetAgent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a)
 }
 
+func (s *Server) handleAgentRuns(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.service.AgentService.RecentRuns(r.Context(), currentUser(r), r.PathValue("id"))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
 func (s *Server) handleUpdateAgentVisibility(w http.ResponseWriter, r *http.Request) {
 	var req agentuse.UpdateAgentVisibilityRequest
 	if err := readJSON(r, &req); err != nil {

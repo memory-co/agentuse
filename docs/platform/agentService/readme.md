@@ -54,10 +54,13 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 | --- | --- |
 | 列出或创建智能体 | `GET /agents`、`POST /agents` |
 | 读取当前配置 | `GET /agents/{id}` |
+| 查看最近运行 | `GET /agents/{id}/runs` |
 | 设置使用范围 | `PATCH /agents/{id}/visibility`，请求体含 `visibility` |
 | 发布配置或查看版本历史 | `POST /agents/{id}/versions`、`GET /agents/{id}/versions` |
 | 读取固定版本 | `GET /agents/{id}/versions/{version_id}` |
 | 删除智能体 | `DELETE /agents/{id}` |
+
+智能体详情中的「最近运行」按创建时间倒序列出当前工作区内该智能体最近 10 次运行，包含各版本和子会话。点击记录会在新标签页打开对应会话，定位到本次运行的首条输入。列表只返回摘要，运行事件在会话中按需加载。
 
 `GET /agents` 的可选参数 `filters` 是 JSON 数组字符串，发请求时需做 URL 编码。创建人 `user_id` 使用实际账号 ID，可从 `GET /users/filter-people` 获取。以下条件匹配工作区共享且使用 Codex 的智能体，或 Alice 拥有的智能体。
 

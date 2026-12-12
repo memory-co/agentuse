@@ -107,6 +107,6 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 		t.Fatal("task queued before revocation did not dispatch to the device", err)
 	}
 	checkStatus(input.Access.Token, "GET", threadPath, nil, 200)
-	checkStatus(ownerToken, "GET", threadPath, nil, 404)
+	checkStatus(ownerToken, "GET", threadPath, nil, 200)
 	checkStatus(memberToken, "POST", threadPath+"/messages", sdk.MessageRequest{Prompt: "Shared Agent", ToAgentIDs: []string{ownSharedAgent.ID}}, 201)
 }

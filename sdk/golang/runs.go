@@ -29,6 +29,23 @@ type Run struct {
 	UpdatedAt       int64           `json:"updated_at"`
 }
 
+// AgentRun lists a single run without its output, events or credentials.
+type AgentRun struct {
+	ID                string `json:"id"`
+	ConversationID    string `json:"conversation_id"`
+	ConversationTitle string `json:"conversation_title"`
+	FirstMessageID    string `json:"first_message_id"`
+	Harness           string `json:"harness"`
+	Status            string `json:"status" enum:"running,waiting,completed,failed,cancelled"`
+	CreatedAt         int64  `json:"created_at"`
+}
+
+func (c *Client) RecentAgentRuns(ctx context.Context, as, agentID string) ([]AgentRun, error) {
+	var out []AgentRun
+	err := c.do(ctx, as, "GET", "/api/agents/"+esc(agentID)+"/runs", nil, &out)
+	return out, err
+}
+
 // RunInput is an immutable Client-accepted input, not a pending delivery.
 type RunInput struct {
 	RunID     string `json:"run_id"`

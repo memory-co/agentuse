@@ -37,6 +37,15 @@ export function useAgent(id: string, placeholderData?: Agent) {
   });
 }
 
+export function useRecentAgentRuns(id: string) {
+  return useQuery({
+    queryKey: ['agent-runs', id],
+    queryFn: ({ signal }) => apiData(api.GET('/api/agents/{id}/runs', { params: { path: { id } }, signal })),
+    // A workspace reader need not receive this conversation's inbox notifications.
+    refetchInterval: 15_000,
+  });
+}
+
 export function useAgentVersions(id: string) {
   return useQuery({
     queryKey: versionsKey(id),

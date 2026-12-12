@@ -48,7 +48,7 @@ func TestConversationMembershipAndInbox(t *testing.T) {
 			t.Fatalf("inbox entry: %+v, want %s unread=%v", rows[0], id, unread)
 		}
 	}
-	status(bob, "GET", path, nil, 404)
+	status(bob, "GET", path, nil, 200)
 	inbox(alice, 1, false)
 	inbox(bob, 0, false)
 	inbox(admin, 0, false)
@@ -116,8 +116,11 @@ func TestConversationMembershipAndInbox(t *testing.T) {
 	status(alice, "DELETE", memberPath, nil, 204)
 	waitFor("conversation_members")
 	inbox(bob, 0, false)
-	status(bob, "GET", path, nil, 404)
-	status(bob, "GET", attachment.DownloadPath, nil, 404)
+	status(bob, "GET", path, nil, 200)
+	status(bob, "GET", attachment.DownloadPath, nil, 200)
+	status(bob, "DELETE", path+"/attachments/"+attachment.ID, nil, 404)
+	status(bob, "DELETE", path+"/files/"+attachment.RelativePath, nil, 404)
+	status(bob, "GET", attachment.DownloadPath, nil, 200)
 	status(bob, "POST", path+"/messages", sdk.MessageRequest{Prompt: "After removal"}, 404)
 
 	status(alice, "PUT", memberPath, nil, 204)

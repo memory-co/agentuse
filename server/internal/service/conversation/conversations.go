@@ -32,12 +32,16 @@ func (s *Service) insertMessage(ctx context.Context, tx *gorm.DB, conversationID
 }
 
 func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string) (sdk.Conversation, error) {
-	return s.lookupConversation(ctx, q, u, id, true)
+	return s.lookupConversation(ctx, q, u, id, false)
 }
 
-func (s *Service) lookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string, allowLinkedReader bool) (sdk.Conversation, error) {
+func (s *Service) lookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string, requireMember bool) (sdk.Conversation, error) {
 	var row sdk.Conversation
-	err := readableConversations(ctx, q, u, allowLinkedReader).Where("conversations.id=?", id).Take(&row).Error
+	query := conversationQuery(ctx, q).Where("conversations.id=?", id)
+	if requireMember && !u.IsAdmin() {
+		query = query.Where(database.ConversationMembership, u.ID)
+	}
+	err := query.Take(&row).Error
 	return row, database.RecordError(err)
 }
 
@@ -47,7 +51,7 @@ func (s *Service) GetConversation(ctx context.Context, u sdk.User, id string) (s
 
 // ListConversations lists visible top-level conversations.
 func (s *Service) ListConversations(ctx context.Context, u sdk.User, limit int) ([]sdk.Conversation, error) {
-	q := readableConversations(ctx, s.DB, u, true).Where("parent_conversation_id IS NULL")
+	q := conversationQuery(ctx, s.DB).Where("parent_conversation_id IS NULL")
 	return listConversations(q, limit)
 }
 
@@ -56,7 +60,7 @@ func (s *Service) ListChildren(ctx context.Context, u sdk.User, parent string, l
 	if _, err := s.GetConversation(ctx, u, parent); err != nil {
 		return nil, err
 	}
-	q := conversationQuery(ctx, s.DB).Where("conversations.workspace_id=? AND parent_conversation_id=?", workspace.ID(ctx), parent)
+	q := conversationQuery(ctx, s.DB).Where("parent_conversation_id=?", parent)
 	return listConversations(q, limit)
 }
 
@@ -339,7 +343,7 @@ func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation stri
 		return sdk.Reply{}, err
 	}
 	defer tx.Rollback()
-	ss, err := s.lookupConversation(ctx, tx, u, conversation, false)
+	ss, err := s.lookupConversation(ctx, tx, u, conversation, true)
 	if err != nil {
 		return sdk.Reply{}, err
 	}
@@ -383,7 +387,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		if err != nil {
 			return sdk.Reply{}, err
 		}
-		if _, err = s.lookupConversation(ctx, tx, recipient, ss.ID, false); err != nil {
+		if _, err = s.lookupConversation(ctx, tx, recipient, ss.ID, true); err != nil {
 			return sdk.Reply{}, err
 		}
 	}

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { SavedViewPage, useListView } from '@/components/SavedViewPage';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { agentHref, navigate } from '@/lib/workspace';
+import { runSummaryStyles } from '@/components/runStatus';
+import { agentHref, navigate, workspaceHref } from '@/lib/workspace';
 import { useFilterPeople } from '@/services/users';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowUpRight, History, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,9 +15,9 @@ import { RuntimePicker, type RuntimeOptions } from '@/components/RuntimePicker';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import type { Agent, AgentVersion, User, Device, AssetRef } from '@/lib/types';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { useAgent, useAgents, useAgentVersions, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
+import { useAgent, useAgents, useAgentVersions, useRecentAgentRuns, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
 import { useDevices } from '@/services/devices';
 import { useAssets, useAssetVersions } from '@/services/assets';
 
@@ -44,6 +45,39 @@ function RuntimeFields({ row, onChange, options, label }: {
     <Input aria-label={`${label} · ${t('run.model')}`} placeholder={t('agents.optionalModel')}
       value={row.model} onChange={event => onChange({ ...row, model: event.target.value })} />
   </div>;
+}
+
+function RecentRuns({ agentID }: { agentID: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const runs = useRecentAgentRuns(agentID);
+  const time = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return <aside className="min-w-0 border-t pt-5 text-sm @min-[56rem]:border-t-0 @min-[56rem]:border-l @min-[56rem]:pt-0 @min-[56rem]:pl-5">
+    <h2 className="mb-2 flex h-8 items-center gap-2 font-semibold"><History className="size-4 text-muted-foreground" />{t('agents.recentRuns')}</h2>
+    {runs.isPending ? <Loading variant="list" /> : runs.isError ? <ErrorState error={runs.error} />
+      : !runs.data.length ? <p className="text-muted-foreground">{t('agents.noRuns')}</p>
+      : <ol className="divide-y">{runs.data.map(run => {
+        const { Icon, className } = runSummaryStyles[run.status];
+        const title = run.conversation_title || t('agents.untitled');
+        const started = new Date(run.created_at * 1000);
+        const href = workspaceHref('/explorer/conversations/' + encodeURIComponent(run.conversation_id) + '?message=' + encodeURIComponent(run.first_message_id));
+        return <li key={run.id}>
+          <a href={href} target="_blank" rel="noopener noreferrer" title={title + ' · ' + t('agents.openRun')}
+            className="group -mx-2 grid gap-1.5 rounded-lg px-2 py-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="flex min-w-0 items-center justify-between gap-2 font-medium">
+              <span className="truncate">{title}</span>
+              <ArrowUpRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+              <span className="sr-only">{t('agents.openRun')}</span>
+            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span className={cn('inline-flex items-center gap-1 rounded', className)}><Icon className="size-3.5" />{t(`run.status.${run.status}`)}</span>
+              <span className="min-w-0 flex-1 truncate" title={run.harness}>{run.harness}</span>
+              <time dateTime={started.toISOString()} className="tabular-nums">{time.format(started)}</time>
+            </span>
+          </a>
+        </li>;
+      })}</ol>}
+  </aside>;
 }
 
 function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] }) {
@@ -268,11 +302,16 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
       results={agents.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}
       detailLabel={agent?.name || id} onClose={exit}
       detail={id ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
-        : agent && <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-          {deviceStatus}
-          {me.role === 'admin' || agent.user_id === me.id
-            ? <AgentEditor key={agent.id} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
-            : <AgentOverview agent={agent} devices={devices.data} />}
+        : agent && <div className="@container min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+          <div className="grid grid-cols-1 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,48rem)_minmax(18rem,1fr)]">
+            <div className="min-w-0">
+              {deviceStatus}
+              {me.role === 'admin' || agent.user_id === me.id
+                ? <AgentEditor key={agent.id} agent={agent} userID={me.id} names={people.names} devices={devices.data} onClose={exit} />
+                : <AgentOverview agent={agent} devices={devices.data} />}
+            </div>
+            <RecentRuns agentID={agent.id} />
+          </div>
         </div> : undefined}>
       {people.error && <ErrorState error={people.error} />}
       {agents.isPending ? <Loading variant="list" /> : agents.isError ? <ErrorState error={agents.error} /> : !rows.length

@@ -20,8 +20,3 @@ const FileUseBlobJoin = `JOIN file storage_file ON storage_file.workspace_id=f.w
 const ConversationMembership = `EXISTS (SELECT 1 FROM conversation_member cm
 	JOIN workspace_members wm ON wm.workspace_id=cm.workspace_id AND wm.user_id=cm.user_id
 	WHERE cm.workspace_id=conversations.workspace_id AND cm.conversation_id=COALESCE(conversations.parent_conversation_id,conversations.id) AND cm.user_id=?)`
-
-// ConversationLinkedItem is evaluated against the conversation root.
-const ConversationLinkedItem = `EXISTS (SELECT 1 FROM issues i
-	WHERE i.workspace_id=conversations.workspace_id AND i.deleted_at IS NULL
-	AND i.conversation_id=COALESCE(conversations.parent_conversation_id,conversations.id))`

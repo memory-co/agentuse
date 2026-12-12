@@ -105,8 +105,17 @@ func TestConversationFileReadsEnforceBusinessAccess(t *testing.T) {
 		t.Fatal(string(data), size, err)
 	}
 	stranger, token := f.e.user("stranger", sdk.RoleUser)
+	reader := conversationservice.AttachmentAccess{User: stranger, Token: token}
+	stream, _, err = f.e.st.ConversationService.OpenConversationFile(ctx, reader, f.conversation.ID, path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.Close()
+	if _, err = f.e.st.ConversationService.DeleteConversationFile(ctx, reader, f.conversation.ID, path, nil); !errors.Is(err, database.ErrNotFound) {
+		t.Fatal("reader deleted file", err)
+	}
 	for _, access := range []conversationservice.AttachmentAccess{
-		{User: stranger, Token: token},
+		{User: stranger, Token: f.token},
 		{DeviceID: f.d.ID, Token: f.key}, // No message has been delivered to this device.
 	} {
 		if stream, _, err := f.e.st.ConversationService.OpenConversationFile(ctx, access, f.conversation.ID, path, 0); !errors.Is(err, database.ErrNotFound) && !errors.Is(err, conversationservice.ErrAttachmentUnauthorized) {
