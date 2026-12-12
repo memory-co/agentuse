@@ -12,6 +12,7 @@ import (
 
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/proxywire"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	"github.com/memory-co/agentuse/server/internal/service/file"
@@ -163,6 +164,11 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		op.Responses[strconv.Itoa(status)] = jsonResponse(status, output)
 		if input != nil {
 			op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: schema(input)}}}
+		}
+		// SDKs use the same DTO routes as the CLI. Keep the namespace mapping
+		// here so generators never maintain their own list of scoped resources.
+		if strings.HasPrefix(op.Path, "/api/workspaces") {
+			op.Extensions = map[string]any{"x-agentuse-resource-path": workspace.ResourcePath("", op.Path)}
 		}
 		api.OpenAPI().AddOperation(op)
 		switch tag {
@@ -475,6 +481,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	for _, item := range scopedOperations {
 		op := *item.operation
 		op.Path = "/api/workspaces/{workspace_id}" + strings.TrimPrefix(op.Path, "/api")
+		item.operation.Extensions = map[string]any{"x-agentuse-resource-path": workspace.ResourcePath("", strings.Replace(op.Path, "{workspace_id}", "{namespace}", 1))}
 		op.OperationID = "workspace-" + op.OperationID
 		if strings.HasPrefix(item.path, "/api/issues") {
 			op.Description += " 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。"

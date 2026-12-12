@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-// agentuse HTTP API 的薄封装，用 Node 18+ 自带的 fetch,没有依赖。接口见 docs/server/conversations.md。
+import { API } from "./generated.js";
+export { API, VERSION } from "./generated.js";
 
 export const USER_HEADER = "X-Agentuse-User";
 
-// 非 2xx 响应。status 是 HTTP 状态码,message 是响应里的 error。
 export class AgentuseError extends Error {
   constructor(status, message) {
     super(`agentuse: ${status} ${message}`);
@@ -12,17 +12,35 @@ export class AgentuseError extends Error {
   }
 }
 
-const q = encodeURIComponent;
-function accessPath(resource, id) {
-  if (!["agents", "devices", "assets", "pages", "deviceports"].includes(resource)) {
-    throw new TypeError("unsupported access resource");
+function parameter(key, value) {
+  const parts = key === "path" ? String(value).split("/") : [String(value)];
+  if (value == null || parts.some((part) => !part || part === "." || part === "..")) {
+    throw new TypeError(`Invalid path parameter ${key}`);
   }
-  return `/api/${resource}/${q(id)}/access`;
+  return parts.map(encodeURIComponent).join("/");
 }
 
-// agentuse 客户端，不带状态，可以全局共用一个。token 是 admin 令牌(服务密钥),只能放在网站后端。
-// 除了用户管理，每个方法第一个参数是网站的 user id,请求带 X-Agentuse-User
-// 按那个用户的身份执行;传 null 就是 admin 本身。
+async function* multipart(boundary, { file: { filename, stream }, ...fields }) {
+  for (const [key, value] of Object.entries(fields)) {
+    if (value != null)
+      yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`);
+  }
+  yield Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+  );
+  if (stream instanceof Uint8Array) yield stream;
+  else yield* typeof stream.stream === "function" ? stream.stream() : stream;
+  yield Buffer.from(`\r\n--${boundary}--\r\n`);
+}
+
+const accessResources = {
+  agents: "Agent",
+  devices: "Device",
+  assets: "Asset",
+  pages: "Page",
+  deviceports: "Deviceport",
+};
+
 export class Client {
   constructor({ baseUrl, token, source, namespace = "default", fetch: fetchImpl } = {}) {
     if (!baseUrl) throw new Error("agentuse: baseUrl is required");
@@ -33,25 +51,43 @@ export class Client {
     this._fetch = fetchImpl || globalThis.fetch;
   }
 
-  _path(path) {
-    return path.replace(/^\/api\/(agents|devices|assets|pages|deviceports|conversations|harnesses|issues|models)(?=[/?]|$)/,
-      (_, resource) => `/apis/agentuse.net/v1/namespaces/${q(this.namespace)}/${resource === "issues" ? "items" : resource}`);
+  api(user = null) {
+    return new API(this._request.bind(this, user));
   }
 
-  _sourceHeaders() {
-    if (!this.source) return {};
-    return {"X-Agentuse-Conversation": this.source.conversation_id, "X-Agentuse-Agent": this.source.agent_id, "X-Agentuse-Session": this.source.session_id, "X-Agentuse-Run": this.source.run_id};
-  }
-
-  async _request(method, path, user, body, extraHeaders = {}) {
-    const headers = { ...this._sourceHeaders(), ...extraHeaders, Authorization: `Bearer ${this.token}`, Accept: "application/vnd.agentuse.dto+json" };
+  async _request(user, method, route, { path, query, byteRange, body, raw, form, stream }) {
+    const params = { namespace: this.namespace, ...path };
+    const url = route.replace(/{(\w+)}/g, (_, key) => parameter(key, params[key]));
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(query || {})) {
+      if (value != null) search.set(key, String(value));
+    }
+    const headers = { Authorization: `Bearer ${this.token}`, Accept: "application/vnd.agentuse.dto+json" };
     if (user) headers[USER_HEADER] = user;
+    if (this.source) {
+      for (const key of ["Conversation", "Agent", "Session", "Run"]) {
+        headers[`X-Agentuse-${key}`] = this.source[`${key.toLowerCase()}_id`];
+      }
+    }
+    if (byteRange != null) headers.Range = byteRange;
     const init = { method, headers };
-    if (body !== undefined) {
+    if (form) {
+      if (!form.file.filename || /[\r\n"\/\\]/.test(form.file.filename)) throw new TypeError("invalid filename");
+      const boundary = "agentuse-" + randomBytes(24).toString("hex");
+      headers["Content-Type"] = `multipart/form-data; boundary=${boundary}`;
+      init.body = multipart(boundary, form);
+      init.duplex = "half";
+    } else if (raw != null) {
+      headers["Content-Type"] = "application/octet-stream";
+      init.body = raw;
+      init.duplex = "half";
+    } else if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
     }
-    const res = await this._fetch(this.baseUrl + this._path(path), init);
+    const suffix = search.toString();
+    const res = await this._fetch(this.baseUrl + url + (suffix ? "?" + suffix : ""), init);
+    if (stream && res.ok) return res;
     const text = await res.text();
     if (!res.ok) {
       let msg = text || res.statusText;
@@ -63,156 +99,222 @@ export class Client {
     return text ? JSON.parse(text) : undefined;
   }
 
-  // auth / users
-  me(user) { return this._request("GET", "/api/me", user); }
-  listUsers() { return this._request("GET", "/api/users"); }
-  createUser(user) { return this._request("POST", "/api/users", null, user); }
-  resetUserToken(userId) { return this._request("POST", `/api/users/${q(userId)}/token`); }
-
-  serverUpgrades({ cursor, limit } = {}) {
-    const params = new URLSearchParams();
-    if (cursor) params.set("cursor", cursor);
-    if (limit) params.set("limit", String(limit));
-    const query = params.toString();
-    return this._request("GET", `/api/upgrades${query ? `?${query}` : ""}`);
+  me(user) {
+    return this.api(user).getCurrentUser();
   }
-  latestServerRelease() { return this._request("GET", "/api/upgrades/latest"); }
-  startServerUpgrade() { return this._request("POST", "/api/upgrades"); }
-  getServerUpgrade(id) { return this._request("GET", `/api/upgrades/${q(id)}`); }
-
-  // harnesses
-  listHarnesses(user) { return this._request("GET", "/api/harnesses", user); }
+  listUsers() {
+    return this.api().listUsers();
+  }
+  createUser(body) {
+    return this.api().createUser({ body });
+  }
+  resetUserToken(id) {
+    return this.api().resetUserToken({ id });
+  }
+  serverUpgrades(options) {
+    return this.api().listServerUpgrades(options);
+  }
+  latestServerRelease() {
+    return this.api().latestServerRelease();
+  }
+  startServerUpgrade() {
+    return this.api().startServerUpgrade();
+  }
+  getServerUpgrade(id) {
+    return this.api().getServerUpgrade({ id });
+  }
+  listHarnesses(user) {
+    return this.api(user).listHarnesses();
+  }
 
   async getResourceAccess(user, resource, id) {
-    return (await this._request("GET", accessPath(resource, id), user)).access;
+    if (!Object.hasOwn(accessResources, resource)) throw new TypeError("unsupported access resource");
+    return (await this.api(user)[`get${accessResources[resource]}Access`]({ id })).access;
   }
+
   async setResourceAccess(user, resource, id, access) {
-    await this._request("PUT", accessPath(resource, id), user, { access });
+    if (!Object.hasOwn(accessResources, resource)) throw new TypeError("unsupported access resource");
+    await this.api(user)[`set${accessResources[resource]}Access`]({ id, body: { access } });
   }
 
-  // agents
-  listAgents(user) { return this._request("GET", "/api/agents", user); }
-  // { id?, name, device_id, harness, description? };id 全局唯一，不传时服务生成。
-  createAgent(user, agent) { return this._request("POST", "/api/agents", user, agent); }
-  getAgent(user, agentId) { return this._request("GET", `/api/agents/${q(agentId)}`, user); }
-  // 改名字、切换运行时、改说明:{ name?, device_id?, harness?, description? };device_id 和 harness 一起给。切换运行时只影响之后新建的会话。
-  publishAgentVersion(user, agentId, config) { return this._request("POST", `/api/agents/${q(agentId)}/versions`, user, config); }
-  listAgentVersions(user, agentId) { return this._request("GET", `/api/agents/${q(agentId)}/versions`, user); }
-  getAgentVersion(user, agentId, versionId) { return this._request("GET", `/api/agents/${q(agentId)}/versions/${q(versionId)}`, user); }
-  listAssets(user) { return this._request("GET", "/api/assets", user); }
-  listAssetVersions(user, assetId) { return this._request("GET", `/api/assets/${q(assetId)}/versions`, user); }
-  deleteAsset(user, assetId) { return this._request("DELETE", `/api/assets/${q(assetId)}`, user); }
-  async deleteAgent(user, agentId) { await this._request("DELETE", `/api/agents/${q(agentId)}`, user); }
-
-  // devices
-  listDevices(user) { return this._request("GET", "/api/devices", user); }
-  latestClientRelease(user) { return this._request("GET", "/api/devices/latest-release", user); }
-  upgradeDevice(user, deviceId) { return this._request("POST", `/api/devices/${q(deviceId)}/upgrade`, user); }
-  // 添加一台 device,返回的 setup_command 给用户复制到自己电脑上跑。
-  createDevice(user, name, access) { return this._request("POST", "/api/devices", user, { name, access }); }
-  resetDevice(user, deviceId) { return this._request("POST", `/api/devices/${q(deviceId)}/reset`, user); }
-  listRuntimeDevices(user) { return this._request("GET", "/api/devices/runtimes", user); }
-  setDeviceHarnessScope(user, deviceId, harness, scope) {
-    return this._request("PUT", `/api/devices/${q(deviceId)}/harnesses/${q(harness)}`, user, { scope });
+  listAgents(user) {
+    return this.api(user).listAgents();
   }
-  async deleteDevice(user, deviceId) { await this._request("DELETE", `/api/devices/${q(deviceId)}`, user); }
+  createAgent(user, body) {
+    return this.api(user).createAgent({ body });
+  }
+  getAgent(user, id) {
+    return this.api(user).getAgent({ id });
+  }
+  publishAgentVersion(user, id, body) {
+    return this.api(user).publishAgentVersion({ id, body });
+  }
+  listAgentVersions(user, id) {
+    return this.api(user).listAgentVersions({ id });
+  }
+  getAgentVersion(user, id, version_id) {
+    return this.api(user).getAgentVersion({ id, version_id });
+  }
+  deleteAgent(user, id) {
+    return this.api(user).deleteAgent({ id });
+  }
 
-  async _attachmentRequest(method, path, user, body, contentType) {
-    const headers = { ...this._sourceHeaders(), Authorization: `Bearer ${this.token}` };
-    if (user) headers[USER_HEADER] = user;
-    if (contentType) headers["Content-Type"] = contentType;
-    const res = await this._fetch(this.baseUrl + this._path(path), { method, headers, ...(body ? {body, duplex: "half"} : {}) });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new AgentuseError(res.status, data.error || res.statusText);
+  listDevices(user) {
+    return this.api(user).listDevices();
+  }
+  latestClientRelease(user) {
+    return this.api(user).latestClientRelease();
+  }
+  upgradeDevice(user, id) {
+    return this.api(user).upgradeDevice({ id });
+  }
+  createDevice(user, name, access) {
+    return this.api(user).createDevice({ body: { name, access } });
+  }
+  resetDevice(user, id) {
+    return this.api(user).resetDeviceSetup({ id });
+  }
+  listRuntimeDevices(user) {
+    return this.api(user).listRuntimeDevices();
+  }
+  setDeviceHarnessScope(user, id, harness, scope) {
+    return this.api(user).setDeviceHarnessScope({ id, harness, body: { scope } });
+  }
+  deleteDevice(user, id) {
+    return this.api(user).deleteDevice({ id });
+  }
+
+  async publishAsset(user, id, base_version, stream, { filename, kind = "file", name, description, access, code }) {
+    const file = { filename, stream };
+    if (id) {
+      if (access !== undefined) throw new TypeError("access is only supported on creation");
+      return this.api(user).publishAssetVersion({ id, base_version, file });
     }
-    return res;
+    return this.api(user).uploadAsset({ file, kind, name, description, access: JSON.stringify(access), code });
   }
-  async publishAsset(user, assetId, baseVersion, stream, { filename, kind = "file", name, description, access, code }) {
-    if (!filename || /[\r\n"\/\\]/.test(filename)) throw new Error("invalid filename");
-    if (assetId && access !== undefined) throw new TypeError("access is only supported on creation");
-    const fields = assetId ? { base_version: baseVersion } : { kind, name, description, access: JSON.stringify(access), code };
-    const boundary = "agentuse-" + randomBytes(24).toString("hex");
-    async function* body() {
-      for (const [key, value] of Object.entries(fields)) {
-        if (value != null) yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`);
-      }
-      yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`);
-      const source = typeof stream.stream === "function" ? stream.stream() : stream;
-      for await (const chunk of source) yield chunk;
-      yield Buffer.from(`\r\n--${boundary}--\r\n`);
+  listAssets(user) {
+    return this.api(user).listAssets();
+  }
+  getAsset(user, id) {
+    return this.api(user).getAsset({ id });
+  }
+  listAssetVersions(user, id) {
+    return this.api(user).listAssetVersions({ id });
+  }
+  getAssetVersion(user, id, version) {
+    return this.api(user).getAssetVersion({ id, version });
+  }
+  downloadAssetVersion(user, id, version) {
+    return this.api(user).downloadAssetVersion({ id, version });
+  }
+  deleteAsset(user, id) {
+    return this.api(user).deleteAsset({ id });
+  }
+  uploadAttachment(user, id, filename, stream) {
+    return this.api(user).uploadAttachment({ id, file: { filename: "file", stream }, filename });
+  }
+  listAttachments(user, id, { limit, cursor } = {}) {
+    return this.api(user).listAttachments({ id, limit, cursor });
+  }
+  getAttachment(user, id, attachment_id) {
+    return this.api(user).getAttachment({ id, attachment_id });
+  }
+  downloadAttachment(user, id, attachment_id) {
+    return this.api(user).downloadAttachment({ id, attachment_id });
+  }
+  deleteAttachment(user, id, attachment_id) {
+    return this.api(user).deleteAttachment({ id, attachment_id });
+  }
+
+  listConversations(user) {
+    return this.api(user).listConversations();
+  }
+  createConversation(user, body = {}) {
+    return this.api(user).createConversation({ body });
+  }
+  sendMessage(user, id, body) {
+    return this.api(user).sendMessage({ id, body });
+  }
+  getConversationRound(user, id, round) {
+    return this.api(user).getConversation({ id, round });
+  }
+  getConversation(user, id) {
+    return this.api(user).getConversation({ id });
+  }
+  deleteConversation(user, id) {
+    return this.api(user).deleteConversation({ id });
+  }
+  resolveConversation(user, id) {
+    return this.api(user).resolveConversation({ id });
+  }
+  reopenConversation(user, id) {
+    return this.api(user).reopenConversation({ id });
+  }
+  getRun(user, id, run_id) {
+    return this.api(user).getRun({ id, run_id });
+  }
+  cancelRun(user, id, run_id) {
+    return this.api(user).cancelRun({ id, run_id });
+  }
+  replyRunRequest(user, id, run_id, request_id, answer) {
+    return this.api(user).answerRunRequest({ id, run_id, request_id, body: { answer } });
+  }
+  listConversationExecutors(id) {
+    return this.api().listConversationExecutors({ id });
+  }
+  listChildren(user, parent_conversation_id) {
+    return this.api(user).listConversations({ parent_conversation_id });
+  }
+  deleteConversationTree(user, id) {
+    return this.api(user).deleteConversation({ id, recursive: true });
+  }
+  async waitRun(user, conversation, run, { interval = 2000, timeout, returnOnWaiting = false } = {}) {
+    const start = Date.now();
+    for (;;) {
+      const d = await this.getRun(user, conversation, run);
+      if (
+        ["completed", "failed", "cancelled"].includes(d.run.status) ||
+        (returnOnWaiting && d.run.status === "waiting")
+      )
+        return d;
+      if (timeout != null && Date.now() - start >= timeout) throw new Error("agentuse: waitRun timed out");
+      await new Promise((r) => setTimeout(r, interval));
     }
-    const path = assetId ? `/api/assets/${q(assetId)}/versions` : "/api/assets/upload";
-    return (await this._attachmentRequest("POST", path, user, body(), `multipart/form-data; boundary=${boundary}`)).json();
   }
-  getAsset(user, assetId) { return this._request("GET", `/api/assets/${q(assetId)}`, user); }
-  getAssetVersion(user, assetId, version) { return this._request("GET", `/api/assets/${q(assetId)}/versions/${q(version)}`, user); }
-  downloadAssetVersion(user, assetId, version) { return this._attachmentRequest("GET", `/api/assets/${q(assetId)}/versions/${q(version)}/content`, user); }
-  async uploadAttachment(user, conversationId, filename, stream) {
-    const boundary = "agentuse-" + randomBytes(24).toString("hex");
-    async function* body() {
-      yield Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="filename"\r\n\r\n${filename}\r\n--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="file"\r\nContent-Type: application/octet-stream\r\n\r\n`);
-      const source = typeof stream.stream === "function" ? stream.stream() : stream;
-      for await (const chunk of source) yield chunk;
-      yield Buffer.from(`\r\n--${boundary}--\r\n`);
+  async waitMessageRuns(user, conversation, message, { interval = 2000, timeout } = {}) {
+    const start = Date.now();
+    for (;;) {
+      const d = await this.getConversation(user, conversation);
+      const m = d.messages.find((x) => x.id === message);
+      const runs = new Map(d.runs.map((r) => [r.id, r]));
+      if (
+        m &&
+        m.to_agent_ids.every((agent) => {
+          const error = m.agent_errors?.[agent];
+          if (error && !error.uncertain) return true;
+          return d.run_inputs.some(
+            (input) =>
+              input.message_id === message &&
+              runs.get(input.run_id)?.agent_id === agent &&
+              ["completed", "failed", "cancelled"].includes(runs.get(input.run_id).status),
+          );
+        })
+      )
+        return d;
+      if (timeout != null && Date.now() - start >= timeout) throw new Error("agentuse: waitMessageRuns timed out");
+      await new Promise((r) => setTimeout(r, interval));
     }
-    const res = await this._attachmentRequest("POST", `/api/conversations/${q(conversationId)}/attachments`, user, body(), `multipart/form-data; boundary=${boundary}`);
-    return res.json();
   }
-  listAttachments(user, conversationId, {limit, cursor} = {}) {
-    const params = new URLSearchParams();
-    if (limit !== undefined) params.set("limit", limit);
-    if (cursor) params.set("cursor", cursor);
-    return this._request("GET", `/api/conversations/${q(conversationId)}/attachments?${params}`, user);
-  }
-  getAttachment(user, conversationId, id) { return this._request("GET", `/api/conversations/${q(conversationId)}/attachments/${q(id)}`, user); }
-  downloadAttachment(user, conversationId, id) { return this._attachmentRequest("GET", `/api/conversations/${q(conversationId)}/attachments/${q(id)}/content`, user); }
-  deleteAttachment(user, conversationId, id) { return this._request("DELETE", `/api/conversations/${q(conversationId)}/attachments/${q(id)}`, user); }
-
-  // conversations
-  listConversations(user) { return this._request("GET", "/api/conversations", user); }
-  // 创建共享会话，可带首条消息与 to_agent_ids、to_user_ids。
-  createConversation(user, req) { return this._request("POST", "/api/conversations", user, req); }
-  // 保存显式收件人的共享消息；实际 run/input 关联在 Client accepted 后出现在会话详情中。
-  sendMessage(user, conversationId, req) { return this._request("POST", `/api/conversations/${q(conversationId)}/messages`, user, req); }
-  // → { conversation, messages, runs, run_inputs, questions, events }
-  getConversationRound(user, conversationId, round) { return this._request("GET", `/api/conversations/${q(conversationId)}?round=${q(round)}`, user); }
-  getConversation(user, conversationId) { return this._request("GET", `/api/conversations/${q(conversationId)}`, user); }
-  // 回答 harness 的提问(会话 waiting 时):answers 是 { 问题: 答案 },多选用 ", " 拼起来。已答过或过期抛 409。
-  async deleteConversation(user, conversationId) { await this._request("DELETE", `/api/conversations/${q(conversationId)}`, user); }
-  // 把 idle 的会话标记为已完成;再发消息就重新打开。
-  resolveConversation(user, conversationId) { return this._request("POST", `/api/conversations/${q(conversationId)}/resolve`, user); }
-  reopenConversation(user, conversationId) { return this._request("POST", `/api/conversations/${q(conversationId)}/reopen`, user); }
-
-  getRun(user, conversation, run) { return this._request("GET", `/api/conversations/${q(conversation)}/runs/${q(run)}`, user); }
-  cancelRun(user, conversation, run) { return this._request("POST", `/api/conversations/${q(conversation)}/runs/${q(run)}/cancel`, user); }
-  replyRunRequest(user, conversation, run, request, answer) { return this._request("POST", `/api/conversations/${q(conversation)}/runs/${q(run)}/requests/${q(request)}/reply`, user, {answer}); }
-  async waitRun(user, conversation, run, {interval=2000, timeout, returnOnWaiting=false}={}) {
-    const start=Date.now();
-    for (;;) { const d=await this.getRun(user,conversation,run); if (["completed","failed","cancelled"].includes(d.run.status) || (returnOnWaiting && d.run.status==="waiting")) return d;
-      if (timeout!=null && Date.now()-start>=timeout) throw new Error("agentuse: waitRun timed out"); await new Promise(r=>setTimeout(r,interval)); }
-  }
-  async waitMessageRuns(user, conversation, message, {interval=2000,timeout}={}) {
-    const start=Date.now();
-    for (;;) { const d=await this.getConversation(user,conversation); const m=d.messages.find(x=>x.id===message);
-      const runs=new Map(d.runs.map(r=>[r.id,r]));
-      if (m && m.to_agent_ids.every(agent=>{
-        const error=m.agent_errors?.[agent];
-        if (error && !error.uncertain) return true;
-        return d.run_inputs.some(input=>input.message_id===message && runs.get(input.run_id)?.agent_id===agent && ["completed","failed","cancelled"].includes(runs.get(input.run_id).status));
-      })) return d;
-      if (timeout!=null && Date.now()-start>=timeout) throw new Error("agentuse: waitMessageRuns timed out"); await new Promise(r=>setTimeout(r,interval)); }
-  }
-
-  listConversationExecutors(conversationId) { return this._request("GET", `/api/conversations/${q(conversationId)}/executors`, ""); }
-  listChildren(user, parentId) { return this._request("GET", `/api/conversations?parent_conversation_id=${q(parentId)}`, user); }
-  async deleteConversationTree(user, conversationId) { await this._request("DELETE", `/api/conversations/${q(conversationId)}?recursive=true`, user); }
 
   async waitConversation(user, conversationId, { interval = 2000, timeout, returnOnWaiting = false } = {}) {
     const deadline = timeout === undefined ? Infinity : Date.now() + timeout;
     for (;;) {
       const detail = await this.getConversation(user, conversationId);
-      if (["idle", "resolved"].includes(detail.conversation.status) || (detail.conversation.status === "waiting" && (returnOnWaiting))) return detail;
+      if (
+        ["idle", "resolved"].includes(detail.conversation.status) ||
+        (detail.conversation.status === "waiting" && returnOnWaiting)
+      )
+        return detail;
       if (Date.now() >= deadline) {
         throw new Error(`agentuse: conversation ${conversationId} still ${detail.conversation.status}`);
       }

@@ -117,6 +117,9 @@ jobs:
         working-directory: server/frontend
         run: npm ci && npm run icons:check && npm run api:check && npm run build
 
+      - name: Check generated SDKs, TypeScript declarations and Server integration
+        run: make sdk-types sdk-test
+
       - name: Build local frontend
         working-directory: client/frontend
         run: npm ci && npm run build

@@ -1,145 +1,50 @@
-"""agentuse HTTP API 的薄封装，只用标准库。接口见 docs/server/conversations.md。"""
+"""Convenience methods over the generated AgentUse API."""
 
 import json
-import secrets
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
-from typing import TypedDict, Literal, Optional, List
+from functools import partial
 
-class _AttachmentOptional(TypedDict, total=False):
-    device_id: str
-    created_by_run_id: str
-    created_by_agent_id: str
+from ._http import USER_HEADER, AgentuseError, request
+from .api import (
+    API,
+    Attachment,
+    AttachmentPage,
+    ConversationRound,
+    Run,
+    RunDetail,
+    RunInput,
+    RunUsage,
+    ServerRelease,
+    ServerUpgrade,
+    ServerUpgradeState,
+    Upload,
+)
 
-
-class Attachment(_AttachmentOptional):
-    id: str
-    conversation_id: str
-    relative_path: str
-    version: int
-    filename: str
-    content_type: str
-    size_bytes: int
-    sha256: str
-    created_by: str
-    source: Literal["user", "device"]
-    created_at: int
-    download_path: str
-
-
-class AttachmentPage(TypedDict):
-    attachments: List[Attachment]
-    next_cursor: Optional[str]
-
-
-class RunUsage(TypedDict):
-    input_tokens: Optional[int]
-    output_tokens: Optional[int]
-    cache_read_tokens: Optional[int]
-    cache_write_tokens: Optional[int]
-
-
-class ServerUpgrade(TypedDict):
-    id: str
-    from_version: str
-    target_version: str
-    status: Literal["checking", "downloading", "prepared", "installing", "restarting", "succeeded", "failed", "unchanged"]
-    release_url: str
-    downloaded_bytes: int
-    total_bytes: int
-    error: str
-    requested_by: str
-    created_at: int
-    updated_at: int
-    completed_at: Optional[int]
-
-
-class ServerUpgradeState(TypedDict):
-    current_version: str
-    platform: str
-    supported: bool
-    reason: str
-    active: Optional[ServerUpgrade]
-    upgrades: List[ServerUpgrade]
-    next_cursor: Optional[str]
-
-
-class ServerRelease(TypedDict):
-    version: str
-    current_version: str
-    available: bool
-    url: str
-    notes: str
-    published_at: str
-
-
-class Run(TypedDict, total=False):
-    id: str
-    conversation_id: str
-    first_message_id: str
-    agent_id: str
-    agent_version_id: str
-    device_id: str
-    session_id: str
-    harness: str
-    harness_revision: str
-    model: Optional[str]
-    usage: Optional[RunUsage]
-    status: Literal["running", "waiting", "completed", "failed", "cancelled"]
-    result_message_id: str
-    output: str
-    error: str
-    result: dict
-    created_at: int
-    updated_at: int
-
-class RunInput(TypedDict):
-    run_id: str
-    input_id: str
-    message_id: str
-    created_at: int
-
-class _RoundOptional(TypedDict, total=False):
-    end_message_seq: int
-    finished_at: int
-    parent_delivery: Literal["pending", "delivered", "failed"]
-    parent_message_id: str
-    parent_delivery_error: str
-
-
-class ConversationRound(_RoundOptional):
-    conversation_id: str
-    seq: int
-    start_message_seq: int
-    created_at: int
-
-
-class RunDetail(TypedDict):
-    inputs: List[RunInput]
-    run: Run
-    events: List[dict]
-
-
-USER_HEADER = "X-Agentuse-User"
-
-
-class AgentuseError(Exception):
-    """非 2xx 响应。status 是 HTTP 状态码,message 是响应里的 error。"""
-
-    def __init__(self, status, message):
-        super().__init__(f"agentuse: {status} {message}")
-        self.status = status
-        self.message = message
+# Keep the original agentuse.client imports available to existing applications.
+__all__ = [
+    "API",
+    "USER_HEADER",
+    "AgentuseError",
+    "Attachment",
+    "AttachmentPage",
+    "Client",
+    "ConversationRound",
+    "Run",
+    "RunDetail",
+    "RunInput",
+    "RunUsage",
+    "ServerRelease",
+    "ServerUpgrade",
+    "ServerUpgradeState",
+    "Upload",
+]
 
 
 class Client:
     """agentuse 客户端，不带状态，可以全局共用一个。
 
-    token 是 admin 令牌(服务密钥),只能放在网站后端。
-    除了用户管理，每个方法第一个参数是网站的 user id,请求带 X-Agentuse-User
-    按那个用户的身份执行;传 None 就是 admin 本身。
+    令牌只应保存在后端。管理员可在支持代用户操作的接口上
+    传入已加入当前空间的用户 ID。None 表示以令牌持有人的身份执行。
     """
 
     def __init__(self, base_url, token, timeout=30, source=None, namespace="default"):
@@ -149,280 +54,275 @@ class Client:
         self.token = token
         self.timeout = timeout
 
-    def _path(self, path):
-        resource = path.split("?", 1)[0].split("/")[2]
-        if resource not in {"agents", "devices", "assets", "pages", "deviceports", "conversations", "harnesses", "issues", "models"}:
-            return path
-        suffix = path[len("/api/") + len(resource):]
-        if resource == "issues":
-            resource = "items"
-        return f"/apis/agentuse.net/v1/namespaces/{_q(self.namespace)}/{resource}{suffix}"
-
-    def _source_headers(self):
-        if self.source is None:
-            return {}
-        return {"X-Agentuse-Conversation": self.source["conversation_id"], "X-Agentuse-Agent": self.source["agent_id"], "X-Agentuse-Session": self.source["session_id"], "X-Agentuse-Run": self.source["run_id"]}
-
-    def _request(self, method, path, user=None, body=None, extra_headers=None):
-        headers = {**self._source_headers(), **(extra_headers or {}), "Authorization": f"Bearer {self.token}", "Accept": "application/vnd.agentuse.dto+json"}
-        if user:
-            headers[USER_HEADER] = user
-        data = None
-        if body is not None:
-            data = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(self.base_url + self._path(path), data=data, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                raw = resp.read()
-        except urllib.error.HTTPError as e:
-            raw = e.read()
-            try:
-                msg = json.loads(raw).get("error") or e.reason
-            except ValueError:
-                msg = raw.decode(errors="replace") or e.reason
-            raise AgentuseError(e.code, msg) from None
-        return json.loads(raw) if raw else None
+    def api(self, user=None) -> API:
+        """Bind the generated operations to this namespace and an optional existing member."""
+        return API(partial(request, self, user))
 
     # auth / users
 
     def me(self, user):
-        return self._request("GET", "/api/me", user)
+        return self.api(user).get_current_user()
 
     def list_users(self):
-        return self._request("GET", "/api/users")
+        return self.api().list_users()
 
     def create_user(self, name, email, id=None, role=None):
-        return self._request("POST", "/api/users", None, _drop_none(id=id, name=name, email=email, role=role))
+        return self.api().create_user(body=_drop_none(id=id, name=name, email=email, role=role))
 
     def reset_user_token(self, user_id):
-        return self._request("POST", f"/api/users/{_q(user_id)}/token")
+        return self.api().reset_user_token(id=user_id)
 
     def server_upgrades(self, cursor=None, limit=None) -> ServerUpgradeState:
-        query = urllib.parse.urlencode(_drop_none(cursor=cursor, limit=limit))
-        return self._request("GET", "/api/upgrades" + ("?" + query if query else ""))
+        return self.api().list_server_upgrades(cursor=cursor, limit=limit)
 
     def latest_server_release(self) -> ServerRelease:
-        return self._request("GET", "/api/upgrades/latest")
+        return self.api().latest_server_release()
 
     def start_server_upgrade(self) -> ServerUpgrade:
-        return self._request("POST", "/api/upgrades")
+        return self.api().start_server_upgrade()
 
     def get_server_upgrade(self, upgrade_id) -> ServerUpgrade:
-        return self._request("GET", f"/api/upgrades/{_q(upgrade_id)}")
+        return self.api().get_server_upgrade(id=upgrade_id)
 
     # harnesses
 
     def list_harnesses(self, user):
-        return self._request("GET", "/api/harnesses", user)
+        return self.api(user).list_harnesses()
 
-    @staticmethod
-    def _access_path(resource, resource_id):
+    def _access_method(self, user, resource, action):
         if resource not in {"agents", "devices", "assets", "pages", "deviceports"}:
             raise ValueError("unsupported access resource")
-        return f"/api/{resource}/{_q(resource_id)}/access"
+        return getattr(self.api(user), f"{action}_{resource[:-1]}_access")
 
     def get_resource_access(self, user, resource, resource_id):
-        return self._request("GET", self._access_path(resource, resource_id), user)["access"]
+        return self._access_method(user, resource, "get")(id=resource_id)["access"]
 
     def set_resource_access(self, user, resource, resource_id, access):
-        self._request("PUT", self._access_path(resource, resource_id), user, {"access": access})
+        self._access_method(user, resource, "set")(id=resource_id, body={"access": access})
 
     # agents
 
     def list_agents(self, user):
-        return self._request("GET", "/api/agents", user)
+        return self.api(user).list_agents()
 
-    def create_agent(self, user, name, manager, executors, description=None, id=None, instructions="", assets=None, access=None):
+    def create_agent(
+        self,
+        user,
+        name,
+        manager,
+        executors,
+        description=None,
+        id=None,
+        instructions="",
+        assets=None,
+        access=None,
+    ):
         """id 全局唯一，不传时服务生成 ag_xxx。"""
-        return self._request(
-            "POST", "/api/agents", user, _drop_none(id=id, name=name, manager=manager, executors=executors, description=description, instructions=instructions, assets=assets or [], access=access)
+        return self.api(user).create_agent(
+            body=_drop_none(
+                id=id,
+                name=name,
+                manager=manager,
+                executors=executors,
+                description=description,
+                instructions=instructions,
+                assets=assets or [],
+                access=access,
+            )
         )
 
     def get_agent(self, user, agent_id):
-        return self._request("GET", f"/api/agents/{_q(agent_id)}", user)
+        return self.api(user).get_agent(id=agent_id)
 
     def publish_agent_version(self, user, agent_id, config):
-        return self._request("POST", f"/api/agents/{_q(agent_id)}/versions", user, config)
+        return self.api(user).publish_agent_version(id=agent_id, body=config)
 
     def list_agent_versions(self, user, agent_id):
-        return self._request("GET", f"/api/agents/{_q(agent_id)}/versions", user)
+        return self.api(user).list_agent_versions(id=agent_id)
 
     def get_agent_version(self, user, agent_id, version_id):
-        return self._request("GET", f"/api/agents/{_q(agent_id)}/versions/{_q(version_id)}", user)
+        return self.api(user).get_agent_version(id=agent_id, version_id=version_id)
 
     def list_assets(self, user):
-        return self._request("GET", "/api/assets", user)
+        return self.api(user).list_assets()
 
     def list_asset_versions(self, user, asset_id):
-        return self._request("GET", f"/api/assets/{_q(asset_id)}/versions", user)
+        return self.api(user).list_asset_versions(id=asset_id)
 
     def delete_asset(self, user, asset_id):
-        return self._request("DELETE", f"/api/assets/{_q(asset_id)}", user)
+        return self.api(user).delete_asset(id=asset_id)
 
     def delete_agent(self, user, agent_id):
-        self._request("DELETE", f"/api/agents/{_q(agent_id)}", user)
+        return self.api(user).delete_agent(id=agent_id)
 
     # devices
 
     def list_devices(self, user):
-        return self._request("GET", "/api/devices", user)
+        return self.api(user).list_devices()
 
     def latest_client_release(self, user):
-        return self._request("GET", "/api/devices/latest-release", user)
+        return self.api(user).latest_client_release()
 
     def upgrade_device(self, user, device_id):
-        return self._request("POST", f"/api/devices/{_q(device_id)}/upgrade", user)
+        return self.api(user).upgrade_device(id=device_id)
 
     def create_device(self, user, name=None, access=None):
         """添加一台 device,返回的 setup_command 给用户复制到自己电脑上跑。"""
-        return self._request("POST", "/api/devices", user, _drop_none(name=name, access=access))
+        return self.api(user).create_device(body=_drop_none(name=name, access=access))
 
     def reset_device(self, user, device_id):
-        return self._request("POST", f"/api/devices/{_q(device_id)}/reset", user)
+        return self.api(user).reset_device_setup(id=device_id)
 
     def list_runtime_devices(self, user):
-        return self._request("GET", "/api/devices/runtimes", user)
+        return self.api(user).list_runtime_devices()
 
     def set_device_harness_scope(self, user, device_id, harness, scope):
-        return self._request(
-            "PUT", f"/api/devices/{_q(device_id)}/harnesses/{_q(harness)}", user, {"scope": scope}
-        )
+        return self.api(user).set_device_harness_scope(id=device_id, harness=harness, body={"scope": scope})
 
     def delete_device(self, user, device_id):
-        self._request("DELETE", f"/api/devices/{_q(device_id)}", user)
-
-    def _attachment_request(self, method, path, user, body=None, content_type=None):
-        headers = {**self._source_headers(), "Authorization": f"Bearer {self.token}"}
-        if user:
-            headers[USER_HEADER] = user
-        if content_type:
-            headers["Content-Type"] = content_type
-        req = urllib.request.Request(self.base_url + self._path(path), data=body, headers=headers, method=method)
-        try:
-            return urllib.request.urlopen(req, timeout=self.timeout)
-        except urllib.error.HTTPError as e:
-            with e:
-                raw = e.read()
-            try:
-                msg = json.loads(raw).get("error") or e.reason
-            except ValueError:
-                msg = raw.decode(errors="replace") or e.reason
-            raise AgentuseError(e.code, msg) from None
+        return self.api(user).delete_device(id=device_id)
 
     def get_asset(self, user, asset_id):
-        return self._request("GET", f"/api/assets/{_q(asset_id)}", user)
+        return self.api(user).get_asset(id=asset_id)
 
     def get_asset_version(self, user, asset_id, version):
-        return self._request("GET", f"/api/assets/{_q(asset_id)}/versions/{_q(version)}", user)
+        return self.api(user).get_asset_version(id=asset_id, version=str(version))
 
-    def publish_asset(self, user, asset_id, base_version, stream, *, filename, kind="file",
-                      name=None, description=None, access=None):
+    def publish_asset(
+        self,
+        user,
+        asset_id,
+        base_version,
+        stream,
+        *,
+        filename,
+        kind="file",
+        name=None,
+        description=None,
+        access=None,
+    ):
         """Pass None for asset_id and base_version to create an asset."""
-        if not filename or any(c in filename for c in '\r\n"/\\'):
-            raise ValueError("invalid filename")
-        if asset_id and access is not None:
-            raise ValueError("access is only supported on creation")
-        fields = {"base_version": base_version} if asset_id else _drop_none(
-            kind=kind, name=name, description=description, access=json.dumps(access) if access is not None else None)
-        boundary = "agentuse-" + secrets.token_hex(24)
-
-        def body():
-            for key, value in fields.items():
-                yield (f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n').encode()
-            yield (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-                   'Content-Type: application/octet-stream\r\n\r\n').encode()
-            while True:
-                chunk = stream.read(65536)
-                if not chunk:
-                    break
-                yield chunk
-            yield f'\r\n--{boundary}--\r\n'.encode()
-        path = f"/api/assets/{_q(asset_id)}/versions" if asset_id else "/api/assets/upload"
-        with self._attachment_request("POST", path, user, body(), f"multipart/form-data; boundary={boundary}") as resp:
-            return json.load(resp)
+        upload = Upload(filename, stream)
+        if asset_id:
+            if access is not None:
+                raise ValueError("access is only supported on creation")
+            return self.api(user).publish_asset_version(id=asset_id, base_version=base_version, file=upload)
+        return self.api(user).upload_asset(
+            file=upload,
+            kind=kind,
+            name=name,
+            description=description,
+            access=json.dumps(access) if access is not None else None,
+        )
 
     def download_asset_version(self, user, asset_id, version):
         """Returns a response stream that the caller must close."""
-        return self._attachment_request("GET", f"/api/assets/{_q(asset_id)}/versions/{_q(version)}/content", user)
+        return self.api(user).download_asset_version(id=asset_id, version=str(version))
 
     def upload_attachment(self, user, conversation_id, filename, stream) -> Attachment:
         """Stream a binary file object without buffering it in memory."""
-        boundary = "agentuse-" + secrets.token_hex(24)
-        def body():
-            yield (f'--{boundary}\r\nContent-Disposition: form-data; name="filename"\r\n\r\n'
-                   f'{filename}\r\n--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="file"\r\n'
-                   'Content-Type: application/octet-stream\r\n\r\n').encode()
-            while True:
-                chunk = stream.read(65536)
-                if not chunk:
-                    break
-                yield chunk
-            yield f'\r\n--{boundary}--\r\n'.encode()
-        with self._attachment_request("POST", f"/api/conversations/{_q(conversation_id)}/attachments", user,
-                                      body(), f"multipart/form-data; boundary={boundary}") as resp:
-            return json.load(resp)
+        return self.api(user).upload_attachment(
+            id=conversation_id, file=Upload("file", stream), filename=filename
+        )
 
     def list_attachments(self, user, conversation_id, limit=None, cursor=None) -> AttachmentPage:
-        query = urllib.parse.urlencode(_drop_none(limit=limit, cursor=cursor))
-        return self._request("GET", f"/api/conversations/{_q(conversation_id)}/attachments?{query}", user)
+        return self.api(user).list_attachments(id=conversation_id, cursor=cursor, limit=limit)
 
     def get_attachment(self, user, conversation_id, attachment_id) -> Attachment:
-        return self._request("GET", f"/api/conversations/{_q(conversation_id)}/attachments/{_q(attachment_id)}", user)
+        return self.api(user).get_attachment(id=conversation_id, attachment_id=attachment_id)
 
     def download_attachment(self, user, conversation_id, attachment_id):
         """Return a response stream. Use it as a context manager or close it."""
-        return self._attachment_request("GET", f"/api/conversations/{_q(conversation_id)}/attachments/{_q(attachment_id)}/content", user)
+        return self.api(user).download_attachment(id=conversation_id, attachment_id=attachment_id)
 
     def delete_attachment(self, user, conversation_id, attachment_id):
-        self._request("DELETE", f"/api/conversations/{_q(conversation_id)}/attachments/{_q(attachment_id)}", user)
+        return self.api(user).delete_attachment(id=conversation_id, attachment_id=attachment_id)
 
     # conversations
 
     def list_conversations(self, user):
-        return self._request("GET", "/api/conversations", user)
+        return self.api(user).list_conversations()
 
-    def create_conversation(self, user, prompt=None, title=None, to_agent_ids=None, to_user_ids=None, mode=None, parent_conversation_id=None, executor=None):
+    def create_conversation(
+        self,
+        user,
+        prompt=None,
+        title=None,
+        to_agent_ids=None,
+        to_user_ids=None,
+        mode=None,
+        parent_conversation_id=None,
+        executor=None,
+    ):
         """创建共享会话；首条消息可指定 Agent 和用户收件人。"""
-        return self._request(
-            "POST", "/api/conversations", user, _drop_none(prompt=prompt, title=title, to_agent_ids=to_agent_ids, to_user_ids=to_user_ids, mode=mode, parent_conversation_id=parent_conversation_id, executor=executor)
+        return self.api(user).create_conversation(
+            body=_drop_none(
+                prompt=prompt,
+                title=title,
+                to_agent_ids=to_agent_ids,
+                to_user_ids=to_user_ids,
+                mode=mode,
+                parent_conversation_id=parent_conversation_id,
+                executor=executor,
+            )
         )
 
-    def send_message(self, user, conversation_id, prompt=None, to_agent_ids=None, to_user_ids=None, attachment_ids=None, reply_to_message_id=None):
+    def send_message(
+        self,
+        user,
+        conversation_id,
+        prompt=None,
+        to_agent_ids=None,
+        to_user_ids=None,
+        attachment_ids=None,
+        reply_to_message_id=None,
+    ):
         """发送共享消息；返回 message、runs 和 run_inputs。"""
-        return self._request(
-            "POST", f"/api/conversations/{_q(conversation_id)}/messages", user, _drop_none(prompt=prompt, to_agent_ids=to_agent_ids, to_user_ids=to_user_ids, attachment_ids=attachment_ids, reply_to_message_id=reply_to_message_id)
+        return self.api(user).send_message(
+            id=conversation_id,
+            body=_drop_none(
+                prompt=prompt,
+                to_agent_ids=to_agent_ids,
+                to_user_ids=to_user_ids,
+                attachment_ids=attachment_ids,
+                reply_to_message_id=reply_to_message_id,
+            ),
         )
 
     def get_conversation(self, user, conversation_id):
         """返回 {"conversation": …, "messages": […], "runs": […], "run_inputs": […], "questions": […], "events": […]}。"""
-        return self._request("GET", f"/api/conversations/{_q(conversation_id)}", user)
+        return self.api(user).get_conversation(id=conversation_id)
 
     def delete_conversation(self, user, conversation_id):
-        self._request("DELETE", f"/api/conversations/{_q(conversation_id)}", user)
+        return self.api(user).delete_conversation(id=conversation_id)
 
     def resolve_conversation(self, user, conversation_id):
         """把 idle 的会话标记为已完成;再发消息就重新打开。"""
-        return self._request("POST", f"/api/conversations/{_q(conversation_id)}/resolve", user)
+        return self.api(user).resolve_conversation(id=conversation_id)
 
     def reopen_conversation(self, user, conversation_id):
-        return self._request("POST", f"/api/conversations/{_q(conversation_id)}/reopen", user)
+        return self.api(user).reopen_conversation(id=conversation_id)
 
     def get_run(self, user, conversation_id, run_id) -> RunDetail:
-        return self._request("GET", f"/api/conversations/{_q(conversation_id)}/runs/{_q(run_id)}", user)
+        return self.api(user).get_run(id=conversation_id, run_id=run_id)
 
     def cancel_run(self, user, conversation_id, run_id) -> Run:
-        return self._request("POST", f"/api/conversations/{_q(conversation_id)}/runs/{_q(run_id)}/cancel", user)
-
+        return self.api(user).cancel_run(id=conversation_id, run_id=run_id)
 
     def reply_run_request(self, user, conversation_id, run_id, request_id, answer):
-        return self._request("POST", f"/api/conversations/{_q(conversation_id)}/runs/{_q(run_id)}/requests/{_q(request_id)}/reply", user, {"answer": answer})
+        return self.api(user).answer_run_request(
+            id=conversation_id, run_id=run_id, request_id=request_id, body={"answer": answer}
+        )
 
-    def wait_run(self, user, conversation_id, run_id, interval=2, timeout=None, return_on_waiting=False) -> RunDetail:
+    def wait_run(
+        self, user, conversation_id, run_id, interval=2, timeout=None, return_on_waiting=False
+    ) -> RunDetail:
         start = time.monotonic()
         while True:
             detail = self.get_run(user, conversation_id, run_id)
-            if detail["run"]["status"] in ("completed", "failed", "cancelled") or (return_on_waiting and detail["run"]["status"] == "waiting"):
+            if detail["run"]["status"] in ("completed", "failed", "cancelled") or (
+                return_on_waiting and detail["run"]["status"] == "waiting"
+            ):
                 return detail
             if timeout is not None and time.monotonic() - start >= timeout:
                 raise TimeoutError("agentuse: wait_run timed out")
@@ -433,48 +333,55 @@ class Client:
         while True:
             detail = self.get_conversation(user, conversation_id)
             message = next((m for m in detail["messages"] if m["id"] == message_id), None)
-            runs = {r["id"]: r for r in detail["runs"]}
-            def settled(agent):
-                error = message.get("agent_errors", {}).get(agent)
-                if error and not error.get("uncertain", False):
-                    return True
-                return any(i["message_id"] == message_id and
-                           runs[i["run_id"]]["agent_id"] == agent and
-                           runs[i["run_id"]]["status"] in ("completed", "failed", "cancelled")
-                           for i in detail["run_inputs"])
-            if message is not None and all(settled(a) for a in message["to_agent_ids"]):
-                return detail
+            if message is not None:
+                finished = {
+                    r["id"]: r["agent_id"]
+                    for r in detail["runs"]
+                    if r["status"] in ("completed", "failed", "cancelled")
+                }
+                settled = {
+                    finished[i["run_id"]]
+                    for i in detail["run_inputs"]
+                    if i["message_id"] == message_id and i["run_id"] in finished
+                }
+                settled.update(
+                    agent
+                    for agent, error in message.get("agent_errors", {}).items()
+                    if not error.get("uncertain", False)
+                )
+                if settled.issuperset(message["to_agent_ids"]):
+                    return detail
             if timeout is not None and time.monotonic() - start >= timeout:
                 raise TimeoutError("agentuse: wait_message_runs timed out")
             time.sleep(interval)
 
     def list_conversation_executors(self, conversation_id):
-        return self._request("GET", f"/api/conversations/{_q(conversation_id)}/executors", None)
+        return self.api().list_conversation_executors(id=conversation_id)
 
     def list_children(self, user, parent_id):
-        return self._request("GET", f"/api/conversations?parent_conversation_id={_q(parent_id)}", user)
+        return self.api(user).list_conversations(parent_conversation_id=parent_id)
 
     def get_conversation_round(self, user, conversation_id, round_seq):
         """Return the fixed message/execution interval of one conversation-local round."""
-        return self._request("GET", f"/api/conversations/{_q(conversation_id)}?round={_q(round_seq)}", user)
+        return self.api(user).get_conversation(id=conversation_id, round=round_seq)
 
     def delete_conversation_tree(self, user, conversation_id):
-        self._request("DELETE", f"/api/conversations/{_q(conversation_id)}?recursive=true", user)
+        return self.api(user).delete_conversation(id=conversation_id, recursive=True)
 
     def wait_conversation(self, user, conversation_id, interval=2, timeout=None, return_on_waiting=False):
         """轮询直到会话回到 idle(或已完成)或在等回答提问(waiting),返回最后一次 get_conversation 的结果。超时抛 TimeoutError。"""
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             detail = self.get_conversation(user, conversation_id)
-            if detail["conversation"]["status"] in ("idle", "resolved") or (detail["conversation"]["status"] == "waiting" and (return_on_waiting)):
+            if detail["conversation"]["status"] in ("idle", "resolved") or (
+                detail["conversation"]["status"] == "waiting" and (return_on_waiting)
+            ):
                 return detail
             if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError(f"agentuse: conversation {conversation_id} still {detail['conversation']['status']}")
+                raise TimeoutError(
+                    f"agentuse: conversation {conversation_id} still {detail['conversation']['status']}"
+                )
             time.sleep(interval)
-
-
-def _q(s):
-    return urllib.parse.quote(str(s), safe="")
 
 
 def _drop_none(**kw):

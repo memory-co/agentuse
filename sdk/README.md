@@ -1,18 +1,55 @@
-# SDK
+# AgentUse SDK
 
-给**网站后端**用的 agentuse 客户端，把 agentuse 嵌进自己的站点。思路见 [Server 身份](../designs/v3/server-user.md),接口见 [apis](../docs/server/conversations.md)。
+三套 SDK 用于网站后端。客户端提供会话等待、上传下载等快捷方法，也可以通过 `api` 调用从 [Server OpenAPI](../server/internal/controller/openapi.go) 生成的 HTTP 接口。
 
-| 语言 | 目录 | 依赖 |
+| 语言 | 完整 API 入口 | 类型与方法 |
 |---|---|---|
-| Python ≥ 3.8 | [python](python/README.md) | 无(标准库) |
-| Node.js ≥ 18 | [nodejs](nodejs/README.md) | 无(自带 fetch),带 TypeScript 类型 |
-| Go ≥ 1.24 | [golang](golang/README.md) | 无(标准库) |
+| [Python ≥ 3.8](python/README.md) | `client.api()` | [agentuse.api](python/agentuse/api.py) |
+| [Node.js ≥ 18 / TypeScript](nodejs/README.md) | `client.api()` | [generated.d.ts](nodejs/generated.d.ts) |
+| [Go ≥ 1.25](golang/README.md) | `client.API("")` | [api](golang/api/generated.go) |
 
-三个版本用法一样:
+三套 SDK 都只用语言自带的运行库。无需在业务项目中安装代码生成工具。
 
-1. 用 agentuse-server 的地址和 **admin 令牌**(服务密钥)建一个客户端。客户端不带状态，全局建一个共用就行。令牌只放在后端，不能下发到浏览器。
-2. 每个方法的第一个参数(Go 里是 `ctx` 之后)直接传**网站的 user id**,请求会带 `X-Agentuse-User` 按这个用户执行，用户第一次出现时 agentuse 自动建。传空(`None` / `null` / `""`)就是 admin 本身。用户管理(`list_users`、`create_user`、`reset_user_token`)只有 admin 能调，不带这个参数。
-3. 网站上的功能对应的方法:
+## 身份和空间
+
+- 默认以令牌持有人的身份访问 `default` 空间。Python 和 Node.js 在构造客户端时设置 `namespace`，Go 用 `WithNamespace`。
+- 管理员可在支持代用户调用的接口上使用 `client.api(user_id)`、`client.api(userId)` 或 `client.API(userID)`。SDK 发送 `X-Agentuse-User`，目标用户必须已经存在并加入该空间。请先创建或邀请成员，再保存网站账号与 AgentUse 用户 ID 的对应关系。
+- 个人视图、设备执行器范围和端口等操作请使用操作者本人的令牌。管理员令牌和注册命令只应交给有权使用它们的人。
+- 每个生成方法对应一个 OpenAPI `operationId`。SDK 按空间选择资源路径并请求 DTO 表示。工作区别名合并到同一个方法，WebSocket 握手和已停用的设备注册接口不在 HTTP SDK 中。
+
+## 常用接口
+
+| 功能 | Python | Node.js | Go |
+|---|---|---|---|
+| 收件箱 | `list_inbox` | `listInbox` | `ListInbox` |
+| 未读子会话 | `list_unread_children` | `listUnreadChildren` | `ListUnreadChildren` |
+| 确认已读 | `mark_inbox_read` | `markInboxRead` | `MarkInboxRead` |
+| 条目 | `list_issues` | `listIssues` | `ListIssues` |
+| 更新视图条件 | `update_view_filters` | `updateViewFilters` | `UpdateViewFilters` |
+| 页面 | `list_pages` | `listPages` | `ListPages` |
+| 设备端口 | `list_device_ports` | `listDevicePorts` | `ListDevicePorts` |
+| 查看智能体授权 | `get_agent_access` | `getAgentAccess` | `GetAgentAccess` |
+| 附件预览能力 | `preview_attachment` | `previewAttachment` | `PreviewAttachment` |
+| 资产 ZIP 目录 | `preview_asset_zip` | `previewAssetZip` | `PreviewAssetZIP` |
+
+路径、查询和 `Range` 请求头作为方法参数传入。JSON 请求放在 `body`，表单上传用 `file`。文本预览按字节传 `offset` 和 `limit`，ZIP 按 `dir` 和 `cursor` 取目录，PDF 必须指定单个字节范围。下载、PDF 和页面导出返回流，调用方负责读取并释放。
+
+## 更新与验证
+
+在仓库根目录执行以下命令。业务代码直接使用仓库中的生成结果。
+
+| 命令 | 用途 |
+|---|---|
+| `make sdk-generate` | 从实际注册的 Server 路由生成各语言类型、方法和契约摘要，同步包版本 |
+| `make sdk-check` | 在内存中重新生成并逐文件比较，发现差异时返回非零退出码 |
+| `make sdk-test` | 先检查生成结果，再运行 Go 测试并启动临时 Server，验证三种客户端和空间隔离 |
+| `make sdk-types` | 严格编译 TypeScript 接入示例，需先在 `server/frontend` 执行 `npm ci` |
+
+[生成器](codegen/generate.py) 调用 `go run ./server/cmd/agentuse-openapi`。`openapi.sha256` 记录路径和模型的摘要，用于捕获类型系统不能表达的约束变化。修改 Server 契约后，运行生成命令并一起提交结果。
+
+SDK 目标版本取自 [Chart.yaml](../deploy/helm/agentuse/Chart.yaml) 的 `appVersion`。准备新版本时同步更新该值并重新生成。Go 使用仓库版本标签，Python 和 Node.js 使用不带 `v` 的版本号。发布工作流核对标签和生成结果，包发布仍由维护者单独执行。
+
+## 快捷方法
 
 | 网站上的功能 | 方法(Python / Node / Go) |
 |---|---|
@@ -26,8 +63,6 @@
 | 看进度和结果 | `get_conversation` / `getConversation` / `GetConversation`,或 `wait_conversation` 轮询到 `idle` |
 
 更改执行器使用范围时，请使用设备登记人本人的令牌，省略代用户身份。管理员不能代为公开其他成员的执行器。
-
-另外还有 `me`、`list_agents`、`get_agent`、`delete_agent`、`list_conversations`、`delete_conversation`、`list_harnesses`、`reset_device`、`delete_device`,以及 admin 用的 `list_users`、`create_user`、`reset_user_token`,和接口一一对应。
 
 非 2xx 响应统一抛(Go 里返回)一个带 `status` 和服务端 `error` 说明的错误。
 

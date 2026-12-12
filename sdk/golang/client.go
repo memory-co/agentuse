@@ -15,14 +15,14 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/internal/workspace"
+	"github.com/memory-co/agentuse/sdk/golang/api"
 )
 
 // UserHeader 是代为某个用户调用时带的请求头，只有 admin 令牌能用。
 const UserHeader = "X-Agentuse-User"
 
-// Client 是 agentuse 客户端，不带状态，可以全局共用一个。Token 是 admin 令牌(服务密钥),只能放在网站后端。
-// 除了用户管理，每个方法 ctx 之后的参数 user 是网站的 user id,请求带 X-Agentuse-User
-// 按那个用户的身份执行;传 "" 就是 admin 本身。
+// Client 用令牌访问 AgentUse。仅管理员可在支持代用户操作的接口上
+// 传入已加入当前空间的用户 ID。空用户 ID 表示以令牌持有人的身份执行。
 type Client struct {
 	localContext bool
 	WorkspaceID  string
@@ -74,6 +74,14 @@ func IsStatus(err error, status int) bool {
 	return ok && e.Status == status
 }
 
+// API binds the generated Server API to this client's namespace and user.
+// Pass an empty user to use the token's identity.
+func (c *Client) API(user string) *api.Client {
+	return api.New(workspace.OrDefault(c.WorkspaceID), func(ctx context.Context, method, path string, headers http.Header, body io.Reader) (*http.Response, error) {
+		return c.send(ctx, user, method, path, headers, body)
+	})
+}
+
 func (c *Client) do(ctx context.Context, user, method, path string, body, out any, extra ...http.Header) error {
 	var rd io.Reader
 	if body != nil {
@@ -83,29 +91,45 @@ func (c *Client) do(ctx context.Context, user, method, path string, body, out an
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+c.path(path), rd)
+	headers := make(http.Header)
+	for _, h := range extra {
+		for k, values := range h {
+			headers[k] = values
+		}
+	}
+	// Explicit resource URLs request Kubernetes objects. The generated
+	// API and typed convenience methods use the DTO projection.
+	if strings.HasPrefix(path, "/apis/") || strings.HasPrefix(path, "/api/v1/") {
+		headers.Set("Accept", "application/json")
+	}
+	if body != nil {
+		headers.Set("Content-Type", "application/json")
+	}
+	resp, err := c.send(ctx, user, method, c.path(path), headers, rd)
 	if err != nil {
 		return err
 	}
-	for _, headers := range extra {
-		for k, values := range headers {
-			req.Header[k] = values
-		}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil || out == nil || len(raw) == 0 {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+func (c *Client) send(ctx context.Context, user, method, path string, headers http.Header, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header = headers
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "application/vnd.agentuse.dto+json")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	c.runHeaders(req)
-	// Explicit resource URLs request the Kubernetes object. Typed methods
-	// use the application projection at the same URL.
-	if strings.HasPrefix(path, "/apis/") || strings.HasPrefix(path, "/api/v1/") {
-		req.Header.Set("Accept", "application/json")
-	} else {
-		req.Header.Set("Accept", "application/vnd.agentuse.dto+json")
-	}
 	if user != "" {
 		req.Header.Set(UserHeader, user)
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
 	}
 	hc := c.HTTPClient
 	if hc == nil {
@@ -113,30 +137,25 @@ func (c *Client) do(ctx context.Context, user, method, path string, body, out an
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return resp, nil
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		var e struct {
-			Error string `json:"error"`
-		}
-		msg := strings.TrimSpace(string(raw))
-		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			msg = e.Error
-		}
-		if msg == "" {
-			msg = http.StatusText(resp.StatusCode)
-		}
-		return &Error{Status: resp.StatusCode, Message: msg}
+	var e struct{ Error string }
+	msg := strings.TrimSpace(string(raw))
+	if json.Unmarshal(raw, &e) == nil && e.Error != "" {
+		msg = e.Error
 	}
-	if out == nil || len(raw) == 0 {
-		return nil
+	if msg == "" {
+		msg = http.StatusText(resp.StatusCode)
 	}
-	return json.Unmarshal(raw, out)
+	return nil, &Error{Status: resp.StatusCode, Message: msg}
 }
 
 func esc(s string) string { return url.PathEscape(s) }

@@ -3,7 +3,7 @@
 agentuse 的 Python 客户端，只用标准库。总体说明见 [sdk](../README.md)。
 
 ```bash
-pip install "git+https://github.com/memory-co/agentuse#subdirectory=sdk/python"
+python3 -m pip install ./sdk/python
 ```
 
 ```python
@@ -12,7 +12,7 @@ from agentuse import Client, AgentuseError
 
 agentuse = Client("http://agentuse.internal:8080", token=os.environ["AGENTUSE_TOKEN"])  # admin 令牌，全局一个
 
-uid = "u_10086"  # 网站自己的 user id,每次调用直接传
+uid = "u_10086"  # 已加入当前空间的 AgentUse 用户 ID
 
 # 连接我的电脑：仅向设备所属用户展示 d["setup_command"]，供复制到目标电脑执行
 d = agentuse.create_device(uid, "my-laptop")
@@ -35,6 +35,22 @@ print(r["run_inputs"])  # accepted 前 runs 和 run_inputs 都为空
 ```
 
 返回值都是接口里的 JSON 对象(dict / list),字段见 [apis](../../docs/server/conversations.md)。`timeout` 是单次 HTTP 请求的超时(秒),建客户端时给。
+
+## 生成的 HTTP 接口
+
+`client.api()` 使用令牌持有人的身份。路径和查询参数使用关键字，JSON 请求传 `body`。模型、`Upload` 和目标版本 `VERSION` 均可从 `agentuse.api` 导入。
+
+```python
+client = Client("http://agentuse.internal:8080", token=os.environ["AGENTUSE_TOKEN"], namespace="default")
+api = client.api()
+inbox = api.list_inbox()
+views = api.list_views(kind="issue")
+api.mark_inbox_read(id=conversation_id, body={"message_seq": last_seen_seq})
+with api.preview_attachment_pdf(id=conversation_id, attachment_id=attachment_id, range="bytes=0-4095") as part:
+    data = part.read()
+```
+
+上传表单用 `file=Upload(filename, binary_stream)`。下载和 PDF 预览返回可用 `with` 关闭的响应流。页面渲染按 `format` 返回 JSON 或响应流。查询参数 `from` 使用 Python 名称 `from_`，JSON 内仍使用 `"from"`。
 
 ## 附件
 

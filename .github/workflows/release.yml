@@ -47,6 +47,9 @@ jobs:
             server/frontend/package-lock.json
             client/frontend/package-lock.json
 
+      - name: Verify SDKs against the release tag and Server API
+        run: make sdk-check "SDK_VERSION=$RELEASE_TAG"
+
       - name: Build embedded frontends
         run: make web
 

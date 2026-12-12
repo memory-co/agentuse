@@ -3,7 +3,7 @@
 agentuse 的 Node.js 客户端，用 Node 18+ 自带的 `fetch`,没有依赖，带 TypeScript 类型。总体说明见 [sdk](../README.md)。
 
 ```bash
-# 还没发到 npm,先从仓库里装(或者直接把 index.js / index.d.ts 拷进项目)
+# 使用仓库中的完整 SDK 目录，包含生成的方法和类型文件
 npm install /path/to/agentuse/sdk/nodejs
 ```
 
@@ -12,7 +12,7 @@ import { Client, AgentuseError } from "agentuse";
 
 const agentuse = new Client({ baseUrl: "http://agentuse.internal:8080", token: process.env.AGENTUSE_TOKEN }); // admin 令牌，全局一个
 
-const uid = "u_10086"; // 网站自己的 user id,每次调用直接传
+const uid = "u_10086"; // 已加入当前空间的 AgentUse 用户 ID
 
 // 连接我的电脑：仅向设备所属用户展示 d.setup_command，供复制到目标电脑执行
 const d = await agentuse.createDevice(uid, "my-laptop");
@@ -35,6 +35,24 @@ console.log(r.run_inputs); // accepted 前 runs 和 run_inputs 都为空
 ```
 
 返回值都是接口里的 JSON 对象，字段见 [apis](../../docs/server/conversations.md) 和 `index.d.ts`。需要自定义请求时可以传 `fetch`。
+
+## 生成的 HTTP 接口
+
+`client.api()` 使用令牌持有人的身份。每个方法接收一个参数对象，字段保持 OpenAPI 中的名称。TypeScript 类型和目标版本 `VERSION` 由包入口导出。
+
+```js
+const client = new Client({ baseUrl: "http://agentuse.internal:8080", token: process.env.AGENTUSE_TOKEN, namespace: "default" });
+const api = client.api();
+const inbox = await api.listInbox();
+const views = await api.listViews({ kind: "issue" });
+await api.markInboxRead({ id: conversationId, body: { message_seq: lastSeenSeq } });
+const part = await api.previewAttachmentPdf({
+  id: conversationId, attachment_id: attachmentId, range: "bytes=0-4095",
+});
+const data = await part.arrayBuffer();
+```
+
+上传表单用 `file: { filename, stream }`。下载和 PDF 预览返回原生 `Response`，可以从 `body` 流式读取。页面渲染按 `format` 返回 JSON 或 `Response`。
 
 ## 附件
 

@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 type Attachment struct {
@@ -50,36 +49,11 @@ func attachmentPath(conversation string) string {
 	return "/api/conversations/" + esc(conversation) + "/attachments"
 }
 func (c *Client) attachmentRequest(ctx context.Context, user, method, path, ctype string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.BaseURL, "/")+c.path(path), body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	c.runHeaders(req)
-	if user != "" {
-		req.Header.Set(UserHeader, user)
-	}
+	headers := make(http.Header)
 	if ctype != "" {
-		req.Header.Set("Content-Type", ctype)
+		headers.Set("Content-Type", ctype)
 	}
-	hc := c.HTTPClient
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	res, err := hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		defer res.Body.Close()
-		var e struct{ Error string }
-		_ = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&e)
-		if e.Error == "" {
-			e.Error = res.Status
-		}
-		return nil, &Error{Status: res.StatusCode, Message: e.Error}
-	}
-	return res, nil
+	return c.send(ctx, user, method, c.path(path), headers, body)
 }
 func (c *Client) UploadAttachment(ctx context.Context, user, conversation, filename string, src io.Reader) (*Attachment, error) {
 	return c.uploadAttachment(ctx, user, conversation, filename, "", src)

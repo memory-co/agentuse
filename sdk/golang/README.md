@@ -3,14 +3,14 @@
 agentuse 的 Go 客户端，只用标准库。总体说明见 [sdk](../README.md)。
 
 ```bash
-go get github.com/memory-co/agentuse/sdk/golang
+go get github.com/memory-co/agentuse/sdk/golang@main
 ```
 
 ```go
 import agentuse "github.com/memory-co/agentuse/sdk/golang"
 
 c := agentuse.New("http://agentuse.internal:8080", os.Getenv("AGENTUSE_TOKEN")) // admin 令牌，全局一个
-uid := "u_10086"                                                                 // 网站自己的 user id,每次调用直接传
+uid := "u_10086"                                                                 // 已加入当前空间的 AgentUse 用户 ID
 
 // 连接我的电脑：仅向设备所属用户展示 d.SetupCommand，供复制到目标电脑执行
 d, err := c.CreateDevice(ctx, uid, "my-laptop")
@@ -39,7 +39,29 @@ if err == nil {
 }
 ```
 
-类型和接口里的对象一一对应(见 `types.go`),消息内容和回报的 `payload` 是 `json.RawMessage`。要自定义超时、代理就设 `c.HTTPClient`。
+可通过 `c.HTTPClient` 自定义超时和代理。快捷方法继续使用原有的 `agentuse` 类型，生成方法使用 `api` 包的类型。
+
+## 生成的 HTTP 接口
+
+使用 `github.com/memory-co/agentuse/sdk/golang/api` 中的参数和响应类型。以下示例用当前令牌读取指定空间的收件箱、视图和 PDF 的前 4 KiB。
+
+```go
+httpAPI := c.WithNamespace("default").API("")
+inbox, err := httpAPI.ListInbox(ctx)
+if err != nil { return err }
+views, err := httpAPI.ListViews(ctx, api.ListViewsParams{Kind: "issue"})
+if err != nil { return err }
+fmt.Println(len(inbox), len(views))
+
+res, err := httpAPI.PreviewAttachmentPDF(ctx, api.PreviewAttachmentPDFParams{
+    ID: conversationID, AttachmentID: attachmentID, Range: "bytes=0-4095",
+})
+if err != nil { return err }
+defer res.Body.Close()
+_, err = io.Copy(dst, res.Body)
+```
+
+用 `api.Ptr(int64(0))` 等值显式设置可选参数。上传表单传 `api.Upload{Filename: name, Reader: reader}`。下载、PDF 和多格式页面渲染返回 `*http.Response`，调用方关闭 `Body`。`api.Version` 为本次生成的目标版本。
 
 ## 附件
 

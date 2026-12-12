@@ -59,3 +59,18 @@ vet:
 
 fmt:
 	gofmt -w .
+
+.PHONY: sdk-generate sdk-check sdk-test sdk-types
+sdk-generate:
+	python3 -B sdk/codegen/generate.py
+
+sdk-check:
+	python3 -B sdk/codegen/generate.py --check $(if $(SDK_VERSION),--version "$(SDK_VERSION)")
+
+sdk-test: sdk-check
+	go test ./sdk/golang/...
+	python3 -B sdk/tests/smoke.py
+
+# Use the TypeScript compiler installed by the Server frontend.
+sdk-types:
+	server/frontend/node_modules/.bin/tsc --strict --noEmit --target es2020 --module nodenext --lib es2020,dom sdk/tests/types.mts
