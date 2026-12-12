@@ -24,6 +24,7 @@ import (
 )
 
 type Hub struct {
+	PortsEnabled   bool
 	authBudget     float64
 	authUpdated    time.Time
 	service        *service.Service
@@ -34,15 +35,16 @@ type Hub struct {
 	authenticating chan struct{}
 }
 type deviceConn struct {
-	d          agentuse.Device
-	ws         *websocket.Conn
-	channel    *securews.Channel
-	peer       securews.Peer
-	cancel     context.CancelFunc
-	sendMu     sync.Mutex
-	wake       chan struct{}
-	capacity   protocol.Message
-	canUpgrade bool
+	d            agentuse.Device
+	ws           *websocket.Conn
+	channel      *securews.Channel
+	peer         securews.Peer
+	cancel       context.CancelFunc
+	sendMu       sync.Mutex
+	wake         chan struct{}
+	portsChanged chan struct{}
+	capacity     protocol.Message
+	canUpgrade   bool
 }
 
 func New(s *service.Service, logger *log.Logger) *Hub {
@@ -125,7 +127,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)
 	defer deadlineCancel()
 	ctx = deadlineCtx
-	c := &deviceConn{d: d, ws: ws, channel: channel, peer: peer, cancel: cancel, wake: make(chan struct{}, 1)}
+	c := &deviceConn{d: d, ws: ws, channel: channel, peer: peer, cancel: cancel, wake: make(chan struct{}, 1), portsChanged: make(chan struct{}, 1)}
 	go func() { <-ctx.Done(); ws.CloseNow() }()
 	firstCtx, firstCancel := context.WithTimeout(ctx, 15*time.Second)
 	var first protocol.Message
@@ -196,6 +198,9 @@ func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot proto
 	if c.canUpgrade {
 		caps = append(caps, protocol.CapabilityClientUpgrade)
 	}
+	if snapshot.ManagedPorts {
+		caps = append(caps, protocol.CapabilityDevicePorts)
+	}
 	if snapshot.ManagedHarnesses {
 		caps = append(caps, protocol.CapabilityManagedHarnesses)
 	}
@@ -211,6 +216,9 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 	c.capacity = first
 	if err := c.send(ctx, protocol.Message{Type: protocol.TypeAck, ID: first.ID, Status: protocol.AckOK}); err != nil {
 		return err
+	}
+	if first.ManagedPorts && h.PortsEnabled {
+		h.NotifyPorts(c.d.ID)
 	}
 	pending, err := h.service.RunService.PendingMessages(ctx, c.d.ID)
 	if err != nil {
@@ -262,6 +270,13 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 		case err := <-readError:
 			return err
 		case <-c.wake:
+		case <-c.portsChanged:
+			if h.PortsEnabled && first.ManagedPorts {
+				if err := h.sendPorts(ctx, c); err != nil {
+					return err
+				}
+			}
+			continue
 		case <-tick.C:
 			if _, e := h.service.DeviceService.AuthenticateCertificate(ctx, c.peer); e != nil {
 				return e

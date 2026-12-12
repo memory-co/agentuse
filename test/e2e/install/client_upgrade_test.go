@@ -47,12 +47,22 @@ func TestClientUpgradeFromDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	asset := "agentuse-" + runtime.GOOS + "-" + runtime.GOARCH
+	proxyAsset := "agentuse-proxy-" + runtime.GOOS + "-" + runtime.GOARCH
+	proxyPath := filepath.Join(serverHome, "next-proxy")
+	build("./agentuse-proxy", newVersion, proxyPath, "")
+	proxyBinary, err := os.ReadFile(proxyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/latest":
 			_ = json.NewEncoder(w).Encode(map[string]string{"tag_name": newVersion})
 		case "/download/" + newVersion + "/SHA256SUMS":
 			_, _ = fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(binary), asset)
+			_, _ = fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(proxyBinary), proxyAsset)
+		case "/download/" + newVersion + "/" + proxyAsset:
+			_, _ = w.Write(proxyBinary)
 		case "/download/" + newVersion + "/" + asset:
 			_, _ = w.Write(binary)
 		default:
@@ -101,6 +111,9 @@ func TestClientUpgradeFromDevices(t *testing.T) {
 	}
 	if got := strings.TrimSpace(e2eutil.MustRun(t, exec.Command(installed, "version"))); got != newVersion {
 		t.Fatalf("installed Client: got %q, want %s", got, newVersion)
+	}
+	if got := strings.TrimSpace(e2eutil.MustRun(t, exec.Command(filepath.Join(deviceHome, "agentuse-proxy"), "--version"))); got != newVersion {
+		t.Fatalf("installed proxy: got %s", got)
 	}
 	if _, err := api.UpgradeDevice(ctx, "alice", device.ID); err == nil {
 		t.Fatal("no-op upgrade was accepted")

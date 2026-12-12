@@ -20,7 +20,23 @@ func (s *Server) handleProxyData(w http.ResponseWriter, r *http.Request) {
 	s.cfg.Proxy.ServeData(w, r)
 }
 
+// A workspace admin can manage membership, but cannot act as a device
+// owner to expose or browse a private service on their computer.
+func (s *Server) proxyActor(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get(actAsHeader) != "" {
+		actor, err := s.requestUser(r)
+		if err != nil || actor.ID != currentUser(r).ID {
+			writeErr(w, http.StatusForbidden, "device previews do not allow impersonation")
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) proxyRequest(w http.ResponseWriter, r *http.Request) bool {
+	if !s.proxyActor(w, r) {
+		return false
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if s.cfg.Proxy == nil {
 		writeErr(w, http.StatusNotFound, "device previews are disabled")
@@ -107,7 +123,7 @@ button,select {font:inherit;padding:.35rem .65rem}
 {{if and .Online .Preview}}
 <form method="post" action="{{$.Path}}/previews/{{.Preview.ID}}/open"><button type="submit">Open preview</button></form>
 {{end}}
-{{if .Owner}}
+{{if and .Owner (not .Managed)}}
 <form method="post"><input type="hidden" name="device_id" value="{{.DeviceID}}"><input type="hidden" name="name" value="{{.Name}}">
 <label>Visibility <select name="visibility"><option value="private">Private</option><option value="workspace" {{if .Preview}}{{if eq .Preview.Visibility "workspace"}}selected{{end}}{{end}}>Workspace</option></select></label>
 <button type="submit" name="action" value="save">{{if .Preview}}Save{{else}}Enable preview{{end}}</button></form>

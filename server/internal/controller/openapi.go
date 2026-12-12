@@ -148,7 +148,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			}
 		}
 		for _, credentials := range access.security {
-			if _, ok := credentials["bearerAuth"]; ok && tag != "view" {
+			if _, ok := credentials["bearerAuth"]; ok && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/ports") {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: actAsHeader, In: "header", Description: "仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。", Schema: &huma.Schema{Type: "string"}})
 				break
 			}
@@ -289,6 +289,10 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices,
 		query("filters", "设备筛选条件组的 JSON 数组，支持 status、user_id 和 visibility。组内全部满足，组间满足任一组。"))
 	bind("GET", "/api/devices/{id}", "get-device", "读取可见的设备详情", "device", user, nil, deviceView{}, 200, s.handleDeviceDetail)
+	bind("GET", "/api/devices/{id}/ports", "list-device-ports", "列出设备端口与隧道状态", "device", user, nil, agentuse.DevicePorts{}, 200, s.handleDevicePorts)
+	bind("POST", "/api/devices/{id}/ports", "create-device-port", "添加设备本机 HTTP 端口", "device", user, agentuse.DevicePortRequest{}, agentuse.DevicePort{}, 201, s.handleChangeDevicePort)
+	bind("PUT", "/api/devices/{id}/ports/{port_id}", "update-device-port", "修改设备端口配置", "device", user, agentuse.DevicePortRequest{}, agentuse.DevicePort{}, 200, s.handleChangeDevicePort)
+	bind("DELETE", "/api/devices/{id}/ports/{port_id}", "delete-device-port", "移除设备端口", "device", user, nil, nil, 204, s.handleChangeDevicePort)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)
 	bind("POST", "/api/devices/{id}/upgrade", "upgrade-device", "请求在线设备升级 Client", "device", user, nil, agentuse.ClientUpgrade{}, 202, s.handleUpgradeDevice)
 	createDevice := bind("POST", "/api/devices", "create-device", "创建设备并返回私钥正文和注册命令", "device", user, agentuse.CreateDeviceRequest{}, deviceView{}, 201, s.handleCreateDevice)

@@ -13,6 +13,8 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/internal/securews"
+	"github.com/memory-co/agentuse/internal/workspace"
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
 func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
@@ -62,20 +64,11 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 	d.setTargets(ctx, registration)
 
 	key := device.key
-	s.mu.Lock()
-	// Serialize publication with Reset/Delete's DropDevice callback. A proof
-	// accepted before credential revocation must not publish after it.
-	validate, validateCancel := context.WithTimeout(ctx, proxywire.DialTimeout)
-	_, err = s.service.DeviceService.AuthenticateCertificate(validate, cert)
-	validateCancel()
+	old, err := s.publishTunnel(ctx, cert, key, d)
 	if err != nil {
-		s.mu.Unlock()
 		d.closeTargets()
 		return
 	}
-	old := s.tunnels[key]
-	s.tunnels[key] = d
-	s.mu.Unlock()
 	if old != nil {
 		old.session.Close()
 	}
@@ -86,6 +79,9 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		if s.tunnels[key] == d {
 			delete(s.tunnels, key)
+			if key.managed {
+				s.clearPreviewsLocked(key)
+			}
 		}
 		s.mu.Unlock()
 		d.closeTargets()
@@ -105,6 +101,36 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// Serialize publication with credential revocation and port changes.
+// A proof accepted before a reset must never publish after DropDevice.
+func (s *Server) publishTunnel(ctx context.Context, cert securews.Peer, key deviceKey, d *deviceTunnel) (*deviceTunnel, error) {
+	s.registryMu.Lock()
+	defer s.registryMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
+	defer cancel()
+	if _, err := s.service.DeviceService.AuthenticateCertificate(ctx, cert); err != nil {
+		return nil, err
+	}
+	var ports []agentuse.DevicePort
+	if key.managed {
+		var err error
+		ports, err = s.service.DeviceService.EnabledPorts(workspace.WithID(ctx, key.workspace), key.id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if key.managed {
+		if err := s.applyPortsLocked(key, d.owner, ports); err != nil {
+			return nil, err
+		}
+	}
+	old := s.tunnels[key]
+	s.tunnels[key] = d
+	return old, nil
 }
 
 type deviceIdentity struct {
@@ -146,7 +172,7 @@ func (s *Server) authenticate(ctx context.Context, c *securews.Channel, p secure
 		return securews.Peer{}, deviceIdentity{}, reg, errors.New("invalid proxy forward registration")
 	}
 	err = c.Write(ctx, proxywire.Registered{OK: true, Reload: reg.Reload})
-	return cert, deviceIdentity{deviceKey{device.WorkspaceID, device.ID}, device.UserID}, reg, err
+	return cert, deviceIdentity{deviceKey{device.WorkspaceID, device.ID, reg.Managed}, device.UserID}, reg, err
 }
 
 func validRegistration(reg proxywire.Registration) bool {

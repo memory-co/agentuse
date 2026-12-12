@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # agentuse 一键安装：从 GitHub Release 或 OSS 下载预编译的 agentuse-server,
-# 以及给用户电脑 setup.sh 下载用的各平台 agentuse(放到 ~/.agentuse/dist)。
+# 以及给用户电脑 setup.sh 下载用的各平台 agentuse 和 agentuse-proxy（放到 ~/.agentuse/dist）。
 #
 #   curl -fsSL https://raw.githubusercontent.com/memory-co/agentuse/main/install.sh | bash
 #
 # 可选环境变量:
 #   VERSION=v0.0.5        装指定版本(默认最新)
 #   INSTALL_DIR=/usr/local/bin  agentuse-server 装到哪(默认 /usr/local/bin,不可写就用 ~/.local/bin)
-#   DIST_DIR=~/.agentuse/dist   各平台 agentuse 放哪(agentuse-server start 默认就读这里)
+#   DIST_DIR=~/.agentuse/dist   各平台 agentuse 和 agentuse-proxy 放哪(agentuse-server start 默认就读这里)
 set -euo pipefail
 
 REPO="memory-co/agentuse"
@@ -77,7 +77,7 @@ cleanup() {
 trap cleanup EXIT
 
 FILES=("agentuse-server-$OS-$ARCH")
-for p in $PLATFORMS; do FILES+=("agentuse-$p"); done
+for p in $PLATFORMS; do FILES+=("agentuse-$p" "agentuse-proxy-$p"); done
 SOURCES=("$GITHUB_BASE" "$OSS_BASE" "$OSS_CNAME")
 
 probe_source() {
@@ -135,10 +135,13 @@ STAGED_SERVER="$INSTALL_DIR/.agentuse-server.$$"
 install -m 755 "$TMP/agentuse-server-$OS-$ARCH" "$STAGED_SERVER"
 mv -f "$STAGED_SERVER" "$INSTALL_DIR/agentuse-server"
 STAGED_SERVER=""
-for p in $PLATFORMS; do install -m 755 "$TMP/agentuse-$p" "$DIST_DIR/agentuse-$p"; done
+for p in $PLATFORMS; do
+  install -m 755 "$TMP/agentuse-$p" "$DIST_DIR/agentuse-$p"
+  install -m 755 "$TMP/agentuse-proxy-$p" "$DIST_DIR/agentuse-proxy-$p"
+done
 
 info "agentuse-server → $INSTALL_DIR/agentuse-server"
-info "各平台 agentuse → $DIST_DIR/"
+info "各平台 agentuse、agentuse-proxy → $DIST_DIR/"
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *) echo "提示: $INSTALL_DIR 不在 PATH 里，加一行到 shell 配置: export PATH=\"$INSTALL_DIR:\$PATH\"" ;;

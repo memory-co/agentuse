@@ -68,6 +68,7 @@ func (g *fakeGitHub) publish(t *testing.T, tag string) string {
 	files := map[string]string{"agentuse-server-" + host: e2eutil.Binary(t, "agentuse-server")}
 	for _, p := range platforms {
 		files["agentuse-"+p] = e2eutil.Binary(t, "agentuse")
+		files["agentuse-proxy-"+p] = e2eutil.Binary(t, "agentuse-proxy")
 	}
 	var sums strings.Builder
 	for name, src := range files {
@@ -172,6 +173,9 @@ func testSetup(t *testing.T, gh *fakeGitHub, srv *e2eutil.Server) {
 		})
 	}
 	runSetup(dv, true)
+	if st, err := os.Stat(filepath.Join(device, ".agentuse", "bin", "agentuse-proxy")); err != nil || st.Mode().Perm()&0111 == 0 {
+		t.Fatal("Proxy not installed", err)
+	}
 	ds, _ := c.ListDevices(ctx, "alice")
 	if host, _ := os.Hostname(); ds[0].Name != host {
 		t.Fatalf("没起名字的设备用主机名: %q", ds[0].Name)

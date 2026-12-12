@@ -19,6 +19,9 @@ const (
 	TypeAccess                 = "access"
 	TypeCredential             = "credential"
 	TypeHeartbeat              = "heartbeat"
+	TypeDevicePorts            = "device_ports"
+	CapabilityDevicePorts      = "device-ports-v1"
+	MaxDevicePorts             = 32
 	TypeHarnessPackage         = "harness_package"
 	CapabilityManagedHarnesses = "managed-harnesses-v1"
 	TypeClientUpgrade          = "client_upgrade"
@@ -53,6 +56,8 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
+	ManagedPorts     bool                 `json:"managed_ports,omitempty"`
+	Ports            []uint16             `json:"ports,omitempty"`
 	ManagedHarnesses bool                 `json:"managed_harnesses,omitempty"`
 	HarnessPackages  []HarnessPackage     `json:"harness_packages,omitempty"`
 	HarnessVersionID string               `json:"harness_version_id,omitempty"`
@@ -142,6 +147,17 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 		}
 		if len(m.ClientVersion) > 128 {
 			return fmt.Errorf("invalid client version")
+		}
+	case TypeDevicePorts:
+		if len(m.Ports) > MaxDevicePorts {
+			return fmt.Errorf("too many device ports")
+		}
+		seen := map[uint16]bool{}
+		for _, port := range m.Ports {
+			if port == 0 || seen[port] {
+				return fmt.Errorf("invalid device port")
+			}
+			seen[port] = true
 		}
 	case TypeHarnessPackage:
 		if m.Operation != "list" && m.Operation != "download" || len(m.HarnessVersionID) > 36 {

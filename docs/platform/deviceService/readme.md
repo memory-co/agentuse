@@ -28,6 +28,8 @@
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
 
+**端口。** 只有设备登记人可以配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
+
 ### 3. 服务端身份与设备凭据
 
 **设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
@@ -47,6 +49,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、使用范围 `visibility`、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`、`enabled`、自定义框架的发布版本和 `harness_revision` |
+| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、访问范围和时间戳 |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
 
 ### 5. 接口
@@ -58,6 +61,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 场景 | 方法与路径 |
 | --- | --- |
 | 读取设备详情 | `GET /devices/{id}` |
+| 管理设备端口 | `GET /devices/{id}/ports`, `POST /devices/{id}/ports`, `PUT /devices/{id}/ports/{port_id}`, `DELETE /devices/{id}/ports/{port_id}` |
 | 列出或登记设备 | `GET /devices`、`POST /devices` |
 | 修改使用范围 | `PATCH /devices/{id}/visibility` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |

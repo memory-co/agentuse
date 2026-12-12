@@ -33,6 +33,7 @@ set -euo pipefail
 SERVER=__SERVER__
 INSTALL_DIR="${AGENTUSE_INSTALL_DIR:-$HOME/.agentuse/bin}"
 BIN="$INSTALL_DIR/agentuse"
+PROXY="$INSTALL_DIR/agentuse-proxy"
 
 # Only the installer receives TOKEN in its environment. Pass it to the Client on stdin.
 device_key="${TOKEN:-}"
@@ -70,6 +71,14 @@ install_client() {
     chmod +x "$BIN.tmp"
     mv "$BIN.tmp" "$BIN"
   fi
+  if curl -fsSL "$SERVER/download/agentuse-proxy-$OS-$ARCH" -o "$PROXY.tmp"; then
+    chmod +x "$PROXY.tmp"
+    mv "$PROXY.tmp" "$PROXY"
+    say "已安装独立端口代理。设备登记人可在设备页启用本机 HTTP 端口预览。"
+  else
+    rm -f "$PROXY.tmp"
+    say "未下载到 agentuse-proxy，端口预览不可用，其他功能不受影响。"
+  fi
   say "Client 已安装到 $BIN。"
 }
 
@@ -79,7 +88,7 @@ case "${1:-}" in
     exit 0 ;;
   --register)
     [ -n "$device_key" ] || die "缺少 TOKEN，请从设备页面复制完整的注册命令"
-    if [ ! -x "$BIN" ]; then install_client; fi
+    if [ ! -x "$BIN" ] || [ ! -x "$PROXY" ]; then install_client; fi
     register_args=(--server "$SERVER" --server-pin "${SERVER_PIN:-}")
     if [ -n "${WORKSPACE_ID:-}" ]; then
       if ! "$BIN" register --help 2>&1 | grep -q -- '-workspace'; then install_client; fi
@@ -166,7 +175,7 @@ func (s *Server) handleSetupScript(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(strings.ReplaceAll(setupScript, "__SERVER__", shellArg(s.cfg.PublicURL))))
 }
 
-var binNameRe = regexp.MustCompile(`^agentuse-(linux|darwin)-(amd64|arm64)$`)
+var binNameRe = regexp.MustCompile(`^(agentuse|agentuse-proxy)-(linux|darwin)-(amd64|arm64)$`)
 
 // Platforms 是 setup.sh 支持下载的平台。
 var Platforms = []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64"}
@@ -175,7 +184,7 @@ var Platforms = []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-a
 func MissingDist(dir string) []string {
 	var missing []string
 	for _, p := range Platforms {
-		if dir == "" || !fileExists(filepath.Join(dir, "agentuse-"+p)) {
+		if dir == "" || !fileExists(filepath.Join(dir, "agentuse-"+p)) || !fileExists(filepath.Join(dir, "agentuse-proxy-"+p)) {
 			missing = append(missing, p)
 		}
 	}
@@ -197,11 +206,11 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if path == "" {
-		http.Error(w, "no binary for "+m[1]+"/"+m[2], http.StatusNotFound)
+		http.Error(w, "no binary for "+m[2]+"/"+m[3], http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="agentuse"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+m[1]+`"`)
 	http.ServeFile(w, r, path)
 }
 

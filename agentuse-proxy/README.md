@@ -22,9 +22,15 @@ proxy:
   max_streams: 16
 ```
 
-Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WINDOW_MIB` and `AGENTUSE_PROXY_MAX_STREAMS`. For Helm deployments, supply the environment variables with `envFrom` and route the wildcard hosts to the existing Server Service. An empty preview domain disables the feature. The supported window range is 1–16 MiB per stream and the limit is 1–64 concurrent TCP streams per device.
+Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WINDOW_MIB` and `AGENTUSE_PROXY_MAX_STREAMS`. For Helm deployments, supply the environment variables with `envFrom` and route the wildcard hosts to the existing Server Service. An empty preview domain disables the feature. The supported window range is 1–16 MiB per stream and the limit is 1–64 concurrent TCP streams per tunnel.
 
-## Device
+## Device page
+
+Install the Client and its companion with `setup.sh`. In **Devices → device details → Ports**, add an HTTP port such as `3000`. The Client starts a separate Proxy process for the device and reloads enabled ports. Use **Open preview** once the tunnel connects. Only the device owner can manage ports. Workspace sharing lets every member access the service, including endpoints that modify data.
+
+To opt out locally, set `disable_device_ports: true` in the matching entry of `~/.agentuse/endpoints.yaml` and restart the Client. A manually started Proxy can run independently alongside the managed process.
+
+## Manual setup
 
 Register the AgentUse Client first. Use the `credentials_file` for this Server and workspace from `~/.agentuse/endpoints.yaml`. Run the proxy under the same operating-system account so it can read the registered credentials.
 
@@ -64,6 +70,6 @@ Repeat `--forward` to map up to 32 named ports from one proxy process and one `/
 
 Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. Each forward appears separately. For example, enabling both `web` and `docs` gives you two HTTPS preview hostnames with independent visibility settings. Users with access open each preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
 
-Preview settings are held in memory. When the device reconnects, its named forwards become available again. After a Server restart, the owner enables the preview again.
+Manually created preview settings are held in memory. Device page settings persist across Server restarts. When the device reconnects, its named forwards become available again. After a Server restart, the owner enables the preview again.
 
 [Platform design and benchmark](../docs/platform/agentuse-proxy/readme.en.md)

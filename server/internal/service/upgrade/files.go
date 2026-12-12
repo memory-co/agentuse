@@ -87,9 +87,10 @@ func (r Restart) Prepare(dist string) (result error) {
 			}
 		}
 	}()
-	for index, name := range artifactNames() {
+	names := artifactNames()
+	for index, name := range names {
 		target := filepath.Join(dist, name)
-		if index == 4 {
+		if index == len(names)-1 {
 			target = r.Executable
 		}
 		entry := replacement{Target: target, Backup: filepath.Join(r.Directory, fmt.Sprintf("previous-%d", index)), Mode: 0o755}

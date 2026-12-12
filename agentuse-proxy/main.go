@@ -59,6 +59,7 @@ func main() {
 func run(ctx context.Context, args []string) error {
 	fs := command.NewFlags("agentuse-proxy")
 	var defaults settings
+	managed := fs.Bool("managed", false, "run under AgentUse Client until its stdin pipe closes")
 	path := fs.String("config", "", "YAML proxy configuration; forwards reload automatically")
 	fs.StringVar(&defaults.Server, "server", os.Getenv("AGENTUSE_SERVER"), "registered AgentUse Server URL")
 	fs.StringVar(&defaults.Credentials, "credentials", "", "path to the registered device's device.json")
@@ -77,6 +78,15 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(version.Version)
 		return nil
 	}
+	if *managed {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			cancel()
+		}()
+	}
 	loader := settingsLoader{path: *path, defaults: defaults, flags: fs}
 	cfg, err := loader.load()
 	if err != nil {
@@ -94,7 +104,7 @@ func run(ctx context.Context, args []string) error {
 	}
 	backoff := time.Second
 	for ctx.Err() == nil {
-		online, err := connect(ctx, cfg, source, config, *path != "")
+		online, err := connect(ctx, cfg, source, config, *path != "", *managed)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -114,7 +124,7 @@ func run(ctx context.Context, args []string) error {
 	return nil
 }
 
-func connect(ctx context.Context, cfg settings, source *forwardSource, config *yamux.Config, reload bool) (bool, error) {
+func connect(ctx context.Context, cfg settings, source *forwardSource, config *yamux.Config, reload, managed bool) (bool, error) {
 	creds, err := securews.LoadCredentials(cfg.Credentials)
 	if err != nil {
 		return false, err
@@ -129,6 +139,7 @@ func connect(ctx context.Context, cfg settings, source *forwardSource, config *y
 	c.Limit = 8 << 10
 	targets := snapshot(nil, *source.current.Load(), 1)
 	registration := targets.registration(reload)
+	registration.Managed = managed
 	if err := c.Write(register, registration); err != nil {
 		return false, err
 	}

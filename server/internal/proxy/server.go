@@ -54,15 +54,21 @@ type Server struct {
 	ctx            context.Context
 	authSlots      chan struct{}
 
-	mu        sync.Mutex
-	tunnels   map[deviceKey]*deviceTunnel
-	previews  map[string]*previewEntry
-	byForward map[forwardKey]string
-	tickets   map[[sha256.Size]byte]authorization
-	grants    map[[sha256.Size]byte]authorization
+	// Registry changes may need a database round trip. Keep that work
+	// outside mu so unrelated HTTP requests and streams can proceed.
+	registryMu sync.Mutex
+	mu         sync.Mutex
+	tunnels    map[deviceKey]*deviceTunnel
+	previews   map[string]*previewEntry
+	byForward  map[forwardKey]string
+	tickets    map[[sha256.Size]byte]authorization
+	grants     map[[sha256.Size]byte]authorization
 }
 
-type deviceKey struct{ workspace, id string }
+type deviceKey struct {
+	workspace, id string
+	managed       bool
+}
 type forwardKey struct {
 	deviceKey
 	name string
@@ -86,6 +92,7 @@ type Forward struct {
 	DeviceID string   `json:"device_id"`
 	Name     string   `json:"name"`
 	Owner    bool     `json:"owner"`
+	Managed  bool     `json:"managed,omitempty"`
 	Online   bool     `json:"online"`
 	Preview  *Preview `json:"preview,omitempty"`
 }
@@ -162,7 +169,7 @@ func (s *Server) List(workspace, user string) []Forward {
 	defer s.mu.Unlock()
 	rows := []Forward{}
 	for key, tunnel := range s.tunnels {
-		if key.workspace != workspace || tunnel.owner != user {
+		if key.managed || key.workspace != workspace || tunnel.owner != user {
 			continue
 		}
 		for name := range tunnel.targets {
@@ -177,7 +184,7 @@ func (s *Server) List(workspace, user string) []Forward {
 		}
 		tunnel := s.tunnels[p.key.deviceKey]
 		info := p.info
-		rows = append(rows, Forward{DeviceID: info.DeviceID, Name: info.Name, Owner: p.owner == user,
+		rows = append(rows, Forward{DeviceID: info.DeviceID, Name: info.Name, Owner: p.owner == user, Managed: p.key.managed,
 			Online: tunnel != nil && tunnel.owner == p.owner && tunnel.targets[p.key.name] != nil, Preview: &info})
 	}
 	slices.SortFunc(rows, func(a, b Forward) int {
@@ -193,7 +200,7 @@ func (s *Server) Save(workspace, user string, req SavePreview) (Preview, error) 
 	if !proxywire.ValidName(req.Name) || (req.Visibility != Private && req.Visibility != Workspace) {
 		return Preview{}, errors.New("invalid forward name or preview visibility")
 	}
-	key := forwardKey{deviceKey{workspace, req.DeviceID}, req.Name}
+	key := forwardKey{deviceKey{workspace: workspace, id: req.DeviceID}, req.Name}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if existing := s.previews[s.byForward[key]]; existing != nil {
@@ -241,7 +248,7 @@ func (s *Server) Remove(workspace, user, id string) error {
 	if p == nil || p.key.workspace != workspace {
 		return ErrNotFound
 	}
-	if p.owner != user {
+	if p.key.managed || p.owner != user {
 		return ErrDenied
 	}
 	s.removeLocked(id, p)
@@ -266,19 +273,30 @@ func (s *Server) removeLocked(id string, p *previewEntry) {
 
 // DropDevice disconnects the data channel following device reset or deletion.
 func (s *Server) DropDevice(workspace, id string, remove bool) {
-	key := deviceKey{workspace, id}
+	var closing []*deviceTunnel
+	s.registryMu.Lock()
 	s.mu.Lock()
-	tunnel := s.tunnels[key]
-	delete(s.tunnels, key)
-	if remove {
-		for id, p := range s.previews {
-			if p.key.deviceKey == key {
-				s.removeLocked(id, p)
-			}
+	for _, managed := range []bool{false, true} {
+		key := deviceKey{workspace, id, managed}
+		if tunnel := s.tunnels[key]; tunnel != nil {
+			closing = append(closing, tunnel)
+			delete(s.tunnels, key)
+		}
+		if remove || managed {
+			s.clearPreviewsLocked(key)
 		}
 	}
 	s.mu.Unlock()
-	if tunnel != nil {
+	s.registryMu.Unlock()
+	for _, tunnel := range closing {
 		tunnel.session.Close()
+	}
+}
+
+func (s *Server) clearPreviewsLocked(key deviceKey) {
+	for id, p := range s.previews {
+		if p.key.deviceKey == key {
+			s.removeLocked(id, p)
+		}
 	}
 }

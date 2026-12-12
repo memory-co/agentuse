@@ -20,14 +20,15 @@ const ModeLocal = "local"
 const ModeServer = "server"
 
 type Endpoint struct {
-	WorkspaceID     string `yaml:"workspace_id,omitempty" json:"workspace_id,omitempty"`
-	CredentialsFile string `yaml:"credentials_file,omitempty" json:"-"`
-	Mode            string `yaml:"-" json:"mode"`
-	Name            string `yaml:"name" json:"name"`
-	ServerURL       string `yaml:"server_url" json:"server_url"`
-	Enabled         bool   `yaml:"enabled" json:"enabled"`
-	DeviceID        string `yaml:"device_id" json:"device_id"`
-	DeviceKey       string `yaml:"device_key,omitempty" json:"-"`
+	DisableDevicePorts bool   `yaml:"disable_device_ports,omitempty" json:"-"`
+	WorkspaceID        string `yaml:"workspace_id,omitempty" json:"workspace_id,omitempty"`
+	CredentialsFile    string `yaml:"credentials_file,omitempty" json:"-"`
+	Mode               string `yaml:"-" json:"mode"`
+	Name               string `yaml:"name" json:"name"`
+	ServerURL          string `yaml:"server_url" json:"server_url"`
+	Enabled            bool   `yaml:"enabled" json:"enabled"`
+	DeviceID           string `yaml:"device_id" json:"device_id"`
+	DeviceKey          string `yaml:"device_key,omitempty" json:"-"`
 }
 
 func (e Endpoint) ID() string {
@@ -167,6 +168,10 @@ func (s Service) Save(v Endpoint) error {
 	found := false
 	for i, x := range items {
 		if x.ID() == id {
+			// Re-registering credentials must not undo a local opt-out.
+			if x.DisableDevicePorts {
+				v.DisableDevicePorts = true
+			}
 			items[i] = v
 			found = true
 		}

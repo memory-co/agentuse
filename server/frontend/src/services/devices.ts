@@ -118,3 +118,33 @@ export function useSetDeviceHarness(id: string) {
     onSuccess: () => { void refresh(queryClient); },
   });
 }
+
+export type DevicePort = components['schemas']['DevicePort'];
+type PortSettings = components['schemas']['DevicePortRequest'];
+const portsKey = (id: string) => [...listKey, 'detail', id, 'ports'] as const;
+
+export function useDevicePorts(id: string) {
+  return useQuery({
+    queryKey: portsKey(id),
+    queryFn: ({ signal }) => apiData(api.GET('/api/devices/{id}/ports', { signal, params: { path: { id } } })),
+    refetchInterval: ({ state: { data } }) => data?.available && data.ports?.some(p => p.enabled) ? 4000 : false,
+  });
+}
+
+type PortChange = { portID?: string; body: PortSettings } | { portID: string; body?: never };
+
+export function useChangeDevicePort(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ portID, body }: PortChange) => {
+      if (!body) {
+        await apiData(api.DELETE('/api/devices/{id}/ports/{port_id}', { params: { path: { id, port_id: portID } } }));
+      } else if (portID) {
+        await apiData(api.PUT('/api/devices/{id}/ports/{port_id}', { params: { path: { id, port_id: portID } }, body }));
+      } else {
+        await apiData(api.POST('/api/devices/{id}/ports', { params: { path: { id } }, body }));
+      }
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: portsKey(id) }),
+  });
+}

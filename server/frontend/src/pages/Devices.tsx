@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
+import { DevicePorts } from './DevicePorts';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import {
   canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevice, useDevices,
@@ -169,7 +170,8 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
   const tone = TONE[d.status] || 'muted';
   const label = d.status in TONE ? t(`devices.status.${d.status}`) : d.status;
   const meta = [d.id, me.role === 'admin' && d.user_id !== me.id && t('devices.metaUser', { id: d.user_id }), d.last_seen_at && t('devices.metaSeen', { at: fmtTime(d.last_seen_at) })].filter(Boolean).join(' · ');
-  return <Card data-device-id={d.id}>
+  return <div className="grid min-w-0 gap-4">
+  <Card data-device-id={d.id}>
     <CardHeader className="flex flex-wrap items-start justify-between gap-3">
       <div className="grid min-w-0 gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -245,5 +247,7 @@ function DeviceCard({ d, me, latest, releaseUnavailable, setupCommand, onSetup, 
         </div>
       </div> : <p className="text-sm text-muted-foreground">{t('devices.noHarnesses')}</p>}
     </CardContent>
-  </Card>;
+  </Card>
+  <DevicePorts device={d} owner={me.id === d.user_id} />
+  </div>;
 }

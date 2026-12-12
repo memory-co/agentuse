@@ -28,7 +28,11 @@ const (
 )
 
 func artifactNames() []string {
-	return []string{"agentuse-linux-amd64", "agentuse-linux-arm64", "agentuse-darwin-amd64", "agentuse-darwin-arm64", "agentuse-server-" + runtime.GOOS + "-" + runtime.GOARCH}
+	var names []string
+	for _, p := range []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64"} {
+		names = append(names, "agentuse-"+p, "agentuse-proxy-"+p)
+	}
+	return append(names, "agentuse-server-"+runtime.GOOS+"-"+runtime.GOARCH)
 }
 
 func assetURL(base, tag, name string) string {

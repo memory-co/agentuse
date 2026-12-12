@@ -103,6 +103,10 @@ func TestMissingDist(t *testing.T) {
 	}
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "agentuse-linux-amd64"), nil, 0o755)
+	if got := MissingDist(dir); !reflect.DeepEqual(got, Platforms) {
+		t.Fatal("missing proxy was ignored", got)
+	}
+	os.WriteFile(filepath.Join(dir, "agentuse-proxy-linux-amd64"), nil, 0o755)
 	os.Mkdir(filepath.Join(dir, "agentuse-darwin-arm64"), 0o755) // 目录不算
 	if got := MissingDist(dir); !reflect.DeepEqual(got, []string{"linux-arm64", "darwin-amd64", "darwin-arm64"}) {
 		t.Fatalf("missing: %v", got)

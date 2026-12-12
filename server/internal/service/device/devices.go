@@ -63,6 +63,9 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if _, err = managedDevice(ctx, tx, u, id); err != nil {
 		return agentuse.Device{}, err
 	}
+	if err := tx.Delete(&models.DevicePort{}, "device_id=? AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+		return agentuse.Device{}, err
+	}
 	if err := s.revokeCertificates(ctx, tx, id); err != nil {
 		return agentuse.Device{}, err
 	}
@@ -192,6 +195,9 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 		return err
 	}
 	*d = device
+	if err := tx.Delete(&models.DevicePort{}, "device_id=? AND workspace_id=?", d.ID, workspace.ID(ctx)).Error; err != nil {
+		return err
+	}
 	if err := s.revokeCertificates(ctx, tx, d.ID); err != nil {
 		return err
 	}

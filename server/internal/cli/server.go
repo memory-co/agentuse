@@ -158,7 +158,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		return err
 	}
 	if missing := server.MissingDist(cfg.DistDir); len(missing) > 0 {
-		log.Printf("警告: %s 里缺这些平台的 agentuse 二进制: %s;这些平台的电脑跑 setup.sh 会下载失败(重跑 install.sh,或 make dist 后用 -dist dist)",
+		log.Printf("%s 中以下平台的 agentuse 或 agentuse-proxy 文件缺失（%s），可能影响 Client 安装或端口预览。请重新运行 install.sh，或执行 make dist 后使用 -dist dist 启动",
 			cfg.DistDir, strings.Join(missing, ", "))
 	}
 

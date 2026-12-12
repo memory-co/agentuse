@@ -36,11 +36,11 @@ func newUpgradeFixture(t *testing.T, target string, corrupt bool, gate <-chan st
 	s := newService(t)
 	root := t.TempDir()
 	f := &upgradeFixture{files: map[string][]byte{}, restarts: make(chan upgradeservice.Restart, 2)}
-	names := []string{"agentuse-linux-amd64", "agentuse-linux-arm64", "agentuse-darwin-amd64", "agentuse-darwin-arm64", "agentuse-server-" + runtime.GOOS + "-" + runtime.GOARCH}
+	names := []string{"agentuse-linux-amd64", "agentuse-linux-arm64", "agentuse-darwin-amd64", "agentuse-darwin-arm64", "agentuse-proxy-linux-amd64", "agentuse-proxy-linux-arm64", "agentuse-proxy-darwin-amd64", "agentuse-proxy-darwin-arm64", "agentuse-server-" + runtime.GOOS + "-" + runtime.GOARCH}
 	for _, name := range names {
 		f.files[name] = []byte("new:" + name)
 	}
-	f.files[names[4]] = []byte("#!/bin/sh\necho " + target + "\n")
+	f.files[names[len(names)-1]] = []byte("#!/bin/sh\necho " + target + "\n")
 	var sums strings.Builder
 	var assets []map[string]any
 	for _, name := range names {
@@ -80,7 +80,7 @@ func newUpgradeFixture(t *testing.T, target string, corrupt bool, gate <-chan st
 	if err := os.WriteFile(f.config.Executable, []byte("old-server"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range names[:4] {
+	for _, name := range names[:len(names)-1] {
 		if err := os.WriteFile(filepath.Join(f.config.DistDir, name), []byte("old:"+name), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,10 @@ func assertOriginalUpgradeFiles(t *testing.T, f *upgradeFixture) {
 	if err != nil || string(actual) != "old-server" {
 		t.Fatal("original Server changed", err)
 	}
-	for _, name := range []string{"agentuse-linux-amd64", "agentuse-linux-arm64", "agentuse-darwin-amd64", "agentuse-darwin-arm64"} {
+	for name := range f.files {
+		if name == "SHA256SUMS" || strings.HasPrefix(name, "agentuse-server-") {
+			continue
+		}
 		actual, err = os.ReadFile(filepath.Join(f.config.DistDir, name))
 		if err != nil || string(actual) != "old:"+name {
 			t.Fatal("original client changed", name, err)
@@ -281,7 +284,8 @@ func TestUpgradeSelectsDownloadSourceAndRetriesFailedArtifact(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if len(attempts) != 6 || attempts[0] != first+firstAsset || attempts[1] != fallback+firstAsset {
+			// One retry per failed first asset, and no request for the manifest in this list.
+			if len(attempts) != len(f.files) || attempts[0] != first+firstAsset || attempts[1] != fallback+firstAsset {
 				t.Fatalf("unexpected download source order: %v", attempts)
 			}
 			for _, attempt := range attempts[2:] {

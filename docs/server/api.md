@@ -74,6 +74,10 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 | GET | `/api/devices/latest-release` | 查询最新正式 Client 版本 |
 | POST | `/api/devices/{id}/upgrade` | 请求在线设备通过 WebSocket 开始升级，返回 202 和升级状态 |
 | PUT | `/api/devices/{id}/harnesses/{harness}` | 用 `{"enabled":true}` 启用或关闭该设备的执行器 |
+| GET | `/api/devices/{id}/ports` | 返回 `available` 和当前用户可见的 `ports` |
+| POST | `/api/devices/{id}/ports` | 添加本机 HTTP 端口，默认启用且仅登记人可用 |
+| PUT | `/api/devices/{id}/ports/{port_id}` | 更新端口、名称、启用状态和访问范围 |
+| DELETE | `/api/devices/{id}/ports/{port_id}` | 删除端口并撤销预览访问 |
 | POST | `/api/devices/{id}/reset` | 撤销设备旧凭据并返回新私钥 |
 | DELETE | `/api/devices/{id}` | 删除设备并断开连接 |
 | GET | `/api/harnesses` | 读取设备上报的运行框架与可用性 |
@@ -82,7 +86,7 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 | PUT | `/api/harnesses/catalog/{id}/selection` | 管理员提交 `version_id`，选择新会话使用的框架版本 |
 | GET | `/api/harnesses/versions/{version_id}/archive` | 下载指定版本的 ZIP |
 
-创建设备或重置设备的响应包含 `setup_token`（OpenSSH Ed25519 私钥正文）、`setup_server_pin`（Server CA 指纹）及 `setup_command`（复制到目标终端执行的 Shell 命令）。命令用 `curl` 下载 `setup.sh`，通过 Bash 的 `TOKEN` 环境变量将私钥正文交给脚本。脚本会复用或安装 Client，通过标准输入将私钥交给 `agentuse register`，然后启动后台服务。`setup_command` 含设备私钥，应按私钥处理。这两个操作需要用户认证及相应权限，HTTP 和 HTTPS 均可使用。响应使用 `Cache-Control: no-store`。列表不包含私钥或注册命令。持有当前私钥即可再次导入同一设备，重置会撤销旧私钥和证书。
+创建设备或重置设备的响应包含 `setup_token`（OpenSSH Ed25519 私钥正文）、`setup_server_pin`（Server CA 指纹）及 `setup_command`（复制到目标终端执行的 Shell 命令）。命令用 `curl` 下载 `setup.sh`，通过 Bash 的 `TOKEN` 环境变量将私钥正文交给脚本。脚本会复用或安装 Client 和独立的 `agentuse-proxy`，通过标准输入将私钥交给 `agentuse register`，然后启动后台服务。`setup_command` 含设备私钥，应按私钥处理。这两个操作需要用户认证及相应权限，HTTP 和 HTTPS 均可使用。响应使用 `Cache-Control: no-store`。列表不包含私钥或注册命令。持有当前私钥即可再次导入同一设备，重置会撤销旧私钥和证书。
 
 Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书。业务 HTTP 使用短期输入或 run 票据。旧 `POST /api/client/register` 和 `GET /api/client/me` 返回 426。设备配置顺序见 [快速开始](../client/cli.md#接入-server)。
 
@@ -91,6 +95,20 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[设备服务](../platform/deviceService/readme.md)。
 
 设备列表的 `client_version` 来自设备最近一次连接上报。支持远程升级的在线设备具有 `client-upgrade-v1` 能力。升级请求针对最新正式版，设备重新上线并上报目标版本后，列表中的 `client_upgrade.status` 更新为 `succeeded`。
+
+### 设备端口预览
+
+```json
+{"name":"开发服务","port":3000,"enabled":true,"visibility":"private"}
+```
+
+新增和编辑都要求 `port` 为 1 到 65535 的整数。同一设备最多配置 32 个不同的端口。`name` 省略或留空时使用 `HTTP <端口号>`。更新时省略 `enabled`、`visibility` 会沿用已保存的值。只接受本机 HTTP 端口，支持 WebSocket。所有配置操作限设备登记人本人，禁止代为用户操作。重置凭据和删除设备都会清除端口配置。
+
+- `private` 仅限登记人，`workspace` 允许工作区成员访问已启用的端口。端口权限与设备执行权限独立。
+- `available` 表示 Server 已配置预览域名，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
+- 登录用户从主站向 `POST /api/workspaces/{workspace_id}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 是预览站点的地址，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
+
+[预览域名、进程管理和访问控制](../platform/agentuse-proxy/readme.md)
 
 ## Agent 与固定版本
 

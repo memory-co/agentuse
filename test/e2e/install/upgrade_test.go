@@ -72,6 +72,7 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	}
 	for _, platform := range []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64"} {
 		files["agentuse-"+platform] = []byte("new-client:" + platform)
+		files["agentuse-proxy-"+platform] = []byte("new-proxy:" + platform)
 	}
 	var checks strings.Builder
 	for name, data := range files {

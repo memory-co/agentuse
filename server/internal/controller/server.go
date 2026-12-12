@@ -93,6 +93,9 @@ func New(st *service.Service, cfg Config) *Server {
 		}
 		st.ConfigureFiles(files)
 	}
+	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
+		transport.PortsEnabled = s.cfg.Proxy != nil
+	}
 	s.routes()
 	return s
 }

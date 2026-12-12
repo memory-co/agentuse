@@ -31,6 +31,7 @@ WebSocket 傳消息、公共事件和控制；HTTP 讀取固定版本配置及�
 
 | type | 方向 | 用途 | 確認方式 |
 |---|---|---|---|
+| device_ports | Server → Client | 本設備已啟用的 HTTP 端口完整列表 | 以獨立代理的登記狀態為準 |
 | heartbeat | Client → Server | 在線、主機名與 IP、執行器、可用容量及活躍綁定 | Server 回 ack |
 | client_upgrade | Server ↔ Client | 請求升級 Client 或回報升級狀態 | 客戶端重連並上報目標版本後確認成功 |
 | message | Server → Client | 指定 Agent 處理既有 conversation message | Client 回 accepted 事件；未受理的失敗或不確定情況回 ack |
@@ -70,6 +71,18 @@ Client 在 heartbeat 的 `client_version` 報告自身版本，`client_upgrade: 
 - harnesses：Client 啟動時探測並凍結的可用執行器及包 revision，不表示某個 Agent 已完成 init。
 
 Server 按容量派發，並計入上份快照之後自己已發出、尚未取得受理結果的新綁定預留。Client 是本機及多中心總容量的最終管理者；容量不足且尚未提交輸入時，可以明確拒絕。answer/cancel 不受新 session 容量限制。
+
+### 設備端口同步
+
+Client 確認本地允許端口預覽且同目錄有 `agentuse-proxy` 後，在首次 heartbeat 中聲明 `managed_ports: true`。已啟用預覽的 Server 在首個 heartbeat 的 ack 之後、設備端口配置變更時，向該設備發送完整快照。未聲明能力的 Client 不會收到此報文。
+
+```json
+{"type":"device_ports","id":"p:9f5","ports":[3000,8080]}
+```
+
+`ports` 最多包含 32 個不重複的整數，範圍 1 至 65535。空列表或省略 `ports` 都表示停用全部託管端口。快照可以重複應用，斷線重連後重新同步。報文只包含端口號，Client 把目標限定為 `127.0.0.1`，使用該端點已有的 Server 地址和設備憑據。
+
+Client 按端點管理一個獨立 Proxy 進程。Proxy 在 `/data` 首次登記時發送 `managed: true`，轉發名稱為 `port-<端口號>`。Server 只為 `device_ports` 中已啟用且與登記端口相符的記錄開放訪問。手動代理佔用獨立連接。端口預覽流量全部經由 `/data` 傳輸。[設備端口代理](../../docs/platform/agentuse-proxy/readme.md)
 
 ## 四、message：哪個 Agent 處理哪條消息
 

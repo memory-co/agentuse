@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,25 @@ func TestHeartbeatRejectsInvalidNetworkData(t *testing.T) {
 		var got Message
 		if json.Unmarshal(raw, &got) == nil {
 			t.Errorf("accepted invalid heartbeat %s", raw)
+		}
+	}
+}
+
+func TestDevicePortsSnapshot(t *testing.T) {
+	for _, ports := range []string{`[0]`, `[-1]`, `[65536]`, `[80,80]`, `["localhost:80"]`, `[{"host":"somewhere","port":8080}]`} {
+		var m Message
+		if err := json.Unmarshal([]byte(`{"type":"device_ports","id":"p:1","ports":`+ports+`}`), &m); err == nil {
+			t.Fatalf("accepted %s", ports)
+		}
+	}
+	for _, ports := range [][]uint16{nil, {1, 443, 65535}} {
+		raw, err := json.Marshal(Message{Type: TypeDevicePorts, ID: "p:1", Ports: ports})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded Message
+		if err := json.Unmarshal(raw, &decoded); err != nil || !slices.Equal(ports, decoded.Ports) {
+			t.Fatal("invalid port snapshot", err)
 		}
 	}
 }

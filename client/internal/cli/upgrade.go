@@ -58,30 +58,36 @@ func prepareClientUpgrade(ctx context.Context, target string) (*clientUpgrade, e
 			plan.cleanup()
 		}
 	}()
-	asset := "agentuse-" + runtime.GOOS + "-" + runtime.GOARCH
-	staged := filepath.Join(dir, "agentuse")
-	sources := []string{clientReleaseURL, release.OSSDownloadURL, "https://agentuse.cn-beijing.taihangpfm.cn/releases"}
-	var downloadErr error
-	for _, source := range sources {
-		if err := ctx.Err(); err != nil {
+	for _, binary := range []string{"agentuse", "agentuse-proxy"} {
+		asset := binary + "-" + runtime.GOOS + "-" + runtime.GOARCH
+		staged := filepath.Join(dir, binary)
+		sources := []string{clientReleaseURL, release.OSSDownloadURL, "https://agentuse.cn-beijing.taihangpfm.cn/releases"}
+		var downloadErr error
+		for _, source := range sources {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			downloadErr = downloadClientRelease(ctx, strings.TrimRight(source, "/")+"/"+target, asset, staged)
+			if downloadErr == nil {
+				break
+			}
+		}
+		if downloadErr != nil {
+			return nil, fmt.Errorf("无法下载并校验 %s %s: %w", binary, target, downloadErr)
+		}
+		if err := os.Chmod(staged, current.Mode().Perm()); err != nil {
 			return nil, err
 		}
-		downloadErr = downloadClientRelease(ctx, strings.TrimRight(source, "/")+"/"+target, asset, staged)
-		if downloadErr == nil {
-			break
+		probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		arg := "version"
+		if binary == "agentuse-proxy" {
+			arg = "--version"
 		}
-	}
-	if downloadErr != nil {
-		return nil, fmt.Errorf("无法下载并校验 Client %s: %w", target, downloadErr)
-	}
-	if err := os.Chmod(staged, current.Mode().Perm()); err != nil {
-		return nil, err
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(probeCtx, staged, "version").Output()
-	if err != nil || strings.TrimSpace(string(out)) != target {
-		return nil, errors.New("发布包无法运行或版本号不匹配")
+		out, err := exec.CommandContext(probeCtx, staged, arg).Output()
+		cancel()
+		if err != nil || strings.TrimSpace(string(out)) != target {
+			return nil, fmt.Errorf("%s 发布包无法运行或版本号不匹配", binary)
+		}
 	}
 	keep = true
 	return plan, nil
@@ -156,10 +162,33 @@ func (u *clientUpgrade) installAndExec() error {
 	if err := os.Rename(old, backup); err != nil {
 		return err
 	}
-	if err := os.Rename(filepath.Join(u.directory, "agentuse"), u.executable); err != nil {
+	proxy := filepath.Join(filepath.Dir(u.executable), "agentuse-proxy")
+	previous := filepath.Join(u.directory, "previous-proxy")
+	linkErr := os.Link(proxy, previous)
+	if linkErr != nil && !errors.Is(linkErr, os.ErrNotExist) {
+		return linkErr
+	}
+	if err := os.Rename(filepath.Join(u.directory, "agentuse-proxy"), proxy); err != nil {
 		return err
+	}
+	rollbackProxy := func() error {
+		if linkErr == nil {
+			return os.Rename(previous, proxy)
+		}
+		return os.Remove(proxy)
+	}
+	if err := os.Rename(filepath.Join(u.directory, "agentuse"), u.executable); err != nil {
+		return errors.Join(err, rollbackProxy())
+	}
+	// Exec replaces the process, so remove staging before handing over.
+	if linkErr == nil {
+		proxyBackup := proxy + ".previous"
+		if err := os.Rename(previous, proxyBackup); err != nil {
+			return errors.Join(err, os.Rename(backup, u.executable), rollbackProxy())
+		}
+		previous = proxyBackup
 	}
 	u.cleanup()
 	err := syscall.Exec(u.executable, os.Args, os.Environ())
-	return errors.Join(err, os.Rename(backup, u.executable))
+	return errors.Join(err, os.Rename(backup, u.executable), rollbackProxy())
 }

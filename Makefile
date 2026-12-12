@@ -16,8 +16,8 @@ build: web
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse-server ./server/cmd/agentuse-server
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse-proxy ./agentuse-proxy
 
-# 交叉编译各平台的 agentuse 到 dist/,服务的 setup.sh 从这里下载
-dist:
+# 交叉编译各平台 Client 和 Proxy，供 setup.sh 下载
+dist: proxy-dist
 	@mkdir -p dist
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
@@ -34,7 +34,7 @@ proxy-dist:
 	done
 
 # 发布制品:dist/ 下各平台二进制 + SHA256SUMS
-release: dist proxy-dist web
+release: dist web
 	@for p in $(SERVER_PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		echo "build dist/agentuse-server-$$os-$$arch"; \

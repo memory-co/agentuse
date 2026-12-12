@@ -178,7 +178,7 @@ func (s *Service) Run(ctx context.Context) error {
 			defer close(worker.done)
 			credentials, err := ep.Credentials()
 			if err == nil {
-				cfg := Config{Credentials: credentials, CredentialsFile: ep.CredentialsFile, ConfigPath: s.Path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, EndpointID: id, Enabled: true, Settings: settings, RunService: s, Slots: s.slots, Sessions: s.Sessions, Harness: s.Harness}
+				cfg := Config{DisableDevicePorts: ep.DisableDevicePorts, Credentials: credentials, CredentialsFile: ep.CredentialsFile, ConfigPath: s.Path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, EndpointID: id, Enabled: true, Settings: settings, RunService: s, Slots: s.slots, Sessions: s.Sessions, Harness: s.Harness}
 				var connection *endpointConnection
 				connection, err = newConnection(cfg, nil)
 				if err == nil {

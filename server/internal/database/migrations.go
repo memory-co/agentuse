@@ -67,6 +67,12 @@ func migrations() []*gormigrate.Migration {
 			}
 			return m.CreateIndex(&models.Run{}, "runs_agent_recent")
 		}},
+		{ID: "0022_v4_device_ports", Migrate: func(db *gorm.DB) error {
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			return db.AutoMigrate(&models.DevicePort{})
+		}},
 	}
 }
 

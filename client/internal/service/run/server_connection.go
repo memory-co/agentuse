@@ -53,6 +53,7 @@ type endpointConnection struct {
 	replayPending    map[string]bool
 	harnesses        []protocol.Harness
 	managedHarnesses bool
+	proxyPath        string
 	adapters         map[string]harness.Adapter
 	builtins         map[string]harness.Adapter
 }
@@ -122,6 +123,7 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	d.mu.Unlock()
 	m.ClientVersion = version.Version
 	m.ClientUpgrade = d.cfg.RunService.Upgrade != nil
+	m.ManagedPorts = d.proxyPath != ""
 	d.cfg.RunService.localMu.Lock()
 	defer d.cfg.RunService.localMu.Unlock()
 	info := &d.cfg.RunService.network
@@ -210,17 +212,23 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		}
 		d.mu.Unlock()
 	}()
+	d.proxyPath = d.proxyExecutable()
 	if err = d.send(ctx, d.heartbeat()); err != nil {
 		return err
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	var upgrades sync.WaitGroup
-	defer func() { cancel(); <-done; upgrades.Wait() }()
+	var workers sync.WaitGroup
+	defer func() { cancel(); <-done; workers.Wait() }()
+	var ports chan []uint16
+	if d.proxyPath != "" {
+		ports = make(chan []uint16, 1)
+		workers.Go(func() { d.superviseProxy(runCtx, ports) })
+	}
 	if result.ManagedHarnesses {
-		upgrades.Add(1)
+		workers.Add(1)
 		go func() {
-			defer upgrades.Done()
+			defer workers.Done()
 			ticker := time.NewTicker(10 * time.Second)
 			defer ticker.Stop()
 			for {
@@ -320,13 +328,22 @@ func (d *endpointConnection) session(ctx context.Context) error {
 			}
 		case protocol.TypeAnswer, protocol.TypeCancel:
 			go d.control(d.cfg.RunService.localCtx, m.Type, *m.Control)
+		case protocol.TypeDevicePorts:
+			if ports != nil {
+				// Only the most recent full snapshot matters. Never block event delivery on Proxy.
+				select {
+				case <-ports:
+				default:
+				}
+				ports <- m.Ports
+			}
 		case protocol.TypeClientUpgrade:
 			if m.Status != "" {
 				return fmt.Errorf("unexpected client upgrade status")
 			}
-			upgrades.Add(1)
+			workers.Add(1)
 			go func() {
-				defer upgrades.Done()
+				defer workers.Done()
 				d.upgradeClient(runCtx, m)
 			}()
 		default:

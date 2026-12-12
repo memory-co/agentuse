@@ -24,6 +24,8 @@ agentuse ui --open
 
 设备页会显示 Client 上报的版本。支持远程升级的设备在线且有新版时，点击「升级到 …」即可下载安装并自动重连。运行中的会话会阻止重启，可以在会话结束后重试。未上报版本的旧版 Client 需先在目标电脑上手动更新一次。可从 Server 下载 `setup.sh`，执行 `bash setup.sh` 安装新版，再用 `bash setup.sh --service` 重启已注册的 Client。
 
+新版 Client 升级时会一并更新同目录的 `agentuse-proxy`。如从旧版升级后缺少该文件，可重新执行新版 `setup.sh` 补齐。
+
 ### 本地调试
 
 未注册 Server 时也可以启动本机页面：
@@ -119,6 +121,8 @@ agentuse register --server https://server-a.example.com
 agentuse register --server https://server-b.example.com
 agentuse start
 ```
+
+若要在本机禁止某个工作区通过设备页启用端口预览，在 `~/.agentuse/endpoints.yaml` 的对应登记项添加 `disable_device_ports: true` 并重启 Client。设备的任务执行不受影响。[端口配置与进程管理](../platform/agentuse-proxy/readme.md)
 
 `start` 连接配置中所有 `enabled: true` 的来源。可以在 `endpoints.yaml` 中修改显示名称和 `enabled`，再重启 Client。注册写入的字段为 `name`、`server_url`、`enabled`、`device_id`、`credentials_file`；本地调试入口自动存在。
 

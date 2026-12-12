@@ -8,9 +8,11 @@ import (
 	"io"
 	"net"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/hashicorp/yamux"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 )
 
@@ -19,7 +21,7 @@ const (
 	Protocol         = "agentuse-proxy/1"
 	DefaultWindowMiB = 4
 	DefaultStreams   = 16
-	MaxForwards      = 32
+	MaxForwards      = protocol.MaxDevicePorts
 	DialTimeout      = 8 * time.Second
 )
 
@@ -31,7 +33,10 @@ func Endpoint() securews.Endpoint {
 
 func ValidName(name string) bool { return namePattern.MatchString(name) }
 
+func PortName(port int) string { return "port-" + strconv.Itoa(port) }
+
 type Registration struct {
+	Managed   bool              `json:"managed,omitempty"`
 	Names     []string          `json:"names"`
 	Reload    bool              `json:"reload,omitempty"`
 	Revisions map[string]uint64 `json:"revisions,omitempty"`
