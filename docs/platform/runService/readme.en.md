@@ -27,7 +27,9 @@ The Client publishes output into the conversation file tree. The Server records 
 
 ### 3. APIs
 
-The following paths share the prefix `/api/workspaces/{workspace_id}/conversations/{id}/runs/{run_id}`. See the [Server API](../../server/api.md) for fields, access rules, and errors.
+With a Run resource name, use `GET /apis/agentuse.io/v1/namespaces/{namespace}/runs/{name}` for the summary. Append `/log` or `/events` for plain text output or events via GET. Append `/cancel` or `/requests/{id}/reply` to cancel or answer via POST.
+
+The following paths share the prefix `/apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}`. See the [Server API](../../server/api.md) for fields, access rules, and errors.
 
 | Scenario | Method and suffix |
 | --- | --- |

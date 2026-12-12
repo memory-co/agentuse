@@ -27,7 +27,9 @@ Client 将产物发布到会话文件树。Server 在同一事务中记录 Run �
 
 ### 3. 接口
 
-下表以 `/api/workspaces/{workspace_id}/conversations/{id}/runs/{run_id}` 为共同前缀。完整字段、鉴权和错误码见 [Server API](../../server/api.md)。
+已知 Run 资源名时，用 `GET /apis/agentuse.io/v1/namespaces/{namespace}/runs/{name}` 读取摘要。在该路径后追加 `/log` 或 `/events` 可用 GET 读取纯文本输出或事件列表，追加 `/cancel` 或 `/requests/{id}/reply` 可用 POST 取消运行或回答提问。
+
+下表以 `/apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}` 为共同前缀。完整字段、鉴权和错误码见 [Server API](../../server/api.md)。
 
 | 场景 | 方法和后缀 |
 | --- | --- |

@@ -60,7 +60,9 @@ These are the core v4 tables. Each table name links to its Go definition.
 
 The list accepts grouped `filters` on status, owner and visibility. Details use the same read permissions, including for shared devices. Only the owner or administrator can manage a device. [Saved views](../viewService/readme.en.md)
 
-Prefix management paths with `/api/workspaces/{workspace_id}`. Users manage their own devices. Workspace admins can manage devices in that workspace. See the [Server API](../../server/api.md) for payloads and access rules.
+Prefix management paths with `/apis/agentuse.io/v1/namespaces/{namespace}`. Users manage their own devices. Workspace admins can manage devices in that workspace. See the [Server API](../../server/api.md) for payloads and access rules.
+
+For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md). Creation in this format returns one-time registration credentials. After YAML creation, call `POST /devices/{name}/reset` to obtain the registration command.
 
 | Scenario | Method and path |
 | --- | --- |
@@ -71,6 +73,8 @@ Prefix management paths with `/api/workspaces/{workspace_id}`. Users manage thei
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
 | Read or toggle harnesses | `GET /harnesses`, `PUT /devices/{id}/harnesses/{harness}` |
 | Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |
+
+Read status and harnesses at `GET /devices/{name}/status` and `GET /devices/{name}/harnesses`. Use `metadata.name` for `{name}`. The default mapping changes the `dev_` prefix to `dev-`. The device resource includes `status.sn` when the Client can read the hardware serial number.
 
 The device channel upgrades `GET /api/client/ws` to WebSocket and uses `agentuse-client/3`. First registration, authenticated connections, certificate renewal, and execution reporting use this channel. [Secure channel and run access](../../../designs/v3/client-server-security.md)
 

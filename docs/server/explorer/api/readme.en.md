@@ -8,8 +8,10 @@
 
 Create a conversation using the workspace-scoped API, then send a message. Authenticate with an account token that can access the workspace. Replace the workspace, conversation, and Agent IDs with your own values.
 
-- `POST /api/workspaces/{workspace_id}/conversations` with a body such as `{"mode":"single"}`.
-- `POST /api/workspaces/{workspace_id}/conversations/{id}/messages` with a body like this.
+Send `Accept: application/vnd.agentuse.dto+json` with both requests. Use the workspace ID for `{namespace}`.
+
+- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations` with a body such as `{"mode":"single"}`.
+- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages` with a body like this.
 
 ```json
 {

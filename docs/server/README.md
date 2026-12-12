@@ -28,14 +28,14 @@
 
 文件交互采用两个方向：用户在 Server 上传输入供 AI 读取，AI 通过 `context attachment upload` 上传输出供用户在 Server 查看和下载。
 
-[Conversation 接口与命名](conversations.md) 说明统一的 `/api/conversations`、SDK 方法、响应字段以及 Client 唯一的 `session_id`。
+[Conversation 接口与命名](conversations.md) 说明统一的 `/apis/agentuse.io/v1/namespaces/{namespace}/conversations`、SDK 方法、响应字段以及 Client 唯一的 `session_id`。
 
 [对话文件与消息附件](conversation-files.md) 说明文件管理器弹层、user_input/ 路径和逐条消息的附件选择；协作模式右侧显示子会话列表。
 
 共享对话按 Client 实际 session 增量补齐历史。接口使用场景、accepted 边界与多 Agent 示例见 [Client 共享历史补齐](conversations.md#client-共享历史补齐)。
 
-網頁使用 `/api/browser/ws` 接收資源變更通知，並透過 HTTP 取得具體內容，不再固定輪詢。登入與 Acting as 沿用既有權限，斷線重連會補讀目前頁面。Agent 回覆與 Run details 的輸出支援 Markdown；使用者消息保留原文。
+網頁使用 `/apis/agentuse.io/v1/namespaces/{namespace}/browser/ws` 接收資源變更通知，並透過 HTTP 取得具體內容，不再固定輪詢。登入與 Acting as 沿用既有權限，斷線重連會補讀目前頁面。Agent 回覆與 Run details 的輸出支援 Markdown；使用者消息保留原文。
 
-Server 按 v3 的 user/device/agent/asset/conversation/run/file 职责实现。设备管理统一 `/api/devices`，Client 注册和身份查询为 `/api/client/register`、`/api/client/me`；旧 daemon 接口已移除。消息正文与执行结果分开保存，文件字节共享 fileService 本地/S3 后端。
+Server 按 v3 的 user/device/agent/asset/conversation/run/file 职责实现。设备管理统一 `/apis/agentuse.io/v1/namespaces/{namespace}/devices`，Client 通过 `/api/client/ws` 注册和认证。消息正文与执行结果分开保存，文件字节共享 fileService 本地/S3 后端。
 
 数据库默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。连接配置、首次切换和后续版本迁移见[数据库配置与升级](database.md)。

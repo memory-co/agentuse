@@ -4,6 +4,12 @@
 
 Server 提供用户、设备、Agent、资产、问题、Conversation 和文件接口。网站后端可通过 SDK 调用，接口权限由请求身份和资源归属共同决定。[SDK](../../sdk/README.md)
 
+## 地址与请求格式
+
+工作区标识就是 `{namespace}`，例如 `default`。工作区管理使用 `/api/v1/namespaces`，业务资源使用 `/apis/agentuse.io/v1/namespaces/{namespace}`。登录、当前账号、设备连接和实例升级保留各自的实例级地址。
+
+本文示例使用业务格式。访问工作区业务接口时请发送 `Accept: application/vnd.agentuse.dto+json`。例如，`GET /apis/agentuse.io/v1/namespaces/default/devices` 带此请求头时返回业务列表，省略时默认返回 `DeviceList`。资源格式和 Apply 示例见[云原生操作平面](../platform/cloudNativeControlPlane/readme.md)。
+
 ## 在线接口文档
 
 Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录对应服务后访问：
@@ -14,7 +20,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | `/api/openapi.json`、`/api/openapi.yaml` | OpenAPI 定义 |
 | `/api/schemas/{schema}.json` | JSON Schema |
 
-请求、响应、状态码和上传下载格式以运行版本的 OpenAPI 为准。路由与文档共用注册定义，schema 从 Go 类型生成。Client 本机接口使用单独的地址与登录凭据，见 [Client API](../client/api.md)。
+请求、响应、状态码和上传下载格式以运行版本的 OpenAPI 为准。Huma 展示业务接口的注册模板，前端在发出请求前[转换为命名空间地址](../../server/frontend/src/lib/workspace.ts)。[统一路由](../../server/internal/controller/cloud.go)负责处理这些地址。Client 本机接口使用单独的地址与登录凭据，见 [Client API](../client/api.md)。
 
 ## DTO 源码索引
 
@@ -30,7 +36,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 前端完整接口类型，按 HTTP 方法和路径或 `operationId` 查找 | [api/schema.ts](../../server/frontend/src/api/schema.ts) |
 | 前端 HTTP 请求和具体用法 | [api/client.ts](../../server/frontend/src/api/client.ts)、[services/](../../server/frontend/src/services) |
 
-例如 `POST /api/conversations/{id}/messages` 在路由表中绑定 `MessageRequest` 和 `Reply`。Go DTO 定义 JSON 字段，OpenAPI 从绑定生成接口定义，前端的 `api.POST` 从路径推导参数、请求体和回包。界面使用的常用类型别名见 [lib/types.ts](../../server/frontend/src/lib/types.ts)。
+例如 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages` 对应的业务处理器在路由表中绑定 `MessageRequest` 和 `Reply`。Go DTO 定义 JSON 字段，OpenAPI 从绑定生成接口定义，前端的 `api.POST` 从路径推导参数、请求体和回包。界面使用的常用类型别名见 [lib/types.ts](../../server/frontend/src/lib/types.ts)。
 
 修改 Go DTO 或路由契约后，在 `server/frontend` 重新生成并提交 `src/api/schema.ts`。生成命令直接读取本地 Go 路由定义，无需连接正在运行的 Server。CI 运行 `api:check` 检查生成文件是否同步。
 
@@ -64,27 +70,29 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 ## 设备与执行器
 
-`GET /api/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`visibility`。例如 `[[{"field":"status","value":"online"},{"field":"visibility","value":"workspace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
+`GET /apis/agentuse.io/v1/namespaces/{namespace}/devices` 的 `filters` 查询参数接受 URL 编码的 JSON 条件组，支持 `status`、`user_id`、`visibility`。例如 `[[{"field":"status","value":"online"},{"field":"visibility","value":"workspace"}]]` 匹配在线的共享设备。[视图服务](../platform/viewService/readme.md)
+
+下表路径以 `/apis/agentuse.io/v1/namespaces/{namespace}` 为前缀。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET | `/api/devices/{id}` | 读取可见设备详情，不返回注册凭据 |
-| GET / POST | `/api/devices` | 列出设备 / 创建设备并返回私钥正文和注册命令 |
-| PATCH | `/api/devices/{id}/visibility` | 用 `{"visibility":"private"}` 或 `{"visibility":"workspace"}` 修改设备使用范围 |
-| GET | `/api/devices/latest-release` | 查询最新正式 Client 版本 |
-| POST | `/api/devices/{id}/upgrade` | 请求在线设备通过 WebSocket 开始升级，返回 202 和升级状态 |
-| PUT | `/api/devices/{id}/harnesses/{harness}` | 用 `{"enabled":true}` 启用或关闭该设备的执行器 |
-| GET | `/api/devices/{id}/ports` | 返回 `available` 和当前用户可见的 `ports` |
-| POST | `/api/devices/{id}/ports` | 添加本机 HTTP 端口，默认启用且仅登记人可用 |
-| PUT | `/api/devices/{id}/ports/{port_id}` | 更新端口、名称、启用状态和访问范围 |
-| DELETE | `/api/devices/{id}/ports/{port_id}` | 删除端口并撤销预览访问 |
-| POST | `/api/devices/{id}/reset` | 撤销设备旧凭据并返回新私钥 |
-| DELETE | `/api/devices/{id}` | 删除设备并断开连接 |
-| GET | `/api/harnesses` | 读取设备上报的运行框架与可用性 |
-| GET | `/api/harnesses/catalog` | 查看工作区自定义运行框架的版本历史及选定版本 |
-| POST | `/api/harnesses/catalog` | 管理员在 multipart 字段 `file` 上传自定义框架 ZIP。同名已被其他工作区使用或由 Client 保留时返回 409 |
-| PUT | `/api/harnesses/catalog/{id}/selection` | 管理员提交 `version_id`，选择新会话使用的框架版本 |
-| GET | `/api/harnesses/versions/{version_id}/archive` | 下载指定版本的 ZIP |
+| GET | `/devices/{id}` | 读取可见设备详情，不返回注册凭据 |
+| GET / POST | `/devices` | 列出设备 / 创建设备并返回私钥正文和注册命令 |
+| PATCH | `/devices/{id}/visibility` | 用 `{"visibility":"private"}` 或 `{"visibility":"workspace"}` 修改设备使用范围 |
+| GET | `/devices/latest-release` | 查询最新正式 Client 版本 |
+| POST | `/devices/{id}/upgrade` | 请求在线设备通过 WebSocket 开始升级，返回 202 和升级状态 |
+| PUT | `/devices/{id}/harnesses/{harness}` | 用 `{"enabled":true}` 启用或关闭该设备的执行器 |
+| GET | `/devices/{id}/ports` | 返回 `available` 和当前用户可见的 `ports` |
+| POST | `/devices/{id}/ports` | 添加本机 HTTP 端口，默认启用且仅登记人可用 |
+| PUT | `/devices/{id}/ports/{port_id}` | 更新端口、名称、启用状态和访问范围 |
+| DELETE | `/devices/{id}/ports/{port_id}` | 删除端口并撤销预览访问 |
+| POST | `/devices/{id}/reset` | 撤销设备旧凭据并返回新私钥 |
+| DELETE | `/devices/{id}` | 删除设备并断开连接 |
+| GET | `/harnesses` | 读取设备上报的运行框架与可用性 |
+| GET | `/harnesses/catalog` | 查看工作区自定义运行框架的版本历史及选定版本 |
+| POST | `/harnesses/catalog` | 管理员在 multipart 字段 `file` 上传自定义框架 ZIP。同名已被其他工作区使用或由 Client 保留时返回 409 |
+| PUT | `/harnesses/catalog/{id}/selection` | 管理员提交 `version_id`，选择新会话使用的框架版本 |
+| GET | `/harnesses/versions/{version_id}/archive` | 下载指定版本的 ZIP |
 
 创建设备或重置设备的响应包含 `setup_token`（OpenSSH Ed25519 私钥正文）、`setup_server_pin`（Server CA 指纹）及 `setup_command`（复制到目标终端执行的 Shell 命令）。命令用 `curl` 下载 `setup.sh`，通过 Bash 的 `TOKEN` 环境变量将私钥正文交给脚本。脚本会复用或安装 Client 和独立的 `agentuse-proxy`，通过标准输入将私钥交给 `agentuse register`，然后启动后台服务。`setup_command` 含设备私钥，应按私钥处理。这两个操作需要用户认证及相应权限，HTTP 和 HTTPS 均可使用。响应使用 `Cache-Control: no-store`。列表不包含私钥或注册命令。持有当前私钥即可再次导入同一设备，重置会撤销旧私钥和证书。
 
@@ -106,22 +114,24 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 - `private` 仅限登记人，`workspace` 允许工作区成员访问已启用的端口。端口权限与设备执行权限独立。
 - `available` 表示 Server 已配置预览域名，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
-- 登录用户从主站向 `POST /api/workspaces/{workspace_id}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 是预览站点的地址，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
+- 登录用户从主站向 `POST /apis/agentuse.io/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 是预览站点的地址，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
 
 [预览域名、进程管理和访问控制](../platform/agentuse-proxy/readme.md)
 
 ## Agent 与固定版本
 
+下表路径以 `/apis/agentuse.io/v1/namespaces/{namespace}` 为前缀。
+
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET / POST | `/api/agents` | 列出 Agent / 创建身份及 v1 |
-| GET / DELETE | `/api/agents/{id}` | 读取当前版本 / 软删除身份 |
-| GET | `/api/agents/{id}/runs` | 按创建时间倒序读取最近 10 次运行摘要，包含历史版本和子会话 |
-| PATCH | `/api/agents/{id}/visibility` | 设置使用范围 |
-| GET / POST | `/api/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
-| GET | `/api/agents/{id}/versions/{version_id}` | 读取指定版本 |
+| GET / POST | `/agents` | 列出 Agent / 创建身份及 v1 |
+| GET / DELETE | `/agents/{id}` | 读取当前版本 / 软删除身份 |
+| GET | `/agents/{id}/runs` | 按创建时间倒序读取最近 10 次运行摘要，包含历史版本和子会话 |
+| PATCH | `/agents/{id}/visibility` | 设置使用范围 |
+| GET / POST | `/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
+| GET | `/agents/{id}/versions/{version_id}` | 读取指定版本 |
 
-`GET /api/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `visibility` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
+`GET /apis/agentuse.io/v1/namespaces/{namespace}/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `visibility` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
 
 创建 Agent 前，先注册设备并在 Server 启用其执行器。以下请求让管理者和执行者使用同一台设备。
 
@@ -143,7 +153,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 资产列表的 `filters` 查询参数支持 `kind`、`owner` 和 `visibility`。例如 `[[{"field":"kind","value":"skill"}],[{"field":"visibility","value":"conversation"}]]` 匹配可读的技能或会话收录文件。[视图服务](../platform/viewService/readme.md)
 
-以下接口使用工作区前缀 `/api/workspaces/{workspace_id}`。
+以下接口使用工作区前缀 `/apis/agentuse.io/v1/namespaces/{namespace}`。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -158,7 +168,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 ## Conversation、执行与文件
 
-[问题和协作会话](issues.md)说明两个视图的使用方式。问题的生命周期、正文版本和 Updates 通过 `/api/issues` 及其子路径操作。两个视图发送消息都使用 `POST /api/conversations/{id}/messages`。
+[问题和协作会话](issues.md)说明两个视图的使用方式。问题的生命周期、正文版本和动态 通过 `/apis/agentuse.io/v1/namespaces/{namespace}/items` 及其子路径操作。两个视图发送消息都使用 `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages`。
 
 [Conversation 接口](conversations.md) 集中说明创建与列表、消息收件人、共享历史、轮次读取、取消、原生请求回复，以及嵌套协作。多 Agent 的请求示例见 [共享消息示例](conversations.md#多-agent-共享消息示例)。
 
@@ -169,14 +179,14 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET | `/api/me` | 读取当前请求身份 |
-| GET / POST | `/api/users` | 管理员列出用户或用邮箱创建用户 |
-| POST | `/api/workspaces/{workspace_id}/users/invitations` | 工作区管理员按邮箱邀请成员 |
-| POST | `/api/users/{id}/token` | 实例管理员重置用户 API 令牌 |
+| GET / POST | `/apis/agentuse.io/v1/namespaces/{namespace}/users` | 工作区管理员列出成员，或用邮箱创建账号并加入工作区 |
+| POST | `/apis/agentuse.io/v1/namespaces/{namespace}/users/invitations` | 工作区管理员按邮箱邀请成员 |
+| POST | `/apis/agentuse.io/v1/namespaces/{namespace}/users/{id}/token` | 实例管理员在有管理权限的工作区重置成员的 API 令牌 |
 
-创建用户返回登录地址、一次性密码及 API 令牌。工作区邀请返回登录地址和一次性密码。重置 API 令牌后旧令牌立即失效。[CLI 用户管理](cli.md#user-create)
+实例管理员还可以用 `POST /api/users` 在实例级创建账号。创建用户返回登录地址、一次性密码及 API 令牌。工作区邀请返回登录地址和一次性密码。重置 API 令牌后旧令牌立即失效。[CLI 用户管理](cli.md#user-create)
 
 ## WebSocket
 
-`/api/client/ws` 用于 Client 连接和执行协议，Huma 文档描述握手，连接后的报文及恢复规则见 [通信协议](../../designs/v3/protocol.md)。网页通过 `/api/browser/ws` 接收变更提示，再以 HTTP 读取内容，见 [浏览器通知设计](../../designs/v3/server-browser.md)。
+`/api/client/ws` 用于 Client 连接和执行协议，Huma 文档描述握手，连接后的报文及恢复规则见 [通信协议](../../designs/v3/protocol.md)。网页通过 `/apis/agentuse.io/v1/namespaces/{namespace}/browser/ws` 接收变更提示，再以 HTTP 读取内容，见 [浏览器通知设计](../../designs/v3/server-browser.md)。
 
 设备授权在 run 终态、固定期限到达或设备重置后失效；已受理输入不能退回准备期。历史文件由用户身份读取。WS 内层加密不保护独立 HTTP 下载；需要文件和访问令牌的链路保密时，部署 HTTPS。

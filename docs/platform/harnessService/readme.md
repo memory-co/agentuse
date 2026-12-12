@@ -25,7 +25,7 @@
 | [`harness_versions`](../../../server/internal/database/models/harnesses.go) | `id`、`harness_id`、`version`、`revision`、`file_use_id` | 固定一个自定义 ZIP 的内容和元数据 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `device_id`、`harness`、`available`、`enabled` | 记录设备探测和启用状态，自定义框架额外记录实际版本和 `harness_revision` |
 
-浏览器接口使用 `/api/workspaces/{workspace_id}` 前缀。
+浏览器接口使用 `/apis/agentuse.io/v1/namespaces/{namespace}` 前缀。
 
 | 请求 | 路径 | 用途 |
 | --- | --- | --- |

@@ -4,9 +4,9 @@ An item records work to deliver, including its objective, acceptance criteria, a
 
 ### Workspace definition and URL
 
-Workspace administrators set `item_code`, `item_name`, and `item_icon` in **Settings → Workspace → General**. Defaults are `issue`, 「问题」 displayed as Issue in English, and the checklist icon (`list-checks`). The icon appears in desktop and mobile item navigation. The picker can browse or search the full Lucide catalog shipped with this version. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{workspace_id}/requirement` and a record is `/{workspace_id}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
+Workspace administrators set `item_code`, `item_name`, and `item_icon` in **Settings → Workspace → General**. Defaults are `issue`, 「问题」 displayed as Issue in English, and the checklist icon (`list-checks`). The icon appears in desktop and mobile item navigation. The picker can browse or search the full Lucide catalog shipped with this version. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{namespace}/requirement` and a record is `/{namespace}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
 
-Codes start with a lowercase letter and can contain lowercase letters, digits, and hyphens up to 32 characters. System route names are reserved. Old `/issues` web links resolve to the configured route. The stable `/api/issues` and workspace-scoped `/issues` APIs remain available for SDK calls.
+Codes start with a lowercase letter and can contain lowercase letters, digits, and hyphens up to 32 characters. System route names are reserved. Old `/issues` web links resolve to the configured route. SDKs and kubectl can use the stable resource name `items`, for example `GET /apis/agentuse.io/v1/namespaces/default/items`.
 
 ### Conversations, relations, and deletion
 
@@ -55,11 +55,14 @@ Body edits use the current version number. An active root collaborative Run can 
 
 ### API
 
-Use the prefix `/api/workspaces/{workspace_id}`. Substitute the workspace code for `{item_code}`.
+Set `item_code` and `item_name` with `PUT /api/v1/namespaces/{namespace}/item-definition`. Include `item_icon` to change the icon.
+
+Use the prefix `/apis/agentuse.io/v1/namespaces/{namespace}`. Replace `{item_code}` with the item code configured for this workspace.
+
+For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md).
 
 | Task | Method and path |
 | --- | --- |
-| Configure the workspace definition | `PUT /item-definition` with `item_code` and `item_name`. Include `item_icon` to update the icon |
 | Create, list, or read | `POST /{item_code}`, `GET /{item_code}`, `GET /{item_code}/{issue_id}` |
 | Read or change followers | `GET /{item_code}/{issue_id}/followers`, `PUT` or `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
 | List or mark followed activity as read | `GET /{item_code}/inbox`, `PUT /{item_code}/{issue_id}/inbox/read` with `kind` and `activity_seq` |

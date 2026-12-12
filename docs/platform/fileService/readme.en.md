@@ -62,7 +62,12 @@ On read, authorize the caller against the workspace and file tree before resolvi
 | [`LivePaths`](../../../server/internal/service/file/uses.go#L242) / [`ListVersions`](../../../server/internal/service/file/uses.go#L250) | List visible paths or the historical versions of a path. |
 | [`DeletePath`](../../../server/internal/service/file/uses.go#L258) | Remove a logical path and return its deletion version. |
 
-Start with conversation attachments and conversation files. Identify a file tree by `scope_kind=conversation` and the conversation ID. Keep `/conversations/{id}/attachments` for uploads, listing, and downloads by ID, and `/conversations/{id}/files/{path...}` for path-based reads and writes. The conversation service authorizes both entry points before calling fileService. Messages pin attachment versions, and the file manager browses the latest paths.
+Start with conversation attachments and conversation files. Identify a file tree by `scope_kind=conversation` and the conversation ID. Use the prefix `/apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}`.
+
+- Upload with `POST /attachments`, list with `GET /attachments` and download a pinned version with `GET /attachments/{attachment_id}/content`.
+- Read, write or delete a file by path with `GET`, `PUT` or `DELETE /files/{path...}`.
+
+The conversation service authorizes both entry points before calling fileService. Messages pin attachment versions, and the file manager browses the latest paths.
 
 The path endpoint accepts `GET ?version=N` to read a historical version. `PUT` and `DELETE` accept `?expected_version=N` and return the new version in `X-File-Version`. Listing attachments shows current paths. Filtering by `run_id` lists the output versions from that Run. Deleting an attachment by ID removes an unreferenced revision. Deleting by path hides the current file and retains pinned versions.
 

@@ -48,7 +48,7 @@ With `--config proxy.yaml`, Proxy checks the file roughly once a second. When bo
 
 ## 4. Operation and validation
 
-Configure the separate preview domain, wildcard DNS, and TLS on the main Server. Start `agentuse-proxy` with the device's registered credentials. Signed-in users manage and open previews at `/api/workspaces/<workspace_id>/devices/proxy` on the main site. [Startup and deployment](../../../agentuse-proxy/README.md)
+Configure the separate preview domain, wildcard DNS, and TLS on the main Server. Start `agentuse-proxy` with the device's registered credentials. Signed-in users manage previews on the main Server under `/apis/agentuse.io/v1/namespaces/{namespace}/devices/proxy`. Use `GET /forwards` to list forwards, `POST /previews` to save a preview, `POST /previews/{id}/open` to open it and `DELETE /previews/{id}` to close it. [Startup and deployment](../../../agentuse-proxy/README.md)
 
 **Local benchmark.** The actual Konnectivity v0.37.2 binaries and a WebSocket + yamux prototype accessed the same HTTP service over TLS. Values are medians of three runs with 40 ms simulated RTT. The mixed workload used four downloads plus small requests. CPU and peak RSS cover both the proxy server and device processes.
 

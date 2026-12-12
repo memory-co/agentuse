@@ -14,7 +14,9 @@
 
 会话、问题、设备、Agent、资产 和执行记录归属各自的 `workspace_id`。绑定问题和会话、为 Agent 选择设备等操作按同一空间校验目标记录。账号身份在实例内通用，账号加入的工作空间和各空间角色由 `workspace_members` 记录。
 
-浏览器从 `GET /api/workspaces` 获取当前账号加入的空间。深链接使用 `/{workspace_id}/...`，业务请求使用 `/api/workspaces/{workspace_id}/...`。从头像菜单切换空间时，前端切换查询缓存和浏览器 WebSocket 订阅。通知指向该空间里发生变化的资源，读取详情时再检查权限。
+浏览器从 `GET /api/v1/namespaces` 获取当前账号加入的空间。深链接使用 `/{namespace}/...`，业务请求使用 `/apis/agentuse.io/v1/namespaces/{namespace}/...`。从头像菜单切换空间时，前端切换查询缓存和浏览器 WebSocket 订阅。通知指向该空间里发生变化的资源，读取详情时再检查权限。
+
+`{namespace}` 填工作区标识（如 `default`），数据库仍使用 `workspace_id`。网页读取 Namespace 列表，创建工作区时发送 `Accept: application/vnd.agentuse.dto+json`。
 
 同一 Client 可以用同一 Server 地址接入多个工作空间。每个接入有独立的设备 ID、凭据和 WebSocket，Server 从认证后的设备身份确定空间。本机执行容量由同一个 Client 进程统一管理。[设备服务与多空间接入](../deviceService/readme.md)
 
@@ -33,9 +35,10 @@
 
 | 场景 | 方法与路径 |
 | --- | --- |
-| 列出当前账号加入的空间 | `GET /api/workspaces` |
-| 创建空间 | `POST /api/workspaces`，需要实例管理员权限 |
-| 添加现有账号或调整角色 | `PUT /api/workspaces/{workspace_id}/members/{id}` |
-| 移除成员 | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
+| 列出当前账号加入的空间 | `GET /api/v1/namespaces` |
+| 创建空间 | `POST /api/v1/namespaces`，需要实例管理员权限 |
+| 添加现有账号或调整角色 | `PUT /api/v1/namespaces/{namespace}/members/{id}` |
+| 移除成员 | `DELETE /api/v1/namespaces/{namespace}/members/{id}` |
+| 设置条目名称、代码和图标 | `PUT /api/v1/namespaces/{namespace}/item-definition` |
 
 成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md)

@@ -8,8 +8,10 @@
 
 先用工作区路径创建会话，再发消息。用可访问该工作区的账号令牌认证。将示例里的工作区、会话和 Agent ID 换成你的实际值。
 
-- `POST /api/workspaces/{workspace_id}/conversations`，请求体可用 `{"mode":"single"}`。
-- `POST /api/workspaces/{workspace_id}/conversations/{id}/messages`，请求体示例如下。
+两个请求都带上 `Accept: application/vnd.agentuse.dto+json`，`{namespace}` 填工作区标识。
+
+- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations`，请求体可用 `{"mode":"single"}`。
+- `POST /apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}/messages`，请求体示例如下。
 
 ```json
 {

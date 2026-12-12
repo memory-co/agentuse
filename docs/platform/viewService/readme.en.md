@@ -16,10 +16,10 @@ A view describes how to filter and present the resources in a feature. **List** 
 
 Items, Agents, Devices and Assets each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
 
-- Item views use `/{workspace_id}/{item_code}?view_key={key}`.
-- Agent views use `/{workspace_id}/agents?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
-- Device views use `/{workspace_id}/devices?view_key={key}`. Details add `device_id`.
-- Asset views use `/{workspace_id}/assets?view_key={key}`. Details add `asset_id`.
+- Item views use `/{namespace}/{item_code}?view_key={key}`.
+- Agent views use `/{namespace}/agents?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
+- Device views use `/{namespace}/devices?view_key={key}`. Details add `device_id`.
+- Asset views use `/{namespace}/assets?view_key={key}`. Details add `asset_id`.
 
 Members can open and copy shared views. Only the owner can open a personal view, replace a view’s filters or delete it. Links resolve to the saved configuration. Unsaved changes stay local to the page. The frontend reads the view and sends its `filters` to the corresponding list endpoint. Each service applies those filters within the viewer’s permissions.
 
@@ -41,10 +41,10 @@ Both navigation views belong to the signed-in account and are available across d
 
 | Action | Method | Path |
 | --- | --- | --- |
-| Read views | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`, with an optional `key` filter |
-| Create an Item, Agent, Device or Asset view, or save navigation settings | `POST` | `/api/workspaces/{workspace_id}/views` |
-| Update the filters of an Item, Agent, Device or Asset view you saved | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
-| Delete an Item, Agent, Device or Asset view you saved | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
+| Read views | `GET` | `/apis/agentuse.io/v1/namespaces/{namespace}/views?kind={kind}`, with an optional `key` filter |
+| Create an Item, Agent, Device or Asset view, or save navigation settings | `POST` | `/apis/agentuse.io/v1/namespaces/{namespace}/views` |
+| Update the filters of an Item, Agent, Device or Asset view you saved | `PATCH` | `/apis/agentuse.io/v1/namespaces/{namespace}/views/{key}` |
+| Delete an Item, Agent, Device or Asset view you saved | `DELETE` | `/apis/agentuse.io/v1/namespaces/{namespace}/views/{key}` |
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
@@ -68,7 +68,7 @@ The following Issue view matches open issues created by Alice or any issue follo
 }
 ```
 
-The `filters` query parameter of `GET /api/workspaces/{workspace_id}/issue` accepts the same condition array as a JSON string. Conversation execution status is for display only. On upgrade, the Server removes conversation membership and execution conditions from saved views and keeps the remaining filters. If no conditions remain, the view shows all accessible items.
+To load items using a saved view, send `Accept: application/vnd.agentuse.dto+json`. The `filters` query parameter of `GET /apis/agentuse.io/v1/namespaces/{namespace}/items` accepts the same condition array as a JSON string. Conversation execution status is for display only. On upgrade, the Server removes conversation membership and execution conditions from saved views and keeps the remaining filters. If no conditions remain, the view shows all accessible items.
 
 Features that add saved views can register their own `kind` and configuration validation and use these same endpoints.
 

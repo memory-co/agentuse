@@ -57,7 +57,9 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 ### 5. 接口
 
-下表的业务路径统一加前缀 `/api/workspaces/{workspace_id}`。完整请求、响应和授权规则见 Server 的交互式 [API 文档](../../server/api.md)。
+下表的业务路径统一加前缀 `/apis/agentuse.io/v1/namespaces/{namespace}`。完整请求、响应和授权规则见 Server 的交互式 [API 文档](../../server/api.md)。
+
+下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。
 
 | 场景 | 方法与路径 |
 | --- | --- |
@@ -71,7 +73,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | 重命名、结束、重开或删除 | `PATCH /conversations/{id}`、`POST /conversations/{id}/resolve` 或 `/reopen`、`DELETE /conversations/{id}`。删除带子会话的树需显式传 `recursive=true` |
 | 读写会话文件 | `GET / POST /conversations/{id}/attachments`、`GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
-管理者使用 `context conversation executors`、`create --executor N MESSAGE`、`read CHILD_ID --round N`、`send` 和 `resolve CHILD_ID --round N` 调用同一套会话接口。Client 用 `/api/client/ws` 投递和上报，浏览器用工作区的 `/browser/ws` 接收资源变更通知。
+管理者使用 `context conversation executors`、`create --executor N MESSAGE`、`read CHILD_ID --round N`、`send` 和 `resolve CHILD_ID --round N` 调用同一套会话接口。Client 用 `/api/client/ws` 投递和上报，浏览器用工作区的 `/apis/agentuse.io/v1/namespaces/{namespace}/browser/ws` 接收资源变更通知。
 
 ### 相关文档
 

@@ -26,11 +26,11 @@
 
 | 场景 | 方法与路径 |
 | --- | --- |
-| 按邮箱邀请成员 | `POST /api/workspaces/{workspace_id}/users/invitations`，需空间管理员 |
+| 按邮箱邀请成员 | `POST /apis/agentuse.io/v1/namespaces/{namespace}/users/invitations`，需空间管理员 |
 | 邮箱登录、首次改密 | `POST /api/login/email`。验证一次性密码后，带 `new_password` 再次提交 |
 | 网页退出 | `POST /api/logout` |
 | 读取当前账号 | `GET /api/me` |
-| 列出成员或创建账号并加入空间 | `GET` / `POST /api/workspaces/{workspace_id}/users`，需空间管理员 |
-| 重置该空间内成员的 API 令牌 | `POST /api/workspaces/{workspace_id}/users/{id}/token`，需实例管理员并满足该空间的管理权限 |
+| 列出成员或创建账号并加入空间 | `GET` / `POST /apis/agentuse.io/v1/namespaces/{namespace}/users`，需空间管理员 |
+| 重置该空间内成员的 API 令牌 | `POST /apis/agentuse.io/v1/namespaces/{namespace}/users/{id}/token`，需实例管理员并满足该空间的管理权限 |
 
 工作空间管理员可在支持的业务接口上通过 `X-Agentuse-User` 代为工作空间里的另一名成员。Server 先核验登录者和目标成员，再以目标成员身份处理该业务请求。[Server API](../../server/api.md)

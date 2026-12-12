@@ -26,11 +26,11 @@
 
 | Action | Method and path |
 | --- | --- |
-| Invite a member by email | `POST /api/workspaces/{workspace_id}/users/invitations`, requires a workspace administrator |
+| Invite a member by email | `POST /apis/agentuse.io/v1/namespaces/{namespace}/users/invitations`, requires a workspace administrator |
 | Sign in or choose a password on first sign-in | `POST /api/login/email`. After verifying the one-time password, submit again with `new_password` |
 | Sign out of the browser | `POST /api/logout` |
 | Read the current account | `GET /api/me` |
-| List members or create an account in a workspace | `GET` / `POST /api/workspaces/{workspace_id}/users`, requires a workspace administrator |
-| Reset a workspace member's API token | `POST /api/workspaces/{workspace_id}/users/{id}/token`, requires an instance administrator with administrative access to the workspace |
+| List members or create an account in a workspace | `GET` / `POST /apis/agentuse.io/v1/namespaces/{namespace}/users`, requires a workspace administrator |
+| Reset a workspace member's API token | `POST /apis/agentuse.io/v1/namespaces/{namespace}/users/{id}/token`, requires an instance administrator with administrative access to the workspace |
 
 On supported business endpoints, workspace administrators can use `X-Agentuse-User` to act as another member of the workspace. The Server validates the signed-in account and target membership before processing the request as the target member. [Server API](../../server/api.md)

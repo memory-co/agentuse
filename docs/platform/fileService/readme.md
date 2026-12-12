@@ -62,7 +62,12 @@ Run 产出的文件版本仍属于会话文件树。[执行服务](../runService
 | [`LivePaths`](../../../server/internal/service/file/uses.go#L242) / [`ListVersions`](../../../server/internal/service/file/uses.go#L250) | 列出文件树当前可见路径，或查询某一路径的历史版本 |
 | [`DeletePath`](../../../server/internal/service/file/uses.go#L258) | 删除业务路径，返回该路径的删除版本 |
 
-首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。现有 `/conversations/{id}/attachments` 用于附件上传、列表和按 ID 下载，`/conversations/{id}/files/{path...}` 用于按路径读写。两类入口都由会话服务授权后调用 fileService。消息里的附件 ID 对应固定版本，文件管理器按路径浏览最新版本。
+首批接入会话附件和会话文件，文件树用 `scope_kind=conversation` 和会话 ID 定位。以下路径以 `/apis/agentuse.io/v1/namespaces/{namespace}/conversations/{id}` 为前缀。
+
+- 用 `POST /attachments` 上传，`GET /attachments` 列出附件，`GET /attachments/{attachment_id}/content` 下载固定版本。
+- 用 `GET`、`PUT` 或 `DELETE /files/{path...}` 按路径读取、写入或删除文件。
+
+两类入口都由会话服务授权后调用 fileService。消息里的附件 ID 对应固定版本，文件管理器按路径浏览最新版本。
 
 路径接口支持 `GET ?version=N` 读取历史版本。`PUT` 和 `DELETE` 可提交 `?expected_version=N`，成功时在响应头 `X-File-Version` 返回新版本号。附件列表默认显示当前路径，按 `run_id` 筛选时列出该 Run 的固定输出版本。按附件 ID 删除会移除未被引用的版本，按路径删除则隐藏当前文件，并保留固定版本。
 

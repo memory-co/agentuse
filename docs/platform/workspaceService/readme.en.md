@@ -14,7 +14,9 @@
 
 Conversations, Issues, devices, Agents, assets, and execution records each belong to a `workspace_id`. Binding an Issue to a conversation or selecting a device for an Agent checks ownership within that workspace. An account has one instance-wide login identity. The `workspace_members` table records which workspaces the account joins and its role in each.
 
-The browser loads memberships from `GET /api/workspaces`. Deep links use `/{workspace_id}/...`, while workspace API requests use `/api/workspaces/{workspace_id}/...`. Switching workspaces from the avatar menu changes the browser query cache and WebSocket subscription. Notifications identify changed resources in that space. Reading a resource still requires its normal access checks.
+The browser loads memberships from `GET /api/v1/namespaces`. Deep links use `/{namespace}/...`, while workspace API requests use `/apis/agentuse.io/v1/namespaces/{namespace}/...`. Switching workspaces from the avatar menu changes the browser query cache and WebSocket subscription. Notifications identify changed resources in that space. Reading a resource still requires its normal access checks.
+
+Use the workspace ID (for example, `default`) as `{namespace}`. The database keeps `workspace_id`. The web app reads a Namespace list and sends `Accept: application/vnd.agentuse.dto+json` when creating a workspace.
 
 One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../deviceService/readme.en.md)
 
@@ -33,9 +35,10 @@ Workspace administrators set the item definition in General settings. The config
 
 | Scenario | Method and path |
 | --- | --- |
-| List the current account's workspaces | `GET /api/workspaces` |
-| Create a workspace | `POST /api/workspaces`, requires an instance administrator |
-| Add an existing account or change its role | `PUT /api/workspaces/{workspace_id}/members/{id}` |
-| Remove a member | `DELETE /api/workspaces/{workspace_id}/members/{id}` |
+| List the current account's workspaces | `GET /api/v1/namespaces` |
+| Create a workspace | `POST /api/v1/namespaces`, requires an instance administrator |
+| Add an existing account or change its role | `PUT /api/v1/namespaces/{namespace}/members/{id}` |
+| Remove a member | `DELETE /api/v1/namespaces/{namespace}/members/{id}` |
+| Configure the item name, code and icon | `PUT /api/v1/namespaces/{namespace}/item-definition` |
 
 Membership management requires the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md)
