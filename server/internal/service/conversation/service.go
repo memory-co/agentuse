@@ -47,7 +47,7 @@ type Service struct {
 }
 
 type runService interface {
-	AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
+	AccessForRequestIn(context.Context, *gorm.DB, string) (access.Principal, error)
 	AddFileOutput(ctx context.Context, tx *gorm.DB, runID, fileUseID string) error
 	ApplyClientEvent(ctx context.Context, device string, envelope protocol.ClientEvent, consumer run.ExecutionEventConsumer) error
 	DeleteConversationExecution(ctx context.Context, tx *gorm.DB, id string) error

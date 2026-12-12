@@ -17,8 +17,8 @@ func currentSource(r *http.Request) *runservice.AgentSource {
 	v, _ := r.Context().Value(sourceKey{}).(*runservice.AgentSource)
 	return v
 }
-func currentExecution(r *http.Request) *runservice.AccessPrincipal {
-	v, _ := r.Context().Value(executionKey{}).(*runservice.AccessPrincipal)
+func currentExecution(r *http.Request) *access.Principal {
+	v, _ := r.Context().Value(executionKey{}).(*access.Principal)
 	return v
 }
 func (s *Server) executionRequest(r *http.Request) (*http.Request, error) {

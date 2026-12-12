@@ -41,7 +41,7 @@ type Service struct {
 		MessageCommitted(context.Context, string)
 	}
 	Runs interface {
-		AccessForRequestIn(context.Context, *gorm.DB, string) (run.AccessPrincipal, error)
+		AccessForRequestIn(context.Context, *gorm.DB, string) (access.Principal, error)
 	}
 	Changes *notification.Broker
 	Log     *log.Logger

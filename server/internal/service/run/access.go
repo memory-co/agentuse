@@ -16,19 +16,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
-var ErrAccess = errors.New("execution access is unavailable, expired or outside its scope")
-
-// AccessPrincipal is derived by Server, never from HTTP source assertions.
-type AccessPrincipal struct {
-	Claims       access.Claims
-	DeviceID     string
-	DeviceUserID string
-	UserID       string // Owner of the conversation being executed.
-	RunID        string
-	SessionID    string
-	ExpiresAt    int64
-	Preparing    bool
-}
+var ErrAccess = access.ErrAccess
 
 func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent string) (MessageTarget, error) {
 	var raw string
@@ -46,45 +34,45 @@ func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent s
 	return t, nil
 }
 
-func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token string) (AccessPrincipal, MessageTarget, error) {
+func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token string) (access.Principal, MessageTarget, error) {
 	if s.AccessSigner == nil {
-		return AccessPrincipal{}, MessageTarget{}, ErrAccess
+		return access.Principal{}, MessageTarget{}, ErrAccess
 	}
 	c, err := s.AccessSigner.Verify(token)
 	if err != nil {
-		return AccessPrincipal{}, MessageTarget{}, ErrAccess
+		return access.Principal{}, MessageTarget{}, ErrAccess
 	}
 	t, err := s.accessTarget(ctx, q, c.MessageID, c.AgentID)
 	if err != nil || t.AccessClaims == nil || t.Dispatch == nil || *t.AccessClaims != c || t.DeviceID != c.DeviceID || t.AgentVersionID != c.AgentVersionID || t.Dispatch.ConversationID != c.ConversationID {
-		return AccessPrincipal{}, t, ErrAccess
+		return access.Principal{}, t, ErrAccess
 	}
 	workspaceID := c.WorkspaceID
 	if workspaceID == "" {
 		workspaceID = workspace.DefaultID
 	}
 	if workspaceID != workspace.ID(ctx) {
-		return AccessPrincipal{}, t, ErrAccess
+		return access.Principal{}, t, ErrAccess
 	}
 	var generation int64
-	p := AccessPrincipal{Claims: c, DeviceID: c.DeviceID}
+	p := access.Principal{Claims: c, DeviceID: c.DeviceID}
 	if err = q.WithContext(ctx).Table("devices d").Select("d.credential_generation,d.user_id,conv.user_id").
 		Joins("JOIN conversations conv ON conv.workspace_id=d.workspace_id AND conv.id=?", c.ConversationID).
 		Where("d.id=? AND d.workspace_id=?", c.DeviceID, workspaceID).Row().Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
-		return AccessPrincipal{}, t, ErrAccess
+		return access.Principal{}, t, ErrAccess
 	}
 	return p, t, nil
 }
 
 // AccessForRequest checks accepted membership before considering preparation.
 // A terminal input can never regain its initialization privileges.
-func (s *Service) AccessForRequest(ctx context.Context, token string) (AccessPrincipal, error) {
+func (s *Service) AccessForRequest(ctx context.Context, token string) (access.Principal, error) {
 	return s.AccessForRequestIn(ctx, s.DB, token)
 }
 
-func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token string) (AccessPrincipal, error) {
+func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token string) (access.Principal, error) {
 	p, t, err := s.verifyAccessSource(ctx, q, token)
 	if err != nil {
-		return AccessPrincipal{}, err
+		return access.Principal{}, err
 	}
 	c := p.Claims
 	var r models.Run

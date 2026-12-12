@@ -10,7 +10,6 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	"github.com/memory-co/agentuse/server/internal/service/run"
 )
 
 func (s *Service) portChanged(d agentuse.Device) {
@@ -27,7 +26,7 @@ func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User
 	var source models.Conversation
 	p, err := s.Runs.AccessForRequestIn(ctx, tx, access.Credential(ctx))
 	if err != nil || p.Preparing || p.RunID == "" || p.Claims.ConversationID != conversation || p.UserID != u.ID {
-		return actor, source, run.ErrAccess
+		return actor, source, access.ErrAccess
 	}
 	if err := tx.Where("workspace_id=? AND id=? AND user_id=?", workspace.ID(ctx), conversation, u.ID).Take(&source).Error; err != nil {
 		return actor, source, database.RecordError(err)
@@ -61,7 +60,7 @@ func (s *Service) ListRunPorts(ctx context.Context, u agentuse.User, conversatio
 
 func (s *Service) OpenRunPort(ctx context.Context, u agentuse.User, conversation string, req agentuse.OpenRunPortRequest) (agentuse.DevicePort, error) {
 	if conversation == "" {
-		return agentuse.DevicePort{}, run.ErrAccess
+		return agentuse.DevicePort{}, access.ErrAccess
 	}
 	enabled := true
 	return s.changePort(ctx, u, "", "", &agentuse.DevicePortRequest{Port: req.Port, Name: req.Name, TTLMinutes: req.TTLMinutes, Enabled: &enabled, Visibility: agentuse.DeviceVisibilityPrivate}, conversation)
@@ -69,7 +68,7 @@ func (s *Service) OpenRunPort(ctx context.Context, u agentuse.User, conversation
 
 func (s *Service) CloseRunPort(ctx context.Context, u agentuse.User, conversation, id string) (agentuse.DevicePort, error) {
 	if conversation == "" || id == "" {
-		return agentuse.DevicePort{}, run.ErrAccess
+		return agentuse.DevicePort{}, access.ErrAccess
 	}
 	return s.changePort(ctx, u, "", id, nil, conversation)
 }
