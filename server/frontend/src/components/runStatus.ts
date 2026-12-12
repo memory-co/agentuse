@@ -4,7 +4,7 @@ import { LoadingDots } from '@/components/PaneLoading';
 import type { Run } from '@/lib/types';
 
 export const runSummaryStyles = {
-  running: { Icon: LoadingDots, className: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
+  running: { Icon: LoadingDots, className: 'bg-running text-running-foreground hover:bg-running-hover' },
   waiting: { Icon: CircleHelp, className: 'bg-amber-500/10 text-amber-800 dark:text-amber-300' },
   completed: { Icon: CircleCheck, className: 'text-muted-foreground' },
   failed: { Icon: CircleAlert, className: 'bg-destructive/10 text-destructive' },

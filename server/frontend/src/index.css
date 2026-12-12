@@ -15,6 +15,9 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-link: var(--link);
+  --color-running: var(--running);
+  --color-running-foreground: var(--running-foreground);
+  --color-running-hover: var(--running-hover);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-primary: var(--primary);
@@ -69,6 +72,9 @@
     --input: #d9d9df;
     --ring: #666b7d;
     --link: #45547a;
+    --running: #daf6ec;
+    --running-foreground: #00644c;
+    --running-hover: #bce6d5;
     --radius: 0.625rem;
     --floating-shadow: 0 2px 6px rgb(24 24 28 / 6%), 0 16px 40px rgb(24 24 28 / 12%);
     --sidebar-background: #f8f8f9;
@@ -100,6 +106,9 @@
     --input: #4c4c55;
     --ring: #a1abc5;
     --link: #bec9e9;
+    --running: #a9f1d21a;
+    --running-foreground: #a9f1d2;
+    --running-hover: #a9f1d22e;
     --floating-shadow: 0 2px 8px rgb(0 0 0 / 24%), 0 18px 42px rgb(0 0 0 / 43%);
     --sidebar-background: #242428;
     --sidebar-foreground: #cfcfd5;
