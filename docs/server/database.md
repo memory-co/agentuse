@@ -55,6 +55,8 @@ Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../.
 
 后续结构变更从 `0002` 起追加迁移。升级和空库初始化都要经过测试，尤其是字段重命名、数据回填和数据库特有的约束。
 
+`0003_decisions` 将当前基线的 `run_requests` 升级为 [`decisions`](../platform/decisionService/readme.md)，保留已有问题和回答，为未完成的请求补齐根会话提醒及计数。升级前请备份数据库，并在切换时停止旧版 Server 写入。
+
 ## 服务端安全身份
 
 配置服务通过 [`settings`](../../server/internal/database/models/settings.go) 的 `server.security` 保存每个 Server 数据库的一套安全材料，包括设备 CA 及其私钥、通道证书及私钥、执行票据签名密钥和浏览器 JWT 签名密钥。重建 Server 时从同一数据库读取它们。通道证书临近到期时会用原 CA 更新，启动日志中的 `ServerID` 保持一致。 [配置服务](../platform/settingService/readme.md)

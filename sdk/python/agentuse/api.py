@@ -234,7 +234,10 @@ class Conversation(_ConversationOptional):
     user_id: str
 
 
-class ConversationDetail(TypedDict):
+class _ConversationDetailOptional(TypedDict, total=False):
+    pending_decisions: Optional[List[Question]]
+
+class ConversationDetail(_ConversationDetailOptional):
     conversation: Conversation
     events: List[ConversationEvent]
     messages: List[Message]
@@ -611,6 +614,7 @@ class HarnessScopeBody(TypedDict):
 
 class InboxEntry(TypedDict):
     conversation: Conversation
+    decision_count: int
     last_activity_at: int
     unread: bool
     unread_count: int
@@ -971,7 +975,9 @@ class PublishAgentVersionRequest(_PublishAgentVersionRequestOptional):
 
 
 class _QuestionOptional(TypedDict, total=False):
+    agent_id: str
     answer: Any
+    answered_at: int
     answered_by: str
     delivery_error: str
 
@@ -981,7 +987,7 @@ class Question(_QuestionOptional):
     payload: Any
     request_id: str
     run_id: str
-    state: Literal["pending", "replied", "expired"]
+    state: Literal["pending", "submitting", "replied", "expired", "cancelled"]
 
 
 class ReadInboxRequest(TypedDict):

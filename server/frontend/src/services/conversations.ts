@@ -141,7 +141,7 @@ export function useConversation(id: string, round?: number) {
 
 export function conversationChangeQueries(id?: string, parent?: string): QueryFilters[] {
   const list = { queryKey: parent ? keys.children(parent) : keys.list, exact: true };
-  const lists = [list, inboxQuery];
+  const lists = [list, inboxQuery, ...(parent ? [{ queryKey: keys.summary(parent), exact: true }] : [])];
   return id ? [{ queryKey: keys.summary(id) }, ...lists] : lists;
 }
 

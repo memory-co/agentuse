@@ -24,6 +24,7 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.Migrator().AddColumn(&models.AgentVersion{}, "Avatar")
 		}},
+		{ID: "0003_decisions", Migrate: migrateDecisions},
 	}
 }
 

@@ -60,6 +60,7 @@ type runService interface {
 	InputsForRun(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.RunInput, error)
 	SnapshotEvents(ctx context.Context, tx *gorm.DB, conversation string, runIDs []string) (func() ([]agentuse.ConversationEvent, error), error)
 	LinkRunReply(ctx context.Context, tx *gorm.DB, run, message string) error
+	PendingDecisions(context.Context, *gorm.DB, string) ([]agentuse.Question, error)
 	QuestionsIn(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.Question, error)
 	RemoveFileOutput(ctx context.Context, tx *gorm.DB, fileUseID string) error
 	RunsIn(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.Run, error)

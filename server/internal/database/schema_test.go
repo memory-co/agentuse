@@ -50,7 +50,7 @@ func TestConversationSchemaSeparatesConversationsAndNativeSessions(t *testing.T)
 	if err := st.db.Raw("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('sessions','works','work_run_tokens','run_notifications','message_agents','attachments')").Row().Scan(&oldTables); err != nil || oldTables != 0 {
 		t.Fatal("old Server table exists", oldTables, err)
 	}
-	for _, table := range []string{"messages", "run_inputs", "runs", "run_events", "run_requests", "run_controls"} {
+	for _, table := range []string{"messages", "run_inputs", "runs", "run_events", "decisions", "run_controls"} {
 		var ownership, native, legacy int
 		wantOwnership := 1
 		if table == "run_inputs" {

@@ -6,6 +6,7 @@ type Inbox struct {
 	UserID         string `gorm:"size:128;primaryKey;index:inbox_activity,priority:2"`
 	ResourceType   string `gorm:"size:32;primaryKey;index:inbox_activity,priority:3;index:inbox_resource,priority:2"`
 	ResourceID     string `gorm:"size:128;primaryKey;index:inbox_activity,priority:5;index:inbox_resource,priority:3"`
+	DecisionCount  int64  `gorm:"not null;default:0"`
 	UnreadCount    int64  `gorm:"not null;default:0;check:inbox_unread_count,unread_count>=0"`
 	LastActivityAt int64  `gorm:"not null;index:inbox_activity,priority:4"`
 	CreatedAt      int64  `gorm:"autoCreateTime:false;not null"`

@@ -21,6 +21,8 @@ type Service struct {
 	Now func() time.Time
 }
 
+const DecisionEvent = "decision"
+
 type Ref struct {
 	Type string
 	ID   string
@@ -117,6 +119,9 @@ func (s *Service) Deliver(ctx context.Context, tx *gorm.DB, d Delivery) error {
 // MarkRead only consumes the source version seen in this tab. A later delivery
 // has a higher sequence and must stay unread even if the old request arrives last.
 func (s *Service) MarkRead(ctx context.Context, tx *gorm.DB, user string, resource, source Ref, event string, seq int64) (bool, error) {
+	if event == DecisionEvent {
+		return false, nil
+	}
 	ws := workspace.ID(ctx)
 	result := resourceRows(tx, ws, resource).Where("user_id=?", user).
 		Where("source_type=? AND source_id=? AND event_type=? AND latest_seq<=?", source.Type, source.ID, event, seq).
@@ -131,10 +136,11 @@ func (s *Service) MarkRead(ctx context.Context, tx *gorm.DB, user string, resour
 func recount(tx, entries *gorm.DB, now int64) error {
 	count := tx.Model(&models.InboxNotification{}).Select("COUNT(*)").
 		Where("workspace_id=inbox.workspace_id AND user_id=inbox.user_id AND resource_type=inbox.resource_type AND resource_id=inbox.resource_id")
-	return entries.Model(&models.Inbox{}).Updates(map[string]any{"unread_count": gorm.Expr("(?)", count), "updated_at": now}).Error
+	decisions := count.Session(&gorm.Session{}).Where("event_type=?", DecisionEvent)
+	return entries.Model(&models.Inbox{}).Updates(map[string]any{"unread_count": gorm.Expr("(?)", count), "decision_count": gorm.Expr("(?)", decisions), "updated_at": now}).Error
 }
 
-// RemoveSource clears pending notifications for a deleted child across members.
+// RemoveSource clears pending notifications for a closed decision or deleted child across members.
 func (s *Service) RemoveSource(ctx context.Context, tx *gorm.DB, resource, source Ref) error {
 	ws := workspace.ID(ctx)
 	deleted := resourceRows(tx, ws, resource).Where("source_type=? AND source_id=?", source.Type, source.ID).

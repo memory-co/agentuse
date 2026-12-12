@@ -33,3 +33,7 @@ A member follows parent conversation A with children B and C. The inbox only lis
 - `MarkRead` deletes a matching user, resource, source and event row only when `latest_seq` is at most the displayed sequence. A stale tab or retry cannot dismiss newer results.
 - The caller's write transaction includes the business change, notification writes or deletions and an updated `COUNT(*)` for each affected entry. Reads preserve the activity order. Removing membership or a resource cleans up its entries and notifications. Deleting a child removes only its notifications.
 - List entries by user and resource type from `inbox`. The conversation service fetches accessible parents for the page in bulk. Listing uses stored counts and skips child and notification lookups. Opening a parent fetches that user's unread child IDs on demand.
+
+### Pending decisions
+
+The [decision service](../decisionService/readme.en.md) groups requests under the root conversation. Both `source_type` and `event_type` are `decision`. The source ID is the native `request_id`. Each request counts once regardless of question count. The `decision_count` is included in `unread_count`. Ordinary `MarkRead` skips decisions. Native reply confirmation, expiry or cancellation clears the notification for all recipients.

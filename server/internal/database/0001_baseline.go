@@ -30,7 +30,7 @@ func createInitialSchema(db *gorm.DB) error {
 		&models.Conversation{}, &models.ConversationMember{}, &models.ConversationAgentBinding{},
 		&models.ConversationRound{}, &models.ConversationRunDelegation{}, &models.Message{},
 		&models.Inbox{}, &models.InboxNotification{},
-		&models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
+		&models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.Decision{}, &models.RunControl{},
 
 		&models.File{}, &models.FileUse{}, &models.RunFileOutput{}, &models.Asset{},
 		&models.Page{}, &models.PageAsset{}, &models.PagePublication{},

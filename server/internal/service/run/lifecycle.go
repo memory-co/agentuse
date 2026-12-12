@@ -195,6 +195,11 @@ func (s *Service) queueControl(ctx context.Context, r agentuse.Run, kind, reques
 			payload = &value
 		}
 		now := s.Now().Unix()
+		if kind == protocol.TypeAnswer {
+			if err := s.Decisions.Claim(ctx, tx, r.ID, request, user, answer, now); err != nil {
+				return err
+			}
+		}
 		result := tx.Exec(`INSERT INTO run_controls(workspace_id,id,conversation_id,session_id,run_id,device_id,kind,request_id,answer,created_at,updated_at)
  SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
  SELECT 1 FROM run_controls WHERE run_id=? AND kind=? AND request_id=? AND state IN ('pending','unknown','delivered'))`,
@@ -216,7 +221,8 @@ func (s *Service) queueControl(ctx context.Context, r agentuse.Run, kind, reques
 
 func (s *Service) PendingControls(ctx context.Context, device string) ([]protocol.Message, error) {
 	var rows []models.RunControl
-	if err := s.DB.WithContext(ctx).Where("device_id=? AND state IN ('pending','unknown')", device).Order("created_at,id").Find(&rows).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Where("device_id=? AND state IN ('pending','unknown')", device).
+		Where("kind<>? OR EXISTS (SELECT 1 FROM decisions d WHERE d.request_id=run_controls.request_id AND d.run_id=run_controls.run_id AND d.state='submitting')", protocol.TypeAnswer).Order("created_at,id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]protocol.Message, len(rows))
@@ -239,13 +245,24 @@ func (s *Service) ConfirmControl(ctx context.Context, device, id, status, messag
 	} else if status != protocol.AckOK {
 		return fmt.Errorf("invalid control ACK")
 	}
-	err := s.DB.WithContext(ctx).Model(&models.RunControl{}).Where("id=? AND device_id=?", id, device).
-		Where("state IN ('pending','unknown')").Updates(map[string]any{"state": state, "error": message, "updated_at": s.Now().Unix()}).Error
-	if err == nil {
-		var conversation string
-		if e := s.DB.WithContext(ctx).Model(&models.RunControl{}).Select("conversation_id").Where("id=? AND device_id=?", id, device).Row().Scan(&conversation); e == nil {
-			s.ConversationService.NotifyConversation(ctx, conversation)
+	var c models.RunControl
+	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
+		now := s.Now().Unix()
+		result := tx.Model(&models.RunControl{}).Where("id=? AND device_id=?", id, device).
+			Where("state IN ('pending','unknown')").Updates(map[string]any{"state": state, "error": message, "updated_at": now})
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
 		}
+		if err := tx.Where("id=? AND device_id=?", id, device).Take(&c).Error; err != nil {
+			return err
+		}
+		if c.Kind == protocol.TypeAnswer && state == "failed" {
+			return s.Decisions.Reject(tx, c, now)
+		}
+		return nil
+	})
+	if err == nil && c.ConversationID != "" {
+		s.ConversationService.NotifyConversation(ctx, c.ConversationID)
 	}
 	return err
 }

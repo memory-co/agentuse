@@ -24,6 +24,15 @@ func inboxRef(id string) inbox.Ref {
 	return inbox.Ref{Type: inboxKind, ID: id}
 }
 
+func (s *Service) DecisionAudience(ctx context.Context, tx *gorm.DB, id string) (string, []string, error) {
+	var c sdk.Conversation
+	if err := conversationQuery(ctx, tx).Where("conversations.id=?", id).Take(&c).Error; err != nil {
+		return "", nil, err
+	}
+	members, err := conversationMemberIDs(ctx, tx, c)
+	return conversationRoot(c), members, err
+}
+
 func (s *Service) Inbox(ctx context.Context, user sdk.User, limit int) ([]sdk.InboxEntry, error) {
 	rows, err := s.InboxService.List(ctx, user.ID, inboxKind, limit)
 	if err != nil {
@@ -51,7 +60,7 @@ func (s *Service) Inbox(ctx context.Context, user sdk.User, limit int) ([]sdk.In
 	for _, row := range rows {
 		if c, ok := byID[row.ResourceID]; ok {
 			entries = append(entries, sdk.InboxEntry{Conversation: c, LastActivityAt: row.LastActivityAt,
-				Unread: row.UnreadCount > 0, UnreadCount: row.UnreadCount})
+				DecisionCount: row.DecisionCount, Unread: row.UnreadCount > 0, UnreadCount: row.UnreadCount})
 		}
 	}
 	return entries, nil

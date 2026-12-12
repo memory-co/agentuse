@@ -53,7 +53,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"inbox":               "inbox", "inbox_notification": "inbox",
 		"conversation_agent_bindings": "conversation", "conversation_run_delegations": "conversation",
 		"file": "file", "file_use": "file",
-		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
+		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "decisions": "decision", "run_controls": "run",
 		"server_upgrades": "upgrade", "asset": "asset", "views": "view",
 		"harnesses": "harness", "harness_versions": "harness", "workspace_harnesses": "harness",
 		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
@@ -70,7 +70,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"Inbox":              "inbox", "InboxNotification": "inbox_notification",
 		"ConversationAgentBinding": "conversation_agent_bindings", "ConversationRunDelegation": "conversation_run_delegations",
 		"File": "file", "FileUse": "file_use",
-		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
+		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "Decision": "decisions", "RunControl": "run_controls",
 		"Harness": "harnesses", "HarnessVersion": "harness_versions",
 		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
@@ -202,8 +202,8 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
 		"permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
-		"inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
-		"run": {"asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
+		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
+		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
 		"page": {"permission": true, "file": true, "asset": true}, "asset": {"permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"permission": true}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -262,7 +262,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 // dependency container would recreate the removed core layer under another name.
 func TestServerServicesUseDirectModelsAndExplicitDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal")
-	business := map[string]bool{"inbox": true, "page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
+	business := map[string]bool{"decision": true, "inbox": true, "page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
 	for _, directory := range []string{"service", "database"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

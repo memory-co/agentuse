@@ -45,6 +45,11 @@ func (s *Service) readConversation(ctx context.Context, u agentuse.User, id stri
 		detail.RunInputs = []agentuse.RunInput{}
 		detail.Events = []agentuse.ConversationEvent{}
 		detail.Questions = []agentuse.Question{}
+		if roundSeq == 0 {
+			if detail.PendingDecisions, err = s.RunService.PendingDecisions(ctx, tx, id); err != nil {
+				return detail, err
+			}
+		}
 	} else {
 		if detail.Runs, err = s.RunService.RunsIn(ctx, tx, id); err != nil {
 			return detail, err

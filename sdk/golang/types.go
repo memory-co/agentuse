@@ -290,23 +290,26 @@ type SetCoordinationPlanRequest struct {
 }
 
 type ConversationDetail struct {
-	Rounds       []ConversationRound `json:"rounds" nullable:"false"`
-	Runs         []Run               `json:"runs" nullable:"false"`
-	RunInputs    []RunInput          `json:"run_inputs" nullable:"false"`
-	RunCounts    map[string]int      `json:"run_counts"`
-	Conversation Conversation        `json:"conversation"`
-	Messages     []Message           `json:"messages" nullable:"false"`
-	Questions    []Question          `json:"questions" nullable:"false"`
-	Events       []ConversationEvent `json:"events" nullable:"false"`
+	Rounds           []ConversationRound `json:"rounds" nullable:"false"`
+	Runs             []Run               `json:"runs" nullable:"false"`
+	RunInputs        []RunInput          `json:"run_inputs" nullable:"false"`
+	RunCounts        map[string]int      `json:"run_counts"`
+	Conversation     Conversation        `json:"conversation"`
+	Messages         []Message           `json:"messages" nullable:"false"`
+	PendingDecisions []Question          `json:"pending_decisions,omitempty" doc:"Open native requests, including direct children in a root summary."`
+	Questions        []Question          `json:"questions" nullable:"false"`
+	Events           []ConversationEvent `json:"events" nullable:"false"`
 }
 
 // Question preserves the public harnessctl request snapshot. Use ReplyRunRequest.
 type Question struct {
+	AgentID        string          `json:"agent_id,omitempty"`
+	AnsweredAt     *int64          `json:"answered_at,omitempty"`
 	DeliveryError  string          `json:"delivery_error,omitempty"`
 	RequestID      string          `json:"request_id"`
 	ConversationID string          `json:"conversation_id"`
 	RunID          string          `json:"run_id"`
-	State          string          `json:"state" enum:"pending,replied,expired"`
+	State          string          `json:"state" enum:"pending,submitting,replied,expired,cancelled"`
 	Payload        json.RawMessage `json:"payload"`
 	Answer         json.RawMessage `json:"answer,omitempty"`
 	AnsweredBy     string          `json:"answered_by,omitempty"`

@@ -4625,6 +4625,8 @@ export interface components {
             conversation: components["schemas"]["Conversation"];
             events: components["schemas"]["ConversationEvent"][];
             messages: components["schemas"]["Message"][];
+            /** @description Open native requests, including direct children in a root summary. */
+            pending_decisions?: components["schemas"]["Question"][] | null;
             questions: components["schemas"]["Question"][];
             rounds: components["schemas"]["ConversationRound"][];
             run_counts: {
@@ -5017,6 +5019,11 @@ export interface components {
         };
         InboxEntry: {
             conversation: components["schemas"]["Conversation"];
+            /**
+             * Format: int64
+             * @description Number of unresolved decision notifications included in unread_count.
+             */
+            decision_count: number;
             /** Format: int64 */
             last_activity_at: number;
             unread: boolean;
@@ -5368,7 +5375,10 @@ export interface components {
             name: string;
         };
         Question: {
+            agent_id?: string;
             answer?: unknown;
+            /** Format: int64 */
+            answered_at?: number;
             answered_by?: string;
             conversation_id: string;
             /** Format: int64 */
@@ -5378,7 +5388,7 @@ export interface components {
             request_id: string;
             run_id: string;
             /** @enum {string} */
-            state: "pending" | "replied" | "expired";
+            state: "pending" | "submitting" | "replied" | "expired" | "cancelled";
         };
         ReadInboxRequest: {
             /** Format: int64 */

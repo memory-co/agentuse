@@ -200,7 +200,7 @@ func (s *Service) DeleteConversationExecution(ctx context.Context, tx *gorm.DB, 
 	if err := tx.Delete(&models.RunControl{}, "conversation_id=?", id).Error; err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.RunRequest{}, "conversation_id=?", id).Error; err != nil {
+	if err := s.Decisions.DeleteConversation(ctx, tx, id); err != nil {
 		return err
 	}
 	if err := tx.Delete(&models.RunEvent{}, "conversation_id=?", id).Error; err != nil {

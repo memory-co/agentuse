@@ -42,10 +42,11 @@ export function Explore({ children, active, onCreated }: {
         {(inbox.isPending || itemInbox.isPending) && <Loading />}
         {inbox.isError && <ErrorState error={inbox.error} />}
         <ul className="space-y-0.5">
-          {entries.map(({ conversation, unread, unread_count }) => <li key={conversation.id}>
+          {entries.map(({ conversation, unread, unread_count, decision_count }) => <li key={conversation.id}>
             <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent', active === conversation.id && 'bg-accent')}
               href={workspaceHref('/explore/conversations/' + encodeURIComponent(conversation.id))} onClick={() => close?.()} aria-current={active === conversation.id ? 'page' : undefined}>
               <span className="min-w-0 flex-1 truncate">{conversation.title || t('nav.new')}</span>
+              {decision_count > 0 && <span className="shrink-0 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">{t('decision.pending')} · {decision_count}</span>}
               {unread && <UnreadDot label={`${t('conversation.unread')} · ${unread_count}`} />}
               {!unread && conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />}
             </a>

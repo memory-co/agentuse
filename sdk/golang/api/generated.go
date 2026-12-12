@@ -212,14 +212,15 @@ type Conversation struct {
 }
 
 type ConversationDetail struct {
-	Conversation Conversation        `json:"conversation"`
-	Events       []ConversationEvent `json:"events"`
-	Messages     []Message           `json:"messages"`
-	Questions    []Question          `json:"questions"`
-	Rounds       []ConversationRound `json:"rounds"`
-	RunCounts    map[string]int64    `json:"run_counts"`
-	RunInputs    []RunInput          `json:"run_inputs"`
-	Runs         []Run               `json:"runs"`
+	Conversation     Conversation        `json:"conversation"`
+	Events           []ConversationEvent `json:"events"`
+	Messages         []Message           `json:"messages"`
+	PendingDecisions []Question          `json:"pending_decisions,omitzero"`
+	Questions        []Question          `json:"questions"`
+	Rounds           []ConversationRound `json:"rounds"`
+	RunCounts        map[string]int64    `json:"run_counts"`
+	RunInputs        []RunInput          `json:"run_inputs"`
+	Runs             []Run               `json:"runs"`
 }
 
 type ConversationEvent struct {
@@ -554,6 +555,7 @@ type HarnessScopeBody struct {
 
 type InboxEntry struct {
 	Conversation   Conversation `json:"conversation"`
+	DecisionCount  int64        `json:"decision_count"`
 	LastActivityAt int64        `json:"last_activity_at"`
 	Unread         bool         `json:"unread"`
 	UnreadCount    int64        `json:"unread_count"`
@@ -868,7 +870,9 @@ type PublishAgentVersionRequest struct {
 }
 
 type Question struct {
+	AgentID        *string `json:"agent_id,omitzero"`
 	Answer         any     `json:"answer,omitzero"`
+	AnsweredAt     *int64  `json:"answered_at,omitzero"`
 	AnsweredBy     *string `json:"answered_by,omitzero"`
 	ConversationID string  `json:"conversation_id"`
 	CreatedAt      int64   `json:"created_at"`

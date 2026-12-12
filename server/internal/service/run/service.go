@@ -11,11 +11,13 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
+	"github.com/memory-co/agentuse/server/internal/service/decision"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 )
 
 // Service owns the run business operations. Peers are explicit contracts.
 type Service struct {
+	Decisions      *decision.Service
 	Files          *file.Service
 	ArchiveWake    chan struct{}
 	AccessSigner   *access.Signer

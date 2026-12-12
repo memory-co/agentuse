@@ -175,19 +175,10 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				if event.RequestID == "" || len(event.RequestID) > 128 || (event.State != "pending" && event.State != "replied" && event.State != "expired") {
 					return fmt.Errorf("invalid public request")
 				}
-				var owner models.RunRequest
-				ownerErr := tx.Select("run_id,device_id").Take(&owner, "request_id=?", event.RequestID).Error
-				if ownerErr != nil && !errors.Is(ownerErr, gorm.ErrRecordNotFound) {
-					return ownerErr
-				}
-				if ownerErr == nil && (owner.RunID != r.ID || owner.DeviceID != device) {
-					return fmt.Errorf("request identity belongs to another run")
-				}
-				request := models.RunRequest{WorkspaceID: workspace.ID(ctx), RequestID: event.RequestID, ConversationID: r.ConversationID, RunID: r.ID, SessionID: r.SessionID, DeviceID: device, Payload: models.Text(envelope.Event), State: event.State, CreatedAt: now, UpdatedAt: now}
-				if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_id"}}, DoUpdates: clause.AssignmentColumns([]string{"payload", "state", "updated_at"})}).Create(&request).Error; err != nil {
+				if err := s.Decisions.Apply(ctx, tx, r, event.RequestID, event.State, envelope.Event, now); err != nil {
 					return err
 				}
-				status := gorm.Expr("CASE WHEN EXISTS(SELECT 1 FROM run_requests WHERE run_id=? AND state='pending') THEN 'waiting' ELSE 'running' END", r.ID)
+				status := gorm.Expr("CASE WHEN EXISTS(SELECT 1 FROM decisions WHERE run_id=? AND state IN ('pending','submitting')) THEN 'waiting' ELSE 'running' END", r.ID)
 				if err = tx.Model(&models.Run{}).Where("id=? AND status IN ('running','waiting')", r.ID).
 					Updates(map[string]any{"status": status, "updated_at": now}).Error; err != nil {
 					return err
@@ -243,6 +234,9 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 					return err
 				}
 
+				if err := s.Decisions.Finish(ctx, tx, r.ID, event.Status, now); err != nil {
+					return err
+				}
 				completed = &r
 			}
 		}

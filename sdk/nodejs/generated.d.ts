@@ -209,6 +209,7 @@ export interface ConversationDetail {
   conversation: Conversation;
   events: Array<ConversationEvent>;
   messages: Array<Message>;
+  pending_decisions?: Array<Question> | null;
   questions: Array<Question>;
   rounds: Array<ConversationRound>;
   run_counts: Record<string, number>;
@@ -548,6 +549,7 @@ export interface HarnessScopeBody {
 
 export interface InboxEntry {
   conversation: Conversation;
+  decision_count: number;
   last_activity_at: number;
   unread: boolean;
   unread_count: number;
@@ -862,7 +864,9 @@ export interface PublishAgentVersionRequest {
 }
 
 export interface Question {
+  agent_id?: string;
   answer?: unknown;
+  answered_at?: number;
   answered_by?: string;
   conversation_id: string;
   created_at: number;
@@ -870,7 +874,7 @@ export interface Question {
   payload: unknown;
   request_id: string;
   run_id: string;
-  state: "pending" | "replied" | "expired";
+  state: "pending" | "submitting" | "replied" | "expired" | "cancelled";
 }
 
 export interface ReadInboxRequest {
