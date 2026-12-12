@@ -15,6 +15,7 @@ type InboxEntry struct {
 	Conversation   Conversation `json:"conversation"`
 	LastActivityAt int64        `json:"last_activity_at"`
 	Unread         bool         `json:"unread"`
+	UnreadCount    int64        `json:"unread_count" doc:"Number of distinct pending notifications for this entry."`
 }
 
 type ReadInboxRequest struct {

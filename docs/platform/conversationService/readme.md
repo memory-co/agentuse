@@ -43,9 +43,9 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 
 工作区成员可以阅读工作区内所有顶层会话和子会话的消息、文件及运行事件，无需加入会话或关联条目。顶层会话的创建者是所有者，可在「会话成员」中添加或移除同一工作区的成员。会话成员可以发言和上传文件，子会话继承顶层会话的成员关系。`to_user_ids` 指定单条消息的用户收件人。所有者和工作区管理员可以管理会话状态及执行操作。关联条目后，工作区成员还可以通过条目动态 @ 智能体。
 
-每个成员在个人收件箱中对应一条顶层会话记录。加入时已有消息作为已读起点。新消息、Agent 回复和写回父会话的子轮次回报，会在保存消息的事务内更新收件箱。自己的发言会更新排序，其他发送者的消息会推进未读序号。执行日志和流式内容保留在详情中。
+[收件箱服务](../inboxService/readme.md)为每个成员保留一条顶层会话记录。加入时不补发旧消息。本人发言会更新排序，其他成员的消息和 Agent 最终回复会产生未读提醒。每个子会话在轮次结束时单独提醒，直接追问的结果也会投递。写回父会话的自动回报不会重复计数。
 
-浏览器在展示会话时提交实际收到的最后一条消息序号。Server 只向前推进该用户的已读序号，保留同时到达的后续消息。事务提交后，工作区 WebSocket 通知成员刷新视图，重连时从 Server 重新读取收件箱。移除成员会同时删除该人的收件箱记录。只要仍在该工作区，被移除的成员就可以继续阅读会话。
+浏览器打开父会话时只确认父会话中看到的消息。打开子会话时，按已展示轮次的结束序号确认该子会话的结果。还有任一来源未读，父会话的红点就会保留。事务提交后通过 WebSocket 通知浏览器刷新。移除成员会清理该人的条目和通知，工作区内的阅读权限保持不变。
 
 ### 4. 数据库表
 
@@ -55,7 +55,8 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | --- | --- | --- |
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
 | [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | 顶层会话的所有者、参与成员及加入时间 |
-| [`inbox`](../../../server/internal/database/models/inbox.go) | `(workspace_id, conversation_id, user_id)` | 个人收件箱中的最后活动时间（毫秒）、最新收到的消息序号及已读序号 |
+| [`inbox`](../../../server/internal/database/models/inbox.go) | `workspace_id, user_id, resource_type, resource_id` | 收件箱服务维护每个成员的顶层会话入口、活动时间与未读数 |
+| [`inbox_notification`](../../../server/internal/database/models/inbox.go) | 收件箱主键加 `source_type, source_id, event_type` | 每个来源的待阅提醒及最新序号，读完即删 |
 | [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | 固定 Agent 版本、管理者或执行者编号、设备、CLI 和模型。管理者的 `coordination_plan` 可独立更新 |
 | [`conversation_run_delegations`](../../../server/internal/database/models/conversation_run_delegations.go) | `(parent_run_id, child_conversation_id, child_round_seq)` | 父 Run 委派到子会话的指定轮次，回报后补上 `report_message_id`，供[条目评论](../../../server/internal/service/item/comment_replies.go)跟踪后续评审并回填回复 |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |
@@ -79,7 +80,8 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | 管理者查看执行者及本对话运行统计 | `GET /conversations/{id}/executors` |
 | 读取会话与指定轮次 | `GET /conversations/{id}`，可加 `?view=summary` 或 `?round={seq}` |
 | 成员 | `GET /conversations/{id}/members`。所有者用 `GET /conversations/{id}/member-candidates` 查找可添加的人，用 `PUT` 或 `DELETE /conversations/{id}/members/{user_id}` 添加或移除 |
-| 收件箱与已读 | `GET /conversations/inbox`。用 `PUT /conversations/{id}/read` 提交已看到的 `message_seq` |
+| 收件箱 | `GET /conversations/inbox` 返回顶层会话及 `unread_count`。`GET /conversations/{id}/unread-children` 返回当前成员有未读结果的子会话 ID |
+| 确认已读 | `PUT /conversations/{id}/read` 提交已看到的 `message_seq`，路径使用实际打开的父会话或子会话 ID |
 | 发消息 | `POST /conversations/{id}/messages`，显式提交收件人及选用的附件 |
 | 为本地 session 补齐共享历史 | `GET /conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id={session_id}`，由 Client 在提交本次输入前调用 |
 | 重命名、结束、重开或删除 | `PATCH /conversations/{id}`、`POST /conversations/{id}/resolve` 或 `/reopen`、`DELETE /conversations/{id}`。删除带子会话的树需显式传 `recursive=true` |

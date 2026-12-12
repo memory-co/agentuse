@@ -46,9 +46,9 @@ Workspace members can read nonempty plans in the root conversation’s resources
 
 Workspace members can read messages, files and run events in all conversations and their children, even without a linked item or conversation membership. The creator owns the top-level conversation and can add or remove members from the same workspace. Conversation members can send messages and upload files. Child conversations inherit the root membership. `to_user_ids` selects the recipients of an individual message. The owner and workspace administrators can manage conversation state and execution. Linking an item lets workspace members mention agents through item comments.
 
-Each member has one inbox entry per top-level conversation. Existing messages are treated as read when a member joins. New messages, committed Agent replies, and child reports written to the parent update the inbox in the transaction that saves the message. Sending a message moves the entry up for the sender too. Incoming messages advance the unread sequence. Streaming output and execution logs remain in the conversation detail.
+The [inbox service](../inboxService/readme.en.md) keeps one entry per member and top-level conversation. Members receive notifications from the time they join. Their own posts move the entry up. Posts from other members and final Agent replies create unread notifications. Each child generates an independent result notification when a round ends, including direct follow-ups. Automatic reports to the parent do not count twice.
 
-The browser acknowledges the latest message sequence it displayed. The server advances the user's read cursor monotonically. After committing changes, it sends workspace WebSocket notifications so members can refresh their inboxes. Removing a member deletes that user’s inbox entry. They retain read access while they belong to the workspace.
+Opening a parent acknowledges only displayed parent messages. Opening a child acknowledges results through the displayed round's end sequence. The parent keeps its unread dot while any source is pending. After commit, WebSocket events prompt clients to refresh. Removing a member clears their entry and pending notifications while preserving workspace read access.
 
 ### 4. Database tables
 
@@ -58,7 +58,8 @@ Each table name links to its Go model. The [initial schema](../../../server/inte
 | --- | --- | --- |
 | [`conversations`](../../../server/internal/database/models/conversations.go) | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
 | [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | Root conversation ownership, membership, and join time |
-| [`inbox`](../../../server/internal/database/models/inbox.go) | `(workspace_id, conversation_id, user_id)` | Last activity in milliseconds, latest incoming message sequence, and read cursor |
+| [`inbox`](../../../server/internal/database/models/inbox.go) | `workspace_id, user_id, resource_type, resource_id` | The inbox service maintains per-member parent entries, activity timestamps and unread counts |
+| [`inbox_notification`](../../../server/internal/database/models/inbox.go) | Inbox key plus `source_type, source_id, event_type` | Pending sources and their latest sequence, deleted on read |
 | [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | Pinned version and runtime, plus a separately editable `coordination_plan` for each root manager |
 | [`conversation_run_delegations`](../../../server/internal/database/models/conversation_run_delegations.go) | `(parent_run_id, child_conversation_id, child_round_seq)` | Links the assigning run to a child round. The server fills in `report_message_id` on delivery so [item comments](../../../server/internal/service/item/comment_replies.go) can follow the review and publish the reply |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |
@@ -82,7 +83,8 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | List executors and their run statistics for the coordinator | `GET /conversations/{id}/executors` |
 | Read a conversation or round | `GET /conversations/{id}`, optionally with `?view=summary` or `?round={seq}` |
 | Members | `GET /conversations/{id}/members`. The owner can use `GET /conversations/{id}/member-candidates` and `PUT` or `DELETE /conversations/{id}/members/{user_id}` |
-| Inbox and read state | `GET /conversations/inbox`. Submit the displayed `message_seq` with `PUT /conversations/{id}/read` |
+| Inbox | `GET /conversations/inbox` returns parents with `unread_count`. `GET /conversations/{id}/unread-children` lists child IDs with unread results for the current member |
+| Mark read | Submit the displayed `message_seq` to `PUT /conversations/{id}/read` using the ID of the parent or child that was opened |
 | Send a message | `POST /conversations/{id}/messages` with explicit recipients and selected attachment IDs |
 | Fill in shared history for a native session | `GET /conversations/{id}/messages/{message_id}/agents/{agent_id}/context?session_id={session_id}`, called by the Client before submitting the input |
 | Rename, resolve, reopen, or delete | `PATCH /conversations/{id}`, `POST /conversations/{id}/resolve` or `/reopen`, and `DELETE /conversations/{id}`. Deleting a tree with children requires `recursive=true` |

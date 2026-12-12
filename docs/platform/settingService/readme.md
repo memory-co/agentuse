@@ -34,7 +34,7 @@ SQLite 默认把记录保存在数据库文件内，也可在首次生成前配�
 
 ### 3. 初始化与恢复
 
-`0001_baseline` 直接创建 `settings`。首次启动使用新数据库，安全记录保存在 `server.security`。从本地文件导入 CA 和签名密钥后，通过日志中的 `ServerID` 核对身份。保留原数据库和密钥备份，设备需要在新库重新登记。
+`0001_resource_inbox` 直接创建 `settings`。首次启动使用新数据库，安全记录保存在 `server.security`。从本地文件导入 CA 和签名密钥后，通过日志中的 `ServerID` 核对身份。保留原数据库和密钥备份，设备需要在新库重新登记。
 
 [数据库迁移实现](../../../server/internal/database/0001_baseline.go) · [备份与恢复](../../server/database.md#服务端安全身份)
 

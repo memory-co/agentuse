@@ -52,9 +52,13 @@ func (s *Service) finishRound(ctx context.Context, tx *gorm.DB, conversation str
 	latest := tx.Model(&models.Message{}).Where("conversation_id=?", conversation).Select("MAX(seq)")
 	active := tx.Model(&models.Run{}).Where("conversation_id=? AND status IN ('running','waiting')", conversation).Select("1")
 	pending := pendingMessageTargets(tx, conversation)
-	return tx.Model(&models.ConversationRound{}).Where("conversation_id=? AND finished_at IS NULL", conversation).
+	result := tx.Model(&models.ConversationRound{}).Where("conversation_id=? AND finished_at IS NULL", conversation).
 		Where("NOT EXISTS (?)", active).Where("NOT EXISTS (?)", pending).
-		Updates(map[string]any{"end_message_seq": gorm.Expr("(?)", latest), "finished_at": now}).Error
+		Updates(map[string]any{"end_message_seq": gorm.Expr("(?)", latest), "finished_at": now})
+	if result.Error != nil || result.RowsAffected == 0 {
+		return result.Error
+	}
+	return s.recordChildCompletion(ctx, tx, conversation)
 }
 
 func (s *Service) rounds(ctx context.Context, q *gorm.DB, conversation string) ([]agentuse.ConversationRound, error) {
@@ -192,7 +196,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 			Update("report_message_id", id).Error; err != nil {
 			return err
 		}
-		if err := s.recordInboxMessage(ctx, tx, agentuse.Message{WorkspaceID: parent.WorkspaceID, ConversationID: parent.ID, Seq: messageSeq}); err != nil {
+		if err := s.recordInboxMessage(ctx, tx, parent, agentuse.Message{WorkspaceID: parent.WorkspaceID, ConversationID: parent.ID, Seq: messageSeq, AuthorRole: agentuse.RoleChildConversationMsg}); err != nil {
 			return err
 		}
 		// Carry the originating round's authorization ceiling through delayed

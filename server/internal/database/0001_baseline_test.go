@@ -18,7 +18,7 @@ func TestInitialSchema(t *testing.T) {
 	}
 	m := db.db.Migrator()
 	for _, table := range []string{
-		"settings", "conversation_member", "inbox", "item_relations", "item_followers",
+		"settings", "conversation_member", "inbox", "inbox_notification", "item_relations", "item_followers",
 		"item_tags", "item_tag_assignments", "harness_versions", "resource_metadata",
 		"resource_permissions", "page_publications", "page_assets", "metric_series", "metric_samples",
 	} {
@@ -31,13 +31,31 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("unexpected obsolete table %s", table)
 		}
 	}
+	if !m.HasColumn(&models.ConversationAgentBinding{}, "CoordinationPlan") || m.HasColumn(&models.DeviceHarness{}, "enabled") {
+		t.Fatal("fresh databases must include coordination plans and per-installation access")
+	}
+	for _, column := range []string{"conversation_id", "last_incoming_seq", "last_read_seq", "inbox_id", "recipient_type"} {
+		if m.HasColumn(&models.Inbox{}, column) || m.HasColumn(&models.InboxNotification{}, column) {
+			t.Errorf("unexpected inbox column %s", column)
+		}
+	}
+	for _, column := range []string{"EventArchiveID", "EventMinSeq", "EventMaxSeq"} {
+		if !m.HasColumn(&models.Run{}, column) {
+			t.Errorf("missing run archive column %s", column)
+		}
+	}
 	for _, idx := range []struct {
 		model any
 		name  string
 	}{
 		{&models.DevicePort{}, "device_ports_target"},
+		{&models.DeviceHarness{}, "device_harnesses_id"},
+		{&models.Inbox{}, "inbox_activity"},
+		{&models.InboxNotification{}, "inbox_notification_resource"},
 		{&models.Page{}, "ConversationID"},
 		{&models.Run{}, "runs_agent_recent"},
+		{&models.Run{}, "runs_event_source"},
+		{&models.Run{}, "runs_archive_pending"},
 		{&models.Harness{}, "harness_name"},
 		{&models.Harness{}, "harness_workspace"},
 		{&models.Asset{}, "asset_code"},

@@ -45,11 +45,11 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 ## 结构版本
 
-本次重置后的基线为 `0001_baseline`。**首次部署请使用空数据库和新的文件存储位置。** 旧数据库不能就地升级。请先备份旧数据库、文件和安全材料，使用 `--db` 指向新库，用 `--files-dir` 或 `--s3-prefix` 指定新存储位置。启动后重新创建成员、注册设备。回退时使用原版本和原备份。
+本次重置后的基线为 `0001_resource_inbox`。**首次部署请使用空数据库和新的文件存储位置。** 旧数据库不能就地升级。请先备份旧数据库、文件和安全材料，使用 `--db` 指向新库，用 `--files-dir` 或 `--s3-prefix` 指定新存储位置。启动后重新创建成员、注册设备。回退时使用原版本和原备份。
 
-Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../../server/internal/database/migrations.go)。[0001_baseline.go](../../server/internal/database/0001_baseline.go) 使用 [GORM 模型](../../server/internal/database/models/) 一次建齐业务表和索引，写入 Default 空间和事务锁。`0002_coordination_plan` 为已使用该基线的数据库补上管理者计划字段，新库已包含该字段。`schema_migrations` 记录每一步的完成状态。重启会跳过已完成的迁移，保留现有数据。
+Server 取得数据库迁移锁后，通过 gormigrate 运行[迁移列表](../../server/internal/database/migrations.go)。[0001_baseline.go](../../server/internal/database/0001_baseline.go) 使用 [GORM 模型](../../server/internal/database/models/) 一次建齐业务表和索引，写入 Default 空间和事务锁。管理者计划、执行器权限和收件箱明细都随基线创建。`schema_migrations` 记录每一步的完成状态。重启会跳过已完成的迁移，保留现有数据。
 
-`0004_run_event_archive` 在 `runs` 增加归档文件引用、事件序号上下界和索引。Server 启动后自动[归档已结束 Run 的事件](../platform/runService/readme.md#run-事件归档)，包括升级前已有的事件。**升级前请确认文件目录挂载到持久卷，或使用持久化对象存储。** 多个 Server 实例需要访问同一份文件。归档后仅恢复数据库无法取回完整事件，回退到不支持归档的版本时应恢复升级前的配套备份。
+新基线在 `runs` 表中直接创建归档文件引用、事件序号上下界和索引。Server 启动后会自动[归档已结束 Run 的事件](../platform/runService/readme.md#run-事件归档)。**请将文件目录挂载到持久卷，或使用持久化对象存储。** 多个 Server 实例需要访问同一份文件。恢复完整事件需要同时还原数据库和配套的文件备份。
 
 未记录迁移的非空库或含未知迁移的数据库都会被拒绝。Server 不会自动删除表或重置数据。MySQL 的 DDL 会隐式提交，如果首次建表失败并留下部分表，排除原因后请用新的空库重新初始化。
 
@@ -98,4 +98,4 @@ CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/serv
 
 测试覆盖并发初始化、迁移重入与未知版本、约束、消息派发、accepted、最终结果、失败回滚、父子会话、文件路径和并发配额。CI 对三种数据库分别执行这些用例及无 CGO 构建。
 
-升级记录表由 `0001_baseline` 初始化。表结构和约束见 [自升级文档](upgrades.md)。
+升级记录表由 `0001_resource_inbox` 初始化。表结构和约束见 [自升级文档](upgrades.md)。

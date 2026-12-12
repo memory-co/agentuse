@@ -416,6 +416,22 @@ func TestCreatingCoordinatorResolvesLatestReportedChildRound(t *testing.T) {
 	if err != nil || first.Conversation.Status != sdk.ConversationIdle || len(first.Rounds) != 1 || first.Rounds[0].ParentDelivery != "delivered" {
 		t.Fatal("child should be idle when its notification is delivered", first, err)
 	}
+	var unreadChildren []string
+	if code := f.e.req(memberToken, "GET", parentPath+"/unread-children", nil, &unreadChildren).StatusCode; code != 200 || len(unreadChildren) != 1 || unreadChildren[0] != id || inbox[0].UnreadCount != 1 {
+		t.Fatal("expected one unread child result, without a duplicate parent report", code, unreadChildren, inbox)
+	}
+	if first.Rounds[0].EndMessageSeq == nil {
+		t.Fatal("missing child result sequence")
+	}
+	if code := f.e.code(memberToken, "PUT", "/api/conversations/"+id+"/read", sdk.ReadInboxRequest{MessageSeq: *first.Rounds[0].EndMessageSeq}); code != 204 {
+		t.Fatal("read child result", code)
+	}
+	if code := f.e.req(memberToken, "GET", parentPath+"/unread-children", nil, &unreadChildren).StatusCode; code != 200 || len(unreadChildren) != 0 {
+		t.Fatal("child still unread", code, unreadChildren)
+	}
+	if r := f.e.req(memberToken, "GET", "/api/conversations/inbox", nil, &inbox); r.StatusCode != 200 || len(inbox) != 1 || inbox[0].Unread || inbox[0].UnreadCount != 0 {
+		t.Fatal("read should leave a single read parent entry", r.StatusCode, inbox)
+	}
 	if _, err = peer.ResolveChildConversation(ctx, id, 1); !sdk.IsStatus(err, 403) {
 		t.Fatal("Agent in the same parent can resolve a child it did not create", err)
 	}

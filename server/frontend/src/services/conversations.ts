@@ -16,7 +16,7 @@ const keys = {
   candidates: (id: string) => ['conversations', 'member-candidates', id] as const,
 };
 
-export const inboxQuery = { queryKey: ['conversation-inbox'] as const, exact: true };
+export const inboxQuery = { queryKey: ['conversation-inbox'] as const };
 export type ConversationPerson = components['schemas']['ConversationPerson'];
 export type ConversationScope = Pick<Conversation, 'id' | 'parent_conversation_id' | 'issue_id'>;
 
@@ -35,6 +35,16 @@ export function useConversations(enabled = true) {
 
 export function useInbox() {
   return useQuery({ queryKey: inboxQuery.queryKey, queryFn: ({ signal }) => apiData(api.GET('/api/conversations/inbox', { signal })) });
+}
+
+export function useUnreadChildren(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...inboxQuery.queryKey, 'children', id],
+    queryFn: ({ signal }) => apiData(api.GET('/api/conversations/{id}/unread-children', {
+      params: { path: { id } }, signal,
+    })),
+    enabled,
+  });
 }
 
 export function useMarkInboxRead(id: string | undefined, seq: number) {
@@ -131,7 +141,7 @@ export function useConversation(id: string, round?: number) {
 
 export function conversationChangeQueries(id?: string, parent?: string): QueryFilters[] {
   const list = { queryKey: parent ? keys.children(parent) : keys.list, exact: true };
-  const lists = parent ? [list] : [list, inboxQuery];
+  const lists = [list, inboxQuery];
   return id ? [{ queryKey: keys.summary(id) }, ...lists] : lists;
 }
 

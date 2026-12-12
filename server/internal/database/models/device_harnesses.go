@@ -2,7 +2,7 @@ package models
 
 type DeviceHarness struct {
 	// Stable permission key. Reconnecting updates the report by (device_id, harness).
-	ID              string  `gorm:"size:32;not null;default:'';uniqueIndex:device_harnesses_id"`
+	ID              string  `gorm:"size:32;not null;uniqueIndex:device_harnesses_id"`
 	WorkspaceID     string  `gorm:"size:128;not null;default:default;index"`
 	DeviceID        string  `gorm:"size:128;primaryKey"`
 	Harness         string  `gorm:"size:128;primaryKey;index:device_harnesses_user_harness,priority:2"`

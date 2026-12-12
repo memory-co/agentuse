@@ -3,34 +3,75 @@ package conversation
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/notification"
+	"github.com/memory-co/agentuse/server/internal/service/inbox"
 )
 
+const (
+	inboxKind      = "conversation"
+	messageEvent   = "message"
+	completedEvent = "completed"
+)
+
+func inboxRef(id string) inbox.Ref {
+	return inbox.Ref{Type: inboxKind, ID: id}
+}
+
 func (s *Service) Inbox(ctx context.Context, user sdk.User, limit int) ([]sdk.InboxEntry, error) {
-	var rows []struct {
-		sdk.Conversation
-		LastActivityAt, LastIncomingSeq, LastReadSeq int64
-	}
-	err := conversationQuery(ctx, s.DB).Select(conversationFields+",i.last_activity_at,i.last_incoming_seq,i.last_read_seq").
-		Joins("JOIN inbox i ON conversations.workspace_id=i.workspace_id AND conversations.id=i.conversation_id").
-		Where("i.workspace_id=? AND i.user_id=?", workspace.ID(ctx), user.ID).
-		Where(database.ConversationMembership, user.ID).
-		Order("i.last_activity_at DESC,i.conversation_id DESC").Limit(limit).Find(&rows).Error
+	rows, err := s.InboxService.List(ctx, user.ID, inboxKind, limit)
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]sdk.InboxEntry, len(rows))
+	entries := make([]sdk.InboxEntry, 0, len(rows))
+	if len(rows) == 0 {
+		return entries, nil
+	}
+	ids := make([]string, len(rows))
 	for i, row := range rows {
-		entries[i] = sdk.InboxEntry{Conversation: row.Conversation, LastActivityAt: row.LastActivityAt, Unread: row.LastIncomingSeq > row.LastReadSeq}
+		ids[i] = row.ResourceID
+	}
+	// Hydrate only this page of roots. Notification details are loaded on demand.
+	var conversations []sdk.Conversation
+	err = conversationQuery(ctx, s.DB).Where("conversations.id IN ?", ids).
+		Where(database.ConversationMembership, user.ID).Find(&conversations).Error
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]sdk.Conversation, len(conversations))
+	for _, c := range conversations {
+		byID[c.ID] = c
+	}
+	for _, row := range rows {
+		if c, ok := byID[row.ResourceID]; ok {
+			entries = append(entries, sdk.InboxEntry{Conversation: c, LastActivityAt: row.LastActivityAt,
+				Unread: row.UnreadCount > 0, UnreadCount: row.UnreadCount})
+		}
 	}
 	return entries, nil
+}
+
+func (s *Service) UnreadChildren(ctx context.Context, user sdk.User, id string) ([]string, error) {
+	if _, err := s.lookupConversation(ctx, s.DB, user, id, true); err != nil {
+		return nil, err
+	}
+	pending, err := s.InboxService.ListNotifications(ctx, user.ID, inboxRef(id))
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, n := range pending {
+		if n.SourceType == inboxKind && n.EventType == completedEvent {
+			ids = append(ids, n.SourceID)
+		}
+	}
+	return ids, nil
 }
 
 func (s *Service) MarkInboxRead(ctx context.Context, user sdk.User, id string, seq int64) error {
@@ -39,20 +80,16 @@ func (s *Service) MarkInboxRead(ctx context.Context, user sdk.User, id string, s
 	}
 	var changed bool
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		conversation, err := s.LookupConversation(ctx, tx, user, id)
+		c, err := s.lookupConversation(ctx, tx, user, id, true)
 		if err != nil {
 			return err
 		}
-		if conversation.ParentConversationID != "" {
-			return database.ErrNotFound
+		event := messageEvent
+		if c.ParentConversationID != "" {
+			event = completedEvent
 		}
-		// Cap the cursor at the latest incoming message and update monotonically
-		// so a delayed read from another tab cannot move it backward.
-		result := tx.Model(&models.Inbox{}).Where("workspace_id=? AND conversation_id=? AND user_id=?", conversation.WorkspaceID, id, user.ID).
-			Where("last_read_seq<? AND last_read_seq<last_incoming_seq", seq).
-			Update("last_read_seq", gorm.Expr("CASE WHEN last_incoming_seq<? THEN last_incoming_seq ELSE ? END", seq, seq))
-		changed = result.RowsAffected > 0
-		return result.Error
+		changed, err = s.InboxService.MarkRead(ctx, tx, user.ID, inboxRef(conversationRoot(c)), inboxRef(c.ID), event, seq)
+		return err
 	})
 	if err == nil && changed {
 		s.Changes.PublishUser(notification.Change{WorkspaceID: workspace.ID(ctx), Resource: "inbox"}, user.ID)
@@ -60,17 +97,55 @@ func (s *Service) MarkInboxRead(ctx context.Context, user sdk.User, id string, s
 	return err
 }
 
-func (s *Service) recordInboxMessage(ctx context.Context, tx *gorm.DB, message sdk.Message) error {
-	// Inbox rows exist for top-level conversations only. A child reaches the
-	// inbox when its report is written as a message in the parent.
-	now := s.Now().UnixMilli()
-	err := tx.Model(&models.Inbox{}).Where("workspace_id=? AND conversation_id=?", message.WorkspaceID, message.ConversationID).
-		Updates(map[string]any{
-			"last_activity_at":  gorm.Expr("CASE WHEN last_activity_at<? THEN ? ELSE last_activity_at END", now, now),
-			"last_incoming_seq": gorm.Expr("CASE WHEN user_id<>? AND last_incoming_seq<? THEN ? ELSE last_incoming_seq END", message.AuthorUserID, message.Seq, message.Seq),
-		}).Error
-	if err != nil || s.IssueLifecycle == nil {
+func (s *Service) recordInboxMessage(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, message sdk.Message) error {
+	// A child completion already has a notification. Its automatic report
+	// to the manager must not create another unread message in the parent.
+	if conversation.ParentConversationID == "" && message.AuthorRole != sdk.RoleChildConversationMsg {
+		members, err := conversationMemberIDs(ctx, tx, conversation)
+		if err != nil {
+			return err
+		}
+		ref := inboxRef(conversation.ID)
+		if i := slices.Index(members, message.AuthorUserID); i >= 0 {
+			if err := s.InboxService.Touch(ctx, tx, members[i], ref); err != nil {
+				return err
+			}
+			members = slices.Delete(members, i, i+1)
+		}
+		if err := s.InboxService.Deliver(ctx, tx, inbox.Delivery{
+			UserIDs: members, Resource: ref, Source: ref, EventType: messageEvent, Seq: message.Seq,
+		}); err != nil {
+			return err
+		}
+	}
+	if s.IssueLifecycle != nil {
+		return s.IssueLifecycle.RecordConversationActivity(ctx, tx, message)
+	}
+	return nil
+}
+
+// Closing the round is the delivery boundary, including direct user follow-ups
+// that don't send a report to the parent Agent.
+func (s *Service) recordChildCompletion(ctx context.Context, tx *gorm.DB, id string) error {
+	var round struct {
+		ParentConversationID string
+		EndMessageSeq        int64
+	}
+	ws := workspace.ID(ctx)
+	err := tx.Table("conversation_rounds r").
+		Joins("JOIN conversations c ON c.workspace_id=r.workspace_id AND c.id=r.conversation_id").
+		Select("c.parent_conversation_id,r.end_message_seq").
+		Where("r.workspace_id=? AND r.conversation_id=? AND c.parent_conversation_id IS NOT NULL", ws, id).
+		Order("r.seq DESC").Limit(1).Scan(&round).Error
+	if err != nil || round.ParentConversationID == "" {
 		return err
 	}
-	return s.IssueLifecycle.RecordConversationActivity(ctx, tx, message)
+	members, err := conversationMemberIDs(ctx, tx, sdk.Conversation{WorkspaceID: ws, ID: round.ParentConversationID})
+	if err != nil {
+		return err
+	}
+	return s.InboxService.Deliver(ctx, tx, inbox.Delivery{
+		UserIDs: members, Resource: inboxRef(round.ParentConversationID), Source: inboxRef(id),
+		EventType: completedEvent, Seq: round.EndMessageSeq,
+	})
 }

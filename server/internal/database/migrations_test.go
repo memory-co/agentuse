@@ -297,7 +297,7 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id<>?", InitialMigration).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, previous := range []string{"0001_initial", "0001_v4_run_file_outputs"} {
+	for _, previous := range []string{"0001_initial", "0001_v4_run_file_outputs", "0001_baseline"} {
 		if err := db.db.Exec("UPDATE schema_migrations SET id=?", previous).Error; err != nil {
 			t.Fatal(err)
 		}

@@ -15,6 +15,15 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entries)
 }
 
+func (s *Server) handleUnreadChildren(w http.ResponseWriter, r *http.Request) {
+	ids, err := s.service.ConversationService.UnreadChildren(r.Context(), currentUser(r), r.PathValue("id"))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ids)
+}
+
 func (s *Server) handleReadInbox(w http.ResponseWriter, r *http.Request) {
 	var input sdk.ReadInboxRequest
 	if err := readMessageJSON(r, &input); err != nil {

@@ -6,6 +6,7 @@ const routes = new Map([
   ['platform/permissionService/readme.md', '/settings/design/permission'],
   ['platform/viewService/readme.md', '/settings/design/view'],
   ['platform/conversationService/readme.md', '/settings/design/conversation'],
+  ['platform/inboxService/readme.md', '/settings/design/inbox'],
   ['platform/itemService/readme.md', '/settings/design/item'],
   ['platform/fileService/readme.md', '/settings/design/file'],
   ['platform/assetService/readme.md', '/settings/design/asset'],

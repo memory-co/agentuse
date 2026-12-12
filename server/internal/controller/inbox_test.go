@@ -52,6 +52,8 @@ func TestConversationMembershipAndInbox(t *testing.T) {
 	inbox(alice, 1, false)
 	inbox(bob, 0, false)
 	inbox(admin, 0, false)
+	status(bob, "GET", path+"/unread-children", nil, 404)
+	status(bob, "PUT", path+"/read", sdk.ReadInboxRequest{MessageSeq: 1}, 404)
 
 	cookie := e.browserSession(member)
 	socket, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.ts.URL, "http")+"/api/workspaces/default/browser/ws",
@@ -127,9 +129,11 @@ func TestConversationMembershipAndInbox(t *testing.T) {
 	status(alice, "DELETE", path, nil, 204)
 	inbox(alice, 0, false)
 	inbox(bob, 0, false)
-	for _, table := range []any{&models.Inbox{}, &models.ConversationMember{}} {
+	for table, field := range map[any]string{
+		&models.Inbox{}: "resource_id", &models.InboxNotification{}: "resource_id", &models.ConversationMember{}: "conversation_id",
+	} {
 		var count int64
-		if err := e.st.DB.Model(table).Where("conversation_id=?", id).Count(&count).Error; err != nil || count != 0 {
+		if err := e.st.DB.Model(table).Where(map[string]any{field: id}).Count(&count).Error; err != nil || count != 0 {
 			t.Fatal("conversation retained orphan rows", table, count, err)
 		}
 	}

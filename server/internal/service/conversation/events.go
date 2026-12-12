@@ -72,7 +72,7 @@ func (c conversationEvents) Applied(ctx context.Context, tx *gorm.DB, envelope p
 		if err = s.RunService.LinkRunReply(ctx, tx, completed.ID, message.ID); err != nil {
 			return err
 		}
-		if err := s.recordInboxMessage(ctx, tx, message); err != nil {
+		if err := s.recordInboxMessage(ctx, tx, conversation, message); err != nil {
 			return err
 		}
 	}

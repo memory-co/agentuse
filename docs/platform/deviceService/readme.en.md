@@ -50,7 +50,7 @@ spec:
     claude: private
 ```
 
-The [permission service](../permissionService/readme.en.md) keys each installation by `device_harnesses.id`. `private` has no grants. `namespace` assigns `user` to `NamespaceMembers`. Reconnects, adapter updates and missing reports preserve the permissions. Resetting or deleting the device clears them. Both values of the old switch migrate to private access.
+The [permission service](../permissionService/readme.en.md) keys each installation by `device_harnesses.id`. `private` has no grants. `namespace` assigns `user` to `NamespaceMembers`. Reconnects, adapter updates and missing reports preserve the permissions. Resetting or deleting the device clears them. New installations default to private access.
 
 Publishing an agent, submitting work and dispatching queued messages all check the agent owner's harness access. Returning a harness to private blocks new submissions for other owners and pauses queued work until sharing resumes. Already dispatched work continues. The device owner can still offer their own [shared agents](../agentService/readme.en.md).
 
@@ -66,7 +66,7 @@ The configuration service stores the instance's device CA, transport identity, a
 
 On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
 
-When upgrading from a version that used local files, import the active `identity.json`, `access-signing.key`, and `jwtKey` on the first start and verify the logged `ServerID`. The Server stops startup if an existing database has no security record and the legacy material is incomplete, or if an encrypted record cannot be decrypted. Restoring the original material preserves device trust. If the original CA private key is lost, the affected devices must enroll again. [Migration and recovery](../../server/database.md#服务端安全身份)
+This major release requires an empty database. Enroll devices again in the new database. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
 
 ### 4. Database tables
 

@@ -86,7 +86,7 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 				return result.Error
 			}
 			changed = result.RowsAffected > 0
-			return tx.Where(where, args...).Delete(&models.Inbox{}).Error
+			return s.InboxService.RemoveMember(ctx, tx, memberID, inboxRef(id))
 		}
 		var count int64
 		if err := tx.Model(&models.WorkspaceMember{}).Where("workspace_id=? AND user_id=?", conversation.WorkspaceID, memberID).Count(&count).Error; err != nil {
@@ -98,12 +98,8 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 		if err := tx.Model(&models.ConversationMember{}).Where(where, args...).Count(&count).Error; err != nil || count > 0 {
 			return err
 		}
-		var seq int64
-		if err := tx.Model(&models.Message{}).Select("COALESCE(MAX(seq),0)").Where("workspace_id=? AND conversation_id=?", conversation.WorkspaceID, id).Scan(&seq).Error; err != nil {
-			return err
-		}
 		changed = true
-		return s.addMember(tx, conversation, memberID, "member", seq)
+		return s.addMember(ctx, tx, conversation, memberID, "member")
 	})
 	if err == nil && changed {
 		s.publishConversationChange(ctx, conversation, "conversation_members", false, memberID)
@@ -111,12 +107,11 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 	return err
 }
 
-func (s *Service) addMember(tx *gorm.DB, conversation sdk.Conversation, id, role string, seq int64) error {
+func (s *Service) addMember(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, id, role string) error {
 	now := s.Now()
 	if err := tx.Create(&models.ConversationMember{WorkspaceID: conversation.WorkspaceID, ConversationID: conversation.ID,
 		UserID: id, Role: role, JoinedAt: now.Unix()}).Error; err != nil {
 		return err
 	}
-	return tx.Create(&models.Inbox{WorkspaceID: conversation.WorkspaceID, ConversationID: conversation.ID,
-		UserID: id, LastActivityAt: now.UnixMilli(), LastIncomingSeq: seq, LastReadSeq: seq}).Error
+	return s.InboxService.Touch(ctx, tx, id, inboxRef(conversation.ID))
 }

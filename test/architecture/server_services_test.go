@@ -49,7 +49,8 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"devices": "device", "device_certificates": "device", "device_harnesses": "device", "device_capabilities": "device",
 		"agents": "agent", "agent_versions": "agent", "agent_assets": "agent",
 		"conversations": "conversation", "conversation_rounds": "conversation", "messages": "conversation",
-		"conversation_member": "conversation", "inbox": "conversation",
+		"conversation_member": "conversation",
+		"inbox":               "inbox", "inbox_notification": "inbox",
 		"conversation_agent_bindings": "conversation", "conversation_run_delegations": "conversation",
 		"file": "file", "file_use": "file",
 		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "run_requests": "run", "run_controls": "run",
@@ -65,7 +66,8 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"DeviceCertificate": "device_certificates", "User": "users", "Device": "devices", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
 		"Agent": "agents", "AgentVersion": "agent_versions", "AgentAsset": "agent_assets",
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages",
-		"ConversationMember": "conversation_member", "Inbox": "inbox",
+		"ConversationMember": "conversation_member",
+		"Inbox":              "inbox", "InboxNotification": "inbox_notification",
 		"ConversationAgentBinding": "conversation_agent_bindings", "ConversationRunDelegation": "conversation_run_delegations",
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "RunRequest": "run_requests", "RunControl": "run_controls",
@@ -110,6 +112,12 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 					return modelTable(value.X)
 				case *ast.CompositeLit:
 					return modelTable(value.Type)
+				case *ast.ArrayType:
+					return modelTable(value.Elt)
+				case *ast.CallExpr:
+					if fn, ok := value.Fun.(*ast.Ident); ok && fn.Name == "make" && len(value.Args) > 0 {
+						return modelTable(value.Args[0])
+					}
 				case *ast.Ident:
 					return variables[value.Name]
 				case *ast.SelectorExpr:
@@ -132,7 +140,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 				if call, ok := node.(*ast.CallExpr); ok {
 					if method, ok := call.Fun.(*ast.SelectorExpr); ok {
 						switch method.Sel.Name {
-						case "Create", "Save", "Delete", "Update", "Updates", "UpdateColumn", "UpdateColumns":
+						case "Create", "CreateInBatches", "Save", "Delete", "Update", "Updates", "UpdateColumn", "UpdateColumns":
 							table := ""
 							for _, arg := range call.Args {
 								if candidate := modelTable(arg); candidate != "" {
@@ -194,7 +202,8 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
 		"permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
-		"conversation": {"permission": true, "run": true, "file": true, "device": true}, "run": {"asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
+		"inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
+		"run": {"asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
 		"page": {"permission": true, "file": true, "asset": true}, "asset": {"permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"permission": true}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -253,7 +262,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 // dependency container would recreate the removed core layer under another name.
 func TestServerServicesUseDirectModelsAndExplicitDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal")
-	business := map[string]bool{"page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
+	business := map[string]bool{"inbox": true, "page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
 	for _, directory := range []string{"service", "database"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

@@ -141,13 +141,14 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 		return nil, err
 	}
 	if root.ParentConversationID == "" {
-		scope := "workspace_id=? AND conversation_id=?"
-		if err := tx.Delete(&models.Inbox{}, scope, root.WorkspaceID, root.ID).Error; err != nil {
+		if err = s.InboxService.RemoveResource(ctx, tx, inboxRef(root.ID)); err != nil {
 			return nil, err
 		}
-		if err := tx.Delete(&models.ConversationMember{}, scope, root.WorkspaceID, root.ID).Error; err != nil {
+		if err = tx.Delete(&models.ConversationMember{}, "workspace_id=? AND conversation_id=?", root.WorkspaceID, root.ID).Error; err != nil {
 			return nil, err
 		}
+	} else if err = s.InboxService.RemoveSource(ctx, tx, inboxRef(root.ParentConversationID), inboxRef(root.ID)); err != nil {
+		return nil, err
 	}
 	for _, v := range nodes {
 		if err = s.deleteConversationContents(ctx, tx, v.ID); err != nil {
@@ -248,7 +249,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 		return v, nil, err
 	}
 	if v.ParentConversationID == "" {
-		if err := s.addMember(tx, v, v.UserID, "owner", 0); err != nil {
+		if err := s.addMember(ctx, tx, v, v.UserID, "owner"); err != nil {
 			return v, nil, err
 		}
 	}
@@ -450,7 +451,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 			return sdk.Reply{}, err
 		}
 	}
-	if err := s.recordInboxMessage(ctx, tx, m); err != nil {
+	if err := s.recordInboxMessage(ctx, tx, ss, m); err != nil {
 		return sdk.Reply{}, err
 	}
 	return out, nil

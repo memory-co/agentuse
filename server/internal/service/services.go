@@ -22,6 +22,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/device"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/harness"
+	"github.com/memory-co/agentuse/server/internal/service/inbox"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
 	"github.com/memory-co/agentuse/server/internal/service/page"
@@ -35,6 +36,7 @@ import (
 
 type Service struct {
 	PermissionService   *permission.Service
+	InboxService        *inbox.Service
 	PageService         *page.Service
 	MetricService       *metric.Service
 	Security            *SecurityState
@@ -83,7 +85,8 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.DeviceService = &device.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.AgentService = &agent.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
-	s.ConversationService = &conversation.Service{Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
+	s.InboxService = &inbox.Service{DB: s.DB, Now: now}
+	s.ConversationService = &conversation.Service{InboxService: s.InboxService, Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.RunService = &run.Service{ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService

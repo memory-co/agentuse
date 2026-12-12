@@ -7,6 +7,7 @@ import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { workspaceHref } from '@/lib/workspace';
 import { useNavigationView } from '@/services/views';
+import { InboxIndicator } from '@/components/InboxIndicator';
 
 export function MobileNavigation({ section }: { section: string }) {
   const t = useT();
@@ -17,8 +18,9 @@ export function MobileNavigation({ section }: { section: string }) {
     className="absolute inset-x-3 bottom-[calc(.5rem+env(safe-area-inset-bottom))] z-10 flex items-stretch rounded-full border bg-background/95 p-1 shadow-(--floating-shadow) backdrop-blur-xl">
     {entries.length > 0 && <div className="flex min-w-0 flex-1 overflow-x-auto rounded-full [scrollbar-width:none]">
       {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)}
-        aria-current={section === id ? 'page' : undefined} title={t(label)} className={itemClass}>
+        aria-current={section === id ? 'page' : undefined} title={t(label)} className={cn('relative', itemClass)}>
         <Icon className="size-5" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
+        {id === 'explore' && <InboxIndicator />}
       </a>)}
     </div>}
     <a href={workspaceHref('/more')} aria-current={section === 'more' ? 'page' : undefined}

@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { MobileNavigation, MorePage } from '@/components/MobileNavigation';
+import { InboxIndicator } from '@/components/InboxIndicator';
 import { MobilePageMenu, PageMenuScope } from '@/components/MobilePageMenu';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { ConversationTitle } from '@/components/ConversationTitle';
@@ -182,8 +183,9 @@ function DesktopNavigation({ section, account }: { section: Destination; account
   return <nav aria-label={t('nav.main')} className="flex w-[3.75rem] shrink-0 flex-col items-center gap-1 px-1.5 py-3">
     <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto">
       {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
-        className="grid w-full shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
+        className="relative grid w-full shrink-0 place-items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
         <Icon className="size-[17px]" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
+        {id === 'explore' && <InboxIndicator />}
       </a>)}
     </div>
     {account}

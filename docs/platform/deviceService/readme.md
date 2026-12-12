@@ -25,7 +25,7 @@ spec:
     claude: private
 ```
 
-[权限服务](../permissionService/readme.md)以 `device_harnesses.id` 为授权键。`private` 对应空授权，`namespace` 对应一条 `NamespaceMembers` 的 `user` 授权。重连、升级适配器和暂时未检测到执行器都保留设置。重置登记或删除设备会清除对应授权。旧版开关在升级后统一按私有处理。
+[权限服务](../permissionService/readme.md)以 `device_harnesses.id` 为授权键。`private` 对应空授权，`namespace` 对应一条 `NamespaceMembers` 的 `user` 授权。重连、升级适配器和暂时未检测到执行器都保留设置。重置登记或删除设备会清除对应授权。新登记的执行器默认为私有。
 
 发布智能体、提交消息和派发排队任务时会检查智能体所有者的执行器权限。改回私有后，其他成员的智能体不能再提交新任务，尚未派发的任务等待重新公开。已派发的任务继续执行。登记人仍可通过[共享智能体](../agentService/readme.md)提供服务。
 
@@ -68,7 +68,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
 
-从使用本地文件的版本升级时，首次启动应导入正在使用的 `identity.json`、`access-signing.key` 和 `jwtKey`，并核对启动日志的 `ServerID`。已有数据库缺少安全记录且旧材料不完整，或已加密记录无法解密时，Server 停止启动。恢复原材料可以保留设备信任。若原 CA 私钥已经丢失，需要为受影响的设备重新登记。 [迁移与恢复步骤](../../server/database.md#服务端安全身份)
+本次大版本升级需要空库。新库中的设备需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
 
 ### 4. 数据库表
 

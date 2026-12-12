@@ -3,6 +3,7 @@ import { ChartNoAxesColumnIncreasing, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
 import { HelpLink } from '@/components/PageHelp';
+import { UnreadDot } from '@/components/InboxIndicator';
 import { LoadingScope } from '@/components/PaneLoading';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
@@ -40,11 +41,11 @@ export function Explore({ children, active, onCreated }: {
         {(inbox.isPending || itemInbox.isPending) && <Loading />}
         {inbox.isError && <ErrorState error={inbox.error} />}
         <ul className="space-y-0.5">
-          {entries.map(({ conversation, unread }) => <li key={conversation.id}>
+          {entries.map(({ conversation, unread, unread_count }) => <li key={conversation.id}>
             <a className={cn('flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent', active === conversation.id && 'bg-accent font-medium')}
               href={workspaceHref('/explore/conversations/' + encodeURIComponent(conversation.id))} onClick={() => close?.()} aria-current={active === conversation.id ? 'page' : undefined}>
               <span className={cn('min-w-0 flex-1 truncate', unread && 'font-semibold')}>{conversation.title || t('nav.new')}</span>
-              {unread && <span title={t('conversation.unread')} className="size-2 shrink-0 rounded-full bg-primary"><span className="sr-only">{t('conversation.unread')}</span></span>}
+              {unread && <UnreadDot label={`${t('conversation.unread')} · ${unread_count}`} />}
               {!unread && conversation.status !== 'idle' && conversation.status !== 'resolved' && <span title={statusLabel(conversation.status)} className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />}
             </a>
           </li>)}

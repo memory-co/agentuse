@@ -3,6 +3,7 @@ import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitc
 import { IssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
+import { UnreadDot } from '@/components/InboxIndicator';
 import { Markdown } from '@/components/Markdown';
 import { runSummaryStyles } from '@/components/runStatus';
 import { LoadingScope } from '@/components/PaneLoading';
@@ -26,7 +27,7 @@ import { useAgents } from '@/services/agents';
 import { useAttachments } from '@/services/attachments';
 import {
   createConversation, isInvalidConversationRound, sendConversationMessage, useCanManageConversation, useChildren, useConversation, useCoordinationPlans,
-  useConversationMembers, useMarkInboxRead,
+  useConversationMembers, useMarkInboxRead, useUnreadChildren,
   type ConversationScope,
 } from '@/services/conversations';
 import { useIssue, type IssueDetail } from '@/services/issues';
@@ -130,9 +131,17 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const isMember = members.data?.some(member => member.user_id === sender);
   const canWriteConversation = canManage || isMember;
   const isHelp = !!helpRoute(useAppPath().split('?')[0]);
-  const readingInbox = q.isSuccess && id === rootID && !issueView && !isHelp && selectedRound === undefined && !selectedMessage
-    && isMember;
-  useMarkInboxRead(readingInbox ? id : undefined, q.data?.messages.slice(-1)[0]?.seq ?? 0);
+  const showChildNotices = !!header && !!isMember && !isHelp && !issueView && conversation?.mode === 'collaborative';
+  const childNotices = useUnreadChildren(id, showChildNotices);
+  const unreadChildren = showChildNotices ? childNotices.data ?? [] : [];
+  const isChild = !!conversation?.parent_conversation_id;
+  const readingInbox = q.isSuccess && isMember && !issueView && !isHelp && !selectedMessage
+    && (isChild || selectedRound === undefined);
+  // A round link only displays that round. Never acknowledge a newer result.
+  const readSeq = isChild
+    ? q.data?.rounds.reduce((seq, round) => round.end_message_seq ?? seq, 0)
+    : q.data?.messages.slice(-1)[0]?.seq;
+  useMarkInboxRead(readingInbox ? id : undefined, readSeq ?? 0);
   const issueId = q.data?.conversation.issue_id;
   const linkedIssue = useIssue(issueView && !issueDetail ? issueId ?? 0 : 0);
   const detail = issueDetail ?? linkedIssue.data;
@@ -240,15 +249,19 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   </div>;
   const sidebarLabel = t(issueView ? 'issue.properties' : 'conversation.resources');
   const issueSidebar = issueProperties && <IssuePropertiesPane {...issueProperties} />;
-  const sidebarContent = issueView ? issueSidebar : <ConversationResources conversation={x} open={sidebarOpen}
+  const sidebarContent = issueView ? issueSidebar : <ConversationResources conversation={x} open={sidebarOpen} unreadChildren={unreadChildren}
     onOpenChild={closeSidebar} onOpenFiles={(file, trigger) => {
       if (sidebarOverlay) setSidebarOpen(false);
       openFiles(file, sidebarOverlay ? sidebarTrigger.current : trigger);
     }} />;
-  const sidebarButton = <Button ref={sidebarTrigger} variant={sidebarOpen ? 'secondary' : 'ghost'} size="icon" className="ml-auto shrink-0"
-    aria-label={sidebarLabel} title={sidebarLabel}
+  const hasUnreadChildren = unreadChildren.length > 0;
+  const sidebarButton = <Button ref={sidebarTrigger} variant={sidebarOpen ? 'secondary' : 'ghost'} size="icon" className="relative ml-auto shrink-0"
+    aria-label={sidebarLabel} title={hasUnreadChildren ? t('nest.unreadChildren') : sidebarLabel}
     aria-expanded={sidebarOverlay ? undefined : sidebarOpen} aria-controls={sidebarOverlay ? undefined : sidebarId}
-    onClick={sidebarOverlay ? undefined : () => setSidebarOpen(open => !open)}><PanelRight /></Button>;
+    onClick={sidebarOverlay ? undefined : () => setSidebarOpen(open => !open)}>
+    <PanelRight />
+    {hasUnreadChildren && <UnreadDot label={t('nest.unreadChildren')} className="absolute top-1 right-1" />}
+  </Button>;
   const sidebarAction = sidebarOverlay ? <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
     <SheetTrigger render={sidebarButton} />
     <SheetContent showCloseButton={false} className="gap-0 pt-[env(safe-area-inset-top)] outline-none data-[side=right]:w-[min(22rem,calc(100%-2rem))]"
@@ -331,8 +344,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   </>;
 }
 
-function ConversationResources({ conversation, open, onOpenFiles, onOpenChild }: {
-  conversation: Conversation; open: boolean;
+function ConversationResources({ conversation, open, unreadChildren, onOpenFiles, onOpenChild }: {
+  conversation: Conversation; open: boolean; unreadChildren: string[];
   onOpenFiles: (file: Attachment | undefined, trigger: HTMLElement) => void; onOpenChild: () => void;
 }) {
   const t = useT();
@@ -384,7 +397,10 @@ function ConversationResources({ conversation, open, onOpenFiles, onOpenChild }:
             {children.data.map(child => <li key={child.id}>
               <a className="grid min-h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent focus-visible:outline-ring"
                 href={workspaceHref(`/conversations/${child.id}`)} onClick={onOpenChild}>
-                <span className="truncate" title={child.title}>{child.title || child.id}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  {unreadChildren.includes(child.id) && <UnreadDot />}
+                  <span className="truncate" title={child.title}>{child.title || child.id}</span>
+                </span>
                 <StatusBadge tone={STATUS_TONE[child.status]}>{statusLabel(child.status)}</StatusBadge>
                 <ChevronRight className="size-3.5 text-muted-foreground" />
               </a>

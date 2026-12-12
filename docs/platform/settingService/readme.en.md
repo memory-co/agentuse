@@ -34,7 +34,7 @@ The process loads the configuration at startup. Internal callers use typed metho
 
 ### 3. Initialization and recovery
 
-`0001_baseline` creates `settings` directly. Start with an empty database. Server stores the security record under `server.security`. If you import the CA and signing keys from local files, check the `ServerID` in the startup log. Keep the old database and keys backed up and register devices in the new database.
+`0001_resource_inbox` creates `settings` directly. Start with an empty database. Server stores the security record under `server.security`. If you import the CA and signing keys from local files, check the `ServerID` in the startup log. Keep the old database and keys backed up and register devices in the new database.
 
 [Migration implementation](../../../server/internal/database/0001_baseline.go) · [Backup and recovery](../../server/database.md#服务端安全身份)
 

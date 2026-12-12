@@ -10,7 +10,7 @@ import (
 )
 
 // Use a distinct ID so earlier databases cannot be mistaken for this baseline.
-const InitialMigration = "0001_baseline"
+const InitialMigration = "0001_resource_inbox"
 
 // createInitialSchema runs only on an empty database, under the migration lock.
 func createInitialSchema(db *gorm.DB) error {
@@ -28,7 +28,8 @@ func createInitialSchema(db *gorm.DB) error {
 		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
 
 		&models.Conversation{}, &models.ConversationMember{}, &models.ConversationAgentBinding{},
-		&models.ConversationRound{}, &models.ConversationRunDelegation{}, &models.Message{}, &models.Inbox{},
+		&models.ConversationRound{}, &models.ConversationRunDelegation{}, &models.Message{},
+		&models.Inbox{}, &models.InboxNotification{},
 		&models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.RunRequest{}, &models.RunControl{},
 
 		&models.File{}, &models.FileUse{}, &models.RunFileOutput{}, &models.Asset{},
