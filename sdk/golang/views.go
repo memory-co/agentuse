@@ -2,17 +2,19 @@ package agentuse
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/memory-co/agentuse/internal/identity"
 )
 
 const (
 	ViewKindIssue      = "issue"
+	ViewKindAgent      = "agent"
 	ViewKindNavigation = "navigation"
 )
 
 type View struct {
-	Kind   string          `json:"kind" enum:"issue,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,navigation"`
 	Key    string          `json:"key"`
 	Owner  string          `json:"owner"`
 	Name   string          `json:"name"`
@@ -21,15 +23,56 @@ type View struct {
 }
 
 type SaveView struct {
-	Kind   string          `json:"kind" enum:"issue,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,navigation"`
 	Key    string          `json:"key,omitempty"`
 	Name   string          `json:"name,omitempty"`
 	Public bool            `json:"public,omitempty"`
 	Config json.RawMessage `json:"config"`
 }
 
-type UpdateIssueViewFilters struct {
-	Filters IssueFilterGroups `json:"filters" nullable:"false"`
+// The stored view kind determines which filter fields are valid on update.
+type UpdateViewFilters struct {
+	Filters json.RawMessage `json:"filters"`
+}
+
+type AgentViewConfig struct {
+	Filters AgentFilterGroups `json:"filters" nullable:"false"`
+}
+
+type AgentFilterCondition struct {
+	Field string `json:"field" enum:"user_id,visibility,harness"`
+	Value string `json:"value"`
+}
+
+// AgentFilterGroups match any group whose conditions all match.
+type AgentFilterGroups [][]AgentFilterCondition
+
+func (groups AgentFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, condition := range group {
+			switch condition.Field {
+			case "user_id":
+				if !identity.ValidUserID(condition.Value) {
+					return false
+				}
+			case "visibility":
+				v := AgentVisibility(condition.Value)
+				if v != AgentVisibilityPrivate && v != AgentVisibilityWorkspace {
+					return false
+				}
+			case "harness":
+				if condition.Value == "" || len(condition.Value) > 128 || strings.TrimSpace(condition.Value) != condition.Value || strings.ContainsRune(condition.Value, 0) {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type IssueViewConfig struct {

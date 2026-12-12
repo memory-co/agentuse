@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Catalog } from '@/components/Catalog';
+import { SavedViewPage, useListView } from '@/components/SavedViewPage';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { agentHref, navigate } from '@/lib/workspace';
+import { useFilterPeople } from '@/services/users';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,7 +16,7 @@ import { VisibilitySelect } from '@/components/VisibilitySelect';
 import type { Agent, AgentVersion, User, Device } from '@/lib/types';
 import { t, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { useAgents, useAgentVersions, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
+import { useAgent, useAgents, useAgentVersions, useDeleteAgent, useSaveAgent, useUpdateAgentVisibility, type AgentRuntime } from '@/services/agents';
 import { useDevices } from '@/services/devices';
 import { useSkillCatalogVersions, useSkills } from '@/services/skills';
 
@@ -62,7 +65,6 @@ function RuntimeSelect({ value, onChange, devices, userId, label }: { value: str
   </Select>;
 }
 
-
 function RuntimeFields({ row, onChange, devices, userId, label }: {
   row: RuntimeRow; onChange: (row: RuntimeRow) => void; devices?: Device[]; userId: string; label: string;
 }) {
@@ -101,7 +103,7 @@ function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] })
 }
 
 function AgentEditor({ agent, userID, devices, onClose }: {
-  agent?: Agent; userID: string; devices?: Device[]; onClose?: () => void;
+  agent?: Agent; userID: string; devices?: Device[]; onClose: () => void;
 }) {
   const t = useT();
   const latestForm = useMemo(() => agentForm(agent), [agent]);
@@ -142,18 +144,18 @@ function AgentEditor({ agent, userID, devices, onClose }: {
       draft: { ...fields, manager: runtime(manager), executors: executors.map(runtime), skillVersionIds },
       editing: draft?.base ?? null,
       versions: versions.data,
-    }, { onSuccess: () => agent ? resetDraft() : onClose?.() });
+    }, { onSuccess: () => agent ? resetDraft() : onClose() });
   }
 
   return <section className="grid w-full max-w-3xl gap-4">
-    {(!devices || skills.isLoading || (skills.isSuccess && versions.isPending)) && <Loading />}
+    {(skills.isLoading || (skills.isSuccess && versions.isPending)) && <Loading />}
     {agent && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p aria-live="polite" className="break-all text-sm text-muted-foreground">@{agent.id} · v{agent.version}</p>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen(open => !open)}>{t('agents.history')}</Button>
           <Confirm title={t('agents.deleteTitle', { name: agent.name })} description={t('agents.deleteText')} action={t('common.delete')}
-            onConfirm={() => remove.mutate(agent.id)}>
+            onConfirm={() => remove.mutate(agent.id, { onSuccess: onClose })}>
             <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={t('common.delete')} disabled={busy}><Trash2 /></Button>
           </Confirm>
         </div>
@@ -264,40 +266,84 @@ function AgentEditor({ agent, userID, devices, onClose }: {
   </section>;
 }
 
-export function Agents({ me }: { me: User }) {
+function agentHarnesses(agent: Agent) {
+  const runtimes = [...(agent.manager ? [agent.manager] : []), ...(agent.executors ?? [])];
+  return [...new Set(runtimes.map(runtime => runtime.harness))];
+}
+
+export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: string }) {
   const t = useT();
-  const agents = useAgents();
+  const state = useListView('agent', viewKey);
+  const agents = useAgents(state.filters, !state.unresolved);
+  const rows = agents.data ?? [];
+  const detail = useAgent(state.unresolved ? '' : id, rows.find(agent => agent.id === id));
+  const agent = detail.data;
+  const people = useFilterPeople(me);
   const devices = useDevices();
   const [creating, setCreating] = useState(false);
-  const entries = agents.data ?? [];
-  const agentRuntimes = (agent: Agent) => [...(agent.manager ? [agent.manager] : []), ...(agent.executors ?? [])];
-  const harnesses = [...new Set(entries.flatMap(agent => agentRuntimes(agent).map(runtime => runtime.harness)))].sort();
-  const closeCreate = () => setCreating(false);
+  const harnesses = new Set([
+    ...rows.flatMap(agentHarnesses),
+    ...(devices.data ?? []).flatMap(device => device.harnesses.map(runtime => runtime.harness)),
+  ]);
+  const exit = () => navigate(agentHref({ viewKey }));
+  const deviceStatus = devices.isLoading ? <Loading /> : devices.isError ? <ErrorState error={devices.error} /> : null;
 
   return <>
-    <Catalog title={t('nav.rail.agents')} helpSection="agents" keepDetailOnUpdate entries={entries}
-      identify={agent => agent.id} name={agent => agent.name || agent.id}
-      pending={agents.isPending} empty={agents.isError ? <ErrorState error={agents.error} /> : entries.length === 0 ? t('agents.empty') : undefined}
-      badges={agent => <span className="block text-xs font-normal text-muted-foreground">@{agent.id}</span>}
-      actions={<Button size="sm" onClick={() => setCreating(true)}>{t('agents.newTitle')}</Button>}
-      personal={[{ id: 'mine', label: t('v4.mine'), matches: agent => agent.user_id === me.id }]}
-      shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, ...harnesses.map(harness => ({
-        id: 'harness:' + harness, label: harness, matches: (agent: Agent) => agentRuntimes(agent).some(runtime => runtime.harness === harness),
-      }))]}
-      columns={[
-        { key: 'harness', label: t('v4.harness'), value: agent => [...new Set(agentRuntimes(agent).map(runtime => runtime.harness))].join(', '), compact: true },
-        { key: 'version', label: t('v4.version'), value: agent => 'v' + agent.version },
-        { key: 'visibility', label: t('agents.visibility'), value: agent => t(`agents.visibility.${agent.visibility}`) },
-        { key: 'owner', label: t('v4.owner'), value: agent => agent.user_id === me.id ? t('v4.me') : agent.user_id },
+    <SavedViewPage state={state} userID={me.id}
+      fields={[
+        { value: 'user_id', label: t('item.creator'), choices: people.names },
+        { value: 'visibility', label: t('agents.visibility'), choices: new Map([
+          ['private', t('agents.visibility.private')], ['workspace', t('agents.visibility.workspace')],
+        ]) },
+        { value: 'harness', label: t('v4.harness'), choices: new Map([...harnesses].sort().map(name => [name, name])) },
       ]}
-      detail={agent => me.role === 'admin' || agent.user_id === me.id
-        ? <AgentEditor key={agent.id} agent={agent} userID={me.id} devices={devices.data} />
-        : <AgentOverview agent={agent} devices={devices.data} />}
-    />
+      actions={<Button size="sm" onClick={() => setCreating(true)}><Plus />{t('agents.newTitle')}</Button>}
+      results={agents.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}
+      detailLabel={agent?.name || id} onClose={exit}
+      detail={id ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
+        : agent && <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+          {deviceStatus}
+          {me.role === 'admin' || agent.user_id === me.id
+            ? <AgentEditor key={agent.id} agent={agent} userID={me.id} devices={devices.data} onClose={exit} />
+            : <AgentOverview agent={agent} devices={devices.data} />}
+        </div> : undefined}>
+      {people.error && <ErrorState error={people.error} />}
+      {agents.isPending ? <Loading variant="list" /> : agents.isError ? <ErrorState error={agents.error} /> : !rows.length
+        ? <p className="p-4 text-sm text-muted-foreground">{t(state.filters.length ? 'v4.empty' : 'agents.empty')}</p>
+        : <Table className="workspace-table">
+          <TableHeader><TableRow>
+            <TableHead>{t('common.name')}</TableHead>
+            <TableHead>{t('v4.harness')}</TableHead>
+            {!id && <>
+              <TableHead className="hidden md:table-cell">{t('v4.version')}</TableHead>
+              <TableHead className="hidden md:table-cell">{t('agents.visibility')}</TableHead>
+              <TableHead className="hidden md:table-cell">{t('item.creator')}</TableHead>
+            </>}
+          </TableRow></TableHeader>
+          <TableBody>{rows.map(row => {
+            const href = agentHref({ id: row.id, viewKey });
+            return <TableRow key={row.id} data-state={id === row.id ? 'selected' : undefined} className="cursor-pointer"
+              onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(href); }}>
+              <TableCell className="whitespace-normal">
+                <a href={href} aria-current={id === row.id ? 'page' : undefined} className="block min-h-8 break-words font-medium hover:underline focus-visible:outline-ring">
+                  {row.name || row.id}<span className="block text-xs font-normal text-muted-foreground">@{row.id}</span>
+                </a>
+              </TableCell>
+              <TableCell className="whitespace-normal break-words">{agentHarnesses(row).join(', ') || '—'}</TableCell>
+              {!id && <>
+                <TableCell className="hidden md:table-cell">v{row.version}</TableCell>
+                <TableCell className="hidden md:table-cell">{t(`agents.visibility.${row.visibility}`)}</TableCell>
+                <TableCell className="hidden md:table-cell">{people.names.get(row.user_id) ?? row.user_id}</TableCell>
+              </>}
+            </TableRow>;
+          })}</TableBody>
+        </Table>}
+    </SavedViewPage>
     <Dialog open={creating} onOpenChange={setCreating}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl" aria-describedby={undefined}>
         <DialogTitle>{t('agents.newTitle')}</DialogTitle>
-        <AgentEditor userID={me.id} devices={devices.data} onClose={closeCreate} />
+        {deviceStatus}
+        <AgentEditor userID={me.id} devices={devices.data} onClose={() => setCreating(false)} />
       </DialogContent>
     </Dialog>
   </>;

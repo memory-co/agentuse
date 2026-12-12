@@ -35,18 +35,18 @@ func (s *Server) handleSaveView(w http.ResponseWriter, r *http.Request) {
 	s.writeView(w, status, result, err)
 }
 
-func (s *Server) handleUpdateIssueViewFilters(w http.ResponseWriter, r *http.Request) {
-	var input sdk.UpdateIssueViewFilters
+func (s *Server) handleUpdateViewFilters(w http.ResponseWriter, r *http.Request) {
+	var input sdk.UpdateViewFilters
 	if err := readJSON(r, &input); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	result, err := s.service.ViewService.UpdateIssueFilters(r.Context(), currentUser(r).ID, r.PathValue("key"), input.Filters)
+	result, err := s.service.ViewService.UpdateFilters(r.Context(), currentUser(r).ID, r.PathValue("key"), input)
 	s.writeView(w, http.StatusOK, result, err)
 }
 
-func (s *Server) handleDeleteIssueView(w http.ResponseWriter, r *http.Request) {
-	if err := s.service.ViewService.DeleteIssue(r.Context(), currentUser(r).ID, r.PathValue("key")); err != nil {
+func (s *Server) handleDeleteView(w http.ResponseWriter, r *http.Request) {
+	if err := s.service.ViewService.Delete(r.Context(), currentUser(r).ID, r.PathValue("key")); err != nil {
 		s.serviceErr(w, err)
 		return
 	}

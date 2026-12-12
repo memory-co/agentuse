@@ -24,6 +24,7 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 登录、设备创建、重命名会话、回复 run 等 HTTP 请求体 | [api_types.go](../../server/internal/controller/api_types.go) |
 | 会话、消息、用户、设备和 Agent 请求及响应 | [sdk/golang/types.go](../../sdk/golang/types.go) |
 | 问题、正文版本、Update 及原消息引用 | [sdk/golang/issues.go](../../sdk/golang/issues.go) |
+| 条目及智能体视图、筛选条件、导航配置 | [views.go](../../sdk/golang/views.go) |
 | Run 明细、事件分页、Token 用量 | [runs.go](../../sdk/golang/runs.go)、[usage.go](../../sdk/golang/usage.go) |
 | 附件和分页、Skill 和 Agent 版本、Server 升级 | [attachments.go](../../sdk/golang/attachments.go)、[resources.go](../../sdk/golang/resources.go)、[upgrades.go](../../sdk/golang/upgrades.go) |
 | 前端完整接口类型，按 HTTP 方法和路径或 `operationId` 查找 | [api/schema.ts](../../server/frontend/src/api/schema.ts) |
@@ -96,10 +97,17 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 | GET / POST | `/api/agents/{id}/versions` | 查看历史版本 / 发布固定配置 |
 | GET | `/api/agents/{id}/versions/{version_id}` | 读取指定版本 |
 
-创建 Agent 前，先注册设备并在 Server 启用其执行器。示例请求体：
+`GET /api/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `visibility` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
+
+创建 Agent 前，先注册设备并在 Server 启用其执行器。以下请求让管理者和执行者使用同一台设备。
 
 ```json
-{"id":"code-helper","name":"写代码助手","device_id":"dev_替换为设备ID","harness":"claude"}
+{
+  "id": "code-helper",
+  "name": "写代码助手",
+  "manager": {"device_id": "dev_替换为设备ID", "harness": "claude"},
+  "executors": [{"device_id": "dev_替换为设备ID", "harness": "claude"}]
+}
 ```
 
 创建时可指定 `visibility`。缺省值 `private` 表示仅自己可用，`workspace` 允许同工作区成员调用。所有者和工作区管理员可用 `PATCH` 提交 `{"visibility":"workspace"}` 或 `{"visibility":"private"}`，成功返回 204。其他成员读取共享 Agent 时只获得目录信息，固定配置和历史版本需要管理权限或绑定到该版本的执行凭据。

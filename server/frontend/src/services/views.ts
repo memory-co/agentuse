@@ -4,61 +4,73 @@ import type { components } from '@/api/schema';
 import { orderedNavigation, useDestinations, type NavigationSurface } from '@/lib/navigation';
 
 type DTO = components['schemas'];
-type IssueConfig = DTO['IssueViewConfig'];
-export type IssueViewConfig = Pick<IssueConfig, 'layout' | 'filters'>;
-export type IssueViewFilters = NonNullable<IssueViewConfig['filters']>;
-export type IssueFilterCondition = DTO['IssueFilterCondition'];
-type IssueViewSettings = Pick<DTO['View'], 'name' | 'public'>;
-export type SavedIssueView = IssueViewConfig & IssueViewSettings & { id: string; owner: string };
+export type ListKind = Exclude<DTO['View']['kind'], 'navigation'>;
+export type ViewFilters = DTO['UpdateViewFilters']['filters'];
+export type FilterCondition = ViewFilters[number][number];
+export type ListConfig = { layout: DTO['IssueViewConfig']['layout']; filters: ViewFilters };
+type ViewSettings = Pick<DTO['View'], 'name' | 'public'>;
+export type SavedView = ListConfig & ViewSettings & { id: string; owner: string };
 
 function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string) {
   return apiData(api.GET('/api/views', { params: { query: { kind, key } }, signal }));
 }
 
-function issueView(view: DTO['View']): SavedIssueView {
-  if (view.kind !== 'issue' || !('layout' in view.config)) throw new Error('Invalid Issue view');
-  return { layout: view.config.layout, filters: view.config.filters, id: view.key, owner: view.owner, name: view.name, public: view.public };
+function savedView(kind: ListKind, view: DTO['View']): SavedView {
+  const { config, key, owner, name, public: shared } = view;
+  if (kind !== view.kind || 'items' in config || (kind === 'issue') !== ('layout' in config)) {
+    throw new Error('Invalid saved view');
+  }
+  return {
+    id: key, owner, name, public: shared, filters: config.filters ?? [],
+    layout: 'layout' in config ? config.layout : 'list',
+  };
 }
 
-const issueViews = ['views', 'issue'] as const;
+const listKey = (kind: ListKind) => ['views', kind] as const;
 
-export function useSavedIssueViews() {
+export function useSavedViews(kind: ListKind) {
   return useQuery({
-    queryKey: issueViews,
-    queryFn: async ({ signal }) => (await listViews('issue', signal)).map(issueView),
+    queryKey: listKey(kind),
+    queryFn: async ({ signal }) => (await listViews(kind, signal)).map(view => savedView(kind, view)),
   });
 }
 
-export function useSaveIssueView() {
+export function useSaveView(kind: ListKind) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (view: IssueViewSettings & { config: IssueViewConfig }) =>
-      issueView(await apiData(api.POST('/api/views', { body: { kind: 'issue', ...view } }))),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: issueViews }),
+    mutationFn: async ({ config, ...settings }: ViewSettings & { config: ListConfig }) => {
+      const body: DTO['SaveView'] = { kind, ...settings, config: kind === 'issue'
+        ? { layout: config.layout, filters: config.filters as DTO['IssueFilterCondition'][][] }
+        : { filters: config.filters as DTO['AgentFilterCondition'][][] } };
+      return savedView(kind, await apiData(api.POST('/api/views', { body })));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: listKey(kind) }),
   });
 }
 
-export function useUpdateIssueViewFilters() {
+export function useUpdateViewFilters(kind: ListKind) {
   const queryClient = useQueryClient();
+  const queryKey = listKey(kind);
   return useMutation({
-    mutationFn: async ({ key, filters }: { key: string; filters: IssueViewFilters }) =>
-      issueView(await apiData(api.PATCH('/api/views/{key}', { params: { path: { key } }, body: { filters } }))),
+    mutationFn: async ({ key, filters }: { key: string; filters: ViewFilters }) =>
+      savedView(kind, await apiData(api.PATCH('/api/views/{key}', { params: { path: { key } }, body: { filters } }))),
     onSuccess: async updated => {
-      await queryClient.cancelQueries({ queryKey: issueViews });
-      queryClient.setQueryData<SavedIssueView[]>(issueViews, views => views?.map(view => view.id === updated.id ? updated : view));
-      void queryClient.invalidateQueries({ queryKey: issueViews });
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<SavedView[]>(queryKey, views => views?.map(view => view.id === updated.id ? updated : view));
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 }
 
-export function useDeleteIssueView() {
+export function useDeleteView(kind: ListKind) {
   const queryClient = useQueryClient();
+  const queryKey = listKey(kind);
   return useMutation({
     mutationFn: (key: string) => apiData(api.DELETE('/api/views/{key}', { params: { path: { key } } })),
     onSuccess: async (_, key) => {
-      await queryClient.cancelQueries({ queryKey: issueViews });
-      queryClient.setQueryData<SavedIssueView[]>(issueViews, views => views?.filter(view => view.id !== key));
-      void queryClient.invalidateQueries({ queryKey: issueViews });
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<SavedView[]>(queryKey, views => views?.filter(view => view.id !== key));
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 }

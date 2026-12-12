@@ -18,6 +18,7 @@ var desktopItems = []string{"explore", "issues", "agents", "devices", "models", 
 
 var kinds = map[string]viewKind{
 	sdk.ViewKindIssue: {shareable: true, normalize: issueConfig},
+	sdk.ViewKindAgent: {shareable: true, normalize: agentConfig},
 	sdk.ViewKindNavigation: {
 		normalize: navigationConfig,
 		defaults: map[string]any{
@@ -25,6 +26,14 @@ var kinds = map[string]viewKind{
 			"desktop": sdk.NavigationViewConfig{Items: desktopItems},
 		},
 	},
+}
+
+func agentConfig(_, _ string, raw json.RawMessage) (json.RawMessage, error) {
+	var config sdk.AgentViewConfig
+	if err := decodeConfig(raw, &config); err != nil || config.Filters == nil || !config.Filters.Valid() {
+		return nil, ErrInvalid
+	}
+	return json.Marshal(config)
 }
 
 func issueConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) {

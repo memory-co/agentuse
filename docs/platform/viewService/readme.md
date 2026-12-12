@@ -8,13 +8,18 @@
 | --- | --- | --- |
 | 探索 | 收件箱、概况 | 页面内置入口 |
 | 问题 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
-| 智能体 | 我创建的、全部、按 Harness | 页面按当前数据生成预设 |
+| 智能体 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
 | 设备 | 我的设备、全部、按连接状态 | 页面内置筛选 |
 | 模型 | 我使用的、全部、执行失败、未上报 | 页面内置筛选 |
 | 资产 | 我的资产、全部、按 Skill 或文件资产筛选 | 页面内置筛选 |
 | 导航 | 手机底栏、电脑左侧栏 | 两套个人配置分别写入 `views` |
 
-条目页默认展示全部可读条目，个人和公共视图都从空列表开始。选择视图后，地址变为 `/{workspace_id}/{item_code}?view_key={key}`。链接指向已保存的视图，打开条目详情时保留该参数。公共视图可分享给工作区成员，个人视图仅创建者可见。只有创建者可以覆盖筛选条件或删除视图。
+条目页和智能体页默认展示当前账号可读的全部记录。两个页面的个人视图和公共视图分别保存，初始均为空。修改筛选条件后，列表左侧出现「保存视图」。首次保存时确认名称、条件和可见范围。打开自己保存的视图再修改条件，点击「保存视图」直接覆盖原条件，原链接保持有效。
+
+- 条目视图的链接为 `/{workspace_id}/{item_code}?view_key={key}`。
+- 智能体视图的链接为 `/{workspace_id}/agents?view_key={key}`。打开智能体详情时保留 `view_key`，并加上 `agent_id`。
+
+公共视图可分享给工作区成员，个人视图仅创建者可见。其他成员可通过菜单复制公共视图。只有创建者可以覆盖筛选条件或删除视图。链接中的 `view_key` 定位已保存的配置，临时修改仅在本页生效。前端读取视图后，把 `filters` 提交给对应列表接口，由条目服务或智能体服务按查看者权限查询。
 
 ### 数据库表
 
@@ -23,6 +28,7 @@
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |
 | `issue` | 每个保存视图的 UUID | `layout`（列表或看板）和 `filters`（条件组） |
+| `agent` | 每个保存视图的 UUID | `filters`（条件组） |
 | `navigation` | `mobile` 或 `desktop` | `items` 有序数组，分别记录手机固定项及电脑完整入口顺序 |
 
 两套导航配置都属于登录账号，在同一个工作区里可以跨设备取回。手机未保存时默认固定「探索」和「智能体」，其余入口可从「更多」进入。电脑未保存时按默认顺序展示全部入口。其他模块如开放自定义视图，可以在同一张表中增加对应的 `kind`。
@@ -32,15 +38,16 @@
 | 场景 | 方法 | 路径 |
 | --- | --- | --- |
 | 读取视图 | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`，可加 `key` 筛选 |
-| 新建问题视图或保存导航配置 | `POST` | `/api/workspaces/{workspace_id}/views` |
-| 更新本人保存的问题视图筛选条件 | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
-| 删除本人保存的问题视图 | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
+| 新建条目或智能体视图，或保存导航配置 | `POST` | `/api/workspaces/{workspace_id}/views` |
+| 更新本人保存的条目或智能体视图筛选条件 | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
+| 删除本人保存的条目或智能体视图 | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
 
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 
 - **问题**填写 `kind: "issue"`、名称、共享范围和筛选配置，Server 分配 UUID。读取时能看到自己的视图和工作区公共视图。
 - 更新已有视图时提交 `{"filters":[...]}`。Server 替换筛选条件并返回同一视图，名称、共享范围和布局沿用原配置。传 `{"filters":[]}` 可清空条件。
 - `filters` 中的每个非空数组是一组条件。组内全部满足，组间满足任一组即可。条件使用 `field` 和 `value`。`created_by` 和 `follower` 保存账号 ID，`status` 支持 `open`、`closed`，`tag` 保存工作区标签 ID。省略 `filters` 或传空数组时显示所有可读条目。公共视图使用保存的账号 ID，条目读取权限取决于查看者。
+- **智能体**使用 `kind: "agent"`。在 `config.filters` 中按 `user_id`（创建人账号 ID）、`visibility`（`private` 或 `workspace`）和 `harness`（执行器名称）组合条件。传空数组可查看全部可读智能体。执行器条件只匹配查看者有权读取的运行配置。[智能体服务](../agentService/readme.md)
 - **导航**填写 `kind: "navigation"`，以 `key: "mobile"` 或 `key: "desktop"` 定位当前账号的配置，`config` 里提交 `{"items":["explore","agents"]}` 这类有序列表。手机可保存空列表，仍可从「更多」进入全部功能。桌面提交六个入口的完整顺序。
 
 以下问题视图匹配 Alice 创建的已打开问题，或 Bob 关注的问题。

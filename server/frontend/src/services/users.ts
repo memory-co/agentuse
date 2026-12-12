@@ -3,7 +3,17 @@ import { api, apiData } from '@/api/client';
 import { usersKey } from '@/lib/query';
 import type { User } from '@/lib/types';
 
-export const userChangeQuery = { queryKey: usersKey, exact: true };
+export const userChangeQuery = { queryKey: usersKey };
+
+export function useFilterPeople(me: User) {
+  const people = useQuery({
+    queryKey: [...usersKey, 'filter-people'],
+    queryFn: ({ signal }) => apiData(api.GET('/api/users/filter-people', { signal })),
+  });
+  const names = new Map<string, string>([[me.id, me.name || me.id]]);
+  for (const person of people.data ?? []) names.set(person.user_id, person.name || person.user_id);
+  return { names, error: people.error };
+}
 
 export function useUsers(enabled = true) {
   return useQuery({

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -135,5 +137,65 @@ func TestWorkspaceAgentVisibilityAndExecution(t *testing.T) {
 	detail, err := bob.GetConversation(ctx, "", input.ConversationID)
 	if err != nil || len(detail.Messages) != 2 || detail.Messages[1].Content != "Shared Agent reply" || detail.Messages[1].AuthorAgentID != f.agent {
 		t.Fatal("result missing from the caller's conversation", detail, err)
+	}
+}
+
+func TestAgentFiltersRespectConfigVisibility(t *testing.T) {
+	e := newEnv(t, Config{})
+	owner, token := e.user("creator", sdk.RoleUser)
+	other, otherToken := e.user("reader", sdk.RoleUser)
+	_, adminToken := e.user("admin", sdk.RoleAdmin)
+	device := e.deviceWith(owner, "codex", "claude")
+	otherDevice := e.deviceWith(other, "codex")
+	const path = "/api/workspaces/default/agents"
+	create := func(token, name, deviceID, manager, executor string, visibility sdk.AgentVisibility) {
+		t.Helper()
+		body := sdk.CreateAgentRequest{ID: name, Visibility: visibility, AgentConfig: sdk.AgentConfig{
+			Name: name, Manager: sdk.AgentRuntime{DeviceID: deviceID, Harness: manager},
+			Executors: []sdk.AgentRuntime{{DeviceID: deviceID, Harness: executor}},
+		}}
+		if status := e.code(token, "POST", path, body); status != http.StatusCreated {
+			t.Fatalf("create %s = %d", name, status)
+		}
+	}
+	create(token, "alpha", device.ID, "claude", "codex", sdk.AgentVisibilityWorkspace)
+	create(token, "beta", device.ID, "codex", "codex", sdk.AgentVisibilityPrivate)
+	create(otherToken, "gamma", otherDevice.ID, "codex", "codex", sdk.AgentVisibilityWorkspace)
+	assertList := func(token string, filters sdk.AgentFilterGroups, want ...string) {
+		t.Helper()
+		raw, err := json.Marshal(filters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []sdk.Agent
+		status := e.req(token, "GET", path+"?filters="+url.QueryEscape(string(raw)), nil, &rows).StatusCode
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.ID)
+		}
+		if status != 200 || !slices.Equal(got, want) {
+			t.Fatalf("%s = %d %v, want 200 %v", raw, status, got, want)
+		}
+	}
+	byOwner := sdk.AgentFilterCondition{Field: "user_id", Value: owner.ID}
+	private := sdk.AgentFilterCondition{Field: "visibility", Value: "private"}
+	codex := sdk.AgentFilterCondition{Field: "harness", Value: "codex"}
+	claude := sdk.AgentFilterCondition{Field: "harness", Value: "claude"}
+	assertList(otherToken, sdk.AgentFilterGroups{}, "alpha", "gamma")
+	assertList(otherToken, sdk.AgentFilterGroups{{byOwner}}, "alpha")
+	assertList(otherToken, sdk.AgentFilterGroups{{codex}}, "gamma")
+	assertList(otherToken, sdk.AgentFilterGroups{{claude}, {private}})
+	assertList(token, sdk.AgentFilterGroups{{codex, claude}}, "alpha")
+	assertList(adminToken, sdk.AgentFilterGroups{{byOwner, private}, {claude}}, "alpha", "beta")
+	assertList(adminToken, sdk.AgentFilterGroups{{codex}}, "alpha", "beta", "gamma")
+	assertList(token, sdk.AgentFilterGroups{{byOwner, private}, {{Field: "user_id", Value: other.ID}}}, "beta", "gamma")
+	for _, raw := range []string{
+		"null", "{}", "[[]]", `[[{"field":"status","value":"open"}]]`,
+		`[[{"field":"user_id","value":"$me"}]]`, `[[{"field":"visibility","value":"all"}]]`,
+		`[[{"field":"harness","value":""}]]`,
+	} {
+		if code := e.code(token, "GET", path+"?filters="+url.QueryEscape(raw), nil); code != 400 {
+			t.Errorf("invalid filters %s = %d", raw, code)
+		}
 	}
 }

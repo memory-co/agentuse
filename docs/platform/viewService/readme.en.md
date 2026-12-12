@@ -8,13 +8,18 @@ A view describes how to filter and present the resources in a feature. **List** 
 | --- | --- | --- |
 | Explore | Inbox and Overview | Built-in entry points |
 | Issues | Personal and shared views saved by users | Only user-saved views are written to `views` |
-| Agents | Created by me, All, and per-Harness views | Presets generated from the current data |
+| Agents | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Devices | My devices, All, and connection states | Built-in filters |
 | Models | Used by me, All, Run failures, and Not reported | Built-in filters |
 | Assets | My assets, All, and filters for Skills and file assets | Built-in filters |
 | Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
-The item page initially shows all accessible items. Personal and shared views both start empty. Selecting a view changes the URL to `/{workspace_id}/{item_code}?view_key={key}`. The link points to the saved view, and opening an item keeps the key in the URL. Workspace members can open shared views. Personal views are visible only to their owner. Only the owner can replace filters or delete the view.
+Items and Agents each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
+
+- Item views use `/{workspace_id}/{item_code}?view_key={key}`.
+- Agent views use `/{workspace_id}/agents?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
+
+Members can open and copy shared views. Only the owner can open a personal view, replace a view’s filters or delete it. Links resolve to the saved configuration. Unsaved changes stay local to the page. The frontend reads the view and sends its `filters` to the corresponding list endpoint. The Item or Agent service applies those filters within the viewer’s permissions.
 
 ### Database table
 
@@ -23,6 +28,7 @@ All saved views live in [`views`](../../../server/internal/database/models/views
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |
 | `issue` | UUID of the saved view | `layout` (list or board) and `filters` (condition groups) |
+| `agent` | UUID of the saved view | `filters` (condition groups) |
 | `navigation` | `mobile` or `desktop` | Ordered `items` array containing pinned shortcuts on mobile or all shortcuts on desktop |
 
 Both navigation views belong to the signed-in account and are available across devices in the same workspace. With no saved mobile view, Explore and Agents are pinned and More opens all other sections. With no saved desktop view, all sections appear in the default order. If more features add saved views, they can use their own `kind` in this table.
@@ -32,15 +38,16 @@ Both navigation views belong to the signed-in account and are available across d
 | Action | Method | Path |
 | --- | --- | --- |
 | Read views | `GET` | `/api/workspaces/{workspace_id}/views?kind={kind}`, with an optional `key` filter |
-| Create an issue view or save navigation settings | `POST` | `/api/workspaces/{workspace_id}/views` |
-| Update the filters of an issue view you saved | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
-| Delete an issue view you saved | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
+| Create an Item or Agent view, or save navigation settings | `POST` | `/api/workspaces/{workspace_id}/views` |
+| Update the filters of an Item or Agent view you saved | `PATCH` | `/api/workspaces/{workspace_id}/views/{key}` |
+| Delete an Item or Agent view you saved | `DELETE` | `/api/workspaces/{workspace_id}/views/{key}` |
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
 - **Issues** use `kind: "issue"` with a name, sharing scope, and filter configuration. The Server assigns a UUID. Members can read their own views and workspace-shared views.
 - To update a saved view, send `{"filters":[...]}`. The Server replaces its filters and returns the same view with its saved name, visibility, and layout. Send `{"filters":[]}` to clear the conditions.
 - Each nonempty array in `filters` is one group. An issue must match every condition in at least one group. A condition holds a `field` and `value`. `created_by` and `follower` store account IDs, `status` accepts `open` or `closed`, and `tag` stores a workspace tag ID. Omit `filters` or pass an empty array to show all accessible issues. Shared views use the saved account IDs and each viewer's item access.
+- **Agents** use `kind: "agent"` with `config.filters` on `user_id` (creator account ID), `visibility` (`private` or `workspace`), and `harness` (harness name). An empty array matches all accessible Agents. Harness filters only match configurations the viewer can read. [Agent service](../agentService/readme.en.md)
 - **Navigation** uses `kind: "navigation"` with `key: "mobile"` or `key: "desktop"` for the signed-in account. Supply an ordered list in `config`, such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.
 
 The following Issue view matches open issues created by Alice or any issue followed by Bob.

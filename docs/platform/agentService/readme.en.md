@@ -12,6 +12,12 @@ Publishing requires the full configuration and a `base_version_id`. When the bas
 
 Agents default to `private`, which limits use to the owner in their own conversations. `workspace` lets members use the Agent in their conversations while tasks run on the configured device. Execution credentials are scoped to the caller's conversation. Configuration and version history are managed by the owner or workspace admins. Visibility can change independently of configuration versions. Switching to `private` blocks new calls from other members, and submitted tasks retain their pinned version.
 
+#### Filters and saved views
+
+Filter Agents by creator, visibility and harness. Every condition in a group must match, and any group can qualify an Agent. A harness can match the current manager or any executor. Each Agent appears once. Harness filters only match configurations the viewer can read. Shared views respect the viewer’s permissions.
+
+After changing filters, click **Save view** on the left. On the first save, choose a personal or workspace view. Saving changes to your own view replaces its filters and keeps the link. Other members can copy a shared view from its menu. [View service](../viewService/readme.en.md)
+
 ### 2. Manager and executors
 
 Every version defines one `manager` and 1–64 ordered `executors`. Each entry sets a device, a CLI harness and an optional model. An empty model uses the CLI default.
@@ -46,3 +52,12 @@ All paths are under `/api/workspaces/{workspace_id}`. Regular users manage their
 | Publish a configuration or list version history | `POST /agents/{id}/versions`, `GET /agents/{id}/versions` |
 | Read a pinned version | `GET /agents/{id}/versions/{version_id}` |
 | Delete an Agent | `DELETE /agents/{id}` |
+
+The optional `filters` query parameter on `GET /agents` accepts a URL-encoded JSON array. Use an account ID from `GET /users/filter-people` for `user_id`. This example matches shared Agents using Codex or Agents owned by Alice.
+
+```json
+[
+  [{"field":"visibility","value":"workspace"},{"field":"harness","value":"codex"}],
+  [{"field":"user_id","value":"alice"}]
+]
+```

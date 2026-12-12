@@ -289,13 +289,15 @@ func TestIssueUpdateRequiresCoordinatorAndKeepsStableIdentity(t *testing.T) {
 		}
 	}
 	status(updateToken, "GET", "/api/workspaces/default/issue?match_any_person=invalid", nil, 400)
-	var peers []map[string]any
-	if got := f.e.req(updateToken, "GET", "/api/workspaces/default/issue/filter-people", nil, &peers).StatusCode; got != 200 || len(peers) < 2 {
-		t.Fatal(got, peers)
-	}
-	for _, person := range peers {
-		if len(person) != 2 || person["user_id"] == nil || person["name"] == nil {
-			t.Fatalf("unexpected fields in workspace filter person: %v", person)
+	for _, endpoint := range []string{"issue/filter-people", "users/filter-people"} {
+		var peers []map[string]any
+		if got := f.e.req(updateToken, "GET", "/api/workspaces/default/"+endpoint, nil, &peers).StatusCode; got != 200 || len(peers) < 2 {
+			t.Fatal(got, peers)
+		}
+		for _, person := range peers {
+			if len(person) != 2 || person["user_id"] == nil || person["name"] == nil {
+				t.Fatalf("unexpected fields in workspace filter person: %v", person)
+			}
 		}
 	}
 	inbox(updateToken, 0, 0)

@@ -73,6 +73,19 @@ func jsonType(db *gorm.DB, column, path string) string {
 	}
 }
 
+// AgentHarnessMatch matches the manager or any executor in the current
+// agent_snapshot. Both arguments are the same exact harness name.
+func AgentHarnessMatch(db *gorm.DB) string {
+	switch db.Dialector.Name() {
+	case "postgres":
+		return `(manager::jsonb->>'harness'=? OR EXISTS (SELECT 1 FROM jsonb_array_elements(executors::jsonb) e WHERE e->>'harness'=?))`
+	case "mysql":
+		return `(JSON_UNQUOTE(JSON_EXTRACT(manager,'$.harness'))=? OR JSON_CONTAINS(executors,JSON_OBJECT('harness',?)))`
+	default:
+		return `(json_extract(manager,'$.harness')=? OR EXISTS (SELECT 1 FROM json_each(executors) e WHERE json_extract(e.value,'$.harness')=?))`
+	}
+}
+
 func AttachmentReferences(db *gorm.DB) string {
 	switch db.Dialector.Name() {
 	case "postgres":

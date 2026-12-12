@@ -12,6 +12,12 @@
 
 使用范围默认为 `private`，只有所有者可以在自己的会话里选用。设为 `workspace` 后，同工作区成员可以选用该智能体，任务仍在它配置的设备上执行。调用者保有其会话的访问权限，执行凭据按当前会话限定范围。智能体的配置与历史版本由所有者或工作区管理员管理。切换范围独立于配置版本，改回 `private` 后停止接受其他成员的新调用，已提交的任务按固定版本继续执行。
 
+#### 筛选与保存视图
+
+在「智能体」页可以按创建人、使用范围和执行器筛选。组内条件同时满足，组间满足任一组即可。执行器按当前版本的管理者或任一执行者匹配，一个智能体只展示一次。普通成员只能按执行器筛选自己能查看配置的智能体。共享视图沿用查看者的权限。
+
+修改条件后点击列表左侧的「保存视图」。首次保存可选择个人视图或工作区共享。修改自己的视图会覆盖原条件，链接保持不变。其他成员可从视图菜单复制一份。[视图服务](../viewService/readme.md)
+
 ### 2. 管理者与执行者
 
 | 对话位置 | 选择规则 |
@@ -52,3 +58,12 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 | 发布配置或查看版本历史 | `POST /agents/{id}/versions`、`GET /agents/{id}/versions` |
 | 读取固定版本 | `GET /agents/{id}/versions/{version_id}` |
 | 删除智能体 | `DELETE /agents/{id}` |
+
+`GET /agents` 的可选参数 `filters` 是 JSON 数组字符串，发请求时需做 URL 编码。创建人 `user_id` 使用实际账号 ID，可从 `GET /users/filter-people` 获取。以下条件匹配工作区共享且使用 Codex 的智能体，或 Alice 拥有的智能体。
+
+```json
+[
+  [{"field":"visibility","value":"workspace"},{"field":"harness","value":"codex"}],
+  [{"field":"user_id","value":"alice"}]
+]
+```

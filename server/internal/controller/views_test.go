@@ -247,3 +247,58 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	}
 	assertIssues(memberToken, issuePath+"&key="+existing.ViewKey, []sdk.View{cleared})
 }
+
+func TestAgentViews(t *testing.T) {
+	e := newEnv(t, Config{})
+	owner, token := e.user("owner", sdk.RoleAdmin)
+	_, other := e.user("reader", sdk.RoleUser)
+	const path = "/api/workspaces/default/views"
+	assertViews := func(token, kind string, want ...sdk.View) {
+		t.Helper()
+		var got []sdk.View
+		if code := e.req(token, "GET", path+"?kind="+kind, nil, &got).StatusCode; code != 200 || len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {
+			t.Fatalf("list %s views = %d %+v, want %+v", kind, code, got, want)
+		}
+	}
+	assertViews(token, "agent")
+	const config = `{"filters":[[{"field":"harness","value":"codex"},{"field":"visibility","value":"workspace"}]]}`
+	save := func(name string, public bool) sdk.View {
+		t.Helper()
+		input := sdk.SaveView{Kind: sdk.ViewKindAgent, Name: name, Public: public, Config: json.RawMessage(config)}
+		var v sdk.View
+		if code := e.req(token, "POST", path, input, &v).StatusCode; code != 201 || v.Kind != "agent" || v.Owner != owner.ID ||
+			v.Key == "" || v.Name != name || v.Public != public || string(v.Config) != config {
+			t.Fatalf("save = %d %+v", code, v)
+		}
+		return v
+	}
+	private, shared := save("Mine", false), save("Team", true)
+	assertViews(token, "agent", private, shared)
+	assertViews(other, "agent", shared)
+	assertViews(token, "issue")
+	endpoint := path + "/" + shared.Key
+	if e.code(other, "PATCH", endpoint, `{"filters":[]}`) != 404 || e.code(other, "DELETE", endpoint, nil) != 404 {
+		t.Fatal("member could edit another user's shared view")
+	}
+	for _, invalid := range []string{`{"layout":"board","filters":[]}`, `{"filters":[[]]}`,
+		`{"filters":[[{"field":"created_by","value":"user"}]]}`, `{"filters":[[{"field":"visibility","value":"all"}]]}`} {
+		if e.code(token, "POST", path, `{"kind":"agent","name":"invalid","config":`+invalid+`}`) != 400 ||
+			e.code(token, "PATCH", endpoint, invalid) != 400 {
+			t.Errorf("invalid agent view accepted: %s", invalid)
+		}
+	}
+	assertViews(other, "agent", shared)
+	for _, body := range []string{`{"filters":[[{"field":"user_id","value":"` + owner.ID + `"}],[{"field":"visibility","value":"workspace"}]]}`, `{"filters":[]}`} {
+		var updated sdk.View
+		shared.Config = json.RawMessage(body)
+		if code := e.req(token, "PATCH", endpoint, body, &updated).StatusCode; code != 200 || !reflect.DeepEqual(updated, shared) {
+			t.Fatalf("patch = %d %+v, want %+v", code, updated, shared)
+		}
+		assertViews(other, "agent", shared)
+	}
+	if code := e.code(token, "DELETE", endpoint, nil); code != 204 {
+		t.Fatalf("delete shared agent view = %d", code)
+	}
+	assertViews(other, "agent")
+	assertViews(token, "agent", private)
+}

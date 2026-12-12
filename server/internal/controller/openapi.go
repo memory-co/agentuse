@@ -83,11 +83,16 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
-	for _, dto := range []any{agentuse.IssueViewConfig{}, agentuse.UpdateIssueViewFilters{}} {
-		api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref).Properties["filters"].Items.Nullable = false
+	issueConfig, agentConfig := schema(agentuse.IssueViewConfig{}), schema(agentuse.AgentViewConfig{})
+	var filterTypes []*huma.Schema
+	for _, config := range []*huma.Schema{issueConfig, agentConfig} {
+		filters := api.OpenAPI().Components.Schemas.SchemaFromRef(config.Ref).Properties["filters"]
+		filters.Items.Nullable = false
+		filterTypes = append(filterTypes, filters)
 	}
-	issueConfig := schema(agentuse.IssueViewConfig{})
-	viewConfig := &huma.Schema{OneOf: []*huma.Schema{issueConfig, schema(agentuse.NavigationViewConfig{})}}
+	patch := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(agentuse.UpdateViewFilters{}).Ref)
+	patch.Properties["filters"] = &huma.Schema{AnyOf: filterTypes}
+	viewConfig := &huma.Schema{OneOf: []*huma.Schema{issueConfig, agentConfig, schema(agentuse.NavigationViewConfig{})}}
 	for _, dto := range []any{agentuse.View{}, agentuse.SaveView{}} {
 		component := api.OpenAPI().Components.Schemas.SchemaFromRef(schema(dto).Ref)
 		component.Properties["config"] = viewConfig
@@ -208,6 +213,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	startUpgrade := bind("POST", "/api/upgrades", "start-server-upgrade", "异步下载、校验、替换并重启 Server", "upgrade", admin, nil, agentuse.ServerUpgrade{}, 202, s.handleStartUpgrade)
 	startUpgrade.Responses["503"] = jsonResponse(503, apiErrorBody{})
 	startUpgrade.Description = "仅管理员可调用。立即返回升级记录；升级独立于请求运行，同一实例同时只执行一个升级。轮询记录查看状态，新版本成功启动后确认成功。"
+	bind("GET", "/api/users/filter-people", "filter-people", "列出筛选可用的工作区成员 ID 和显示名称", "user", user, nil, []agentuse.ItemPerson{}, 200, s.handleFilterPeople)
 	bind("GET", "/api/users", "list-users", "列出用户", "user", admin, nil, []agentuse.User{}, 200, s.handleListUsers)
 	bind("POST", "/api/users", "create-user", "按邮箱创建用户并返回 API 令牌和一次性密码", "user", admin, agentuse.CreateUserRequest{}, agentuse.CreatedUser{}, 201, s.handleCreateUser)
 	inviteUser := bind("POST", "/api/users/invitations", "invite-user", "按邮箱创建工作区成员并返回一次性密码", "user", admin, inviteUserBody{}, userInvitation{}, 201, s.handleInviteUser)
@@ -220,7 +226,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/harnesses/catalog/{id}/selection", "select-harness-version", "选择或回退工作区运行框架版本", "harness", admin, agentuse.SelectHarnessVersionRequest{}, nil, 204, s.handleSelectHarness)
 	harnessArchive := bind("GET", "/api/harnesses/versions/{version_id}/archive", "download-harness-archive", "下载固定的运行框架 ZIP", "harness", user, nil, nil, 200, s.handleHarnessArchive)
 	binaryResponse(harnessArchive, "application/zip")
-	bind("GET", "/api/agents", "list-agents", "列出可见的 Agent", "agent", conversation, nil, []agentuse.Agent{}, 200, s.handleListAgents)
+	bind("GET", "/api/agents", "list-agents", "列出可见的 Agent", "agent", conversation, nil, []agentuse.Agent{}, 200, s.handleListAgents,
+		query("filters", "智能体条件组的 JSON 数组，支持 user_id、visibility 和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配"))
 	bind("POST", "/api/agents", "create-agent", "创建 Agent 及其首个配置版本", "agent", user, agentuse.CreateAgentRequest{}, agentuse.Agent{}, 201, s.handleCreateAgent)
 	bind("GET", "/api/agents/{id}", "get-agent", "读取 Agent 当前版本", "agent", user, nil, agentuse.Agent{}, 200, s.handleGetAgent)
 	bind("PATCH", "/api/agents/{id}/visibility", "update-agent-visibility", "设置 Agent 使用范围", "agent", user, agentuse.UpdateAgentVisibilityRequest{}, nil, 204, s.handleUpdateAgentVisibility)
@@ -276,17 +283,17 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	publishAsset.Responses["503"] = jsonResponse(503, apiErrorBody{})
 	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", user, nil, nil, 200, s.handleAssetContent)
 	binaryResponse(assetContent, "*/*")
-	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindNavigation}})
+	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
-	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
+	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
 		viewKind, query("key", "可选视图键，例如 mobile 或 desktop"), viewActor)
-	saveView := bind("POST", "/api/views", "save-view", "创建问题视图或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
-	saveView.Description = "保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
+	saveView := bind("POST", "/api/views", "save-view", "创建问题或智能体视图，或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
+	saveView.Description = "保存问题或智能体视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
 	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
-	bind("PATCH", "/api/views/{key}", "update-issue-view-filters", "更新本人保存的问题视图的筛选条件", "view", user,
-		agentuse.UpdateIssueViewFilters{}, agentuse.View{}, 200, s.handleUpdateIssueViewFilters, viewActor)
-	bind("DELETE", "/api/views/{key}", "delete-issue-view", "删除当前用户保存的问题视图", "view", user, nil, nil, 204, s.handleDeleteIssueView, viewActor)
+	bind("PATCH", "/api/views/{key}", "update-view-filters", "更新本人保存的问题或智能体视图的筛选条件", "view", user,
+		agentuse.UpdateViewFilters{}, agentuse.View{}, 200, s.handleUpdateViewFilters, viewActor)
+	bind("DELETE", "/api/views/{key}", "delete-view", "删除当前用户保存的问题或智能体视图", "view", user, nil, nil, 204, s.handleDeleteView, viewActor)
 
 	bind("GET", "/api/devices", "list-devices", "列出设备", "device", user, nil, []deviceView{}, 200, s.handleListDevices)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)
@@ -306,7 +313,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/issues/tags", "list-item-tags", "列出当前工作区可复用的条目标签", "item", user, nil, []agentuse.ItemTag{}, 200, s.handleItemTags)
 	bind("PUT", "/api/issues/{issue_id}/tags", "add-item-tag", "按名称复用或创建标签并添加到条目", "item", user, agentuse.AddItemTagRequest{}, agentuse.ItemTag{}, 200, s.handleItemTagAssignment)
 	bind("DELETE", "/api/issues/{issue_id}/tags/{tag_id}", "remove-item-tag", "从条目移除标签", "item", user, nil, nil, 204, s.handleItemTagAssignment)
-	bind("GET", "/api/issues/filter-people", "issue-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleIssueFilterPeople)
+	bind("GET", "/api/issues/filter-people", "issue-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleFilterPeople)
 	bind("POST", "/api/issues", "create-issue", "创建条目，可绑定已有会话", "item", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
 	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取条目及当前正文", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
 	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "归档条目，清理绑定会话", "item", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))

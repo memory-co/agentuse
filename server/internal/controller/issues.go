@@ -81,19 +81,6 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-func (s *Server) handleIssueFilterPeople(w http.ResponseWriter, r *http.Request) {
-	users, err := s.service.UserService.ListUsers(r.Context())
-	if err != nil {
-		s.serviceErr(w, err)
-		return
-	}
-	people := make([]sdk.ItemPerson, 0, len(users))
-	for _, user := range users {
-		people = append(people, sdk.ItemPerson{UserID: user.ID, Name: user.Name})
-	}
-	writeJSON(w, http.StatusOK, people)
-}
-
 func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 	var req sdk.CreateIssueRequest
 	if err := readMessageJSON(r, &req); err != nil {

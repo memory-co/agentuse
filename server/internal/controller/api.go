@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -111,6 +112,19 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, currentUser(r))
 }
 
+func (s *Server) handleFilterPeople(w http.ResponseWriter, r *http.Request) {
+	users, err := s.service.UserService.ListUsers(r.Context())
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	people := make([]agentuse.ItemPerson, 0, len(users))
+	for _, user := range users {
+		people = append(people, agentuse.ItemPerson{UserID: user.ID, Name: user.Name})
+	}
+	writeJSON(w, http.StatusOK, people)
+}
+
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := s.service.UserService.ListUsers(r.Context())
 	if err != nil {
@@ -195,12 +209,19 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 		}
 		sharedOnly = source.DeviceUserID != user.ID
 	}
+	var filters agentuse.AgentFilterGroups
+	if raw, ok := r.URL.Query()["filters"]; ok {
+		if len(raw) != 1 || json.Unmarshal([]byte(raw[0]), &filters) != nil || filters == nil {
+			writeErr(w, http.StatusBadRequest, "invalid agent filter groups")
+			return
+		}
+	}
 	var agents []agentuse.Agent
 	var err error
 	if sharedOnly {
-		agents, err = s.service.AgentService.ListSharedAgents(r.Context())
+		agents, err = s.service.AgentService.ListSharedAgents(r.Context(), filters)
 	} else {
-		agents, err = s.service.AgentService.ListAgents(r.Context(), user)
+		agents, err = s.service.AgentService.ListAgents(r.Context(), user, filters)
 	}
 	if err != nil {
 		s.serviceErr(w, err)

@@ -109,26 +109,39 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 	return savedView(row, config), generatedKey, nil
 }
 
-func (s *Service) UpdateIssueFilters(ctx context.Context, owner, key string, filters sdk.IssueFilterGroups) (sdk.View, error) {
-	if filters == nil || !filters.Valid() {
+// Only named views have server-generated keys. Navigation slots are personal
+// account settings and cannot be modified through the named-view endpoints.
+func ownedViews(ctx context.Context, db *gorm.DB, owner, key string) *gorm.DB {
+	return db.WithContext(ctx).Where("workspace_id=? AND kind IN ? AND owner=? AND view_key=?",
+		workspace.ID(ctx), []string{sdk.ViewKindIssue, sdk.ViewKindAgent}, owner, key)
+}
+
+func (s *Service) UpdateFilters(ctx context.Context, owner, key string, input sdk.UpdateViewFilters) (sdk.View, error) {
+	if len(input.Filters) == 0 || string(input.Filters) == "null" {
 		return sdk.View{}, ErrInvalid
 	}
 	var updated sdk.View
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row models.View
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "workspace_id=? AND kind=? AND owner=? AND view_key=?",
-			workspace.ID(ctx), sdk.ViewKindIssue, owner, key).Error
+		err := ownedViews(ctx, tx, owner, key).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return database.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		previous, err := decodeIssueConfig(json.RawMessage(row.Config))
+		// Preserve presentation settings and validate against the stored kind,
+		// using the same rules as creation, including when clearing filters.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(row.Config), &fields); err != nil || fields == nil {
+			return ErrInvalid
+		}
+		fields["filters"] = input.Filters
+		raw, err := json.Marshal(fields)
 		if err != nil {
 			return err
 		}
-		config, err := json.Marshal(sdk.IssueViewConfig{Layout: previous.Layout, Filters: filters})
+		config, err := kinds[row.Kind].normalize(key, owner, raw)
 		if err != nil {
 			return err
 		}
@@ -141,9 +154,8 @@ func (s *Service) UpdateIssueFilters(ctx context.Context, owner, key string, fil
 	return updated, err
 }
 
-func (s *Service) DeleteIssue(ctx context.Context, owner, key string) error {
-	result := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=? AND owner=? AND view_key=?",
-		workspace.ID(ctx), sdk.ViewKindIssue, owner, key).Delete(&models.View{})
+func (s *Service) Delete(ctx context.Context, owner, key string) error {
+	result := ownedViews(ctx, s.DB, owner, key).Delete(&models.View{})
 	if result.Error != nil {
 		return result.Error
 	}

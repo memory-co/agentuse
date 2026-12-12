@@ -94,6 +94,13 @@ export function issueHref({ id, update, viewKey = new URLSearchParams(location.s
   return workspaceHref('/issues' + (id ? '/' + id : '') + (query.size ? '?' + query : ''));
 }
 
+export function agentHref({ id, viewKey }: { id?: string; viewKey: string }) {
+  const query = new URLSearchParams();
+  if (viewKey) query.set('view_key', viewKey);
+  if (id) query.set('agent_id', id);
+  return workspaceHref('/agents' + (query.size ? '?' + query : ''));
+}
+
 export function canonicalItemHref(path: string) {
   const id = workspacePrefix.exec(path)?.[1];
   const route = workspaceRoute(path);

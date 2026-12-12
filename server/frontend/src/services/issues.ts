@@ -2,7 +2,7 @@ import { useQueryClient, useInfiniteQuery, useMutation, useQuery, type QueryFilt
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
 import { invalidateConversation } from '@/services/conversations';
-import type { IssueViewFilters } from '@/services/views';
+import type { ViewFilters } from '@/services/views';
 
 export type ItemTag = components['schemas']['ItemTag'];
 export type Issue = components['schemas']['Issue'];
@@ -12,7 +12,7 @@ export type IssueUpdate = components['schemas']['IssueUpdate'];
 const key = (id: number) => ['issues', 'detail', id] as const;
 const issuePath = (id: number) => ({ issue_id: String(id) });
 
-export function useIssues(filter: IssueViewFilters, enabled: boolean) {
+export function useIssues(filter: ViewFilters, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: ['issues', 'list', filter],
     enabled,
@@ -23,13 +23,6 @@ export function useIssues(filter: IssueViewFilters, enabled: boolean) {
     initialPageParam: 0,
     getNextPageParam: last => last.next_cursor,
     refetchOnWindowFocus: false,
-  });
-}
-
-export function useIssueFilterPeople() {
-  return useQuery({
-    queryKey: ['issue-filter-people'],
-    queryFn: ({ signal }) => apiData(api.GET('/api/issues/filter-people', { signal })),
   });
 }
 

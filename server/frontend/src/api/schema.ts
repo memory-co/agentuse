@@ -1587,6 +1587,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/filter-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出筛选可用的工作区成员 ID 和显示名称 */
+        get: operations["filter-people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/invitations": {
         parameters: {
             query?: never;
@@ -1618,8 +1635,8 @@ export interface paths {
         get: operations["list-views"];
         put?: never;
         /**
-         * 创建问题视图或保存个人导航配置
-         * @description 保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * 创建问题或智能体视图，或保存个人导航配置
+         * @description 保存问题或智能体视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["save-view"];
         delete?: never;
@@ -1638,12 +1655,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 删除当前用户保存的问题视图 */
-        delete: operations["delete-issue-view"];
+        /** 删除当前用户保存的问题或智能体视图 */
+        delete: operations["delete-view"];
         options?: never;
         head?: never;
-        /** 更新本人保存的问题视图的筛选条件 */
-        patch: operations["update-issue-view-filters"];
+        /** 更新本人保存的问题或智能体视图的筛选条件 */
+        patch: operations["update-view-filters"];
         trace?: never;
     };
     "/api/workspaces": {
@@ -3242,6 +3259,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/users/filter-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出筛选可用的工作区成员 ID 和显示名称 */
+        get: operations["workspace-filter-people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/users/invitations": {
         parameters: {
             query?: never;
@@ -3273,8 +3307,8 @@ export interface paths {
         get: operations["workspace-list-views"];
         put?: never;
         /**
-         * 创建问题视图或保存个人导航配置
-         * @description 保存问题视图时提交 name、布局和 config.filters 条件组，由 Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * 创建问题或智能体视图，或保存个人导航配置
+         * @description 保存问题或智能体视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["workspace-save-view"];
         delete?: never;
@@ -3293,12 +3327,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 删除当前用户保存的问题视图 */
-        delete: operations["workspace-delete-issue-view"];
+        /** 删除当前用户保存的问题或智能体视图 */
+        delete: operations["workspace-delete-view"];
         options?: never;
         head?: never;
-        /** 更新本人保存的问题视图的筛选条件 */
-        patch: operations["workspace-update-issue-view-filters"];
+        /** 更新本人保存的问题或智能体视图的筛选条件 */
+        patch: operations["workspace-update-view-filters"];
         trace?: never;
     };
     "/data": {
@@ -3348,6 +3382,11 @@ export interface components {
             visibility: "private" | "workspace";
             workspace_id?: string;
         };
+        AgentFilterCondition: {
+            /** @enum {string} */
+            field: "user_id" | "visibility" | "harness";
+            value: string;
+        };
         AgentRuntime: {
             device_id: string;
             harness: string;
@@ -3367,6 +3406,9 @@ export interface components {
             /** Format: int64 */
             version: number;
             workspace_id?: string;
+        };
+        AgentViewConfig: {
+            filters: components["schemas"]["AgentFilterCondition"][][];
         };
         AnswerRunBody: {
             /** @description harnessctl request 对应的原生 JSON 答案 */
@@ -4084,10 +4126,10 @@ export interface components {
             visibility: "private" | "workspace";
         };
         SaveView: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key?: string;
             /** @enum {string} */
-            kind: "issue" | "navigation";
+            kind: "issue" | "agent" | "navigation";
             name?: string;
             public?: boolean;
         };
@@ -4188,13 +4230,13 @@ export interface components {
             /** @enum {string} */
             visibility: "private" | "workspace";
         };
-        UpdateIssueViewFilters: {
-            filters: components["schemas"]["IssueFilterCondition"][][];
-        };
         UpdateItemDefinitionRequest: {
             item_code: string;
             item_icon?: string;
             item_name: string;
+        };
+        UpdateViewFilters: {
+            filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][];
         };
         User: {
             /** Format: int64 */
@@ -4216,10 +4258,10 @@ export interface components {
             user: components["schemas"]["User"];
         };
         View: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key: string;
             /** @enum {string} */
-            kind: "issue" | "navigation";
+            kind: "issue" | "agent" | "navigation";
             name: string;
             owner: string;
             public: boolean;
@@ -4250,7 +4292,10 @@ export type $defs = Record<string, never>;
 export interface operations {
     "list-agents": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 智能体条件组的 JSON 数组，支持 user_id、visibility 和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
+                filters?: string;
+            };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Agent"?: string;
@@ -13614,6 +13659,83 @@ export interface operations {
             };
         };
     };
+    "filter-people": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPerson"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "invite-user": {
         parameters: {
             query?: never;
@@ -13710,10 +13832,10 @@ export interface operations {
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "navigation";
+                kind: "issue" | "agent" | "navigation";
             };
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -13790,7 +13912,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -13876,11 +13998,11 @@ export interface operations {
             };
         };
     };
-    "delete-issue-view": {
+    "delete-view": {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13953,11 +14075,11 @@ export interface operations {
             };
         };
     };
-    "update-issue-view-filters": {
+    "update-view-filters": {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -13967,7 +14089,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateIssueViewFilters"];
+                "application/json": components["schemas"]["UpdateViewFilters"];
             };
         };
         responses: {
@@ -14196,7 +14318,10 @@ export interface operations {
     };
     "workspace-list-agents": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 智能体条件组的 JSON 数组，支持 user_id、visibility 和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
+                filters?: string;
+            };
             header?: {
                 /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
                 "X-Agentuse-Agent"?: string;
@@ -23468,6 +23593,85 @@ export interface operations {
             };
         };
     };
+    "workspace-filter-people": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPerson"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "workspace-invite-user": {
         parameters: {
             query?: never;
@@ -23566,10 +23770,10 @@ export interface operations {
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "navigation";
+                kind: "issue" | "agent" | "navigation";
             };
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -23648,7 +23852,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -23736,11 +23940,11 @@ export interface operations {
             };
         };
     };
-    "workspace-delete-issue-view": {
+    "workspace-delete-view": {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -23814,11 +24018,11 @@ export interface operations {
             };
         };
     };
-    "workspace-update-issue-view-filters": {
+    "workspace-update-view-filters": {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题和智能体视图。导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -23829,7 +24033,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateIssueViewFilters"];
+                "application/json": components["schemas"]["UpdateViewFilters"];
             };
         };
         responses: {

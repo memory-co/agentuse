@@ -5,40 +5,33 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useT } from '@/lib/i18n';
-import type { IssueFilterCondition, IssueViewFilters } from '@/services/views';
+import type { FilterCondition, ViewFilters } from '@/services/views';
 
-const fieldLabels = {
-  created_by: 'item.creator',
-  follower: 'item.followers',
-  status: 'issue.status',
-  tag: 'item.tag',
-} as const;
-const statusOptions = [
-  { value: 'open', label: 'issue.open' },
-  { value: 'closed', label: 'issue.closed' },
-] as const;
-const emptyCondition: IssueFilterCondition = { field: 'created_by', value: '' };
+export type FilterField = {
+  value: FilterCondition['field'];
+  label: string;
+  choices: ReadonlyMap<string, string>;
+};
+
 const chipClass = 'h-auto min-h-5 max-w-full border-transparent bg-muted font-normal whitespace-normal text-muted-foreground [overflow-wrap:anywhere]';
 
-export function IssueFilterChips({ filters, personNames, tagNames, showEmpty = false }: {
-  filters: IssueViewFilters;
-  personNames: ReadonlyMap<string, string>;
-  tagNames: ReadonlyMap<string, string>;
+export function FilterChips({ filters, fields, showEmpty = false }: {
+  filters: ViewFilters;
+  fields: [FilterField, ...FilterField[]];
   showEmpty?: boolean;
 }) {
   const t = useT();
-  if (!filters.length) return showEmpty ? <span>{t('issue.noFilters')}</span> : null;
+  if (!filters.length) return showEmpty ? <span>{t('view.noFilters')}</span> : null;
 
   return filters.map((group, groupIndex) => <div key={groupIndex} className="flex min-w-0 max-w-full items-center gap-1">
-    {groupIndex > 0 && <span className="shrink-0 px-0.5">{t('issue.filterOr')}</span>}
+    {groupIndex > 0 && <span className="shrink-0 px-0.5">{t('view.filterOr')}</span>}
     <div className={group.length > 1 ? 'flex min-w-0 flex-wrap items-center gap-1 rounded-lg border px-1 py-0.5' : 'flex min-w-0'}>
       {group.map(({ field, value }, conditionIndex) => {
-        const option = field === 'status' ? statusOptions.find(item => item.value === value) : undefined;
-        const names = field === 'tag' ? tagNames : personNames;
-        const label = option ? t(option.label) : names.get(value) ?? value;
+        const definition = fields.find(item => item.value === field);
+        const label = definition?.choices.get(value) ?? value;
         return <div key={conditionIndex} className="flex min-w-0 max-w-full items-center gap-1">
-          {conditionIndex > 0 && <span className="shrink-0">{t('issue.filterAnd')}</span>}
-          <Badge variant="outline" className={chipClass}>{t('issue.filterCondition', { label: t(fieldLabels[field]), value: label })}</Badge>
+          {conditionIndex > 0 && <span className="shrink-0">{t('view.filterAnd')}</span>}
+          <Badge variant="outline" className={chipClass}>{t('view.filterCondition', { label: definition?.label ?? field, value: label })}</Badge>
         </div>;
       })}
     </div>
@@ -62,31 +55,23 @@ function FilterSelect<Value extends string>({ label, value, placeholder, options
   </Select>;
 }
 
-export function IssueFilterBar({ filters, personNames, tagNames, onChange, results, leading, triggerRef, children }: {
-  filters: IssueViewFilters;
-  personNames: ReadonlyMap<string, string>;
-  tagNames: ReadonlyMap<string, string>;
-  onChange: (filters: IssueViewFilters) => void;
+export function ViewFilterBar({ filters, fields, onChange, results, leading, triggerRef, children }: {
+  filters: ViewFilters;
+  fields: [FilterField, ...FilterField[]];
+  onChange: (filters: ViewFilters) => void;
   results: ReactNode;
   leading?: ReactNode;
   triggerRef?: Ref<HTMLButtonElement>;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(filters);
-  const fields = (Object.keys(fieldLabels) as IssueFilterCondition['field'][]).map(value => ({ value, label: t(fieldLabels[value]) }));
-  const people = Array.from(personNames, ([value, label]) => ({ value, label }));
-  const choices = {
-    tag: Array.from(tagNames, ([value, label]) => ({ value, label })),
-    created_by: people,
-    follower: people,
-    status: statusOptions.map(({ value, label }) => ({ value, label: t(label) })),
-  };
+  const [draft, setDraft] = useState<FilterCondition[][]>(filters);
+  const emptyCondition = { field: fields[0].value, value: '' };
   const count = filters.reduce((total, group) => total + group.length, 0);
   const complete = draft.every(group => group.every(condition => condition.value !== ''));
 
-  function updateCondition(groupIndex: number, conditionIndex: number, condition: IssueFilterCondition) {
+  function updateCondition(groupIndex: number, conditionIndex: number, condition: FilterCondition) {
     setDraft(groups => groups.map((group, index) => index === groupIndex
       ? group.map((item, position) => position === conditionIndex ? condition : item)
       : group));
@@ -101,10 +86,10 @@ export function IssueFilterBar({ filters, personNames, tagNames, onChange, resul
     <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
       {leading}
       {results}
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={t('issue.activeFilters')}>
-        <IssueFilterChips filters={filters} personNames={personNames} tagNames={tagNames} />
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={t('view.activeFilters')}>
+        <FilterChips filters={filters} fields={fields} />
         {count > 0 && <Button type="button" size="xs" variant="ghost" className="text-muted-foreground"
-          onClick={() => onChange([])}>{t('issue.clearFilters')}</Button>}
+          onClick={() => onChange([])}>{t('view.clearFilters')}</Button>}
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-1.5">
@@ -121,48 +106,50 @@ export function IssueFilterBar({ filters, personNames, tagNames, onChange, resul
           <form onSubmit={event => {
             event.preventDefault();
             if (!complete) return;
-            onChange(draft);
+            // The picker only offers fields for the current view kind.
+            onChange(draft as ViewFilters);
             setOpen(false);
           }}>
             <div className="grid gap-2 px-4 py-3">
               {draft.map((group, groupIndex) => <div key={groupIndex} className="grid min-w-0 gap-2">
                 {groupIndex > 0 && <div className="flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />{t('issue.filterOr')}<span className="h-px flex-1 bg-border" />
+                  <span className="h-px flex-1 bg-border" />{t('view.filterOr')}<span className="h-px flex-1 bg-border" />
                 </div>}
-                <div role="group" aria-label={t('issue.filterGroup', { number: groupIndex + 1 })}
+                <div role="group" aria-label={t('view.filterGroup', { number: groupIndex + 1 })}
                   className="grid min-w-0 gap-1.5 rounded-lg border bg-muted/30 p-2">
                   {group.map(({ field, value }, conditionIndex) => {
-                    const available = choices[field];
+                    const choices = fields.find(item => item.value === field)?.choices;
+                    const available = Array.from(choices ?? [], ([value, label]) => ({ value, label }));
                     const options = value && !available.some(item => item.value === value)
                       ? [...available, { value, label: value }] : available;
                     return <div key={conditionIndex} className="grid min-w-0 gap-1">
-                      {conditionIndex > 0 && <span className="px-1 text-xs text-muted-foreground">{t('issue.filterAnd')}</span>}
+                      {conditionIndex > 0 && <span className="px-1 text-xs text-muted-foreground">{t('view.filterAnd')}</span>}
                       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] items-center gap-1.5">
-                        <FilterSelect label={t('issue.filterField')} options={fields} value={field}
+                        <FilterSelect label={t('view.filterField')} options={fields} value={field}
                           onChange={next => { if (next !== field) updateCondition(groupIndex, conditionIndex, { field: next, value: '' }); }} />
-                        <FilterSelect label={t('issue.filterValue')} placeholder={t('issue.chooseFilterValue')} options={options} value={value || null}
+                        <FilterSelect label={t('view.filterValue')} placeholder={t('view.chooseFilterValue')} options={options} value={value || null}
                           onChange={next => updateCondition(groupIndex, conditionIndex, { field, value: next })} />
                         <Button type="button" size="icon-sm" variant="ghost" className="text-muted-foreground"
-                          aria-label={t('issue.removeFilterCondition')} onClick={() => removeCondition(groupIndex, conditionIndex)}><X /></Button>
+                          aria-label={t('view.removeFilterCondition')} onClick={() => removeCondition(groupIndex, conditionIndex)}><X /></Button>
                       </div>
                     </div>;
                   })}
                   <Button type="button" size="sm" variant="ghost" className="justify-self-start text-muted-foreground"
                     onClick={() => setDraft(groups => groups.map((items, index) => index === groupIndex ? [...items, emptyCondition] : items))}>
-                    <Plus />{t('issue.addFilterCondition')}
+                    <Plus />{t('view.addFilterCondition')}
                   </Button>
                 </div>
               </div>)}
               <Button type="button" size="sm" variant="ghost" className="justify-self-start text-muted-foreground"
                 onClick={() => setDraft(groups => [...groups, [emptyCondition]])}>
-                <Plus />{t(draft.length ? 'issue.addFilterOrGroup' : 'issue.addFilterCondition')}
+                <Plus />{t(draft.length ? 'view.addFilterOrGroup' : 'view.addFilterCondition')}
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3">
               <Button type="button" size="sm" variant="ghost" className="mr-auto text-muted-foreground" disabled={!draft.length}
-                onClick={() => setDraft([])}>{t('issue.clearFilters')}</Button>
+                onClick={() => setDraft([])}>{t('view.clearFilters')}</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" size="sm" disabled={!complete}>{t('issue.applyFilters')}</Button>
+              <Button type="submit" size="sm" disabled={!complete}>{t('view.applyFilters')}</Button>
             </div>
           </form>
         </PopoverContent>

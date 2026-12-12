@@ -119,7 +119,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     : head === 'skills' ? 'assets' : head === 'more' ? 'more' : root ?? 'explore';
   const settingsSection = section === 'settings' ? legacySettings[head] ?? tail : undefined;
   const issueId = section === 'issues' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
-  const issueViewKey = params.get('view_key') ?? '';
+  const viewKey = params.get('view_key') ?? '';
   const encoded = /^(?:explorer?\/)?conversations\/([^/]+)$/.exec(path)?.[1];
   let conversationId: string | undefined;
   try { if (encoded) conversationId = decodeURIComponent(encoded); } catch { /* malformed deep link */ }
@@ -133,9 +133,9 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
 
   let content: ReactNode;
   switch (section) {
-    case 'issues': content = <Issues key={issueViewKey} viewKey={issueViewKey} me={me} id={issueId}
+    case 'issues': content = <Issues key={viewKey} viewKey={viewKey} me={me} id={issueId}
       initialView={params.get('view') === 'conversation' ? 'conversation' : 'issue'} update={params.get('update') ?? undefined} />; break;
-    case 'agents': content = <Agents me={me} />; break;
+    case 'agents': content = <Agents key={viewKey} viewKey={viewKey} me={me} id={params.get('agent_id') ?? ''} />; break;
     case 'devices': content = <Devices me={me} />; break;
     case 'models': content = <Models />; break;
     case 'assets': content = <Assets me={me} />; break;

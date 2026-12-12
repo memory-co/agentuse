@@ -2,24 +2,38 @@ import type { components } from '@/api/schema';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
 import { api, apiData, ApiError } from '@/api/client';
-import type { Agent, AgentVersion, SkillVersion } from '@/lib/types';
+import type { ViewFilters } from '@/services/views';
+import type { Agent, SkillVersion } from '@/lib/types';
 
 const listKey = ['agents'] as const;
+const detailKey = (id: string) => ['agent', id] as const;
 const versionsKey = (id: string) => ['agent-versions', id] as const;
 export function agentChangeQueries(id?: string): QueryFilters[] {
-  const list = { queryKey: listKey, exact: true };
-  return id ? [list, { queryKey: versionsKey(id), exact: true }] : [list];
+  const list = { queryKey: listKey };
+  return id ? [list, { queryKey: detailKey(id) }, { queryKey: versionsKey(id) }] : [list, { queryKey: ['agent'] }];
 }
 
 function invalidateAgent(queryClient: QueryClient, id: string) {
   for (const filter of agentChangeQueries(id)) void queryClient.invalidateQueries(filter);
 }
 
-export function useAgents() {
+export function useAgents(filters: ViewFilters = [], enabled = true) {
   return useQuery({
-    queryKey: listKey,
-    queryFn: ({ signal }) => apiData(api.GET('/api/agents', { signal })),
+    queryKey: filters.length ? [...listKey, filters] : listKey,
+    queryFn: ({ signal }) => apiData(api.GET('/api/agents', {
+      params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } }, signal,
+    })),
+    enabled,
     staleTime: 30_000,
+  });
+}
+
+export function useAgent(id: string, placeholderData?: Agent) {
+  return useQuery({
+    queryKey: detailKey(id),
+    queryFn: ({ signal }) => apiData(api.GET('/api/agents/{id}', { params: { path: { id } }, signal })),
+    enabled: !!id,
+    placeholderData,
   });
 }
 
@@ -67,9 +81,9 @@ export function useSaveAgent() {
     onSuccess: saved => {
       if ('agent_id' in saved) {
         const { id: current_version_id, agent_id, created_at, ...config } = saved;
-        queryClient.setQueryData<Agent[]>(listKey, agents => agents?.map(agent =>
-          agent.id === agent_id && agent.version < saved.version
-            ? { ...agent, ...config, current_version_id, updated_at: created_at } : agent));
+        queryClient.setQueryData<Agent>(detailKey(agent_id), agent =>
+          agent && agent.version < saved.version
+            ? { ...agent, ...config, current_version_id, updated_at: created_at } : agent);
         invalidateAgent(queryClient, agent_id);
       } else {
         invalidateAgent(queryClient, saved.id);
@@ -87,7 +101,7 @@ export function useUpdateAgentVisibility() {
     mutationFn: ({ id, visibility }: { id: string; visibility: Agent['visibility'] }) =>
       apiData(api.PATCH('/api/agents/{id}/visibility', { params: { path: { id } }, body: { visibility } })),
     onSuccess: (_, { id, visibility }) => {
-      queryClient.setQueryData<Agent[]>(listKey, agents => agents?.map(agent => agent.id === id ? { ...agent, visibility } : agent));
+      queryClient.setQueryData<Agent>(detailKey(id), agent => agent && { ...agent, visibility });
       invalidateAgent(queryClient, id);
     },
   });

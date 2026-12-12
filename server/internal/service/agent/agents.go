@@ -352,15 +352,15 @@ func (s *Service) loadVisibleConfig(ctx context.Context, u agentuse.User, a *age
 	return err
 }
 
-func (s *Service) ListAgents(ctx context.Context, u agentuse.User) ([]agentuse.Agent, error) {
-	return s.listAgents(ctx, u, false)
+func (s *Service) ListAgents(ctx context.Context, u agentuse.User, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
+	return s.listAgents(ctx, u, false, filters)
 }
 
-func (s *Service) ListSharedAgents(ctx context.Context) ([]agentuse.Agent, error) {
-	return s.listAgents(ctx, agentuse.User{}, true)
+func (s *Service) ListSharedAgents(ctx context.Context, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
+	return s.listAgents(ctx, agentuse.User{}, true, filters)
 }
 
-func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bool) ([]agentuse.Agent, error) {
+func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bool, filters agentuse.AgentFilterGroups) ([]agentuse.Agent, error) {
 	q := database.AgentCols + " WHERE workspace_id=?"
 	args := []any{workspace.ID(ctx)}
 	if sharedOnly {
@@ -369,6 +369,32 @@ func (s *Service) listAgents(ctx context.Context, u agentuse.User, sharedOnly bo
 	} else if !u.IsAdmin() {
 		q += ` AND (user_id=? OR visibility=?)`
 		args = append(args, u.ID, agentuse.AgentVisibilityWorkspace)
+	}
+	if len(filters) > 0 {
+		if !filters.Valid() {
+			return nil, errors.New("invalid agent filter groups")
+		}
+		var groups []string
+		for _, group := range filters {
+			var conditions []string
+			for _, condition := range group {
+				switch condition.Field {
+				case "user_id", "visibility":
+					conditions = append(conditions, condition.Field+"=?")
+					args = append(args, condition.Value)
+				case "harness":
+					// A filter must not reveal configuration hidden by loadVisibleConfig.
+					if !u.IsAdmin() {
+						conditions = append(conditions, "user_id=?")
+						args = append(args, u.ID)
+					}
+					conditions = append(conditions, database.AgentHarnessMatch(s.DB))
+					args = append(args, condition.Value, condition.Value)
+				}
+			}
+			groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+		}
+		q += " AND (" + strings.Join(groups, " OR ") + ")"
 	}
 	q += ` ORDER BY name,id`
 	rows, err := database.Rows(ctx, s.DB, q, args...)

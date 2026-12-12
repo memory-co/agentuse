@@ -97,7 +97,13 @@ It appears in the conversation first. Updates are published by the coordinating 
 
 1. 确认工作区已有在线设备和启用的执行器。
 2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择技能版本。
-3. 打开探索，在发送消息时选中这个智能体。以后可以从详情打开历史版本，并以旧配置为基础发布新版。`],
+3. 打开探索，在发送消息时选中这个智能体。点击列表中的智能体可以直接编辑设置，查看历史版本或发布新版。
+
+## 筛选与保存视图
+
+按创建人、使用范围或执行器添加条件。同一组内的条件需全部满足，不同组之间用「或」连接。执行器只匹配你有权限查看的配置。
+
+修改条件后，点击左侧的 **保存视图**。首次保存时选择个人或工作区共享。修改自己已保存的视图会直接更新原条件，分享链接保持不变。可通过视图旁的菜单复制视图。`],
       ['通过 API 创建并发布配置', `## 接入智能体 API
 
 - \`POST /api/workspaces/{workspace_id}/agents\` 创建智能体。
@@ -116,7 +122,13 @@ ${apiDocs.zh}`],
 
 1. Make sure the workspace has an online device with an enabled harness.
 2. Create an Agent, choose a device and harness, and add instructions and any required Skill versions.
-3. Select that Agent when you send a message in Explore. Use version history to inspect earlier configurations or publish a new version based on one.`],
+3. Select that Agent when you send a message in Explore. Select an Agent in the list to edit its settings, review history or publish a new version.
+
+## Filters and saved views
+
+Filter by creator, visibility or harness. All conditions in a group must match. Use **Or** to add another group. Harness filters only match configurations you can read.
+
+After changing filters, click **Save view** on the left. Choose personal or workspace visibility on the first save. Saving changes to your own view replaces the filters and keeps the link. Use the menu next to a view to copy it.`],
       ['Create Agents and publish configurations through the API', `## Use the Agents API
 
 - \`POST /api/workspaces/{workspace_id}/agents\` creates an Agent.
