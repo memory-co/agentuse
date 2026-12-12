@@ -126,6 +126,7 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	m.ManagedPorts = d.proxyPath != ""
 	d.cfg.RunService.localMu.Lock()
 	defer d.cfg.RunService.localMu.Unlock()
+	m.Metrics = d.cfg.RunService.metrics
 	info := &d.cfg.RunService.network
 	m.SN = info.sn
 	m.Hostname, m.LocalIP = info.hostname, info.localIP

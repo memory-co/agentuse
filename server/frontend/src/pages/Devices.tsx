@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
+import { DeviceMetrics, DeviceUsageSummary } from './DeviceMetrics';
 import { DevicePorts } from './DevicePorts';
 import { VisibilitySelect } from '@/components/VisibilitySelect';
 import {
@@ -84,6 +85,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
     href={id => deviceHref({ id, viewKey })} name={device => device.name || t('devices.unnamed')}
     renderName={(device, name) => <>
       <span className="block max-w-[58vw] truncate md:max-w-48 min-[90rem]:max-w-36 2xl:max-w-40" title={name}>{name}</span>
+      <DeviceUsageSummary device={device} />
       {device.status !== 'pending' && <span className="mt-1 grid gap-0.5 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere] min-[90rem]:hidden">
         {device.hostname && device.hostname !== name && <span>{t('devices.hostname')} · {device.hostname}</span>}
         <span>{t('devices.localIP')} · {device.local_ip[0] || '—'}{device.local_ip.length > 1 && ` +${device.local_ip.length - 1}`}</span>
@@ -221,6 +223,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
           <dd className="text-[13px] tabular-nums">{d.public_ipv6 || '—'}</dd>
         </div>
       </dl>}
+      {d.status !== 'pending' && <DeviceMetrics device={d} />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-medium">{t('agents.visibility')}</span>
         {canManage ? <VisibilitySelect value={d.visibility} disabled={updateVisibility.isPending} onChange={value => updateVisibility.mutate(value)} />

@@ -109,12 +109,14 @@ func TestDeviceStatus(t *testing.T) {
 	}
 
 	seen := *got.LastSeenAt
-	s.DeviceService.TouchDevice(ctx, d.ID)
+	if err := s.DeviceService.TouchDevice(ctx, d.ID, &agentuse.DeviceMetrics{SampledAt: 12345}); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID); *got.LastSeenAt <= seen {
 		t.Fatal("touch should bump last_seen_at")
 	}
 	s.DeviceService.DeviceDisconnected(ctx, d.ID)
-	if got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID); got.Status != agentuse.DeviceOffline {
+	if got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID); got.Status != agentuse.DeviceOffline || got.Metrics == nil || got.Metrics.SampledAt != 12345 {
 		t.Fatalf("disconnected: %+v", got)
 	}
 	// pending 的不会被断线改成 offline

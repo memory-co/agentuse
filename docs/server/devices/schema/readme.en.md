@@ -6,6 +6,10 @@ Device status shows whether the Client is connected. Running work also depends o
 
 Device details show the serial number (SN) reported at Client startup. Missing permissions, virtual hardware and vendor placeholders may yield a dash. Registration and execution continue normally.
 
+## Check device load
+
+The list shows CPU, memory and disk usage for online devices. Open a device to see used and total capacity, sample time and load averages over 1, 5 and 15 minutes. CPU usage is measured in logical cores. Disk usage covers the filesystem holding the session directory. The Client samples every 10 seconds. Offline devices show the last sample. A dash indicates a missing measurement.
+
 ## Preview a local service
 
 In device details, add a port under **Ports**. Enter the HTTP port on `127.0.0.1` and keep it private unless the service is safe to share with the whole workspace. Select **Open preview** when connected. Disabling the port closes the preview and leaves the service running. Previews open at `/proxy/<preview-id>/` on the main site by default. For apps that require their own site root, an administrator can [configure a separate preview domain](../../../platform/agentuse-proxy/readme.en.md).

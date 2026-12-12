@@ -103,3 +103,16 @@ func TestInventorySerial(t *testing.T) {
 		t.Fatal("missing serial")
 	}
 }
+
+func TestDeviceHeartbeatMetrics(t *testing.T) {
+	for _, raw := range []string{
+		`{"sampled_at":-1}`, `{"sampled_at":1,"load":{"one":-1}}`,
+		`{"sampled_at":1,"cpu":{"total_cores":0}}`, `{"sampled_at":1,"cpu":{"used_cores":5,"total_cores":4}}`,
+		`{"sampled_at":1,"memory":{"total":10,"used":11}}`, `{"sampled_at":1,"disk":{"used":1,"total":0}}`,
+	} {
+		var m Message
+		if json.Unmarshal([]byte(`{"type":"heartbeat","id":"h:1","metrics":`+raw+"}"), &m) == nil {
+			t.Fatal("accepted invalid metrics", raw)
+		}
+	}
+}

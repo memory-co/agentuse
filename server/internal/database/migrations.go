@@ -95,6 +95,12 @@ func migrations() []*gormigrate.Migration {
 				"ttl_minutes": 60, "expires_at": gorm.Expr("CASE WHEN enabled THEN ? ELSE 0 END", time.Now().Add(time.Hour).Unix()),
 			}).Error
 		}},
+		{ID: "0025_v4_device_metrics", Migrate: func(db *gorm.DB) error {
+			if db.Migrator().HasColumn(&models.Device{}, "Metrics") {
+				return nil
+			}
+			return db.Migrator().AddColumn(&models.Device{}, "Metrics")
+		}},
 	}
 }
 

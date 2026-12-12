@@ -91,7 +91,33 @@ type UpdateDeviceVisibilityRequest struct {
 	Visibility DeviceVisibility `json:"visibility" enum:"private,workspace"`
 }
 
+// DeviceMetrics is the latest Client sample. Missing measurements are unavailable.
+type DeviceMetrics struct {
+	SampledAt int64        `json:"sampled_at"`
+	Load      *DeviceLoad  `json:"load,omitempty"`
+	CPU       *DeviceCPU   `json:"cpu,omitempty"`
+	Memory    *DeviceBytes `json:"memory,omitempty"`
+	Disk      *DeviceBytes `json:"disk,omitempty"`
+}
+
+type DeviceLoad struct {
+	One     float64 `json:"one"`
+	Five    float64 `json:"five"`
+	Fifteen float64 `json:"fifteen"`
+}
+
+type DeviceCPU struct {
+	UsedCores  float64 `json:"used_cores"`
+	TotalCores int     `json:"total_cores"`
+}
+
+type DeviceBytes struct {
+	Used  uint64 `json:"used"`
+	Total uint64 `json:"total"`
+}
+
 type Device struct {
+	Metrics        *DeviceMetrics   `json:"metrics,omitempty"`
 	SN             string           `json:"sn" doc:"Optional hardware serial number reported by the client."`
 	Hostname       string           `json:"hostname" doc:"Hostname reported by the client, independent of the device name."`
 	LocalIP        []string         `json:"local_ip" nullable:"false" doc:"Local interface addresses at client startup."`

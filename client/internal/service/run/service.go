@@ -16,6 +16,7 @@ import (
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/session"
 	"github.com/memory-co/agentuse/client/internal/service/setting"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
 type endpointWorker struct {
@@ -28,6 +29,7 @@ type endpointWorker struct {
 // Service owns all endpoint connections. Metadata and execution capacity are
 // shared across workers; one connection's failure does not stop other endpoints.
 type Service struct {
+	metrics             *sdk.DeviceMetrics // immutable snapshot guarded by localMu
 	network             deviceNetwork
 	Upgrade             func(context.Context, string, func() error) error
 	upgradeInProgress   atomic.Bool
@@ -199,6 +201,9 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	workerCount := len(s.workers)
 	s.mu.Unlock()
+	if workerCount > 0 {
+		s.localWG.Go(s.sampleDeviceMetrics)
+	}
 	cleanup := time.NewTicker(time.Minute)
 	defer cleanup.Stop()
 	for {

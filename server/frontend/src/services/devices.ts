@@ -12,7 +12,7 @@ const refresh = (queryClient: QueryClient) => queryClient.invalidateQueries(devi
 export const canUpgradeDevice = (device: Device) => device.status === 'online' && device.capabilities.includes('client-upgrade-v1');
 export const isDeviceUpgrading = (device: Device) => device.client_upgrade?.status === 'downloading' || device.client_upgrade?.status === 'restarting';
 
-export function useDevices(watchUpgrades = false, filters: ViewFilters = [], enabled = true) {
+export function useDevices(watchStatus = false, filters: ViewFilters = [], enabled = true) {
   return useQuery({
     queryKey: filters.length ? [...listKey, 'list', filters] : listKey,
     queryFn: async ({ signal }) => {
@@ -21,7 +21,11 @@ export function useDevices(watchUpgrades = false, filters: ViewFilters = [], ena
       return items.map(fromResource);
     },
     enabled,
-    refetchInterval: query => watchUpgrades && query.state.data?.some(isDeviceUpgrading) ? 2000 : false,
+    refetchInterval: ({ state: { data } }) => {
+      if (!watchStatus || !data) return false;
+      if (data.some(isDeviceUpgrading)) return 2000;
+      return data.some(d => d.status === 'online') ? 10000 : false;
+    },
   });
 }
 
@@ -30,7 +34,7 @@ export function useDevice(id: string, placeholderData?: Device) {
     queryKey: [...listKey, 'detail', id],
     queryFn: async ({ signal }) => fromResource(await getResource<DeviceResource>('/api/devices/' + encodeURIComponent(id), signal)),
     placeholderData, enabled: !!id,
-    refetchInterval: query => query.state.data && isDeviceUpgrading(query.state.data) ? 2000 : false,
+    refetchInterval: ({ state: { data } }) => data && isDeviceUpgrading(data) ? 2000 : data?.status === 'online' ? 10000 : false,
   });
 }
 

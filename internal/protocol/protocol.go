@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/memory-co/agentuse/internal/version"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
 const (
@@ -56,6 +57,7 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
+	Metrics          *sdk.DeviceMetrics   `json:"metrics,omitempty"`
 	ManagedPorts     bool                 `json:"managed_ports,omitempty"`
 	Ports            []uint16             `json:"ports,omitempty"`
 	ManagedHarnesses bool                 `json:"managed_harnesses,omitempty"`
@@ -140,6 +142,9 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 			return fmt.Errorf("access recovery requires run")
 		}
 	case TypeHeartbeat:
+		if err := m.validateDeviceMetrics(); err != nil {
+			return err
+		}
 		if err := m.validateDeviceNetwork(); err != nil {
 			return err
 		}

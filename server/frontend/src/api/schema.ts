@@ -3812,6 +3812,7 @@ export interface components {
             last_seen_at: number | null;
             /** @description Local interface addresses at client startup. */
             local_ip: string[];
+            metrics?: components["schemas"]["DeviceMetrics"];
             name: string;
             /** @description Outbound IPv4 observed at client startup. Empty if unavailable. */
             public_ipv4: string;
@@ -3832,6 +3833,18 @@ export interface components {
             visibility: "private" | "workspace";
             workspace_id?: string;
         };
+        DeviceBytes: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            used: number;
+        };
+        DeviceCPU: {
+            /** Format: int64 */
+            total_cores: number;
+            /** Format: double */
+            used_cores: number;
+        };
         DeviceFilterCondition: {
             /** @enum {string} */
             field: "status" | "user_id" | "visibility";
@@ -3848,6 +3861,22 @@ export interface components {
             updated_at: number;
             user_id: string;
             version: string;
+        };
+        DeviceLoad: {
+            /** Format: double */
+            fifteen: number;
+            /** Format: double */
+            five: number;
+            /** Format: double */
+            one: number;
+        };
+        DeviceMetrics: {
+            cpu?: components["schemas"]["DeviceCPU"];
+            disk?: components["schemas"]["DeviceBytes"];
+            load?: components["schemas"]["DeviceLoad"];
+            memory?: components["schemas"]["DeviceBytes"];
+            /** Format: int64 */
+            sampled_at: number;
         };
         DevicePort: {
             agent_id?: string;

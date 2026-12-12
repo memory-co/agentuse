@@ -24,6 +24,17 @@ When a remote endpoint is enabled, the Client reads the hostname and local IPs o
 
 All connections and reconnects share the result in memory. Restart the Client after changing networks to refresh the addresses. Offline devices keep the last report. Resetting a device clears it.
 
+**Resource usage** follows device visibility. When remote connections are enabled, a [background sampler](../../../client/internal/service/run/device_metrics.go) refreshes a shared snapshot every 10 seconds. Each connection sends the latest completed sample in its heartbeat. The first heartbeat may arrive before sampling finishes. Sampling runs independently of dispatch capacity.
+
+| Metric | Measurement |
+| --- | --- |
+| Load average | OS averages over 1, 5 and 15 minutes |
+| CPU | The fraction of time the CPU was busy over one second times the logical core count. An eight-core machine at 25% shows 2 / 8 cores. |
+| Memory | Total physical memory minus available memory, including usage by other processes |
+| Disk | Used space and capacity of the filesystem holding the Client session directory |
+
+The Server replaces `devices.metrics` in the same write as `last_seen_at`. Only the latest sample is stored. Offline devices retain their last sample and timestamp. Resetting the device clears the snapshot. Missing measurements appear as a dash.
+
 A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports `available`, while a user sets `enabled` on each device. New reports refresh availability and preserve the enablement setting. Built-in harnesses ship with the Client and report their name and availability. Custom harnesses also report their installed version and revision. Dispatch requires an online connection and an available, enabled harness. Starting new work also depends on the capacity reported by the Client. Device details show detection results. Server settings show custom workspace packages and their reported revisions. Connected Clients synchronize custom versions from the [Harness service](../harnessService/readme.en.md).
 
 **Reset and deletion** both revoke certificates and disconnect the device. Reset keeps its ID, replaces the public-key fingerprint, and advances the credential generation. The Client must register again. Deletion removes the device, harness, and capability records. Historical Agent versions still reference the old device. Switching devices requires publishing a new Agent version. [Agent service](../agentService/readme.en.md)

@@ -181,6 +181,16 @@ func testSetup(t *testing.T, gh *fakeGitHub, srv *e2eutil.Server) {
 		t.Fatalf("没起名字的设备用主机名: %q", ds[0].Name)
 	}
 
+	e2eutil.WaitFor(t, 15*time.Second, "设备上报负载和资源用量", func() bool {
+		devices, err := c.ListDevices(ctx, "alice")
+		if err != nil || len(devices) != 1 || devices[0].Metrics == nil {
+			return false
+		}
+		m := devices[0].Metrics
+		return m.SampledAt > 0 && m.Load != nil && m.CPU != nil && m.CPU.TotalCores > 0 &&
+			m.Memory != nil && m.Memory.Total > 0 && m.Disk != nil && m.Disk.Total > 0
+	})
+
 	reset, err := c.ResetDevice(ctx, "alice", dv.ID)
 	if err != nil {
 		t.Fatal(err)

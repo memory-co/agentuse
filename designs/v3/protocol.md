@@ -32,7 +32,7 @@ WebSocket 傳消息、公共事件和控制；HTTP 讀取固定版本配置及�
 | type | 方向 | 用途 | 確認方式 |
 |---|---|---|---|
 | device_ports | Server → Client | 本設備已啟用的 HTTP 端口完整列表 | 以獨立代理的登記狀態為準 |
-| heartbeat | Client → Server | 在線、主機名與 IP、執行器、可用容量及活躍綁定 | Server 回 ack |
+| heartbeat | Client → Server | 在線、主機名與 IP、設備負載、執行器、可用容量及活躍綁定 | Server 回 ack |
 | client_upgrade | Server ↔ Client | 請求升級 Client 或回報升級狀態 | 客戶端重連並上報目標版本後確認成功 |
 | message | Server → Client | 指定 Agent 處理既有 conversation message | Client 回 accepted 事件；未受理的失敗或不確定情況回 ack |
 | event | Client → Server | 原樣上報 harnessctl 公共事件 | 關鍵事件由 Server 回 ack；普通 log 不要求確認 |
@@ -69,6 +69,12 @@ Client 在 heartbeat 的 `client_version` 報告自身版本，`client_upgrade: 
 - free_sessions：還能佔用多少個 session 執行名額；資源準備和 init 期間也預留名額，避免並發超額啟動。
 - active：目前仍可接收補充消息的 conversation/Agent/版本綁定。容量為零時，Server 仍可向這些綁定投遞消息。
 - harnesses：Client 啟動時探測並凍結的可用執行器及包 revision，不表示某個 Agent 已完成 init。
+
+可選的 `metrics` 隨心跳整份替換。`sampled_at` 是 Client 採樣的 Unix 秒數，`load` 對應 1、5、15 分鐘平均負載。CPU 以邏輯核計量，記憶體和工作目錄所在磁碟以字節計量。各項無法取得時省略，首份心跳可以省略整個 `metrics`。以下為一份僅展示採樣字段的片段。
+
+```json
+{"metrics":{"sampled_at":1797000000,"load":{"one":1.5,"five":2.1,"fifteen":1.8},"cpu":{"used_cores":2,"total_cores":8},"memory":{"used":5368709120,"total":8589934592},"disk":{"used":103079215104,"total":107374182400}}}
+```
 
 Server 按容量派發，並計入上份快照之後自己已發出、尚未取得受理結果的新綁定預留。Client 是本機及多中心總容量的最終管理者；容量不足且尚未提交輸入時，可以明確拒絕。answer/cancel 不受新 session 容量限制。
 

@@ -93,7 +93,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	}
 	if err = tx.Model(&models.Device{}).Where("id=?", id).Updates(map[string]any{
 		"public_key_hash": keyHash, "setup_token": nil, "key_hash": nil, "status": agentuse.DevicePending, "client_version": "",
-		"sn": "", "hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
+		"metrics": nil, "sn": "", "hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
 	}).Error; err != nil {
 		return agentuse.Device{}, err
 	}
@@ -109,16 +109,22 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,sn,hostname,local_ip,public_ipv4,public_ipv6")
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,visibility,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
 }
 
 func deviceView(row models.Device) (agentuse.Device, error) {
+	var metrics *agentuse.DeviceMetrics
+	if row.Metrics != nil {
+		if err := json.Unmarshal([]byte(*row.Metrics), &metrics); err != nil {
+			return agentuse.Device{}, err
+		}
+	}
 	var ips []string
 	if err := json.Unmarshal([]byte(row.LocalIP), &ips); err != nil {
 		return agentuse.Device{}, err
 	}
 	return agentuse.Device{
-		SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
+		Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion, Visibility: agentuse.DeviceVisibility(row.Visibility),
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
@@ -235,19 +241,43 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	return tx.Commit().Error
 }
 
-func networkUpdates(d agentuse.Device, now int64) map[string]any {
+// Store the latest sample in the same write as the heartbeat. A Client
+// without telemetry clears stale measurements after a reconnect or downgrade.
+func heartbeatUpdates(metrics *agentuse.DeviceMetrics, now int64) (map[string]any, error) {
+	updates := map[string]any{"last_seen_at": now, "metrics": nil}
+	if metrics != nil {
+		raw, err := json.Marshal(metrics)
+		if err != nil {
+			return nil, err
+		}
+		updates["metrics"] = string(raw)
+	}
+	return updates, nil
+}
+
+func networkUpdates(d agentuse.Device, now int64) (map[string]any, error) {
+	updates, err := heartbeatUpdates(d.Metrics, now)
+	if err != nil {
+		return nil, err
+	}
 	if d.LocalIP == nil {
 		d.LocalIP = []string{}
 	}
 	ips, _ := json.Marshal(d.LocalIP)
-	return map[string]any{"last_seen_at": now, "sn": d.SN, "hostname": d.Hostname, "local_ip": string(ips), "public_ipv4": d.PublicIPv4, "public_ipv6": d.PublicIPv6}
+	updates["sn"], updates["hostname"], updates["local_ip"] = d.SN, d.Hostname, string(ips)
+	updates["public_ipv4"], updates["public_ipv6"] = d.PublicIPv4, d.PublicIPv6
+	return updates, nil
 }
 
 // UpdateNetwork records the startup lookup if it completes after the first heartbeat.
 func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
+	updates, err := networkUpdates(d, s.Now().Unix())
+	if err != nil {
+		return err
+	}
 	if err := s.DB.WithContext(ctx).Model(&models.Device{}).
 		Where("id=? AND workspace_id=? AND status=?", d.ID, workspace.ID(ctx), agentuse.DeviceOnline).
-		Updates(networkUpdates(d, s.Now().Unix())).Error; err != nil {
+		Updates(updates).Error; err != nil {
 		return err
 	}
 	current, err := managedDevice(ctx, s.DB, agentuse.User{Role: agentuse.RoleAdmin}, d.ID)
@@ -278,7 +308,10 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		}
 	}
 	now := s.Now().Unix()
-	updates := networkUpdates(d, now)
+	updates, err := networkUpdates(d, now)
+	if err != nil {
+		return nil, err
+	}
 	updates["status"] = agentuse.DeviceOnline
 	updates["client_version"] = d.ClientVersion
 	if err := tx.Model(&models.Device{}).Where("id=?", d.ID).Updates(updates).Error; err != nil {
@@ -324,8 +357,12 @@ func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *Service) TouchDevice(ctx context.Context, id string) error {
-	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("id=?", id).Update("last_seen_at", s.Now().Unix()).Error
+func (s *Service) TouchDevice(ctx context.Context, id string, metrics *agentuse.DeviceMetrics) error {
+	updates, err := heartbeatUpdates(metrics, s.Now().Unix())
+	if err != nil {
+		return err
+	}
+	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=? AND id=? AND status=?", workspace.ID(ctx), id, agentuse.DeviceOnline).Updates(updates).Error
 }
 
 // MarkAllDevicesOffline 在服务启动时调用:上次进程留下的 online 都不作数了。

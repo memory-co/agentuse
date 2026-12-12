@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -164,9 +165,11 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	defer channel.WS.CloseNow()
 	client := agentuse.New(f.e.ts.URL, f.token)
 
+	var metrics *agentuse.DeviceMetrics
+	sn := "SN-first"
 	report := func(id, hostname string, ips []string, v4, v6 string) {
 		t.Helper()
-		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, SN: "SN-" + id, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
+		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Metrics: metrics, SN: sn, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
 		if err := channel.Write(ctx, msg); err != nil {
 			t.Fatal(err)
 		}
@@ -183,26 +186,41 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 			t.Fatal("device detail", code)
 		}
 		var obj kube.Object
-		if code := f.e.req(f.token, "GET", kube.Prefix+"/namespaces/default/devices/"+kube.DeviceName(f.d.ID), nil, &obj).StatusCode; code != 200 || obj.Status["sn"] != "SN-"+id {
+		if code := f.e.req(f.token, "GET", kube.Prefix+"/namespaces/default/devices/"+kube.DeviceName(f.d.ID), nil, &obj).StatusCode; code != 200 || obj.Status["sn"] != sn {
 			t.Fatal("serial missing from device resource", code)
 		}
+		if (obj.Status["metrics"] != nil) != (metrics != nil) {
+			t.Fatal("incorrect device resource metrics", obj.Status)
+		}
 		for _, device := range []agentuse.Device{list[0], detail} {
-			if device.Name != "laptop" || device.SN != "SN-"+id || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
+			if !reflect.DeepEqual(device.Metrics, metrics) {
+				t.Fatalf("metrics %s: got %+v want %+v", id, device.Metrics, metrics)
+			}
+			if device.Name != "laptop" || device.SN != sn || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
 				device.PublicIPv4 != v4 || device.PublicIPv6 != v6 {
 				t.Fatalf("%s got name %q hostname %q local %v IPv4 %q IPv6 %q", id, device.Name, device.Hostname, device.LocalIP, device.PublicIPv4, device.PublicIPv6)
 			}
 		}
 	}
 	ips := []string{"10.1.2.3", "fd00::4"}
+	metrics = &agentuse.DeviceMetrics{SampledAt: time.Now().Unix(), Load: &agentuse.DeviceLoad{One: 1.2, Five: 2.1, Fifteen: 1.5}, CPU: &agentuse.DeviceCPU{UsedCores: 1.25, TotalCores: 4}, Memory: &agentuse.DeviceBytes{Used: 1 << 30, Total: 8 << 30}, Disk: &agentuse.DeviceBytes{Used: 10 << 30, Total: 100 << 30}}
 	report("h:first", "build-02", ips, "", "")
+	// Same serial, addresses and harnesses exercise the regular heartbeat write.
+	metrics.CPU.UsedCores = 2.75
+	metrics.SampledAt++
+	report("h:cpu", "build-02", ips, "", "")
+	metrics = nil
+	report("h:legacy", "build-02", ips, "", "")
 	report("h:ipv4", "build-02", ips, "203.0.113.23", "")
 	report("h:both", "build-02", ips, "203.0.113.23", "2001:db8::3")
 	report("h:unchanged", "build-02", ips, "203.0.113.23", "2001:db8::3")
 	report("h:ipv6", "build-02", ips, "", "2001:db8::3")
 	report("h:empty", "", nil, "", "")
+	metrics = &agentuse.DeviceMetrics{SampledAt: time.Now().Unix(), CPU: &agentuse.DeviceCPU{TotalCores: 4}}
+	sn = "SN-updated"
 	report("h:updated", "build-03", ips, "203.0.113.42", "2001:db8::4")
 	reset, err := client.ResetDevice(ctx, "", f.d.ID)
-	if err != nil || reset.SN != "" || reset.Hostname != "" || reset.PublicIPv4 != "" || reset.PublicIPv6 != "" || reset.LocalIP == nil || len(reset.LocalIP) != 0 {
+	if err != nil || reset.Metrics != nil || reset.SN != "" || reset.Hostname != "" || reset.PublicIPv4 != "" || reset.PublicIPv6 != "" || reset.LocalIP == nil || len(reset.LocalIP) != 0 {
 		t.Fatal("reset must clear network details", err)
 	}
 }

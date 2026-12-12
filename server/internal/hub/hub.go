@@ -181,6 +181,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func deviceSnapshot(d agentuse.Device, m protocol.Message) agentuse.Device {
+	d.Metrics = m.Metrics
 	d.SN = protocol.SerialNumber(m.SN)
 	d.Hostname, d.LocalIP = m.Hostname, m.LocalIP
 	d.PublicIPv4, d.PublicIPv6 = m.PublicIPv4, m.PublicIPv6
@@ -297,7 +298,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					if err := h.service.DeviceService.UpdateNetwork(ctx, deviceSnapshot(c.d, m)); err != nil {
 						return err
 					}
-				} else if err := h.service.DeviceService.TouchDevice(ctx, c.d.ID); err != nil {
+				} else if err := h.service.DeviceService.TouchDevice(ctx, c.d.ID, m.Metrics); err != nil {
 					return err
 				}
 				c.capacity = m
