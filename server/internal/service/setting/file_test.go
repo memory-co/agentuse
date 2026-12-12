@@ -74,3 +74,17 @@ func TestLoadStartupConfigurationPrecedence(t *testing.T) {
 		t.Fatal("overridden external database driver must require the encryption key", err)
 	}
 }
+
+func TestMetricStartup(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), []byte("metric:\n  driver: remote\n  remote_write_url: https://store/write\n  tenant: file\n  query_url: https://store\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGENTUSE_METRIC_TENANT", "env")
+	t.Setenv("AGENTUSE_METRIC_TOKEN", "secret")
+	t.Setenv("AGENTUSE_METRIC_REMOTE_WRITE_URL", "https://env/write")
+	cfg, err := loadStartup([]string{"--metric-tenant", "flag"}, dir)
+	if err != nil || cfg.Metric.Driver != "remote" || cfg.Metric.WriteURL != "https://env/write" || cfg.Metric.Tenant != "flag" || cfg.Metric.Token != "secret" || cfg.Metric.QueryURL != "https://store" || strings.Contains(strings.Join(cfg.RestartArgs, " "), "secret") {
+		t.Fatal("invalid metric configuration", err)
+	}
+}

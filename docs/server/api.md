@@ -106,6 +106,8 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[设备服务](../platform/deviceService/readme.md)。
 
+历史指标使用 [PromQL 查询接口](../platform/metricService/readme.md)。在 `/apis/agentuse.net/v1/namespaces/{namespace}/metrics` 下，`GET /query` 支持 `query` 和可选的 `time`，`GET /query_range` 支持 `query`、`start`、`end`、`step`。也可使用 POST 表单。
+
 设备资源的 `status.metrics` 对应 SDK 的 `Device.metrics`。`sampled_at` 是 Client 采样时的 Unix 秒数。`load.one/five/fifteen` 分别表示 1、5、15 分钟平均负载，`cpu.used_cores/total_cores` 表示已用和总逻辑核数，`memory`、`disk` 的 `used` 和 `total` 以字节计。`disk` 统计会话工作目录所在的文件系统。指标独立可选，缺失时不应按零处理。
 
 设备列表的 `client_version` 来自设备最近一次连接上报。支持远程升级的在线设备具有 `client-upgrade-v1` 能力。升级请求针对最新正式版，设备重新上线并上报目标版本后，列表中的 `client_upgrade.status` 更新为 `succeeded`。

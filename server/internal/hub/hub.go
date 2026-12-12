@@ -170,7 +170,10 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		if h.conns[d.ID] == c {
 			delete(h.conns, d.ID)
-			_ = h.service.DeviceService.DeviceDisconnected(workspace.WithID(context.Background(), d.WorkspaceID), d.ID)
+			scope := workspace.WithID(context.Background(), d.WorkspaceID)
+			if err := h.service.DeviceService.DeviceDisconnected(scope, d.ID); err == nil {
+				h.recordDevice(scope, d.ID, false, protocol.Message{})
+			}
 		}
 		h.mu.Unlock()
 		ws.Close(websocket.StatusNormalClosure, "")
@@ -214,6 +217,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 	if err := h.reportHarnesses(ctx, c, first); err != nil {
 		return err
 	}
+	h.recordDevice(ctx, c.d.ID, true, first)
 	h.clientReconnected(c)
 	c.capacity = first
 	if err := c.send(ctx, protocol.Message{Type: protocol.TypeAck, ID: first.ID, Status: protocol.AckOK}); err != nil {
@@ -301,6 +305,11 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				} else if err := h.service.DeviceService.TouchDevice(ctx, c.d.ID, m.Metrics); err != nil {
 					return err
 				}
+				snapshot := m
+				if snapshot.Metrics != nil && c.capacity.Metrics != nil && snapshot.Metrics.SampledAt == c.capacity.Metrics.SampledAt {
+					snapshot.Metrics = nil
+				}
+				h.recordDevice(ctx, c.d.ID, true, snapshot)
 				c.capacity = m
 				// Outstanding new bindings may not yet be visible in the received snapshot.
 				outstanding, e := h.service.RunService.PendingMessages(ctx, c.d.ID)

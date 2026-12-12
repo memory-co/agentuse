@@ -133,6 +133,10 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 	d, known := kube.Lookup(plural)
 	if ns != "" {
 		r = r.WithContext(workspace.WithID(r.Context(), ns))
+		if plural == "metrics" && action == "" && (name == "query" || name == "query_range") {
+			s.auth(s.metricQuery)(w, r)
+			return
+		}
 		if !known && s.matchesItemCode(r, ns, plural) {
 			plural = "items"
 			d, known = kube.Lookup(plural)

@@ -37,7 +37,7 @@ Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操�
 | 内存 | 物理内存总量减去可用量，包含其他进程的用量 |
 | 磁盘 | Client 会话工作目录所在文件系统的已用空间和总容量 |
 
-Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，只保留最新快照。设备离线后可查看最后采样时间和用量，重置时清空。未上报的指标显示为「—」。
+Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只保留最新快照。历史采样由[指标服务](../metricService/readme.md)异步保存，设备详情可查看趋势。设备离线后可查看最后采样时间和用量，重置时清空。未上报的指标显示为「—」。
 
 **Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`，用户在该设备上设置 `enabled`。重新上报会刷新可用性，并保留启用设置。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 可用且已启用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。联网 Client 从执行框架服务同步自定义框架。 [执行框架服务](../harnessService/readme.md)
 

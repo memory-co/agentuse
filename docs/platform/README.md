@@ -13,6 +13,7 @@ These documents describe the platform’s design and invariants. Open them under
 | `fileService` | [文件服务](fileService/readme.md) | [File service](fileService/readme.en.md) |
 | `assetService` | [资产服务](assetService/readme.md) | [Asset service](assetService/readme.en.md) |
 | `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
+| `metricService` | [指标服务](metricService/readme.md) | [Metric service](metricService/readme.en.md) |
 | `deviceService` | [设备服务](deviceService/readme.md) | [Device service](deviceService/readme.en.md) |
 | `harnessService` | [执行框架服务](harnessService/readme.md) | [Harness service](harnessService/readme.en.md) |
 | `harnessctl` | [执行器协议](harnessctl/readme.md) | [Harness protocol](harnessctl/readme.en.md) |

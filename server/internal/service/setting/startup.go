@@ -14,9 +14,11 @@ import (
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/metric"
 )
 
 type Startup struct {
+	Metric                         metric.Config
 	StateDir                       string
 	Addr                           string
 	PublicURL                      string
@@ -56,6 +58,13 @@ func loadStartup(args []string, directory string) (Startup, error) {
 	cfg := Startup{StateDir: directory}
 
 	fs := command.NewFlags("agentuse-server start")
+	fs.StringVar(&cfg.Metric.Driver, "metric-driver", command.EnvOr("AGENTUSE_METRIC_DRIVER", "database"), "指标存储：database、prometheus 或 remote")
+	fs.StringVar(&cfg.Metric.Retention, "metric-retention", command.EnvOr("AGENTUSE_METRIC_RETENTION", "7d"), "本地指标保留时间")
+	fs.StringVar(&cfg.Metric.WriteURL, "metric-remote-write-url", command.EnvOr("AGENTUSE_METRIC_REMOTE_WRITE_URL", ""), "Prometheus Remote Write 地址")
+	fs.StringVar(&cfg.Metric.ReadURL, "metric-remote-read-url", command.EnvOr("AGENTUSE_METRIC_REMOTE_READ_URL", ""), "Prometheus Remote Read 地址")
+	fs.StringVar(&cfg.Metric.QueryURL, "metric-query-url", command.EnvOr("AGENTUSE_METRIC_QUERY_URL", ""), "兼容 Prometheus 查询 API 的服务根地址")
+	fs.StringVar(&cfg.Metric.Tenant, "metric-tenant", command.EnvOr("AGENTUSE_METRIC_TENANT", ""), "时序数据库租户 X-Scope-OrgID")
+	cfg.Metric.Token = os.Getenv("AGENTUSE_METRIC_TOKEN")
 	fs.StringVar(&cfg.Addr, "addr", command.EnvOr("AGENTUSE_ADDR", ":8080"), "监听地址")
 	fs.StringVar(&cfg.Database.Driver, "db-driver", command.EnvOr("AGENTUSE_DB_DRIVER", "sqlite"), "元数据数据库：sqlite、mysql 或 postgres")
 	fs.StringVar(&cfg.Database.DSN, "db", command.EnvOr("AGENTUSE_DB", filepath.Join(directory, "server.db")), "SQLite 文件路径，或 MySQL/PostgreSQL DSN")
@@ -107,6 +116,12 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		flag, env, value string
 		target           *string
 	}{
+		{"metric-driver", "AGENTUSE_METRIC_DRIVER", local.Metric.Driver, &cfg.Metric.Driver},
+		{"metric-retention", "AGENTUSE_METRIC_RETENTION", local.Metric.Retention, &cfg.Metric.Retention},
+		{"metric-remote-write-url", "AGENTUSE_METRIC_REMOTE_WRITE_URL", local.Metric.WriteURL, &cfg.Metric.WriteURL},
+		{"metric-remote-read-url", "AGENTUSE_METRIC_REMOTE_READ_URL", local.Metric.ReadURL, &cfg.Metric.ReadURL},
+		{"metric-query-url", "AGENTUSE_METRIC_QUERY_URL", local.Metric.QueryURL, &cfg.Metric.QueryURL},
+		{"metric-tenant", "AGENTUSE_METRIC_TENANT", local.Metric.Tenant, &cfg.Metric.Tenant},
 		{"addr", "AGENTUSE_ADDR", local.Addr, &cfg.Addr},
 		{"db-driver", "AGENTUSE_DB_DRIVER", local.Database.Driver, &cfg.Database.Driver},
 		{"db", "AGENTUSE_DB", local.Database.DSN, &cfg.Database.DSN},

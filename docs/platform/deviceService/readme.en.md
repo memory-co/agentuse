@@ -33,7 +33,7 @@ All connections and reconnects share the result in memory. Restart the Client af
 | Memory | Total physical memory minus available memory, including usage by other processes |
 | Disk | Used space and capacity of the filesystem holding the Client session directory |
 
-The Server replaces `devices.metrics` in the same write as `last_seen_at`. Only the latest sample is stored. Offline devices retain their last sample and timestamp. Resetting the device clears the snapshot. Missing measurements appear as a dash.
+The Server replaces `devices.metrics` in the same write as `last_seen_at`. This field stores the latest sample. The [metric service](../metricService/readme.en.md) saves history for device charts asynchronously. Offline devices retain their last sample and timestamp. Resetting the device clears the snapshot. Missing measurements appear as a dash.
 
 A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports `available`, while a user sets `enabled` on each device. New reports refresh availability and preserve the enablement setting. Built-in harnesses ship with the Client and report their name and availability. Custom harnesses also report their installed version and revision. Dispatch requires an online connection and an available, enabled harness. Starting new work also depends on the capacity reported by the Client. Device details show detection results. Server settings show custom workspace packages and their reported revisions. Connected Clients synchronize custom versions from the [Harness service](../harnessService/readme.en.md).
 

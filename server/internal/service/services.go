@@ -23,6 +23,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/harness"
 	"github.com/memory-co/agentuse/server/internal/service/item"
+	"github.com/memory-co/agentuse/server/internal/service/metric"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
@@ -31,6 +32,7 @@ import (
 )
 
 type Service struct {
+	MetricService       *metric.Service
 	Security            *SecurityState
 	Database            *database.DB
 	DB                  *gorm.DB
@@ -59,14 +61,14 @@ func New(db *database.DB) *Service {
 	if err != nil {
 		panic(err)
 	}
-	s, err := NewWithSecurity(db, SecurityConfig{}, material)
+	s, err := NewWithSecurity(db, SecurityConfig{}, material, metric.Config{})
 	if err != nil {
 		panic(err)
 	}
 	return s
 }
 
-func NewWithSecurity(db *database.DB, config SecurityConfig, material security.Material) (*Service, error) {
+func NewWithSecurity(db *database.DB, config SecurityConfig, material security.Material, metrics metric.Config) (*Service, error) {
 	s := &Service{Database: db, DB: db.Connection(), Now: time.Now, Log: log.Default(), BrowserChanges: &notification.Broker{}}
 	now := func() time.Time { return s.Now() }
 	s.HarnessService = &harness.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
@@ -106,6 +108,12 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 		s.UpgradeService.Close()
 		return nil, err
 	}
+	var err error
+	s.MetricService, err = metric.New(s.DB, metrics, securews.ServerID(material.Identity.CA))
+	if err != nil {
+		s.UpgradeService.Close()
+		return nil, err
+	}
 	return s, nil
 }
 func Open(path string) (*Service, error) {
@@ -115,7 +123,11 @@ func Open(path string) (*Service, error) {
 	}
 	return New(db), nil
 }
-func (s *Service) Close() error { s.UpgradeService.Close(); return s.Database.Close() }
+func (s *Service) Close() error {
+	s.MetricService.Close()
+	s.UpgradeService.Close()
+	return s.Database.Close()
+}
 
 func (s *Service) ConfigureUpgrade(config upgrade.Config) error {
 	s.UpgradeService.Close()

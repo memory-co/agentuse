@@ -125,11 +125,12 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err != nil {
 		return err
 	}
-	st, err := service.NewWithSecurity(db, sec, material)
+	st, err := service.NewWithSecurity(db, sec, material, cfg.Metric)
 	if err != nil {
 		return err
 	}
 	defer func() { st.UpgradeService.Close() }()
+	defer st.MetricService.Close()
 	proxy, err := deviceproxy.New(ctx, deviceproxy.Config{
 		Domain: cfg.ProxyPreviewDomain, PublicURL: cfg.PublicURL, WindowMiB: cfg.ProxyStreamWindowMiB, MaxStreams: cfg.ProxyMaxStreams,
 	}, st, log.Default())

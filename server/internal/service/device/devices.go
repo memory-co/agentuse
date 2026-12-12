@@ -160,15 +160,26 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 	return s.VisibleDevices(ctx, u, "", nil)
 }
 
+func (s *Service) visibleQuery(ctx context.Context, u agentuse.User) *gorm.DB {
+	q := deviceQuery(ctx, s.DB)
+	if !u.IsAdmin() {
+		q = q.Where("(user_id=? OR visibility=?)", u.ID, agentuse.DeviceVisibilityWorkspace)
+	}
+	return q
+}
+
+func (s *Service) VisibleIDs(ctx context.Context, u agentuse.User) ([]string, error) {
+	var ids []string
+	err := s.visibleQuery(ctx, u).Select("id").Pluck("id", &ids).Error
+	return ids, err
+}
+
 // VisibleDevices uses the same scope for lists and deep links. It never grants management rights.
 func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string, filters agentuse.DeviceFilterGroups) ([]agentuse.Device, error) {
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	q := deviceQuery(ctx, s.DB)
-	if !u.IsAdmin() {
-		q = q.Where("(user_id=? OR visibility=?)", u.ID, agentuse.DeviceVisibilityWorkspace)
-	}
+	q := s.visibleQuery(ctx, u)
 	if id != "" {
 		q = q.Where("id=?", id)
 	}

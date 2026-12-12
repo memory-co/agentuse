@@ -1,3 +1,4 @@
+import { DeviceHistory } from './DeviceHistory';
 import type { Device } from '@/lib/types';
 import { useT } from '@/lib/i18n';
 import { fmtTime } from '@/lib/utils';
@@ -75,5 +76,6 @@ export function DeviceMetrics({ device }: { device: Device }) {
         </dl>
       </div>
     </>}
+    <DeviceHistory device={device} />
   </section>;
 }

@@ -1,4 +1,4 @@
-import { Cloud, Activity, Box, Building2, Files, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Settings2, Terminal, UserRound } from 'lucide-react';
+import { ChartLine, Cloud, Activity, Box, Building2, Files, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Settings2, Terminal, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
@@ -16,6 +16,8 @@ import runZh from '../../../../docs/platform/runService/readme.md?raw';
 import runEn from '../../../../docs/platform/runService/readme.en.md?raw';
 import executionZh from '../../../../docs/platform/runService/execution.svg?url';
 import executionEn from '../../../../docs/platform/runService/execution.en.svg?url';
+import metricZh from '../../../../docs/platform/metricService/readme.md?raw';
+import metricEn from '../../../../docs/platform/metricService/readme.en.md?raw';
 import deviceZh from '../../../../docs/platform/deviceService/readme.md?raw';
 import deviceEn from '../../../../docs/platform/deviceService/readme.en.md?raw';
 import deviceTopologyZh from '../../../../docs/platform/deviceService/topology.svg?url';
@@ -57,6 +59,7 @@ export const platformDocs = {
     { id: 'asset', icon: Box, title: '资产服务', body: assetZh, source: 'platform/assetService/readme.md' },
     { id: 'run', icon: Activity, title: '执行服务', body: runZh, source: 'platform/runService/readme.md',
       images: new Map([['./execution.svg', executionZh]]) },
+    { id: 'metric', icon: ChartLine, title: '指标服务', body: metricZh, source: 'platform/metricService/readme.md' },
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
     { id: 'harness', icon: Terminal, title: '执行框架服务', body: harnessServiceZh, source: 'platform/harnessService/readme.md',
@@ -79,6 +82,7 @@ export const platformDocs = {
     { id: 'asset', icon: Box, title: 'Asset service', body: assetEn, source: 'platform/assetService/readme.en.md' },
     { id: 'run', icon: Activity, title: 'Execution service', body: runEn, source: 'platform/runService/readme.en.md',
       images: new Map([['./execution.en.svg', executionEn]]) },
+    { id: 'metric', icon: ChartLine, title: 'Metric service', body: metricEn, source: 'platform/metricService/readme.en.md' },
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
     { id: 'harness', icon: Terminal, title: 'Harness service', body: harnessServiceEn, source: 'platform/harnessService/readme.en.md',

@@ -101,6 +101,12 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.Migrator().AddColumn(&models.Device{}, "Metrics")
 		}},
+		{ID: "0026_v4_metrics", Migrate: func(db *gorm.DB) error {
+			if db.Dialector.Name() == "mysql" {
+				db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+			}
+			return db.AutoMigrate(&models.MetricSeries{}, &models.MetricSample{})
+		}},
 	}
 }
 
