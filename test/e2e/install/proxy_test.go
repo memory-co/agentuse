@@ -439,6 +439,10 @@ func TestDeviceProxy(t *testing.T) {
 }
 
 func startPreviewServer(t *testing.T, bin string) (string, string) {
+	return startPortServer(t, bin, "--public-url", previewMainOrigin, "--proxy-preview-domain", "preview.example.net")
+}
+
+func startPortServer(t *testing.T, bin string, flags ...string) (string, string) {
 	t.Helper()
 	local, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -447,8 +451,7 @@ func startPreviewServer(t *testing.T, bin string) (string, string) {
 	address := local.Addr().String()
 	local.Close()
 	home := t.TempDir()
-	cmd := exec.Command(bin, "start", "--addr", address, "--public-url", previewMainOrigin,
-		"--proxy-preview-domain", "preview.example.net", "--admin-email", "admin@example.test", "--db", filepath.Join(home, "proxy.db"))
+	cmd := exec.Command(bin, append([]string{"start", "--addr", address, "--admin-email", "admin@example.test", "--db", filepath.Join(home, "proxy.db")}, flags...)...)
 	cmd.Env = e2eutil.Env(home)
 	p := e2eutil.Start(t, cmd)
 	var token string

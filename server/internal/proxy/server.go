@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"log"
 	"net/url"
 	"regexp"
@@ -46,13 +45,13 @@ type Config struct {
 }
 
 type Server struct {
-	service        *service.Service
-	domain, origin string
-	window         *yamux.Config
-	maxStreams     int
-	logger         *log.Logger
-	ctx            context.Context
-	authSlots      chan struct{}
+	service                  *service.Service
+	domain, origin, basePath string
+	window                   *yamux.Config
+	maxStreams               int
+	logger                   *log.Logger
+	ctx                      context.Context
+	authSlots                chan struct{}
 
 	// Registry changes may need a database round trip. Keep that work
 	// outside mu so unrelated HTTP requests and streams can proceed.
@@ -117,35 +116,27 @@ type authorization struct {
 }
 
 func New(ctx context.Context, cfg Config, st *service.Service, logger *log.Logger) (*Server, error) {
-	if cfg.Domain == "" {
-		return nil, nil
-	}
 	if st == nil {
 		return nil, errors.New("device proxy requires Server services")
 	}
 	domain := strings.ToLower(strings.TrimSpace(cfg.Domain))
-	u, err := url.Parse(cfg.PublicURL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
-		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return nil, errors.New("device previews require an HTTPS public URL at the site root")
-	}
-	home := strings.ToLower(u.Hostname())
-	validDomain := len(domain) <= 220
-	for _, label := range strings.Split(domain, ".") {
-		validDomain = validDomain && hostLabel.MatchString(label)
-	}
-	previewSite, err := publicsuffix.EffectiveTLDPlusOne(domain)
-	if err != nil || !validDomain {
-		return nil, errors.New("invalid proxy preview domain")
-	}
-	mainSite, err := publicsuffix.EffectiveTLDPlusOne(home)
-	if err != nil || mainSite == previewSite {
-		return nil, errors.New("preview domain and public URL require different registrable domains")
-	}
-	// Browsers omit the default HTTPS port when serializing an Origin.
-	originHost := strings.ToLower(u.Host)
-	if u.Port() == "443" {
-		originHost = home
+	var origin, basePath string
+	if cfg.PublicURL != "" || domain != "" {
+		u, err := url.Parse(cfg.PublicURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
+			u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+			return nil, errors.New("invalid proxy public URL")
+		}
+		basePath = strings.TrimRight(u.EscapedPath(), "/")
+		if domain != "" {
+			if u.Scheme != "https" || basePath != "" {
+				return nil, errors.New("independent device previews require an HTTPS public URL at the site root")
+			}
+			if err := validateDomain(domain, strings.ToLower(u.Hostname())); err != nil {
+				return nil, err
+			}
+		}
+		origin = u.Scheme + "://" + originHost(u.Host, u.Scheme)
 	}
 	window, err := proxywire.Config(cfg.WindowMiB, cfg.MaxStreams)
 	if err != nil {
@@ -155,14 +146,28 @@ func New(ctx context.Context, cfg Config, st *service.Service, logger *log.Logge
 		logger = log.Default()
 	}
 	return &Server{
-		service: st, domain: domain, origin: u.Scheme + "://" + originHost, window: window, maxStreams: cfg.MaxStreams,
+		service: st, domain: domain, origin: origin, basePath: basePath, window: window, maxStreams: cfg.MaxStreams,
 		logger: logger, ctx: ctx, authSlots: make(chan struct{}, 32),
 		tunnels: make(map[deviceKey]*deviceTunnel), previews: make(map[string]*previewEntry), byForward: make(map[forwardKey]string),
 		tickets: make(map[[sha256.Size]byte]authorization), grants: make(map[[sha256.Size]byte]authorization),
 	}, nil
 }
 
-func (s *Server) MainOrigin() string { return s.origin }
+func validateDomain(domain, home string) error {
+	validDomain := len(domain) <= 220
+	for _, label := range strings.Split(domain, ".") {
+		validDomain = validDomain && hostLabel.MatchString(label)
+	}
+	previewSite, err := publicsuffix.EffectiveTLDPlusOne(domain)
+	if err != nil || !validDomain {
+		return errors.New("invalid proxy preview domain")
+	}
+	mainSite, err := publicsuffix.EffectiveTLDPlusOne(home)
+	if err != nil || mainSite == previewSite {
+		return errors.New("preview domain and public URL require different registrable domains")
+	}
+	return nil
+}
 
 func (s *Server) List(workspace, user string) []Forward {
 	s.mu.Lock()
@@ -231,7 +236,7 @@ func (s *Server) Save(workspace, user string, req SavePreview) (Preview, error) 
 	}
 	id := randomToken(16)
 	ctx, cancel := context.WithCancel(s.ctx)
-	info := Preview{ID: id, DeviceID: req.DeviceID, Name: req.Name, Visibility: req.Visibility, URL: fmt.Sprintf("https://%s.%s/", id, s.domain)}
+	info := Preview{ID: id, DeviceID: req.DeviceID, Name: req.Name, Visibility: req.Visibility, URL: s.portURL(id)}
 	s.previews[id] = &previewEntry{key: key, owner: user, info: info, ctx: ctx, cancel: cancel}
 	s.byForward[key] = id
 	return info, nil

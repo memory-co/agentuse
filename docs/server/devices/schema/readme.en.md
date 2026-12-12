@@ -8,4 +8,4 @@ Device details show the serial number (SN) reported at Client startup. Missing p
 
 ## Preview a local service
 
-In device details, add a port under **Ports**. Enter the HTTP port on `127.0.0.1` and keep it private unless the service is safe to share with the whole workspace. Select **Open preview** when connected. Disabling the port closes the preview and leaves the service running. The server needs a [separate HTTPS preview domain](../../../platform/agentuse-proxy/readme.en.md).
+In device details, add a port under **Ports**. Enter the HTTP port on `127.0.0.1` and keep it private unless the service is safe to share with the whole workspace. Select **Open preview** when connected. Disabling the port closes the preview and leaves the service running. Previews open at `/proxy/<preview-id>/` on the main site by default. For apps that require their own site root, an administrator can [configure a separate preview domain](../../../platform/agentuse-proxy/readme.en.md).

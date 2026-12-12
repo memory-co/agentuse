@@ -73,6 +73,9 @@ func (s *Server) RefreshPorts(workspaceID, deviceID string) error {
 }
 
 func (s *Server) portURL(id string) string {
+	if s.domain == "" {
+		return s.origin + s.previewPath(id)
+	}
 	return fmt.Sprintf("https://%s.%s/", id, s.domain)
 }
 

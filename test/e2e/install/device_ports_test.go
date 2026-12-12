@@ -28,9 +28,22 @@ import (
 // the application binds only to the test process's loopback interface.
 func TestManagedDevicePorts(t *testing.T) {
 	e2eutil.Skip(t)
+	t.Run("path", func(t *testing.T) { testManagedPorts(t, false) })
+	t.Run("domain", func(t *testing.T) { testManagedPorts(t, true) })
+}
+
+func testManagedPorts(t *testing.T, domain bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	address, token := startPreviewServer(t, e2eutil.Binary(t, "agentuse-server"))
+	bin := e2eutil.Binary(t, "agentuse-server")
+	var address, token, origin string
+	if domain {
+		address, token = startPreviewServer(t, bin)
+		origin = previewMainOrigin
+	} else {
+		address, token = startPortServer(t, bin)
+		origin = address
+	}
 	client := filepath.Join(t.TempDir(), "agentuse")
 	copyFile(t, e2eutil.Binary(t, "agentuse"), client, 0755)
 	proxy := e2eutil.Binary(t, "agentuse-proxy")
@@ -58,7 +71,20 @@ func TestManagedDevicePorts(t *testing.T) {
 	register.Stdin = strings.NewReader(device.SetupToken)
 	e2eutil.MustRun(t, register)
 	serve := func(text string) int {
-		app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, text) }))
+		app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/redirect" {
+				http.SetCookie(w, &http.Cookie{Name: "app", Value: "ok", Path: "/"})
+				http.SetCookie(w, &http.Cookie{Name: "agentuse_token", Value: "bad", Path: "/"})
+				w.Header().Set("Clear-Site-Data", "*")
+				http.Redirect(w, r, "/assets/a%2Fb?x=1", http.StatusFound)
+				return
+			}
+			if r.URL.Path != "/" {
+				fmt.Fprintf(w, "%s %s %s %s", r.RequestURI, r.Header.Get("X-Forwarded-Prefix"), r.Header.Get("Cookie"), r.Header.Get("Authorization"))
+				return
+			}
+			fmt.Fprint(w, text)
+		}))
 		t.Cleanup(app.Close)
 		return app.Listener.Addr().(*net.TCPAddr).Port
 	}
@@ -67,7 +93,13 @@ func TestManagedDevicePorts(t *testing.T) {
 		t.Fatal("non-owner can configure", err)
 	}
 	port, err := api.CreateDevicePort(ctx, id, sdk.DevicePortRequest{Name: "App", Port: first})
-	if err != nil || !port.Enabled || port.Online || port.Visibility != "private" || port.URL != "https://"+port.ID+".preview.example.net/" {
+	root, host := "/proxy/"+port.ID+"/", ""
+	wantURL := root
+	if domain {
+		root, host = "/", port.ID+".preview.example.net"
+		wantURL = "https://" + host + "/"
+	}
+	if err != nil || !port.Enabled || port.Online || port.Visibility != "private" || port.URL != wantURL {
 		t.Fatalf("offline config: %#v %v", port, err)
 	}
 	if list, err := other.ListDevicePorts(ctx, id); err != nil || len(list.Ports) != 0 {
@@ -122,9 +154,9 @@ func TestManagedDevicePorts(t *testing.T) {
 		t.Helper()
 		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		defer client.CloseIdleConnections()
-		req, _ := http.NewRequestWithContext(ctx, "POST", address+previewDashboardPath+"/previews/"+port.ID+"/open", nil)
+		req, _ := http.NewRequestWithContext(ctx, "POST", address+"/apis/agentuse.net/v1/namespaces/default/devices/proxy/previews/"+port.ID+"/open", nil)
 		req.Header.Set("Authorization", "Bearer "+bearer)
-		req.Header.Set("Origin", previewMainOrigin)
+		req.Header.Set("Origin", origin)
 		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -132,27 +164,31 @@ func TestManagedDevicePorts(t *testing.T) {
 		page, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		m := previewTicket.FindSubmatch(page)
-		if len(m) != 2 {
+		if len(m) != 2 || !strings.Contains(string(page), wantURL+"_agentuse_preview/session") {
 			t.Fatal("failed to issue preview ticket", resp.StatusCode)
 		}
 		form := url.Values{"ticket": {string(m[1])}}
-		req, _ = http.NewRequestWithContext(ctx, "POST", address+"/_agentuse_preview/session", strings.NewReader(form.Encode()))
-		req.Host = port.ID + ".preview.example.net"
+		req, _ = http.NewRequestWithContext(ctx, "POST", address+root+"_agentuse_preview/session", strings.NewReader(form.Encode()))
+		req.Host = host
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.Header.Set("Origin", previewMainOrigin)
+		req.Header.Set("Origin", origin)
 		resp, err = client.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode != 303 || len(resp.Cookies()) != 1 {
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != root || len(resp.Cookies()) != 1 ||
+			resp.Cookies()[0].Path != root || !resp.Cookies()[0].HttpOnly || resp.Cookies()[0].Secure != domain {
 			t.Fatal("ticket exchange", resp.StatusCode)
 		}
 		cookie := resp.Cookies()[0]
-		checkPortResponse(t, ctx, address, port.ID, cookie, 200, want)
+		checkPortResponse(t, ctx, address+root, host, cookie, 200, want)
 		return cookie
 	}
 	oldCookie := preview(token, "first")
+	if !domain {
+		checkPathPreview(t, ctx, address, root, oldCookie)
+	}
 	secondPort, err := api.CreateDevicePort(ctx, id, sdk.DevicePortRequest{Port: second})
 	if err != nil {
 		t.Fatal(err)
@@ -161,15 +197,18 @@ func TestManagedDevicePorts(t *testing.T) {
 		list, err := api.ListDevicePorts(ctx, id)
 		return err == nil && len(list.Ports) == 2 && list.Ports[0].Online && list.Ports[1].Online
 	})
+	if !domain {
+		checkPortResponse(t, ctx, address+secondPort.URL, "", oldCookie, 403, "")
+	}
 	if err := api.DeleteDevicePort(ctx, id, secondPort.ID); err != nil {
 		t.Fatal(err)
 	}
-	checkPortResponse(t, ctx, address, port.ID, oldCookie, 200, "first")
+	checkPortResponse(t, ctx, address+root, host, oldCookie, 200, "first")
 	port, err = api.UpdateDevicePort(ctx, id, port.ID, sdk.DevicePortRequest{Name: "Second", Port: second, Visibility: "workspace"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkPortResponse(t, ctx, address, port.ID, oldCookie, 403, "")
+	checkPortResponse(t, ctx, address+root, host, oldCookie, 403, "")
 	await(second)
 	if pid() != original {
 		t.Fatal("hot reload restarted Proxy")
@@ -182,7 +221,7 @@ func TestManagedDevicePorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkPortResponse(t, ctx, address, port.ID, shared, 403, "")
+	checkPortResponse(t, ctx, address+root, host, shared, 403, "")
 	// Make the companion temporarily unavailable so that the next task
 	// must complete while no managed Proxy process can run.
 	if err := os.Remove(companion); err != nil {
@@ -263,10 +302,10 @@ func TestManagedDevicePorts(t *testing.T) {
 	}
 }
 
-func checkPortResponse(t *testing.T, ctx context.Context, address, id string, cookie *http.Cookie, status int, want string) {
+func checkPortResponse(t *testing.T, ctx context.Context, endpoint, host string, cookie *http.Cookie, status int, want string) {
 	t.Helper()
-	req, _ := http.NewRequestWithContext(ctx, "GET", address+"/", nil)
-	req.Host = id + ".preview.example.net"
+	req, _ := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
+	req.Host = host
 	req.AddCookie(cookie)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -306,5 +345,47 @@ func runWhileProxyDown(t *testing.T, ctx context.Context, api *sdk.Client, devic
 	}
 	if len(detail.Runs) != 1 || detail.Runs[0].Status != "completed" || !strings.Contains(detail.Runs[0].Output, "proxy-isolation-check") {
 		t.Fatal("control task failed while proxy was down")
+	}
+}
+
+func checkPathPreview(t *testing.T, ctx context.Context, address, root string, session *http.Cookie) {
+	t.Helper()
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	get := func(path string, cookies ...*http.Cookie) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, "GET", address+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer private")
+		req.AddCookie(&http.Cookie{Name: "agentuse_token", Value: "private"})
+		req.AddCookie(&http.Cookie{Name: "ingress", Value: "other"})
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+	if get(root).StatusCode != http.StatusUnauthorized {
+		t.Fatal("missing preview session accepted")
+	}
+	redirect := get(root+"redirect", session)
+	location := redirect.Header.Get("Location")
+	cookies := redirect.Cookies()
+	if redirect.StatusCode != 302 || location != root+"assets/a%2Fb?x=1" || len(cookies) != 1 || cookies[0].Path != root || redirect.Header.Get("Clear-Site-Data") != "" {
+		t.Fatalf("preview response escaped its prefix: %d %q", redirect.StatusCode, location)
+	}
+	resp := get(location, session, cookies[0])
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != 200 || string(body) != "/assets/a%2Fb?x=1 "+strings.TrimSuffix(root, "/")+" app=ok " {
+		t.Fatalf("unexpected forwarded request %q: %v", body, err)
+	}
+	if !strings.Contains(strings.Join(resp.Header.Values("Content-Security-Policy"), ";"), "sandbox allow-scripts allow-forms") {
+		t.Fatal("missing document sandbox")
 	}
 }

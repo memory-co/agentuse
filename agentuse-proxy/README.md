@@ -4,7 +4,11 @@ The standalone Go process opens named device-local HTTP ports to authorized Agen
 
 ## Server
 
-Run a single AgentUse Server with an HTTPS public URL and a preview domain under a separate registrable domain. Point wildcard DNS for the preview domain at the Server's HTTPS ingress and configure its wildcard TLS certificate. Route the main host and preview hosts to the same Server instance. Preserve the preview Host header, forward WebSocket upgrades for `/data` and preview paths, and allow streaming response bodies.
+By default each port opens at `/proxy/<preview-id>/` on the AgentUse site. No preview DNS or extra flags are needed. Use HTTPS for network deployments. Forward `/proxy/` unchanged and allow WebSocket upgrades on `/data` and preview routes. Ingress should preserve Host. Set `--public-url` to the browser-facing URL behind a reverse proxy.
+
+The proxy strips the preview prefix, sets `X-Forwarded-Prefix`, scopes app cookies and rewrites local redirects. Configure the upstream to serve relative assets or use that prefix. Path previews use a browser sandbox to protect the main site. For apps that require their own root, browser storage or full script access to same-origin APIs and WebSockets, configure a separate preview domain.
+
+Set `--proxy-preview-domain` to switch all previews to independent HTTPS hosts. This mode requires an HTTPS public URL and a different registrable domain. Point wildcard DNS for the preview domain at the Server's HTTPS ingress and configure its wildcard TLS certificate. Route the main host and preview hosts to the same Server instance. Preserve the preview Host header, forward WebSocket upgrades for `/data` and preview paths, and allow streaming response bodies.
 
 ```sh
 agentuse-server start \
@@ -22,7 +26,7 @@ proxy:
   max_streams: 16
 ```
 
-Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WINDOW_MIB` and `AGENTUSE_PROXY_MAX_STREAMS`. For Helm deployments, supply the environment variables with `envFrom` and route the wildcard hosts to the existing Server Service. An empty preview domain disables the feature. The supported window range is 1–16 MiB per stream and the limit is 1–64 concurrent TCP streams per tunnel.
+Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WINDOW_MIB` and `AGENTUSE_PROXY_MAX_STREAMS`. For Helm deployments, supply the environment variables with `envFrom` and route the wildcard hosts to the existing Server Service. Leave the preview domain empty for path mode. The supported window range is 1–16 MiB per stream and the limit is 1–64 concurrent TCP streams per tunnel.
 
 ## Device page
 
@@ -68,7 +72,7 @@ Repeat `--forward` to map up to 32 named ports from one proxy process and one `/
 
 ## Open a preview
 
-Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. Each forward appears separately. For example, enabling both `web` and `docs` gives you two HTTPS preview hostnames with independent visibility settings. Users with access open each preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
+Sign in on the main AgentUse site, then open `/api/workspaces/<workspace_id>/devices/proxy` on that site. Each forward appears separately. For example, enabling both `web` and `docs` gives you two preview URLs with independent visibility settings. Users with access open each preview from this page. If the origin server checks allowed hostnames, configure it to accept the preview hostname shown by the proxy.
 
 Manually created preview settings are held in memory. Device page settings persist across Server restarts. When the device reconnects, its named forwards become available again. After a Server restart, the owner enables the preview again.
 

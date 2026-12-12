@@ -29,14 +29,16 @@
 
 Server 在连接建立和配置变化时通过执行通道下发[已启用端口列表](../../../designs/v3/protocol.md)。Client 按设备登记身份管理独立的 `agentuse-proxy` 子进程。首个端口启用时启动，配置变化时原子替换文件并热更新，全部停用或执行通道断开时退出。进程异常退出后，Client 从 1 秒开始指数退避重试，最长间隔 30 秒。Client 意外退出时，Proxy 通过标准输入管道关闭感知并退出。如需在本机禁止此功能，在 `~/.agentuse/endpoints.yaml` 对应登记项下设置 `disable_device_ports: true`，然后重启 Client。
 
-设备页的目标固定为 `127.0.0.1`。Proxy 首次登记携带 `managed: true`，与同设备的手动代理使用不同隧道。Server 按 `port-<端口号>` 匹配已启用的配置，用记录 ID 生成独立的 HTTPS 预览域名。变更目标或访问范围时，撤销旧授权并断开旧连接。页面「已连接」表示隧道已经登记该端口，本地服务能否正常响应要以实际访问为准。
+设备页的目标固定为 `127.0.0.1`。Proxy 首次登记携带 `managed: true`，与同设备的手动代理使用不同隧道。Server 按 `port-<端口号>` 匹配已启用的配置，用记录 ID 生成预览地址。变更目标或访问范围时，撤销旧授权并断开旧连接。页面「已连接」表示隧道已经登记该端口，本地服务能否正常响应要以实际访问为准。
 
 ## 2. 端口与预览权限
 
 - 设备操作人员配置一个或多个具名端口，目标限定为 `127.0.0.1` 或 `::1` 上的指定 TCP 端口。本地地址由 Proxy 查表决定。
 - Server 按 `(workspace_id, device_id, managed, name)` 定位转发。设备所有者可打开和关闭预览。工作区共享可按预览单独开启，并在数据请求时校验当前成员身份。设备和智能体已有的共享设置继续管理各自的权限。
-- 第一版使用 HTTP 预览。管理请求在 AgentUse 主站上鉴权，预览请求在与主站分属不同可注册域名的预览域上处理，例如 `https://<preview-id>.preview.example.net/`。每个预览有自己的 Origin，可以服务应用自己的根路径、绝对资源路径和 WebSocket Upgrade。预览代理核对修改类请求和 WebSocket Upgrade 的浏览器 Origin。
-- 打开预览时，主站签发绑定当前用户与单个预览的短期一次性票据，通过 HTTPS POST 交给预览域。预览域兑换后设置仅限当前主机的短期会话 Cookie，再重定向到预览首页。Server 在代理请求时校验预览和成员权限，并在转发前移除平台认证头和预览会话 Cookie。预览会话到期、预览关闭或权限撤销时结束对应的长连接。 [用户服务](../userService/readme.md) · [工作空间服务](../workspaceService/readme.md)
+- **主站路径模式（默认）**　留空 `proxy.preview_domain`，每个端口使用 `/proxy/<预览 ID>/`。反向代理应保留 Host 和路径，生产环境建议使用 HTTPS。Server 转发时去掉前缀，通过 `X-Forwarded-Prefix` 告知应用，并改写站内跳转和应用 Cookie。应用应使用相对资源路径或按前缀部署，代理不会改写 HTML 和 JavaScript 正文。
+- **独立域名模式**　配置 `proxy.preview_domain`、`--proxy-preview-domain` 或 `AGENTUSE_PROXY_PREVIEW_DOMAIN` 并重启 Server，每个端口获得独立地址，例如 `https://<预览 ID>.preview.example.net/`。主站需启用 HTTPS，预览域与主站使用不同的可注册域名，并配置通配 DNS 和 TLS。无效配置会导致启动失败。
+- 主站路径模式对预览页面启用浏览器沙箱，限制页面脚本访问 AgentUse 数据。应用依赖根路径资源、浏览器存储、同源 API 请求或浏览器 WebSocket 时，建议配置独立域名。两种模式均校验修改类请求和 WebSocket 升级的浏览器 Origin。
+- 打开预览时，主站签发绑定当前用户与单个预览的短期一次性票据，通过 POST 交给预览入口。兑换后设置仅限当前主机和预览路径的短期会话 Cookie，再重定向到预览首页。Server 在代理请求时校验预览和成员权限，并在转发前移除平台认证头和预览会话 Cookie。预览会话到期、预览关闭或权限撤销时结束对应的长连接。 [用户服务](../userService/readme.md) · [工作空间服务](../workspaceService/readme.md)
 
 ## 3. 库与连接管理
 
@@ -48,7 +50,7 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 
 ## 4. 运行与验证
 
-主站配置独立预览域并接入通配 DNS 和 TLS 后，设备用已注册的凭据启动 `agentuse-proxy`。登录用户在主站管理预览，接口前缀为 `/apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy`。用 `GET /forwards` 列出转发，`POST /previews` 保存预览，`POST /previews/{id}/open` 打开预览，`DELETE /previews/{id}` 关闭预览。 [启动参数与部署](../../../agentuse-proxy/README.md)
+设备用已注册的凭据启动 `agentuse-proxy`。登录用户在主站管理预览，接口前缀为 `/apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy`。用 `GET /forwards` 列出转发，`POST /previews` 保存预览，`POST /previews/{id}/open` 打开预览，`DELETE /previews/{id}` 关闭预览。 [启动参数与部署](../../../agentuse-proxy/README.md)
 
 **本地对照测试。** Konnectivity v0.37.2 实际二进制与 WebSocket + yamux 原型都用 TLS 访问同一 HTTP 服务。在模拟 40 ms RTT 下，每组运行三次取中位数。并发列为四路下载加小请求。CPU 计代理 Server 和设备端的总时间，内存为两端进程合计峰值 RSS。
 

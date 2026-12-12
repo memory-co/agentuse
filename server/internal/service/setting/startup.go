@@ -84,7 +84,7 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		}
 		return n
 	}
-	fs.StringVar(&cfg.ProxyPreviewDomain, "proxy-preview-domain", os.Getenv("AGENTUSE_PROXY_PREVIEW_DOMAIN"), "独立的设备 HTTP 预览域名")
+	fs.StringVar(&cfg.ProxyPreviewDomain, "proxy-preview-domain", os.Getenv("AGENTUSE_PROXY_PREVIEW_DOMAIN"), "设备端口的独立预览域名，留空使用主站 /proxy/")
 	fs.IntVar(&cfg.ProxyStreamWindowMiB, "proxy-stream-window-mib", int(envInt("AGENTUSE_PROXY_STREAM_WINDOW_MIB", proxywire.DefaultWindowMiB)), "设备代理单流接收窗口 MiB")
 	fs.IntVar(&cfg.ProxyMaxStreams, "proxy-max-streams", int(envInt("AGENTUSE_PROXY_MAX_STREAMS", proxywire.DefaultStreams)), "单台设备代理的并发流上限")
 	fs.Int64Var(&cfg.AttachmentMaxBytes, "attachment-max-bytes", envInt("AGENTUSE_ATTACHMENT_MAX_BYTES", 100<<20), "单附件字节上限")

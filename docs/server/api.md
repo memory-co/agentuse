@@ -113,10 +113,10 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 新增和编辑都要求 `port` 为 1 到 65535 的整数。同一设备最多配置 32 个不同的端口。`name` 省略或留空时使用 `HTTP <端口号>`。更新时省略 `enabled`、`visibility` 会沿用已保存的值。只接受本机 HTTP 端口，支持 WebSocket。所有配置操作限设备登记人本人，禁止代为用户操作。重置凭据和删除设备都会清除端口配置。
 
 - `private` 仅限登记人，`workspace` 允许工作区成员访问已启用的端口。端口权限与设备执行权限独立。
-- `available` 表示 Server 已配置预览域名，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
-- 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 是预览站点的地址，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
+- `available` 表示 Server 已提供预览服务，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
+- 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 默认为主站的 `/proxy/<port_id>/`，配置独立预览域名后为 `https://<port_id>.<preview_domain>/`，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
 
-[预览域名、进程管理和访问控制](../platform/agentuse-proxy/readme.md)
+[预览模式、进程管理和访问控制](../platform/agentuse-proxy/readme.md)
 
 ## Agent 与固定版本
 

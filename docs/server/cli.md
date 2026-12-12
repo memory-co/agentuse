@@ -91,6 +91,7 @@ Server 的设备 CA、通道身份、执行签名密钥和网页 JWT 签名密�
 | `--security-import-dir` | `AGENTUSE_SECURITY_IMPORT_DIR` | `~/.agentuse` | 首次迁移时包含旧 `settings.yaml` 和 `security/` 的目录 |
 | `--recover-server-security` | — | `false` | 原安全记录缺失且旧资料无法恢复时，一次性授权补齐丢失的材料 |
 | `--public-url` | `AGENTUSE_PUBLIC_URL` | `settings.yaml` 中的 `public_url`，否则本机监听地址 | 用户和 Client 访问 Server 的公开地址，反向代理部署时填代理的完整地址，如 `https://agentuse.example.com` |
+| `--proxy-preview-domain` | `AGENTUSE_PROXY_PREVIEW_DOMAIN` | `proxy.preview_domain`，默认留空 | 默认使用主站 `/proxy/<预览 ID>/`。填写域名后切换为[独立 HTTPS 预览](../platform/agentuse-proxy/readme.md) |
 | `--dist` | `AGENTUSE_DIST` | `~/.agentuse/dist` | 各平台 Client 二进制所在目录 |
 | `--attachment-max-bytes` | `AGENTUSE_ATTACHMENT_MAX_BYTES` | `104857600`，100 MiB | 单个附件的最大字节数 |
 | `--attachment-conversation-max-bytes` | `AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES` | `1073741824`，1 GiB | 每个会话全部附件的最大总字节数 |

@@ -81,16 +81,23 @@ func (s *Server) RenderLaunch(w http.ResponseWriter, launch Launch) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "origin")
-	w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; frame-ancestors 'none'; script-src 'nonce-%s'; form-action %s", nonce, strings.TrimSuffix(launch.Action, exchangePath)))
+	formAction := "'self'"
+	if s.domain != "" {
+		formAction = strings.TrimSuffix(launch.Action, exchangePath)
+	}
+	w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; frame-ancestors 'none'; script-src 'nonce-%s'; form-action %s", nonce, formAction))
 	_ = launchPage.Execute(w, struct {
 		Launch Launch
 		Nonce  string
 	}{launch, nonce})
 }
 
-// ServePreview handles the reserved preview host namespace before the main-site
+// ServePreview handles the reserved preview path or host before the main-site
 // router can serve API resources, login pages, or browser session cookies.
 func (s *Server) ServePreview(w http.ResponseWriter, r *http.Request) bool {
+	if s.domain == "" {
+		return s.servePath(w, r)
+	}
 	host := strings.TrimSuffix(strings.ToLower((&url.URL{Host: r.Host}).Hostname()), ".")
 	id, matched := strings.CutSuffix(host, "."+s.domain)
 	if !matched && host != s.domain {
@@ -100,6 +107,11 @@ func (s *Server) ServePreview(w http.ResponseWriter, r *http.Request) bool {
 		http.NotFound(w, r)
 		return true
 	}
+	s.serveEntry(w, r, id)
+	return true
+}
+
+func (s *Server) serveEntry(w http.ResponseWriter, r *http.Request, id string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if r.URL.Path == exchangePath {
@@ -109,7 +121,6 @@ func (s *Server) ServePreview(w http.ResponseWriter, r *http.Request) bool {
 	} else {
 		s.forward(w, r, id)
 	}
-	return true
 }
 
 func (s *Server) exchange(w http.ResponseWriter, r *http.Request, id string) {
@@ -118,7 +129,7 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, id string) {
 		http.Error(w, "preview exchange requires POST", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.Header.Get("Origin") != s.origin {
+	if r.Header.Get("Origin") != s.MainOrigin(r) {
 		http.Error(w, "invalid preview launch origin", http.StatusForbidden)
 		return
 	}
@@ -159,8 +170,12 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	s.grants[tokenKey(raw)] = authorization{preview: id, user: ticket.user, deadline: now.Add(grantLifetime)}
 	s.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: raw, Path: "/", MaxAge: int(grantLifetime.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.SetCookie(w, &http.Cookie{
+		Name: s.cookieName(), Value: raw, Path: s.previewPath(id),
+		MaxAge: int(grantLifetime.Seconds()), HttpOnly: true,
+		Secure: strings.HasPrefix(s.MainOrigin(r), "https://"), SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, s.previewPath(id), http.StatusSeeOther)
 }
 
 func (s *Server) member(ctx context.Context, p *previewEntry, user string) bool {
@@ -168,20 +183,23 @@ func (s *Server) member(ctx context.Context, p *previewEntry, user string) bool 
 	return err == nil
 }
 
-func allowedOrigin(r *http.Request) bool {
+func (s *Server) allowedOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin != "" {
-		return origin == "https://"+strings.ToLower(r.Host)
+		if s.domain == "" {
+			return origin == s.MainOrigin(r)
+		}
+		return origin == "https://"+originHost(r.Host, "https")
 	}
 	return r.Header.Get("Upgrade") == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions)
 }
 
 func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
-	if !allowedOrigin(r) || r.Header.Get("Service-Worker") != "" || r.Header.Get("Sec-Fetch-Dest") == "serviceworker" {
+	if !s.allowedOrigin(r) || r.Header.Get("Service-Worker") != "" || r.Header.Get("Sec-Fetch-Dest") == "serviceworker" {
 		http.Error(w, "invalid request origin or type", http.StatusForbidden)
 		return
 	}
-	cookie, err := r.Cookie(sessionCookie)
+	cookie, err := r.Cookie(s.cookieName())
 	if err != nil {
 		http.Error(w, "open this preview from AgentUse", http.StatusUnauthorized)
 		return
@@ -223,7 +241,12 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 			// The upstream is selected by the tunnel. Preserve only the app's cookies.
 			req.Out.Header.Del("Authorization")
 			req.Out.Header.Del(protocol.ProtocolHeader)
-			req.Out.Header.Set("X-Forwarded-Proto", "https")
+			proto, _, _ := strings.Cut(s.MainOrigin(r), ":")
+			req.Out.Header.Set("X-Forwarded-Proto", proto)
+			req.Out.Header.Del("X-Forwarded-Prefix")
+			if s.domain == "" {
+				req.Out.Header.Set("X-Forwarded-Prefix", strings.TrimSuffix(s.previewPath(id), "/"))
+			}
 			for header := range req.Out.Header {
 				if strings.HasPrefix(strings.ToLower(header), "x-agentuse-") {
 					delete(req.Out.Header, header)
@@ -231,7 +254,14 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 			}
 			req.Out.Header.Del("Cookie")
 			for _, c := range req.In.Cookies() {
-				if c.Name != sessionCookie && c.Name != "agentuse_token" {
+				if s.domain == "" {
+					name, ok := strings.CutPrefix(c.Name, appCookiePrefix(id))
+					if !ok {
+						continue
+					}
+					c.Name = name
+				}
+				if c.Name != sessionCookie && c.Name != pathSessionCookie && c.Name != "agentuse_token" {
 					req.Out.AddCookie(c)
 				}
 			}
@@ -241,8 +271,14 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 			cookies := response.Cookies()
 			response.Header.Del("Set-Cookie")
 			for _, cookie := range cookies {
-				if cookie.Name == sessionCookie || cookie.Name == "agentuse_token" || cookie.Domain != "" {
+				if cookie.Name == sessionCookie || cookie.Name == pathSessionCookie || cookie.Name == "agentuse_token" || cookie.Domain != "" {
 					continue
+				}
+				if s.domain == "" {
+					cookie.Name = appCookiePrefix(id) + cookie.Name
+					if strings.HasPrefix(cookie.Path, "/") {
+						cookie.Path = s.previewPath(id) + strings.TrimPrefix(cookie.Path, "/")
+					}
 				}
 				response.Header.Add("Set-Cookie", cookie.String())
 			}
@@ -252,6 +288,9 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 			response.Header.Add("Content-Security-Policy", "frame-ancestors 'none'")
 			response.Header.Del("Service-Worker-Allowed")
 			response.Header.Del("X-Accel-Redirect")
+			if s.domain == "" {
+				s.scopeResponse(response.Header, r, id)
+			}
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {

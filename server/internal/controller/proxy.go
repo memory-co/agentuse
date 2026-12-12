@@ -42,7 +42,7 @@ func (s *Server) proxyRequest(w http.ResponseWriter, r *http.Request) bool {
 		writeErr(w, http.StatusNotFound, "device previews are disabled")
 		return false
 	}
-	if origin := r.Header.Get("Origin"); origin != "" && origin != s.cfg.Proxy.MainOrigin() {
+	if origin := r.Header.Get("Origin"); origin != "" && origin != s.cfg.Proxy.MainOrigin(r) {
 		writeErr(w, http.StatusForbidden, "invalid preview request origin")
 		return false
 	}
@@ -141,7 +141,7 @@ func (s *Server) handleProxyDashboard(w http.ResponseWriter, r *http.Request) {
 	workspaceID, user := workspace.ID(r.Context()), currentUser(r).ID
 	path := "/api/workspaces/" + url.PathEscape(workspaceID) + "/devices/proxy"
 	if r.Method == http.MethodPost {
-		if r.Header.Get("Origin") != proxy.MainOrigin() {
+		if r.Header.Get("Origin") != proxy.MainOrigin(r) {
 			writeErr(w, http.StatusForbidden, "invalid preview request origin")
 			return
 		}
