@@ -10,7 +10,7 @@
 2. **Connect.** The Client imports the key, initiates `/api/client/ws`, and proves possession to get a device certificate. The server derives the workspace from the device identity. Once authenticated, the Client reports its version, capabilities, and locally detected harnesses. Heartbeats report execution capacity.
 3. **Execute.** A conversation message pins its target Agent version, device, and harness. The server dispatches over that device's connection, and the Client calls the local harness and reports events and results. The device certificate authenticates the connection. Short-lived input or Run credentials authorize business HTTP calls such as reading context and attachments. [How dispatch and Run recording work](../runService/readme.en.md)
 
-### 2. Connection, availability, and enablement
+### 2. Connection, availability and harness access
 
 A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
 
@@ -35,13 +35,24 @@ All connections and reconnects share the result in memory. Restart the Client af
 
 The Server replaces `devices.metrics` in the same write as `last_seen_at`. This field stores the latest sample. The [metric service](../metricService/readme.en.md) saves history for device charts asynchronously. Offline devices retain their last sample and timestamp. Resetting the device clears the snapshot. Missing measurements appear as a dash.
 
-A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports `available`, while a user sets `enabled` on each device. New reports refresh availability and preserve the enablement setting. Built-in harnesses ship with the Client and report their name and availability. Custom harnesses also report their installed version and revision. Dispatch requires an online connection and an available, enabled harness. Starting new work also depends on the capacity reported by the Client. Device details show detection results. Server settings show custom workspace packages and their reported revisions. Connected Clients synchronize custom versions from the [Harness service](../harnessService/readme.en.md).
+A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports detection through `available`. Built-in harnesses ship with the Client and report their name and availability. Custom harnesses also report their installed version and revision. Dispatch requires an online connection and an available harness the agent owner can use. Starting new work also depends on the capacity reported by the Client. Device details show detection results. Server settings show custom workspace packages and their reported revisions. Connected Clients synchronize custom versions from the [Harness service](../harnessService/readme.en.md).
 
 **Reset and deletion** both revoke certificates and disconnect the device. Reset keeps its ID, replaces the public-key fingerprint, and advances the credential generation. The Client must register again. Deletion removes the device, harness, and capability records. Historical Agent versions still reference the old device. Switching devices requires publishing a new Agent version. [Agent service](../agentService/readme.en.md)
 
-**Sharing.** Devices default to owner use. [Resource permissions](../permissionService/readme.en.md) can grant members access to select enabled harnesses. Editors can also rename devices and toggle harnesses. Only the owner and namespace administrators can manage access, reset credentials, upgrade and delete.
+**Device information access** governs details, network addresses and telemetry. Editors can rename the device. The owner and namespace administrators can manage device information access, reset credentials, upgrade and delete.
 
-Clearing all grants blocks new tasks from Agents configured on the device by other members until they switch devices or the device is shared again. Submitted tasks retain their pinned versions. Agent visibility is independent, so the device owner can still provide execution through their own shared Agents. [Agent service](../agentService/readme.en.md)
+**Harness access** is set independently for each installation by the device owner. New installations default to **Only me**. Selecting **Everyone in this namespace** lets other members run their own agents on this machine through that harness. Device details, other harnesses and ports keep their own permissions.
+
+```yaml
+spec:
+  harnesses:
+    codex: namespace
+    claude: private
+```
+
+The [permission service](../permissionService/readme.en.md) keys each installation by `device_harnesses.id`. `private` has no grants. `namespace` assigns `user` to `NamespaceMembers`. Reconnects, adapter updates and missing reports preserve the permissions. Resetting or deleting the device clears them. Both values of the old switch migrate to private access.
+
+Publishing an agent, submitting work and dispatching queued messages all check the agent owner's harness access. Returning a harness to private blocks new submissions for other owners and pauses queued work until sharing resumes. Already dispatched work continues. The device owner can still offer their own [shared agents](../agentService/readme.en.md).
 
 **Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. Port access is independent of device access. Resetting a device key removes all managed ports.
 
@@ -65,7 +76,7 @@ These are the core v4 tables. Each table name links to its Go definition.
 | --- | --- | --- |
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | `available`, `enabled`, custom package version, and its `harness_revision` |
+| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision` |
 | [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
@@ -88,7 +99,8 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Port sharing | `GET /deviceports` lists accessible ports. The device owner manages grants via `GET /deviceports/{id}/access` and `PUT /deviceports/{id}/access` |
 | Manage sharing | `GET /devices/{id}/access` and `PUT /devices/{id}/access` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
-| Read or toggle harnesses | `GET /harnesses`, `PUT /devices/{id}/harnesses/{harness}` |
+| List harness names and accessible runtimes | `GET /harnesses`, `GET /devices/runtimes` |
+| Set harness access | `PUT /devices/{id}/harnesses/{harness}` with `{"scope":"private"}` or `{"scope":"namespace"}` |
 | Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |
 
 Read status and harnesses at `GET /devices/{name}/status` and `GET /devices/{name}/harnesses`. Use `metadata.name` for `{name}`. The default mapping changes the `dev_` prefix to `dev-`. The device resource includes `status.sn` when the Client can read the hardware serial number.

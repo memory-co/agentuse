@@ -2,7 +2,7 @@
 
 ### Why is an Agent missing from the picker?
 
-Confirm the current workspace, then check **Agents** to see whether the Agent has been created. Check that its device is online and that the selected harness is available and enabled.
+Confirm the current workspace, then check **Agents** to see whether the Agent has been created. Check that its device is online and that the agent owner can use the detected harness.
 
 ### Why did my message stay in the conversation without running?
 

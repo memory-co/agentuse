@@ -24,12 +24,9 @@ func (s *Server) handleProxyData(w http.ResponseWriter, r *http.Request) {
 // A workspace admin can manage membership, but cannot act as a device
 // owner to expose or browse a private service on their computer.
 func (s *Server) proxyActor(w http.ResponseWriter, r *http.Request) bool {
-	if r.Header.Get(actAsHeader) != "" {
-		actor, err := s.requestUser(r)
-		if err != nil || actor.ID != currentUser(r).ID {
-			writeErr(w, http.StatusForbidden, "device previews do not allow impersonation")
-			return false
-		}
+	if !s.directUser(r) {
+		writeErr(w, http.StatusForbidden, "device previews do not allow impersonation")
+		return false
 	}
 	return true
 }

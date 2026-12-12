@@ -3,8 +3,8 @@ package controller
 import "encoding/json"
 
 // Request types are shared by HTTP decoding and Huma schema generation.
-type toggleHarnessBody struct {
-	Enabled bool `json:"enabled" doc:"是否允许向该设备的 harness 投递消息"`
+type harnessScopeBody struct {
+	Scope string `json:"scope" enum:"private,namespace" doc:"仅设备登记人可用，或向当前空间所有成员公开"`
 }
 
 type renameConversationBody struct {

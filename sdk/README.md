@@ -18,11 +18,14 @@
 |---|---|
 | 「连接我的电脑」 | `create_device` / `createDevice` / `CreateDevice`,把返回的 `setup_command` 给用户复制 |
 | 看电脑在不在线 | `list_devices` / `listDevices` / `ListDevices` |
-| 开关某台电脑上的 harness | `set_device_harness` / `setDeviceHarness` / `SetDeviceHarness` |
+| 查看可供智能体选择的执行器 | `list_runtime_devices` / `listRuntimeDevices` / `ListRuntimeDevices` |
+| 登记人设置执行器范围（`private` 或 `namespace`） | `set_device_harness_scope` / `setDeviceHarnessScope` / `SetDeviceHarnessScope` |
 | 建一个 agent(起名字，绑定运行时：某台电脑上的某个 harness,以后可以切换) | `create_agent` / `createAgent` / `CreateAgent`;修改配置用 `publish_agent_version` / `publishAgentVersion` / `PublishAgentVersion`，提交完整配置与 `base_version_id` |
 | 用某个 agent 发起一次任务 | `create_conversation` / `createConversation` / `CreateConversation` |
 | 接着回复 | `send_message` / `sendMessage` / `SendMessage`；由原生适配器决定插话或排队 |
 | 看进度和结果 | `get_conversation` / `getConversation` / `GetConversation`,或 `wait_conversation` 轮询到 `idle` |
+
+更改执行器使用范围时，请使用设备登记人本人的令牌，省略代用户身份。管理员不能代为公开其他成员的执行器。
 
 另外还有 `me`、`list_agents`、`get_agent`、`delete_agent`、`list_conversations`、`delete_conversation`、`list_harnesses`、`reset_device`、`delete_device`,以及 admin 用的 `list_users`、`create_user`、`reset_user_token`,和接口一一对应。
 

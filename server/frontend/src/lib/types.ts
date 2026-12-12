@@ -2,6 +2,7 @@ import type { components } from '@/api/schema';
 
 type DTO = components['schemas'];
 
+export type RuntimeDevice = DTO['RuntimeDevice'];
 export type Agent = DTO['Agent'];
 export type AgentVersion = DTO['AgentVersion'];
 export type Attachment = DTO['Attachment'];

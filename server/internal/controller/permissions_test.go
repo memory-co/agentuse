@@ -158,15 +158,19 @@ func TestResourceAccessDeviceAndAsset(t *testing.T) {
 	if _, err := member.CreateAgent(ctx, "", agent); err == nil {
 		t.Fatal("viewer used device")
 	}
-	grant("devices", f.d.ID, "user")
-	if _, err := member.CreateAgent(ctx, "", agent); err != nil {
+	for _, role := range []string{"user", "editor"} {
+		grant("devices", f.d.ID, role)
+		if _, err := member.CreateAgent(ctx, "", agent); err == nil {
+			t.Fatal("device grant exposed private harness", role)
+		}
+		if _, err := member.SetDeviceHarnessScope(ctx, "", f.d.ID, "claude", sdk.HarnessNamespace); err == nil {
+			t.Fatal("non-owner shared harness", role)
+		}
+	}
+	if _, err := owner.SetDeviceHarnessScope(ctx, "", f.d.ID, "claude", sdk.HarnessNamespace); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := member.SetDeviceHarness(ctx, "", f.d.ID, "claude", false); err == nil {
-		t.Fatal("user toggled harness")
-	}
-	grant("devices", f.d.ID, "editor")
-	if _, err := member.SetDeviceHarness(ctx, "", f.d.ID, "claude", false); err != nil {
+	if _, err := member.CreateAgent(ctx, "", agent); err != nil {
 		t.Fatal(err)
 	}
 	if code := f.e.code(token, "POST", "/api/devices/"+f.d.ID+"/reset", nil); code != 404 {
@@ -267,7 +271,17 @@ func TestResourceAccessManifest(t *testing.T) {
 	if device.Spec["displayName"] != "workstation" || device.Spec["access"] != nil {
 		t.Fatal("editor device update", device)
 	}
+	request("PATCH", token, `{"spec":{"harnesses":{"claude":"namespace"}}}`, 403)
+	request("PATCH", f.token, `{"spec":{"harnesses":{"claude":true}}}`, 400)
+	request("PATCH", f.token, `{"spec":{"displayName":"bad","harnesses":{"claude":"all"}}}`, 400)
+	shared := request("PATCH", f.token, `{"spec":{"harnesses":{"claude":"namespace"}}}`, 200)
+	if shared.Spec["displayName"] != "workstation" || shared.Spec["harnesses"].(map[string]any)["claude"] != "namespace" {
+		t.Fatal("harness scope projection or atomic update failed", shared.Spec)
+	}
 	owner := sdk.New(f.e.ts.URL, f.token)
+	if d, err := owner.SetDeviceHarnessScope(t.Context(), "", f.d.ID, "claude", sdk.HarnessPrivate); err != nil || d.Harnesses[0].Scope != sdk.HarnessPrivate {
+		t.Fatal("could not revoke kubectl grant from SDK", err)
+	}
 	item, err := owner.PublishAsset(t.Context(), "", "", 0, sdk.AssetUpload{Filename: "guide.txt", Kind: "file", Access: []sdk.AccessGrant{}}, strings.NewReader("guide"))
 	if err != nil {
 		t.Fatal(err)

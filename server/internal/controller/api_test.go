@@ -166,7 +166,7 @@ func TestHarnessesAPIIsOnlyADeviceReportView(t *testing.T) {
 	}
 }
 
-// deviceWith 建一台 u 的、已上报并开启 harnesses 的 device。
+// deviceWith 建一台 u 的、已上报 harnesses 的 device。
 func (e *env) deviceWith(u agentuse.User, harnesses ...string) agentuse.Device {
 	e.t.Helper()
 	ctx := context.Background()
@@ -177,9 +177,6 @@ func (e *env) deviceWith(u agentuse.User, harnesses ...string) agentuse.Device {
 		rep = append(rep, deviceservice.ReportedHarness{Name: h})
 	}
 	e.st.DeviceService.DeviceConnected(ctx, d, rep)
-	for _, h := range harnesses {
-		e.st.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, h, true)
-	}
 	return d
 }
 
@@ -324,24 +321,30 @@ func TestDevicesAPI(t *testing.T) {
 		t.Fatalf("device me without key: %d", c)
 	}
 
-	// 开关只能开上报过的
-	if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", map[string]bool{"enabled": true}); c != http.StatusNotFound {
-		t.Fatalf("toggle unreported: %d", c)
+	// 只能为已上报的执行器设置使用范围。
+	if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", harnessScopeBody{Scope: agentuse.HarnessNamespace}); c != http.StatusNotFound {
+		t.Fatalf("share unreported: %d", c)
 	}
 	if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", "x"); c != http.StatusBadRequest {
-		t.Fatalf("toggle bad json: %d", c)
+		t.Fatalf("scope bad json: %d", c)
 	}
 	d, _ := e.st.DeviceService.GetDevice(context.Background(), agentuse.User{Role: agentuse.RoleAdmin}, reg.DeviceID)
 	e.st.DeviceService.DeviceConnected(context.Background(), d, []deviceservice.ReportedHarness{{Name: "claude"}})
-	if r := e.req(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", map[string]bool{"enabled": true}, &v); r.StatusCode != 200 || !v.Harnesses[0].Enabled {
-		t.Fatalf("toggle: %d %+v", r.StatusCode, v)
+	if r := e.req(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", harnessScopeBody{Scope: agentuse.HarnessNamespace}, &v); r.StatusCode != 200 || v.Harnesses[0].Scope != agentuse.HarnessNamespace {
+		t.Fatalf("scope: %d %+v", r.StatusCode, v)
+	}
+
+	for _, invalid := range []any{map[string]bool{"enabled": true}, map[string]string{}, harnessScopeBody{Scope: "public"}} {
+		if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", invalid); c != 400 {
+			t.Fatal("invalid scope", c)
+		}
 	}
 
 	// 重置：新安装命令，旧密钥失效
 	if c := e.code(bobTok, "POST", "/api/devices/"+v.ID+"/reset", nil); c != http.StatusNotFound {
 		t.Fatalf("bob reset: %d", c)
 	}
-	if r := e.req(aliceTok, "POST", "/api/devices/"+v.ID+"/reset", nil, &v); r.StatusCode != 200 || v.SetupCommand == "" || v.Status != agentuse.DevicePending {
+	if r := e.req(aliceTok, "POST", "/api/devices/"+v.ID+"/reset", nil, &v); r.StatusCode != 200 || v.SetupCommand == "" || v.Status != agentuse.DevicePending || len(v.Harnesses) != 0 {
 		t.Fatalf("reset: %d %+v", r.StatusCode, v)
 	}
 	if _, old, err := register(original, v.SetupServerPin); err != nil || old.Type != "rejected" {

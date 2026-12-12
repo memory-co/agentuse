@@ -216,7 +216,7 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 func reservedAction(plural, name string) bool {
 	switch plural {
 	case "devices":
-		return name == "latest-release"
+		return name == "latest-release" || name == "runtimes"
 	case "items":
 		return name == "filter-people" || name == "tags" || name == "inbox"
 	case "harnesses":

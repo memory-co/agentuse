@@ -281,9 +281,12 @@ class Client:
     def reset_device(self, user, device_id):
         return self._request("POST", f"/api/devices/{_q(device_id)}/reset", user)
 
-    def set_device_harness(self, user, device_id, harness, enabled):
+    def list_runtime_devices(self, user):
+        return self._request("GET", "/api/devices/runtimes", user)
+
+    def set_device_harness_scope(self, user, device_id, harness, scope):
         return self._request(
-            "PUT", f"/api/devices/{_q(device_id)}/harnesses/{_q(harness)}", user, {"enabled": bool(enabled)}
+            "PUT", f"/api/devices/{_q(device_id)}/harnesses/{_q(harness)}", user, {"scope": scope}
         )
 
     def delete_device(self, user, device_id):

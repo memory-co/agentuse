@@ -185,7 +185,7 @@ func (s *Server) handleResetUserToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {
-	harnesses, err := s.service.DeviceService.ListHarnesses(r.Context())
+	harnesses, err := s.service.DeviceService.ListHarnesses(r.Context(), currentUser(r))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -390,15 +390,38 @@ func (s *Server) handleResetDevice(w http.ResponseWriter, r *http.Request) {
 	s.writeDeviceSetup(w, http.StatusOK, d)
 }
 
-func (s *Server) handleToggleHarness(w http.ResponseWriter, r *http.Request) {
-	var req toggleHarnessBody
+func (s *Server) handleListRuntimeDevices(w http.ResponseWriter, r *http.Request) {
+	devices, err := s.service.DeviceService.ListRuntimeDevices(r.Context(), currentUser(r))
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, devices)
+}
+
+// A namespace administrator must not share another member's local services
+// or harnesses by acting as the device owner.
+func (s *Server) directUser(r *http.Request) bool {
+	if r.Header.Get(actAsHeader) == "" {
+		return true
+	}
+	actor, err := s.requestUser(r)
+	return err == nil && actor.ID == currentUser(r).ID
+}
+
+func (s *Server) handleSetHarnessScope(w http.ResponseWriter, r *http.Request) {
+	if !s.directUser(r) {
+		writeErr(w, http.StatusForbidden, "only the device owner can share a harness")
+		return
+	}
+	var req harnessScopeBody
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	u := currentUser(r)
 	id := r.PathValue("id")
-	if err := s.service.DeviceService.SetDeviceHarnessEnabled(r.Context(), u, id, r.PathValue("harness"), req.Enabled); err != nil {
+	if err := s.service.DeviceService.SetDeviceHarnessScope(r.Context(), u, id, r.PathValue("harness"), req.Scope); err != nil {
 		s.serviceErr(w, err)
 		return
 	}

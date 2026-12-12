@@ -40,7 +40,7 @@ kubectl get agents,items,runs -n default
 
 ## 第一次 Apply
 
-先在设备详情中确认已启用的执行框架。从 `kubectl get devices` 复制设备名称，替换下面的两处示例值。保存为 `assistant.yaml`。
+先确认设备已检测到执行器，且智能体所有者有权使用。从 `kubectl get devices` 复制设备名称，替换下面的两处示例值。保存为 `assistant.yaml`。
 
 ```yaml
 apiVersion: agentuse.net/v1
@@ -76,7 +76,7 @@ kubectl get agent assistant -o yaml
 | --- | --- |
 | Namespace | 查询、创建、Apply、修改标签和条目定义。名称固定，不支持删除 |
 | Agent | 查询、创建、Apply、删除。运行时引用设备名和框架，资产绑定使用 `assets: [{name, version}]` |
-| Device | 查询、创建、Apply、删除。配置名称、共享授权和已上报的框架开关。设备状态和 SN 由 Client 上报 |
+| Device | 查询、创建、Apply、删除。配置名称和设备信息权限。登记人可在 `spec.harnesses` 按执行器名称指定 `private` 或 `namespace`。设备状态和 SN 由 Client 上报 |
 | Item | 查询、创建、Apply、归档。配置 `title`、`body`，创建时可指定 `conversation`。已有会话的绑定由子资源管理 |
 | Asset | 查询、删除、通过 `spec.access` 管理已有资产授权。文件上传和版本沿用业务接口 |
 | Conversation | 查询、删除。会话消息沿用业务接口 |

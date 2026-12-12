@@ -31,6 +31,13 @@ export function useDevices(watchStatus = false, filters: ViewFilters = [], enabl
   });
 }
 
+export function useRuntimeDevices() {
+  return useQuery({
+    queryKey: [...listKey, 'runtimes'],
+    queryFn: ({ signal }) => apiData(api.GET('/api/devices/runtimes', { signal })),
+  });
+}
+
 export function useDevice(id: string, placeholderData?: Device) {
   return useQuery({
     queryKey: [...listKey, 'detail', id],
@@ -109,12 +116,15 @@ export function useUpgradeDevice(id: string) {
   });
 }
 
-export function useSetDeviceHarness(id: string) {
+export function useSetDeviceHarnessScope(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ harness, enabled }: { harness: string; enabled: boolean }) =>
-      apiData(api.PUT('/api/devices/{id}/harnesses/{harness}', { params: { path: { id, harness } }, body: { enabled } })),
-    onSuccess: () => { void refresh(queryClient); },
+    mutationFn: ({ harness, scope }: { harness: string; scope: components['schemas']['DeviceHarness']['scope'] }) =>
+      apiData(api.PUT('/api/devices/{id}/harnesses/{harness}', { params: { path: { id, harness } }, body: { scope } })),
+    onSuccess: device => {
+      queryClient.setQueryData([...listKey, 'detail', id], deviceInfo(device));
+      return refresh(queryClient);
+    },
   });
 }
 

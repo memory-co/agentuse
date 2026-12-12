@@ -7,6 +7,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // Load both collections in bounded batches, including devices with no reports.
@@ -26,12 +27,21 @@ func (s *Service) loadCapabilities(ctx context.Context, byID map[string]*agentus
 			d := byID[r.DeviceID]
 			d.Capabilities = append(d.Capabilities, r.Capability)
 		}
-		var rows []models.DeviceHarness
-		if err := s.DB.WithContext(ctx).Where("device_id IN ?", batch).Order("harness").Find(&rows).Error; err != nil {
+		var rows []struct {
+			models.DeviceHarness
+			Shared bool
+		}
+		if err := s.DB.WithContext(ctx).Table("device_harnesses h").
+			Select("h.*, (?) AS shared", permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)).
+			Where("h.device_id IN ?", batch).Order("h.harness").Scan(&rows).Error; err != nil {
 			return err
 		}
 		for _, r := range rows {
-			h := agentuse.DeviceHarness{DeviceID: r.DeviceID, UserID: r.UserID, Harness: r.Harness, HarnessRevision: string(r.HarnessRevision), Available: r.Available != 0, Enabled: r.Enabled != 0, UpdatedAt: r.UpdatedAt}
+			h := agentuse.DeviceHarness{
+				DeviceID: r.DeviceID, UserID: r.UserID, Harness: r.Harness,
+				HarnessRevision: string(r.HarnessRevision), Available: r.Available != 0,
+				Scope: harnessScope(r.Shared), UpdatedAt: r.UpdatedAt,
+			}
 			if r.Version != nil {
 				h.Version = *r.Version
 			}

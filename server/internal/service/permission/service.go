@@ -20,17 +20,18 @@ import (
 )
 
 const (
-	Agent     = "agents"
-	Device    = "devices"
-	Asset     = "assets"
-	Page      = "pages"
-	Port      = "deviceports"
-	Namespace = "NamespaceMembers"
-	Person    = "User"
-	Viewer    = "viewer"
-	Use       = "user"
-	Editor    = "editor"
-	Owner     = "owner"
+	Agent         = "agents"
+	Device        = "devices"
+	DeviceHarness = "deviceharnesses"
+	Asset         = "assets"
+	Page          = "pages"
+	Port          = "deviceports"
+	Namespace     = "NamespaceMembers"
+	Person        = "User"
+	Viewer        = "viewer"
+	Use           = "user"
+	Editor        = "editor"
+	Owner         = "owner"
 )
 
 var ErrForbidden = errors.New("only the resource owner or namespace administrator can manage sharing")
@@ -49,7 +50,7 @@ type Resource struct {
 }
 
 func (r Resource) Manage(u sdk.User) bool {
-	return (u.IsAdmin() && r.Kind != Port) || (u.ID != "" && u.ID == r.Owner)
+	return (u.IsAdmin() && r.Kind != Port && r.Kind != DeviceHarness) || (u.ID != "" && u.ID == r.Owner)
 }
 
 func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id string) (Resource, error) {
@@ -184,6 +185,13 @@ func (s *Service) Replace(ctx context.Context, tx *gorm.DB, u sdk.User, r Resour
 
 func (s *Service) DeleteAccess(ctx context.Context, tx *gorm.DB, kind, id string) error {
 	return tx.Where("workspace_id=? AND resource_type=? AND resource_id=?", workspace.ID(ctx), kind, id).Delete(&models.ResourcePermission{}).Error
+}
+
+// DeleteAccessIn removes grants before the caller deletes a collection of
+// child resources. The result tells the caller whether any grants were removed.
+func (s *Service) DeleteAccessIn(ctx context.Context, tx *gorm.DB, kind string, ids *gorm.DB) (bool, error) {
+	result := tx.Where("workspace_id=? AND resource_type=? AND resource_id IN (?)", workspace.ID(ctx), kind, ids).Delete(&models.ResourcePermission{})
+	return result.RowsAffected > 0, result.Error
 }
 
 func (s *Service) RemoveMember(tx *gorm.DB, ns, user string) error {

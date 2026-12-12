@@ -20,7 +20,7 @@ agentuse harnesses
 agentuse ui --open
 ```
 
-回到 Server 管理页面，在设备上启用需要的 harness，再创建 Agent、发送消息。
+回到 Server 管理页面，在设备详情确认已检测到所需执行器，再创建 Agent、发送消息。执行器默认仅自己可用。
 
 设备页会显示 Client 上报的版本。支持远程升级的设备在线且有新版时，点击「升级到 …」即可下载安装并自动重连。运行中的会话会阻止重启，可以在会话结束后重试。未上报版本的旧版 Client 需先在目标电脑上手动更新一次。可从 Server 下载 `setup.sh`，执行 `bash setup.sh` 安装新版，再用 `bash setup.sh --service` 重启已注册的 Client。
 
@@ -190,7 +190,7 @@ agentuse harnesses [--config FILE] [--json] [--install ZIP]
 
 默认显示 harness 名称、命令路径和版本；未安装或禁用时显示对应状态。`--json` 输出探测结果数组。
 
-内置适配器随 Client 发布，安装或升级 Client 后即可探测。自定义适配器由已认证的 Server 按工作区分发，Client 会同步并上报实际版本。框架探测成功后，在设备页面启用所需框架。续接会话时沿用原适配器。 [执行框架服务](../platform/harnessService/readme.md)
+内置适配器随 Client 发布，安装或升级 Client 后即可探测。自定义适配器由已认证的 Server 按工作区分发，Client 会同步并上报实际版本。框架探测成功后，登记人即可使用，也可在设备详情逐项设置为「空间内公开」。续接会话时沿用原适配器。 [执行框架服务](../platform/harnessService/readme.md)
 
 联网设备的自定义适配器由工作区管理员在 **设置 → 运行框架** 上传。离线调试可用 `agentuse harnesses --install ./adapter.zip` 导入，或在配置目录下的 `harness/<name>/local/` 放置适配器。包需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
 

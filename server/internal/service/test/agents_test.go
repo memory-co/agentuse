@@ -63,7 +63,6 @@ func TestAgents(t *testing.T) {
 		t.Fatal("unreported harness accepted")
 	}
 	s.DeviceService.DeviceConnected(ctx, desktop, []deviceservice.ReportedHarness{{Name: "codex"}, {Name: "mine"}})
-	s.DeviceService.SetDeviceHarnessEnabled(ctx, alice, desktop.ID, "mine", true)
 	config.Manager.Harness = "mine"
 	if _, err := s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, ag.CurrentVersionID, config); err != nil {
 		t.Fatal(err)

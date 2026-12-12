@@ -75,9 +75,6 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 				return h.Harness == "codex" && h.Available
 			})
 	})
-	if _, err = c.SetDeviceHarness(ctx, user, d.ID, "codex", true); err != nil {
-		t.Fatal(err)
-	}
 	if _, err = c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "codex-live", AgentConfig: agentuse.AgentConfig{Name: "Codex live", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex"}}}}); err != nil {
 		t.Fatal(err)
 	}

@@ -80,9 +80,6 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 	e2eutil.Start(t, daemon)
 	waitOnline(t, c, user, device.ID, 3)
 	for _, name := range []string{"fake", "codex", "claude"} {
-		if _, err = c.SetDeviceHarness(ctx, user, device.ID, name, true); err != nil {
-			t.Fatal(err)
-		}
 		if _, err = c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "image-" + name, AgentConfig: sdk.AgentConfig{Name: "Image " + name, Manager: sdk.AgentRuntime{Harness: name, DeviceID: device.ID}, Executors: []sdk.AgentRuntime{{Harness: name, DeviceID: device.ID}}}}); err != nil {
 			t.Fatal(err)
 		}

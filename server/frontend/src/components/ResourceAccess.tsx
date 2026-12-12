@@ -62,7 +62,7 @@ function AccessDialog({ kind, owner, names, resource, value, onChange, close }: 
   const roles = (['viewer', 'user', 'editor'] as const).map(role => <option key={role} value={role}>{t(`access.${role}`)}</option>);
   return <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
     <DialogHeader>
-      <DialogTitle>{t('access.title')}</DialogTitle>
+      <DialogTitle>{t(kind === 'devices' ? 'devices.infoAccess' : 'access.title')}</DialogTitle>
       <DialogDescription>{t(`access.${kind}`)}</DialogDescription>
     </DialogHeader>
     {resource && query.isPending && <Loading />}

@@ -360,9 +360,6 @@ func checkPortResponse(t *testing.T, ctx context.Context, endpoint, host string,
 
 func runWhileProxyDown(t *testing.T, ctx context.Context, api *sdk.Client, deviceID string) {
 	t.Helper()
-	if _, err := api.SetDeviceHarness(ctx, "", deviceID, "claude", true); err != nil {
-		t.Fatal(err)
-	}
 	runtime := sdk.AgentRuntime{DeviceID: deviceID, Harness: "claude"}
 	agent, err := api.CreateAgent(ctx, "", sdk.CreateAgentRequest{ID: "resilient", AgentConfig: sdk.AgentConfig{Name: "Control", Manager: runtime, Executors: []sdk.AgentRuntime{runtime}}})
 	if err != nil {

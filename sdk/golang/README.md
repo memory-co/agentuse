@@ -15,8 +15,8 @@ uid := "u_10086"                                                                
 // 连接我的电脑：仅向设备所属用户展示 d.SetupCommand，供复制到目标电脑执行
 d, err := c.CreateDevice(ctx, uid, "my-laptop")
 
-// 电脑上线后打开 claude
-_, err = c.SetDeviceHarness(ctx, uid, d.ID, "claude", true)
+// 电脑上线后，确认可选的执行器。登记人默认可用。
+devices, err := c.ListRuntimeDevices(ctx, uid)
 
 // 建一个 agent,运行时是这台电脑上的 claude;以后 PublishAgentVersion 发布完整新配置，agent 身份不变
 runtime := agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}

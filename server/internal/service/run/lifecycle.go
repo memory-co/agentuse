@@ -15,6 +15,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // A stream already running on this device can keep its installed revision
@@ -31,7 +32,9 @@ func availableHarness(tx *gorm.DB, target database.TargetQuery) *gorm.DB {
 		Where("(rv.revision=h.harness_revision OR EXISTS (?))", previousRun)
 	return tx.Table("device_harnesses h").Select("1").
 		Where("h.device_id=? AND h.harness=?", gorm.Expr(target.Device), gorm.Expr(target.Harness)).
-		Where("h.available=1 AND h.enabled=1").
+		Joins("JOIN agents a ON a.workspace_id=h.workspace_id AND a.id=?", gorm.Expr(target.Key)).
+		Where("h.workspace_id=m.workspace_id AND h.available=1").
+		Where(permission.Allowed(tx, permission.DeviceHarness, "h", "user_id", clause.Column{Table: "a", Name: "user_id"}, permission.Use)).
 		Where("(NOT EXISTS (?) OR EXISTS (?))", registered, compatible)
 }
 

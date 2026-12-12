@@ -131,6 +131,26 @@ type ClientRelease struct {
 	Version string `json:"version"`
 }
 
+const (
+	HarnessPrivate   = "private"
+	HarnessNamespace = "namespace"
+)
+
+// RuntimeDevice intentionally omits device inventory, credentials and telemetry.
+type RuntimeDevice struct {
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	UserID    string           `json:"user_id"`
+	Status    string           `json:"status" enum:"pending,online,offline"`
+	Harnesses []RuntimeHarness `json:"harnesses" nullable:"false"`
+}
+
+type RuntimeHarness struct {
+	Harness   string `json:"harness"`
+	Available bool   `json:"available"`
+	Scope     string `json:"scope" enum:"private,namespace"`
+}
+
 type DeviceHarness struct {
 	HarnessRevision string   `json:"harness_revision"`
 	Capabilities    []string `json:"capabilities" nullable:"false"`
@@ -139,7 +159,7 @@ type DeviceHarness struct {
 	Harness         string   `json:"harness"`
 	Version         string   `json:"version"`
 	Available       bool     `json:"available"`
-	Enabled         bool     `json:"enabled"`
+	Scope           string   `json:"scope" enum:"private,namespace"`
 	UpdatedAt       int64    `json:"updated_at"`
 }
 

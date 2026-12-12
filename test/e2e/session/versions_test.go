@@ -62,9 +62,6 @@ func TestAgentAssetVersionsThroughClientInit(t *testing.T) {
 	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, cmd)
 	waitOnline(t, c, user, d.ID, 1)
-	if _, e = c.SetDeviceHarness(ctx, user, d.ID, "codex", true); e != nil {
-		t.Fatal(e)
-	}
 	skill, e := c.PublishAsset(ctx, user, "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(versionZIP(t, "skill-one")))
 	if e != nil {
 		t.Fatal(e)

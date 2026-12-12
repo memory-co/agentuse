@@ -338,7 +338,7 @@ func TestRoundDeliveryFailurePreservesLineageAndDeleteGuards(t *testing.T) {
 	if err := s.ConversationService.DeleteTree(ctx, f.u, f.parent.ID); !errors.Is(err, conversationservice.ErrConversationBusy) {
 		t.Fatal(err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, f.u, f.d.ID, f.coordinator.Manager.Harness, false); err != nil {
+	if _, err := s.DeviceService.DeviceConnected(ctx, f.d, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.result(t, f.executor.ID, "completed", "Need a decision; this round is finished")

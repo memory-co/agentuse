@@ -28,10 +28,10 @@
     <!-- 3 -->
     <rect x="384" y="64" width="155" height="150" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
     <circle cx="410" cy="90" r="14" fill="#6366f1"/><text x="410" y="95" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">3</text>
-    <text x="432" y="95" font-size="15" font-weight="600" fill="#0f172a">開 harness</text>
+    <text x="432" y="95" font-size="15" font-weight="600" fill="#0f172a">使用範圍</text>
     <text x="398" y="128">自動檢測本機的</text>
     <text x="398" y="148">claude / codex …</text>
-    <text x="398" y="168">逐個打開開關</text>
+    <text x="398" y="168">逐一設定共享範圍</text>
 
     <!-- 4 -->
     <rect x="561" y="64" width="155" height="150" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>

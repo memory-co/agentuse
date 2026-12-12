@@ -74,7 +74,7 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 - `GET /apis/agentuse.net/v1/namespaces/{namespace}/{resource}/{name}/access` 读取授权名单。
 - `PUT` 同一路径，发送 `{"access":[{"subject":{"kind":"User","name":"alice"},"role":"user"}]}` 替换名单，发送 `{"access":[]}` 取消共享。
-- 创建时默认仅所有者可用。`NamespaceMembers` 授权覆盖当前空间成员。普通资源的所有者和空间管理员可管理授权，端口授权仅设备登记人可以管理。
+- 创建时默认仅所有者可用。`NamespaceMembers` 授权覆盖当前空间成员。普通资源的所有者和空间管理员可管理授权，端口授权和执行器使用范围仅设备登记人可以管理。
 
 ## 设备与执行器
 
@@ -89,7 +89,8 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 | GET / PUT | `/devices/{id}/access` | 读取或替换授权 |
 | GET | `/devices/latest-release` | 查询最新正式 Client 版本 |
 | POST | `/devices/{id}/upgrade` | 请求在线设备通过 WebSocket 开始升级，返回 202 和升级状态 |
-| PUT | `/devices/{id}/harnesses/{harness}` | 用 `{"enabled":true}` 启用或关闭该设备的执行器 |
+| GET | `/devices/runtimes` | 按设备列出当前用户有权使用的执行器。仅返回设备 ID、名称、登记人 ID、在线状态和执行器名称、检测状态、使用范围 |
+| PUT | `/devices/{id}/harnesses/{harness}` | 登记人设置 `{"scope":"private"}` 或 `{"scope":"namespace"}`，返回更新后的设备 |
 | GET | `/deviceports` | 列出本人拥有或获授权的端口 |
 | GET / PUT | `/deviceports/{id}/access` | 读取或替换端口授权 |
 | GET | `/devices/{id}/ports` | 返回 `available` 和当前用户可见的 `ports` |
@@ -112,7 +113,9 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 
 Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书。业务 HTTP 使用短期输入或 run 票据。旧 `POST /api/client/register` 和 `GET /api/client/me` 返回 426。设备配置顺序见 [快速开始](../client/cli.md#接入-server)。
 
-创建设备时可传 `access`。仅查看可读取设备信息，可使用可为自己的智能体选择设备，可编辑还能修改设备名称和启停执行器。
+创建设备时可传 `access`，用于授权读取设备信息和监控数据。编辑者还可修改设备名称。
+
+每条 `harnesses[]` 记录的 `available` 表示本机检测结果，`scope` 默认 `private`，仅登记人可用。设为 `namespace` 后，本空间的所有成员都能将该执行器绑定到自己的智能体。更改使用范围须以登记人本人身份操作，不能由管理员代为设置。收回授权后，未派发的任务将等待重新授权。
 
 设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[设备服务](../platform/deviceService/readme.md)。
 
@@ -154,7 +157,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 `GET /apis/agentuse.net/v1/namespaces/{namespace}/agents` 可传入 URL 编码后的 `filters` 条件组，按创建人 `user_id`、使用范围 `access` 和执行器 `harness` 筛选。执行器只匹配查看者能读取的配置。保存、分享和更新条件见[视图服务](../platform/viewService/readme.md)。
 
-创建 Agent 前，先注册设备并在 Server 启用其执行器。以下请求让管理者和执行者使用同一台设备。
+创建 Agent 前，用 `GET /devices/runtimes` 选择有使用权限且 `available` 为真的执行器。以下请求让管理者和执行者使用同一台设备。
 
 ```json
 {

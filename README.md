@@ -23,7 +23,7 @@ agentuse 是一个可以自己部署的 agent 中间件。用户用**一行命�
 - **部署简单**:一个 `agentuse-server` 二进制，内嵌网页，默认使用一个 SQLite 文件，也可选择 MySQL 或 PostgreSQL，构建无需 CGO。
 - **方便嵌入**:Python / Node.js / Go 零依赖 SDK,带上网站自己的 user id 就能代表这个用户调用。
 
-<p align="center"><img src="designs/images/flow.svg" alt="使用流程：添加机器 → 一行命令安装 → 打开 harness → 建 agent → 开会话" width="860"></p>
+<p align="center"><img src="designs/images/flow.svg" alt="使用流程：添加机器 → 一行命令安装 → 设置执行器使用范围 → 建 agent → 开会话" width="860"></p>
 
 ## 独立 Harness CLI
 
@@ -89,11 +89,13 @@ helm upgrade --install agentuse \
 
 ### 2. 接入一台电脑
 
-在左侧打开「设备」，点击「添加设备」并复制注册命令。在要接入的电脑上打开终端，粘贴并运行。命令会从 Server 下载并运行 `setup.sh`。脚本会复用或安装 Client，然后注册设备并启动后台服务。设备在线后，打开设备详情查看并启用本机检测到的执行器。适配器和接入说明可在「设置 → 执行器」查看。
+在左侧打开「设备」，点击「添加设备」并复制注册命令。在要接入的电脑上打开终端，粘贴并运行。命令会从 Server 下载并运行 `setup.sh`。脚本会复用或安装 Client，然后注册设备并启动后台服务。设备在线后，打开设备详情查看本机检测到的执行器。适配器和接入说明可在「设置 → 执行器」查看。
 
-### 3. 选择开启哪些 harness
+### 3. 选择执行器的使用范围
 
-在设备下启用要用的 harness。到「Agent」创建 Agent，选择设备和 harness，再到「探索」选 Agent 并发起会话。进度和回复会实时显示。会话和问题可以分别创建，也可以一对一绑定。
+每个执行器默认「仅自己可用」。如需让其他空间成员在这台电脑上运行自己的智能体，在设备详情中将对应执行器设为「空间内公开」。
+
+到「Agent」创建 Agent，选择设备和 harness，再到「探索」选 Agent 并发起会话。进度和回复会实时显示。会话和问题可以分别创建，也可以一对一绑定。
 
 ### Workspace
 

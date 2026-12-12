@@ -2,10 +2,12 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
 )
 
 func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
@@ -17,7 +19,7 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	ownerAPI := sdk.New(e.ts.URL, ownerToken)
 	memberAPI := sdk.New(e.ts.URL, memberToken)
 	adminAPI := sdk.New(e.ts.URL, adminToken)
-	device := e.deviceWith(owner, "claude")
+	device := e.deviceWith(owner, "claude", "codex")
 	devicePath := "/api/devices/" + device.ID
 	checkStatus := func(token, method, path string, body any, want int) {
 		t.Helper()
@@ -58,16 +60,26 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 		if listed.SetupToken != "" || listed.SetupCommand != "" || listed.SetupServerPin != "" {
 			t.Fatal("shared device list returned registration credentials")
 		}
-		if listed.ID == device.ID && (len(listed.Harnesses) != 1 || !listed.Harnesses[0].Enabled) {
-			t.Fatal("shared device list is missing the enabled harness")
+		if listed.ID == device.ID && (len(listed.Harnesses) != 2 || listed.Harnesses[0].Scope != sdk.HarnessPrivate) {
+			t.Fatal("sharing device inventory changed runtime permissions")
 		}
 	}
 	checkStatus(memberToken, "PUT", devicePath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{}}, 404)
 	checkStatus(memberToken, "POST", devicePath+"/reset", nil, 404)
 	checkStatus(memberToken, "POST", devicePath+"/upgrade", nil, 404)
-	checkStatus(memberToken, "PUT", devicePath+"/harnesses/claude", toggleHarnessBody{Enabled: false}, 404)
+	checkStatus(memberToken, "PUT", devicePath+"/harnesses/claude", harnessScopeBody{Scope: sdk.HarnessNamespace}, 404)
 	checkStatus(memberToken, "DELETE", devicePath, nil, 404)
 
+	checkStatus(memberToken, "POST", "/api/agents", config, 400)
+	if _, err := adminAPI.SetDeviceHarnessScope(ctx, owner.ID, device.ID, "claude", sdk.HarnessNamespace); !sdk.IsStatus(err, http.StatusForbidden) {
+		t.Fatal("admin could impersonate the device owner to share a runtime", err)
+	}
+	if _, err := ownerAPI.SetDeviceHarnessScope(ctx, "", device.ID, "claude", sdk.HarnessNamespace); err != nil {
+		t.Fatal(err)
+	}
+	if changes := sub.Drain(); len(changes) != 1 || changes[0].ID != device.ID || len(outside.Drain()) != 0 {
+		t.Fatal("runtime sharing notification", changes)
+	}
 	other, err := adminAPI.CreateWorkspace(ctx, sdk.CreateWorkspaceRequest{Name: "Other workspace"})
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +90,9 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	}
 	if err := otherAPI.SetResourceAccess(ctx, "", "devices", device.ID, []sdk.AccessGrant{}); !sdk.IsStatus(err, http.StatusNotFound) {
 		t.Fatal("another workspace could change sharing", err)
+	}
+	if runtimes, err := otherAPI.ListRuntimeDevices(ctx, ""); err != nil || len(runtimes) != 0 {
+		t.Fatal("cross-namespace runtimes", runtimes, err)
 	}
 	agent, err := memberAPI.CreateAgent(ctx, "", config)
 	if err != nil {
@@ -100,13 +115,38 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	if changes := sub.Drain(); len(changes) != 1 || changes[0].ID != device.ID {
 		t.Fatal("revocation should refresh member device lists", changes)
 	}
+	// A shared installation can be selected without access to the host inventory.
+	checkStatus(memberToken, "GET", devicePath, nil, 404)
+	runtimes, err := memberAPI.ListRuntimeDevices(ctx, "")
+	if err != nil || len(runtimes) != 1 || runtimes[0].ID != device.ID || len(runtimes[0].Harnesses) != 1 || runtimes[0].Harnesses[0] != (sdk.RuntimeHarness{Harness: "claude", Available: true, Scope: sdk.HarnessNamespace}) {
+		t.Fatal("runtime picker", runtimes, err)
+	}
+	var raw []map[string]any
+	if r := e.req(memberToken, "GET", "/api/devices/runtimes", nil, &raw); r.StatusCode != 200 || len(raw) != 1 || len(raw[0]) != 5 {
+		t.Fatal("unexpected host data in runtime picker", raw)
+	}
+	if _, err := ownerAPI.SetDeviceHarnessScope(ctx, "", device.ID, "claude", sdk.HarnessPrivate); err != nil {
+		t.Fatal(err)
+	}
+	if runtimes, err = memberAPI.ListRuntimeDevices(ctx, ""); err != nil || len(runtimes) != 0 {
+		t.Fatal("revocation did not remove runtime", runtimes, err)
+	}
+	if _, err = e.st.RunService.DispatchMessage(ctx, device); !errors.Is(err, database.ErrNotFound) {
+		t.Fatal("revoked runtime still dispatched", err)
+	}
 	threadPath := "/api/conversations/" + thread.Conversation.ID
 	checkStatus(memberToken, "POST", threadPath+"/messages", sdk.MessageRequest{Prompt: "Blocked", ToAgentIDs: []string{agent.ID}}, 400)
+	if _, err := ownerAPI.SetDeviceHarnessScope(ctx, "", device.ID, "claude", sdk.HarnessNamespace); err != nil {
+		t.Fatal(err)
+	}
 	input, err := e.st.RunService.DispatchMessage(ctx, device)
 	if err != nil || input.AgentID != agent.ID || input.ConversationID != thread.Conversation.ID || input.Access == nil {
-		t.Fatal("task queued before revocation did not dispatch to the device", err)
+		t.Fatal("re-sharing did not release queued work", err)
 	}
 	checkStatus(input.Access.Token, "GET", threadPath, nil, 200)
 	checkStatus(ownerToken, "GET", threadPath, nil, 200)
+	if _, err := ownerAPI.SetDeviceHarnessScope(ctx, "", device.ID, "claude", sdk.HarnessPrivate); err != nil {
+		t.Fatal(err)
+	}
 	checkStatus(memberToken, "POST", threadPath+"/messages", sdk.MessageRequest{Prompt: "Shared Agent", ToAgentIDs: []string{ownSharedAgent.ID}}, 201)
 }

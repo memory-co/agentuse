@@ -3,13 +3,16 @@ package test
 import (
 	"context"
 	"errors"
-	"github.com/memory-co/agentuse/internal/securews"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/memory-co/agentuse/internal/securews"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func TestDeviceSetup(t *testing.T) {
@@ -75,7 +78,7 @@ func TestDeviceStatus(t *testing.T) {
 	if err != nil || got.Status != agentuse.DeviceOnline || got.LastSeenAt == nil || len(got.Harnesses) != 2 {
 		t.Fatalf("online: %v %+v", err, got)
 	}
-	if h := got.Harnesses[0]; h.Harness != "claude" || !h.Available || !h.Enabled || h.UserID != alice.ID {
+	if h := got.Harnesses[0]; h.Harness != "claude" || !h.Available || h.Scope != agentuse.HarnessPrivate || h.UserID != alice.ID {
 		t.Fatalf("reported harness: %+v", h)
 	}
 	if _, err := s.DeviceService.GetDevice(ctx, bob, d.ID); !errors.Is(err, database.ErrNotFound) {
@@ -91,20 +94,23 @@ func TestDeviceStatus(t *testing.T) {
 		t.Fatalf("admin list: %+v", l)
 	}
 
-	// 开关：只能开自己的、上报过的
-	if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, bob, d.ID, "claude", true); !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("bob toggles: %v", err)
+	// 仅登记人可以共享已上报的执行器。
+	if err := s.DeviceService.SetDeviceHarnessScope(ctx, bob, d.ID, "claude", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("bob shares: %v", err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, alice, d.ID, "ghost", true); !errors.Is(err, database.ErrNotFound) {
+	if err := s.DeviceService.SetDeviceHarnessScope(ctx, alice, d.ID, "ghost", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("unreported harness: %v", err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, root, d.ID, "codex", true); err != nil {
+	if err := s.DeviceService.SetDeviceHarnessScope(ctx, root, d.ID, "codex", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
+		t.Fatal("admin shared another member's runtime", err)
+	}
+	if err := s.DeviceService.SetDeviceHarnessScope(ctx, alice, d.ID, "codex", agentuse.HarnessNamespace); err != nil {
 		t.Fatal(err)
 	}
-	// 重连少报了 claude:标不可用，codex 的 enabled 保留
+	// 重连少报了 claude:标不可用，保留 codex 的共享权限
 	s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex", Version: "2"}})
 	got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID)
-	if got.Harnesses[0].Available || !got.Harnesses[1].Available || !got.Harnesses[1].Enabled || got.Harnesses[1].Version != "2" {
+	if got.Harnesses[0].Available || !got.Harnesses[1].Available || got.Harnesses[1].Scope != agentuse.HarnessNamespace || got.Harnesses[1].Version != "2" {
 		t.Fatalf("after reconnect: %+v", got.Harnesses)
 	}
 
@@ -136,7 +142,7 @@ func TestDeviceStatus(t *testing.T) {
 	}
 }
 
-func TestDeviceReportsKeepUserEnablementAndCapabilities(t *testing.T) {
+func TestDeviceReportsKeepScopeAndCapabilities(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
 	report := []deviceservice.ReportedHarness{{Name: a.Manager.Harness, Version: "2", Revision: "package-v2", Capabilities: []string{"file.read", "file.write", "file.read"}}}
@@ -148,19 +154,53 @@ func TestDeviceReportsKeepUserEnablementAndCapabilities(t *testing.T) {
 		t.Fatal(current, err)
 	}
 	h := current.Harnesses[0]
-	if !h.Enabled || !h.Available || h.HarnessRevision != "package-v2" || len(h.Capabilities) != 2 {
+	if h.Scope != agentuse.HarnessPrivate || !h.Available || h.HarnessRevision != "package-v2" || len(h.Capabilities) != 2 {
 		t.Fatal("report lost user settings or metadata", h)
 	}
-	if err = s.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, a.Manager.Harness, false); err != nil {
+	if err = s.DeviceService.SetDeviceHarnessScope(ctx, u, d.ID, a.Manager.Harness, agentuse.HarnessNamespace); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.DeviceService.DeviceConnected(ctx, d, report); err != nil {
 		t.Fatal(err)
 	}
 	current, err = s.DeviceService.GetDevice(ctx, u, d.ID)
-	if err != nil || current.Harnesses[0].Enabled {
-		t.Fatal("heartbeat enabled a disabled harness", current, err)
+	if err != nil || current.Harnesses[0].Scope != agentuse.HarnessNamespace {
+		t.Fatal("reconnect lost namespace grant", current, err)
 	}
+}
+
+func TestDeviceHarnessGrantsFollowInstallation(t *testing.T) {
+	s, u, d, a := runFixture(t)
+	ctx := t.Context()
+	name := a.Manager.Harness
+	second := registered(t, s, u, "second", name)
+	for _, device := range []agentuse.Device{d, second} {
+		if err := s.DeviceService.SetDeviceHarnessScope(ctx, u, device.ID, name, agentuse.HarnessNamespace); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int64) {
+		t.Helper()
+		var count int64
+		if err := s.DB.Model(&models.ResourcePermission{}).Where("resource_type=? AND subject_type=? AND role=?", permission.DeviceHarness, permission.Namespace, permission.Use).Count(&count).Error; err != nil || count != want {
+			t.Fatal("installation grants", count, err)
+		}
+	}
+	check(2)
+	if _, err := s.DeviceService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	if err := s.DeviceService.CheckRuntime(ctx, s.DB, u.ID, d.ID, name); !errors.Is(err, deviceservice.ErrRuntimeUnavailable) {
+		t.Fatal("reset left runtime available", err)
+	}
+	if err := s.DeviceService.CheckRuntime(ctx, s.DB, u.ID, second.ID, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeviceService.DeleteDevice(ctx, u, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
 }
 
 func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {

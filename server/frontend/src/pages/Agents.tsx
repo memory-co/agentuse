@@ -15,11 +15,11 @@ import { RuntimePicker, type RuntimeOptions } from '@/components/RuntimePicker';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
 import { canUseInNamespace, canUse, type Grant } from '@/services/permissions';
-import type { Agent, AgentVersion, User, Device, AssetRef } from '@/lib/types';
+import type { Agent, AgentVersion, User, RuntimeDevice, AssetRef } from '@/lib/types';
 import { useLocale, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useAgent, useAgents, useAgentVersions, useRecentAgentRuns, useDeleteAgent, useSaveAgent, type AgentRuntime } from '@/services/agents';
-import { useDevices } from '@/services/devices';
+import { useRuntimeDevices } from '@/services/devices';
 import { useAssets, useAssetVersions, type Asset } from '@/services/assets';
 
 let runtimeRowID = 0;
@@ -81,7 +81,7 @@ function RecentRuns({ agentID }: { agentID: string }) {
   </aside>;
 }
 
-function AgentOverview({ agent, devices }: { agent: Agent; devices?: Device[] }) {
+function AgentOverview({ agent, devices }: { agent: Agent; devices?: RuntimeDevice[] }) {
   const t = useT();
   const assets = useAssets();
   const runtimeName = (runtime: AgentRuntime) => [
@@ -119,7 +119,10 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
   const assets = useAssets();
   const form = draft?.form ?? latestForm;
   const owner = agent?.user_id ?? userID;
-  const options = { userID, names, devices: devices?.filter(d => userID === owner ? canUse(d) : d.user_id === owner || canUseInNamespace(d)) };
+  // The picker API already checks the editor. A new binding must also be usable by the agent owner.
+  const options = { userID, names, devices: userID === owner ? devices : devices?.map(d => ({
+    ...d, harnesses: d.harnesses.filter(h => h.scope === 'namespace'),
+  })).filter(d => d.harnesses.length) };
   const busy = save.isPending || remove.isPending;
   const canSubmit = (!agent || !!draft) && !!form.name.trim() && !!form.manager.harness
     && form.executors.length > 0 && form.executors.every(row => row.harness) && !busy && !assets.isPending;
@@ -275,7 +278,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
   const agent = detail.data;
   const canManage = me.role === 'admin' || agent?.user_id === me.id;
   const people = useFilterPeople(me);
-  const devices = useDevices();
+  const devices = useRuntimeDevices();
   const [creating, setCreating] = useState(false);
   const harnesses = new Set([
     ...rows.flatMap(agentHarnesses),

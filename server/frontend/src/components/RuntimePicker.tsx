@@ -1,34 +1,15 @@
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CliIcon, cliName } from '@/components/CliIcon';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/lib/i18n';
-import type { Device } from '@/lib/types';
+import type { RuntimeDevice } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-type Harness = Device['harnesses'][number];
 type Runtime = { device_id: string; harness: string };
-export type RuntimeOptions = { devices?: Device[]; names: Map<string, string>; userID: string };
-
-const selectable = (cli: Harness) => cli.available && cli.enabled;
-// Match adapterarchive.Name: the Client reports the claudecode adapter as "claude".
-const adapterID = (id: string) => id === 'claude' ? 'claudecode' : id;
-const displayNames = new Map([
-  ['agy', 'Antigravity'], ['claudecode', 'Claude Code'], ['codex', 'Codex'], ['pi', 'Pi'],
-]);
-const cliName = (id: string) => displayNames.get(adapterID(id)) ?? id;
-const icons = import.meta.glob<string>('../../../../harnessctl/harness/*/icon.svg', {
-  eager: true, query: '?url', import: 'default',
-});
-
-function CliIcon({ id }: { id: string }) {
-  const src = icons[`../../../../harnessctl/harness/${adapterID(id)}/icon.svg`];
-  return <span aria-hidden="true" title={cliName(id)} className="inline-grid size-[1.15em] shrink-0 place-items-center">
-    {src ? <img src={src} alt="" className="size-full object-contain" />
-      : <span className="grid size-full place-items-center rounded-[3px] bg-secondary font-mono text-[0.8em] leading-none font-semibold uppercase">{Array.from(id)[0]}</span>}
-  </span>;
-}
+export type RuntimeOptions = { devices?: RuntimeDevice[]; names: Map<string, string>; userID: string };
 
 // Keep the distinguishing suffix of generated hostnames visible, even on phones.
 function DeviceName({ name }: { name: string }) {
@@ -38,9 +19,9 @@ function DeviceName({ name }: { name: string }) {
   </span>;
 }
 
-function OnlineCount({ device }: { device: Device }) {
+function OnlineCount({ device }: { device: RuntimeDevice }) {
   const t = useT();
-  const online = device.status === 'online' ? device.harnesses.filter(selectable).length : 0;
+  const online = device.status === 'online' ? device.harnesses.filter(h => h.available).length : 0;
   return <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
     {online}/{device.harnesses.length} {t('devices.status.online')}
   </span>;
@@ -62,7 +43,7 @@ export function RuntimePicker({ options, value, label, onChange }: {
   const [deviceID, setDeviceID] = useState('');
   const selected = devices?.find(d => d.id === value.device_id);
   const device = devices?.find(d => d.id === deviceID);
-  const stale = !!value.device_id && !!devices && !selected?.harnesses.some(h => h.harness === value.harness && selectable(h));
+  const stale = !!value.device_id && !!devices && !selected?.harnesses.some(h => h.harness === value.harness && h.available);
   const online = !stale && selected?.status === 'online';
   const status = stale ? t('agents.unavailableHint') : t(online ? 'devices.status.online' : 'devices.status.offline');
   const title = value.device_id ? `${cliName(value.harness)} · ${selected?.name || value.device_id} · ${status}` : t('agents.pickRuntime');
@@ -105,9 +86,9 @@ export function RuntimePicker({ options, value, label, onChange }: {
         <div className="p-1">
           {device.harnesses.map(cli => {
             const active = value.device_id === device.id && value.harness === cli.harness;
-            const live = device.status === 'online' && selectable(cli);
-            const state = t(!cli.available ? 'agents.notDetected' : !cli.enabled ? 'devices.disabled' : live ? 'devices.status.online' : 'devices.status.offline');
-            return <button type="button" key={cli.harness} className={rowStyle} disabled={!selectable(cli)} aria-pressed={active}
+            const live = device.status === 'online' && cli.available;
+            const state = t(!cli.available ? 'agents.notDetected' : live ? 'devices.status.online' : 'devices.status.offline');
+            return <button type="button" key={cli.harness} className={rowStyle} disabled={!cli.available} aria-pressed={active}
               onClick={() => {
                 if (!active) onChange({ device_id: device.id, harness: cli.harness });
                 setSide(null);
@@ -130,24 +111,24 @@ export function RuntimePicker({ options, value, label, onChange }: {
         <div className="p-1">
           {visible?.map(d => {
             const owner = names.get(d.user_id) ?? d.user_id;
-            return <button key={d.id} type="button" className={rowStyle} disabled={!d.harnesses.length}
+            return <button key={d.id} type="button" className={rowStyle}
               aria-current={d.id === value.device_id || undefined} onClick={() => setDeviceID(d.id)}>
               <span className="block min-w-0 flex-1 space-y-0.5">
                 <span className="block font-medium"><DeviceName name={d.name || d.id} /></span>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-full bg-secondary text-[10px]">{Array.from(owner)[0]}</span>
                   <span className="truncate" title={owner}>{owner}</span>
-                  {d.harnesses.length > 0 && <span aria-hidden>·</span>}
+                  <span aria-hidden>·</span>
                   {d.harnesses.slice(0, 4).map(h => <CliIcon key={h.harness} id={h.harness} />)}
                   {d.harnesses.length > 4 && <span>+{d.harnesses.length - 4}</span>}
                 </span>
               </span>
-              {d.harnesses.length ? <OnlineCount device={d} /> : <span className="text-xs">{t(`devices.status.${d.status}`)}</span>}
+              <OnlineCount device={d} />
               {d.id === value.device_id && <Check className="size-4 shrink-0 text-muted-foreground" />}
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </button>;
           })}
-          {!visible?.some(d => d.harnesses.some(selectable)) &&
+          {!visible?.some(d => d.harnesses.some(h => h.available)) &&
             <p className="p-2 text-sm text-muted-foreground">{t(scope === 'mine' ? 'agents.noMine' : 'agents.noRuntimes')}</p>}
         </div>
       </>}

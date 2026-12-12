@@ -70,9 +70,6 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 			return err == nil && len(devices) == 1 && devices[0].ID == scope.device && devices[0].WorkspaceID == scope.id &&
 				devices[0].Status == "online" && slices.ContainsFunc(devices[0].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == scope.harness && h.Available })
 		})
-		if _, err := scope.client.SetDeviceHarness(ctx, "", scope.device, scope.harness, true); err != nil {
-			t.Fatal(err)
-		}
 		skill, err := scope.client.PublishAsset(ctx, "", "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(versionZIP(t, scope.id)))
 		if err != nil || skill.WorkspaceID != scope.id {
 			t.Fatal(skill, err)

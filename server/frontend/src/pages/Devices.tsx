@@ -1,6 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { ArrowUpCircle, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowUpCircle, LockKeyhole, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
+import { CliIcon } from '@/components/CliIcon';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
 import { useFilterPeople } from '@/services/users';
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
 import { DeviceMetrics, DeviceUsageSummary } from './DeviceMetrics';
 import { DevicePorts, SharedPorts } from './DevicePorts';
@@ -16,7 +16,7 @@ import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAcc
 import { type Grant } from '@/services/permissions';
 import {
   canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevice, useDevices,
-  useResetDevice, useSetDeviceHarness, useUpgradeDevice,
+  useResetDevice, useSetDeviceHarnessScope, useUpgradeDevice,
 } from '@/services/devices';
 import type { Device, User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
@@ -124,7 +124,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
               <Input placeholder={t('devices.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
             </label>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span>{t('access.title')}</span>
+              <span>{t('devices.infoAccess')}</span>
               <ResourceAccess kind="devices" owner={me.id} names={people.names} value={access} onChange={setAccess} />
             </div>
             {add.isError && <ErrorState error={add.error} />}
@@ -161,12 +161,10 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
   const del = useDeleteDevice(d.id);
   const reset = useResetDevice(d.id, onSetup);
   const upgrade = useUpgradeDevice(d.id);
-  const toggle = useSetDeviceHarness(d.id);
+  const setScope = useSetDeviceHarnessScope(d.id);
   const canManage = canManageDevice(me, d);
-  const canEdit = canManage || d.access_role === 'editor';
-  const setHarnessEnabled = (harness: string, enabled: boolean) => toggle.mutate({ harness, enabled }, {
-    onSuccess: () => toast.success(enabled ? t('devices.enabled') : t('devices.disabled')),
-  });
+  const owner = d.user_id === me.id;
+  const scopes = { private: t('devices.harnessPrivate'), namespace: t('devices.harnessNamespace') };
   const tone = TONE[d.status] || 'muted';
   const label = d.status in TONE ? t(`devices.status.${d.status}`) : d.status;
   const meta = [d.id, me.role === 'admin' && d.user_id !== me.id && t('devices.metaUser', { id: d.user_id }), d.last_seen_at && t('devices.metaSeen', { at: fmtTime(d.last_seen_at) })].filter(Boolean).join(' · ');
@@ -197,7 +195,6 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       {reset.isError && <ErrorState error={reset.error} />}
       {upgrade.isError && <ErrorState error={upgrade.error} />}
       {del.isError && <ErrorState error={del.error} />}
-      {toggle.isError && <ErrorState error={toggle.error} />}
       {d.status !== 'pending' && <dl className="mb-4 grid grid-cols-1 gap-4 border-b pb-4 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
         <div>
           <dt className="mb-1 text-xs text-muted-foreground">{t('devices.hostname')}</dt>
@@ -222,7 +219,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       </dl>}
       {d.status !== 'pending' && <DeviceMetrics device={d} />}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="font-medium">{t('access.title')}</span>
+        <span className="font-medium">{t('devices.infoAccess')}</span>
         {canManage ? <ResourceAccess kind="devices" owner={d.user_id} names={names} resource={d} /> : <RoleLabel resource={d} />}
       </div>
       {canManage && releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-sm text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
@@ -240,13 +237,30 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
         </div>
         <CopyBlock text={setupCommand} copyLabel={t('devices.copySetup')} />
       </div> : canManage && <p className="text-sm text-muted-foreground">{t('devices.awaitImport')}</p> : d.harnesses.length ? <div>
-        {canEdit && <p className="mb-2 text-sm text-muted-foreground">{t('devices.pickHarnesses')}</p>}
+        <h3 className="text-sm font-medium">{t('devices.harnessAccess')}</h3>
+        {owner && <p className="mt-1 mb-2 text-xs text-muted-foreground">{t('devices.harnessHint')}</p>}
+        {setScope.isError && <ErrorState error={setScope.error} />}
         <div className="divide-y">
-          {d.harnesses.map(a => <label key={a.harness} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-            <Switch checked={a.enabled} disabled={!canEdit || !a.available || toggle.isPending} onCheckedChange={enabled => setHarnessEnabled(a.harness, enabled)} />
-            <span className="font-medium">{a.harness}</span>
-            <span className="min-w-0 break-words text-xs text-muted-foreground">{a.version}{!a.available && t('devices.notDetected')}</span>
-          </label>)}
+          {d.harnesses.map(h => <div key={h.harness} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5 text-sm">
+            <div className="flex min-w-0 items-center gap-2">
+              <CliIcon id={h.harness} />
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="font-medium">{h.harness}</span>
+                {h.version && <span className="ml-2 text-xs text-muted-foreground">{h.version}</span>}
+                {!h.available && <span className="text-xs text-muted-foreground">{t('devices.notDetected')}</span>}
+              </div>
+            </div>
+            {owner ? <Select items={scopes} value={h.scope} disabled={setScope.isPending}
+              onValueChange={scope => { if (scope && scope !== h.scope) setScope.mutate({ harness: h.harness, scope }); }}>
+              <SelectTrigger size="sm" aria-label={t('devices.harnessScope', { name: h.harness })}>
+                {h.scope === 'private' ? <LockKeyhole /> : <Users />}<SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="private">{scopes.private}</SelectItem>
+                <SelectItem value="namespace">{scopes.namespace}</SelectItem>
+              </SelectContent>
+            </Select> : <span className="text-xs text-muted-foreground">{h.scope === 'private' ? t('access.private') : scopes.namespace}</span>}
+          </div>)}
         </div>
       </div> : <p className="text-sm text-muted-foreground">{t('devices.noHarnesses')}</p>}
     </CardContent>

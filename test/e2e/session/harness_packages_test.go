@@ -110,9 +110,6 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 		})
 	}
 	waitForRelease(versions[0])
-	if _, err := admin.SetDeviceHarness(ctx, "", device.ID, "fake", true); err != nil {
-		t.Fatal(err)
-	}
 	agent, err := admin.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "Managed", Manager: agentuse.AgentRuntime{DeviceID: device.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: device.ID, Harness: "fake"}}}})
 	if err != nil {
 		t.Fatal(err)

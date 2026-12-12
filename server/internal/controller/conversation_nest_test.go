@@ -35,9 +35,6 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		if _, err = e.st.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex"}}); err != nil {
 			t.Fatal(err)
 		}
-		if err = e.st.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, "codex", true); err != nil {
-			t.Fatal(err)
-		}
 		return d, sdk.New(e.ts.URL, key)
 	}
 	d, parentClient := device("coordinator")

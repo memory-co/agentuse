@@ -17,8 +17,8 @@ uid = "u_10086"  # 网站自己的 user id,每次调用直接传
 # 连接我的电脑：仅向设备所属用户展示 d["setup_command"]，供复制到目标电脑执行
 d = agentuse.create_device(uid, "my-laptop")
 
-# 电脑上线后打开 claude
-agentuse.set_device_harness(uid, d["id"], "claude", True)
+# 电脑上线后，确认可选的执行器。登记人默认可用。
+devices = agentuse.list_runtime_devices(uid)
 
 # 建一个 agent,运行时是这台电脑上的 claude;以后 publish_agent_version 发布完整新配置，agent 身份不变
 runtime = {"device_id": d["id"], "harness": "claude"}

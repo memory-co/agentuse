@@ -54,9 +54,6 @@ func TestSkillAssetAndAssignedDeviceDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = e.st.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, "codex", true); err != nil {
-		t.Fatal(err)
-	}
 	device := agentuse.New(e.ts.URL, key)
 	if _, err = device.DownloadAssetVersion(ctx, "", skill.ID, skill.CurrentVersion); !agentuse.IsStatus(err, 401) {
 		t.Fatal("unassigned package downloaded", err)

@@ -5,6 +5,7 @@ import (
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func (s *Service) DeleteDevice(ctx context.Context, u agentuse.User, id string) error {
@@ -23,22 +24,29 @@ func (s *Service) ResetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err == nil {
 		s.Notifier.Disconnect(d.ID)
 		s.ConversationService.NotifyDeviceConversations(ctx, d.ID)
-		s.publishChange(d)
 	}
 	return d, err
 }
 
-func (s *Service) SetDeviceHarnessEnabled(ctx context.Context, u agentuse.User, id, harness string, enabled bool) error {
-	if err := s.setDeviceHarnessEnabled(ctx, u, id, harness, enabled); err != nil {
-		return err
-	}
-	d, err := s.VisibleDevice(ctx, u, id)
+func (s *Service) SetDeviceHarnessScope(ctx context.Context, u agentuse.User, id, harness, scope string) error {
+	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
 	}
-	s.publishChange(d)
-	if enabled {
-		s.Notifier.KickUser(d.UserID)
+	defer tx.Rollback()
+	changed, err := s.setHarnessScope(ctx, tx, u, id, harness, scope)
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit().Error; err != nil {
+		return err
+	}
+	if changed {
+		// Both sharing and revocation change the namespace runtime picker.
+		s.Permissions.Publish(ctx, permission.Resource{Kind: permission.Device, ID: id, Owner: u.ID}, namespaceUse())
+		if scope == agentuse.HarnessNamespace {
+			s.Notifier.KickUser(u.ID)
+		}
 	}
 	return nil
 }

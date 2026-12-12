@@ -66,9 +66,6 @@ func TestServerSecuritySurvivesFreshLocalDirectory(t *testing.T) {
 	if err := channel.Read(ctx, &ack); err != nil || ack.Status != protocol.AckOK {
 		t.Fatal("heartbeat failed", err)
 	}
-	if _, err := admin.SetDeviceHarness(ctx, "", device.ID, "claude", true); err != nil {
-		t.Fatal(err)
-	}
 	agent, err := admin.CreateAgent(ctx, "", sdk.CreateAgentRequest{AgentConfig: sdk.AgentConfig{Name: "Persistent Agent", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)

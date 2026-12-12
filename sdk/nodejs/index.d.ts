@@ -38,6 +38,11 @@ export interface Agent extends AccessInfo {
   updated_at: number;
 }
 
+export type HarnessScope = "private" | "namespace";
+export interface RuntimeDevice extends Pick<Device, "id" | "name" | "user_id" | "status"> {
+  harnesses: Pick<DeviceHarness, "harness" | "available" | "scope">[];
+}
+
 export interface DeviceHarness {
   harness_revision: string;
   capabilities: string[];
@@ -46,7 +51,7 @@ export interface DeviceHarness {
   harness: string;
   version?: string;
   available: boolean;
-  enabled: boolean;
+  scope: HarnessScope;
   updated_at: number;
 }
 
@@ -196,7 +201,8 @@ export declare class Client {
   getResourceAccess(user: UserId, resource: AccessResource, id: string): Promise<AccessGrant[]>;
   setResourceAccess(user: UserId, resource: AccessResource, id: string, access: AccessGrant[]): Promise<void>;
   resetDevice(user: UserId, deviceId: string): Promise<Device>;
-  setDeviceHarness(user: UserId, deviceId: string, harness: string, enabled: boolean): Promise<Device>;
+  listRuntimeDevices(user: UserId): Promise<RuntimeDevice[]>;
+  setDeviceHarnessScope(user: UserId, deviceId: string, harness: string, scope: HarnessScope): Promise<Device>;
   deleteDevice(user: UserId, deviceId: string): Promise<void>;
 
   listConversations(user: UserId): Promise<Conversation[]>;

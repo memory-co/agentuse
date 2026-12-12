@@ -1130,8 +1130,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 启用或禁用设备的 harness */
-        put: operations["toggle-device-harness"];
+        /** 设置设备执行器的使用范围 */
+        put: operations["set-device-harness-scope"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1235,6 +1235,23 @@ export interface paths {
         };
         /** 查询最新 Client 正式版本 */
         get: operations["latest-client-release"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出可用于配置智能体的设备及执行器，不含设备详情 */
+        get: operations["list-runtime-devices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3246,8 +3263,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 启用或禁用设备的 harness */
-        put: operations["workspace-toggle-device-harness"];
+        /** 设置设备执行器的使用范围 */
+        put: operations["workspace-set-device-harness-scope"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3421,6 +3438,23 @@ export interface paths {
         put?: never;
         /** 生成一次性预览启动页 */
         post: operations["open-device-preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/devices/runtimes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出可用于配置智能体的设备及执行器，不含设备详情 */
+        get: operations["workspace-list-runtime-devices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4789,9 +4823,10 @@ export interface components {
             available: boolean;
             capabilities: string[];
             device_id: string;
-            enabled: boolean;
             harness: string;
             harness_revision: string;
+            /** @enum {string} */
+            scope: "private" | "namespace";
             /** Format: int64 */
             updated_at: number;
             user_id: string;
@@ -4932,6 +4967,13 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
             version: string;
+        };
+        HarnessScopeBody: {
+            /**
+             * @description 仅设备登记人可用，或向当前空间所有成员公开
+             * @enum {string}
+             */
+            scope: "private" | "namespace";
         };
         InboxEntry: {
             conversation: components["schemas"]["Conversation"];
@@ -5381,6 +5423,20 @@ export interface components {
             message_id: string;
             run_id: string;
         };
+        RuntimeDevice: {
+            harnesses: components["schemas"]["RuntimeHarness"][];
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "pending" | "online" | "offline";
+            user_id: string;
+        };
+        RuntimeHarness: {
+            available: boolean;
+            harness: string;
+            /** @enum {string} */
+            scope: "private" | "namespace";
+        };
         RunUsage: {
             /**
              * Format: int64
@@ -5469,10 +5525,6 @@ export interface components {
             /** Format: int64 */
             offset: number;
             text: string;
-        };
-        ToggleHarnessBody: {
-            /** @description 是否允许向该设备的 harness 投递消息 */
-            enabled: boolean;
         };
         TokenActivity: {
             /** Format: int64 */
@@ -12554,13 +12606,10 @@ export interface operations {
             };
         };
     };
-    "toggle-device-harness": {
+    "set-device-harness-scope": {
         parameters: {
             query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
+            header?: never;
             path: {
                 harness: string;
                 id: string;
@@ -12569,7 +12618,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ToggleHarnessBody"];
+                "application/json": components["schemas"]["HarnessScopeBody"];
             };
         };
         responses: {
@@ -13203,6 +13252,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientRelease"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "list-runtime-devices": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeDevice"][];
                 };
             };
             /** @description Bad Request */
@@ -25518,13 +25644,10 @@ export interface operations {
             };
         };
     };
-    "workspace-toggle-device-harness": {
+    "workspace-set-device-harness-scope": {
         parameters: {
             query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
+            header?: never;
             path: {
                 harness: string;
                 id: string;
@@ -25534,7 +25657,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ToggleHarnessBody"];
+                "application/json": components["schemas"]["HarnessScopeBody"];
             };
         };
         responses: {
@@ -26485,6 +26608,85 @@ export interface operations {
                 };
                 content: {
                     "text/html": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-list-runtime-devices": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeDevice"][];
                 };
             };
             /** @description Bad Request */

@@ -73,7 +73,12 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	if _, err = managedDevice(ctx, tx, u, id); err != nil {
+	device, err := managedDevice(ctx, tx, u, id)
+	if err != nil {
+		return agentuse.Device{}, err
+	}
+	shared, err := s.clearHarnesses(ctx, tx, id)
+	if err != nil {
 		return agentuse.Device{}, err
 	}
 	if err := s.clearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
@@ -97,6 +102,11 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	}
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Device{}, err
+	}
+	if shared {
+		s.Permissions.Publish(ctx, deviceResource(device), namespaceUse())
+	} else {
+		s.publishChange(device)
 	}
 	d, err := s.GetDevice(ctx, u, id)
 	if err == nil {
@@ -158,7 +168,7 @@ func (s *Service) GetDevice(ctx context.Context, u agentuse.User, id string) (ag
 	return d, nil
 }
 
-// ListDevices includes devices that members can select for their Agents.
+// ListDevices returns the device inventory visible to this member.
 func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.Device, error) {
 	return s.VisibleDevices(ctx, u, "", nil)
 }
@@ -255,7 +265,8 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 		return err
 	}
 
-	if err := tx.Delete(&models.DeviceHarness{}, "device_id=?", d.ID).Error; err != nil {
+	shared, err := s.clearHarnesses(ctx, tx, d.ID)
+	if err != nil {
 		return err
 	}
 	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
@@ -276,6 +287,9 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	}
 	if err = tx.Commit().Error; err != nil {
 		return err
+	}
+	if shared {
+		grants = append(grants, namespaceUse()...)
 	}
 	s.Permissions.Publish(ctx, deviceResource(*d), grants)
 	return nil
@@ -329,7 +343,7 @@ func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
 }
 
 // DeviceConnected 处理 device 连上:标在线，按上报更新 device_harnesses。
-// 上报里有的标 available=1 并保留原来的 enabled;没上报的标 available=0。
+// 重连只更新检测结果，保留每个执行器的权限标识。
 // 这里只记录设备探测结果。执行框架服务管理适配器包和工作区版本选择。
 func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, reported []ReportedHarness, caps ...[]string) (ignored []string, err error) {
 	tx, err := database.Begin(ctx, s.DB)
@@ -337,6 +351,11 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		return nil, err
 	}
 	defer tx.Rollback()
+	var refreshed models.Device
+	if err := tx.Select("workspace_id,user_id").Take(&refreshed, "id=? AND workspace_id=?", d.ID, workspace.ID(ctx)).Error; err != nil {
+		return nil, database.RecordError(err)
+	}
+	d.WorkspaceID, d.UserID = refreshed.WorkspaceID, refreshed.UserID
 	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
 		return nil, err
 	}
@@ -369,19 +388,21 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 			return nil, err
 		}
 		encoded, _ := json.Marshal(capabilities)
-		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "device_id"}, {Name: "harness"}}, DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"})}).Create(&models.DeviceHarness{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, UserID: d.UserID, Harness: a.Name, Version: &a.Version, HarnessRevision: models.Text(a.Revision), Capabilities: models.JSON(encoded), Available: 1, UpdatedAt: now}).Error; err != nil {
+		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "device_id"}, {Name: "harness"}},
+			DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"}),
+		}).Create(&models.DeviceHarness{
+			ID: identity.NewID("dh_"), WorkspaceID: d.WorkspaceID, DeviceID: d.ID, UserID: d.UserID,
+			Harness: a.Name, Version: &a.Version, HarnessRevision: models.Text(a.Revision),
+			Capabilities: models.JSON(encoded), Available: 1, UpdatedAt: now,
+		}).Error; err != nil {
 			return nil, err
 		}
 	}
 
-	var refreshed models.Device
-	if err := tx.Select("workspace_id,user_id").Take(&refreshed, "id=?", d.ID).Error; err != nil {
-		return nil, database.RecordError(err)
-	}
-	d.WorkspaceID, d.UserID = refreshed.WorkspaceID, refreshed.UserID
 	err = tx.Commit().Error
 	if err == nil {
-		s.publishChange(d)
+		s.publishRuntimeChange(d, nil)
 	}
 	return ignored, err
 }
@@ -391,7 +412,7 @@ func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
 		Updates(map[string]any{"status": agentuse.DeviceOffline, "last_seen_at": s.Now().Unix()}).Error
 	if err == nil {
 		if d, e := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, id); e == nil {
-			s.publishChange(d)
+			s.publishRuntimeChange(d, nil)
 		}
 	}
 	return err
@@ -410,42 +431,6 @@ func (s *Service) MarkAllDevicesOffline(ctx context.Context) error {
 	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("status=?", agentuse.DeviceOnline).Update("status", agentuse.DeviceOffline).Error
 }
 
-// SetDeviceHarnessEnabled 开关某台 device 上的某个 harness。只能开本机上报可用的。
-// 关闭后暂停派发；实际 run 的终态仍由 Client 上报。
-func (s *Service) setDeviceHarnessEnabled(ctx context.Context, u agentuse.User, deviceID, harness string, enabled bool) error {
-	tx, err := database.Begin(ctx, s.DB)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := updateHarness(ctx, tx, u, deviceID, harness, enabled, s.Now().Unix()); err != nil {
-		return err
-	}
-	return tx.Commit().Error
-}
-
-func updateHarness(ctx context.Context, tx *gorm.DB, u agentuse.User, deviceID, harness string, enabled bool, now int64) error {
-	q := tx.Model(&models.DeviceHarness{}).Where("device_id=? AND harness=? AND workspace_id=?", deviceID, harness, workspace.ID(ctx))
-	if !u.IsAdmin() {
-		editable := tx.Model(&models.Device{}).Select("id").Where("workspace_id=?", workspace.ID(ctx)).
-			Where(permission.Allowed(tx, permission.Device, "devices", "user_id", u.ID, permission.Editor))
-		q = q.Where("device_id IN (?)", editable)
-	}
-	var flag int16
-	if enabled {
-		flag = 1
-	}
-	result := q.Updates(map[string]any{"enabled": flag, "updated_at": now})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return database.ErrNotFound
-	}
-
-	return nil
-}
-
 func capabilityNames(ids []string) ([]string, error) {
 	out := []string{}
 	seen := make(map[string]bool, len(ids))
@@ -461,7 +446,7 @@ func capabilityNames(ids []string) ([]string, error) {
 	return out, nil
 }
 
-func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, enabled map[string]bool, meta *database.ResourceWrite) error {
+func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id, name string, scopes map[string]string, meta *database.ResourceWrite) error {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return err
@@ -491,15 +476,19 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	if err = tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, row.WorkspaceID).Update("name", name).Error; err != nil {
 		return err
 	}
-	for key, on := range enabled {
-		if err = updateHarness(ctx, tx, u, id, key, on, s.Now().Unix()); err != nil {
+	for key, scope := range scopes {
+		changed, err := s.setHarnessScope(ctx, tx, u, id, key, scope)
+		if err != nil {
 			return err
+		}
+		if changed {
+			previous = append(previous, namespaceUse()...)
 		}
 	}
 	if err = tx.Commit().Error; err != nil {
 		return err
 	}
-	s.Permissions.Publish(ctx, r, previous, grants)
+	s.publishRuntimeChange(agentuse.Device{ID: id, UserID: row.UserID, WorkspaceID: row.WorkspaceID}, previous)
 	s.Notifier.KickUser(row.UserID)
 	return nil
 }

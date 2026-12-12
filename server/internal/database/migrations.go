@@ -10,6 +10,7 @@ import (
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 
+	"github.com/memory-co/agentuse/internal/identity"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
@@ -25,7 +26,40 @@ func migrations() []*gormigrate.Migration {
 			}
 			return m.AddColumn(&models.ConversationAgentBinding{}, "CoordinationPlan")
 		}},
+		{ID: "0003_device_harness_access", Migrate: migrateDeviceHarnessAccess},
 	}
+}
+
+// An enabled switch was never consent to share the runtime with the namespace.
+// Give each existing installation a key without creating any grants.
+func migrateDeviceHarnessAccess(db *gorm.DB) error {
+	m := db.Migrator()
+	h := &models.DeviceHarness{}
+	if !m.HasColumn(h, "ID") {
+		if err := m.AddColumn(h, "ID"); err != nil {
+			return err
+		}
+	}
+	var rows []models.DeviceHarness
+	if err := db.Select("device_id", "harness").Where("id = ?", "").Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if err := db.Model(h).Where("device_id=? AND harness=?", row.DeviceID, row.Harness).
+			UpdateColumn("id", identity.NewID("dh_")).Error; err != nil {
+			return err
+		}
+	}
+	if !m.HasIndex(h, "device_harnesses_id") {
+		if err := m.CreateIndex(h, "device_harnesses_id"); err != nil {
+			return err
+		}
+	}
+	if m.HasColumn(h, "enabled") {
+		// Native DROP COLUMN retains secondary indexes on SQLite.
+		return db.Exec("ALTER TABLE device_harnesses DROP COLUMN enabled").Error
+	}
+	return nil
 }
 
 func migrate(db *gorm.DB) error {

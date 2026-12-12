@@ -202,9 +202,6 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if err = channel.Read(ctx, &ack); err != nil || ack.Status != protocol.AckOK {
 		t.Fatal(ack, err)
 	}
-	if _, err = scoped.SetDeviceHarness(ctx, "", device.ID, "claude", true); err != nil {
-		t.Fatal(err)
-	}
 	agent, err := scoped.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "workspace runner", Manager: agentuse.AgentRuntime{Harness: "claude", DeviceID: device.ID}, Executors: []agentuse.AgentRuntime{{Harness: "claude", DeviceID: device.ID}}}})
 	if err != nil || agent.WorkspaceID != team.ID {
 		t.Fatal(agent, err)

@@ -56,9 +56,6 @@ func attachmentEnv(t *testing.T, max, total int64) *attachmentFixture {
 	if _, err = e.st.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "claude"}}, []string{attachment.Capability, protocol.ExecutionProtocol}); err != nil {
 		t.Fatal(err)
 	}
-	if err = e.st.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, "claude", true); err != nil {
-		t.Fatal(err)
-	}
 	var agent agentuse.Agent
 	e.req(tok, "POST", "/api/agents", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "coder", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "claude"}}}}, &agent)
 	var res struct {

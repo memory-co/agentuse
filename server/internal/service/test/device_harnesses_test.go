@@ -11,7 +11,7 @@ import (
 func TestHarnessIdentitiesComeOnlyFromDeviceReports(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
-	hs, err := s.DeviceService.ListHarnesses(ctx)
+	hs, err := s.DeviceService.ListHarnesses(ctx, agentuse.User{})
 	if err != nil || len(hs) != 0 {
 		t.Fatal("server seeded native adapters", hs, err)
 	}
@@ -20,7 +20,7 @@ func TestHarnessIdentitiesComeOnlyFromDeviceReports(t *testing.T) {
 	if _, err = s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "another-adapter", Version: "v42", Revision: "local-revision"}}); err != nil {
 		t.Fatal(err)
 	}
-	hs, err = s.DeviceService.ListHarnesses(ctx)
+	hs, err = s.DeviceService.ListHarnesses(ctx, u)
 	if err != nil || len(hs) != 1 || hs[0].Name != "another-adapter" {
 		t.Fatal(hs, err)
 	}

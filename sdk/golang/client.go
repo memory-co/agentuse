@@ -224,9 +224,15 @@ func (c *Client) ResetDevice(ctx context.Context, user, deviceID string) (*Devic
 	return &d, c.do(ctx, user, "POST", "/api/devices/"+esc(deviceID)+"/reset", nil, &d)
 }
 
-func (c *Client) SetDeviceHarness(ctx context.Context, user, deviceID, harness string, enabled bool) (*Device, error) {
+func (c *Client) ListRuntimeDevices(ctx context.Context, user string) ([]RuntimeDevice, error) {
+	var devices []RuntimeDevice
+	err := c.do(ctx, user, "GET", "/api/devices/runtimes", nil, &devices)
+	return devices, err
+}
+
+func (c *Client) SetDeviceHarnessScope(ctx context.Context, user, deviceID, harness, scope string) (*Device, error) {
 	var d Device
-	return &d, c.do(ctx, user, "PUT", "/api/devices/"+esc(deviceID)+"/harnesses/"+esc(harness), map[string]bool{"enabled": enabled}, &d)
+	return &d, c.do(ctx, user, "PUT", "/api/devices/"+esc(deviceID)+"/harnesses/"+esc(harness), map[string]string{"scope": scope}, &d)
 }
 
 func (c *Client) DeleteDevice(ctx context.Context, user, deviceID string) error {

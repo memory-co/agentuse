@@ -351,7 +351,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 	case "Device":
 		var spec struct {
 			DisplayName string
-			Harnesses   map[string]bool
+			Harnesses   map[string]string
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
@@ -364,16 +364,19 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		}
 		if id == "" {
 			if len(spec.Harnesses) > 0 {
-				return errors.New("enable harnesses after device registration")
+				return errors.New("set harness access after device registration")
 			}
 			_, err := s.service.DeviceService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Name: spec.DisplayName, Access: meta.Access}, meta)
 			return err
 		}
-		prev, _ := old.Spec["harnesses"].(map[string]bool)
+		prev, _ := old.Spec["harnesses"].(map[string]string)
 		for key, v := range prev {
 			if next, ok := spec.Harnesses[key]; ok && v == next {
 				delete(spec.Harnesses, key)
 			}
+		}
+		if len(spec.Harnesses) > 0 && (old.Status["user_id"] != u.ID || !s.directUser(r)) {
+			return permission.ErrForbidden
 		}
 		return s.service.DeviceService.UpdateDeviceResource(ctx, u, id, spec.DisplayName, spec.Harnesses, meta)
 	case "Item":

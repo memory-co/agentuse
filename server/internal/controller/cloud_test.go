@@ -88,6 +88,12 @@ spec:
 	if !strings.Contains(run("", "get", "devices", "-A"), device) {
 		t.Fatal("missing device")
 	}
+	for _, scope := range []string{sdk.HarnessNamespace, sdk.HarnessPrivate} {
+		run("", "patch", "device", device, "--type=merge", "-p", fmt.Sprintf(`{"spec":{"harnesses":{"claude":%q}}}`, scope))
+		if got := run("", "get", "device", device, "-o", "jsonpath={.spec.harnesses.claude}"); got != scope {
+			t.Fatal("harness scope", got)
+		}
+	}
 	manifest := fmt.Sprintf(`apiVersion: agentuse.net/v1
 kind: Agent
 metadata:

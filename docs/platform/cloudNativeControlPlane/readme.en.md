@@ -40,7 +40,7 @@ Each workspace maps to a Namespace with the same identifier. An instance adminis
 
 ## Apply an agent
 
-Save this as `assistant.yaml`. Replace both example device references with a name from `kubectl get devices` and choose a harness enabled on that device.
+Save this as `assistant.yaml`. Replace both example device references with a name from `kubectl get devices` and choose a detected harness that the agent owner can use.
 
 ```yaml
 apiVersion: agentuse.net/v1
@@ -76,7 +76,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 | --- | --- |
 | Namespace | List, get, create, apply, update labels and item definition. Names are immutable. Deletion is disabled |
 | Agent | List, get, create, apply, delete. Reference devices by name and assets by `assets: [{name, version}]` |
-| Device | List, get, create, apply, delete. Configure display name, sharing and reported harness switches. The Client reports status and SN |
+| Device | List, get, create, apply, delete. Configure display name and inventory sharing. The owner can set `private` or `namespace` for each reported harness in `spec.harnesses`. The Client reports status and SN |
 | Item | List, get, create, apply, archive. Set title, body and optionally conversation on creation. Use the binding subresource afterward |
 | Asset | List, get, delete and update `spec.access`. Use the application operations for files and revisions |
 | Conversation | List, get and delete. Use the application operations for messages |

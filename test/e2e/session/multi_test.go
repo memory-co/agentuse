@@ -58,14 +58,6 @@ func runDaemonForMulti(t *testing.T, c *agentuse.Client, user, home, cli, fake s
 		}
 		return false
 	})
-	for _, name := range []string{"fake", "claude"} {
-		if name == "claude" && !native {
-			continue
-		}
-		if _, err = c.SetDeviceHarness(ctx, user, d.ID, name, true); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return d
 }
 func TestMultiAgentSession(t *testing.T) {

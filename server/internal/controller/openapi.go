@@ -149,7 +149,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			}
 		}
 		for _, credentials := range access.security {
-			if _, ok := credentials["bearerAuth"]; ok && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/ports") && !strings.HasPrefix(path, "/api/deviceports") {
+			if _, ok := credentials["bearerAuth"]; ok && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/harnesses/") && !strings.HasPrefix(path, "/api/devices/{id}/ports") && !strings.HasPrefix(path, "/api/deviceports") {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: actAsHeader, In: "header", Description: "仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。", Schema: &huma.Schema{Type: "string"}})
 				break
 			}
@@ -366,13 +366,14 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("POST", "/api/devices/{id}/ports", "create-device-port", "添加设备本机 HTTP 端口", "device", user, agentuse.DevicePortRequest{}, agentuse.DevicePort{}, 201, s.handleChangeDevicePort)
 	bind("PUT", "/api/devices/{id}/ports/{port_id}", "update-device-port", "修改设备端口配置", "device", user, agentuse.DevicePortRequest{}, agentuse.DevicePort{}, 200, s.handleChangeDevicePort)
 	bind("DELETE", "/api/devices/{id}/ports/{port_id}", "delete-device-port", "移除设备端口", "device", user, nil, nil, 204, s.handleChangeDevicePort)
+	bind("GET", "/api/devices/runtimes", "list-runtime-devices", "列出可用于配置智能体的设备及执行器，不含设备详情", "device", user, nil, []agentuse.RuntimeDevice{}, 200, s.handleListRuntimeDevices)
 	bind("GET", "/api/devices/latest-release", "latest-client-release", "查询最新 Client 正式版本", "device", user, nil, agentuse.ClientRelease{}, 200, s.handleLatestClientRelease)
 	bind("POST", "/api/devices/{id}/upgrade", "upgrade-device", "请求在线设备升级 Client", "device", user, nil, agentuse.ClientUpgrade{}, 202, s.handleUpgradeDevice)
 	createDevice := bind("POST", "/api/devices", "create-device", "创建设备并返回私钥正文和注册命令", "device", user, agentuse.CreateDeviceRequest{}, deviceView{}, 201, s.handleCreateDevice)
 	createDevice.RequestBody.Required = false
 	bind("DELETE", "/api/devices/{id}", "delete-device", "删除设备并断开连接", "device", user, nil, nil, 204, s.handleDeleteDevice)
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
-	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "toggle-device-harness", "启用或禁用设备的 harness", "device", user, toggleHarnessBody{}, deviceView{}, 200, s.handleToggleHarness)
+	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "set-device-harness-scope", "设置设备执行器的使用范围", "device", user, harnessScopeBody{}, deviceView{}, 200, s.handleSetHarnessScope)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,
 		issuePageCursor, query("scope", "all, mine, participating（本人创建或关注）"), query("status", "all, open, closed"),

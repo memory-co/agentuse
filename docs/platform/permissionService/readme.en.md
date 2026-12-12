@@ -7,7 +7,7 @@ Agents, devices, assets, pages and device ports use one `access` list. New resou
 | Resource | `viewer` | `user` | `editor` |
 | --- | --- | --- | --- |
 | Agent | See basic information and version | Invoke and inspect recent runs | Read configuration and publish versions |
-| Device | See details and harness status | Use a harness for an agent | Rename the device and toggle harnesses |
+| Device | See details and harness status | Same as viewer | Rename the device |
 | Asset | See basic information | Read revisions, preview, download, bind or query | Publish revisions |
 | Page | View published pages | Read published source | Edit drafts, publish and roll back |
 | Device port | Inspect active port details | Open a preview and use the application | Toggle, rename or renew the same target |
@@ -58,7 +58,8 @@ Creation accepts an `access` array. Multipart uploads encode it as a JSON string
 
 - [Permission service](../../../server/internal/service/permission/service.go) writes [resource_permissions](../../../server/internal/database/models/resource_permissions.go) in the resource transaction. The composite key covers namespace, resource kind and identifier, and subject kind and identifier. Pages use their namespace-unique name.
 - [Authorization scopes](../../../server/internal/service/permission/scope.go) apply before filters and pagination. Lists load roles in batches. After commit, both previous and current recipients receive notifications.
-- Invoking an agent grants no separate rights to devices or assets. Dispatch checks the agent owner’s device access. New dependencies must also be usable by the editor. Existing executions retain their pinned versions and ticket lifetimes.
+- Invoking an agent grants no separate rights to devices or assets. Dispatch checks the agent owner’s access to the specific harness installation. New dependencies must also be usable by the editor. Existing executions retain their pinned versions and ticket lifetimes.
 - Collected files inherit conversation access. The system manages the built-in `agentuse` data source. Page data queries use the visitor’s [asset permissions](../assetService/readme.en.md).
+- Each [harness installation](../deviceService/readme.en.md) has its own `deviceharnesses` permission keyed by its `id`. Only the device owner may switch between no grants and `NamespaceMembers/user` using `spec.harnesses` or the harness scope API. Device inventory access grants no execution rights.
 - Port access is independent of device access. Share only with trusted users since applications can accept writes. Revocation invalidates the affected user’s tickets, sessions and streams. Manual forward grants follow the same format and live only in memory. Run-created ports retain the execution ticket and lifetime checks.
 - [Initialization](../../../server/internal/database/0001_baseline.go) creates the grant table on a fresh database. There is no conversion of previous grants or filters.

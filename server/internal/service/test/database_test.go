@@ -60,11 +60,6 @@ func registered(t *testing.T, s *service.Service, u agentuse.User, name string, 
 	if _, err := s.DeviceService.DeviceConnected(ctx, d, rep); err != nil {
 		t.Fatal(err)
 	}
-	for _, h := range harnesses {
-		if err := s.DeviceService.SetDeviceHarnessEnabled(ctx, u, d.ID, h, true); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return d
 }
 
@@ -90,7 +85,7 @@ func TestOpenFile(t *testing.T) {
 	if got, err := s.UserService.GetUser(ctx, u.ID); err != nil || got.Name != "alice" {
 		t.Fatalf("reopen: %v %+v", err, got)
 	}
-	hs, _ := s.DeviceService.ListHarnesses(ctx)
+	hs, _ := s.DeviceService.ListHarnesses(ctx, u)
 	if len(hs) != 0 {
 		t.Fatalf("unreported harnesses after reopen: %+v", hs)
 	}

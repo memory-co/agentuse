@@ -103,7 +103,7 @@ It appears in the conversation first. Updates are published by the coordinating 
     zh: topics('zh', [
       ['配置和使用一个智能体', `## 创建智能体
 
-1. 确认工作区已有在线设备和启用的执行器。
+1. 确认当前空间有你可以使用的执行器。
 2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择资产版本。
 3. 打开探索，在发送消息时选中这个智能体。点击列表中的智能体可以直接编辑设置，查看历史版本或发布新版。
 
@@ -127,12 +127,12 @@ ${apiDocs.zh}`],
 智能体 ID 用来选择收件人。配置版本（**AgentVersion**）保存该版本的设备、执行器、模型配置、指令和资产版本。执行记录可以追溯到派发时使用的版本。`],
       ['运行时选项为空时怎么检查', `## 为什么选不到运行时？
 
-确认当前工作区里有你可用的设备，且 Client 已报告所需的执行器。在 **设备** 页打开设备详情并启用它，再回到智能体配置。`],
+确认 Client 已检测到所需执行器。在其他成员的设备上运行时，请让登记人在 **设备** 详情中将该执行器设为「空间内公开」。`],
     ]),
     en: topics('en', [
       ['Configure and use an Agent', `## Create an Agent
 
-1. Make sure the workspace has an online device with an enabled harness.
+1. Check that you have access to a harness in this namespace.
 2. Create an Agent, choose a device and harness, and add instructions and any required asset versions.
 3. Select that Agent when you send a message in Explore. Select an Agent in the list to edit its settings, review history or publish a new version.
 
@@ -156,18 +156,18 @@ ${apiDocs.en}`],
 The Agent ID identifies a recipient. Each AgentVersion records device, harness, model configuration, instructions, and pinned asset versions. Execution records can be traced to the version selected at dispatch.`],
       ['Find missing runtime options', `## Why is the runtime picker empty?
 
-Check that a device you can use belongs to the current workspace and that the Client has reported the harness. Open that device in **Devices** and enable the harness there.`],
+Check that the Client has detected the harness. For another member’s device, ask its owner to select **Everyone in this namespace** for that harness.`],
     ]),
   },
   devices: {
     zh: topics('zh', [
-      ['接入电脑并启用执行器', `## 注册一台设备
+      ['接入电脑并设置执行器使用范围', `## 注册一台设备
 
 1. 打开左侧 **设备**，点击 **添加设备** 并复制注册命令。
 2. 在执行任务的电脑上运行命令。设备在线后会显示 Client 版本和检测到的 Harness。
-3. 打开该设备的详情，启用所需执行器。随后可以在智能体配置里选择这台设备。
+3. 在智能体配置中直接选择设备和执行器。默认「仅自己可用」。
 
-要把设备提供给其他成员，请打开 **共享设置**，选择成员并授予「可使用」。如需对方启停执行器，请选择「可编辑」。
+在 **执行器使用范围** 中将某个执行器设为「空间内公开」，空间内的成员就能用它在这台电脑上运行自己的智能体。**设备信息权限** 单独控制谁能查看网络地址、监控数据等信息。
 
 ## 筛选与保存视图
 
@@ -178,7 +178,8 @@ ${businessApi.zh}
 
 - \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 读取工作区的设备列表。
 - \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 创建设备并返回注册命令。
-- \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` 管理指定 Harness。
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes\` 读取可用于智能体的设备及执行器。
+- \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` 设置指定执行器的使用范围，取值为 \`private\` 或 \`namespace\`。
 
 ${apiDocs.zh}`],
       ['设备、Client 和 Harness 的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
@@ -187,13 +188,13 @@ ${apiDocs.zh}`],
 确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若设备显示待注册，打开设备详情查看或重新生成注册命令。重置设备凭据后，需要在该电脑重新注册。`],
     ]),
     en: topics('en', [
-      ['Register a computer and enable a harness', `## Register a device
+      ['Register a computer and set harness access', `## Register a device
 
 1. Open **Devices** from the sidebar, click **Add device**, and copy its registration command.
 2. Run it on the computer that will execute tasks. The online device reports the Client version and detected harnesses.
-3. Open the device details and enable the harnesses you need. You can then select the device when configuring an Agent.
+3. Select the device and harness when configuring an agent. Each harness defaults to **Only me**.
 
-In **Sharing settings**, choose **Can use** to let members select the device. **Can edit** also lets them enable and disable harnesses.
+Under **Harness access**, select **Everyone in this namespace** to let members run agents with a specific harness on this computer. **Device information access** controls who can view network addresses and metrics.
 
 ## Filters and saved views
 
@@ -204,7 +205,8 @@ ${businessApi.en}
 
 - \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` lists devices.
 - \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` creates a device and returns its registration command.
-- \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` sets whether a harness is enabled.
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes\` lists the runtimes you can select for agents.
+- \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` sets the harness scope to \`private\` or \`namespace\`.
 
 ${apiDocs.en}`],
       ['How devices, Clients, and harnesses relate', deviceSchemaEn, 'server/devices/schema/readme.en.md'],

@@ -111,8 +111,9 @@ export class Client {
   // 添加一台 device,返回的 setup_command 给用户复制到自己电脑上跑。
   createDevice(user, name, access) { return this._request("POST", "/api/devices", user, { name, access }); }
   resetDevice(user, deviceId) { return this._request("POST", `/api/devices/${q(deviceId)}/reset`, user); }
-  setDeviceHarness(user, deviceId, harness, enabled) {
-    return this._request("PUT", `/api/devices/${q(deviceId)}/harnesses/${q(harness)}`, user, { enabled: !!enabled });
+  listRuntimeDevices(user) { return this._request("GET", "/api/devices/runtimes", user); }
+  setDeviceHarnessScope(user, deviceId, harness, scope) {
+    return this._request("PUT", `/api/devices/${q(deviceId)}/harnesses/${q(harness)}`, user, { scope });
   }
   async deleteDevice(user, deviceId) { await this._request("DELETE", `/api/devices/${q(deviceId)}`, user); }
 

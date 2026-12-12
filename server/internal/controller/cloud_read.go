@@ -139,11 +139,11 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		}
 		s.addDeviceUpgrades(r, list)
 		for _, v := range list {
-			flags := map[string]bool{}
+			scopes := map[string]string{}
 			for _, h := range v.Harnesses {
-				flags[h.Harness] = h.Enabled
+				scopes[h.Harness] = h.Scope
 			}
-			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "harnesses": flags}, v, v.Name, v.Hostname, v.Status, v.AccessRole, v.SN)
+			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "harnesses": scopes}, v, v.Name, v.Hostname, v.Status, v.AccessRole, v.SN)
 			o.Meta.Name = kube.DeviceName(v.ID)
 			o.Managed = u.IsAdmin() || v.UserID == u.ID
 			o.Editable = v.AccessRole == "editor"
@@ -257,7 +257,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			add(fmt.Sprintf("%s/%s", v.Harness, v.Model), 0, nil, v, v.Model, v.Harness, v.Runs)
 		}
 	case "harnesses":
-		list, e := s.service.DeviceService.ListHarnesses(ctx)
+		list, e := s.service.DeviceService.ListHarnesses(ctx, u)
 		if e != nil {
 			return nil, e
 		}

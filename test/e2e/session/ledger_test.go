@@ -119,9 +119,6 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 		t.Fatalf("servers share the same adapter cache: %v", paths)
 	}
 	for _, p := range platforms {
-		if _, e = p.c.SetDeviceHarness(ctx, "client-user", p.device.ID, "fake", true); e != nil {
-			t.Fatal(e)
-		}
 		if _, e = p.c.CreateAgent(ctx, "client-user", agentuse.CreateAgentRequest{ID: "client-agent", AgentConfig: agentuse.AgentConfig{Name: "Client agent", Manager: agentuse.AgentRuntime{DeviceID: p.device.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: p.device.ID, Harness: "fake"}}}}); e != nil {
 			t.Fatal(e)
 		}
@@ -228,9 +225,6 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 	e2eutil.Start(t, cmd)
 	waitOnline(t, c, "native-user", d.ID, 2)
 	for _, h := range []string{"codex", "claude"} {
-		if _, e = c.SetDeviceHarness(ctx, "native-user", d.ID, h, true); e != nil {
-			t.Fatal(e)
-		}
 		if _, e = c.CreateAgent(ctx, "native-user", agentuse.CreateAgentRequest{ID: h, AgentConfig: agentuse.AgentConfig{Name: h, Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: h}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: h}}}}); e != nil {
 			t.Fatal(e)
 		}
