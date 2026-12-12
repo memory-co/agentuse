@@ -31,6 +31,8 @@ agentuse 是一个可以自己部署的 agent 中间件。用户用**一行命�
 
 ## 快速开始
 
+> **v0.4.0 需要空数据库和新的文件存储位置。** 从 v0.3.x 或更早版本切换时，请先备份旧实例并独立部署新版。旧版的自升级功能无法完成这次切换。[部署与备份说明](docs/server/database.md#结构版本)
+
 ### 1. 安装并起服务
 
 Linux / macOS(amd64 / arm64)上一行装好:
@@ -39,7 +41,7 @@ Linux / macOS(amd64 / arm64)上一行装好:
 curl -fsSL https://raw.githubusercontent.com/memory-co/agentuse/main/install.sh | bash
 ```
 
-安装脚本探测 [GitHub Release](https://github.com/memory-co/agentuse/releases) 和阿里云 OSS，优先从响应最快的可用源下载。单个文件下载或 SHA-256 校验失败时会尝试备用源。安装路径为 `/usr/local/bin`，无写权限时使用 `~/.local/bin`。各平台的 Client 放在 `~/.agentuse/dist`，供用户电脑的 `setup.sh` 下载。安装指定版本可用 `curl … | VERSION=v0.2.1 bash`。
+安装脚本探测 [GitHub Release](https://github.com/memory-co/agentuse/releases) 和阿里云 OSS，优先从响应最快的可用源下载。单个文件下载或 SHA-256 校验失败时会尝试备用源。安装路径为 `/usr/local/bin`，无写权限时使用 `~/.local/bin`。各平台的 Client 放在 `~/.agentuse/dist`，供用户电脑的 `setup.sh` 下载。安装指定版本可用 `curl … | VERSION=v0.4.0 bash`。
 
 GitHub 无法访问时，也可以从 OSS 获取安装脚本和最新镜像版本。
 
@@ -63,17 +65,15 @@ public_url: https://agentuse.example.com
 
 保存后重启 Server。登录链接、设备安装命令和安装脚本统一使用这个地址；未配置时使用本机监听地址。可用 `--public-url` 或 `AGENTUSE_PUBLIC_URL` 临时覆盖，详见 [Server CLI](docs/server/cli.md)。
 
-> **v4 从空库启动。** 使用新的数据库和文件存储，首次启动会创建 Default 工作区。设备需要重新注册。[数据库说明](docs/server/database.md)
-
 ## 容器与 Kubernetes 部署
 
-Server 镜像 `ghcr.io/memory-co/agentuse-server:v0.3.2` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。公开 Release 同时提供可直接导入 Docker 的镜像归档。[版本下载](https://github.com/memory-co/agentuse/releases/tag/v0.3.2)
+Server 镜像 `ghcr.io/memory-co/agentuse-server:v0.4.0` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。公开 Release 同时提供可直接导入 Docker 的镜像归档。[版本下载](https://github.com/memory-co/agentuse/releases/tag/v0.4.0)
 
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.3.2/agentuse-server-image-linux-amd64.tar.gz
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.4.0/agentuse-server-image-linux-amd64.tar.gz
 docker load -i agentuse-server-image-linux-amd64.tar.gz
 docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.3.2
+  ghcr.io/memory-co/agentuse-server:v0.4.0
 docker logs agentuse
 ```
 
@@ -81,7 +81,7 @@ arm64 环境下载 `agentuse-server-image-linux-arm64.tar.gz`。有 GHCR 拉取�
 
 ```bash
 helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.3.2/agentuse-0.3.2.tgz \
+  https://github.com/memory-co/agentuse/releases/download/v0.4.0/agentuse-0.4.0.tgz \
   --namespace agentuse --create-namespace
 ```
 
