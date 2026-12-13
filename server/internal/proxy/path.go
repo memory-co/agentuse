@@ -83,9 +83,12 @@ func (s *Server) servePath(w http.ResponseWriter, r *http.Request) bool {
 func appCookiePrefix(id string) string { return "au-" + id + "-" }
 
 func (s *Server) scopeResponse(h http.Header, r *http.Request, id string) {
-	// Device HTML must not inherit the main site's script origin or control
-	// its storage, service workers or response policy.
-	h.Add("Content-Security-Policy", "sandbox allow-scripts allow-forms")
+	if !s.pathSandbox {
+		// Keep the browser's Origin on same-origin POSTs without leaking the preview URL to other sites.
+		h.Set("Referrer-Policy", "same-origin")
+	} else {
+		h.Add("Content-Security-Policy", "sandbox allow-scripts allow-forms")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	for _, key := range []string{"Clear-Site-Data", "Strict-Transport-Security", "Alt-Svc", "Report-To", "Reporting-Endpoints", "NEL", "Link", "Refresh", "WWW-Authenticate"} {

@@ -6,7 +6,11 @@ The standalone Go process opens named device-local HTTP ports to authorized Agen
 
 By default each port opens at `/proxy/<preview-id>/` on the AgentUse site. No preview DNS or extra flags are needed. Use HTTPS for network deployments. Forward `/proxy/` unchanged and allow WebSocket upgrades on `/data` and preview routes. Ingress should preserve Host. Set `--public-url` to the browser-facing URL behind a reverse proxy.
 
-The proxy strips the preview prefix, sets `X-Forwarded-Prefix`, scopes app cookies and rewrites local redirects. Configure the upstream to serve relative assets or use that prefix. Path previews use a browser sandbox to protect the main site. For apps that require their own root, browser storage or full script access to same-origin APIs and WebSockets, configure a separate preview domain.
+The proxy strips the preview prefix, sets `X-Forwarded-Prefix`, scopes app cookies and rewrites local redirects. Configure the upstream to serve relative assets or use that prefix. For apps that need both isolation and full access to their own origin, configure a separate preview domain.
+
+**Upgrade notice: the CSP sandbox for path previews is now off by default.** All path previews share the main site origin. Scripts can read browser storage on the main site and call AgentUse APIs as the viewer. Use the default only if you trust every preview application and its dependencies.
+
+To retain the previous isolation, set `path_sandbox: true` under `proxy` in Server settings before upgrading, pass `--proxy-path-sandbox` or set `AGENTUSE_PROXY_PATH_SANDBOX=true`, then restart Server. Sandboxing restricts same-origin fetch, storage and WebSockets. Separate-domain mode ignores this option. Preview authorization and Origin checks stay in effect in both modes.
 
 Set `--proxy-preview-domain` to switch all previews to independent HTTPS hosts. This mode requires an HTTPS public URL and a different registrable domain. Point wildcard DNS for the preview domain at the Server's HTTPS ingress and configure its wildcard TLS certificate. Route the main host and preview hosts to the same Server instance. Preserve the preview Host header, forward WebSocket upgrades for `/data` and preview paths, and allow streaming response bodies.
 

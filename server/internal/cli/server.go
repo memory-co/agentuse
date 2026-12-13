@@ -133,7 +133,8 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	defer st.MetricService.Close()
 	defer st.AssetService.Engine.Close()
 	proxy, err := deviceproxy.New(ctx, deviceproxy.Config{
-		Domain: cfg.ProxyPreviewDomain, PublicURL: cfg.PublicURL, WindowMiB: cfg.ProxyStreamWindowMiB, MaxStreams: cfg.ProxyMaxStreams,
+		PathSandbox: cfg.ProxyPathSandbox,
+		Domain:      cfg.ProxyPreviewDomain, PublicURL: cfg.PublicURL, WindowMiB: cfg.ProxyStreamWindowMiB, MaxStreams: cfg.ProxyMaxStreams,
 	}, st, log.Default())
 	if err != nil {
 		return err

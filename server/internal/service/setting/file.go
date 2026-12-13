@@ -23,6 +23,7 @@ type startSettings struct {
 		DSN    string `yaml:"dsn"`
 	} `yaml:"database"`
 	Proxy struct {
+		PathSandbox     bool   `yaml:"path_sandbox"`
 		PreviewDomain   string `yaml:"preview_domain"`
 		StreamWindowMiB *int   `yaml:"stream_window_mib"`
 		MaxStreams      *int   `yaml:"max_streams"`

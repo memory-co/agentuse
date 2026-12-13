@@ -26,6 +26,7 @@ type Startup struct {
 	PublicURL                      string
 	DistDir                        string
 	ProxyPreviewDomain             string
+	ProxyPathSandbox               bool
 	ProxyStreamWindowMiB           int
 	ProxyMaxStreams                int
 	Database                       database.Config
@@ -95,6 +96,7 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		}
 		return n
 	}
+	fs.BoolVar(&cfg.ProxyPathSandbox, "proxy-path-sandbox", false, "启用主站路径预览的 CSP 沙箱，默认关闭，仅应预览可信应用")
 	fs.StringVar(&cfg.ProxyPreviewDomain, "proxy-preview-domain", os.Getenv("AGENTUSE_PROXY_PREVIEW_DOMAIN"), "设备端口的独立预览域名，留空使用主站 /proxy/")
 	fs.IntVar(&cfg.ProxyStreamWindowMiB, "proxy-stream-window-mib", int(envInt("AGENTUSE_PROXY_STREAM_WINDOW_MIB", proxywire.DefaultWindowMiB)), "设备代理单流接收窗口 MiB")
 	fs.IntVar(&cfg.ProxyMaxStreams, "proxy-max-streams", int(envInt("AGENTUSE_PROXY_MAX_STREAMS", proxywire.DefaultStreams)), "单台设备代理的并发流上限")
@@ -136,6 +138,15 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		}
 	}
 
+	if !explicit["proxy-path-sandbox"] {
+		cfg.ProxyPathSandbox = local.Proxy.PathSandbox
+		if value := os.Getenv("AGENTUSE_PROXY_PATH_SANDBOX"); value != "" {
+			cfg.ProxyPathSandbox, err = strconv.ParseBool(value)
+			if err != nil {
+				return Startup{}, fmt.Errorf("AGENTUSE_PROXY_PATH_SANDBOX must be a boolean: %w", err)
+			}
+		}
+	}
 	if local.Proxy.StreamWindowMiB != nil && !explicit["proxy-stream-window-mib"] && os.Getenv("AGENTUSE_PROXY_STREAM_WINDOW_MIB") == "" {
 		cfg.ProxyStreamWindowMiB = *local.Proxy.StreamWindowMiB
 	}
