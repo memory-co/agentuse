@@ -235,3 +235,112 @@ func TestCancelDeferredDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func pendingCoordinatorChoice(t *testing.T) (roundFixture, string) {
+	t.Helper()
+	ctx := t.Context()
+	f := roundSetup(t, true)
+	s := f.s
+	reportNative(t, s, f.d, f.parentInput, "parent-native", 2, map[string]any{"type": "result", "run_id": f.parentRun, "input_ids": []string{"plan-input"}, "status": "completed", "output": "Inventory delegated"})
+	f.result(t, f.executor.ID, "completed", "Read-only inventory. Choose A or C.")
+	review, err := s.RunService.DispatchMessage(ctx, f.d)
+	send := "context conversation send " + f.child.ID + " MESSAGE"
+	if err != nil || !strings.Contains(review.Context, send) || !strings.Contains(review.Content, "Keep the child open") {
+		t.Fatal("missing intermediate-stage instructions", review, err)
+	}
+	id := uuid.NewString()
+	reportNative(t, s, f.d, review, "parent-native", 3, acceptedEvent(id, "review", review.Content))
+	q := map[string]any{"type": "request", "kind": "question", "state": "pending", "request_id": "scope", "run_id": id, "questions": []any{map[string]any{"id": "plan", "text": "Which plan?"}}}
+	reportNative(t, s, f.d, review, "parent-native", 4, map[string]any{"type": "result", "run_id": id, "input_ids": []string{"review"}, "status": "completed", "output": "", "deferred_questions": []any{q}})
+	child, err := s.ConversationService.GetConversation(ctx, f.u, f.child.ID)
+	if err != nil || child.Status != sdk.ConversationIdle {
+		t.Fatal(child, err)
+	}
+	return f, id
+}
+
+func answerCoordinatorChoice(t *testing.T, f roundFixture, id string) protocol.ConversationMessage {
+	t.Helper()
+	ctx := t.Context()
+	s := f.s
+	if err := s.RunService.ReplyRequest(ctx, f.u, f.parent.ID, id, "scope", json.RawMessage(`{"plan":"C"}`)); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := s.RunService.DispatchMessage(ctx, f.d)
+	if err != nil || answer.ResumeSessionID != "parent-native" || !strings.Contains(answer.Content, `"C"`) {
+		t.Fatal("lost child on decision resume", answer, err)
+	}
+	return answer
+}
+
+func TestCoordinatorDecisionIgnoresSupersededReport(t *testing.T) {
+	f, id := pendingCoordinatorChoice(t)
+	ctx := t.Context()
+	s := f.s
+	extra, err := s.ConversationService.SendMessage(ctx, f.u, f.child.ID, "Revised inventory", []string{f.executor.ID}, nil, nil, "")
+	if err != nil || extra.Round == nil || extra.Round.Seq != 2 {
+		t.Fatal(extra, err)
+	}
+	work, err := s.RunService.DispatchMessage(ctx, f.d)
+	if err != nil || work.ConversationID != f.child.ID {
+		t.Fatal(work, err)
+	}
+	run := uuid.NewString()
+	reportNative(t, s, f.d, work, "child-"+f.executor.ID, 3, acceptedEvent(run, "update", work.Content))
+	reportNative(t, s, f.d, work, "child-"+f.executor.ID, 4, map[string]any{"type": "result", "run_id": run, "input_ids": []string{"update"}, "status": "completed", "output": "C is no longer available"})
+	answer := answerCoordinatorChoice(t, f, id)
+	if strings.Contains(answer.Context, f.child.ID) {
+		t.Fatal("suggested a stale child report", answer.Context)
+	}
+}
+
+func TestCoordinatorDecisionContinuesReportedChild(t *testing.T) {
+	f, id := pendingCoordinatorChoice(t)
+	ctx := t.Context()
+	s := f.s
+	answer := answerCoordinatorChoice(t, f, id)
+	if !strings.Contains(answer.Context, "context conversation send "+f.child.ID+" MESSAGE") {
+		t.Fatal("missing continuation target", answer.Context)
+	}
+	next := uuid.NewString()
+	reportNative(t, s, f.d, answer, "parent-native", 5, acceptedEvent(next, "choice", answer.Content))
+	source, err := s.RunService.ExecutionSource(ctx, f.d.ID, f.parent.ID, f.coordinator.ID, "parent-native", next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.User = f.u
+	follow, err := s.ConversationService.SendAgentMessage(ctx, source, f.child.ID, "Apply C and verify", []string{f.executor.ID}, nil, nil, "")
+	if err != nil || follow.Round == nil || follow.Round.Seq != 2 {
+		t.Fatal(follow, err)
+	}
+	reportNative(t, s, f.d, answer, "parent-native", 6, map[string]any{"type": "result", "run_id": next, "input_ids": []string{"choice"}, "status": "completed", "output": "C delegated"})
+	work, err := s.RunService.DispatchMessage(ctx, f.d)
+	if err != nil || work.ConversationID != f.child.ID || work.AgentID != f.executor.ID {
+		t.Fatal(work, err)
+	}
+	run := uuid.NewString()
+	reportNative(t, s, f.d, work, "child-"+f.executor.ID, 3, acceptedEvent(run, "apply", work.Content))
+	reportNative(t, s, f.d, work, "child-"+f.executor.ID, 4, map[string]any{"type": "result", "run_id": run, "input_ids": []string{"apply"}, "status": "completed", "output": "C verified"})
+	final, err := s.RunService.DispatchMessage(ctx, f.d)
+	if err != nil || !strings.Contains(final.Context, "context conversation resolve "+f.child.ID+" --round 2") {
+		t.Fatal(final, err)
+	}
+	reviewID := uuid.NewString()
+	reportNative(t, s, f.d, final, "parent-native", 7, acceptedEvent(reviewID, "verify", final.Content))
+	source, err = s.RunService.ExecutionSource(ctx, f.d.ID, f.parent.ID, f.coordinator.ID, "parent-native", reviewID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source.User = f.u
+	if _, err = s.ConversationService.ResolveChildConversation(ctx, source, f.child.ID, 1); err == nil {
+		t.Fatal("accepted stale report")
+	}
+	done, err := s.ConversationService.ResolveChildConversation(ctx, source, f.child.ID, 2)
+	if err != nil || done.Status != sdk.ConversationResolved {
+		t.Fatal(done, err)
+	}
+	children, err := s.ConversationService.ListChildren(ctx, f.u, f.parent.ID, 10)
+	if err != nil || len(children) != 1 {
+		t.Fatal(children, err)
+	}
+}

@@ -18,6 +18,34 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
+// A coordinator can ask while reviewing a child report. Only suggest that child
+// when the report was the sole input and is still current. The answer itself
+// stays with the coordinator, who must verify its scope before delegating.
+func decisionChildHint(ctx context.Context, tx *gorm.DB, p MessageTarget) (string, error) {
+	var report struct {
+		ChildID  string
+		RoundSeq int64
+	}
+	err := tx.Table("decisions d").
+		Select("c.id AS child_id, m.author_round_seq AS round_seq").
+		Joins("JOIN run_inputs i ON i.workspace_id=d.workspace_id AND i.run_id=d.run_id").
+		Joins("JOIN messages m ON m.workspace_id=d.workspace_id AND m.id=i.message_id AND m.conversation_id=d.conversation_id").
+		Joins("JOIN conversations c ON c.workspace_id=d.workspace_id AND c.id=m.author_conversation_id AND c.parent_conversation_id=d.conversation_id AND c.parent_agent_id=d.agent_id").
+		Where("d.workspace_id=? AND d.resume_message_id=? AND d.conversation_id=? AND d.agent_id=?", workspace.ID(ctx), p.MessageID, p.ConversationID, p.AgentID).
+		Where("m.author_role=? AND c.status=?", agentuse.RoleChildConversationMsg, agentuse.ConversationIdle).
+		Where("NOT EXISTS (SELECT 1 FROM run_inputs other WHERE other.workspace_id=d.workspace_id AND other.run_id=d.run_id AND other.message_id<>i.message_id)").
+		Where("m.author_round_seq=(SELECT MAX(r.seq) FROM conversation_rounds r WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id)").
+		Scan(&report).Error
+	if err != nil || report.ChildID == "" {
+		return "", err
+	}
+	return fmt.Sprintf(`The question was raised while reviewing child %s round %d.
+Check the plan and current state. If the answer continues that objective and
+work remains, use context conversation send %s MESSAGE within the confirmed
+scope. Do not repeat work already underway.
+`, report.ChildID, report.RoundSeq, report.ChildID), nil
+}
+
 // A stream already running on this device can keep its installed revision
 // after the workspace switches the default for new sessions.
 func availableHarness(tx *gorm.DB, target database.TargetQuery) *gorm.DB {
@@ -87,6 +115,11 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 	}
 	if out.ResumeSessionID != "" {
 		out.Context += "\n# Decision response\nContinue the previous task using the answers in the current message. Each question is followed by its JSON answer. These answers do not grant tool permissions.\n"
+		hint, err := decisionChildHint(ctx, tx, p)
+		if err != nil {
+			return out, err
+		}
+		out.Context += hint
 	}
 	if err = tx.Table("device_harnesses h").Select("hc.id,h.harness_revision").
 		Joins("JOIN harnesses hc ON hc.name=h.harness AND hc.scope_id=?", workspace.ID(ctx)).

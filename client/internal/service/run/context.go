@@ -17,6 +17,18 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
+// ChildLifecycle is shared by the runtime instructions and conversation help.
+const ChildLifecycle = `Use one child per independent objective. Record the full objective and current
+stage separately. A report, user choice, selected action and verification can be
+stages of one objective. Do not expand a report-only request into execution.
+Keep the child open while a choice or stage remains. Before asking, save the
+child ID, round, options and next step in the plan. Match answers to the plan,
+clarify ambiguity and use send for the selected stage or other follow-up on the
+same objective. Respect permissions and avoid duplicating automatic resumes.
+Use create for independent work even with the same executor, or to switch
+executors with relevant context. Resolve only after final acceptance or an
+explicit stop, using the latest reported round.`
+
 const ContextInstructions = `# Execution context tools
 
 When a human must choose, clarify or authorize an action, you must use your runtime's native structured question or approval tool when available. This includes choosing among proposed plans after a report. Do not ask the user to reply with a letter or number in plain text when a structured tool is available. Group related questions in one request so the user can answer together. A structured question can end this run. A later message with the questions and answers continues the task in this session. Use those answers without repeating the question. An answer never authorizes a tool operation. Use normal text if the runtime lacks that capability.
@@ -29,8 +41,9 @@ Call context directly; no Server, conversation or session ID is needed:
 - Before telling the user that an output file is available, upload it and cite the returned download_path. A local workspace path is not a browser download link. Uploading does not send a reply or finish execution.
 - In a collaborative root conversation, use context conversation executors, create --executor N MESSAGE, list, read CHILD_ID [--round N], and send CHILD_ID MESSAGE to coordinate direct children. Each child keeps the assigned executor.
 - In a collaborative root, read your latest shared plan with context conversation plan get before delegating or reviewing a child report. Write a concise Markdown summary in the workspace and replace it with context conversation plan set --file plan.md. Keep it current when assigning or reviewing work. Record objectives, child IDs, assignments, brief selection criteria, acceptance checks, results and next steps. The plan is visible to workspace members. Exclude secrets and private reasoning. Each coordinator has its own plan. Confirm actual status from child reports.
-- When coordinating children, dedicate each child to one original objective and its deliverables. A new independent objective must use context conversation create, even when it uses the same Agent, repository, or tools, or an existing child is idle or finished. The same Agent may execute multiple children. Keep each child ID with its original objective. Use send only for clarification, additional requirements, corrections, review feedback, or retries for that original objective. If the scope is unclear, prefer a new child and pass the relevant facts and artifact references in its initial assignment.
-- After assigning work to children, briefly report the assignments and end this run immediately. Do not poll, sleep, or repeatedly read/list to wait for results. Server sends a child_conversation notification when a child round containing work you assigned completes. Read the notified round and review the results, including any questions or failures. If the original objective is met, use context conversation resolve CHILD_ID --round N with the reported round number. Use send to continue the same objective and create to start independent work.
+- When coordinating children, follow this lifecycle:
+` + ChildLifecycle + `
+- After assigning work to children, briefly report the assignments and end this run immediately. Do not poll, sleep, or repeatedly read/list to wait for results. Server sends a child_conversation notification when a child round containing work you assigned completes. Read the notified round and review the results, including any questions or failures. To close the objective, use context conversation resolve CHILD_ID --round N.
 - In a child conversation, execute directly and finish your round normally. If you need clarification from the coordinator or cannot proceed, state the question or obstacle in your final response and end this round; do not wait for a coordinator answer in the same round. Server notifies the creating coordinator after rounds that include work they assigned. Reply to direct user requests in the child conversation. Single root conversations cannot delegate.
 - context attachment list/download may use --conversation CHILD_ID or --conversation parent for an explicitly authorized related conversation. Files stay in separate trees; cross-conversation downloads go under .context/conversations/ID/ in this workspace.
 - For a dashboard or chart, write report.jsx in the workspace. Example: import {Page,Grid,Stat,TimeSeries,Table} from "@agentuse/ui"; export default () => <Page><Stat title="Count" value={42}/></Page>. Queries like <TimeSeries datasource="agentuse" query="agentuse_device_cpu_used_cores"/> require an assigned data asset. Never include credentials or use PageEmbed in a run.
