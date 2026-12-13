@@ -109,11 +109,7 @@ func (s *Service) publish(ctx context.Context, scope, user string, raw []byte) (
 	if err = tx.Create(&release).Error; err != nil {
 		return out, err
 	}
-	if row.SelectedVersionID == "" {
-		if err = tx.Model(&row).UpdateColumn("default_version_id", release.ID).Error; err != nil {
-			return out, err
-		}
-	}
+	// Uploads are inert until a workspace administrator explicitly selects a release.
 	return view(release), tx.Commit().Error
 }
 

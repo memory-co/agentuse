@@ -52,7 +52,7 @@ Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操�
 
 Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只保留最新快照。历史采样由[指标服务](../metricService/readme.md)异步保存，设备详情可查看趋势。设备离线后可查看最后采样时间和用量，重置时清空。未上报的指标显示为「—」。
 
-**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 已检测到且有权使用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。联网 Client 从执行框架服务同步自定义框架。 [执行框架服务](../harnessService/readme.md)
+**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 已检测到且有权使用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。管理员选用版本后，设备通过下次心跳响应接收选择，离线设备重连时同步。缺包时才建立下载连接。 [执行框架服务](../harnessService/readme.md)
 
 **重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
 

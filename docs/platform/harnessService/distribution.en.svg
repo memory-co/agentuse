@@ -38,7 +38,7 @@
   <text x="36" y="278" class="heading">Custom workspace harnesses</text>
   <rect x="36" y="295" width="227" height="88" rx="11" class="neutral"/>
   <text x="52" y="321" class="name">Administrator upload</text>
-  <text x="52" y="345" class="body">Manage in Settings</text>
+  <text x="52" y="345" class="body">Select and sync manually</text>
   <text x="52" y="365" class="body">Owned by the workspace</text>
   <path d="M263 339H278" class="flow"/>
   <rect x="283" y="295" width="227" height="88" rx="11" class="server"/>
@@ -52,8 +52,8 @@
   <text x="546" y="365" class="body">Store immutable ZIPs</text>
   <path d="M757 339H772" class="flow"/>
   <rect x="777" y="295" width="227" height="88" rx="11" class="device"/>
-  <text x="793" y="321" class="name">Device download</text>
-  <text x="793" y="345" class="body">Authenticate and verify</text>
+  <text x="793" y="321" class="name">Heartbeat response</text>
+  <text x="793" y="345" class="body">Download missing ZIPs</text>
   <text x="793" y="365" class="body">Report the installed version</text>
   <rect x="36" y="423" width="968" height="126" rx="12" class="neutral"/>
   <text x="54" y="455" class="heading">After a version change</text>

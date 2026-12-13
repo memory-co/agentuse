@@ -124,8 +124,8 @@ with ZipFile(sys.argv[2], "w", compression=ZIP_DEFLATED) as archive:
 PY
 ```
 
-1. As a workspace administrator, upload the ZIP under **Settings → Harnesses**. The limit is 4 MiB per archive. The first published version becomes the selected version.
-2. After an online device syncs, check its reported version on the Harnesses page. Go to Devices and enable `claude-team`.
+1. As a workspace administrator, upload the ZIP under **Settings → Harnesses**. The limit is 4 MiB per archive. Click **Select and sync** even for the first version.
+2. Online devices receive the selection on the next heartbeat. Offline devices catch up on reconnect. Check the reported version on the Harnesses page and click **Sync again** to retry if needed. Go to Devices and enable `claude-team`.
 3. Create an Agent and select that device and `claude-team` as a manager or executor, then send a test message from Explore. Check the input, message, and result in the run details.
 4. Bump the manifest version for later changes. Upload the new version, then select it when ready. You can also select a historical version to roll back.
 

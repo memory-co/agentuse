@@ -6,7 +6,9 @@ import (
 	"strconv"
 
 	"github.com/memory-co/agentuse/internal/adapterarchive"
+	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/hub"
 	harnessservice "github.com/memory-co/agentuse/server/internal/service/harness"
 )
 
@@ -53,6 +55,9 @@ func (s *Server) handleSelectHarness(w http.ResponseWriter, r *http.Request) {
 	if err := s.service.HarnessService.Select(r.Context(), r.PathValue("id"), input.VersionID); err != nil {
 		s.serviceErr(w, err)
 		return
+	}
+	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
+		transport.NotifyHarnessSelection(workspace.ID(r.Context()))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

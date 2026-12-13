@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/server/internal/controller/kube"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/hub"
 
 	"github.com/coder/websocket"
@@ -228,4 +229,55 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	if err != nil || reset.Metrics != nil || reset.SN != "" || reset.Hostname != "" || reset.PublicIPv4 != "" || reset.PublicIPv6 != "" || reset.LocalIP == nil || len(reset.LocalIP) != 0 {
 		t.Fatal("reset must clear network details", err)
 	}
+}
+
+func TestHarnessSelectionOnConnectAndExplicitSyncOnly(t *testing.T) {
+	f := attachmentEnv(t, 1024, 4096)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for _, row := range []any{
+		&models.Harness{ID: "custom", WorkspaceID: "default", Name: "team", SelectedVersionID: "v1"},
+		&models.HarnessVersion{ID: "v1", HarnessID: "custom", Version: "1.0.0", Manifest: "{}"},
+		&models.Harness{ID: "other", WorkspaceID: "elsewhere", Name: "private", SelectedVersionID: "v2"},
+		&models.HarnessVersion{ID: "v2", HarnessID: "other", Version: "2.0.0", Manifest: "{}"},
+	} {
+		if err := f.e.st.DB.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	transport := hub.New(f.e.st, nil)
+	endpoint := httptest.NewServer(transport)
+	defer endpoint.Close()
+	channel, _, err := securews.Authenticate(ctx, endpoint.URL, f.credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer channel.WS.CloseNow()
+	beat := func(wantSelection bool) {
+		t.Helper()
+		m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), ManagedHarnesses: true}
+		if err := channel.Write(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+		var ack protocol.Message
+		if err := channel.Read(ctx, &ack); err != nil || ack.ID != m.ID || ack.Status != protocol.AckOK {
+			t.Fatal(err, ack)
+		}
+		packages := ack.HarnessPackages
+		if wantSelection {
+			if len(packages) != 1 || packages[0].VersionID != "v1" {
+				t.Fatal("wrong workspace selection", packages)
+			}
+		} else if len(packages) != 0 {
+			t.Fatal("unexpected catalog on ordinary heartbeat", packages)
+		}
+	}
+	beat(true)
+	beat(false)
+	transport.NotifyHarnessSelection("elsewhere")
+	beat(false)
+	transport.NotifyHarnessSelection("default")
+	transport.NotifyHarnessSelection("default")
+	beat(true)
+	beat(false)
 }

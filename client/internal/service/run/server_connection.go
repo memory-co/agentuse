@@ -231,31 +231,28 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	}
 	synced := make(chan struct{}, 1)
 	workers.Go(func() { d.watchModels(runCtx, synced) })
+	var selections chan []protocol.HarnessPackage
 	if result.ManagedHarnesses {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			ticker := time.NewTicker(10 * time.Second)
-			defer ticker.Stop()
+		selections = make(chan []protocol.HarnessPackage, 1)
+		workers.Go(func() {
 			for {
-				if err := d.syncHarnesses(runCtx); err != nil {
-					if runCtx.Err() != nil {
-						return
+				select {
+				case <-runCtx.Done():
+					return
+				case releases := <-selections:
+					if err := d.syncHarnesses(runCtx, releases); err != nil {
+						if runCtx.Err() == nil {
+							d.log.Printf("harness synchronization: %v", err)
+						}
+						continue
 					}
-					d.log.Printf("harness synchronization: %v", err)
-				} else {
 					select {
 					case synced <- struct{}{}:
 					default:
 					}
 				}
-				select {
-				case <-runCtx.Done():
-					return
-				case <-ticker.C:
-				}
 			}
-		}()
+		})
 	}
 	go func() {
 		defer close(done)
@@ -332,6 +329,14 @@ func (d *endpointConnection) session(ctx context.Context) error {
 			if strings.HasPrefix(m.ID, "h:") {
 				if m.Status != protocol.AckOK {
 					return fmt.Errorf("heartbeat rejected: %s", m.Error)
+				}
+				if selections != nil && len(m.HarnessPackages) > 0 {
+					// Keep only the latest full selection while a download is running.
+					select {
+					case <-selections:
+					default:
+					}
+					selections <- m.HarnessPackages
 				}
 				continue
 			}

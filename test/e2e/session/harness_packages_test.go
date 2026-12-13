@@ -4,13 +4,19 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/test/e2e/e2eutil"
 )
@@ -47,7 +53,7 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 			custom = item
 		}
 	}
-	if len(items) != 1 || len(custom.Versions) != 2 || custom.SelectedVersionID != versions[0].ID {
+	if len(items) != 1 || len(custom.Versions) != 2 || custom.SelectedVersionID != "" {
 		t.Fatalf("unexpected startup catalog: %+v", items)
 	}
 	other, err := admin.CreateWorkspace(ctx, agentuse.CreateWorkspaceRequest{Name: "Different workspace"})
@@ -85,12 +91,27 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli := e2eutil.Binary(t, "agentuse")
-	register := exec.Command(cli, "register", "--server", server.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
+	// Count actual device connections, including any accidental catalog polling.
+	target, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	var sockets atomic.Int32
+	meter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == protocol.WSPath && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			sockets.Add(1)
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	defer meter.Close()
+	register := exec.Command(cli, "register", "--server", meter.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
 	register.Env, register.Stdin = e2eutil.Env(home), strings.NewReader(device.SetupToken)
 	e2eutil.MustRun(t, register)
 	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "harness")); !os.IsNotExist(err) {
 		t.Fatalf("register populated a cache: %v", err)
 	}
+	sockets.Store(0)
 	daemon := exec.Command(cli, "daemon", "--config", cfg)
 	daemon.Env = e2eutil.Env(home)
 	e2eutil.Start(t, daemon)
@@ -108,6 +129,21 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 			}
 			return false
 		})
+	}
+	e2eutil.WaitFor(t, 10*time.Second, "device online without unpublished adapters", func() bool {
+		devices, err := admin.ListDevices(ctx, "")
+		if err != nil || len(devices) != 1 || devices[0].Status != "online" {
+			return false
+		}
+		for _, h := range devices[0].Harnesses {
+			if h.Harness == "fake" {
+				t.Fatal("upload installed an unselected adapter")
+			}
+		}
+		return true
+	})
+	if err := admin.SelectHarnessVersion(ctx, custom.ID, versions[0].ID); err != nil {
+		t.Fatal(err)
 	}
 	waitForRelease(versions[0])
 	agent, err := admin.CreateAgent(ctx, "", agentuse.CreateAgentRequest{AgentConfig: agentuse.AgentConfig{Name: "Managed", Manager: agentuse.AgentRuntime{DeviceID: device.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: device.ID, Harness: "fake"}}}})
@@ -145,4 +181,8 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 	}
 	waitForRelease(versions[0])
 	start(versions[0])
+	// One main connection and two cache misses. No socket for the rollback.
+	if got := sockets.Load(); got != 3 {
+		t.Fatalf("opened %d device WebSockets, want 3", got)
+	}
 }

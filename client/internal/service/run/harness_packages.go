@@ -16,27 +16,30 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 )
 
-func (d *endpointConnection) syncHarnesses(ctx context.Context) error {
-	ctx, stop := context.WithTimeout(ctx, time.Minute)
-	defer stop()
+func (d *endpointConnection) openHarnessDownload(ctx context.Context) (*securews.Channel, error) {
 	channel, identity, err := securews.Authenticate(ctx, d.cfg.Server, d.cfg.Credentials)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer channel.Close()
 	if !identity.ManagedHarnesses || identity.DeviceID != d.cfg.DeviceID ||
 		workspace.OrDefault(identity.WorkspaceID) != workspace.OrDefault(d.cfg.WorkspaceID) {
-		return fmt.Errorf("Server does not provide a catalog for this device")
+		channel.Close()
+		return nil, fmt.Errorf("Server does not provide a catalog for this device")
 	}
-	list, err := harnessRequest(ctx, channel, "list", "")
-	if err != nil {
-		return err
-	}
+	return channel, nil
+}
+
+// Reconcile a selection delivered on the main connection. An empty catalog,
+// a cache hit or a rollback to an installed revision needs no download socket.
+func (d *endpointConnection) syncHarnesses(ctx context.Context, releases []protocol.HarnessPackage) error {
+	ctx, stop := context.WithTimeout(ctx, time.Minute)
+	defer stop()
+	var channel *securews.Channel
 	d.mu.Lock()
 	previous := d.adapters
 	d.mu.Unlock()
-	adapters := make(map[string]harness.Adapter, len(list.HarnessPackages))
-	for _, p := range list.HarnessPackages {
+	adapters := make(map[string]harness.Adapter, len(releases))
+	for _, p := range releases {
 		if p.HarnessID == "" || adapterarchive.BuiltinName(p.Name) || d.cfg.Harness.Disabled(p.Name) ||
 			(len(p.Platforms) != 0 && !slices.Contains(p.Platforms, runtime.GOOS)) {
 			continue
@@ -48,8 +51,15 @@ func (d *endpointConnection) syncHarnesses(ctx context.Context) error {
 			adapter, err = d.cfg.Harness.ManagedAdapter(p, key)
 		}
 		if err != nil {
+			if channel == nil {
+				channel, err = d.openHarnessDownload(ctx)
+				if err != nil {
+					return err
+				}
+				defer channel.Close()
+			}
 			var reply protocol.Message
-			reply, err = harnessRequest(ctx, channel, "download", p.VersionID)
+			reply, err = downloadHarness(ctx, channel, p.VersionID)
 			if err == nil {
 				adapter, err = d.cfg.Harness.Install(p, reply.HarnessArchive, key)
 			}
@@ -95,8 +105,8 @@ func (d *endpointConnection) packageKey(id string) string {
 	return harness.RemotePackageKey(securews.ServerID(d.cfg.Credentials.CA), workspace.OrDefault(d.cfg.WorkspaceID), id)
 }
 
-func harnessRequest(ctx context.Context, channel *securews.Channel, op, id string) (protocol.Message, error) {
-	request := protocol.Message{Type: protocol.TypeHarnessPackage, ID: "harness:" + uuid.NewString(), Operation: op, HarnessVersionID: id}
+func downloadHarness(ctx context.Context, channel *securews.Channel, id string) (protocol.Message, error) {
+	request := protocol.Message{Type: protocol.TypeHarnessPackage, ID: "harness:" + uuid.NewString(), Operation: "download", HarnessVersionID: id}
 	if err := channel.Write(ctx, request); err != nil {
 		return protocol.Message{}, err
 	}
@@ -104,8 +114,8 @@ func harnessRequest(ctx context.Context, channel *securews.Channel, op, id strin
 	if err := channel.Read(ctx, &reply); err != nil {
 		return reply, err
 	}
-	if reply.Type != request.Type || reply.ID != request.ID || reply.Operation != op || reply.Status != protocol.AckOK {
-		return reply, fmt.Errorf("harness %s request failed: %s", op, reply.Error)
+	if reply.Type != request.Type || reply.ID != request.ID || reply.Operation != request.Operation || reply.Status != protocol.AckOK {
+		return reply, fmt.Errorf("harness download failed: %s", reply.Error)
 	}
 	return reply, nil
 }

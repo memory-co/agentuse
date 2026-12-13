@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Download, RefreshCw, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { useT } from '@/lib/i18n';
@@ -47,9 +47,12 @@ export function Harnesses({ canManage }: { canManage: boolean }) {
                 <span className="min-w-0 flex-1">
                   {version.version} <span className="font-normal text-muted-foreground">· {version.protocol}{version.platforms.length > 0 && ' · ' + version.platforms.join(', ')}</span>
                 </span>
-                {selected?.id === version.id ? <StatusBadge tone="ok">{t('harnesses.selected')}</StatusBadge> :
-                  canManage && <Button size="sm" variant="outline" disabled={select.isPending}
-                    onClick={() => select.mutate({ id: group.id, version: version.id })}>{t('harnesses.selectVersion')}</Button>}
+                {selected?.id === version.id && <StatusBadge tone="ok">{t('harnesses.selected')}</StatusBadge>}
+                {canManage && <Button size="sm" variant="outline" disabled={select.isPending}
+                  onClick={() => select.mutate({ id: group.id, version: version.id })}>
+                  {selected?.id === version.id && <RefreshCw />}
+                  {t(selected?.id === version.id ? 'harnesses.retrySync' : 'harnesses.selectVersion')}
+                </Button>}
                 <Button size="icon-sm" variant="ghost" aria-label={t('harnesses.downloadVersion', { version: version.version })}
                   title={t('harnesses.downloadVersion', { version: version.version })} disabled={download.isPending}
                   onClick={() => download.mutate({ name: group.name, version: version.version, id: version.id })}><Download /></Button>
@@ -57,6 +60,8 @@ export function Harnesses({ canManage }: { canManage: boolean }) {
             </ul>
             {selected && <div className="border-t px-4 py-3">
               <h3 className="mb-1">{t('harnesses.deviceVersions')}</h3>
+              {select.isSuccess && select.variables.id === group.id && select.variables.version === selected.id &&
+                <p role="status" className="mb-2 text-muted-foreground">{t('harnesses.syncRequested')}</p>}
               {devices.isError ? <ErrorState error={devices.error} /> : devices.isPending ? <Loading /> : !reported.length ?
                 <p className="text-muted-foreground">{t('harnesses.noReports')}</p> :
                 <ul className="grid gap-2">{reported.map(({ device, harness }) => {

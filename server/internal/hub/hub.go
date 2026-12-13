@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -35,16 +36,17 @@ type Hub struct {
 	authenticating chan struct{}
 }
 type deviceConn struct {
-	d            agentuse.Device
-	ws           *websocket.Conn
-	channel      *securews.Channel
-	peer         securews.Peer
-	cancel       context.CancelFunc
-	sendMu       sync.Mutex
-	wake         chan struct{}
-	portsChanged chan struct{}
-	capacity     protocol.Message
-	canUpgrade   bool
+	d                agentuse.Device
+	ws               *websocket.Conn
+	channel          *securews.Channel
+	peer             securews.Peer
+	cancel           context.CancelFunc
+	sendMu           sync.Mutex
+	wake             chan struct{}
+	portsChanged     chan struct{}
+	capacity         protocol.Message
+	canUpgrade       bool
+	selectionPending atomic.Bool
 }
 
 func New(s *service.Service, logger *log.Logger) *Hub {
@@ -155,6 +157,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c.d.ClientVersion = first.ClientVersion
 	c.canUpgrade = first.ClientUpgrade
+	c.selectionPending.Store(first.ManagedHarnesses && h.service.HarnessService.Files != nil)
 	channel.Limit = securews.MaxMessage
 	<-h.authenticating
 	authSlot = false
@@ -224,7 +227,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 	h.recordDevice(ctx, c.d.ID, true, first)
 	h.clientReconnected(c)
 	c.capacity = first
-	if err := c.send(ctx, protocol.Message{Type: protocol.TypeAck, ID: first.ID, Status: protocol.AckOK}); err != nil {
+	if err := h.ackHeartbeat(ctx, c, first.ID); err != nil {
 		return err
 	}
 	if first.ManagedPorts && h.PortsEnabled {
@@ -325,7 +328,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				for _, p := range outstanding {
 					c.reserve(p)
 				}
-				if err = c.send(ctx, protocol.Message{Type: protocol.TypeAck, ID: m.ID, Status: protocol.AckOK}); err != nil {
+				if err = h.ackHeartbeat(ctx, c, m.ID); err != nil {
 					return err
 				}
 			case protocol.TypeEvent:

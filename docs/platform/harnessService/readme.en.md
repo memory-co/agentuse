@@ -13,8 +13,8 @@ After a Client upgrade, new sessions use its current built-in package. Existing 
 ### 2. Custom workspace harnesses
 
 1. A workspace administrator uploads a ZIP from **Settings → Harnesses**. The service validates the manifest, entry point, supported platforms, and archive layout. Each ZIP can be up to 4 MiB. **Names are unique across the Server instance**, enforced by a unique index on the name. If workspace A registers `abc`, an upload named `abc` in workspace B returns HTTP 409. Built-in names and aliases such as `claude` and `claudecode` are reserved.
-2. A harness, its history, and its selection belong to the workspace that uploaded it. Each release pins an immutable ZIP in the File service under a logical path such as `harness/abc/1.2.0.zip`. Retrying an upload with the same bytes reuses the release. Different bytes for the same version cause a conflict. The first upload selects its release. Later uploads enter the catalog until an administrator selects them. [File service](../fileService/readme.en.md)
-3. After authenticating, devices retrieve their workspace's selection and download the authorized release on a short-lived WebSocket. The Client checks SHA-256, size, and archive layout before installing atomically. It derives a cache key from the authenticated Server ID, workspace, and harness ID, with each package addressed by revision. One Client can use separate packages named `abc` from two Servers. [Client synchronization](../../../client/internal/service/run/harness_packages.go)
+2. A harness, its history, and its selection belong to the workspace that uploaded it. Each release pins an immutable ZIP in the File service under a logical path such as `harness/abc/1.2.0.zip`. Retrying an upload with the same bytes reuses the release. Different bytes for the same version cause a conflict. Each upload, including the first, enters the catalog. An administrator clicks **Select and sync** to set the workspace default. [File service](../fileService/readme.en.md)
+3. The Server includes the workspace selection in the first heartbeat acknowledgement after connection. When an administrator selects a version, rolls back or clicks **Sync again**, the next heartbeat acknowledgement carries the latest selection for devices in that workspace. Offline devices catch up on reconnect. The Client never polls the catalog. Regular heartbeats skip the catalog query. Only a cache miss opens a short-lived WebSocket to download packages. The Client checks SHA-256, size, and archive layout before installing atomically. It derives a cache key from the authenticated Server ID, workspace, and harness ID, with each package addressed by revision. One Client can use separate packages named `abc` from two Servers. [Client synchronization](../../../client/internal/service/run/harness_packages.go)
 4. An administrator can select a historical release. New sessions use it after devices report they have verified the package and its dependencies. Existing sessions keep the cache key and revision they started with. A failed sync leaves the device online. Settings shows the version it actually reports. For offline development, import an explicit ZIP with `agentuse harnesses --install ./adapter.zip`. [Device service](../deviceService/readme.en.md)
 
 ### 3. Database and interfaces
@@ -31,13 +31,13 @@ Browser requests use the `/apis/agentuse.net/v1/namespaces/{namespace}` prefix.
 | --- | --- | --- |
 | GET | `/harnesses/catalog` | Workspace custom catalog, history, and selection |
 | POST | `/harnesses/catalog` | Administrator upload using the multipart field `file` |
-| PUT | `/harnesses/catalog/{id}/selection` | Administrator selects or rolls back to a release using `version_id` |
+| PUT | `/harnesses/catalog/{id}/selection` | Administrator selects, rolls back or retries a release using `version_id` |
 | GET | `/harnesses/versions/{version_id}/archive` | Workspace member downloads an immutable ZIP |
 
-Devices use `harness_package` messages to fetch custom releases. Standard device heartbeats report availability for built-in and custom harnesses. [Server API](../../server/api.md)
+Devices read `harness_packages` from the heartbeat acknowledgement and use the `download` operation in `harness_package` messages for missing archives. Standard device heartbeats report availability for built-in and custom harnesses. [Server API](../../server/api.md)
 
 ### 4. Rollout
 
-Upgrade the Server and Client together. After switching to the new database, upload custom packages again and select their default versions.
+Upgrade the Server first, then the Client. Existing selections persist. Older Clients keep polling until upgraded.
 
 [Agent service](../agentService/readme.en.md) · [Execution service](../runService/readme.en.md) · [harnessctl](../harnessctl/readme.en.md)
