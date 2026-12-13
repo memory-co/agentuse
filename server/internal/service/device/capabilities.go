@@ -32,7 +32,7 @@ func (s *Service) loadCapabilities(ctx context.Context, byID map[string]*agentus
 			Shared bool
 		}
 		if err := s.DB.WithContext(ctx).Table("device_harnesses h").
-			Select("h.device_id,h.user_id,h.harness,h.version,h.harness_revision,h.capabilities,h.available,h.updated_at,(?) AS shared", permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)).
+			Select("h.device_id,h.user_id,h.harness,h.version,h.harness_revision,h.capabilities,h.usage,h.usage_updated_at,h.available,h.updated_at,(?) AS shared", permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)).
 			Where("h.device_id IN ?", batch).Order("h.harness").Scan(&rows).Error; err != nil {
 			return err
 		}
@@ -47,6 +47,12 @@ func (s *Service) loadCapabilities(ctx context.Context, byID map[string]*agentus
 			}
 			if err := json.Unmarshal([]byte(r.Capabilities), &h.Capabilities); err != nil {
 				return err
+			}
+			if r.Usage != nil {
+				if err := json.Unmarshal([]byte(*r.Usage), &h.Usage); err != nil {
+					return err
+				}
+				h.UsageUpdatedAt = r.UsageUpdatedAt
 			}
 			d := byID[r.DeviceID]
 			d.Harnesses = append(d.Harnesses, h)

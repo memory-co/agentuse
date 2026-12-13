@@ -52,7 +52,7 @@ type endpointConnection struct {
 	streamPending    map[string]int64
 	replayPending    map[string]bool
 	harnesses        []protocol.Harness
-	modelProbes      map[string]*modelProbe
+	harnessProbes    map[string]*harnessProbe
 	managedHarnesses bool
 	proxyPath        string
 	adapters         map[string]harness.Adapter
@@ -120,7 +120,8 @@ func reportedHarnessRevision(s session.Session) string {
 
 func (d *endpointConnection) heartbeat() protocol.Message {
 	d.mu.Lock()
-	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ModelUpdates: d.modelUpdateLocked(), ManagedHarnesses: d.managedHarnesses, ActiveStreams: []protocol.StreamRef{}}
+	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ManagedHarnesses: d.managedHarnesses, ActiveStreams: []protocol.StreamRef{}}
+	d.attachProbeUpdatesLocked(&m)
 	d.mu.Unlock()
 	m.ClientVersion = version.Version
 	m.ClientUpgrade = d.cfg.RunService.Upgrade != nil
@@ -200,7 +201,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	}
 	d.mu.Lock()
 	d.builtins = builtins
-	d.modelProbes = nil
+	d.harnessProbes = nil
 	d.harnesses = harnessReport(d.builtins, d.adapters)
 	d.managedHarnesses = result.ManagedHarnesses
 	d.conn = conn
@@ -230,7 +231,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		workers.Go(func() { d.superviseProxy(runCtx, ports) })
 	}
 	synced := make(chan struct{}, 1)
-	workers.Go(func() { d.watchModels(runCtx, synced) })
+	workers.Go(func() { d.watchHarnessProbes(runCtx, synced) })
 	var selections chan []protocol.HarnessPackage
 	if result.ManagedHarnesses {
 		selections = make(chan []protocol.HarnessPackage, 1)
@@ -283,12 +284,11 @@ func (d *endpointConnection) session(ctx context.Context) error {
 				}
 				m := d.heartbeat()
 				m.ID = ""
-				// One-shot model updates should not change the baseline for the next tick.
-				updates := m.ModelUpdates
-				m.ModelUpdates = nil
-				raw, _ := json.Marshal(m)
-				if len(updates) != 0 || string(raw) != previous || time.Since(last) > 10*time.Second {
-					m.ModelUpdates = updates
+				// One-shot updates don't change the baseline for the next tick.
+				baseline := m
+				baseline.ModelUpdates, baseline.UsageUpdates = nil, nil
+				raw, _ := json.Marshal(baseline)
+				if len(m.ModelUpdates) != 0 || len(m.UsageUpdates) != 0 || string(raw) != previous || time.Since(last) > 10*time.Second {
 					m.ID = "h:" + uuid.NewString()
 					if d.send(runCtx, m) != nil {
 						return

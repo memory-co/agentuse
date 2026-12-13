@@ -4874,6 +4874,12 @@ export interface components {
             scope: "private" | "namespace";
             /** Format: int64 */
             updated_at: number;
+            usage?: components["schemas"]["HarnessUsage"];
+            /**
+             * Format: int64
+             * @description 上次成功读取账号额度的 Unix 时间（秒）
+             */
+            usage_updated_at?: number;
             user_id: string;
             version: string;
         };
@@ -4995,6 +5001,14 @@ export interface components {
             name: string;
             owner_id?: string;
         };
+        HarnessLimit: {
+            group?: string;
+            name: string;
+            /** Format: double */
+            remaining_percent: number;
+            /** Format: date-time */
+            resets_at?: string;
+        };
         HarnessPackage: {
             id: string;
             name: string;
@@ -5019,6 +5033,9 @@ export interface components {
              * @enum {string}
              */
             scope: "private" | "namespace";
+        };
+        HarnessUsage: {
+            limits: components["schemas"]["HarnessLimit"][];
         };
         InboxEntry: {
             conversation: components["schemas"]["Conversation"];

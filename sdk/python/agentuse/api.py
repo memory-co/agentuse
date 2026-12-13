@@ -456,7 +456,11 @@ class DeviceFilterCondition(TypedDict):
     value: str
 
 
-class DeviceHarness(TypedDict):
+class _DeviceHarnessOptional(TypedDict, total=False):
+    usage: HarnessUsage
+    usage_updated_at: int
+
+class DeviceHarness(_DeviceHarnessOptional):
     available: bool
     capabilities: List[str]
     device_id: str
@@ -588,6 +592,15 @@ class Harness(_HarnessOptional):
     name: str
 
 
+class _HarnessLimitOptional(TypedDict, total=False):
+    group: str
+    resets_at: str
+
+class HarnessLimit(_HarnessLimitOptional):
+    name: str
+    remaining_percent: float
+
+
 class _HarnessPackageOptional(TypedDict, total=False):
     selected_version_id: str
 
@@ -610,6 +623,10 @@ class HarnessPackageVersion(TypedDict):
 
 class HarnessScopeBody(TypedDict):
     scope: Literal["private", "namespace"]
+
+
+class HarnessUsage(TypedDict):
+    limits: List[HarnessLimit]
 
 
 class InboxEntry(TypedDict):

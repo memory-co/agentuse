@@ -1,4 +1,6 @@
 """Codex app-server JSON-RPC adapter."""
+from datetime import datetime, timezone
+
 from model_query import NativeRPCError, model_catalog, model_entry, model_rows, open_query
 from process_events import first_text
 
@@ -31,12 +33,53 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.4.5'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.4.6'),
                 capabilities=dict(experimentalApi=True))
 
 
 def initialize(r):
     r.request('initialize', initialize_params())
+
+
+def usage(cwd):
+    with open_query(argv(dict(model=None)), cwd) as query:
+        query.rpc('initialize', initialize_params())
+        query.write(dict(method='initialized', params={}))
+        data = query.rpc('account/rateLimits/read', {})
+    # The legacy single bucket mirrors one entry in the multi-bucket view.
+    buckets = data.get('rateLimitsByLimitId') or {'': data.get('rateLimits')}
+    if not isinstance(buckets, dict) or not all(isinstance(b, dict) for b in buckets.values()):
+        raise ValueError('Codex returned invalid rate limits')
+    limits = []
+    for key, bucket in buckets.items():
+        for field, window in bucket.items():
+            if not isinstance(window, dict):
+                continue
+            percent = window.get('remainingPercent')
+            if percent is None:
+                percent = window.get('usedPercent')
+                if percent is None:
+                    continue
+                if type(percent) in (int, float):
+                    percent = 100 - percent
+            if type(percent) not in (int, float) or not 0 <= percent <= 100:
+                raise ValueError('Invalid Codex quota percentage')
+            minutes = window.get('windowDurationMins')
+            name = field
+            if type(minutes) is int and minutes > 0:
+                for size, suffix in ((1440, 'd'), (60, 'h'), (1, 'm')):
+                    if minutes % size == 0:
+                        name = str(minutes // size) + suffix
+                        break
+            limit = dict(name=name, remaining_percent=round(percent, 6))
+            group = bucket.get('limitName') or bucket.get('limitId') or key
+            if group:
+                limit['group'] = group
+            reset = window.get('resetsAt')
+            if type(reset) is int and 0 < reset < 253402300800:
+                limit['resets_at'] = datetime.fromtimestamp(reset, timezone.utc).isoformat().replace('+00:00', 'Z')
+            limits.append(limit)
+    return dict(limits=limits)
 
 
 def models(cwd):

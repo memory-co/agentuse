@@ -1,4 +1,4 @@
-"""Model discovery through independent harnessctl packages."""
+"""Model and account queries through independent harnessctl packages."""
 
 import json
 import os
@@ -39,6 +39,17 @@ def options():
                  options=[dict(group='default', name='Default', options=[
                      dict(value='main', name='Model'), dict(value='alternate', name='Model')])])]
 
+if kind == 'agy' and sys.argv[1:] == ['usage', '--json']:
+    assert not sys.stdin.read()
+    if mode == 'error':
+        sys.exit(1)
+    emit(command=dict(name='usage', data=dict(groups=[
+        dict(name='Gemini', buckets=[dict(window='45m', remaining_fraction=0.921,
+                                          reset_time='2030-01-01T00:00:00Z'),
+                                     dict(id='count', remaining_count=11)]),
+        dict(name='Other', buckets=[dict(name='rolling', remaining_fraction=0)])])))
+    sys.exit(0)
+
 if kind == 'pi':
     assert '--no-session' in sys.argv
 
@@ -53,6 +64,17 @@ for line in sys.stdin:
     if kind == 'codex':
         if method == 'initialize':
             result()
+        elif method == 'account/rateLimits/read':
+            bucket = dict(limitId='fast', limitName='Fast', credits=dict(balance='42'),
+                          primary=dict(windowDurationMins=90, usedPercent=12, resetsAt=1893456000),
+                          secondary=dict(windowDurationMins=2880, usedPercent=100))
+            if mode == 'error':
+                emit(id=key, error={'message': 'unavailable'})
+            elif mode == 'legacy':
+                result(rateLimits=bucket)
+            else:
+                result(rateLimits=bucket, rateLimitsByLimitId=dict(fast=bucket,
+                       slow=dict(extra=dict(usedPercent=0), individualLimit=dict(remainingPercent=85))))
         elif method == 'model/list':
             if mode == 'empty':
                 result(data=[])
@@ -72,6 +94,16 @@ for line in sys.stdin:
         else:
             assert method == 'initialized'
     elif kind == 'claude':
+        if frame['request']['subtype'] == 'get_usage':
+            assert frame['request']['skip_behaviors'] is True
+            data = dict(rate_limits_available=mode != 'empty', tokens=88, rate_limits=dict(
+                custom_window=dict(utilization=5, utilization_precise=4.85),
+                model_scoped=[dict(display_name='Tasks', utilization=22, resets_at='2030-01-01T00:00:00Z')],
+                blocked=dict(utilization=100, utilization_precise=99.8),
+                disabled=dict(is_enabled=False, utilization=12), unknown=None))
+            emit(type='control_response', response=dict(request_id=frame['request_id'],
+                 subtype='success', response={} if mode == 'error' else data))
+            continue
         assert frame['request']['subtype'] == 'initialize'
         catalog = {} if mode == 'error' else dict(models=[dict(value='main', displayName='模型'),
                                                          dict(value='alternate')])
@@ -142,6 +174,36 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(response.stderr, '')
         self.assertEqual(len(response.stdout.splitlines()), 1)
         return json.loads(response.stdout)
+
+    def test_account_quotas_without_runs(self):
+        reset = '2030-01-01T00:00:00Z'
+        expected = {
+            'codex': [dict(group='Fast', name='90m', remaining_percent=88, resets_at=reset),
+                      dict(group='Fast', name='2d', remaining_percent=0),
+                      dict(group='slow', name='extra', remaining_percent=100),
+                      dict(group='slow', name='individualLimit', remaining_percent=85)],
+            'claudecode': [dict(name='custom window', remaining_percent=95.15),
+                           dict(name='Tasks', remaining_percent=78, resets_at=reset),
+                           dict(name='blocked', remaining_percent=0)],
+            'agy': [dict(group='Gemini', name='45m', remaining_percent=92.1, resets_at=reset),
+                    dict(group='Other', name='rolling', remaining_percent=0)],
+        }
+        for adapter, limits in expected.items():
+            with self.subTest(adapter=adapter):
+                package = self.install(adapter)
+                self.assertIn('usage', json.loads((package / 'manifest.json').read_text())['commands'])
+                response = self.call(package, 'usage', '--cwd', self.project)
+                self.assertEqual(response.returncode, 0, response.stderr)
+                self.assertEqual(json.loads(response.stdout), dict(limits=limits))
+                self.assertEqual(list(self.project.iterdir()), [])
+                failed = self.call(package, 'usage', mode='error', cwd=self.project)
+                self.assertEqual((failed.returncode, failed.stdout), (1, ''))
+                if adapter == 'codex':
+                    legacy = self.call(package, 'usage', mode='legacy', cwd=self.project)
+                    self.assertEqual(json.loads(legacy.stdout), dict(limits=limits[:2]))
+                if adapter == 'claudecode':
+                    empty = self.call(package, 'usage', mode='empty', cwd=self.project)
+                    self.assertEqual(json.loads(empty.stdout), dict(limits=[]))
 
     def test_discovery_and_init_before_sending(self):
         expected = {

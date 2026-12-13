@@ -1,10 +1,10 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.5、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.6、Claude Code 0.4.5、Antigravity CLI（agy）0.1.4 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
-协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply、models**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
+协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply** 和可选的 **models、usage**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
 
 ## 1. 独立分发包
 
@@ -52,6 +52,7 @@ harnessctl cancel <events.jsonl>
 harnessctl status <events.jsonl>
 harnessctl reply  <events.jsonl> <request_id> [<answer>]
 harnessctl models [--cwd DIR]
+harnessctl usage  [--cwd DIR]
 ```
 
 --skills-dir 可重复出现，每次指定一个查找根目录，例如 `--skills-dir /skills/common --skills-dir /skills/reviewer`。send 不接受 cwd、model 或资源配置参数；未初始化的地址必须先 init。
@@ -102,6 +103,31 @@ harnessctl models [--cwd DIR]
 | Pi | 在 JSONL RPC 中调用 `get_available_models`，用原生模型的 `provider/id` 作为选择值。默认值可与 `get_state` 返回的模型核对。 [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md#get_available_models) |
 
 该命令作为 `harnessctl/3` 的可选扩展。适配器验证原生查询后，在 `manifest.json` 的 `commands` 中声明 `models`，调用方据此发现能力。原生版本的差异由适配器处理。实现验收覆盖分页、同名模型、空目录、查询失败和超时，并验证返回的 ID 可以用于 `init --model`、查询期间没有执行事件。
+
+### 2.2 usage · 查询账号剩余额度
+
+```sh
+harnessctl usage [--cwd DIR]
+```
+
+适配器在 `manifest.json` 的 `commands` 中声明 `usage`。调用时沿用 `models` 的工作目录与本机登录身份，无需事件地址。查询不会发送提示词、创建 Run 或汇总 Token 消耗。Token 统计继续来自每个 Run 的结果。
+
+成功时 stdout 输出一行 JSON。每项代表原生 CLI 报告的一种额度，数量和周期由服务商决定。
+
+```json
+{"limits":[{"group":"Fast","name":"90m","remaining_percent":82.5,"resets_at":"2030-01-01T12:00:00Z"},{"name":"Daily","remaining_percent":0}]}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `name` | 必填，额度名称或原生窗口长度。 |
+| `group` | 可选，额度所属的模型组或资源池。 |
+| `remaining_percent` | 必填，0 至 100 的数值，0 表示已耗尽。仅有次数且无法确定百分比时跳过该项。 |
+| `resets_at` | 可选，服务商报告的 RFC 3339 重置时间。 |
+
+Codex 通过 app-server 的 `account/rateLimits/read` 读取各个额度池。Claude Code 通过 stream-json 的 `get_usage` 读取 `rate_limits`。Antigravity CLI 1.5.22 起支持 `agy usage --json`。Pi 暂未提供账号额度查询。
+
+明确没有可显示的额度时返回 `{"limits":[]}`。命令不受支持、认证失败、超时或响应无效时查询失败，stdout 留空。AgentUse Client 最多接受 128 项，名称和分组各最多 256 个字符。Client 与模型发现共用 30 分钟的刷新周期，成功时通过心跳上报，失败时保留最近一次成功的快照。
 
 ## 3. stdin 输入
 

@@ -414,15 +414,17 @@ type DeviceFilterCondition struct {
 }
 
 type DeviceHarness struct {
-	Available       bool     `json:"available"`
-	Capabilities    []string `json:"capabilities"`
-	DeviceID        string   `json:"device_id"`
-	Harness         string   `json:"harness"`
-	HarnessRevision string   `json:"harness_revision"`
-	Scope           string   `json:"scope"`
-	UpdatedAt       int64    `json:"updated_at"`
-	UserID          string   `json:"user_id"`
-	Version         string   `json:"version"`
+	Available       bool          `json:"available"`
+	Capabilities    []string      `json:"capabilities"`
+	DeviceID        string        `json:"device_id"`
+	Harness         string        `json:"harness"`
+	HarnessRevision string        `json:"harness_revision"`
+	Scope           string        `json:"scope"`
+	UpdatedAt       int64         `json:"updated_at"`
+	Usage           *HarnessUsage `json:"usage,omitzero"`
+	UsageUpdatedAt  *int64        `json:"usage_updated_at,omitzero"`
+	UserID          string        `json:"user_id"`
+	Version         string        `json:"version"`
 }
 
 type DeviceLoad struct {
@@ -531,6 +533,13 @@ type Harness struct {
 	OwnerID     *string `json:"owner_id,omitzero"`
 }
 
+type HarnessLimit struct {
+	Group            *string `json:"group,omitzero"`
+	Name             string  `json:"name"`
+	RemainingPercent float64 `json:"remaining_percent"`
+	ResetsAt         *string `json:"resets_at,omitzero"`
+}
+
 type HarnessPackage struct {
 	ID                string                  `json:"id"`
 	Name              string                  `json:"name"`
@@ -551,6 +560,10 @@ type HarnessPackageVersion struct {
 
 type HarnessScopeBody struct {
 	Scope string `json:"scope"`
+}
+
+type HarnessUsage struct {
+	Limits []HarnessLimit `json:"limits"`
 }
 
 type InboxEntry struct {

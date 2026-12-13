@@ -316,7 +316,7 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 	}
 }
 
-func TestDeviceHarnessModelMigration(t *testing.T) {
+func TestDeviceHarnessProbeMigrations(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +329,9 @@ func TestDeviceHarnessModelMigration(t *testing.T) {
 	for _, stmt := range []string{
 		"ALTER TABLE device_harnesses DROP COLUMN models",
 		"ALTER TABLE device_harnesses DROP COLUMN default_model",
-		"DELETE FROM schema_migrations WHERE id='0005_device_harness_models'",
+		"ALTER TABLE device_harnesses DROP COLUMN usage_updated_at",
+		"ALTER TABLE device_harnesses DROP COLUMN " + q.Statement.Quote("usage"),
+		"DELETE FROM schema_migrations WHERE id IN ('0005_device_harness_models', '0006_device_harness_usage')",
 	} {
 		if err := q.Exec(stmt).Error; err != nil {
 			t.Fatal(err)
@@ -339,7 +341,7 @@ func TestDeviceHarnessModelMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var row models.DeviceHarness
-	if err := q.Where("id=?", "dh_one").First(&row).Error; err != nil || row.Models != "[]" || row.DefaultModel != nil || row.Available != 1 {
+	if err := q.Where("id=?", "dh_one").First(&row).Error; err != nil || row.Models != "[]" || row.DefaultModel != nil || row.Usage != nil || row.UsageUpdatedAt != 0 || row.Available != 1 {
 		t.Fatal(row, err)
 	}
 }

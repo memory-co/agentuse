@@ -1,9 +1,10 @@
 """Google Antigravity ACP v1 stdio adapter."""
 import json
+import subprocess
 from pathlib import Path
 from time import monotonic
 
-from model_query import model_catalog, model_entry, model_rows, open_query
+from model_query import QUERY_SECONDS, model_catalog, model_entry, model_rows, open_query
 
 NAME = 'agy'
 BINARY = 'agy'
@@ -28,7 +29,7 @@ def request(r, method, params):
 
 def initialize_params():
     return dict(protocolVersion=1, clientCapabilities={},
-                clientInfo=dict(name='harnessctl', version='0.1.3'))
+                clientInfo=dict(name='harnessctl', version='0.1.4'))
 
 
 def initialize(r):
@@ -53,6 +54,43 @@ def model_choices(option):
             yield from model_rows(row, 'options')
         else:
             yield row
+
+
+def usage(cwd):
+    # Native non-interactive command since agy 1.5.22. Never send a prompt.
+    try:
+        result = subprocess.run([BINARY, 'usage', '--json'], cwd=cwd, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=QUERY_SECONDS, check=True)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise ValueError('Antigravity quota query failed') from exc
+    data = json.loads(result.stdout)
+    if isinstance(data, dict) and isinstance(data.get('command'), dict):
+        data = data['command'].get('data')
+    if not isinstance(data, dict) or not isinstance(data.get('groups'), list):
+        raise ValueError('Antigravity returned invalid quota groups')
+    limits = []
+    for group in data['groups']:
+        if not isinstance(group, dict) or not isinstance(group.get('buckets'), list):
+            raise ValueError('Invalid Antigravity quota group')
+        for bucket in group['buckets']:
+            if not isinstance(bucket, dict):
+                raise ValueError('Invalid Antigravity quota')
+            fraction = bucket.get('remaining_fraction')
+            if fraction is None:
+                continue  # Some limits are counts with no denominator.
+            if type(fraction) not in (int, float) or not 0 <= fraction <= 1:
+                raise ValueError('Invalid Antigravity quota fraction')
+            label = bucket.get('window') or bucket.get('name') or bucket.get('id')
+            if not label:
+                raise ValueError('Missing Antigravity quota label')
+            limit = dict(name=label, remaining_percent=round(100 * fraction, 6))
+            if group.get('name'):
+                limit['group'] = group['name']
+            if bucket.get('reset_time'):
+                limit['resets_at'] = bucket['reset_time']
+            limits.append(limit)
+    return dict(limits=limits)
 
 
 def models(cwd):

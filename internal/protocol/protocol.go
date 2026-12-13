@@ -57,8 +57,9 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
-	// Only successful, changed catalogs accompany a heartbeat. Omission preserves the last report.
+	// Send changed catalogs and every successful quota probe. Omission preserves the last report.
 	ModelUpdates     map[string]sdk.RuntimeModels `json:"model_updates,omitempty"`
+	UsageUpdates     map[string]sdk.HarnessUsage  `json:"usage_updates,omitempty"`
 	Metrics          *sdk.DeviceMetrics           `json:"metrics,omitempty"`
 	ManagedPorts     bool                         `json:"managed_ports,omitempty"`
 	Ports            []uint16                     `json:"ports,omitempty"`

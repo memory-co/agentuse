@@ -415,6 +415,8 @@ export interface DeviceHarness {
   harness_revision: string;
   scope: "private" | "namespace";
   updated_at: number;
+  usage?: HarnessUsage;
+  usage_updated_at?: number;
   user_id: string;
   version: string;
 }
@@ -525,6 +527,13 @@ export interface Harness {
   owner_id?: string;
 }
 
+export interface HarnessLimit {
+  group?: string;
+  name: string;
+  remaining_percent: number;
+  resets_at?: string;
+}
+
 export interface HarnessPackage {
   id: string;
   name: string;
@@ -545,6 +554,10 @@ export interface HarnessPackageVersion {
 
 export interface HarnessScopeBody {
   scope: "private" | "namespace";
+}
+
+export interface HarnessUsage {
+  limits: Array<HarnessLimit>;
 }
 
 export interface InboxEntry {

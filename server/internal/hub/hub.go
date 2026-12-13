@@ -204,6 +204,9 @@ func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot proto
 		if catalog, ok := snapshot.ModelUpdates[a.Name]; ok {
 			item.Catalog = &catalog
 		}
+		if usage, ok := snapshot.UsageUpdates[a.Name]; ok {
+			item.Usage = &usage
+		}
 		reported = append(reported, item)
 	}
 	caps := []string{protocol.ExecutionProtocol, "conversation-attachments-v1"}
@@ -301,7 +304,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				if changed && (!first.ManagedHarnesses || !m.ManagedHarnesses) {
 					return errors.New("harness snapshot changed; reconnect required")
 				}
-				if changed || len(m.ModelUpdates) > 0 {
+				if changed || len(m.ModelUpdates) > 0 || len(m.UsageUpdates) > 0 {
 					if err := h.reportHarnesses(ctx, c, m); err != nil {
 						return err
 					}
@@ -318,7 +321,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					snapshot.Metrics = nil
 				}
 				h.recordDevice(ctx, c.d.ID, true, snapshot)
-				m.ModelUpdates = nil
+				m.ModelUpdates, m.UsageUpdates = nil, nil
 				c.capacity = m
 				// Outstanding new bindings may not yet be visible in the received snapshot.
 				outstanding, e := h.service.RunService.PendingMessages(ctx, c.d.ID)
