@@ -241,6 +241,7 @@ type ConversationEvent struct {
 
 // MessageRequest sends text, selected files and an optional reply reference to explicit recipients.
 type MessageRequest struct {
+	CreateItem       bool     `json:"create_item,omitempty" doc:"明确授权唯一收件智能体在本次运行中创建条目并绑定当前未关联的会话"`
 	ReplyToMessageID string   `json:"reply_to_message_id,omitempty" doc:"回复同一 conversation 中已有的消息"`
 	AttachmentIDs    []string `json:"attachment_ids,omitempty" maxItems:"64" doc:"本条消息选定的同会话附件 ID；省略或空数组表示没有附件"`
 	ToAgentIDs       []string `json:"to_agent_ids,omitempty" doc:"处理本条消息的 Agent ID；仅这些收件人创建执行关系"`

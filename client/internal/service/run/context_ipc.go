@@ -136,12 +136,12 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "execution access unavailable", 403)
 		return
 	}
-	// Issue operations still use the same run credential, whose Server scope is
-	// checked against the Issue's bound Conversation.
+	// The Server scopes item operations to the current conversation and
+	// requires an explicit request from the user for creation.
 	conversationPath := strings.HasPrefix(r.URL.Path, "/api/conversations/") || r.URL.Path == "/api/conversations" || r.Method == "GET" && r.URL.Path == "/api/agents"
 	conversationMethod := r.Method == "GET" || r.Method == "POST" || r.Method == "PUT"
 	pageRequest := run != "" && pageContextRequest(r.Method, r.URL.Path)
-	if !pageRequest && !(conversationPath && conversationMethod) && !issueContextRequest(r.Method, r.URL.Path) {
+	if !pageRequest && !(conversationPath && conversationMethod) && !itemContextRequest(r.Method, r.URL.Path) {
 		http.Error(w, "unsupported context operation", 403)
 		return
 	}
@@ -180,7 +180,10 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, response.Body)
 }
 
-func issueContextRequest(method, path string) bool {
+func itemContextRequest(method, path string) bool {
+	if path == "/api/issues" {
+		return method == http.MethodPost
+	}
 	tail, ok := strings.CutPrefix(path, "/api/issues/")
 	if !ok {
 		return false

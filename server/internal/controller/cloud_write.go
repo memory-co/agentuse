@@ -385,7 +385,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			return err
 		}
 		if id == "" {
-			_, err := s.service.ItemService.CreateResource(ctx, u, sdk.CreateIssueRequest{Title: spec.Title, Body: spec.Body, ConversationID: spec.Conversation}, meta)
+			_, err := s.service.ItemService.CreateResource(ctx, u, nil, sdk.CreateIssueRequest{Title: spec.Title, Body: spec.Body, ConversationID: spec.Conversation}, meta)
 			return err
 		}
 		if spec.Conversation != old.Spec["conversation"] {

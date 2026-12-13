@@ -258,7 +258,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	}
 	var reply *sdk.Reply
 	if input != "" {
-		r, e := s.sendMessageTx(ctx, tx, u, v, input, toAgentIDs, toUserIDs, nil, "", source, false)
+		r, e := s.sendMessageTx(ctx, tx, u, v, sdk.MessageRequest{Prompt: input, ToAgentIDs: toAgentIDs, ToUserIDs: toUserIDs}, source, false)
 		if e != nil {
 			return v, nil, e
 		}
@@ -313,7 +313,9 @@ func (s *Service) SendAgentMessage(ctx context.Context, source runservice.AgentS
 	if err != nil {
 		return sdk.Reply{}, err
 	}
-	r, err := s.sendMessageTx(ctx, tx, source.User, v, input, agents, users, attachments, replyTo, &source, false)
+	r, err := s.sendMessageTx(ctx, tx, source.User, v, sdk.MessageRequest{
+		Prompt: input, ToAgentIDs: agents, ToUserIDs: users, AttachmentIDs: attachments, ReplyToMessageID: replyTo,
+	}, &source, false)
 	if err != nil {
 		return r, err
 	}
@@ -338,7 +340,7 @@ func (s *Service) setAgentAuthor(ctx context.Context, tx *gorm.DB, m *sdk.Messag
 	return tx.Model(&models.AgentVersion{}).Select("name").Where("id=? AND agent_id=?", source.AgentVersionID, source.AgentID).Row().Scan(&m.AuthorName)
 }
 
-func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation string, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string) (sdk.Reply, error) {
+func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation string, req sdk.MessageRequest) (sdk.Reply, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Reply{}, err
@@ -348,14 +350,15 @@ func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation stri
 	if err != nil {
 		return sdk.Reply{}, err
 	}
-	out, err := s.sendMessageTx(ctx, tx, u, ss, input, toAgentIDs, toUserIDs, attachmentIDs, replyToMessageID, nil, false)
+	out, err := s.sendMessageTx(ctx, tx, u, ss, req, nil, false)
 	if err != nil {
 		return out, err
 	}
 	return out, tx.Commit().Error
 }
 
-func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string, source *runservice.AgentSource, itemComment bool) (sdk.Reply, error) {
+func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, req sdk.MessageRequest, source *runservice.AgentSource, itemComment bool) (sdk.Reply, error) {
+	input, attachmentIDs, replyToMessageID := req.Prompt, req.AttachmentIDs, req.ReplyToMessageID
 	if !utf8.ValidString(input) || (strings.TrimSpace(input) == "" && len(attachmentIDs) == 0) {
 		return sdk.Reply{}, fmt.Errorf("message text or attachments required")
 	}
@@ -368,7 +371,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 			return sdk.Reply{}, database.RecordError(err)
 		}
 	}
-	toAgentIDs, err := recipientIDs(toAgentIDs)
+	toAgentIDs, err := recipientIDs(req.ToAgentIDs)
 	if err != nil {
 		return sdk.Reply{}, err
 	}
@@ -376,9 +379,17 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		return sdk.Reply{}, ErrConversationOwner
 	}
 	if len(toAgentIDs) > 0 && ss.IssueStatus == "closed" {
-		return sdk.Reply{}, fmt.Errorf("%w: 请先重开问题再派发工作", ErrConversationState)
+		return sdk.Reply{}, fmt.Errorf("%w: 请先重开条目再派发工作", ErrConversationState)
 	}
-	toUserIDs, err = recipientIDs(toUserIDs)
+	if req.CreateItem {
+		if source != nil || itemComment || len(toAgentIDs) != 1 {
+			return sdk.Reply{}, fmt.Errorf("创建条目需要用户指定一个智能体")
+		}
+		if ss.IssueID != 0 {
+			return sdk.Reply{}, fmt.Errorf("%w: 会话已绑定条目", ErrConversationState)
+		}
+	}
+	toUserIDs, err := recipientIDs(req.ToUserIDs)
 	if err != nil {
 		return sdk.Reply{}, err
 	}
@@ -415,7 +426,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	if itemComment && u.ID != ss.UserID {
 		privateOwner = ""
 	}
-	if err = s.setMessageTargets(ctx, tx, ss, privateOwner, m.ID, toAgentIDs); err != nil {
+	if err = s.setMessageTargets(ctx, tx, ss, privateOwner, m.ID, toAgentIDs, req.CreateItem); err != nil {
 		return sdk.Reply{}, err
 	}
 	title := []rune(strings.TrimSpace(input))

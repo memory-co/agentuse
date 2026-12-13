@@ -741,6 +741,7 @@ type MessageError struct {
 
 type MessageRequest struct {
 	AttachmentIDs    []string `json:"attachment_ids,omitzero"`
+	CreateItem       *bool    `json:"create_item,omitzero"`
 	Prompt           *string  `json:"prompt,omitzero"`
 	ReplyToMessageID *string  `json:"reply_to_message_id,omitzero"`
 	ToAgentIDs       []string `json:"to_agent_ids,omitzero"`
@@ -1259,7 +1260,7 @@ type CreateIssueParams struct {
 	Body CreateIssueRequest
 }
 
-// CreateIssue 创建条目，可绑定已有会话
+// CreateIssue 创建条目。获用户指定的运行仅可创建并绑定当前会话
 func (c *Client) CreateIssue(ctx context.Context, p CreateIssueParams) (IssueDetail, error) {
 	return decode[IssueDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{body: p.Body})
 }
@@ -1915,6 +1916,8 @@ type ListIssuesParams struct {
 	Before         *int64
 	Scope          *string
 	Status         *string
+	Search         *string
+	Unbound        *bool
 	Filters        *string
 	CreatedBy      *string
 	Follower       *string
@@ -1923,7 +1926,7 @@ type ListIssuesParams struct {
 
 // ListIssues 分页读取条目
 func (c *Client) ListIssues(ctx context.Context, p ListIssuesParams) (IssuePage, error) {
-	return decode[IssuePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{query: values{"before": optional(p.Before), "scope": optional(p.Scope), "status": optional(p.Status), "filters": optional(p.Filters), "created_by": optional(p.CreatedBy), "follower": optional(p.Follower), "match_any_person": optional(p.MatchAnyPerson)}})
+	return decode[IssuePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{query: values{"before": optional(p.Before), "scope": optional(p.Scope), "status": optional(p.Status), "search": optional(p.Search), "unbound": optional(p.Unbound), "filters": optional(p.Filters), "created_by": optional(p.CreatedBy), "follower": optional(p.Follower), "match_any_person": optional(p.MatchAnyPerson)}})
 }
 
 type ListItemFollowersParams struct {

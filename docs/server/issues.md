@@ -2,7 +2,7 @@
 
 [问题使用说明](issues/use/readme.md)与应用内的问题帮助共用正文。
 
-从「问题」创建问题，可先记录标题、目标和验收标准。从「探索」开始的 Conversation 也可以独立使用。需要结合两者时，在问题里选择已有会话或新建会话并绑定，也可以在完整会话里输入问题编号绑定。双方各自最多绑定一次，同一对重复提交会返回原关联。绑定限于同一工作区和所有者。
+从「问题」创建问题，可先记录标题、目标和验收标准。从「探索」开始的 Conversation 也可以独立使用。需要结合两者时，在问题里选择已有会话或新建会话并绑定，也可以在会话的条目页签按标题或编号搜索未关联会话的条目，选中后确认关联。双方各自最多绑定一次，同一对重复提交会返回原关联。绑定限于同一工作区和所有者。
 
 绑定后，问题右栏可在正文和简版对话之间切换。完整会话从「探索」打开，提供运行详情、子会话与文件。同一条会话接收两个视图发出的消息。问题时间线展示协调 Agent 发布的 Update，每条 Update 都带来源消息链接。
 
@@ -14,21 +14,27 @@
 
 条目之间可建立双向弱关联。删除条目时隐藏记录并保留编号、正文与更新。绑定的会话按会话删除规则清理。
 
+## 从会话自动创建条目
+
+在条目页签选择智能体，点击 **自动创建**。页面切回对话并发送指令，由该智能体总结对话、生成标题和正文并执行 `context item create --title '标题' -- '正文'`。服务端同时创建条目并关联当前会话。创建失败时不会留下空条目。
+
+命令固定为 `context item`。空间自定义的条目名称和代码只影响界面与业务路径。自动创建需要同时升级 Server 和 Client。
+
 ## 协调 Agent
 
 升级 Server 和执行协调任务的 Client 后，活动的根协作 run 中可执行以下命令。相关问题由当前会话的绑定确定。
 
 ```sh
-context issue read
-context issue versions
-context issue read --version 2
-context issue messages
-context issue updates
-context issue publish --messages MESSAGE_ID -- "验收通过"
-context issue publish --messages MESSAGE_ID,REVIEW_MESSAGE_ID --update UPDATE_ID -- "补充复查结果"
+context item read
+context item versions
+context item read --version 2
+context item messages
+context item updates
+context item publish --messages MESSAGE_ID -- "验收通过"
+context item publish --messages MESSAGE_ID,REVIEW_MESSAGE_ID --update UPDATE_ID -- "补充复查结果"
 ```
 
-正文修改使用 `context issue edit-body --base-version N -- "新的正文"`。如果读到的版本已过期，重新读取后再决定是否提交。发布或修改 Update 时可以引用当前协作会话里已经保存的消息。
+正文修改使用 `context item edit-body --base-version N -- "新的正文"`。如果读到的版本已过期，重新读取后再决定是否提交。发布或修改 Update 时可以引用当前协作会话里已经保存的消息。
 
 首次切换到 `0001_resource_inbox` 时使用空库。此前版本的问题、会话和关联需要重新创建。
 

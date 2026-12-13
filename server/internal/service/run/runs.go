@@ -127,6 +127,7 @@ func (s *Service) readRuns(ctx context.Context, q *gorm.DB, conversation string,
 // MessageTarget contains transport metadata embedded in an existing message.
 // It has no execution state or identity; only accepted events create RunInputs.
 type MessageTarget struct {
+	CreateItem     bool                          `json:"create_item,omitempty"`
 	AccessClaims   *access.Claims                `json:"access_claims,omitempty"`
 	AccessLimit    int64                         `json:"access_limit,omitempty"`
 	MessageID      string                        `json:"-"`
@@ -143,6 +144,7 @@ type MessageTarget struct {
 
 func readTarget(q *gorm.DB, tq database.TargetQuery) (MessageTarget, error) {
 	var row struct {
+		CreateItem                                                                            bool
 		MessageID, ConversationID, AgentID, AgentVersionID, DeviceID, Harness, Model, Content string
 		Dispatch                                                                              *protocol.ConversationMessage `gorm:"serializer:json"`
 		Receipt                                                                               *agentuse.MessageError        `gorm:"serializer:json"`
@@ -150,7 +152,7 @@ func readTarget(q *gorm.DB, tq database.TargetQuery) (MessageTarget, error) {
 	if err := q.Table(tq.From).Select(tq.Columns()).Take(&row).Error; err != nil {
 		return MessageTarget{}, database.RecordError(err)
 	}
-	return MessageTarget{MessageID: row.MessageID, ConversationID: row.ConversationID, AgentID: row.AgentID,
+	return MessageTarget{CreateItem: row.CreateItem, MessageID: row.MessageID, ConversationID: row.ConversationID, AgentID: row.AgentID,
 		AgentVersionID: row.AgentVersionID, DeviceID: row.DeviceID, Harness: row.Harness, Model: row.Model,
 		Content: row.Content, Dispatch: row.Dispatch, Error: row.Receipt}, nil
 }

@@ -195,9 +195,21 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 			out = "Reviewed child round: " + string(b)
 		}
 
-		if prompt == "issue:publish" || prompt == "issue:revise" {
+		if prompt == "item:create" {
+			if !strings.Contains(instructionText, "context item create") || !strings.Contains(instructionText, "Review mobile scrolling") {
+				fmt.Fprintln(os.Stderr, "missing item creation command or earlier discussion")
+				return 2
+			}
+			if _, err := contextCommand("item", "create", "--title", "Mobile scrolling", "--", "Verify the mobile scroll position."); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 2
+			}
+			out = "Item linked"
+		}
+
+		if prompt == "item:publish" || prompt == "item:revise" {
 			var err error
-			out, err = contextIssueProof(prompt == "issue:revise")
+			out, err = contextItemProof(prompt == "item:revise")
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 2

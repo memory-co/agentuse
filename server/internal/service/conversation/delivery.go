@@ -22,7 +22,24 @@ func (s *Service) PrepareMessage(ctx context.Context, tx *gorm.DB, p run.Message
 	}
 	out := protocol.ConversationMessage{ConversationID: p.ConversationID, MessageID: p.MessageID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID, Harness: p.Harness, Model: p.Model, Content: p.Content, Attachments: []attachment.Attachment{}}
 	instructions := executionPolicy(ss)
-	if ss.IssueID != 0 {
+	if p.CreateItem {
+		// This is a conversation-local action, including for a coordinator. Do
+		// not delegate it to a child with a different conversation scope.
+		instructions = `# Create an item for this conversation
+This is a direct user request to summarize the current conversation. Handle this
+yourself. Do not delegate it, execute earlier tasks, or create an external ticket.
+Use the conversation history as source material. Write a concise title and a
+Markdown body in the user's language covering the confirmed goal, current state,
+decisions, and remaining work. Omit secrets and do not invent facts.
+Use context item create --title 'TITLE' -- 'BODY' to create and bind the item
+here in one step. Pass the title and body as literal arguments. Report the
+returned item number. If creation fails, explain the error instead of claiming
+success. Do not rebind or overwrite an existing item.
+`
+		if ss.IssueID != 0 {
+			instructions = fmt.Sprintf("This conversation is already linked to item #%d. Report this to the user without making any changes.", ss.IssueID)
+		}
+	} else if ss.IssueID != 0 {
 		isComment := false
 		if s.IssueLifecycle != nil {
 			isComment, err = s.IssueLifecycle.IsCommentDelivery(ctx, tx, ss.ID, p.MessageID, p.AgentID)
@@ -31,10 +48,10 @@ func (s *Service) PrepareMessage(ctx context.Context, tx *gorm.DB, p run.Message
 			}
 		}
 		instructions += fmt.Sprintf(`
-# Issue #%d
-Read the current goal and acceptance criteria with context issue read before coordinating.
-Use context issue versions and read --version N to review confirmed earlier scope.
-Change the Issue body only when the user has confirmed a change to the goal, scope,
+# Item #%d
+Read the current goal and acceptance criteria with context item read before coordinating.
+Use context item versions and read --version N to review confirmed earlier scope.
+Change the item body only when the user has confirmed a change to the goal, scope,
 constraints or acceptance criteria. Keep intermediate progress in this conversation.
 `, ss.IssueID)
 		if isComment {
@@ -46,9 +63,9 @@ separate issue update to repeat the same answer.
 `
 		} else {
 			instructions += `
-After reviewing a completed outcome, use context issue messages for saved source IDs
-and context issue publish --messages ID,ID -- SUMMARY to publish a concise Update.
-For a correction or follow-up to the same outcome, list context issue updates and
+After reviewing a completed outcome, use context item messages for saved source IDs
+and context item publish --messages ID,ID -- SUMMARY to publish a concise Update.
+For a correction or follow-up to the same outcome, list context item updates and
 pass --update UPDATE_ID to revise that entry.
 `
 		}

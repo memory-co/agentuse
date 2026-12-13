@@ -51,7 +51,7 @@ func (c *ExecutionContext) PlanClient(ctx context.Context) (*sdk.Client, sdk.Coo
 	return client, plan, err
 }
 
-func (c *ExecutionContext) IssueClient(ctx context.Context) (*sdk.Client, sdk.IssueDetail, error) {
+func (c *ExecutionContext) ItemClient(ctx context.Context) (*sdk.Client, sdk.IssueDetail, error) {
 	client, err := c.executionSourceClient()
 	if err != nil {
 		return nil, sdk.IssueDetail{}, err

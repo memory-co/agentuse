@@ -59,8 +59,8 @@ func contextConversationReviewNotification(instructions string) ([]byte, error) 
 	return body, nil
 }
 
-func contextIssueProof(revise bool) (string, error) {
-	data, err := contextCommand("issue", "messages")
+func contextItemProof(revise bool) (string, error) {
+	data, err := contextCommand("item", "messages")
 	if err != nil {
 		return "", err
 	}
@@ -70,7 +70,7 @@ func contextIssueProof(revise bool) (string, error) {
 	}
 	source := messages[0].MessageID
 	if revise {
-		prior, err := contextCommand("issue", "read", "--version", "1")
+		prior, err := contextCommand("item", "read", "--version", "1")
 		if err != nil {
 			return "", err
 		}
@@ -78,7 +78,7 @@ func contextIssueProof(revise bool) (string, error) {
 		if json.Unmarshal(prior, &body) != nil || body.Version != 1 {
 			return "", fmt.Errorf("missing initial body snapshot")
 		}
-		data, err = contextCommand("issue", "updates")
+		data, err = contextCommand("item", "updates")
 		if err != nil {
 			return "", err
 		}
@@ -86,12 +86,12 @@ func contextIssueProof(revise bool) (string, error) {
 		if json.Unmarshal(data, &page) != nil || len(page.Items) != 1 {
 			return "", fmt.Errorf("missing initial Update")
 		}
-		_, err = contextCommand("issue", "publish", "--messages", source, "--update", page.Items[0].ID, "Updated verification")
-		return "Issue Update revised", err
+		_, err = contextCommand("item", "publish", "--messages", source, "--update", page.Items[0].ID, "Updated verification")
+		return "Item Update revised", err
 	}
-	if _, err = contextCommand("issue", "edit-body", "--base-version", "1", "--messages", source, "Confirmed acceptance"); err != nil {
+	if _, err = contextCommand("item", "edit-body", "--base-version", "1", "--messages", source, "Confirmed acceptance"); err != nil {
 		return "", err
 	}
-	_, err = contextCommand("issue", "publish", "--messages", source, "Initial verification")
-	return "Issue Update published", err
+	_, err = contextCommand("item", "publish", "--messages", source, "Initial verification")
+	return "Item Update published", err
 }
