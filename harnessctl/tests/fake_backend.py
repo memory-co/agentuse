@@ -275,6 +275,30 @@ for line in sys.stdin:
             elif text == 'environment':
                 emit(dict(method='item/completed',params=dict(threadId='native-session',turnId=turn,item=dict(type='agentMessage',id='env',text=os.environ.get('AGENTUSE_RUN','')))))
                 finish()
+            elif text in ('async-ask', 'async-notice', 'async-invalid', 'async-replay', 'async-stream'):
+                questions = [dict(title='Which plan?', options=['A', 'B', 'C', 'D']),
+                             dict(title='Any exclusions?')]
+                if text == 'async-notice':
+                    questions = None
+                elif text == 'async-invalid':
+                    questions[1]['options'] = [42]
+                item = dict(type='agentMessage', id='call_1', delivery='async',
+                            text='Rendered text', questions=questions)
+                def notify(method, **fields):
+                    emit(dict(method=method, params=dict(threadId='native-session', turnId=turn, **fields)))
+
+                notify('item/started', item=item)
+                if text == 'async-stream':
+                    notify('item/agentMessage/delta', itemId='report', delta='Disk report')
+                    notify('item/agentMessage/delta', itemId=item['id'], delta='Rendered text')
+                notify('item/completed', item=item)
+                if text == 'async-replay':
+                    notify('item/completed', item=item)
+                    notify('item/completed', item=dict(item, id='call_2'))
+                if text == 'async-stream':
+                    notify('item/agentMessage/delta', itemId=item['id'], delta='late')
+                if text in ('async-notice', 'async-invalid') or os.getenv('HARNESSCTL_DEFER_QUESTIONS') != '1':
+                    finish()
             elif text == 'ask':
                 emit(dict(id='question-1',method='item/tool/requestUserInput',params=dict(threadId='native-session',turnId=turn,questions=[dict(id='q1',header='Language',question='Which language?',options=[dict(label='Go',description='Go language')])])))
             elif text == 'invalid-event':
