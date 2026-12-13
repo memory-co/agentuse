@@ -75,8 +75,22 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 				return h.Harness == "codex" && h.Available
 			})
 	})
-	if _, err = c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "codex-live", AgentConfig: agentuse.AgentConfig{Name: "Codex live", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "codex"}}}}); err != nil {
+	manager := agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}
+	executor := manager
+	if !real {
+		catalog, err := c.ListRuntimeModels(ctx, user, d.ID, "codex")
+		if err != nil || len(catalog.Models) != 1 || catalog.Models[0].ID != "fixture/fast" || catalog.Models[0].Name != "Fast" || catalog.DefaultModel == nil || *catalog.DefaultModel != "fixture/fast" {
+			t.Fatalf("device model discovery: %+v, %v", catalog, err)
+		}
+		manager.Model = catalog.Models[0].ID
+		executor.Model = "private/endpoint-alias"
+	}
+	createdAgent, err := c.CreateAgent(ctx, user, agentuse.CreateAgentRequest{ID: "codex-live", AgentConfig: agentuse.AgentConfig{Name: "Codex live", Manager: manager, Executors: []agentuse.AgentRuntime{executor}}})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if createdAgent.Manager.Model != manager.Model || createdAgent.Executors[0].Model != executor.Model {
+		t.Fatal("model IDs changed on save")
 	}
 	prompt := "This is an integration test. Run exactly one shell command `sleep 12` and wait for it to finish. You will receive an additional user message during that command. After it finishes, follow the latest user instruction. If there is no additional instruction, respond ORIGINAL_ONLY. Do not modify files, do not use subagents, and do not read files except the session history if your instructions require it."
 	created, err := c.CreateConversation(ctx, user, agentuse.CreateConversationRequest{Prompt: prompt, ToAgentIDs: []string{"codex-live"}})

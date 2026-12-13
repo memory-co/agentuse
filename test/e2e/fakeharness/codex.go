@@ -32,6 +32,10 @@ func codexAppServer() int {
 		switch req.Method {
 		case "initialize":
 			ack(map[string]any{})
+		case "model/list":
+			ack(map[string]any{"data": []map[string]any{{"model": "fixture/fast", "displayName": "Fast", "isDefault": true}}})
+		case "config/read":
+			ack(map[string]any{"config": map[string]any{}})
 		case "thread/start", "thread/resume":
 			ack(map[string]any{"thread": map[string]string{"id": thread}})
 		case "turn/start":

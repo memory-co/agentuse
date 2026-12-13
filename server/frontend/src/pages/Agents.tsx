@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
+import { RuntimeModelInput } from '@/components/RuntimeModelInput';
 import { RuntimePicker, type RuntimeOptions } from '@/components/RuntimePicker';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
 import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
@@ -45,8 +46,9 @@ function RuntimeFields({ row, onChange, options, label }: {
   return <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
     <RuntimePicker label={label} value={row} options={options}
       onChange={runtime => onChange({ ...row, ...runtime, model: '' })} />
-    <Input aria-label={`${label} · ${t('run.model')}`} placeholder={t('agents.optionalModel')}
-      value={row.model} onChange={event => onChange({ ...row, model: event.target.value })} />
+    <RuntimeModelInput key={`${row.device_id}/${row.harness}`} label={`${label} · ${t('run.model')}`}
+      userID={options.userID} deviceID={row.device_id} harness={row.harness}
+      value={row.model} onChange={model => onChange({ ...row, model })} />
   </div>;
 }
 

@@ -107,6 +107,8 @@ It appears in the conversation first. Updates are published by the coordinating 
 2. 在「智能体」页点击 **新建智能体**，选择设备与执行器，填写指令，并按需选择资产版本。
 3. 打开探索，在发送消息时选中这个智能体。点击列表中的智能体可以直接编辑设置，查看历史版本或发布新版。
 
+管理者和每个执行者都能单独设置模型。选好设备和执行器后，打开模型框选择或搜索模型，也可以直接输入自定义端点的模型 ID。清空输入框即可使用该 CLI 的默认模型。
+
 在 **共享设置** 中给指定成员或整个空间授权。仅查看能看到基本信息，可使用能调用智能体，可编辑还能读取配置和发布版本。
 
 ## 筛选与保存视图
@@ -135,6 +137,8 @@ ${apiDocs.zh}`],
 1. Check that you have access to a harness in this namespace.
 2. Create an Agent, choose a device and harness, and add instructions and any required asset versions.
 3. Select that Agent when you send a message in Explore. Select an Agent in the list to edit its settings, review history or publish a new version.
+
+Choose a model separately for the manager and each executor. After selecting a device and harness, search the model list or type the model ID used by your custom endpoint. Clear the field to use the CLI default.
 
 Open **Sharing settings** to grant view, use or edit access to members or the namespace. Users can invoke the Agent. Editors can also read configuration and publish versions.
 

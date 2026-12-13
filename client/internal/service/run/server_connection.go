@@ -122,6 +122,7 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ManagedHarnesses: d.managedHarnesses, ActiveStreams: []protocol.StreamRef{}}
 	d.mu.Unlock()
 	m.ClientVersion = version.Version
+	m.ModelDiscovery = true
 	m.ClientUpgrade = d.cfg.RunService.Upgrade != nil
 	m.ManagedPorts = d.proxyPath != ""
 	d.cfg.RunService.localMu.Lock()
@@ -221,6 +222,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	var workers sync.WaitGroup
+	modelSlots := make(chan struct{}, 4)
 	defer func() { cancel(); <-done; workers.Wait() }()
 	var ports chan []uint16
 	if d.proxyPath != "" {
@@ -338,6 +340,21 @@ func (d *endpointConnection) session(ctx context.Context) error {
 				default:
 				}
 				ports <- m.Ports
+			}
+		case protocol.TypeHarnessModels:
+			select {
+			case modelSlots <- struct{}{}:
+				workers.Go(func() {
+					defer func() { <-modelSlots }()
+					reply := d.queryModels(runCtx, m)
+					if runCtx.Err() == nil {
+						_ = d.send(runCtx, reply)
+					}
+				})
+			default:
+				if err = d.send(runCtx, protocol.Message{Type: m.Type, ID: m.ID, ModelHarness: m.ModelHarness, Status: protocol.AckError}); err != nil {
+					return err
+				}
 			}
 		case protocol.TypeClientUpgrade:
 			if m.Status != "" {

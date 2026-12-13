@@ -125,3 +125,21 @@ func (d *endpointConnection) resolveHarness(name, revision, key string) (harness
 	}
 	return d.cfg.Harness.ResolveRevision(name, revision, key)
 }
+
+// Only query the current endpoint's installed adapters. No paths or arguments
+// are taken from the request, and native CLI diagnostics stay on the device.
+func (d *endpointConnection) queryModels(ctx context.Context, req protocol.Message) protocol.Message {
+	reply := protocol.Message{Type: protocol.TypeHarnessModels, ID: req.ID, ModelHarness: req.ModelHarness, Status: protocol.AckError}
+	d.mu.Lock()
+	a, ok := d.builtins[req.ModelHarness]
+	if !ok {
+		a, ok = d.adapters[req.ModelHarness]
+	}
+	d.mu.Unlock()
+	if ok {
+		if models, err := a.Models(ctx); err == nil {
+			reply.Status, reply.ModelList = protocol.AckOK, models
+		}
+	}
+	return reply
+}

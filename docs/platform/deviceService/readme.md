@@ -102,6 +102,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 管理共享 | `GET /devices/{id}/access`、`PUT /devices/{id}/access` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
 | 读取执行器名称及可用设备 | `GET /harnesses`、`GET /devices/runtimes` |
+| 查询执行器支持的模型 | `GET /devices/{id}/harnesses/{harness}/models` 返回 `models` 和可为空的 `default_model`。需要该执行器的使用权限。 |
 | 设置执行器使用范围 | `PUT /devices/{id}/harnesses/{harness}`，请求体为 `{"scope":"private"}` 或 `{"scope":"namespace"}` |
 | 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |
 

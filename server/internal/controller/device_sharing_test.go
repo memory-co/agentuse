@@ -67,6 +67,9 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	checkStatus(memberToken, "PUT", devicePath+"/access", sdk.ResourceAccess{Access: []sdk.AccessGrant{}}, 404)
 	checkStatus(memberToken, "POST", devicePath+"/reset", nil, 404)
 	checkStatus(memberToken, "POST", devicePath+"/upgrade", nil, 404)
+	// Inventory visibility does not grant access to the local model catalog.
+	checkStatus(memberToken, "GET", devicePath+"/harnesses/claude/models", nil, 404)
+	checkStatus(ownerToken, "GET", devicePath+"/harnesses/claude/models", nil, 503)
 	checkStatus(memberToken, "PUT", devicePath+"/harnesses/claude", harnessScopeBody{Scope: sdk.HarnessNamespace}, 404)
 	checkStatus(memberToken, "DELETE", devicePath, nil, 404)
 
@@ -87,6 +90,9 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	otherAPI := adminAPI.WithWorkspace(other.ID)
 	if _, err := otherAPI.CreateAgent(ctx, "", config); !sdk.IsStatus(err, http.StatusBadRequest) {
 		t.Fatal("another workspace could bind the device", err)
+	}
+	if _, err := otherAPI.ListRuntimeModels(ctx, "", device.ID, "claude"); !sdk.IsStatus(err, 404) {
+		t.Fatal("cross-namespace model discovery", err)
 	}
 	if err := otherAPI.SetResourceAccess(ctx, "", "devices", device.ID, []sdk.AccessGrant{}); !sdk.IsStatus(err, http.StatusNotFound) {
 		t.Fatal("another workspace could change sharing", err)
@@ -117,6 +123,9 @@ func TestSharedDeviceCanHostOtherMembersAgents(t *testing.T) {
 	}
 	// A shared installation can be selected without access to the host inventory.
 	checkStatus(memberToken, "GET", devicePath, nil, 404)
+	// Shared Claude passes authorization, but this fixture has no active socket.
+	checkStatus(memberToken, "GET", devicePath+"/harnesses/claude/models", nil, 503)
+	checkStatus(memberToken, "GET", devicePath+"/harnesses/codex/models", nil, 404)
 	runtimes, err := memberAPI.ListRuntimeDevices(ctx, "")
 	if err != nil || len(runtimes) != 1 || runtimes[0].ID != device.ID || len(runtimes[0].Harnesses) != 1 || runtimes[0].Harnesses[0] != (sdk.RuntimeHarness{Harness: "claude", Available: true, Scope: sdk.HarnessNamespace}) {
 		t.Fatal("runtime picker", runtimes, err)

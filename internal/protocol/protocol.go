@@ -23,6 +23,7 @@ const (
 	TypeDevicePorts            = "device_ports"
 	CapabilityDevicePorts      = "device-ports-v1"
 	MaxDevicePorts             = 32
+	TypeHarnessModels          = "harness_models"
 	TypeHarnessPackage         = "harness_package"
 	CapabilityManagedHarnesses = "managed-harnesses-v1"
 	TypeClientUpgrade          = "client_upgrade"
@@ -57,6 +58,9 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
+	ModelDiscovery   bool                 `json:"model_discovery,omitempty"`
+	ModelHarness     string               `json:"model_harness,omitempty"`
+	ModelList        *sdk.RuntimeModels   `json:"model_list,omitempty"`
 	Metrics          *sdk.DeviceMetrics   `json:"metrics,omitempty"`
 	ManagedPorts     bool                 `json:"managed_ports,omitempty"`
 	Ports            []uint16             `json:"ports,omitempty"`
@@ -164,6 +168,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 				return fmt.Errorf("invalid device port")
 			}
 			seen[port] = true
+		}
+	case TypeHarnessModels:
+		if m.ModelHarness == "" || (m.Status != "" && m.Status != AckOK && m.Status != AckError) || (m.Status == AckOK) != (m.ModelList != nil) {
+			return fmt.Errorf("invalid harness models message")
 		}
 	case TypeHarnessPackage:
 		if m.Operation != "list" && m.Operation != "download" || len(m.HarnessVersionID) > 36 {

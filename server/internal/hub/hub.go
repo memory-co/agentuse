@@ -45,6 +45,8 @@ type deviceConn struct {
 	portsChanged chan struct{}
 	capacity     protocol.Message
 	canUpgrade   bool
+	modelQueries map[string]chan protocol.Message
+	done         <-chan struct{}
 }
 
 func New(s *service.Service, logger *log.Logger) *Hub {
@@ -155,6 +157,10 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c.d.ClientVersion = first.ClientVersion
 	c.canUpgrade = first.ClientUpgrade
+	if first.ModelDiscovery {
+		c.modelQueries = make(map[string]chan protocol.Message)
+		c.done = ctx.Done()
+	}
 	channel.Limit = securews.MaxMessage
 	<-h.authenticating
 	authSlot = false
@@ -369,6 +375,8 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				if err != nil {
 					return err
 				}
+			case protocol.TypeHarnessModels:
+				h.receiveModels(c, m)
 			case protocol.TypeClientUpgrade:
 				if m.Status == "" {
 					return errors.New("missing client upgrade status")

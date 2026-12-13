@@ -6,6 +6,10 @@ Users can address an Agent by the same `@ID` as its instructions, assets, or exe
 
 Creating an Agent also publishes version 1. The identity records its namespace, owner and current version. Each version records the name, avatar, description, manager, ordered executors, instructions, and pinned asset versions.
 
+Select a device and harness for the manager and each executor. Search suggestions by name or ID, enter a custom endpoint’s model ID directly, or leave the field empty for the CLI default. Selecting a suggestion stores its ID. Changing the device or harness clears the model for that row. Manual entry remains available when discovery fails.
+
+The Server checks permission to use that installation in the namespace and requests models over the active device connection. The Client calls [`harnessctl models`](../../../harnessctl/README.md#21-models--列出可用模型) under the device account when the active adapter declares support. Discovery creates no Run. The UI caches suggestions for 60 seconds per user, namespace, device and harness. Publishing accepts IDs outside this list.
+
 Owners, editors and namespace admins can select an Agent to edit and publish its configuration in the settings pane. To restore an earlier configuration, load it from **Version history** below **Recent runs** in the right sidebar, review it in the same pane, and publish it.
 
 Each version can set `avatar` to one emoji or a JPEG thumbnail that starts with `data:image/jpeg;base64,`. An empty or omitted value uses the default avatar. The JPEG must be at most 128 pixels per side and 12 KiB before Base64 encoding. The web app accepts JPG, PNG and WebP files up to 10 MiB. It crops a centered square and uploads only the compressed thumbnail. Lists and conversations display the current avatar. Loading a previous version restores its avatar in the draft until you publish.

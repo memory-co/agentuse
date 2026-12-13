@@ -100,6 +100,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Manage sharing | `GET /devices/{id}/access` and `PUT /devices/{id}/access` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
 | List harness names and accessible runtimes | `GET /harnesses`, `GET /devices/runtimes` |
+| List suggested models | `GET /devices/{id}/harnesses/{harness}/models` returns `models` and a nullable `default_model`. Requires use access to that installation. |
 | Set harness access | `PUT /devices/{id}/harnesses/{harness}` with `{"scope":"private"}` or `{"scope":"namespace"}` |
 | Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |
 

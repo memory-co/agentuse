@@ -249,6 +249,11 @@ func (c *Client) ListRuntimeDevices(ctx context.Context, user string) ([]Runtime
 	return devices, err
 }
 
+func (c *Client) ListRuntimeModels(ctx context.Context, user, deviceID, harness string) (*RuntimeModels, error) {
+	var result RuntimeModels
+	return &result, c.do(ctx, user, "GET", "/api/devices/"+esc(deviceID)+"/harnesses/"+esc(harness)+"/models", nil, &result)
+}
+
 func (c *Client) SetDeviceHarnessScope(ctx context.Context, user, deviceID, harness, scope string) (*Device, error) {
 	var d Device
 	return &d, c.do(ctx, user, "PUT", "/api/devices/"+esc(deviceID)+"/harnesses/"+esc(harness), map[string]string{"scope": scope}, &d)

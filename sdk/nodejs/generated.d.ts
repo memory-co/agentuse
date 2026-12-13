@@ -985,6 +985,17 @@ export interface RuntimeHarness {
   scope: "private" | "namespace";
 }
 
+export interface RuntimeModel {
+  description?: string;
+  id: string;
+  name: string;
+}
+
+export interface RuntimeModels {
+  default_model: string | null;
+  models: Array<RuntimeModel>;
+}
+
 export interface SavePreview {
   access: Array<AccessGrant>;
   device_id: string;
@@ -1315,6 +1326,8 @@ export declare class API {
   listRunPorts(options: { id: string }): Promise<Array<DevicePort>>;
   /** 列出可用于配置智能体的设备及执行器，不含设备详情 */
   listRuntimeDevices(): Promise<Array<RuntimeDevice>>;
+  /** 查询有权使用的在线执行器的模型建议，允许手动指定其他模型 */
+  listRuntimeModels(options: { id: string; harness: string }): Promise<RuntimeModels>;
   /** 查看 Server 版本、当前升级及历史记录 */
   listServerUpgrades(options?: { cursor?: string; limit?: number }): Promise<ServerUpgradeState>;
   /** 列出当前用户尚未查看结果的子会话 ID */

@@ -146,6 +146,18 @@ type RuntimeDevice struct {
 	Harnesses []RuntimeHarness `json:"harnesses" nullable:"false"`
 }
 
+// RuntimeModels is a device-local suggestion list. Custom model IDs are valid too.
+type RuntimeModels struct {
+	Models       []RuntimeModel `json:"models" nullable:"false"`
+	DefaultModel *string        `json:"default_model" nullable:"true"`
+}
+
+type RuntimeModel struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
 type RuntimeHarness struct {
 	Harness   string `json:"harness"`
 	Available bool   `json:"available"`
