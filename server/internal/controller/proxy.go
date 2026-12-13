@@ -112,6 +112,7 @@ func (s *Server) handleOpenPreview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	launch.FetchBridge = r.URL.Query().Get("view") == "fetch"
 	s.cfg.Proxy.RenderLaunch(w, launch)
 }
 

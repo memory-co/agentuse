@@ -112,6 +112,10 @@ function PortRow({ p, device, available, names, onEdit }: {
         <Button type="submit" size="sm" variant="outline" title={p.url} disabled={!ready}>
           <ExternalLink />{t('ports.open')}
         </Button>
+        {p.url?.includes('/proxy/') && <Button type="submit" size="sm" variant="outline" className="ml-1"
+          formAction={workspaceAPIPath(`/api/devices/proxy/previews/${p.id}/open`) + '?view=fetch'} disabled={!ready}>
+          {t('ports.fetch')}
+        </Button>}
       </form>}
       {editable && <Button size="icon-sm" variant="ghost" aria-label={t('ports.edit')} title={t('common.edit')}
           disabled={!available || change.isPending} onClick={() => onEdit(p)}><Pencil /></Button>}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -34,9 +35,10 @@ func randomToken(bytes int) string {
 func tokenKey(value string) [sha256.Size]byte { return sha256.Sum256([]byte(value)) }
 
 type Launch struct {
-	Managed bool
-	Action  string
-	Ticket  string
+	FetchBridge bool
+	Managed     bool
+	Action      string
+	Ticket      string
 }
 
 func (s *Server) Open(workspace, user, id string) (Launch, error) {
@@ -71,6 +73,9 @@ func removeExpired(tokens map[[sha256.Size]byte]authorization, now time.Time) {
 	}
 }
 
+//go:embed bridge.html
+var bridgeHTML []byte
+
 var launchPage = template.Must(template.New("launch").Parse(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Open preview</title></head><body>
 <form method="post" action="{{.Launch.Action}}"><input type="hidden" name="ticket" value="{{.Launch.Ticket}}">
@@ -82,6 +87,9 @@ func (s *Server) RenderLaunch(w http.ResponseWriter, launch Launch) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "origin")
+	if launch.FetchBridge && s.domain == "" {
+		launch.Action += "?view=fetch"
+	}
 	formAction := "'self'"
 	if s.domain != "" {
 		formAction = strings.TrimSuffix(launch.Action, exchangePath)
@@ -117,6 +125,14 @@ func (s *Server) serveEntry(w http.ResponseWriter, r *http.Request, id string) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if r.URL.Path == exchangePath {
 		s.exchange(w, r, id)
+	} else if s.domain == "" && r.URL.Path == "/_agentuse_preview/app" && r.Method == http.MethodGet {
+		// Only serve a constant shell. All app data goes through forward.
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'")
+		_, _ = w.Write(bridgeHTML)
 	} else if strings.HasPrefix(r.URL.Path, "/_agentuse_preview/") {
 		http.NotFound(w, r)
 	} else {
@@ -178,7 +194,11 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, id string) {
 		MaxAge: int(grantLifetime.Seconds()), HttpOnly: true,
 		Secure: strings.HasPrefix(s.MainOrigin(r), "https://"), SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, s.previewPath(id), http.StatusSeeOther)
+	next := s.previewPath(id)
+	if s.domain == "" && r.URL.Query().Get("view") == "fetch" {
+		next += "_agentuse_preview/app"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 func (s *Server) member(ctx context.Context, p *previewEntry, user string) bool {

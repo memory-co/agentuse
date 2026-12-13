@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AgentUse preview</title>
+<style>body{margin:0}iframe{display:block;border:0;width:100%;height:100vh}</style>
+<body>
+<script>
+"use strict";
+// This function runs only inside the opaque sandbox.
+function install(root) {
+    const channel = new MessageChannel();
+    parent.postMessage("preview-ready", new URL(root).origin, [channel.port2]);
+    window.fetch = async (input, init) => {
+        let path = input instanceof Request ? input.url : String(input);
+        if (/^about:srcdoc([?#]|$)/.test(path)) path = path.slice("about:srcdoc".length);
+        const url = new URL(path, root);
+        const req = new Request(input instanceof Request ? input : url, init);
+        const body = req.body ? await req.arrayBuffer() : null;
+        const {port1, port2} = new MessageChannel();
+        return new Promise((resolve, reject) => {
+            port1.onmessage = ({data}) => {
+                port1.close();
+                if (data.error) return reject(new TypeError(data.error));
+                resolve(new Response(data.body, {status:data.status, headers:data.headers}));
+            };
+            channel.port1.postMessage({url:url.href, method:req.method, body,
+                type:req.headers.get("content-type")}, [port2]);
+        });
+    };
+}
+
+async function start() {
+    if (!/\/proxy\/[a-z0-9-]{32}\/_agentuse_preview\/app$/.test(location.pathname))
+        throw Error("Invalid preview path");
+    const root = new URL("../", location.href);
+    const options = {mode:"same-origin", redirect:"error", credentials:"same-origin"};
+    const page = await fetch(root, options);
+    if (!page.ok) throw Error("Preview HTTP " + page.status + ". Reopen from AgentUse.");
+    if (!/^text\/html(?:;|$)/i.test(page.headers.get("content-type") || ""))
+        throw Error("An HTML preview is required");
+    const html = await page.text();
+    const frame = document.createElement("iframe");
+    frame.sandbox = "allow-scripts";
+    frame.title = "Preview";
+    function ready(e) {
+        if (e.source !== frame.contentWindow || e.origin !== "null" ||
+            e.data !== "preview-ready" || e.ports.length !== 1) return;
+        window.removeEventListener("message", ready);
+        e.ports[0].onmessage = async ({data,ports}) => {
+            const reply = ports[0];
+            if (!reply) return;
+            try {
+                const u = new URL(data.url);
+                const suffix = u.pathname.slice(root.pathname.length);
+                if (u.origin !== root.origin || u.username || u.password ||
+                    !u.pathname.startsWith(root.pathname) ||
+                    !/^[a-zA-Z0-9_./-]*$/.test(suffix) || suffix.startsWith("_agentuse_preview/") ||
+                    !["GET","POST"].includes(data.method) ||
+                    (data.type && !/^application\/json(; *charset=utf-8)?$/i.test(data.type)))
+                    throw Error("Outside preview request scope");
+                const r = await fetch(u, {...options, method:data.method, body:data.body,
+                    headers:data.type ? {"Content-Type":"application/json"} : {}});
+                const body = [204,205,304].includes(r.status) ? null : await r.arrayBuffer();
+                reply.postMessage({status:r.status,body,headers:{"Content-Type":r.headers.get("content-type")||""}});
+            } catch (err) {
+                reply.postMessage({error:err.message});
+            } finally { reply.close(); }
+        };
+    }
+    window.addEventListener("message", ready);
+    // Never interpolate upstream markup into the trusted document.
+    frame.srcdoc = '<!doctype html><meta name="referrer" content="no-referrer"><script>(' +
+        install.toString() + ')(' + JSON.stringify(root.href).replaceAll("<","\\u003c") +
+        ')<\/script>' + html;
+    document.body.append(frame);
+}
+start().catch(err => document.body.textContent = err.message);
+</script>

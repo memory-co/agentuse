@@ -50,6 +50,7 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 - 设备操作人员配置一个或多个具名端口，目标限定为 `127.0.0.1` 或 `::1` 上的指定 TCP 端口。本地地址由 Proxy 查表决定。
 - Server 按 `(workspace_id, device_id, managed, name)` 定位转发。设备所有者可打开和关闭预览。可按预览为指定成员或整个空间单独授权，并在数据请求时校验当前成员身份。设备和智能体已有的共享设置继续管理各自的权限。
 - **主站路径模式（默认）**　留空 `proxy.preview_domain`，每个端口使用 `/proxy/<预览 ID>/`。反向代理应保留 Host 和路径，生产环境建议使用 HTTPS。Server 转发时去掉前缀，通过 `X-Forwarded-Prefix` 告知应用，并改写站内跳转和应用 Cookie。应用应使用相对资源路径或按前缀部署，代理不会改写 HTML 和 JavaScript 正文。
+- 主站路径模式下，若单页应用用 `fetch` 查询状态或提交 JSON，可点击设备端口旁的 **兼容预览（Fetch）**。应用在沙箱内运行，外层页面仅代发当前预览路径内的 GET 和 JSON POST。请使用相对请求地址，如 `?health=1`。此入口适用于自包含 HTML，响应会完整缓冲，不支持重定向、自定义请求头、流式传输或 WebSocket。
 - **独立域名模式**　配置 `proxy.preview_domain`、`--proxy-preview-domain` 或 `AGENTUSE_PROXY_PREVIEW_DOMAIN` 并重启 Server，每个端口获得独立地址，例如 `https://<预览 ID>.preview.example.net/`。主站需启用 HTTPS，预览域与主站使用不同的可注册域名，并配置通配 DNS 和 TLS。无效配置会导致启动失败。
 - 主站路径模式对预览页面启用浏览器沙箱，限制页面脚本访问 AgentUse 数据。应用依赖根路径资源、浏览器存储、同源 API 请求或浏览器 WebSocket 时，建议配置独立域名。两种模式均校验修改类请求和 WebSocket 升级的浏览器 Origin。
 - 打开预览时，主站签发绑定当前用户与单个预览的短期一次性票据，通过 POST 交给预览入口。兑换后设置仅限当前主机和预览路径的短期会话 Cookie，再重定向到预览首页。Server 在代理请求时校验预览和成员权限，并在转发前移除平台认证头和预览会话 Cookie。预览会话到期、预览关闭或权限撤销时结束对应的长连接。 [用户服务](../userService/readme.md) · [工作空间服务](../workspaceService/readme.md)
