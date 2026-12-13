@@ -155,7 +155,7 @@ for line in sys.stdin:
             emit(dict(id=f['id'], result=dict(data=[dict(cwd=f['params']['cwds'][0], skills=skills, errors=[])])))
         elif method in ('thread/start','thread/resume'):
             turns = []
-            if method == 'thread/resume' and Path(log + '.saved').exists():
+            if method == 'thread/resume' and log and Path(log + '.saved').exists():
                 turns.append(dict(id='native-task', status='completed', items=[
                     delegation, dict(type='agentMessage', id='done', text='Checked')]))
             emit(dict(id=f['id'], result=dict(thread=dict(id='native-session', turns=turns), model=os.environ.get('HARNESSCTL_TEST_MODEL'))))
