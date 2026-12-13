@@ -158,6 +158,15 @@ const traceLabels = {
   'Used a tool': 'run.traceTool',
 } as const;
 
+function ProcessSummary({ icon: Icon, label, count }: { icon: typeof FileText; label: string; count?: number }) {
+  return <summary className="group/summary flex min-h-8 list-none items-center gap-2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-ring pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">
+    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+    {count !== undefined && <span className="shrink-0 tabular-nums text-muted-foreground">· {count}</span>}
+    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-[opacity,rotate] group-open/trace:rotate-90 pointer-fine:opacity-0 group-hover/summary:opacity-100 group-focus-visible/summary:opacity-100" />
+  </summary>;
+}
+
 function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   conversationId: string; runId: string; id: string; eventKind: string;
 }) {
@@ -165,10 +174,10 @@ function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   const [open, setOpen] = useState(false);
   const payload = useRunEventPayload(conversationId, runId, id, open);
   const text = textAt(payload.data, eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
-  return <details className="rounded-lg border px-3 py-2" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer">{t('run.processFull')}</summary>
+  return <details className="group/trace min-w-0" onToggle={event => setOpen(event.currentTarget.open)}>
+    <ProcessSummary icon={FileText} label={t('run.processFull')} />
     {open && (payload.isPending ? <Loading /> : payload.isError ? <ErrorState error={payload.error} />
-      : <p className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{text || t('run.noProcess')}</p>)}
+      : <p className="py-1 pl-6 whitespace-pre-wrap [overflow-wrap:anywhere]">{text || t('run.noProcess')}</p>)}
   </details>;
 }
 
@@ -194,14 +203,9 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
       const Icon = traceIcons.get(block.code) ?? Wrench;
       const label = Object.prototype.hasOwnProperty.call(traceLabels, block.action)
         ? t(traceLabels[block.action as keyof typeof traceLabels]) : block.action;
-      return <details key={block.id} className="group/trace min-w-0 rounded-lg border">
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-          <span className="shrink-0 tabular-nums text-muted-foreground">· {block.rows.length}</span>
-          <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground group-open/trace:rotate-90" aria-hidden="true" />
-        </summary>
-        <ol className="grid gap-2 border-t px-3 py-2">
+      return <details key={block.id} className="group/trace min-w-0">
+        <ProcessSummary icon={Icon} label={label} count={block.rows.length} />
+        <ol className="grid gap-2 py-1 pl-6">
           {block.rows.map(row => <li key={row.id} className="leading-5 [overflow-wrap:anywhere]">
             <p>{row.detail}</p>
             {row.links.map(link => <a key={link} href={link} target="_blank" rel="noopener noreferrer" className="block text-muted-foreground ui-link">{link}</a>)}
