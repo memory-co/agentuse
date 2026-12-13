@@ -446,6 +446,33 @@ class ProtocolTests(unittest.TestCase):
             self.send(adapter,'after-cancel',event=event)
             self.wait(event,'message',text='after-cancel')
 
+    def test_codex_async_questions_defer_once_and_resume(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        event = self.send('codex', 'async-ask')
+        result = self.wait(event, 'result', status='completed')
+        request, = result['deferred_questions']
+        self.assertEqual(request['run_id'], result['run_id'])
+        self.assertEqual(request['kind'], 'question')
+        plan, exclusions = request['questions']
+        self.assertEqual((plan['id'], plan['text'], plan['multiple']), ('q1', 'Which plan?', False))
+        self.assertEqual([o['label'] for o in plan['options']], list('ABCD'))
+        self.assertEqual((exclusions['id'], exclusions['text'], exclusions['options']),
+                         ('q2', 'Any exclusions?', []))
+        self.wait_log(event, 'runtime.stopped')
+        self.assertFalse(any(e['type'] in ('request', 'message') for e in self.events(event)))
+        self.send('codex', 'Plan C', event=event)
+        self.wait(event, 'message', text='Plan C')
+
+    def test_codex_async_message_fallback(self):
+        for prompt, defer in [('async-ask', '0'), ('async-notice', '1'), ('async-invalid', '1')]:
+            with self.subTest(prompt=prompt):
+                self.env['HARNESSCTL_DEFER_QUESTIONS'] = defer
+                event = self.send('codex', prompt, event=self.root/(prompt+'.jsonl'))
+                self.wait(event, 'message', text='Rendered text')
+                result = self.wait(event, 'result', status='completed')
+                self.assertNotIn('deferred_questions', result)
+                self.assertFalse(any(e['type'] == 'request' for e in self.events(event)))
+
     def test_deferred_question_stops_worker_and_resumes_without_tool_approval(self):
         self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
         for adapter in ADAPTERS:
