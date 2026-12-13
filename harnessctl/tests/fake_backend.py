@@ -275,6 +275,19 @@ for line in sys.stdin:
             elif text == 'environment':
                 emit(dict(method='item/completed',params=dict(threadId='native-session',turnId=turn,item=dict(type='agentMessage',id='env',text=os.environ.get('AGENTUSE_RUN','')))))
                 finish()
+            elif text in ('async-ask', 'async-notice', 'async-invalid'):
+                questions = [dict(title='Which plan?', options=['A', 'B', 'C', 'D']),
+                             dict(title='Any exclusions?')]
+                if text == 'async-notice':
+                    questions = None
+                elif text == 'async-invalid':
+                    questions[1]['options'] = [42]
+                item = dict(type='agentMessage', id='call_1', delivery='async',
+                            text='Rendered text', questions=questions)
+                for method in ('item/started', 'item/completed'):
+                    emit(dict(method=method, params=dict(threadId='native-session', turnId=turn, item=item)))
+                if text != 'async-ask' or os.getenv('HARNESSCTL_DEFER_QUESTIONS') != '1':
+                    finish()
             elif text == 'ask':
                 emit(dict(id='question-1',method='item/tool/requestUserInput',params=dict(threadId='native-session',turnId=turn,questions=[dict(id='q1',header='Language',question='Which language?',options=[dict(label='Go',description='Go language')])])))
             elif text == 'invalid-event':
