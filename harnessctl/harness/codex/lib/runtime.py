@@ -258,7 +258,7 @@ class Runtime:
 
     def snapshot(self):
         state = ('cancelling' if self.cancelling else 'awaiting_reply' if self.requests
-                 else 'running' if self.voice_handoffs or self.turn or self.starting or self.queued
+                 else 'running' if self.voice or self.voice_handoffs or self.turn or self.starting or self.queued
                  else 'failed' if self.failed else 'idle')
         run_id = self.active_run_id
         if not run_id and self.voice_handoffs:
@@ -367,7 +367,8 @@ class Runtime:
 
     def confirm_input(self, item, run_id):
         item['run_id'] = run_id
-        self.emit('accepted', run_id=run_id, input_id=item['id'], text=item['text'])
+        origin = {'voice_call_id': item['call_id']} if item.get('source') == 'voice' else {}
+        self.emit('accepted', run_id=run_id, input_id=item['id'], text=item['text'], **origin)
         item['accepted'] = True
         self.respond_waiter(item)
 
@@ -518,7 +519,7 @@ class Runtime:
                     from voice import Call
                     if self.voice or self.voice_handoffs or self.turn or self.starting or self.queued:
                         raise Rejected('session busy', 2)
-                    self.voice = Call(self, conn, cmd['offer'])
+                    self.voice = Call(self, conn, cmd['offer'], cmd.get('relay_id'))
                     deferred = True
                     return
                 value = self.command(cmd)
@@ -940,6 +941,9 @@ def main(backend):
             resources.validate(config)
             Runtime(events, backend, config).run()
             return 0
+        # Per-call routing must not reach Codex, change the environment
+        # hash or force a fresh worker on every call.
+        relay_id = os.environ.pop('AGENTUSE_VOICE_CALL', None)
         args = parser().parse_args()
         if args.verb == 'voice':
             if args.action == 'list':
@@ -1019,7 +1023,7 @@ def main(backend):
                 rpc(events, dict(verb='reply', request_id=args.request_id, answer=content))
         if args.verb == 'voice.stream':
             from media import stream
-            return stream(events)
+            return stream(events, relay_id)
         if args.verb == 'voice.start':
             from voice import stream
             return stream(events, offer)

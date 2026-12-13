@@ -1,9 +1,9 @@
 package protocol
 
-// Voice frames are scoped to a live connection. They have no delivery receipt,
-// durable event sequence, replay or database representation.
+// Media is ephemeral. The Client replays task bindings from accepted
+// events until it has received the corresponding message dispatch.
 const TypeVoice = "voice"
-const VoiceCapability = "voice-pcm24-v1"
+const VoiceCapability = "voice-pcm24-v2"
 const VoiceBytes = 960 // 20 ms of little-endian PCM16, mono, 24 kHz
 
 type Voice struct {

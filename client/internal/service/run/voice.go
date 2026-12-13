@@ -21,6 +21,9 @@ type voiceInput struct {
 }
 
 func (d *endpointConnection) voiceFrame(ctx context.Context, workers *sync.WaitGroup, calls *sync.Map, m protocol.Message) {
+	if m.Voice == nil {
+		return
+	}
 	f := *m.Voice
 	if f.Type == "voice.start" {
 		callCtx, cancel := context.WithCancel(ctx)
@@ -67,10 +70,23 @@ func (d *endpointConnection) voiceFrame(ctx context.Context, workers *sync.WaitG
 	select {
 	case in.frames <- f:
 	default:
+		if f.Type == "voice.interrupt" {
+			// Never leave the browser muted awaiting an acknowledgement
+			// for a control we could not deliver.
+			in.cancel()
+		}
 	}
 }
 
 func (d *endpointConnection) runVoice(connection, ctx context.Context, id string, start protocol.Voice, frames <-chan protocol.Voice, finish func(error)) (result error) {
+	// Before the process starts there can be no accepted handoffs.
+	// Afterwards only the ordered session journal may retire this route.
+	started := false
+	defer func() {
+		if !started && connection.Err() == nil {
+			_ = d.send(connection, protocol.VoiceFrame(id, protocol.Voice{Type: "voice.drained"}))
+		}
+	}()
 	service := d.cfg.RunService
 	if !service.upgradeGate.TryRLock() {
 		return errors.New("Client restarting")
@@ -116,7 +132,7 @@ func (d *endpointConnection) runVoice(connection, ctx context.Context, id string
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, a.Path, "voice", "stream", harness.EventsPath(cwd, meta.ID))
-	cmd.Env = append(os.Environ(), a.Env...)
+	cmd.Env = append(append(os.Environ(), a.Env...), "AGENTUSE_VOICE_CALL="+id)
 	cmd.WaitDelay = 2 * time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -130,13 +146,11 @@ func (d *endpointConnection) runVoice(connection, ctx context.Context, id string
 	if err = cmd.Start(); err != nil {
 		return errors.New("Cannot start voice adapter")
 	}
-	handoff := false
+	started = true
+
 	defer func() {
 		cancel()
 		cmd.Wait()
-		if !handoff {
-			return
-		}
 		finish(result)
 		// Hangup ends media immediately. Keep ownership of the session until
 		// native work finishes so the next text send cannot recycle it.
@@ -168,6 +182,7 @@ func (d *endpointConnection) runVoice(connection, ctx context.Context, id string
 		}
 	}()
 	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(nil, 2<<20)
 	for scanner.Scan() {
 		var event protocol.Voice
 		if json.Unmarshal(scanner.Bytes(), &event) != nil {
@@ -179,7 +194,8 @@ func (d *endpointConnection) runVoice(connection, ctx context.Context, id string
 				return errors.New("Invalid PCM frame")
 			}
 		case "voice.task":
-			handoff = true
+			// The durable accepted event is the only producer of voice.task.
+			continue
 		case "voice.ready", "voice.connecting", "voice.interrupted", "voice.transcript":
 		case "voice.closed":
 			return nil
@@ -194,4 +210,19 @@ func (d *endpointConnection) runVoice(connection, ctx context.Context, id string
 		}
 	}
 	return errors.New("Voice adapter disconnected")
+}
+
+func (d *endpointConnection) bindVoiceInput(ctx context.Context, sessionID string, e harness.Event) error {
+	if d.voiceRetries == nil {
+		d.voiceRetries = make(map[string]time.Time)
+	}
+	if time.Now().Before(d.voiceRetries[e.InputID]) {
+		return nil
+	}
+	task := protocol.Voice{Type: "voice.task", SessionID: sessionID, RunID: e.RunID, InputID: e.InputID, Text: e.Text}
+	if err := d.send(ctx, protocol.VoiceFrame(e.VoiceCallID, task)); err != nil {
+		return err
+	}
+	d.voiceRetries[e.InputID] = time.Now().Add(3 * time.Second)
+	return nil
 }

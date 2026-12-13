@@ -5,7 +5,7 @@ import json
 import sys
 from fractions import Fraction
 
-from runtime import address
+from runtime import address, append_log
 
 RATE = 24000
 SAMPLES = 480
@@ -15,7 +15,7 @@ def publish(kind, **fields):
     print(json.dumps(dict(type=kind, **fields)), flush=True)
 
 
-async def bridge(events):
+async def bridge(events, relay_id, submitted):
     from aiortc import AudioStreamTrack, RTCConfiguration, RTCPeerConnection, RTCSessionDescription
     from av import AudioFrame, AudioResampler
 
@@ -116,11 +116,14 @@ async def bridge(events):
         nonlocal writer
         await pc.setLocalDescription(await pc.createOffer())
         reader, writer = await asyncio.open_unix_connection(address(events), limit=2 * 1024 * 1024)
-        writer.write(json.dumps(dict(verb='voice.start', offer=pc.localDescription.sdp)).encode() + b'\n')
+        writer.write(json.dumps(dict(verb='voice.start', offer=pc.localDescription.sdp,
+                                relay_id=relay_id)).encode() + b'\n')
+        submitted.set()
         await writer.drain()
         while line := await reader.readline():
             event = json.loads(line)
             if event.get('ok') is False:
+                submitted.clear()
                 publish('voice.error', message=event['error'])
                 return 1
             kind = event['type']
@@ -158,11 +161,17 @@ async def bridge(events):
         await pc.close()
 
 
-def stream(events):
+def stream(events, relay_id=None):
+    submitted = asyncio.Event()
     try:
-        return asyncio.run(bridge(events))
+        return asyncio.run(bridge(events, relay_id, submitted))
     except ImportError:
         publish('voice.error', message='Install aiortc on the Client device to use voice')
     except Exception as exc:
         publish('voice.error', message='Voice transport failed: ' + type(exc).__name__)
+    finally:
+        # If the media bridge failed before submitting the offer (e.g.
+        # missing aiortc), there is no runtime Call to write this marker.
+        if relay_id and not submitted.is_set():
+            append_log(events, 'voice.drained', data=dict(call_id=relay_id))
     return 1

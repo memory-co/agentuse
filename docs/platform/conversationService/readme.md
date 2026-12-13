@@ -12,6 +12,16 @@
 
 Server 保存会话、消息、轮次和已上报的执行记录，并按消息中固定的 Agent 版本、设备和 Harness 派发。Client 在设备上选择对应的原生 session、提交输入，并通过 WebSocket 上报 `accepted`、执行事件和 `result`。`session_id` 标识 Client 的原生执行会话，与共享的 `conversation_id` 是不同的标识。
 
+#### 语音通话与任务同步
+
+浏览器通过现有通知 WebSocket 连接 Server，Server 复用设备 WebSocket 转发音频。只有设备上的 Codex 适配器通过 WebRTC 访问模型。浏览器在重连、相关设备状态变化或会话重新空闲时检查可用性。音频不入库。队列拥塞时可丢弃音频和字幕，始终为挂断或错误保留位置。
+
+Server 核验会话和设备所有者后，按已完成的 Run 固定本次通话的来源。挂断只释放媒体。设备上已经受理的任务仍通过 [harnessctl 语音协议](../../../harnessctl/README.md#22-voice--设备侧实时语音可选) 同步。
+
+1. 适配器把通话、输入和 Run 的 ID 写入同一条 `accepted`。Client 从持久化游标补送 `voice.task`，无需浏览器在线。
+2. Server 核对工作区、设备、凭据代次和原生 session，在一个事务里保存消息、派发内容和输入映射。同一个输入重试只返回原派发内容，冲突的重试会被拒绝。
+3. Client 保存关联并走普通 Run 上报流程。收到 Server 确认后才推进游标，不重复向模型提交。处理到 `voice.drained` 时清理临时路由，删除会话也会清理残留记录。
+
 ### 2. 消息与轮次
 
 一条 **Message** 是对话中的一次发言。Server 先保存消息，再按 `messages.to_agent_ids` 向目标 Agent 派发。普通备注和只发给用户的消息保留在对话历史中。作者、收件人和引用回复各有独立字段，`reply_to_message_id` 只指向同一会话的消息。
@@ -57,6 +67,7 @@ Server 保存会话、消息、轮次和已上报的执行记录，并按消息�
 | [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | 顶层会话的所有者、参与成员及加入时间 |
 | [`inbox`](../../../server/internal/database/models/inbox.go) | `workspace_id, user_id, resource_type, resource_id` | 收件箱服务维护每个成员的顶层会话入口、活动时间与未读数 |
 | [`inbox_notification`](../../../server/internal/database/models/inbox.go) | 收件箱主键加 `source_type, source_id, event_type` | 每个来源的待阅提醒及最新序号，读完即删 |
+| [`conversation_voice_calls`](../../../server/internal/database/models/conversation_voice_calls.go) | `id`, `conversation_id`, `source_run_id` | 通话期间的授权来源和输入到消息的映射，不含音频或字幕 |
 | [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | 固定 Agent 版本、管理者或执行者编号、设备、CLI 和模型。管理者的 `coordination_plan` 可独立更新 |
 | [`conversation_run_delegations`](../../../server/internal/database/models/conversation_run_delegations.go) | `(parent_run_id, child_conversation_id, child_round_seq)` | 父 Run 委派到子会话的指定轮次，回报后补上 `report_message_id`，供[条目评论](../../../server/internal/service/item/comment_replies.go)跟踪后续评审并回填回复 |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`。会话内 `(conversation_id, seq)` 唯一 | 正文、作者、收件人、固定派发路由 `agent_targets`、回复和附件快照 |

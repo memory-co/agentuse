@@ -1,6 +1,6 @@
 {
   "name": "codex",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -46,7 +46,7 @@
     ]
   },
   "voice": {
-    "protocol": "voice-pcm24-v1",
+    "protocol": "voice-pcm24-v2",
     "requires": {
       "python_packages": [
         "aiortc==1.17.2"

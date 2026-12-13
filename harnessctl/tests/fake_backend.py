@@ -178,6 +178,12 @@ for line in sys.stdin:
             notify('sdp', sdp='private-answer')
             notify('started', version='v3')
             if 's=task' in offer:
+                if 'task-disconnect' in offer:
+                    # Emit the handoff only after the local voice socket is gone.
+                    continue
+                if 'task-multiple' in offer or 'task-ambiguous' in offer:
+                    notify('itemAdded', item=dict(type='handoff_request', handoff_id='zero',
+                           input_transcript='First task' if 'multiple' in offer else 'Check directory'))
                 for _ in range(2):
                     notify('itemAdded', item=dict(type='handoff_request', handoff_id='one',
                                                   input_transcript='Check directory'))
@@ -198,13 +204,20 @@ for line in sys.stdin:
                     emit(dict(method='item/completed', params=dict(threadId='native-session', turnId=turn,
                               item=dict(type='agentMessage', id='done', text='Checked'))))
                     finish()
-                if 's=task-' not in offer:
+                if 's=task-' not in offer or 'multiple' in offer or 'ambiguous' in offer:
                     native_task()
                 continue
             notify('transcript/delta', role='user', delta='Seven')
             notify('transcript/done', role='user', text='Seven plus five?')
             notify('transcript/done', role='assistant', text='Twelve')
         elif method == 'thread/realtime/stop':
+            if 's=task-disconnect' in offer:
+                notify('itemAdded', item=dict(type='handoff_request', handoff_id='late',
+                                               input_transcript='Check directory'))
+                turn = 'late-task'
+                emit(dict(method='item/started', params=dict(threadId='native-session', turnId=turn,
+                                                               item=delegation)))
+                finish()
             emit(dict(id=f['id'], result={}))
             emit(dict(method='thread/realtime/closed', params=dict(threadId='native-session', reason='requested')))
             if 's=task-saved' in offer:

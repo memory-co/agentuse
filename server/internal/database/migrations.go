@@ -50,6 +50,13 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0006_conversation_voice_calls", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			if m.HasTable(&models.ConversationVoiceCall{}) {
+				return nil
+			}
+			return m.CreateTable(&models.ConversationVoiceCall{})
+		}},
 	}
 }
 

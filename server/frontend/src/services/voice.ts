@@ -1,7 +1,7 @@
 // The authenticated browser notification socket also carries live voice.
 // Never queue audio for reconnect or create a second transport.
 export type VoiceFrame = {
-  type: string; call_id?: string; conversation_id?: string; run_id?: string;
+  type: string; device_id?: string; call_id?: string; conversation_id?: string; run_id?: string;
   audio?: string; text?: string; role?: string; message?: string;
 };
 const listeners = new Set<(frame: VoiceFrame) => void>();

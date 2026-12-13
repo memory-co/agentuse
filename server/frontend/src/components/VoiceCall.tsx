@@ -10,9 +10,7 @@ type Call = {
   ready?: boolean; timeout?: number; started?: boolean; interrupted?: boolean;
 };
 
-export function VoiceCall({ conversation, run, name }: { conversation: string; run: string; name: string }) {
-  const latestRun = useRef(run);
-  latestRun.current = run;
+export function VoiceCall({ conversation, run, device, idle, name }: { conversation: string; run: string; device: string; idle: boolean; name: string }) {
   const zh = useLocale() === 'zh';
   const [available, setAvailable] = useState(false);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'live'>('idle');
@@ -34,18 +32,25 @@ export function VoiceCall({ conversation, run, name }: { conversation: string; r
 
   useEffect(() => {
     if (!window.isSecureContext || !navigator.mediaDevices) return;
-    const probe = crypto.randomUUID();
-    const check = () => {
-      if (!active.current) sendVoice({ type: 'voice.probe', call_id: probe, conversation_id: conversation, run_id: latestRun.current });
-    };
-    const unsubscribe = subscribeVoice(frame => {
-      if (frame.type === 'connected') {
-        check();
-      } else if (frame.type === 'disconnected') {
-        setAvailable(false);
-        stop('', false);
+    if (status !== 'idle') return;
+    setAvailable(false);
+    if (!idle) return;
+    let probe = '';
+    return subscribeVoice(frame => {
+      if (frame.type === 'connected' || (frame.type === 'route-changed' && (!frame.device_id || frame.device_id === device))) {
+        probe = crypto.randomUUID();
+        sendVoice({ type: 'voice.probe', call_id: probe, conversation_id: conversation, run_id: run });
       } else if (frame.call_id === probe && !active.current) {
         setAvailable(frame.type === 'voice.available');
+      }
+    });
+  }, [conversation, run, device, idle, status]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeVoice(frame => {
+      if (frame.type === 'disconnected') {
+        setAvailable(false);
+        stop('', false);
       }
       const call = active.current;
       if (!call || frame.call_id !== call.id) return;
@@ -69,10 +74,9 @@ export function VoiceCall({ conversation, run, name }: { conversation: string; r
         case 'voice.error': stop(frame.message || 'Voice unavailable', false); break;
       }
     });
-    const interval = window.setInterval(check, 30000);
     const leave = () => stop();
     window.addEventListener('pagehide', leave);
-    return () => { clearInterval(interval); unsubscribe(); window.removeEventListener('pagehide', leave); stop(); };
+    return () => { unsubscribe(); window.removeEventListener('pagehide', leave); stop(); };
   }, [conversation, name, zh]);
 
   async function start() {

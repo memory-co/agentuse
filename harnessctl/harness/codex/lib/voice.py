@@ -65,7 +65,7 @@ def recent_items(events):
                 continue
             role, text = data['role'], data['text']
         elif event['type'] in ('message', 'accepted'):
-            if event.get('input_id') in handoffs:
+            if event.get('voice_call_id') or event.get('input_id') in handoffs:
                 continue
             role = 'user' if event['type'] == 'accepted' else 'assistant'
             text = event['text']
@@ -97,19 +97,23 @@ def bind_delegation(r, turn_id, message):
         return False
     if message.get('type') != 'userMessage':
         return False
-    key = next(iter(r.voice_handoffs))
-    item = r.voice_handoffs[key]
-    expected = '<input>' + item['text'].strip() + '</input>'
+    # Native turns can arrive out of order. A missing earlier turn must
+    # never hide a later match. Identical pending requests are ambiguous.
+    candidates = set()
     for part in message.get('content', []):
         text = part.get('text', '').strip()
         if not text.startswith('<realtime_delegation>'):
             continue
         body = text[len('<realtime_delegation>'):].lstrip()
-        if body.startswith(expected) or html.unescape(body).startswith(expected):
-            break
-    else:
+        decoded = html.unescape(body)
+        for key, pending in r.voice_handoffs.items():
+            expected = '<input>' + pending['text'].strip() + '</input>'
+            if body.startswith(expected) or decoded.startswith(expected):
+                candidates.add(key)
+    if len(candidates) != 1:
         return False
-    del r.voice_handoffs[key]
+    key, = candidates
+    item = r.voice_handoffs.pop(key)
     r.recovering = False
     if r.voice_probe:
         r.pending.pop(r.voice_probe, None)
@@ -145,11 +149,11 @@ def resumed(r, turns):
 
 
 class Call:
-    def __init__(self, runtime, conn, offer):
+    def __init__(self, runtime, conn, offer, relay_id=None):
         self.runtime = runtime
         self.conn = conn
         self.offer = offer
-        self.id = identity()
+        self.id = relay_id or identity()
         self.deadline = time.monotonic() + 30
         self.handoffs = set()
         self.sent = False
@@ -178,6 +182,7 @@ class Call:
         else:
             self.publish('closed', reason=reason)
         self.disconnect()
+        self.runtime.log('voice.drained', call_id=self.id)
         self.runtime.voice = None
         self.runtime.last_activity = time.monotonic()
         if self.runtime.voice_handoffs:

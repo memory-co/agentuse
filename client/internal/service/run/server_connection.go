@@ -35,7 +35,8 @@ var errEndpointCredential = errors.New("设备凭据无效，请重新注册")
 var errEndpointProtocol = errors.New("client/server protocol upgrade required")
 
 type endpointConnection struct {
-	voiceSessions    sync.Map // active media sessions and their native handoffs
+	voiceRetries     map[string]time.Time // only used by the event flusher
+	voiceSessions    sync.Map             // active media sessions and their native handoffs
 	processEvents    bool
 	cfg              Config
 	log              *log.Logger
@@ -206,6 +207,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	d.managedHarnesses = result.ManagedHarnesses
 	d.conn = conn
 	d.channel = channel
+	d.voiceRetries = nil
 	d.streamPending = map[string]int64{}
 	d.replayPending = map[string]bool{}
 	d.mu.Unlock()
@@ -864,6 +866,16 @@ func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.S
 			SessionID: m.ID, Harness: m.Harness, Revision: reportedHarnessRevision(m), Seq: offset + int64(len(line)),
 			Event: json.RawMessage(line[:len(line)-1]),
 		}
+		if event.Type == "log" && event.Topic == "voice.drained" {
+			var id string
+			if json.Unmarshal(event.Data["call_id"], &id) == nil && uuid.Validate(id) == nil {
+				if err = d.send(ctx, protocol.VoiceFrame(id, protocol.Voice{Type: "voice.drained"})); err != nil {
+					return err
+				}
+			}
+			offset = envelope.Seq
+			continue
+		}
 		if event.Type == "log" || protocol.IsProcessEvent(event.Type) {
 			// Drain optional events together so streaming fragments don't delay durable events.
 			if offset > 0 && event.RunID != "" && (event.Type == "log" || d.processEvents) {
@@ -894,6 +906,14 @@ func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.S
 					envelope.AccessToken = d.ticket(receipt.Message.Key())
 					break
 				}
+			}
+			if event.VoiceCallID != "" {
+				if envelope.MessageID == "" {
+					// Leave the cursor on accepted until the frozen delivery
+					// comes back and is saved locally, including on reconnect.
+					return d.bindVoiceInput(ctx, m.ID, event)
+				}
+				delete(d.voiceRetries, event.InputID)
 			}
 			if envelope.MessageID == "" {
 				id, err := d.lateAcceptance(ctx, m.ConversationID, m.ID, event.RunID, event.InputID, envelope.Seq, receipts)

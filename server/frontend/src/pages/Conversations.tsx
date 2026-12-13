@@ -323,7 +323,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     </div>)}
     {!issueView && selectedRound === undefined && canWriteConversation && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", columnWidth)}>
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
-      {voiceRun && sender === x.user_id && x.issue_status !== "closed" && <VoiceCall key={voiceRun.session_id} conversation={x.id} run={voiceRun.id} name={agentNames.get(voiceRun.agent_id) || voiceRun.agent_id} />}
+      {voiceRun && sender === x.user_id && x.issue_status !== "closed" && <VoiceCall key={voiceRun.session_id} conversation={x.id} run={voiceRun.id} device={voiceRun.device_id} idle={x.status === "idle"} name={agentNames.get(voiceRun.agent_id) || voiceRun.agent_id} />}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`}
         allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={availableAgents} users={members.data}
         placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}

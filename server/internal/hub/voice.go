@@ -13,9 +13,6 @@ import (
 )
 
 type VoiceCall struct {
-	actor  sdk.User
-	source sdk.Run
-	tasks  map[string]bool
 	device *deviceConn
 	id     string
 	events chan protocol.Voice
@@ -46,7 +43,10 @@ func (h *Hub) StartVoice(ctx context.Context, actor sdk.User, run sdk.Run) (*Voi
 	if c == nil {
 		return nil, errors.New("voice unavailable")
 	}
-	v := &VoiceCall{actor: actor, source: run, tasks: make(map[string]bool), device: c, id: uuid.NewString(), events: make(chan protocol.Voice, 20)}
+	v := &VoiceCall{device: c, id: uuid.NewString(), events: make(chan protocol.Voice, 20)}
+	if err := h.service.ConversationService.RegisterVoiceCall(ctx, v.id, actor, run, c.peer.Generation); err != nil {
+		return nil, err
+	}
 	c.voiceCalls.Store(v.id, v)
 	if err := v.Send(ctx, protocol.Voice{Type: "voice.start", ConversationID: run.ConversationID, SessionID: run.SessionID}); err != nil {
 		c.voiceCalls.Delete(v.id)
@@ -67,40 +67,59 @@ func (v *VoiceCall) Close() {
 }
 
 func (h *Hub) deliverVoice(ctx context.Context, c *deviceConn, m protocol.Message) {
+	if m.Voice == nil {
+		return
+	}
+	v := *m.Voice
+	// Task binding belongs to the authenticated device, even after the
+	// browser is gone or the device has reconnected.
+	switch v.Type {
+	case "voice.drained":
+		if err := h.service.ConversationService.FinishVoiceCall(ctx, m.ID, c.d.ID, c.peer.Generation); err != nil {
+			h.log.Printf("voice route cleanup: %v", err)
+		}
+		return
+	case "voice.task":
+		dispatch, err := h.service.ConversationService.BindVoiceTask(ctx, m.ID, c.d.ID, c.peer.Generation, v)
+		if err != nil {
+			h.log.Printf("voice task binding: %v", err)
+			v = protocol.Voice{Type: "voice.error", Message: "Could not bind native task"}
+		} else if h.service.RunService.AttachAccess(ctx, &dispatch) != nil || c.send(ctx, protocol.DeliveryFrame(dispatch)) != nil {
+			c.cancel()
+			return
+		}
+	}
 	value, ok := c.voiceCalls.Load(m.ID)
 	if !ok {
 		return
 	}
 	call := value.(*VoiceCall)
 	out := call.events
-	v := *m.Voice
+	// One producer per connection. Media and captions may be dropped.
+	// Reserve the final slot exclusively for a terminal notification. If
+	// control frames back up, fail closed instead of leaving a live mic.
 	switch v.Type {
 	case "voice.audio":
 		if !v.ValidMedia() || len(out) >= cap(out)-5 {
 			return
 		}
-	case "voice.task":
-		if call.tasks[v.InputID] || uuid.Validate(v.RunID) != nil || uuid.Validate(v.InputID) != nil || len(v.Text) > 256<<10 {
+	case "voice.transcript":
+		if len(out) >= cap(out)-2 {
 			return
 		}
-		call.tasks[v.InputID] = true
-		dispatch, err := h.service.ConversationService.BindVoiceTask(ctx, call.actor, call.source, v)
-		if err != nil {
-			v = protocol.Voice{Type: "voice.error", Message: "Could not bind native task"}
-		} else {
-			if h.service.RunService.AttachAccess(ctx, &dispatch) != nil || c.send(ctx, protocol.DeliveryFrame(dispatch)) != nil {
-				c.cancel()
-				return
-			}
+		v.Audio = nil
+	case "voice.task", "voice.ready", "voice.connecting", "voice.interrupted":
+		v.Audio = nil
+		if len(out) >= cap(out)-1 {
+			v = protocol.Voice{Type: "voice.error", Message: "Voice connection too slow"}
 		}
-	case "voice.ready", "voice.connecting", "voice.error", "voice.closed", "voice.transcript", "voice.interrupted":
+	case "voice.error", "voice.closed":
 		v.Audio = nil
 	default:
 		return
 	}
-	// A slow browser must never stall the shared device connection.
-	select {
-	case out <- v:
-	default:
+	if v.Type == "voice.error" || v.Type == "voice.closed" {
+		c.voiceCalls.Delete(m.ID)
 	}
+	out <- v
 }

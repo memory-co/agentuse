@@ -24,6 +24,7 @@
 
 - 一次新的交互分配新 run_id；确认插入当前交互的补充输入沿用当前 run_id。
 - 适配器内部排到下一次交互的输入使用新的 run_id。多个已受理的交互可以在文件中交错出现，不能按物理连续行切分 run。
+- 语音委派的 accepted 另带 voice_call_id（UUID）。Client 用它在通话结束后补送任务关联，普通文字输入省略该字段。
 - Codex 的运行中输入先等待原生插话回执，确认后才公开 accepted 的归属；若原生报告当前轮刚结束，则内部改为下一次交互并分配新 run_id。公布后不再修改该 input_id 的 run_id。
 - Claude Code 忙时直接通过 stream-json 提交 priority=next 输入，在工具轮次之间消费。以 command_lifecycle.started 或 assistant/result 的 user_message_uuids 确认归属后才写 accepted；user replay 本身不算消费证据。当前轮结束后才被消费的输入使用新 UUID。已验证后端 2.1.316。
 - input_id 标识一条已受理输入，由适配器分配。一个 run 可以包含初始输入和多条补充输入。result.input_ids 明确列出本次结果覆盖的输入。

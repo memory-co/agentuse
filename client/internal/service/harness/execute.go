@@ -40,25 +40,26 @@ type Question struct {
 	Options  []Option `json:"options"`
 }
 type Event struct {
-	Type      string                     `json:"type"`
-	RunID     string                     `json:"run_id"`
-	InputID   string                     `json:"input_id"`
-	InputIDs  []string                   `json:"input_ids"`
-	Text      string                     `json:"text"`
-	MessageID string                     `json:"message_id"`
-	RequestID string                     `json:"request_id"`
-	State     string                     `json:"state"`
-	Kind      string                     `json:"kind"`
-	Message   string                     `json:"message"`
-	Questions []Question                 `json:"questions"`
-	Status    string                     `json:"status"`
-	Output    string                     `json:"output"`
-	Model     *string                    `json:"model,omitempty"`
-	Error     *string                    `json:"error"`
-	Usage     *agentuse.Usage            `json:"usage"`
-	CostUSD   *float64                   `json:"cost_usd"`
-	Topic     string                     `json:"topic"`
-	Data      map[string]json.RawMessage `json:"data"`
+	VoiceCallID string                     `json:"voice_call_id"`
+	Type        string                     `json:"type"`
+	RunID       string                     `json:"run_id"`
+	InputID     string                     `json:"input_id"`
+	InputIDs    []string                   `json:"input_ids"`
+	Text        string                     `json:"text"`
+	MessageID   string                     `json:"message_id"`
+	RequestID   string                     `json:"request_id"`
+	State       string                     `json:"state"`
+	Kind        string                     `json:"kind"`
+	Message     string                     `json:"message"`
+	Questions   []Question                 `json:"questions"`
+	Status      string                     `json:"status"`
+	Output      string                     `json:"output"`
+	Model       *string                    `json:"model,omitempty"`
+	Error       *string                    `json:"error"`
+	Usage       *agentuse.Usage            `json:"usage"`
+	CostUSD     *float64                   `json:"cost_usd"`
+	Topic       string                     `json:"topic"`
+	Data        map[string]json.RawMessage `json:"data"`
 }
 type submission struct {
 	prompt     string
@@ -201,6 +202,9 @@ func (s Service) DriveSession(ctx context.Context, a Adapter, prompt string, dir
 		}
 	}()
 	bindAccepted := func(event Event) {
+		if event.VoiceCallID != "" {
+			return // a native voice input is never a receipt for a text send
+		}
 		for _, step := range submitted {
 			if step.input != "" || step.prompt != event.Text {
 				continue

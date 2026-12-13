@@ -87,6 +87,7 @@ func (d *endpointConnection) lateAcceptance(ctx context.Context, conversation, s
 	count := 0
 	for _, line := range completeEventLines(remaining) {
 		var event struct {
+			Voice string `json:"voice_call_id"`
 			Type  string `json:"type"`
 			Run   string `json:"run_id"`
 			Input string `json:"input_id"`
@@ -94,7 +95,7 @@ func (d *endpointConnection) lateAcceptance(ctx context.Context, conversation, s
 		if err = json.Unmarshal(line, &event); err != nil {
 			return "", err
 		}
-		if event.Type == "accepted" && !bound[event.Run+"/"+event.Input] {
+		if event.Type == "accepted" && event.Voice == "" && !bound[event.Run+"/"+event.Input] {
 			count++
 			uniqueRun = event.Run
 			uniqueInput = event.Input

@@ -12,6 +12,16 @@ When several people or Agents contribute, or when you bind a conversation starte
 
 The server keeps conversations, messages, rounds, and reported execution records. It dispatches each Agent target using the pinned version, device, and harness. The Client selects a native session, submits the input, and reports `accepted`, execution events, and `result` over WebSocket. The Client's `session_id` and the shared `conversation_id` identify different objects.
 
+#### Voice calls and task delivery
+
+The browser uses the notification WebSocket. The server relays audio over the existing device WebSocket. Only the adapter on the device connects to the model via WebRTC. The browser checks availability on reconnect, relevant device changes and transitions to idle. Audio stays out of storage. A congested queue can drop audio and captions but reserves room for a terminal event.
+
+The server verifies conversation and device ownership and pins the source to a completed Run. Hanging up releases media. Native work can still report through the [voice protocol](../../../harnessctl/README.md#22-voice--设备侧实时语音可选).
+
+1. The adapter records the call, input and Run IDs together in `accepted`. The Client replays `voice.task` from its durable cursor even after the browser disconnects.
+2. The server verifies workspace, device, credential generation and native session. It commits the message, frozen dispatch and input mapping together. A retry returns the same dispatch. Conflicting replays fail.
+3. The Client saves the association and reports through the ordinary Run pipeline. It advances the cursor after acknowledgement and never resubmits the native task. Processing `voice.drained` retires the temporary route. Deleting a conversation clears any remaining routes.
+
 ### 2. Messages and rounds
 
 A **Message** is something a participant says in the thread. The server saves it before dispatching to the Agents named in `messages.to_agent_ids`. Notes and messages addressed only to users stay in the conversation history. Authors, recipients, and reply references have separate fields. `reply_to_message_id` points to a message in the same conversation.
@@ -60,6 +70,7 @@ Each table name links to its Go model. The [initial schema](../../../server/inte
 | [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | Root conversation ownership, membership, and join time |
 | [`inbox`](../../../server/internal/database/models/inbox.go) | `workspace_id, user_id, resource_type, resource_id` | The inbox service maintains per-member parent entries, activity timestamps and unread counts |
 | [`inbox_notification`](../../../server/internal/database/models/inbox.go) | Inbox key plus `source_type, source_id, event_type` | Pending sources and their latest sequence, deleted on read |
+| [`conversation_voice_calls`](../../../server/internal/database/models/conversation_voice_calls.go) | `id`, `conversation_id`, `source_run_id` | Temporary authorization and input-to-message mapping. Contains no audio or captions |
 | [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | Pinned version and runtime, plus a separately editable `coordination_plan` for each root manager |
 | [`conversation_run_delegations`](../../../server/internal/database/models/conversation_run_delegations.go) | `(parent_run_id, child_conversation_id, child_round_seq)` | Links the assigning run to a child round. The server fills in `report_message_id` on delivery so [item comments](../../../server/internal/service/item/comment_replies.go) can follow the review and publish the reply |
 | [`messages`](../../../server/internal/database/models/messages.go) | `id`. `(conversation_id, seq)` is unique | Body, author, recipients, pinned `agent_targets`, replies, and attachment snapshots |

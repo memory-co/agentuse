@@ -43,3 +43,32 @@ func TestVoiceRouteScopedToOwnerWorkspaceAndConnection(t *testing.T) {
 		t.Fatal("lost hangup")
 	}
 }
+
+func TestVoiceSlowBrowserAlwaysReceivesTerminal(t *testing.T) {
+	for _, terminal := range []string{"voice.error", "voice.closed"} {
+		t.Run(terminal, func(t *testing.T) {
+			c, h := &deviceConn{}, &Hub{}
+			call := &VoiceCall{events: make(chan protocol.Voice, 20)}
+			c.voiceCalls.Store("a", call)
+			send := func(f protocol.Voice) { h.deliverVoice(t.Context(), c, protocol.VoiceFrame("a", f)) }
+			for range 15 {
+				send(protocol.Voice{Type: "voice.audio", Audio: make([]byte, protocol.VoiceBytes)})
+			}
+			for range 5 {
+				send(protocol.Voice{Type: "voice.transcript", Text: "test"})
+			}
+			send(protocol.Voice{Type: "voice.interrupted"})
+			send(protocol.Voice{Type: terminal})
+			send(protocol.Voice{Type: "voice.closed"})
+			var last string
+			interrupted := false
+			for len(call.events) > 0 {
+				last = (<-call.events).Type
+				interrupted = interrupted || last == "voice.interrupted"
+			}
+			if !interrupted || last != terminal {
+				t.Fatal("lost control event", last)
+			}
+		})
+	}
+}

@@ -200,7 +200,7 @@ func (s *Service) recoverRemoteReceipts(ctx context.Context) error {
 					if e = json.Unmarshal(line, &event); e != nil {
 						return e
 					}
-					if event.Type == "accepted" && !bound[r.SessionID+"/"+event.RunID+"/"+event.InputID] {
+					if event.Type == "accepted" && event.VoiceCallID == "" && !bound[r.SessionID+"/"+event.RunID+"/"+event.InputID] {
 						candidates = append(candidates, event)
 					}
 				}

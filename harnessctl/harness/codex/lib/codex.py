@@ -31,7 +31,7 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.5.1'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.5.2'),
                 capabilities=dict(experimentalApi=True))
 
 
@@ -269,7 +269,7 @@ def frame(r, f):
                     break
     # A repeated completion or a late item cannot finish or write into
     # the next run, even while its turn/start RPC is still in flight.
-    if p.get('turnId') and p['turnId'] != r.turn and p['turnId'] in r.seen_turns:
+    if p.get('turnId') and p['turnId'] != r.turn and (r.turn or p['turnId'] in r.seen_turns):
         return
     if r.voice_handoffs and not r.turn and method and method.startswith('item/'):
         return

@@ -36,6 +36,11 @@ export function useBrowserNotifications(userID: string, workspace: string) {
             voiceNotice(notice);
           } else if (notice.type === 'changed' && Array.isArray(notice.changes)) {
             if (notice.changes.some(change => change.resource === 'workspaces')) void refreshWorkspaces();
+            for (const change of notice.changes) {
+              if (change.resource === 'devices' || change.resource === 'reset') {
+                voiceNotice({ type: 'route-changed', device_id: change.id });
+              }
+            }
             refresh(notice.changes);
           }
         } catch { /* Ignore malformed notifications; reconnect reconciles state. */ }

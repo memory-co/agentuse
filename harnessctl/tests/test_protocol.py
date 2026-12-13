@@ -230,6 +230,47 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual([f['params']['threadId'] for f in frames if f.get('method') == 'thread/resume'],
                              ['native-session'])
 
+    def test_voice_handoff_after_disconnect_is_durable(self):
+        event = self.root/'voice.jsonl'
+        self.sessions[event] = 'codex'
+        self.assertEqual(self.call('codex', 'init', event).returncode, 0)
+        proc = self.voice_start(event, 'task-disconnect')
+        key = self.voice_read(proc, 'connecting')['call_id']
+        self.voice_read(proc, 'answer')
+        proc.kill()
+        proc.wait(5)
+        accepted = self.wait(event, 'accepted', voice_call_id=key)
+        self.wait(event, 'result', run_id=accepted['run_id'], status='completed')
+        self.wait_log(event, 'voice.drained', call_id=key)
+        events = self.events(event)
+        self.assertLess(events.index(accepted), next(i for i,e in enumerate(events)
+                                                     if e.get('topic') == 'voice.drained'))
+
+    def check_multiple_handoffs(self, mode):
+        event = self.root/'voice.jsonl'
+        self.sessions[event] = 'codex'
+        self.assertEqual(self.call('codex', 'init', event).returncode, 0)
+        proc = self.voice_start(event, 'task-' + mode)
+        key = self.voice_read(proc, 'connecting')['call_id']
+        self.voice_read(proc, 'answer')
+        first, second = self.voice_read(proc, 'task'), self.voice_read(proc, 'task')
+        self.assertEqual(self.call('codex', 'voice', 'stop', str(event), key).returncode, 0)
+        self.voice_read(proc, 'closed')
+        self.wait(event, 'result', run_id=first['run_id'], status='failed')
+        result = self.wait(event, 'result', run_id=second['run_id'])
+        self.assertEqual(result['input_ids'], [second['input_id']])
+        if mode == 'multiple':
+            self.assertEqual((result['status'], result['output']), ('completed', 'Checked'))
+        else:
+            self.assertEqual(result['status'], 'failed')
+        self.assertNotIn('turn/start', self.log.read_text())
+
+    def test_voice_missing_first_handoff_does_not_hide_second(self):
+        self.check_multiple_handoffs('multiple')
+
+    def test_voice_ambiguous_handoffs_are_not_guessed(self):
+        self.check_multiple_handoffs('ambiguous')
+
     def test_voice_late_start(self):
         self.check_voice_hangup('late')
 

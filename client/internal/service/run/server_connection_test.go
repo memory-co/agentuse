@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/client/internal/fileutil"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
@@ -44,34 +45,7 @@ func TestRemoteOutboxWaitsForCommitAckAndReplaysSource(t *testing.T) {
 	if err = fileutil.WriteJSON(connection.receiptPath(metadata, "m:m7:agent"), receipt); err != nil {
 		t.Fatal(err)
 	}
-	id, _ := securews.NewIdentity(time.Now())
-	received := make(chan protocol.Message, 3)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, e := websocket.Accept(w, r, nil)
-		if e != nil {
-			return
-		}
-		defer c.CloseNow()
-		channel, _, e := securews.Accept(ctx, c, id, true)
-		if e != nil {
-			return
-		}
-		for {
-			var m protocol.Message
-			if channel.Read(ctx, &m) != nil {
-				return
-			}
-			received <- m
-		}
-	}))
-	defer server.Close()
-	channel, _, err := securews.Connect(ctx, server.URL, &securews.Credentials{CA: id.CA})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer channel.Close()
-	connection.conn = channel.WS
-	connection.channel = channel
+	received := connectOutbox(t, ctx, connection)
 	if err = connection.flushEvents(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +93,7 @@ func TestRecoverRemoteReceiptUsesOnlyCompleteAcceptedRecords(t *testing.T) {
 	}{
 		{"accepted", `{"type":"accepted","run_id":"550e8400-e29b-41d4-a716-446655440000","input_id":"one","text":"hello"}` + "\n" + `{"type":`, "accepted", false},
 		{"unaccepted", `{"type":`, "unknown", false},
+		{"voice", `{"type":"accepted","voice_call_id":"550e8400-e29b-41d4-a716-446655440001","run_id":"550e8400-e29b-41d4-a716-446655440000","input_id":"one","text":"hello"}` + "\n", "unknown", false},
 		{"ambiguous", strings.Repeat(`{"type":"accepted","run_id":"550e8400-e29b-41d4-a716-446655440000","input_id":"one","text":"hello"}`+"\n", 2), "unknown", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,5 +203,106 @@ func TestLateAcceptedResolvesUncertainMessageWithoutReplay(t *testing.T) {
 	recovered, found, err := d.findReceipt(context.Background(), p)
 	if err != nil || !found || recovered.State != "accepted" || recovered.InputID != "input" {
 		t.Fatal(recovered, found, err)
+	}
+}
+
+func connectOutbox(t *testing.T, ctx context.Context, connection *endpointConnection) <-chan protocol.Message {
+	t.Helper()
+	id, _ := securews.NewIdentity(time.Now())
+	received := make(chan protocol.Message, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, e := websocket.Accept(w, r, nil)
+		if e != nil {
+			return
+		}
+		defer c.CloseNow()
+		channel, _, e := securews.Accept(ctx, c, id, true)
+		if e != nil {
+			return
+		}
+		for {
+			var m protocol.Message
+			if channel.Read(ctx, &m) != nil {
+				return
+			}
+			received <- m
+		}
+	}))
+	t.Cleanup(server.Close)
+	channel, _, err := securews.Connect(ctx, server.URL, &securews.Credentials{CA: id.CA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { channel.Close() })
+	connection.conn = channel.WS
+	connection.channel = channel
+
+	return received
+}
+
+func TestVoiceOutboxReplaysWithoutMediaAndWaitsForReceipt(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	files, err := openFileServices(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := files.Sessions.Acquire(ctx, "https---example.com", "conversation", "agent", "codex", "v1", "agent-version", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Server: "http://example.com", Credentials: &securews.Credentials{}, EndpointID: m.EndpointID, RunService: files}
+	d, err := newConnection(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := d.sessionDir(m)
+	call, run, input := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	line, _ := json.Marshal(map[string]string{"type": "accepted", "run_id": run, "input_id": input, "text": "hello", "voice_call_id": call})
+	line = append(line, '\n')
+	drained := []byte(`{"type":"log","topic":"voice.drained","data":{"call_id":"` + call + `"}}` + "\n")
+	if err = os.WriteFile(filepath.Join(dir, "events.jsonl"), append(line, drained...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = fileutil.WriteJSON(filepath.Join(dir, ".server", "stream.json"), streamReceipt{}); err != nil {
+		t.Fatal(err)
+	}
+	var received <-chan protocol.Message
+	flush := func() protocol.Message {
+		t.Helper()
+		if err := d.flushEvents(ctx); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case frame := <-received:
+			return frame
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+			return protocol.Message{}
+		}
+	}
+	for range 2 {
+		// Start a completely new connection without a media process. The first
+		// delivery response was lost before any local message receipt existed.
+		d, err = newConnection(cfg, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		received = connectOutbox(t, ctx, d)
+		f := flush()
+		if f.ID != call || f.Voice == nil || f.Voice.Type != "voice.task" || f.Voice.InputID != input || f.Voice.RunID != run || f.Voice.SessionID != m.ID {
+			t.Fatalf("missing handoff %+v", f)
+		}
+	}
+	d.receiveMessage(ctx, protocol.ConversationMessage{AgentID: m.AgentID, AgentVersionID: m.AgentVersionID, Harness: m.Harness, ConversationID: m.ConversationID, MessageID: "m7", Content: "hello", VoiceInputID: input, VoiceRunID: run, ResumeSessionID: m.ID})
+	f := flush()
+	if f.ClientEvent == nil || f.ClientEvent.MessageID != "m7" || f.ClientEvent.Seq != int64(len(line)) {
+		t.Fatalf("missing accepted %+v", f)
+	}
+	if err = d.ackEvent(m.ID, f.ClientEvent.Seq); err != nil {
+		t.Fatal(err)
+	}
+	if f = flush(); f.ID != call || f.Voice == nil || f.Voice.Type != "voice.drained" {
+		t.Fatalf("missing drain %+v", f)
 	}
 }
