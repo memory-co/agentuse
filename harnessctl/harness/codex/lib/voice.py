@@ -1,4 +1,5 @@
 """WebRTC signaling for one voice stream on the existing Codex thread."""
+import html
 import json
 import os
 import select
@@ -58,7 +59,7 @@ def recent_items(events):
         event = json.loads(line)
         if event['type'] == 'log':
             data = event.get('data') or {}
-            if event['topic'] == 'input.delivered' and data.get('outcome') == 'voice_handoff':
+            if event['topic'] == 'voice.handoff' or data.get('outcome') == 'voice_handoff':
                 handoffs.add(data['input_id'])
             if event['topic'] != 'voice.transcript':
                 continue
@@ -77,19 +78,70 @@ def recent_items(events):
     return items[::-1]
 
 
-def adopt_handoffs(runtime, turn_id):
-    # Codex itself submitted this input. Never send a second turn/start.
-    while runtime.voice_handoffs:
-        call, text = runtime.voice_handoffs.popleft()
-        item = dict(id=identity(), text=text)
-        runtime.inputs[item['id']] = item
-        if not runtime.turn:
-            runtime.confirm_input(item, identity())
-            runtime.begin_work(item)
-            runtime.turn = turn_id
-            runtime.log('execution.started', evidence='voice_handoff', turn=turn_id)
-        runtime.delivered(item, 'voice_handoff', turn=turn_id)
-        call.publish('task', text=text, run_id=runtime.active_run_id, input_id=item['id'])
+def reserve(call, key, text):
+    r = call.runtime
+    item = dict(id=identity(), text=text, source='voice', call_id=call.id, handoff_id=key)
+    r.failed = False
+    r.inputs[item['id']] = item
+    r.voice_handoffs[call.id, key] = item
+    r.confirm_input(item, identity())
+    r.log('voice.handoff', call_id=call.id, handoff_id=key, input_id=item['id'])
+    r.save()
+    call.publish('task', text=text, run_id=item['run_id'], input_id=item['id'])
+
+
+def bind_delegation(r, turn_id, message):
+    # Codex 0.177.4 supplies no handoff ID on turn/started. Match the
+    # native delegation input under exclusive ownership of this thread.
+    if not turn_id or turn_id in r.seen_turns or r.turn or r.starting or not r.voice_handoffs:
+        return False
+    if message.get('type') != 'userMessage':
+        return False
+    key = next(iter(r.voice_handoffs))
+    item = r.voice_handoffs[key]
+    expected = '<input>' + item['text'].strip() + '</input>'
+    for part in message.get('content', []):
+        text = part.get('text', '').strip()
+        if not text.startswith('<realtime_delegation>'):
+            continue
+        body = text[len('<realtime_delegation>'):].lstrip()
+        if body.startswith(expected) or html.unescape(body).startswith(expected):
+            break
+    else:
+        return False
+    del r.voice_handoffs[key]
+    r.recovering = False
+    if r.voice_probe:
+        r.pending.pop(r.voice_probe, None)
+        r.voice_probe = None
+    r.voice_check = time.monotonic() + 3 if r.voice_handoffs and not r.voice else None
+    r.seen_turns.add(turn_id)
+    r.begin_work(item)
+    r.turn = turn_id
+    r.log('execution.started', evidence='voice_handoff', turn=turn_id)
+    r.delivered(item, 'voice_handoff', turn=turn_id, call_id=key[0], handoff_id=key[1])
+    if item.get('cancelled'):
+        r.backend.cancel(r)
+    return True
+
+
+def resumed(r, turns):
+    # The old process is gone. Reconcile persisted completions before
+    # releasing queued text, even when the live notification was lost.
+    for turn in turns:
+        tid = turn.get('id')
+        items = turn.get('items', [])
+        if any(bind_delegation(r, tid, msg) for msg in items):
+            for msg in items:
+                if msg.get('type') == 'agentMessage':
+                    r.message(msg.get('text', ''), msg.get('id'))
+            status = turn.get('status')
+            r.finished(status if status in ('completed', 'interrupted') else 'failed', None,
+                       error='Voice execution outcome unknown after native recovery')
+        r.seen_turns.add(tid)
+    for item in r.voice_handoffs.values():
+        r.dropped(item, 'Voice handoff unconfirmed after native recovery. Execution outcome unknown.')
+    r.voice_handoffs.clear()
 
 
 class Call:
@@ -128,6 +180,9 @@ class Call:
         self.disconnect()
         self.runtime.voice = None
         self.runtime.last_activity = time.monotonic()
+        if self.runtime.voice_handoffs:
+            self.runtime.voice_check = time.monotonic() + 3
+        self.runtime.drain()
         for key, (_, owner, _) in list(self.runtime.pending.items()):
             if owner is self:
                 del self.runtime.pending[key]
@@ -183,9 +238,7 @@ class Call:
             text = item.get('input_transcript')
             if isinstance(key, str) and key and key not in self.handoffs and isinstance(text, str) and text.strip():
                 self.handoffs.add(key)
-                self.runtime.voice_handoffs.append((self, text))
-                if self.runtime.turn:
-                    adopt_handoffs(self.runtime, self.runtime.turn)
+                reserve(self, key, text)
         elif method == PREFIX + 'transcript/done':
             if params.get('role') in ('user', 'assistant') and isinstance(params.get('text'), str):
                 self.runtime.log('voice.transcript', call_id=self.id, role=params['role'], text=params['text'])

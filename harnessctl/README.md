@@ -1,6 +1,6 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.0、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.1、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
@@ -141,6 +141,12 @@ harnessctl models [--cwd DIR]
 | `voice.task` | 输出 | run_id、input_id、text 对应原生已提交的任务。Client 绑定执行回执，不再次 send |
 | `voice.stop` | 输入 | 挂断并释放媒体资源 |
 | `voice.closed`、`voice.error` | 输出 | 远端关闭或错误，错误详情见 message。进程退出也表示流结束 |
+
+#### 语音任务与挂断
+
+Codex 适配器 0.5.1 收到原生 handoff_request 时按 (call_id, handoff_id) 去重，立即写入 accepted 并通过 voice.task 发布独立的 run_id 和 input_id。voice.task 表示已受理，执行结果仍以 events.jsonl 的 result 为准。voice.closed 只结束媒体。调用方可以提交下一条文字，适配器按顺序调度，等待语音任务完成后才向原生会话发送文字。
+
+Codex CLI 0.177.4 的 turn/started 没有可用于匹配的 handoff_id。适配器在独占的原生会话中核对 userMessage 的 realtime_delegation 和输入内容，忽略已处理的 turn。挂断后若归属仍未确认，适配器查询原生状态。活跃时继续等待，空闲或控制通道失效时隔离旧进程，恢复同一 thread 并检查历史。若仍无证据，原语音 Run 以 failed 报告执行结果未知。任务可能已产生外部效果，适配器不会自动重发。
 
 #### WebSocket 复用
 
@@ -367,7 +373,7 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.5.0-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.5.1-linux.tar.gz.sha256
 sha256sum -c harnessctl-claudecode-0.4.4-linux.tar.gz.sha256
 sha256sum -c harnessctl-agy-0.1.3-linux.tar.gz.sha256
 sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256

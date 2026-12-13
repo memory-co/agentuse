@@ -193,6 +193,62 @@ class ProtocolTests(unittest.TestCase):
         self.voice_read(proc, 'closed')
         self.assertEqual(proc.wait(5), 0)
 
+    def check_voice_hangup(self, mode):
+        event = self.root/'voice.jsonl'
+        self.sessions[event] = 'codex'
+        self.assertEqual(self.call('codex', 'init', event).returncode, 0)
+        proc = self.voice_start(event, 'task-' + mode)
+        key = self.voice_read(proc, 'connecting')['call_id']
+        self.voice_read(proc, 'answer')
+        task = self.voice_read(proc, 'task')
+        self.assertEqual(self.call('codex', 'voice', 'stop', str(event), key).returncode, 0)
+        self.voice_read(proc, 'closed')
+        self.assertEqual(proc.wait(5), 0)
+        state = self.status('codex', event)
+        self.assertEqual((state['state'], state['run_id']), ('running', task['run_id']))
+        self.send('codex', 'next', event=event)
+        b = self.wait(event, 'accepted', text='next')
+        self.assertNotEqual(task['run_id'], b['run_id'])
+        self.assertEqual(self.status('codex', event)['queued'], 1)
+        Path(str(self.log) + '.release').touch()
+        a = self.wait(event, 'result', run_id=task['run_id'])
+        self.assertEqual(a['input_ids'], [task['input_id']])
+        if mode == 'missing':
+            self.assertEqual(a['status'], 'failed')
+            self.assertIn('unknown', a['error'])
+        else:
+            self.assertEqual((a['status'], a['output']), ('completed', 'Checked'))
+        result = self.wait(event, 'result', run_id=b['run_id'])
+        self.assertEqual((result['status'], result['input_ids']), ('completed', [b['input_id']]))
+        events = self.events(event)
+        self.assertEqual([e['text'] for e in events if e['type']=='accepted'], ['Check directory', 'next'])
+        self.assertEqual(len([e for e in events if e['type']=='result']), 2)
+        frames = [json.loads(line).get('frame', {}) for line in self.log.read_text().splitlines()]
+        starts = [f['params']['input'][0]['text'] for f in frames if f.get('method') in ('turn/start', 'turn/steer')]
+        self.assertEqual(starts, ['next'])
+        if mode in ('missing', 'saved'):
+            self.assertEqual([f['params']['threadId'] for f in frames if f.get('method') == 'thread/resume'],
+                             ['native-session'])
+
+    def test_voice_late_start(self):
+        self.check_voice_hangup('late')
+
+    def test_voice_active_native_waits_past_probe(self):
+        self.check_voice_hangup('active')
+        self.assertNotIn('thread/resume', self.log.read_text())
+
+    def test_voice_duplicate_start(self):
+        self.check_voice_hangup('duplicate')
+
+    def test_voice_delegation_without_start_notification(self):
+        self.check_voice_hangup('no-start')
+
+    def test_voice_missing_start(self):
+        self.check_voice_hangup('missing')
+
+    def test_voice_completion_recovered_from_history(self):
+        self.check_voice_hangup('saved')
+
     def test_voice_failure_and_disconnect_leave_text_available(self):
         event = self.send('codex', 'first')
         self.wait(event, 'result', status='completed')
