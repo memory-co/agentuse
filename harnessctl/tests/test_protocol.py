@@ -35,6 +35,7 @@ class ProtocolTests(unittest.TestCase):
         self.log = self.root/'native.jsonl'
         self.env = dict(os.environ, PATH=str(binary)+':'+os.environ['PATH'],
                         HARNESSCTL_TEST_LOG=str(self.log))
+        self.env.pop('HARNESSCTL_DEFER_QUESTIONS', None)  # Only deferred tests opt in.
         self.sessions = {}
 
     def call(self, adapter, verb, event=None, *args, stdin=None):
