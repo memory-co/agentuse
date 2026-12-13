@@ -44,7 +44,7 @@ func testManagedPorts(t *testing.T, domain, sandbox bool) {
 	} else {
 		var flags []string
 		if sandbox {
-			flags = append(flags, "--proxy-path-sandbox")
+			flags = append(flags, "--security-preview-sandbox")
 		}
 		address, token = startPortServer(t, bin, flags...)
 		origin = address
@@ -426,6 +426,9 @@ func checkPathPreview(t *testing.T, ctx context.Context, address, root string, s
 	body, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != 200 || string(body) != "/assets/a%2Fb?x=1 "+strings.TrimSuffix(root, "/")+" app=ok " {
 		t.Fatalf("unexpected forwarded request %q: %v", body, err)
+	}
+	if got := resp.Header.Values("Referrer-Policy"); !slices.Equal(got, []string{"same-origin"}) {
+		t.Fatalf("unexpected referrer policy %q", got)
 	}
 	if strings.Contains(strings.Join(resp.Header.Values("Content-Security-Policy"), ";"), "sandbox allow-scripts allow-forms") != sandbox {
 		t.Fatalf("expected sandbox=%v, got %v", sandbox, resp.Header.Values("Content-Security-Policy"))

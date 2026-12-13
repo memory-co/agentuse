@@ -13,6 +13,9 @@ database:
   driver: sqlite
   dsn: /data/agentuse.db
 security:
+  preview:
+    sandbox: false
+    no_referrer: false
   ws_encryption: true
   prepare_timeout: 30m
   run_timeout: 24h

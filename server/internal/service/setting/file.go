@@ -12,6 +12,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type PreviewSecurity struct {
+	Sandbox    bool `yaml:"sandbox"`
+	NoReferrer bool `yaml:"no_referrer"`
+}
+
 type startSettings struct {
 	AssetAccess map[string]asset.Grant `yaml:"asset_access"`
 	Metric      metric.Config          `yaml:"metric"`
@@ -23,15 +28,15 @@ type startSettings struct {
 		DSN    string `yaml:"dsn"`
 	} `yaml:"database"`
 	Proxy struct {
-		PathSandbox     bool   `yaml:"path_sandbox"`
 		PreviewDomain   string `yaml:"preview_domain"`
 		StreamWindowMiB *int   `yaml:"stream_window_mib"`
 		MaxStreams      *int   `yaml:"max_streams"`
 	} `yaml:"proxy"`
 	Security struct {
-		WSEncryption   *bool  `yaml:"ws_encryption"`
-		PrepareTimeout string `yaml:"prepare_timeout"`
-		RunTimeout     string `yaml:"run_timeout"`
+		Preview        PreviewSecurity `yaml:"preview"`
+		WSEncryption   *bool           `yaml:"ws_encryption"`
+		PrepareTimeout string          `yaml:"prepare_timeout"`
+		RunTimeout     string          `yaml:"run_timeout"`
 	} `yaml:"security"`
 }
 

@@ -89,42 +89,44 @@ func TestMetricStartup(t *testing.T) {
 	}
 }
 
-func TestProxyPathSandboxPrecedence(t *testing.T) {
+func TestPreviewSecurityPrecedence(t *testing.T) {
 	t.Setenv("AGENTUSE_DB_DRIVER", "sqlite")
 	for _, tc := range []struct {
-		name, yaml, env, flag string
-		want                  bool
+		name, yaml, sandboxEnv, referrerEnv string
+		args                                []string
+		want                                PreviewSecurity
 	}{
-		{"default", "", "", "", false},
-		{"file", "true", "", "", true},
-		{"environment disables file", "true", "false", "", false},
-		{"environment enables", "false", "true", "", true},
-		{"explicit false", "true", "true", "--proxy-path-sandbox=false", false},
-		{"explicit true", "false", "false", "--proxy-path-sandbox", true},
+		{name: "default"},
+		{name: "sandbox only", yaml: "sandbox: true", want: PreviewSecurity{Sandbox: true}},
+		{name: "referrer only", yaml: "no_referrer: true", want: PreviewSecurity{NoReferrer: true}},
+		{name: "environment overrides file", yaml: "sandbox: true", sandboxEnv: "false", referrerEnv: "true", want: PreviewSecurity{NoReferrer: true}},
+		{name: "CLI overrides environment", sandboxEnv: "false", referrerEnv: "true", args: []string{"--security-preview-sandbox", "--security-preview-no-referrer=false"}, want: PreviewSecurity{Sandbox: true}},
+		{name: "both", yaml: "sandbox: true\n    no_referrer: true", want: PreviewSecurity{Sandbox: true, NoReferrer: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			t.Setenv("AGENTUSE_PROXY_PATH_SANDBOX", tc.env)
+			t.Setenv("AGENTUSE_SECURITY_PREVIEW_SANDBOX", tc.sandboxEnv)
+			t.Setenv("AGENTUSE_SECURITY_PREVIEW_NO_REFERRER", tc.referrerEnv)
 			if tc.yaml != "" {
-				if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), []byte("proxy:\n  path_sandbox: "+tc.yaml+"\n"), 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), []byte("security:\n  preview:\n    "+tc.yaml+"\n"), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			var args []string
-			if tc.flag != "" {
-				args = []string{tc.flag}
-			}
-			cfg, err := loadStartup(args, dir)
+			cfg, err := loadStartup(tc.args, dir)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.ProxyPathSandbox != tc.want {
-				t.Fatalf("path sandbox = %v, want %v", cfg.ProxyPathSandbox, tc.want)
+			if cfg.PreviewSecurity != tc.want {
+				t.Fatalf("preview security = %+v, want %+v", cfg.PreviewSecurity, tc.want)
 			}
 		})
 	}
-	t.Setenv("AGENTUSE_PROXY_PATH_SANDBOX", "invalid")
-	if _, err := loadStartup(nil, t.TempDir()); err == nil || !strings.Contains(err.Error(), "AGENTUSE_PROXY_PATH_SANDBOX") {
-		t.Fatal("invalid boolean should fail startup", err)
+	for _, key := range []string{"AGENTUSE_SECURITY_PREVIEW_SANDBOX", "AGENTUSE_SECURITY_PREVIEW_NO_REFERRER"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "invalid")
+			if _, err := loadStartup(nil, t.TempDir()); err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatal("invalid boolean should fail startup", err)
+			}
+		})
 	}
 }

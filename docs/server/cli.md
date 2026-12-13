@@ -69,6 +69,9 @@ database:
   driver: sqlite
   dsn: /data/agentuse.db
 security:
+  preview:
+    sandbox: false
+    no_referrer: false
   ws_encryption: true
   prepare_timeout: 30m
   run_timeout: 24h
@@ -82,6 +85,17 @@ Server 的设备 CA、通道身份、执行签名密钥和网页 JWT 签名密�
 
 `addr`、`database.driver` 和 `database.dsn` 也可写在 `settings.yaml`。配置服务按命令行参数 → 对应环境变量 → 本地文件 → 默认值读取启动配置。 [配置服务](../platform/settingService/readme.md)
 
+### 路径预览安全设置
+
+`security.preview` 下的两项独立生效，默认均为 `false`。默认路径预览可使用访问者身份调用主站 API，仅适用于可信应用。要保留升级前的行为，请将两项均设为 `true`。修改后重启 Server。独立域名模式不受影响。
+
+| 配置项 | 命令行 | 环境变量 | 开启后的行为 |
+|---|---|---|---|
+| `sandbox` | `--security-preview-sandbox` | `AGENTUSE_SECURITY_PREVIEW_SANDBOX` | 添加 CSP 沙箱，隔离主站存储，限制同源 Fetch 和 WebSocket |
+| `no_referrer` | `--security-preview-no-referrer` | `AGENTUSE_SECURITY_PREVIEW_NO_REFERRER` | 将 Referrer-Policy 从 `same-origin` 改为 `no-referrer`，部分 POST 可能因来源校验失败 |
+
+### 其他启动参数
+
 | 参数 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
 | `--addr` | `AGENTUSE_ADDR` | `:8080` | HTTP 监听地址，兼用于 WebSocket |
@@ -92,7 +106,6 @@ Server 的设备 CA、通道身份、执行签名密钥和网页 JWT 签名密�
 | `--recover-server-security` | — | `false` | 原安全记录缺失且旧资料无法恢复时，一次性授权补齐丢失的材料 |
 | `--public-url` | `AGENTUSE_PUBLIC_URL` | `settings.yaml` 中的 `public_url`，否则本机监听地址 | 用户和 Client 访问 Server 的公开地址，反向代理部署时填代理的完整地址，如 `https://agentuse.example.com` |
 | `--proxy-preview-domain` | `AGENTUSE_PROXY_PREVIEW_DOMAIN` | `proxy.preview_domain`，默认留空 | 默认使用主站 `/proxy/<预览 ID>/`。填写域名后切换为[独立 HTTPS 预览](../platform/agentuse-proxy/readme.md) |
-| `--proxy-path-sandbox` | `AGENTUSE_PROXY_PATH_SANDBOX` | `proxy.path_sandbox`，默认 `false` | 为所有主站路径预览启用 CSP 沙箱。默认预览脚本可用访问者身份调用主站 API。独立域名模式忽略此项。 |
 | `--dist` | `AGENTUSE_DIST` | `~/.agentuse/dist` | 各平台 Client 二进制所在目录 |
 | `--attachment-max-bytes` | `AGENTUSE_ATTACHMENT_MAX_BYTES` | `104857600`，100 MiB | 单个附件的最大字节数 |
 | `--attachment-conversation-max-bytes` | `AGENTUSE_ATTACHMENT_CONVERSATION_MAX_BYTES` | `1073741824`，1 GiB | 每个会话全部附件的最大总字节数 |

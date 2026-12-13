@@ -83,10 +83,11 @@ func (s *Server) servePath(w http.ResponseWriter, r *http.Request) bool {
 func appCookiePrefix(id string) string { return "au-" + id + "-" }
 
 func (s *Server) scopeResponse(h http.Header, r *http.Request, id string) {
-	if !s.pathSandbox {
+	if !s.pathNoReferrer {
 		// Keep the browser's Origin on same-origin POSTs without leaking the preview URL to other sites.
 		h.Set("Referrer-Policy", "same-origin")
-	} else {
+	}
+	if s.pathSandbox {
 		h.Add("Content-Security-Policy", "sandbox allow-scripts allow-forms")
 	}
 	h.Set("X-Content-Type-Options", "nosniff")

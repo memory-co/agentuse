@@ -77,15 +77,17 @@ func TestManagedPreviewDeadlineCancelsStreamsWithoutSweep(t *testing.T) {
 
 func TestPathSandboxPolicy(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		sandbox  bool
-		referrer string
+		name                string
+		sandbox, noReferrer bool
+		referrer            string
 	}{
-		{"default", false, "same-origin"},
-		{"sandbox", true, "no-referrer"},
+		{"default", false, false, "same-origin"},
+		{"sandbox", true, false, "same-origin"},
+		{"no referrer", false, true, "no-referrer"},
+		{"both", true, true, "no-referrer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, err := New(t.Context(), Config{PathSandbox: tc.sandbox, WindowMiB: 4, MaxStreams: 16}, &service.Service{}, nil)
+			s, err := New(t.Context(), Config{PathSandbox: tc.sandbox, PathNoReferrer: tc.noReferrer, WindowMiB: 4, MaxStreams: 16}, &service.Service{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

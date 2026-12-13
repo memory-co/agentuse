@@ -8,10 +8,6 @@ By default each port opens at `/proxy/<preview-id>/` on the AgentUse site. No pr
 
 The proxy strips the preview prefix, sets `X-Forwarded-Prefix`, scopes app cookies and rewrites local redirects. Configure the upstream to serve relative assets or use that prefix. For apps that need both isolation and full access to their own origin, configure a separate preview domain.
 
-**Upgrade notice: the CSP sandbox for path previews is now off by default.** All path previews share the main site origin. Scripts can read browser storage on the main site and call AgentUse APIs as the viewer. Use the default only if you trust every preview application and its dependencies.
-
-To retain the previous isolation, set `path_sandbox: true` under `proxy` in Server settings before upgrading, pass `--proxy-path-sandbox` or set `AGENTUSE_PROXY_PATH_SANDBOX=true`, then restart Server. Sandboxing restricts same-origin fetch, storage and WebSockets. Separate-domain mode ignores this option. Preview authorization and Origin checks stay in effect in both modes.
-
 Set `--proxy-preview-domain` to switch all previews to independent HTTPS hosts. This mode requires an HTTPS public URL and a different registrable domain. Point wildcard DNS for the preview domain at the Server's HTTPS ingress and configure its wildcard TLS certificate. Route the main host and preview hosts to the same Server instance. Preserve the preview Host header, forward WebSocket upgrades for `/data` and preview paths, and allow streaming response bodies.
 
 ```sh
@@ -31,6 +27,22 @@ proxy:
 ```
 
 Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WINDOW_MIB` and `AGENTUSE_PROXY_MAX_STREAMS`. For Helm deployments, supply the environment variables with `envFrom` and route the wildcard hosts to the existing Server Service. Leave the preview domain empty for path mode. The supported window range is 1–16 MiB per stream and the limit is 1–64 concurrent TCP streams per tunnel.
+
+### Path preview security
+
+**Upgrade notice: the CSP sandbox for path previews is now off by default.** All path previews share the main site origin. Scripts can read browser storage on the main site and call AgentUse APIs as the viewer. Use the default only if you trust every preview application and its dependencies.
+
+```yaml
+security:
+  preview:
+    sandbox: false
+    no_referrer: false
+```
+
+- `sandbox` enables the CSP sandbox, restricting same-origin fetch, browser storage and WebSockets.
+- `no_referrer` changes Referrer-Policy from `same-origin` to `no-referrer`. Some POST requests may fail origin checks.
+
+Set each option independently in Server settings and restart. To retain the previous behavior, enable both before upgrading. The corresponding flags are `--security-preview-sandbox` and `--security-preview-no-referrer`. Environment variables are `AGENTUSE_SECURITY_PREVIEW_SANDBOX` and `AGENTUSE_SECURITY_PREVIEW_NO_REFERRER`. Separate-domain previews are unchanged. Preview authorization and Origin checks always apply.
 
 ## Device page
 
