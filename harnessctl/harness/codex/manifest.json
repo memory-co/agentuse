@@ -29,7 +29,8 @@
   "stdin": [
     "send",
     "reply",
-    "voice start"
+    "voice start",
+    "voice stream"
   ],
   "events": {
     "schema": "event.schema.json",
@@ -43,5 +44,13 @@
       "pretty.trace",
       "thinking.process"
     ]
+  },
+  "voice": {
+    "protocol": "voice-pcm24-v1",
+    "requires": {
+      "python_packages": [
+        "aiortc==1.17.2"
+      ]
+    }
   }
 }

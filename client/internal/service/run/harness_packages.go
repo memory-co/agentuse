@@ -86,13 +86,19 @@ func (d *endpointConnection) syncHarnesses(ctx context.Context, releases []proto
 
 func harnessReport(builtins, custom map[string]harness.Adapter) []protocol.Harness {
 	report := make([]protocol.Harness, 0, len(builtins)+len(custom))
+	capabilities := func(a harness.Adapter) []string {
+		if a.CanVoice() {
+			return []string{protocol.VoiceCapability}
+		}
+		return nil
+	}
 	for _, a := range builtins {
 		if harness.AvailableAdapter(a) == nil {
-			report = append(report, protocol.Harness{Name: a.Name})
+			report = append(report, protocol.Harness{Capabilities: capabilities(a), Name: a.Name})
 		}
 	}
 	for _, a := range custom {
-		report = append(report, protocol.Harness{Name: a.Name, Version: a.Version, Revision: a.Revision})
+		report = append(report, protocol.Harness{Capabilities: capabilities(a), Name: a.Name, Version: a.Version, Revision: a.Revision})
 	}
 	sort.Slice(report, func(i, j int) bool { return report[i].Name < report[j].Name })
 	return report

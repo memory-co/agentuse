@@ -700,6 +700,7 @@ def parser():
     voice = sub.add_parser('voice', help='WebRTC signaling').add_subparsers(dest='action', required=True)
     voice.add_parser('list').add_argument('--cwd')
     voice.add_parser('start').add_argument('events', type=Path)
+    voice.add_parser('stream').add_argument('events', type=Path)
     stop = voice.add_parser('stop')
     stop.add_argument('events', type=Path)
     stop.add_argument('call_id')
@@ -936,7 +937,7 @@ def main(backend):
             if config.get('adapter') != backend.NAME:
                 raise Rejected('event file belongs to another adapter', 2)
             import resources
-            if args.verb in ('init', 'send', 'voice.start'):
+            if args.verb in ('init', 'send', 'voice.start', 'voice.stream'):
                 resources.validate(config)
             if args.verb == 'init':
                 try:
@@ -948,7 +949,7 @@ def main(backend):
             if args.verb == 'status':
                 print(json.dumps(state, ensure_ascii=False))
                 return 0
-            if args.verb in ('send', 'voice.start'):
+            if args.verb in ('send', 'voice.start', 'voice.stream'):
                 current_environment = environment_hash()
                 if live and config.get('environment_hash') != current_environment:
                     recycle(events)
@@ -976,6 +977,9 @@ def main(backend):
                 if not live:
                     raise Rejected('request has expired', 4)
                 rpc(events, dict(verb='reply', request_id=args.request_id, answer=content))
+        if args.verb == 'voice.stream':
+            from media import stream
+            return stream(events)
         if args.verb == 'voice.start':
             from voice import stream
             return stream(events, offer)

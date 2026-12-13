@@ -1,97 +1,69 @@
-"""Opt-in WebRTC smoke test with Chromium, Playwright and espeak-ng."""
+"""Opt-in device-side PCM smoke test. Requires aiortc, espeak-ng and ffmpeg."""
 import base64
 import json
 import os
 from pathlib import Path
 import select
-import shutil
 import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 CLI = Path(__file__).resolve().parents[1] / 'harness/codex/harnessctl'
 
-OFFER = """async wav => {
-    const ctx = new AudioContext()
-    await ctx.resume()
-    const src = ctx.createBufferSource()
-    src.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(wav), c => c.charCodeAt(0)).buffer)
-    const dest = ctx.createMediaStreamDestination()
-    src.connect(dest)
-    window.pc = new RTCPeerConnection()
-    pc.addTrack(dest.stream.getAudioTracks()[0])
-    pc.ontrack = e => {
-        window.audio = new Audio()
-        audio.srcObject = new MediaStream([e.track])
-        audio.play()
-    }
-    window.dc = pc.createDataChannel('oai-events')
-    dc.onopen = () => setTimeout(() => {
-        window.inputStart = performance.now()
-        src.start()
-    }, 700)
-    await pc.setLocalDescription(await pc.createOffer())
-    return pc.localDescription.sdp
-}"""
-
-ANSWER = """async sdp => {
-    await pc.setRemoteDescription({type: 'answer', sdp})
-    for (let i = 0; i < 400; i++) {
-        await new Promise(resolve => setTimeout(resolve, 50))
-        const stats = [...(await pc.getStats()).values()].find(s => s.type === 'inbound-rtp')
-        if (window.inputStart && stats?.totalAudioEnergy > 0.00001) {
-            return Math.round(performance.now() - window.inputStart)
-        }
-    }
-    throw Error('no audible reply')
-}"""
-
 
 @unittest.skipUnless(os.getenv('HARNESSCTL_REAL_VOICE') == '1', 'requires real Codex Realtime access')
 class RealVoiceTests(unittest.TestCase):
-    def test_webrtc(self):
-        from playwright.sync_api import sync_playwright
-        with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
+    def test_device_stream(self):
+        with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             events = root/'events.jsonl'
-            wav = root/'question.wav'
-            subprocess.run(['espeak-ng', '-s', '145', '-w', wav,
-                            'Please say only the answer. What is seven plus five?'], check=True)
+            question = subprocess.check_output(['espeak-ng', '-s', '145', '--stdout',
+                                                'Please say only the answer. What is seven plus five?'])
+            pcm = subprocess.check_output(['ffmpeg', '-loglevel', 'error', '-i', '-', '-ar', '24000',
+                                           '-f', 's16le', '-'], input=question)
             subprocess.run([CLI, 'init', events], cwd=root, check=True)
-            browser = playwright.chromium.launch(executable_path=shutil.which('chromium'),
-                                                args=['--autoplay-policy=no-user-gesture-required'])
-            page = browser.new_page()
-            offer = page.evaluate(OFFER, base64.b64encode(wav.read_bytes()).decode())
-            with subprocess.Popen([CLI, 'voice', 'start', events], cwd=root, stdin=subprocess.PIPE,
+            with subprocess.Popen([CLI, 'voice', 'stream', events], cwd=root, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, bufsize=0) as proc:
                 try:
-                    proc.stdin.write(offer.encode())
-                    proc.stdin.close()
+                    deadline = time.monotonic() + 60
                     transcript = {}
+                    start = None
                     latency = None
-                    while True:
-                        self.assertTrue(select.select([proc.stdout], [], [], 40)[0], 'voice timeout')
+                    offset = 0
+                    while time.monotonic() < deadline:
+                        if start and offset < len(pcm) and time.monotonic() >= start + offset / 48000:
+                            data = pcm[offset:offset+960].ljust(960, b'\0')
+                            offset += 960
+                            frame = dict(type='voice.audio', audio=base64.b64encode(data).decode())
+                            proc.stdin.write(json.dumps(frame).encode() + b'\n')
+                        if not select.select([proc.stdout], [], [], .01)[0]:
+                            continue
                         event = json.loads(proc.stdout.readline())
                         kind = event['type']
-                        if kind == 'voice.answer':
-                            latency = page.evaluate(ANSWER, event['sdp'])
-                            print('Input start to first audio (ms)', latency)
+                        if kind == 'voice.ready':
+                            start = time.monotonic()
                         elif kind == 'voice.transcript':
                             transcript[event['role']] = event['text']
-                            if event['role'] == 'assistant':
-                                subprocess.run([CLI, 'voice', 'stop', events, event['call_id']],
-                                               cwd=root, timeout=10, check=True)
-                        elif kind == 'voice.closed':
-                            break
+                        elif kind == 'voice.audio':
+                            raw = base64.b64decode(event['audio'])
+                            self.assertEqual(len(raw), 960)
+                            if start and latency is None and max(memoryview(raw).cast('h')) > 500:
+                                latency = round((time.monotonic() - start)*1000)
                         elif kind == 'voice.error':
                             self.fail(event['message'])
-                    self.assertEqual(proc.wait(5), 0)
+                        if latency and 'assistant' in transcript and 'user' in transcript:
+                            break
                     self.assertIsNotNone(latency)
+                    print('Input start to first audio (ms)', latency)
                     self.assertTrue(transcript['user'].strip())
                     self.assertRegex(transcript['assistant'].lower(), r'\b(12|twelve)\b')
+                    proc.stdin.write(b'{"type":"voice.stop"}\n')
+                    proc.communicate(timeout=10)
+                    self.assertEqual(proc.returncode, 0)
+                    self.assertNotIn('voice.audio', events.read_text())
                 finally:
-                    browser.close()
                     if proc.poll() is None:
                         proc.kill()
                     state = root/'events.jsonl.d/process.json'

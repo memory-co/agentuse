@@ -19,7 +19,7 @@ harnessctl/
 │   │   ├── icon.svg                Server 构建时读取的图标
 │   │   ├── README.md
 │   │   ├── LICENSE
-│   │   └── lib/{runtime.py,codex.py,voice.py}
+│   │   └── lib/{runtime.py,codex.py,voice.py,media.py}
 │   ├── claudecode/                 完整独立包
 │   │   ├── harnessctl
 │   │   ├── manifest.json
@@ -53,6 +53,7 @@ harnessctl status <events.jsonl>
 harnessctl reply  <events.jsonl> <request_id> [<answer>]
 harnessctl models [--cwd DIR]
 harnessctl voice list [--cwd DIR]
+harnessctl voice stream <events.jsonl>
 harnessctl voice start <events.jsonl> < offer.sdp
 harnessctl voice stop <events.jsonl> <call_id>
 ```
@@ -106,40 +107,53 @@ harnessctl models [--cwd DIR]
 
 该命令作为 `harnessctl/3` 的可选扩展。适配器验证原生查询后，在 `manifest.json` 的 `commands` 中声明 `models`，调用方据此发现能力。原生版本的差异由适配器处理。实现验收覆盖分页、同名模型、空目录、查询失败和超时，并验证返回的 ID 可以用于 `init --model`、查询期间没有执行事件。
 
-### 2.2 voice · WebRTC 实时语音（可选）
+### 2.2 voice · 设备侧实时语音（可选）
 
-调用前检查适配器包的 `manifest.json`。当 `commands` 包含 `"voice"` 时，适配器实现下列三条命令。缺少该声明的旧包及其他适配器按不支持处理。Client 可调用 `Adapter.CanVoice()`。声明表示支持协议，实际连接还取决于设备上的原生版本、账号权限和网络。
+适配器在 `manifest.json` 的 `commands` 中声明 `"voice"`。Client 的 `Adapter.CanVoice()` 读取此声明，旧包默认不支持。设备通过已有心跳的 harness capabilities 上报 `voice-pcm24-v1`。声明表示支持协议，实际通话还需要设备侧媒体依赖、账号权限和网络。
 
-```sh
-"$A" voice list --cwd "$workspace"
-"$A" voice start "$events" < offer.sdp
-# 在另一个进程中使用 voice.connecting 返回的 call_id
-"$A" voice stop "$events" "$call_id"
+```text
+浏览器音频工作线程 ⇄ 现有浏览器 WebSocket ⇄ Server
+                                             ⇅ 现有设备 WebSocket
+                                  Client ⇄ harnessctl voice stream
+                                             ⇅ 本机 Codex 信令和设备侧 WebRTC
+                                        OpenAI Realtime
 ```
 
-- `voice list [--cwd DIR]` 可在 init 前调用，成功时输出一行 JSON，例如 `{"transport":"webrtc","voices":["maple","spruce"]}`。Codex 返回 v3 音色目录，启动使用原生默认音色。查询成功不能证明通话权限。
-- `voice start <events.jsonl>` 复用 init 绑定的会话。浏览器创建 RTCPeerConnection，添加可收发的音轨及名为 `oai-events` 的数据通道，设置本地描述。将完整 SDP offer 原文写入 stdin 并关闭 stdin，限制为 256 KiB UTF-8。每个地址同时只允许一通电话。调用方持续读取 stdout，每行一个 JSON 对象，直到终止事件或进程退出。
-- `voice stop <events.jsonl> <call_id>` 请求挂断。退出码 0 表示已受理，最终结果以原 start 流为准。过期 ID 返回 4，不影响新通话。终止 start 进程或关闭读取端也会触发清理。挂断不取消编程任务，取消任务仍用 cancel。
+浏览器只访问 AgentUse Server。在 HTTPS 或 localhost 上打开已有对话。当前入口面向同时拥有对话和设备的用户，使用最近一次已完成运行的本地会话。Server 校验登录身份、工作区、会话归属和运行记录，从记录解析设备及 session。设备再次检查会话、版本、可用执行槽和 manifest。每个浏览器连接同时支持一通电话。
 
-每个信令事件都有 `type` 和适配器生成的 `call_id`。它们只出现在 start 的 stdout，和执行事件文件分开。
+#### 本地命令
 
-| type | 其他字段 | 语义 |
+- `voice list [--cwd DIR]` 可在 init 前调用，输出一行 JSON，例如 `{"transport":"webrtc","voices":["maple","spruce"]}`。transport 指设备到模型的传输方式。Codex 使用 v3 默认音色。
+- `voice stream <events.jsonl>` 在设备上启动一通电话。stdin 和 stdout 都是 UTF-8 JSONL，写入每行后立即刷新。保持 stdin 开启，直到挂断。使用 init 绑定的会话和原生认证。一个进程只服务一通电话。
+- `voice start <events.jsonl> < offer.sdp` 是独立适配器的底层信令诊断接口。设备上的 WebRTC 程序通过 stdin 传入带音轨和 oai-events 数据通道的 SDP offer，收到原生 started 和 SDP 后输出 `voice.answer`。AgentUse 使用 stream，SDP 留在设备内。
+- `voice stop <events.jsonl> <call_id>` 可按本地 voice.connecting 的 ID 另行请求挂断。过期 ID 返回 4。关闭 stream 的 stdin 或结束进程也会清理连接。挂断不会重复提交或取消已经派发的任务。
+
+#### stream 消息
+
+| type | 方向 | 其他字段及语义 |
 | --- | --- | --- |
-| `voice.connecting` | 无 | 本地已受理，可立即用 call_id 挂断 |
-| `voice.answer` | `sdp` | 收到原生 started 和 SDP answer，浏览器调用 `setRemoteDescription({type:"answer",sdp})` |
-| `voice.transcript` | `role`、`text` | user 或 assistant 的最终字幕分段 |
-| `voice.task` | `run_id`、`input_id` | 原生模型已派发任务，按 ID 关联事件文件中的 accepted 和 result，勿再次 send |
-| `voice.closed` | `reason`，可为空 | 通话已关闭，start 退出 0 |
-| `voice.error` | `message` | 原生请求、鉴权或超时错误，start 退出 1 |
+| `voice.connecting` | 输出 | 本地已受理，返回本地 call_id |
+| `voice.ready` | 输出 | 设备已建立 WebRTC 数据通道，可以送入麦克风音频 |
+| `voice.audio` | 双向 | audio 为标准 Base64。每帧 20 ms、24 kHz、单声道、小端 PCM16，共 480 个采样，解码后 960 字节 |
+| `voice.interrupt` | 输入 | 立即清空浏览器播放队列，设备抑制旧回复，继续发送麦克风音频以便原生模型识别插话 |
+| `voice.interrupted` | 输出 | 设备已停止转发旧音频，识别到新语音后恢复 |
+| `voice.transcript` | 输出 | role 为 user 或 assistant，text 为最终字幕分段 |
+| `voice.task` | 输出 | run_id、input_id、text 对应原生已提交的任务。Client 绑定执行回执，不再次 send |
+| `voice.stop` | 输入 | 挂断并释放媒体资源 |
+| `voice.closed`、`voice.error` | 输出 | 远端关闭或错误，错误详情见 message。进程退出也表示流结束 |
 
-参数、地址或进程错误也可能只产生 stderr 和非零退出码。启动等待上限 30 秒，挂断等待上限 10 秒。收到 answer 时媒体可能仍在协商，浏览器应在连接成功且远端音轨可用后才显示通话中。媒体直连原生服务，用户通过持续发送麦克风音频打断回复，无需逐帧 append 或单独 interrupt 命令。连接失败、挂断、进程退出时，调用方应停止本地音轨、关闭数据通道和 PeerConnection，并在媒体断开时主动请求挂断。
+#### WebSocket 复用
 
-适配器不把 SDP、音频或增量字幕写入执行事件文件。最终字幕另以 `log` 的 `voice.transcript` 主题记录，data 包含 call_id、role 和 text。使用实时流及历史记录时避免重复展示。Codex 重开语音时从事件文件末尾 1 MiB 内取最近的完整文本和字幕，最多 64 条、合计 8000 字节，作为 v3 的 initialItems。删除日志可能使语音缺失部分上下文。SDP 含连接凭据，调用方应保护信令通道并避免记录原文。
+浏览器在原通知连接上用 `voice.probe` 或 `voice.start` 携带 conversation_id、run_id、call_id，能力查询返回 `voice.available` 或 `voice.unavailable`。后续帧按 call_id 关联。Server 为设备连接生成独立的通话 ID，复用 `{"type":"voice","id":"…","voice":{"type":"voice.ready"}}` 形式的设备消息，不创建新 WebSocket。旧通话帧不能注入新的通话。断线后关闭麦克风和媒体流，重新连接不自动恢复录音。
 
-真实通话测试需另装 Chromium、Python Playwright 和 espeak-ng，使用本机已登录的 Codex 并消耗模型额度。测试发送合成语音，检查双向字幕、答案和接收端音频能量，记录从开始播放问题到首次检测到音频的时间。
+音频帧只在内存中实时转发，队列满时丢弃，不写数据库、events.jsonl 或重放队列。最终字幕在设备事件文件中以 voice.transcript 日志记录。Codex 重开通话时从尾部 1 MiB 提取最近完整文本和字幕，最多 64 条、合计 8000 字节，传入 v3 initialItems。任务沿用会话的消息和运行记录。
+
+设备需要在运行 harnessctl 的 Python 环境安装 aiortc，已验证 Python 3.11 和 aiortc 1.17.2。文字模式不加载媒体依赖。真实端到端测试需另装 Chromium、Playwright 和 espeak-ng，构建 Server 前端并使用已登录 Codex 的测试设备。测试会消耗模型额度。
 
 ```sh
-HARNESSCTL_REAL_VOICE=1 python3 -m unittest discover -s harnessctl/tests -p test_real_codex_voice.py -v
+python3 -m pip install aiortc==1.17.2
+(cd server/frontend && npm ci && npm run build)
+AGENTUSE_REAL_VOICE=1 go test -count=1 -run '^TestRealVoiceRelay$' -v ./test/e2e/session
 ```
 
 ## 3. stdin 输入

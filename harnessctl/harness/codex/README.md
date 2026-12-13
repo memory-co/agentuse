@@ -34,15 +34,14 @@ JSONL 完整事件契约见 [EVENT.md](EVENT.md)，机器格式见 [event.schema
 工具 Shell 使用非 login 模式（allow_login_shell=false），並明確繼承呼叫端環境（shell_environment_policy.inherit=all），避免系統 profile 重設 PATH，導致 session 私有命令無法找到。這些設定僅作用於適配器啟動的原生進程，不修改全域 Codex 或 Shell 設定；建立及恢復 thread 均使用相同設定。適配器只傳遞環境，不感知上層命令的業務含義。
 
 
-## WebRTC 语音
+## 设备侧实时语音
 
-manifest 的 commands 包含 voice。已在 Codex CLI 0.177.4 使用 ChatGPT 登录验证实验性 Realtime v3 接口。音频直接通过 WebRTC 收发，harnessctl 负责交换 SDP、输出最终字幕和关联原生任务。账号和网络仍需允许连接。
+manifest 的 commands 声明 voice。Codex CLI 0.177.4 使用 ChatGPT 登录可通过实验性 Realtime v3 WebRTC 接口通话。请在 Client 设备上为启动 harnessctl 的 Python 解释器安装 aiortc（已验证 Python 3.11、aiortc 1.17.2）。仅语音流需要该依赖。设备还需能访问模型媒体服务。
 
 ```sh
+python3 -m pip install aiortc==1.17.2
 "$A" voice list
-"$A" voice start /tmp/task.jsonl < offer.sdp
-# 另一个进程使用首行 JSON 的 call_id 挂断
-"$A" voice stop /tmp/task.jsonl "$call_id"
+"$A" voice stream /tmp/task.jsonl
 ```
 
-start 从 stdin 读取浏览器的原始音频 SDP offer 到 EOF，stdout 连续输出 JSONL。浏览器需要创建 oai-events 数据通道，并将 voice.answer 中的 sdp 设置为远端描述。请持续读取直到 voice.closed 或 voice.error，挂断后关闭浏览器音轨和连接。详见[语音协议](https://github.com/memory-co/agentuse/blob/main/harnessctl/README.md#22-voice--webrtc-实时语音可选)。
+stream 通过 stdin/stdout 交换 JSONL。收到 voice.ready 后传入 voice.audio，每帧为 20 ms、24 kHz 单声道 PCM16 小端音频的 Base64 编码。voice.interrupt 请求打断，voice.stop 或 stdin EOF 挂断。Client 与 Server 始终复用原有设备连接，浏览器只访问 Server。详见[语音协议](https://github.com/memory-co/agentuse/blob/main/harnessctl/README.md#22-voice--设备侧实时语音可选)。

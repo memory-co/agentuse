@@ -57,6 +57,7 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
+	Voice *Voice `json:"voice,omitempty"`
 	// Only successful, changed catalogs accompany a heartbeat. Omission preserves the last report.
 	ModelUpdates     map[string]sdk.RuntimeModels `json:"model_updates,omitempty"`
 	Metrics          *sdk.DeviceMetrics           `json:"metrics,omitempty"`
@@ -135,6 +136,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("message id required")
 	}
 	switch m.Type {
+	case TypeVoice:
+		if m.Voice == nil || len(m.ID) > 128 || len(m.Voice.Audio) > VoiceBytes {
+			return fmt.Errorf("invalid voice frame")
+		}
 	case TypeCredential:
 		if m.Operation != "renew" {
 			return fmt.Errorf("unsupported credential operation")

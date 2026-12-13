@@ -89,7 +89,7 @@ def adopt_handoffs(runtime, turn_id):
             runtime.turn = turn_id
             runtime.log('execution.started', evidence='voice_handoff', turn=turn_id)
         runtime.delivered(item, 'voice_handoff', turn=turn_id)
-        call.publish('task', run_id=runtime.active_run_id, input_id=item['id'])
+        call.publish('task', text=text, run_id=runtime.active_run_id, input_id=item['id'])
 
 
 class Call:

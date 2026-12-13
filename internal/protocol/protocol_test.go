@@ -116,3 +116,20 @@ func TestDeviceHeartbeatMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestVoiceIsNotAReplayableEvent(t *testing.T) {
+	m := VoiceFrame("call", Voice{Type: "voice.audio", Audio: make([]byte, VoiceBytes)})
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Message
+	if err = json.Unmarshal(b, &got); err != nil || got.Voice == nil || !got.Voice.ValidMedia() || got.ClientEvent != nil || got.Delivery != nil || got.Control != nil {
+		t.Fatalf("invalid frame: %v", err)
+	}
+	m.Voice.Audio = make([]byte, VoiceBytes+1)
+	b, _ = json.Marshal(m)
+	if json.Unmarshal(b, &got) == nil {
+		t.Fatal("oversized frame")
+	}
+}
