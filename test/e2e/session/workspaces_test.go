@@ -47,9 +47,7 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		scope := &workspaces[i]
 		dir := filepath.Join(filepath.Dir(cfg), "harness", "fake", "local")
 		zip := zipNamedTestHarness(t, dir, "", scope.harness)
-		if _, err := scope.client.PublishHarnessPackage(ctx, bytes.NewReader(zip)); err != nil {
-			t.Fatal(err)
-		}
+		publishAndSelectTestHarness(t, ctx, scope.client, scope.harness, zip)
 		device, err := scope.client.CreateDevice(ctx, "", "same physical machine")
 		if err != nil {
 			t.Fatal(err)

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
 	"github.com/memory-co/agentuse/server/internal/notification"
 )
@@ -36,7 +36,12 @@ func (s *Server) serveBrowserWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer ws.Close(websocket.StatusNormalClosure, "")
-	ctx := ws.CloseRead(r.Context())
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	frames := make(chan protocol.Voice, 16)
+	go readBrowser(ctx, cancel, ws, frames)
+	var voice browserVoice
+	defer voice.close()
 	actor := currentUser(r)
 	sub, unsubscribe := s.service.BrowserChanges.SubscribeWorkspace(workspace.ID(ctx), actor.ID, actor.IsAdmin())
 	defer unsubscribe()
@@ -55,11 +60,7 @@ func (s *Server) serveBrowserWS(w http.ResponseWriter, r *http.Request) {
 		}
 		return true
 	}
-	write := func(notice browserNotice) error {
-		sendCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		return wsjson.Write(sendCtx, ws, notice)
-	}
+	write := func(notice any) error { return writeBrowser(ctx, ws, notice) }
 	// Subscribe before ready: the browser refetches its active queries on ready.
 	if write(browserNotice{Type: "ready"}) != nil {
 		return
@@ -77,6 +78,24 @@ func (s *Server) serveBrowserWS(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
+		case f := <-frames:
+			if voice.handle(s, ctx, r, f, valid, write) != nil {
+				return
+			}
+		case f := <-voice.events:
+			f.CallID = voice.id
+			if f.Type == "voice.closed" || f.Type == "voice.error" {
+				voice.close()
+			}
+			if write(f) != nil {
+				return
+			}
+		case <-voice.offline:
+			id := voice.id
+			voice.close()
+			if write(protocol.Voice{Type: "voice.error", CallID: id, Message: "Device offline"}) != nil {
+				return
+			}
 		case <-sub.Wake:
 			if flush == nil {
 				timer = time.NewTimer(250 * time.Millisecond)

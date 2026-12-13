@@ -197,6 +197,9 @@ func (s *Service) DeleteConversationExecution(ctx context.Context, tx *gorm.DB, 
 	if err := tx.Where("workspace_id=? AND run_id IN (?)", workspace.ID(ctx), ids).Delete(&models.RunFileOutput{}).Error; err != nil {
 		return err
 	}
+	if err := tx.Delete(&models.ConversationVoiceCall{}, "conversation_id=?", id).Error; err != nil {
+		return err
+	}
 	if err := tx.Delete(&models.RunControl{}, "conversation_id=?", id).Error; err != nil {
 		return err
 	}

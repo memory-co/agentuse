@@ -119,6 +119,10 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err != nil {
 				return err
 			}
+			if dispatch := prompt.Dispatch; dispatch != nil && dispatch.VoiceInputID != "" &&
+				(dispatch.VoiceInputID != event.InputID || dispatch.VoiceRunID != event.RunID || dispatch.ResumeSessionID != envelope.SessionID) {
+				return fmt.Errorf("voice event conflicts with bound handoff")
+			}
 			if prompt.AgentVersionID != envelope.AgentVersionID {
 				return fmt.Errorf("accepted Agent version conflict")
 			}

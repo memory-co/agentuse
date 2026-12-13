@@ -1,6 +1,6 @@
 {
   "name": "codex",
-  "version": "0.4.5",
+  "version": "0.5.2",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -12,7 +12,7 @@
       "codex"
     ]
   },
-  "tested_backend_version": "0.165.0",
+  "tested_backend_version": "0.177.4",
   "requests": [
     "permission",
     "question"
@@ -23,11 +23,14 @@
     "cancel",
     "status",
     "reply",
-    "models"
+    "models",
+    "voice"
   ],
   "stdin": [
     "send",
-    "reply"
+    "reply",
+    "voice start",
+    "voice stream"
   ],
   "events": {
     "schema": "event.schema.json",
@@ -41,5 +44,13 @@
       "pretty.trace",
       "thinking.process"
     ]
+  },
+  "voice": {
+    "protocol": "voice-pcm24-v2",
+    "requires": {
+      "python_packages": [
+        "aiortc==1.17.2"
+      ]
+    }
   }
 }

@@ -36,6 +36,9 @@ type Hub struct {
 	authenticating chan struct{}
 }
 type deviceConn struct {
+	voiceCalls       sync.Map     // server-generated ID -> *VoiceCall
+	voiceHarnesses   atomic.Value // []protocol.Harness
+	disconnected     <-chan struct{}
 	d                agentuse.Device
 	ws               *websocket.Conn
 	channel          *securews.Channel
@@ -130,6 +133,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer deadlineCancel()
 	ctx = deadlineCtx
 	c := &deviceConn{d: d, ws: ws, channel: channel, peer: peer, cancel: cancel, wake: make(chan struct{}, 1), portsChanged: make(chan struct{}, 1)}
+	c.disconnected = ctx.Done()
 	go func() { <-ctx.Done(); ws.CloseNow() }()
 	firstCtx, firstCancel := context.WithTimeout(ctx, 15*time.Second)
 	var first protocol.Message
@@ -227,6 +231,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 	h.recordDevice(ctx, c.d.ID, true, first)
 	h.clientReconnected(c)
 	c.capacity = first
+	c.voiceHarnesses.Store(first.Harnesses)
 	if err := h.ackHeartbeat(ctx, c, first.ID); err != nil {
 		return err
 	}
@@ -296,6 +301,9 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 			}
 		case m := <-incoming:
 			switch m.Type {
+			case protocol.TypeVoice:
+				h.deliverVoice(ctx, c, m)
+				continue
 			case protocol.TypeHeartbeat:
 				changed := !sameHarnesses(c.capacity.Harnesses, m.Harnesses)
 				if changed && (!first.ManagedHarnesses || !m.ManagedHarnesses) {
@@ -320,6 +328,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				h.recordDevice(ctx, c.d.ID, true, snapshot)
 				m.ModelUpdates = nil
 				c.capacity = m
+				c.voiceHarnesses.Store(m.Harnesses)
 				// Outstanding new bindings may not yet be visible in the received snapshot.
 				outstanding, e := h.service.RunService.PendingMessages(ctx, c.d.ID)
 				if e != nil {

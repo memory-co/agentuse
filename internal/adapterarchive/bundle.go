@@ -24,6 +24,9 @@ var segment = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$`)
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 type Manifest struct {
+	Voice struct {
+		Protocol string `json:"protocol"`
+	} `json:"voice"`
 	Name       string   `json:"name"`
 	Version    string   `json:"version"`
 	Protocol   string   `json:"protocol"`

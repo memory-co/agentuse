@@ -149,6 +149,12 @@ class Runtime:
         self.backend = backend
         self.config = config
         self.proc = None
+        self.voice = None
+        self.voice_handoffs = {}
+        self.recovering = False
+        self.voice_probe = None
+        self.seen_turns = set()
+        self.voice_check = None
         self.thread = None
         self.turn = None
         self.starting = False
@@ -252,11 +258,14 @@ class Runtime:
 
     def snapshot(self):
         state = ('cancelling' if self.cancelling else 'awaiting_reply' if self.requests
-                 else 'running' if self.turn or self.starting or self.queued
+                 else 'running' if self.voice or self.voice_handoffs or self.turn or self.starting or self.queued
                  else 'failed' if self.failed else 'idle')
+        run_id = self.active_run_id
+        if not run_id and self.voice_handoffs:
+            run_id = next(iter(self.voice_handoffs.values()))['run_id']
         return dict(state=state, queued=len(self.queued), requests=[v['public'] for v in self.requests.values()],
                     native_session=self.thread if self.thread != 'pending' else None,
-                    adapter=self.backend.NAME, pid=os.getpid(), live=True, run_id=self.active_run_id,
+                    adapter=self.backend.NAME, pid=os.getpid(), live=True, run_id=run_id,
                     run_model=(self.work_model or self.session_model) if self.active_run_id else None,
                     unresolved_inputs=[item['id'] for item in self.inputs.values() if not item.get('resolved')])
 
@@ -358,19 +367,24 @@ class Runtime:
 
     def confirm_input(self, item, run_id):
         item['run_id'] = run_id
-        self.emit('accepted', run_id=run_id, input_id=item['id'], text=item['text'])
+        origin = {'voice_call_id': item['call_id']} if item.get('source') == 'voice' else {}
+        self.emit('accepted', run_id=run_id, input_id=item['id'], text=item['text'], **origin)
         item['accepted'] = True
         self.respond_waiter(item)
 
-    def accept(self, command):
-        item = dict(id=identity(), text=command['prompt'])
+    def mark_history(self):
         self.config['history_started'] = True
         persisted = {k: v for k, v in self.config.items() if k != 'resume'}
         write_json(self.directory / 'config.json', persisted)
+
+    def accept(self, command):
+        item = dict(id=identity(), text=command['prompt'], source='text')
+        self.mark_history()
         self.failed = False
         self.last_activity = time.monotonic()
         self.inputs[item['id']] = item
-        if self.turn and not self.finishing and not self.cancelling and not self.requests and not self.deferred and self.backend.STEER_WHILE_BUSY:
+        if (self.turn and self.work_inputs[0]['source'] == 'text' and not self.finishing
+                and not self.cancelling and not self.requests and not self.deferred and self.backend.STEER_WHILE_BUSY):
             # A native receipt decides the run. Do not publish a provisional
             # assignment which a completion/steer race could make incorrect.
             self.backend.steer(self, item)
@@ -380,10 +394,14 @@ class Runtime:
         self.drain()
 
     def drain(self):
-        if self.stopping or self.finishing or not self.thread or self.turn or self.starting or not self.queued:
+        if self.voice or self.voice_handoffs or self.stopping or self.finishing or not self.thread or self.turn or self.starting or not self.queued:
             return
         item = self.queued.popleft()
         self.starting = True
+        self.begin_work(item)
+        self.backend.start_turn(self, item)
+
+    def begin_work(self, item):
         self.work_inputs = [item]
         self.active_run_id = item['run_id']
         self.work_model = None
@@ -392,7 +410,6 @@ class Runtime:
         self.work_usage = None
         self.work_cost = None
         self.last_error = None
-        self.backend.start_turn(self, item)
 
     def finished(self, status, native, **fields):
         if self.turn is None and not self.starting:
@@ -441,10 +458,15 @@ class Runtime:
         if verb == 'status':
             return self.public_status()
         if verb == '_recycle':
-            if self.turn or self.starting or self.queued or self.requests or self.pending:
+            if self.voice or self.voice_handoffs or self.turn or self.starting or self.queued or self.requests or self.pending:
                 raise Rejected('cannot change environment while work is active', 2)
             self.stopping = True
             self.exit_reason = 'reconfigured'
+            return
+        if verb == 'voice.stop':
+            if not self.voice or self.voice.id != cmd['call_id']:
+                raise Rejected('unknown or expired voice call', 4)
+            self.voice.stop()
             return
         if verb == 'send':
             return self.accept(cmd)
@@ -460,6 +482,8 @@ class Runtime:
             for item in self.work_inputs:
                 item['cancelled'] = True
             self.expire_requests('cancelled')
+            for item in self.voice_handoffs.values():
+                item['cancelled'] = True
             self.cancelling = bool(self.turn or self.starting)
             self.backend.cancel(self, drop_queued=True)
             self.log('cancel.accepted')
@@ -491,6 +515,13 @@ class Runtime:
                 if len(raw) > MAX_COMMAND:
                     raise Rejected('command too large', 2)
                 cmd = json.loads(raw)
+                if cmd['verb'] == 'voice.start':
+                    from voice import Call
+                    if self.voice or self.voice_handoffs or self.turn or self.starting or self.queued:
+                        raise Rejected('session busy', 2)
+                    self.voice = Call(self, conn, cmd['offer'], cmd.get('relay_id'))
+                    deferred = True
+                    return
                 value = self.command(cmd)
                 if cmd['verb'] == 'send' and value is not None:
                     self.waiters[value['id']] = conn
@@ -509,15 +540,52 @@ class Runtime:
             if not deferred:
                 conn.close()
 
-    def read_frames(self):
+    def read_frames(self, proc, frames):
         try:
-            for line in self.proc.stdout:
+            for line in proc.stdout:
                 try:
-                    self.frames.put(json.loads(line))
+                    frames.put(json.loads(line))
                 except ValueError:
-                    self.frames.put(dict(_invalid=line[:4096]))
+                    frames.put(dict(_invalid=line[:4096]))
         finally:
-            self.frames.put(None)
+            frames.put(None)
+
+    def start_backend(self, stderr):
+        argv = self.backend.argv(self.config)
+        self.proc = subprocess.Popen(argv, cwd=self.config['cwd'], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=stderr, text=True,
+                                     encoding='utf8', errors='replace', start_new_session=True)
+        write_json(self.directory / 'process.json', dict(pid=os.getpid(), backend_pid=self.proc.pid))
+        threading.Thread(target=self.read_frames, args=(self.proc, self.frames), daemon=True).start()
+        self.backend.initialize(self)
+
+    def stop_backend(self):
+        # Backend and its tools share a process group owned by this runtime.
+        try:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+            self.proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+        except ProcessLookupError:
+            pass
+        try:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        self.proc.wait()
+        self.proc.stdin.close()
+
+    def recover_voice(self, stderr):
+        # Fence the previous producer (including its reader queue) before
+        # resuming the same native session. Never resubmit a delegation.
+        self.stop_backend()
+        self.frames = queue.Queue()
+        self.pending.clear()
+        self.voice_probe = None
+        self.voice_check = None
+        self.config['resume'] = self.thread
+        self.thread = None
+        self.start_backend(stderr)
 
     def run(self):
         with open(self.directory / 'runtime.lock', 'a') as lock:
@@ -533,13 +601,7 @@ class Runtime:
                 signal.signal(signal.SIGINT, stop)
                 try:
                     with open(self.directory / 'backend.stderr.log', 'a') as stderr:
-                        argv = self.backend.argv(self.config)
-                        self.proc = subprocess.Popen(argv, cwd=self.config['cwd'], stdin=subprocess.PIPE,
-                                                     stdout=subprocess.PIPE, stderr=stderr, text=True,
-                                                     encoding='utf8', errors='replace', start_new_session=True)
-                        write_json(self.directory / 'process.json', dict(pid=os.getpid(), backend_pid=self.proc.pid))
-                        threading.Thread(target=self.read_frames, daemon=True).start()
-                        self.backend.initialize(self)
+                        self.start_backend(stderr)
                         self.save()
                         while not self.stopping:
                             # Bound the batch so chatty output cannot starve control commands.
@@ -556,6 +618,19 @@ class Runtime:
                                 else:
                                     self.backend.frame(self, frame)
                                     self.complete_finished()
+                            if self.voice:
+                                self.voice.tick()
+                            if self.voice_check and not self.turn and time.monotonic() >= self.voice_check:
+                                self.voice_check = None
+                                if self.voice_probe:
+                                    # A silent control channel also needs a fresh producer.
+                                    self.recovering = True
+                                elif self.voice_handoffs:
+                                    self.voice_probe = self.request('thread/read', dict(threadId=self.thread))
+                                    self.voice_check = time.monotonic() + 3
+                            if self.recovering and self.voice_handoffs and not self.turn:
+                                self.recovering = False
+                                self.recover_voice(stderr)
                             if self.interrupt_deadline and time.monotonic() >= self.interrupt_deadline:
                                 # A backend stuck in its question dialog must not retain a slot.
                                 self.exit_reason = 'terminated'
@@ -567,7 +642,7 @@ class Runtime:
                                 self.serve_connection(listener)
                             except socket.timeout:
                                 pass
-                            if (not self.turn and not self.starting and not self.queued and not self.requests
+                            if (not self.voice and not self.voice_handoffs and not self.turn and not self.starting and not self.queued and not self.requests
                                     and not self.pending and time.monotonic()-self.last_activity > IDLE_SECONDS):
                                 shutdown = open(self.directory / 'control.lock', 'a')
                                 try:
@@ -591,6 +666,8 @@ class Runtime:
                     self.work_cost = None
                 finally:
                     self.stopping = True
+                    if self.voice:
+                        self.voice.finish(error='voice runtime stopped')
                     try:
                         if self.turn or self.starting:
                             self.finished('interrupted' if self.exit_reason == 'terminated' else 'failed', None)
@@ -602,19 +679,7 @@ class Runtime:
                         for item in self.inputs.values():
                             self.respond_waiter(item, 'Critical event could not be saved')
                     if self.proc:
-                        # Backend and its tools share a process group owned by this runtime.
-                        try:
-                            os.killpg(self.proc.pid, signal.SIGTERM)
-                            self.proc.wait(timeout=2)
-                        except subprocess.TimeoutExpired:
-                            pass
-                        except ProcessLookupError:
-                            pass
-                        try:
-                            os.killpg(self.proc.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                        self.proc.wait()
+                        self.stop_backend()
                     failed = self.exit_reason not in ('idle', 'terminated', 'reconfigured') or self.failed
                     self.log('runtime.stopped', reason=self.exit_reason)
                     write_json(self.directory / 'status.json', dict(self.snapshot(), state='failed' if failed else 'idle', live=False))
@@ -657,7 +722,7 @@ def public_status(state, config):
 
 
 def parser():
-    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models')
+    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models, voice')
     sub = p.add_subparsers(dest='verb', required=True)
     for verb in ('init', 'send', 'cancel', 'status', 'reply'):
         sp = sub.add_parser(verb)
@@ -673,6 +738,13 @@ def parser():
             sp.add_argument('request_id')
             sp.add_argument('answer', nargs='?', help='omitted: read UTF-8 stdin to EOF')
     sub.add_parser('models', help='list available native models').add_argument('--cwd')
+    voice = sub.add_parser('voice', help='WebRTC signaling').add_subparsers(dest='action', required=True)
+    voice.add_parser('list').add_argument('--cwd')
+    voice.add_parser('start').add_argument('events', type=Path)
+    voice.add_parser('stream').add_argument('events', type=Path)
+    stop = voice.add_parser('stop')
+    stop.add_argument('events', type=Path)
+    stop.add_argument('call_id')
     return p
 
 
@@ -869,7 +941,19 @@ def main(backend):
             resources.validate(config)
             Runtime(events, backend, config).run()
             return 0
+        # Per-call routing must not reach Codex, change the environment
+        # hash or force a fresh worker on every call.
+        relay_id = os.environ.pop('AGENTUSE_VOICE_CALL', None)
         args = parser().parse_args()
+        if args.verb == 'voice':
+            if args.action == 'list':
+                print(json.dumps(backend.voices(working_directory(args.cwd))))
+                return 0
+            if args.action == 'start':
+                offer = body(None)
+                if not offer.startswith('v=0') or '\nm=audio ' not in offer:
+                    raise Rejected('expected WebRTC audio SDP offer on stdin', 2)
+            args.verb = 'voice.' + args.action
         if args.verb == 'models':
             result = backend.models(working_directory(args.cwd))
             sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8'))
@@ -897,7 +981,7 @@ def main(backend):
             if config.get('adapter') != backend.NAME:
                 raise Rejected('event file belongs to another adapter', 2)
             import resources
-            if args.verb in ('init', 'send'):
+            if args.verb in ('init', 'send', 'voice.start', 'voice.stream'):
                 resources.validate(config)
             if args.verb == 'init':
                 try:
@@ -909,7 +993,7 @@ def main(backend):
             if args.verb == 'status':
                 print(json.dumps(state, ensure_ascii=False))
                 return 0
-            if args.verb == 'send':
+            if args.verb in ('send', 'voice.start', 'voice.stream'):
                 current_environment = environment_hash()
                 if live and config.get('environment_hash') != current_environment:
                     recycle(events)
@@ -922,6 +1006,10 @@ def main(backend):
                 # Acceptance may wait for a native consumption boundary. Release
                 # the process-control lock before waiting, so status/reply/cancel
                 # and other sends remain available.
+            elif args.verb == 'voice.stop':
+                if not live:
+                    raise Rejected('voice call has expired', 4)
+                rpc(events, dict(verb='voice.stop', call_id=args.call_id))
             elif args.verb == 'cancel':
                 if live:
                     rpc(events, dict(verb='cancel'))
@@ -933,6 +1021,12 @@ def main(backend):
                 if not live:
                     raise Rejected('request has expired', 4)
                 rpc(events, dict(verb='reply', request_id=args.request_id, answer=content))
+        if args.verb == 'voice.stream':
+            from media import stream
+            return stream(events, relay_id)
+        if args.verb == 'voice.start':
+            from voice import stream
+            return stream(events, offer)
         if args.verb == 'send':
             rpc(events, dict(verb='send', prompt=content))
         return 0

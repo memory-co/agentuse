@@ -250,3 +250,20 @@ func TestRecoveryRequiresTheOriginalAdapterRevision(t *testing.T) {
 		t.Fatal("recovery silently changed adapter")
 	}
 }
+
+func TestVoiceCapability(t *testing.T) {
+	service, codex, _ := fixture(t, "codex")
+	items, err := service.Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, adapter := range items {
+		if adapter.CanVoice() != (name == "codex") {
+			t.Errorf("unexpected voice support for %s", name)
+		}
+	}
+	codex.Manifest.Commands = []string{"init", "send"}
+	if codex.CanVoice() {
+		t.Fatal("older Codex packages do not support voice")
+	}
+}

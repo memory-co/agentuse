@@ -8,12 +8,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
 	"github.com/memory-co/agentuse/internal/adapterarchive"
+	"github.com/memory-co/agentuse/internal/protocol"
 )
 
 type Service struct {
@@ -34,6 +36,9 @@ type Adapter struct {
 
 func (a Adapter) CanSteer() bool { return true } // send owns native insertion/queue policy
 func (a Adapter) CanAsk() bool   { return len(a.Manifest.Requests) > 0 }
+func (a Adapter) CanVoice() bool {
+	return a.Manifest.Voice.Protocol == protocol.VoiceCapability && slices.Contains(a.Manifest.Commands, "voice")
+}
 
 var packagesMu sync.Mutex
 

@@ -31,12 +31,23 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.4.5'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.5.2'),
                 capabilities=dict(experimentalApi=True))
 
 
 def initialize(r):
     r.request('initialize', initialize_params())
+
+
+def voices(cwd):
+    with open_query(argv(dict(model=None)), cwd) as query:
+        query.rpc('initialize', initialize_params())
+        query.write(dict(method='initialized', params={}))
+        catalog = query.rpc('thread/realtime/listVoices', {}).get('voices')
+        voices = catalog.get('v3') if isinstance(catalog, dict) else None
+        if not isinstance(voices, list) or not all(isinstance(v, str) and v for v in voices):
+            raise ValueError('Codex did not return a v3 voice catalog')
+        return dict(voices=voices, transport='webrtc')
 
 
 def models(cwd):
@@ -155,6 +166,21 @@ def frame(r, f):
         if pending is None:
             return
         method, item, _ = pending
+        if method == 'thread/read':
+            r.voice_probe = None
+            r.voice_check = None
+            if r.voice_handoffs and not r.turn:
+                thread = (f.get('result') or {}).get('thread', {})
+                if (thread.get('status') or {}).get('type') == 'active':
+                    import time
+                    r.voice_check = time.monotonic() + 3
+                else:
+                    r.recovering = True
+            return
+        if method.startswith('thread/realtime/'):
+            if f.get('error') and r.voice is item:
+                item.finish(error=f['error'].get('message') or 'voice request failed')
+            return
         if item is not None and item.get('cancelled') and method == 'turn/steer':
             return
         if f.get('error'):
@@ -195,12 +221,18 @@ def frame(r, f):
                 raise RuntimeError('native Codex did not discover configured skills: '+','.join(sorted(expected-found)))
             open_thread(r)
         elif method in ('thread/start', 'thread/resume'):
+            if method == 'thread/resume' and r.config.get('resume') != result['thread']['id']:
+                raise RuntimeError('Codex resumed a different native thread')
             r.thread = result['thread']['id']
             r.model(result.get('model'), session=True)
             r.native_ready(f)
+            if method == 'thread/resume':
+                from voice import resumed
+                resumed(r, result['thread'].get('turns', []))
             r.drain()
         elif method == 'turn/start':
             r.turn = result['turn']['id']
+            r.seen_turns.add(r.turn)
             r.starting = False
             r.log('execution.started', evidence='rpc_response', native=f)
             r.delivered(item, 'started_turn', f, turn=r.turn, evidence='rpc_response')
@@ -222,6 +254,25 @@ def frame(r, f):
         return
     if p.get('threadId') and p['threadId'] != r.thread:
         return
+    if method and method.startswith('thread/realtime/'):
+        if r.voice and r.voice.sent and p.get('threadId') == r.thread:
+            r.voice.notify(method, p)
+        return
+    if r.voice_handoffs and p.get('threadId') == r.thread:
+        from voice import bind_delegation
+        if method in ('item/started', 'item/completed'):
+            bind_delegation(r, p.get('turnId'), p.get('item', {}))
+        elif method in ('turn/started', 'turn/completed'):
+            turn = p['turn']
+            for msg in turn.get('items', []):
+                if bind_delegation(r, turn.get('id'), msg):
+                    break
+    # A repeated completion or a late item cannot finish or write into
+    # the next run, even while its turn/start RPC is still in flight.
+    if p.get('turnId') and p['turnId'] != r.turn and (r.turn or p['turnId'] in r.seen_turns):
+        return
+    if r.voice_handoffs and not r.turn and method and method.startswith('item/'):
+        return
     if method == 'thread/settings/updated':
         r.model(p.get('threadSettings', {}).get('model'), session=True)
     elif method == 'model/rerouted':
@@ -229,7 +280,7 @@ def frame(r, f):
             r.model(p.get('toModel'))
     elif method == 'turn/completed':
         turn = p.get('turn', {})
-        if r.turn and turn.get('id') != r.turn:
+        if not r.turn or turn.get('id') != r.turn:
             return
         status = turn.get('status', 'failed')
         if status not in ('completed', 'interrupted', 'failed'):

@@ -35,6 +35,8 @@ var errEndpointCredential = errors.New("设备凭据无效，请重新注册")
 var errEndpointProtocol = errors.New("client/server protocol upgrade required")
 
 type endpointConnection struct {
+	voiceRetries     map[string]time.Time // only used by the event flusher
+	voiceSessions    sync.Map             // active media sessions and their native handoffs
 	processEvents    bool
 	cfg              Config
 	log              *log.Logger
@@ -205,6 +207,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	d.managedHarnesses = result.ManagedHarnesses
 	d.conn = conn
 	d.channel = channel
+	d.voiceRetries = nil
 	d.streamPending = map[string]int64{}
 	d.replayPending = map[string]bool{}
 	d.mu.Unlock()
@@ -223,6 +226,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	var workers sync.WaitGroup
+	var calls sync.Map
 	defer func() { cancel(); <-done; workers.Wait() }()
 	var ports chan []uint16
 	if d.proxyPath != "" {
@@ -305,6 +309,8 @@ func (d *endpointConnection) session(ctx context.Context) error {
 			return err
 		}
 		switch m.Type {
+		case protocol.TypeVoice:
+			d.voiceFrame(runCtx, &workers, &calls, m)
 		case protocol.TypeMessage:
 			if err = d.enqueue(*m.Delivery); err != nil {
 				return err
@@ -428,6 +434,9 @@ func (d *endpointConnection) enqueue(p protocol.ConversationMessage) error {
 		return nil
 	}
 	key := p.ConversationID + "/" + p.AgentID + "/" + p.AgentVersionID
+	if p.VoiceInputID != "" {
+		key += "/voice"
+	}
 	d.active[p.Key()] = true
 	d.queues[key] = append(d.queues[key], p)
 	if len(d.queues[key]) == 1 {
@@ -505,6 +514,30 @@ func (d *endpointConnection) receiveMessage(ctx context.Context, p protocol.Conv
 		case "preparing":
 			fail("unknown", "preparation is already owned by another operation")
 			return
+		}
+	}
+	if p.VoiceInputID != "" || p.VoiceRunID != "" {
+		// The native Realtime session already submitted this turn. Save the
+		// association for the ordinary event flusher, never submit it again.
+		meta, err := s.Sessions.Session(ctx, d.cfg.EndpointID, p.ConversationID, p.ResumeSessionID)
+		if err != nil || meta.AgentID != p.AgentID || meta.AgentVersionID != p.AgentVersionID || meta.Harness != p.Harness || uuid.Validate(p.VoiceRunID) != nil || uuid.Validate(p.VoiceInputID) != nil {
+			_ = d.send(ctx, protocol.Message{Type: protocol.TypeAck, ID: p.Key(), Status: protocol.AckError, Error: "invalid voice handoff"})
+			return
+		}
+		saved = messageReceipt{Message: p, State: "accepted", SessionID: meta.ID, RunID: p.VoiceRunID, InputID: p.VoiceInputID}
+		if err = d.saveReceipt(saved); err == nil {
+			err = d.saveTombstone(saved)
+		}
+		if err != nil {
+			d.log.Printf("voice receipt: %v", err)
+		}
+		return
+	}
+	if done, ok := d.voiceSessions.Load(protocol.StreamRef{ConversationID: p.ConversationID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID}); ok {
+		select {
+		case <-ctx.Done():
+			return
+		case <-done.(chan struct{}):
 		}
 	}
 	saved = messageReceipt{Message: p, State: "preparing"}
@@ -833,6 +866,16 @@ func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.S
 			SessionID: m.ID, Harness: m.Harness, Revision: reportedHarnessRevision(m), Seq: offset + int64(len(line)),
 			Event: json.RawMessage(line[:len(line)-1]),
 		}
+		if event.Type == "log" && event.Topic == "voice.drained" {
+			var id string
+			if json.Unmarshal(event.Data["call_id"], &id) == nil && uuid.Validate(id) == nil {
+				if err = d.send(ctx, protocol.VoiceFrame(id, protocol.Voice{Type: "voice.drained"})); err != nil {
+					return err
+				}
+			}
+			offset = envelope.Seq
+			continue
+		}
 		if event.Type == "log" || protocol.IsProcessEvent(event.Type) {
 			// Drain optional events together so streaming fragments don't delay durable events.
 			if offset > 0 && event.RunID != "" && (event.Type == "log" || d.processEvents) {
@@ -863,6 +906,14 @@ func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.S
 					envelope.AccessToken = d.ticket(receipt.Message.Key())
 					break
 				}
+			}
+			if event.VoiceCallID != "" {
+				if envelope.MessageID == "" {
+					// Leave the cursor on accepted until the frozen delivery
+					// comes back and is saved locally, including on reconnect.
+					return d.bindVoiceInput(ctx, m.ID, event)
+				}
+				delete(d.voiceRetries, event.InputID)
 			}
 			if envelope.MessageID == "" {
 				id, err := d.lateAcceptance(ctx, m.ConversationID, m.ID, event.RunID, event.InputID, envelope.Seq, receipts)

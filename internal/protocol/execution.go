@@ -9,6 +9,8 @@ import (
 // ConversationMessage refers directly to one saved message and its target Agent.
 // Agent configuration is read separately through the immutable version API.
 type ConversationMessage struct {
+	VoiceRunID      string                  `json:"voice_run_id,omitempty"`
+	VoiceInputID    string                  `json:"voice_input_id,omitempty"`
 	DeferQuestions  bool                    `json:"defer_questions,omitempty"`
 	ResumeSessionID string                  `json:"resume_session_id,omitempty"`
 	Harness         string                  `json:"harness"`

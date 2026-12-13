@@ -191,6 +191,10 @@
           "type": "string",
           "format": "uuid"
         },
+        "voice_call_id": {
+          "type": "string",
+          "format": "uuid"
+        },
         "input_id": {
           "type": "string",
           "minLength": 1

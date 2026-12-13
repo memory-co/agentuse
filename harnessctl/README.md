@@ -1,10 +1,10 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.5、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.2、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
-协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply、models**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
+协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply、models** 及可选的 **voice**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
 
 ## 1. 独立分发包
 
@@ -19,7 +19,7 @@ harnessctl/
 │   │   ├── icon.svg                Server 构建时读取的图标
 │   │   ├── README.md
 │   │   ├── LICENSE
-│   │   └── lib/{runtime.py,codex.py}
+│   │   └── lib/{runtime.py,codex.py,voice.py,media.py}
 │   ├── claudecode/                 完整独立包
 │   │   ├── harnessctl
 │   │   ├── manifest.json
@@ -52,6 +52,10 @@ harnessctl cancel <events.jsonl>
 harnessctl status <events.jsonl>
 harnessctl reply  <events.jsonl> <request_id> [<answer>]
 harnessctl models [--cwd DIR]
+harnessctl voice list [--cwd DIR]
+harnessctl voice stream <events.jsonl>
+harnessctl voice start <events.jsonl> < offer.sdp
+harnessctl voice stop <events.jsonl> <call_id>
 ```
 
 --skills-dir 可重复出现，每次指定一个查找根目录，例如 `--skills-dir /skills/common --skills-dir /skills/reviewer`。send 不接受 cwd、model 或资源配置参数；未初始化的地址必须先 init。
@@ -102,6 +106,63 @@ harnessctl models [--cwd DIR]
 | Pi | 在 JSONL RPC 中调用 `get_available_models`，用原生模型的 `provider/id` 作为选择值。默认值可与 `get_state` 返回的模型核对。 [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md#get_available_models) |
 
 该命令作为 `harnessctl/3` 的可选扩展。适配器验证原生查询后，在 `manifest.json` 的 `commands` 中声明 `models`，调用方据此发现能力。原生版本的差异由适配器处理。实现验收覆盖分页、同名模型、空目录、查询失败和超时，并验证返回的 ID 可以用于 `init --model`、查询期间没有执行事件。
+
+### 2.2 voice · 设备侧实时语音（可选）
+
+适配器在 `manifest.json` 的 `commands` 中声明 `"voice"`。Client 的 `Adapter.CanVoice()` 同时校验命令和 `voice.protocol`，旧包默认不支持。设备通过已有心跳的 harness capabilities 上报 `voice-pcm24-v2`。声明表示支持协议，实际通话还需要设备侧媒体依赖、账号权限和网络。
+
+```text
+浏览器音频工作线程 ⇄ 现有浏览器 WebSocket ⇄ Server
+                                             ⇅ 现有设备 WebSocket
+                                  Client ⇄ harnessctl voice stream
+                                             ⇅ 本机 Codex 信令和设备侧 WebRTC
+                                        OpenAI Realtime
+```
+
+浏览器只访问 AgentUse Server。在 HTTPS 或 localhost 上打开已有对话。当前入口面向同时拥有对话和设备的用户，使用最近一次已完成运行的本地会话。Server 校验登录身份、工作区、会话归属和运行记录，从记录解析设备及 session。设备再次检查会话、版本、可用执行槽和 manifest。每个浏览器连接同时支持一通电话。
+
+#### 本地命令
+
+- `voice list [--cwd DIR]` 可在 init 前调用，输出一行 JSON，例如 `{"transport":"webrtc","voices":["maple","spruce"]}`。transport 指设备到模型的传输方式。Codex 使用 v3 默认音色。
+- `voice stream <events.jsonl>` 在设备上启动一通电话。stdin 和 stdout 都是 UTF-8 JSONL，写入每行后立即刷新。保持 stdin 开启，直到挂断。使用 init 绑定的会话和原生认证。一个进程只服务一通电话。
+- `voice start <events.jsonl> < offer.sdp` 是独立适配器的底层信令诊断接口。设备上的 WebRTC 程序通过 stdin 传入带音轨和 oai-events 数据通道的 SDP offer，收到原生 started 和 SDP 后输出 `voice.answer`。AgentUse 使用 stream，SDP 留在设备内。
+- `voice stop <events.jsonl> <call_id>` 可按本地 voice.connecting 的 ID 另行请求挂断。过期 ID 返回 4。关闭 stream 的 stdin 或结束进程也会清理连接。挂断不会重复提交或取消已经派发的任务。
+
+#### stream 消息
+
+| type | 方向 | 其他字段及语义 |
+| --- | --- | --- |
+| `voice.connecting` | 输出 | 本地已受理，返回本地 call_id |
+| `voice.ready` | 输出 | 设备已建立 WebRTC 数据通道，可以送入麦克风音频 |
+| `voice.audio` | 双向 | audio 为标准 Base64。每帧 20 ms、24 kHz、单声道、小端 PCM16，共 480 个采样，解码后 960 字节 |
+| `voice.interrupt` | 输入 | 立即清空浏览器播放队列，设备抑制旧回复，继续发送麦克风音频以便原生模型识别插话 |
+| `voice.interrupted` | 输出 | 设备已停止转发旧音频，识别到新语音后恢复 |
+| `voice.transcript` | 输出 | role 为 user 或 assistant，text 为最终字幕分段 |
+| `voice.task` | 输出 | run_id、input_id、text 对应原生已提交的任务。Client 绑定执行回执，不再次 send |
+| `voice.stop` | 输入 | 挂断并释放媒体资源 |
+| `voice.closed`、`voice.error` | 输出 | 远端关闭或错误，错误详情见 message。进程退出也表示流结束 |
+
+#### 语音任务与挂断
+
+Codex 适配器 0.5.2 收到原生 handoff_request 时按 (call_id, handoff_id) 去重，立即写入 accepted 并通过 voice.task 发布独立的 run_id 和 input_id。voice.task 表示已受理，执行结果仍以 events.jsonl 的 result 为准。voice.closed 只结束媒体。调用方可以提交下一条文字，适配器按顺序调度，等待语音任务完成后才向原生会话发送文字。
+
+AgentUse 使用 `voice-pcm24-v2`。Server 生成通话 UUID，Client 通过 `AGENTUSE_VOICE_CALL` 传给 `voice stream`。该值只供本次通话使用。适配器把它写入 `accepted.voice_call_id`。独立使用适配器时由适配器生成 UUID。即使媒体已断开，Client 仍从会话日志补送 `voice.task`，收到并保存消息关联后才继续上报受理事件。原生通话结束时写入 `voice.drained` 日志，包含 `data.call_id`。Client 按顺序处理到该标记后通知 Server 清理路由。详见[会话服务](../docs/platform/conversationService/readme.md)。
+
+Codex CLI 0.177.4 的 turn/started 没有可用于匹配的 handoff_id。适配器在独占的原生会话中核对 userMessage 的 realtime_delegation 和所有待处理输入，只绑定唯一匹配项，忽略已处理的 turn。挂断后若归属仍未确认，适配器查询原生状态。活跃时继续等待，空闲或控制通道失效时隔离旧进程，恢复同一 thread 并检查历史。若仍无证据，原语音 Run 以 failed 报告执行结果未知。任务可能已产生外部效果，适配器不会自动重发。
+
+#### WebSocket 复用
+
+浏览器在原通知连接上用 `voice.probe` 或 `voice.start` 携带 conversation_id、run_id、call_id，能力查询返回 `voice.available` 或 `voice.unavailable`。后续帧按 call_id 关联。Server 为设备连接生成独立的通话 ID，复用 `{"type":"voice","id":"…","voice":{"type":"voice.ready"}}` 形式的设备消息，不创建新 WebSocket。旧通话帧不能注入新的通话。断线后关闭麦克风和媒体流，重新连接不自动恢复录音。
+
+音频帧只在内存中实时转发，队列满时丢弃，不写数据库、events.jsonl 或重放队列。最终字幕在设备事件文件中以 voice.transcript 日志记录。Codex 重开通话时从尾部 1 MiB 提取最近完整文本和字幕，最多 64 条、合计 8000 字节，传入 v3 initialItems。任务沿用会话的消息和运行记录。
+
+设备需要在运行 harnessctl 的 Python 环境安装 aiortc，已验证 Python 3.11 和 aiortc 1.17.2。文字模式不加载媒体依赖。真实端到端测试需另装 Chromium、Playwright 和 espeak-ng，构建 Server 前端并使用已登录 Codex 的测试设备。测试会消耗模型额度。
+
+```sh
+python3 -m pip install aiortc==1.17.2
+(cd server/frontend && npm ci && npm run build)
+AGENTUSE_REAL_VOICE=1 go test -count=1 -run '^TestRealVoiceRelay$' -v ./test/e2e/session
+```
 
 ## 3. stdin 输入
 
@@ -314,7 +375,7 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.4.5-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.5.2-linux.tar.gz.sha256
 sha256sum -c harnessctl-claudecode-0.4.4-linux.tar.gz.sha256
 sha256sum -c harnessctl-agy-0.1.3-linux.tar.gz.sha256
 sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256
