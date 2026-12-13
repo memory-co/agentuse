@@ -244,7 +244,7 @@ function IssueActivity({ issue, selectedUpdate }: { issue: Issue; selectedUpdate
         : <UpdateItem key={item.update_id} item={item} issueId={issue.issue_id} conversation={issue.conversation_id} />)
       : <p className="text-muted-foreground">{t('issue.noUpdates')}</p>}
     {create.isError && <ErrorState error={create.error} />}
-    <MentionComposer comment agents={choices} allowAgents={allowAgents} placeholder={t('issue.commentPlaceholder')}
+    <MentionComposer comment agents={choices} allowAgents={allowAgents} placeholder={t(allowAgents ? 'issue.mentionPlaceholder' : 'issue.commentPlaceholder')}
       busy={create.isPending} onSend={async (body, targets) => {
         const payload = JSON.stringify([body, targets]);
         if (draft.current?.payload !== payload) draft.current = { payload, id: commentID() };

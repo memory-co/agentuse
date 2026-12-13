@@ -2,8 +2,10 @@
 
 1. Open **Workspace** in the avatar menu, select the workspace you want, and then select **Start exploring**. On mobile, the avatar is in the upper-right corner.
 2. Choose **Single** to have Agents work in the current conversation. Choose **Collaborative** when you want a coordinating Agent to delegate through child conversations and bring the results together.
-3. Select the Agents that should run. Describe your goal, constraints, and expected result. Attach files if they provide useful context.
+3. Type `@` and search by name or ID to select the Agents that should run. Describe your goal, constraints, and expected result. Attach files if they provide useful context.
 4. Follow progress in the conversation or return to it from your **Inbox**. If an Agent asks a question, reply in the conversation.
+
+To follow up, keep the suggested `@agent` and type your message. Type `@` first to replace the suggestion with a different agent or a conversation member. Use the arrow keys and press Enter or Tab to select a recipient. Mentioning only people starts no run.
 
 ### Pick up where you left off
 

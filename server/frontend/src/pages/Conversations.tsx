@@ -13,6 +13,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, Dia
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { ChevronRight, CircleCheck, ClipboardList, FolderOpen, Info, MessagesSquare, Mic, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
+import { hasMention } from '@/lib/mentions';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -80,7 +81,7 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
         </label>)}
       </div>
     </fieldset>
-    <MentionComposer showAgentPicker agents={(agents.data ?? []).filter(canUse)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
+    <MentionComposer agents={(agents.data ?? []).filter(canUse)} users={sender ? [{ user_id: sender.id, name: sender.name }] : []} files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} placeholder={t('conversation.taskPlaceholder')} busy={add.isPending} onSend={(prompt,targets,users)=>add.mutateAsync({prompt,targets,users})} />
     {draftId && <div className="grid gap-1 text-center"><p>{t('attachment.created')}</p><a className="ui-link" href={workspaceHref(`/conversations/${draftId}`)}>{t('attachment.open')}</a></div>}
     {add.isError && <div className="text-center"><ErrorState error={add.error} /></div>}
     {agents.isLoading && <Loading />}
@@ -347,7 +348,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
       {voiceRun && sender === x.user_id && x.issue_status !== "closed" && <VoiceCall key={voiceRun.session_id} conversation={x.id} run={voiceRun.id} device={voiceRun.device_id} idle={x.status === "idle"} name={agentNames.get(voiceRun.agent_id) || voiceRun.agent_id} />}
       <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`}
         allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={availableAgents} users={members.data}
-        placeholder={t(x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}
+        placeholder={t(!canManage || x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}
         busy={reply.isPending} onSend={(prompt, targets, users) => reply.mutateAsync({ conversation: x, prompt, targets, users })} />
 
     </div>}
@@ -450,12 +451,11 @@ function RoundStatus({round}:{round:ConversationRound}) {
 function MessageRecipients({ message, memberNames, isRunResult }: {
   message: Message; memberNames: Map<string, string>; isRunResult: boolean;
 }) {
-  const inlineMentions = new Set(Array.from(message.content.matchAll(/(?:^|[^\p{L}\p{N}_@.+-])@([a-z0-9_-]+)/giu),
-    ([, id]) => id.toLowerCase()));
-  const agents = message.to_agent_ids.filter(id => !inlineMentions.has(id.toLowerCase()));
+  const agents = message.to_agent_ids.filter(id => !hasMention(message.content, id));
   // The execution service automatically addresses a run result to the person
   // who sent its first input. Explicit user recipients on other messages still appear.
-  const users = isRunResult ? [] : message.to_user_ids;
+  const users = isRunResult ? [] : message.to_user_ids.filter(id =>
+    !hasMention(message.content, memberNames.get(id) || id) && !hasMention(message.content, id));
   if (!agents.length && !users.length) return null;
   return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-muted-foreground" data-message-targets={message.id}>
     {agents.map(id => <span key={`agent:${id}`} className="break-all">@{id}</span>)}

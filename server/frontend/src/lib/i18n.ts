@@ -247,6 +247,7 @@ const zh = {
   'issue.comment': '评论',
   'issue.postComment': '发表评论',
   'issue.commentPlaceholder': '留下评论…',
+  'issue.mentionPlaceholder': '留下评论，@ 提及智能体',
   'issue.bindToMention': '绑定对话后可 @ 智能体',
   'issue.earlierActivity': '查看更早的动态',
   'issue.viewConversationMessage': '在对话中查看',
@@ -266,7 +267,7 @@ const zh = {
   'issue.conversationView': "对话",
   'issue.close': '关闭{item}',
   'issue.reopen': '重新打开{item}',
-  'issue.notePlaceholder': "补充备注",
+  'issue.notePlaceholder': "补充备注，@ 提及成员",
 
   'nav.upgrades': "系统升级",
   'upgrade.title': "Server 升级",
@@ -373,9 +374,8 @@ const zh = {
 
 
 
-  'mention.users': '用户收件人', 'mention.userId': '输入用户 ID', 'mention.addUser': '添加', 'mention.removeUser': '移除用户', 'mention.userHint': '用户必须已有会话读取权限。只选用户不会启动智能体。', 'mention.recipients': '{agents} 个智能体 · {users} 位用户',
-  'mention.multi': '执行智能体（可多选）', 'mention.multiHint': '最多选择 8 个智能体。留空时仅记录消息。', 'mention.choose': '选择智能体', 'mention.search': '搜索名字或输入智能体 ID', 'mention.remove': '移除目标', 'mention.noMatch': '没有匹配项', 'mention.targets': '发送给 {n} 个智能体', 'mention.note': '未选择收件人，仅记入会话',
-  'mention.steerMessages': '插话消息', 'mention.details': '执行详情', 'mention.detailsFor': '查看 {agent} 的执行详情', 'mention.cancel': '取消执行', 'mention.shared': '共享对话：@ 选择本次执行者', 'mention.pending': '排队', 'mention.running': '执行中', 'mention.waiting': '等回答', 'mention.succeeded': '已完成', 'mention.failed': '失败', 'mention.cancelled': '已取消', 'mention.delivered': '已送达', 'mention.steer': '插话',
+  'mention.members': '成员', 'mention.agent': '智能体', 'mention.addUser': '添加', 'mention.choose': '选择智能体', 'mention.noMatch': '没有匹配项',
+  'mention.steerMessages': '插话消息', 'mention.details': '执行详情', 'mention.detailsFor': '查看 {agent} 的执行详情', 'mention.cancel': '取消执行', 'mention.shared': '输入 @ 选择成员或智能体。只有提及智能体才会开始执行。', 'mention.pending': '排队', 'mention.running': '执行中', 'mention.waiting': '等回答', 'mention.succeeded': '已完成', 'mention.failed': '失败', 'mention.cancelled': '已取消', 'mention.delivered': '已送达', 'mention.steer': '插话',
   'attachment.manager': '文件管理器',
   'attachment.managerDescription': '按目录浏览当前会话的文件，选择文件预览、下载或添加到消息。',
   'attachment.path': '文件路径',
@@ -408,7 +408,7 @@ const zh = {
   'attachment.empty': '还没有附件', 'attachment.nextTurn': '新上传的文件下一轮可用；需要立即使用时请插话说明。',
   'attachment.selected': '已选 {n} 个文件', 'attachment.created': '附件上传失败时会保留空会话和已上传文件，可重试或进入会话处理。', 'attachment.open': '打开已创建的会话',
   'conversation.send': '发送', 'conversation.ask': '要智能体做什么？', 'conversation.askText': '选择智能体发送消息。同一会话可以由不同设备上的多个智能体处理。',
-  'conversation.taskPlaceholder': '描述任务，回车发送', 'conversation.agentPlaceholder': '输入智能体 ID',
+  'conversation.taskPlaceholder': '描述任务，@ 选择智能体', 'conversation.agentPlaceholder': '输入智能体 ID',
   'conversation.noAgents': '还没有自己的智能体。可在「智能体」页创建，或直接输入已有的智能体 ID。',
   'conversation.metaHarness': '执行器 {harness}', 'conversation.metaOnBehalf': '{by} 发起，跑在 {owner} 的设备上', 'conversation.metaDevice': '连接设备 {id}', 'conversation.metaHarnessSession': '执行器会话 {id}',
   'conversation.deleteTitle': '删除这个会话?', 'conversation.deleteText': '只删 agentuse 里的记录。', 'conversation.delete': '删除会话',
@@ -441,7 +441,7 @@ const zh = {
   'conversation.removeMemberNamed': '移除 {name}',
   'conversation.findMember': '按姓名或用户 ID 搜索',
   'conversation.noMemberCandidates': '没有符合条件的工作区成员',
-  'conversation.replyPlaceholder': '接着说，回车发送', 'conversation.busyPlaceholder': '补充说明，会在它下一步之前送达', 'conversation.steerDelivered': '已送达', 'conversation.steerPending': '等待送达', 'conversation.deviceGone': '原来的连接设备已删除，这个会话不能继续。',
+  'conversation.replyPlaceholder': '输入消息，@ 提及成员或智能体', 'conversation.busyPlaceholder': '补充说明，会在它下一步之前送达', 'conversation.steerDelivered': '已送达', 'conversation.steerPending': '等待送达', 'conversation.deviceGone': '原来的连接设备已删除，这个会话不能继续。',
   'conversation.deviceOffline': '连接设备离线，上线后才会开始。', 'conversation.progress': '过程 {n} 条', 'conversation.failed': '失败',
   'question.other': '其他，自己写', 'question.submit': '回答', 'question.sending': '已回答，等待送达', 'question.answered': '已回答', 'question.expired': '没有回答，已过期', 'question.ask': '问', 'question.answer': '答',
   'agents.id': '智能体 ID',
@@ -776,6 +776,7 @@ const en: Record<Key, string> = {
   'issue.comment': 'Comment',
   'issue.postComment': 'Post comment',
   'issue.commentPlaceholder': 'Leave a comment…',
+  'issue.mentionPlaceholder': 'Leave a comment, @ to mention an agent',
   'issue.bindToMention': 'Link a conversation to mention agents',
   'issue.earlierActivity': 'Earlier activity',
   'issue.viewConversationMessage': 'View in conversation',
@@ -795,7 +796,7 @@ const en: Record<Key, string> = {
   'issue.conversationView': "Conversation",
   'issue.close': 'Close {item}',
   'issue.reopen': 'Reopen {item}',
-  'issue.notePlaceholder': "Add a note",
+  'issue.notePlaceholder': "Add a note, @ to mention a member",
 
   'nav.upgrades': "Server upgrades",
   'upgrade.title': "Server upgrade",
@@ -902,9 +903,8 @@ const en: Record<Key, string> = {
 
 
 
-  'mention.users': 'User recipients', 'mention.userId': 'Enter user ID', 'mention.addUser': 'Add', 'mention.removeUser': 'Remove user', 'mention.userHint': 'Users must already have access to this conversation. User recipients do not start agents.', 'mention.recipients': '{agents} agents · {users} users',
-  'mention.multi': 'Agents (select multiple)', 'mention.multiHint': 'Choose up to 8 agents for this message. Without agents, no execution starts.', 'mention.choose': 'Choose agents', 'mention.search': 'Search name or agent id', 'mention.remove': 'Remove target', 'mention.noMatch': 'No matches', 'mention.targets': 'Send to {n} agents', 'mention.note': 'No recipients; save as a note',
-  'mention.steerMessages': 'Follow-up messages', 'mention.details': 'Run details', 'mention.detailsFor': 'View run details for {agent}', 'mention.cancel': 'Cancel run', 'mention.shared': 'Shared conversation: @ agents for this message', 'mention.pending': 'Queued', 'mention.running': 'Running', 'mention.waiting': 'Waiting for answer', 'mention.succeeded': 'Completed', 'mention.failed': 'Failed', 'mention.cancelled': 'Cancelled', 'mention.delivered': 'Delivered', 'mention.steer': 'Follow-up',
+  'mention.members': 'Members', 'mention.agent': 'Agent', 'mention.addUser': 'Add', 'mention.choose': 'Choose agents', 'mention.noMatch': 'No matches',
+  'mention.steerMessages': 'Follow-up messages', 'mention.details': 'Run details', 'mention.detailsFor': 'View run details for {agent}', 'mention.cancel': 'Cancel run', 'mention.shared': 'Type @ to choose members or agents. Only mentioning an agent starts a run.', 'mention.pending': 'Queued', 'mention.running': 'Running', 'mention.waiting': 'Waiting for answer', 'mention.succeeded': 'Completed', 'mention.failed': 'Failed', 'mention.cancelled': 'Cancelled', 'mention.delivered': 'Delivered', 'mention.steer': 'Follow-up',
   'attachment.manager': 'File manager',
   'attachment.managerDescription': 'Browse this conversation’s file tree, preview and download files, or attach them to a message.',
   'attachment.path': 'File path',
@@ -937,7 +937,7 @@ const en: Record<Key, string> = {
   'attachment.empty': 'No attachments yet', 'attachment.nextTurn': 'New uploads are available next turn. Send a follow-up if needed now.',
   'attachment.selected': '{n} files selected', 'attachment.created': 'If upload fails, the empty conversation and uploaded files are kept. Retry or open the conversation.', 'attachment.open': 'Open created conversation',
   'conversation.send': 'Send', 'conversation.ask': 'What should the agent do?', 'conversation.askText': "The conversation runs on the agent's current runtime (a harness on one of its owner's devices), and keeps resuming on that same machine.",
-  'conversation.taskPlaceholder': 'Describe the task, Enter to send', 'conversation.agentPlaceholder': "agent id, anyone's works",
+  'conversation.taskPlaceholder': 'Describe your task, @ to choose an agent', 'conversation.agentPlaceholder': "agent id, anyone's works",
   'conversation.noAgents': "You have no agents yet. Create one on the Agents page or enter an existing agent ID.",
   'conversation.metaHarness': 'harness {harness}', 'conversation.metaOnBehalf': "started by {by}, runs on {owner}'s machine", 'conversation.metaDevice': 'device {id}', 'conversation.metaHarnessSession': 'harness session {id}',
   'conversation.deleteTitle': 'Delete this conversation?', 'conversation.deleteText': 'Only the record in agentuse is deleted.', 'conversation.delete': 'Delete conversation',
@@ -970,7 +970,7 @@ const en: Record<Key, string> = {
   'conversation.removeMemberNamed': 'Remove {name}',
   'conversation.findMember': 'Search by name or user ID',
   'conversation.noMemberCandidates': 'No matching workspace members',
-  'conversation.replyPlaceholder': 'Reply, Enter to send', 'conversation.busyPlaceholder': 'Add a note, delivered before its next step', 'conversation.steerDelivered': 'Delivered', 'conversation.steerPending': 'Waiting to deliver', 'conversation.deviceGone': 'The original device was deleted, so this conversation cannot continue.',
+  'conversation.replyPlaceholder': 'Type a message, @ to mention a member or agent', 'conversation.busyPlaceholder': 'Add a note, delivered before its next step', 'conversation.steerDelivered': 'Delivered', 'conversation.steerPending': 'Waiting to deliver', 'conversation.deviceGone': 'The original device was deleted, so this conversation cannot continue.',
   'conversation.deviceOffline': 'The device is offline; this starts once it comes back online.', 'conversation.progress': '{n} progress updates', 'conversation.failed': 'Failed',
   'question.other': 'Other, write your own', 'question.submit': 'Answer', 'question.sending': 'Answered, waiting to deliver', 'question.answered': 'Answered', 'question.expired': 'Not answered, expired', 'question.ask': 'Q', 'question.answer': 'A',
   'agents.id': 'Agent ID',
