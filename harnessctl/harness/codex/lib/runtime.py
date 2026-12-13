@@ -291,6 +291,10 @@ class Runtime:
         write_json(self.directory / 'native.json', dict(resume=self.thread))
         self.log('session.ready', native=native)
 
+    def can_defer_question(self):
+        return (os.getenv('HARNESSCTL_DEFER_QUESTIONS') == '1'
+                and not self.cancelling and not self.requests and self.thread and self.thread != 'pending')
+
     def open_request(self, native, kind, message, questions=None):
         if self.cancelling:
             self.backend.decline(self, native)
@@ -305,8 +309,7 @@ class Runtime:
             public['questions'] = questions
         # Only a Server that can persist and resume questions opts in.
         # Never convert a pending tool authorization into a later user message.
-        if (kind == 'question' and os.getenv('HARNESSCTL_DEFER_QUESTIONS') == '1'
-                and not self.requests and self.thread and self.thread != 'pending'):
+        if kind == 'question' and self.can_defer_question():
             question = dict(type='request', ts=timestamp(), **public)
             validate_event(question)
             self.deferred.append(question)
