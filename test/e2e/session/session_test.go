@@ -144,26 +144,31 @@ func publishTestHarnesses(t *testing.T, cfg string, client *agentuse.Client) {
 		dir := filepath.Dir(manifest)
 		name := filepath.Base(filepath.Dir(dir))
 		data := zipTestHarness(t, dir, "")
-		release, err := client.PublishHarnessPackage(ctx, bytes.NewReader(data))
-		if err != nil {
-			t.Fatal(err)
-		}
-		items, err := client.ListHarnessPackages(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		found := false
-		for _, item := range items {
-			if item.Name == name {
-				if err := client.SelectHarnessVersion(ctx, item.ID, release.ID); err != nil {
-					t.Fatal(err)
-				}
-				found = true
+		publishAndSelectTestHarness(t, ctx, client, name, data)
+	}
+}
+
+func publishAndSelectTestHarness(t *testing.T, ctx context.Context, client *agentuse.Client, name string, data []byte) {
+	t.Helper()
+	release, err := client.PublishHarnessPackage(ctx, bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := client.ListHarnessPackages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range items {
+		if item.Name == name {
+			if err := client.SelectHarnessVersion(ctx, item.ID, release.ID); err != nil {
+				t.Fatal(err)
 			}
+			found = true
 		}
-		if !found {
-			t.Fatalf("custom harness %s missing from catalog", name)
-		}
+	}
+	if !found {
+		t.Fatalf("custom harness %s missing from catalog", name)
 	}
 }
 
