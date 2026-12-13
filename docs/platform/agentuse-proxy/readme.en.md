@@ -45,8 +45,23 @@ Suppose child C opens a port on device B. Its creating coordinator in parent P c
 - Server identifies each forward by `(workspace_id, device_id, managed, name)`. The device owner can open and close previews. Each preview has its own user and namespace grants and data requests check current membership. Existing device and agent sharing settings govern their respective features.
 - **Default path mode.** Leave `proxy.preview_domain` empty. Each port opens at `/proxy/<preview-id>/` on the main site. Preserve this path and the Host header at the ingress. Use HTTPS in production. Server removes the prefix before forwarding, passes it in `X-Forwarded-Prefix` and rewrites local redirects and app cookies. Configure the app for relative assets or the supplied prefix. The proxy does not rewrite HTML or JavaScript.
 - **Separate domain mode.** Set `proxy.preview_domain`, `--proxy-preview-domain` or `AGENTUSE_PROXY_PREVIEW_DOMAIN` and restart Server. Each preview gets an origin such as `https://<preview-id>.preview.example.net/`. Use HTTPS on the main site and a different registrable domain with wildcard DNS and TLS for previews. Invalid domain settings fail startup.
-- Path mode sandboxes preview documents to keep their scripts away from AgentUse data. Apps that depend on absolute asset paths, browser storage, same-origin API calls or browser WebSockets should use a separate domain. Both modes check browser origins for writes and WebSocket upgrades.
 - To open a preview, the main site issues a short-lived single-use ticket scoped to the current user and one preview and sends it to the preview origin with a POST. The preview origin exchanges it for a short-lived host-only session cookie and redirects to the preview home page. Server checks the preview and membership on proxy requests and strips platform auth headers and the preview session cookie upstream. It closes long-lived connections when a session expires, a preview closes, or access is revoked. [User service](../userService/readme.en.md) · [Workspace service](../workspaceService/readme.en.md)
+
+### Path preview security
+
+**Upgrade notice: the CSP sandbox for path previews is now off by default.** All path previews share the main site origin. Scripts can read browser storage on the main site and call AgentUse APIs as the viewer. Use the default only if you trust every preview application and its dependencies.
+
+```yaml
+security:
+  preview:
+    sandbox: false
+    no_referrer: false
+```
+
+- `sandbox` enables the CSP sandbox, restricting same-origin fetch, browser storage and WebSockets.
+- `no_referrer` changes Referrer-Policy from `same-origin` to `no-referrer`. Some POST requests may fail origin checks.
+
+Set each option independently in Server settings and restart. To retain the previous behavior, enable both before upgrading. The corresponding flags are `--security-preview-sandbox` and `--security-preview-no-referrer`. Environment variables are `AGENTUSE_SECURITY_PREVIEW_SANDBOX` and `AGENTUSE_SECURITY_PREVIEW_NO_REFERRER`. Separate-domain previews are unchanged. Preview authorization and Origin checks always apply.
 
 ## 3. Libraries and connection management
 

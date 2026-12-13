@@ -88,3 +88,45 @@ func TestMetricStartup(t *testing.T) {
 		t.Fatal("invalid metric configuration", err)
 	}
 }
+
+func TestPreviewSecurityPrecedence(t *testing.T) {
+	t.Setenv("AGENTUSE_DB_DRIVER", "sqlite")
+	for _, tc := range []struct {
+		name, yaml, sandboxEnv, referrerEnv string
+		args                                []string
+		want                                PreviewSecurity
+	}{
+		{name: "default"},
+		{name: "sandbox only", yaml: "sandbox: true", want: PreviewSecurity{Sandbox: true}},
+		{name: "referrer only", yaml: "no_referrer: true", want: PreviewSecurity{NoReferrer: true}},
+		{name: "environment overrides file", yaml: "sandbox: true", sandboxEnv: "false", referrerEnv: "true", want: PreviewSecurity{NoReferrer: true}},
+		{name: "CLI overrides environment", sandboxEnv: "false", referrerEnv: "true", args: []string{"--security-preview-sandbox", "--security-preview-no-referrer=false"}, want: PreviewSecurity{Sandbox: true}},
+		{name: "both", yaml: "sandbox: true\n    no_referrer: true", want: PreviewSecurity{Sandbox: true, NoReferrer: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("AGENTUSE_SECURITY_PREVIEW_SANDBOX", tc.sandboxEnv)
+			t.Setenv("AGENTUSE_SECURITY_PREVIEW_NO_REFERRER", tc.referrerEnv)
+			if tc.yaml != "" {
+				if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), []byte("security:\n  preview:\n    "+tc.yaml+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := loadStartup(tc.args, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.PreviewSecurity != tc.want {
+				t.Fatalf("preview security = %+v, want %+v", cfg.PreviewSecurity, tc.want)
+			}
+		})
+	}
+	for _, key := range []string{"AGENTUSE_SECURITY_PREVIEW_SANDBOX", "AGENTUSE_SECURITY_PREVIEW_NO_REFERRER"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "invalid")
+			if _, err := loadStartup(nil, t.TempDir()); err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatal("invalid boolean should fail startup", err)
+			}
+		})
+	}
+}

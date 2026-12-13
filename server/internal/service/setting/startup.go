@@ -26,6 +26,7 @@ type Startup struct {
 	PublicURL                      string
 	DistDir                        string
 	ProxyPreviewDomain             string
+	PreviewSecurity                PreviewSecurity
 	ProxyStreamWindowMiB           int
 	ProxyMaxStreams                int
 	Database                       database.Config
@@ -95,6 +96,8 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		}
 		return n
 	}
+	fs.BoolVar(&cfg.PreviewSecurity.Sandbox, "security-preview-sandbox", false, "为主站路径预览启用 CSP 沙箱，默认关闭")
+	fs.BoolVar(&cfg.PreviewSecurity.NoReferrer, "security-preview-no-referrer", false, "为主站路径预览启用 no-referrer，默认使用 same-origin")
 	fs.StringVar(&cfg.ProxyPreviewDomain, "proxy-preview-domain", os.Getenv("AGENTUSE_PROXY_PREVIEW_DOMAIN"), "设备端口的独立预览域名，留空使用主站 /proxy/")
 	fs.IntVar(&cfg.ProxyStreamWindowMiB, "proxy-stream-window-mib", int(envInt("AGENTUSE_PROXY_STREAM_WINDOW_MIB", proxywire.DefaultWindowMiB)), "设备代理单流接收窗口 MiB")
 	fs.IntVar(&cfg.ProxyMaxStreams, "proxy-max-streams", int(envInt("AGENTUSE_PROXY_MAX_STREAMS", proxywire.DefaultStreams)), "单台设备代理的并发流上限")
@@ -136,6 +139,26 @@ func loadStartup(args []string, directory string) (Startup, error) {
 		}
 	}
 
+	for _, option := range []struct {
+		flag, env string
+		value     bool
+		target    *bool
+	}{
+		{"security-preview-sandbox", "AGENTUSE_SECURITY_PREVIEW_SANDBOX", local.Security.Preview.Sandbox, &cfg.PreviewSecurity.Sandbox},
+		{"security-preview-no-referrer", "AGENTUSE_SECURITY_PREVIEW_NO_REFERRER", local.Security.Preview.NoReferrer, &cfg.PreviewSecurity.NoReferrer},
+	} {
+		if explicit[option.flag] {
+			continue
+		}
+		*option.target = option.value
+		if value := os.Getenv(option.env); value != "" {
+			parsed, err := strconv.ParseBool(value)
+			if err != nil {
+				return Startup{}, fmt.Errorf("%s must be a boolean: %w", option.env, err)
+			}
+			*option.target = parsed
+		}
+	}
 	if local.Proxy.StreamWindowMiB != nil && !explicit["proxy-stream-window-mib"] && os.Getenv("AGENTUSE_PROXY_STREAM_WINDOW_MIB") == "" {
 		cfg.ProxyStreamWindowMiB = *local.Proxy.StreamWindowMiB
 	}

@@ -28,11 +28,12 @@ import (
 // the application binds only to the test process's loopback interface.
 func TestManagedDevicePorts(t *testing.T) {
 	e2eutil.Skip(t)
-	t.Run("path", func(t *testing.T) { testManagedPorts(t, false) })
-	t.Run("domain", func(t *testing.T) { testManagedPorts(t, true) })
+	t.Run("path", func(t *testing.T) { testManagedPorts(t, false, false) })
+	t.Run("sandbox", func(t *testing.T) { testManagedPorts(t, false, true) })
+	t.Run("domain", func(t *testing.T) { testManagedPorts(t, true, false) })
 }
 
-func testManagedPorts(t *testing.T, domain bool) {
+func testManagedPorts(t *testing.T, domain, sandbox bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	bin := e2eutil.Binary(t, "agentuse-server")
@@ -41,7 +42,11 @@ func testManagedPorts(t *testing.T, domain bool) {
 		address, token = startPreviewServer(t, bin)
 		origin = previewMainOrigin
 	} else {
-		address, token = startPortServer(t, bin)
+		var flags []string
+		if sandbox {
+			flags = append(flags, "--security-preview-sandbox")
+		}
+		address, token = startPortServer(t, bin, flags...)
 		origin = address
 	}
 	client := filepath.Join(t.TempDir(), "agentuse")
@@ -190,7 +195,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 		t.Fatal("preview audit", events, err)
 	}
 	if !domain {
-		checkPathPreview(t, ctx, address, root, oldCookie)
+		checkPathPreview(t, ctx, address, root, oldCookie, sandbox)
 	}
 	secondPort, err := api.CreateDevicePort(ctx, id, sdk.DevicePortRequest{Port: second})
 	if err != nil {
@@ -385,7 +390,7 @@ func runWhileProxyDown(t *testing.T, ctx context.Context, api *sdk.Client, devic
 	}
 }
 
-func checkPathPreview(t *testing.T, ctx context.Context, address, root string, session *http.Cookie) {
+func checkPathPreview(t *testing.T, ctx context.Context, address, root string, session *http.Cookie, sandbox bool) {
 	t.Helper()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
@@ -422,7 +427,10 @@ func checkPathPreview(t *testing.T, ctx context.Context, address, root string, s
 	if err != nil || resp.StatusCode != 200 || string(body) != "/assets/a%2Fb?x=1 "+strings.TrimSuffix(root, "/")+" app=ok " {
 		t.Fatalf("unexpected forwarded request %q: %v", body, err)
 	}
-	if !strings.Contains(strings.Join(resp.Header.Values("Content-Security-Policy"), ";"), "sandbox allow-scripts allow-forms") {
-		t.Fatal("missing document sandbox")
+	if got := resp.Header.Values("Referrer-Policy"); !slices.Equal(got, []string{"same-origin"}) {
+		t.Fatalf("unexpected referrer policy %q", got)
+	}
+	if strings.Contains(strings.Join(resp.Header.Values("Content-Security-Policy"), ";"), "sandbox allow-scripts allow-forms") != sandbox {
+		t.Fatalf("expected sandbox=%v, got %v", sandbox, resp.Header.Values("Content-Security-Policy"))
 	}
 }
