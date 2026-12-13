@@ -13,6 +13,7 @@ import (
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
+	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
@@ -96,6 +97,27 @@ func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token stri
 	p.SessionID = r.SessionID
 	p.ExpiresAt = *r.AccessExpiresAt
 	return p, nil
+}
+
+// CheckItemCreation authorizes only the agent that accepted the explicit
+// user request. A running session may accept it after its first input.
+func (s *Service) CheckItemCreation(ctx context.Context, tx *gorm.DB, source AgentSource) error {
+	p, err := s.AccessForRequestIn(ctx, tx, access.Credential(ctx))
+	if err != nil || p.Preparing || p.RunID != source.RunID || p.Claims.ConversationID != source.ConversationID || p.Claims.AgentID != source.AgentID {
+		return ErrAccess
+	}
+	t := database.MessageTargets(tx, "m", "t")
+	inputs := tx.Model(&models.RunInput{}).Select("message_id").Where("run_id=?", p.RunID)
+	var requested int
+	err = tx.Table(t.From).Select("1").Where("m.workspace_id=? AND m.conversation_id=? AND m.author_role=?", workspace.ID(ctx), source.ConversationID, "user").
+		Where("m.id IN (?)", inputs).Where(t.ForAgent(source.AgentID)).Where(t.CreateItem).Limit(1).Scan(&requested).Error
+	if err != nil {
+		return err
+	}
+	if requested == 0 {
+		return ErrAccess
+	}
+	return nil
 }
 
 // newRunAccess supplies only initial binding fields; conflict handling leaves an

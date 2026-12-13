@@ -1,6 +1,6 @@
 {
   "name": "agy",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -22,7 +22,8 @@
     "cancel",
     "status",
     "reply",
-    "models"
+    "models",
+    "usage"
   ],
   "stdin": [
     "send",

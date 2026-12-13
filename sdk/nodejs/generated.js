@@ -264,7 +264,7 @@ export class API {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions", { path: {"issue_id": required(options, "issue_id")}, query: {"before": options.before} });
   }
   listIssues(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", { query: {"before": options.before, "scope": options.scope, "status": options.status, "filters": options.filters, "created_by": options.created_by, "follower": options.follower, "match_any_person": options.match_any_person} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", { query: {"before": options.before, "scope": options.scope, "status": options.status, "search": options.search, "unbound": options.unbound, "filters": options.filters, "created_by": options.created_by, "follower": options.follower, "match_any_person": options.match_any_person} });
   }
   listItemFollowers(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers", { path: {"issue_id": required(options, "issue_id")} });

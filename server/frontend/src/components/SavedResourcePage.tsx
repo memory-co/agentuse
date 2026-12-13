@@ -50,7 +50,7 @@ export function SavedResourcePage<T extends { id: string }>({
           return <TableRow key={row.id} data-state={row.id === selected ? 'selected' : undefined} className="cursor-pointer"
             onClick={event => { if (!(event.target as HTMLElement).closest('a')) navigate(link); }}>
             <TableCell className="whitespace-normal">
-              <a href={link} aria-current={row.id === selected ? 'page' : undefined} className="block min-h-8 break-words focus-visible:outline-ring">
+              <a href={link} aria-current={row.id === selected ? 'page' : undefined} className="flex min-h-8 flex-col justify-center break-words focus-visible:outline-ring">
                 {renderName ? renderName(row, name(row)) : name(row)}
               </a>
             </TableCell>

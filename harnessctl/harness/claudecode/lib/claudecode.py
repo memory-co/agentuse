@@ -50,17 +50,54 @@ def initialize(r):
     r.thread = r.config.get('resume') or 'pending'
 
 
-def models(cwd):
-    key = 'ctl:models'
-    with open_query(stream_argv(), cwd) as query:
-        query.write(initialize_request(key))
-        frame = query.receive(lambda item: item.get('type') == 'control_response'
-                              and isinstance(item.get('response'), dict)
-                              and item['response'].get('request_id') == key)
+def query_control(query, request):
+    query.write(request)
+    frame = query.receive(lambda item: item.get('type') == 'control_response'
+                          and isinstance(item.get('response'), dict)
+                          and item['response'].get('request_id') == request['request_id'])
     response = frame['response']
-    if response.get('subtype') != 'success':
-        raise ValueError('Claude model initialization failed: ' + str(response.get('error') or 'unknown error'))
-    rows = model_rows(response.get('response'), 'models')
+    if response.get('subtype') != 'success' or not isinstance(response.get('response'), dict):
+        raise ValueError('Claude control query failed: ' + request['request']['subtype'])
+    return response['response']
+
+
+def usage(cwd):
+    with open_query(stream_argv(), cwd) as query:
+        query_control(query, initialize_request('ctl:init'))
+        # Skip local transcript scanning. Only subscription limits are relevant.
+        data = query_control(query, dict(type='control_request', request_id='ctl:usage',
+                                         request=dict(subtype='get_usage', skip_behaviors=True)))
+    if data.get('rate_limits_available') is False:
+        return dict(limits=[])
+    windows = data.get('rate_limits')
+    if not isinstance(windows, dict):
+        raise ValueError('Claude returned invalid rate limits')
+    limits = []
+    for key, value in windows.items():
+        for window in value if isinstance(value, list) else [value]:
+            if not isinstance(window, dict) or window.get('is_enabled') is False:
+                continue
+            # The CLI may report a blocked window as 100 with a precise value just below 100.
+            used = window.get('utilization')
+            precise = window.get('utilization_precise')
+            if used != 100 and precise is not None:
+                used = precise
+            if used is None:
+                continue
+            if type(used) not in (float, int) or not 0 <= used <= 100:
+                raise ValueError('Invalid Claude quota percentage')
+            name = window.get('display_name') or key.replace('_', ' ')
+            limit = dict(name=name, remaining_percent=round(100 - used, 6))
+            if window.get('resets_at'):
+                limit['resets_at'] = window['resets_at']
+            limits.append(limit)
+    return dict(limits=limits)
+
+
+def models(cwd):
+    with open_query(stream_argv(), cwd) as query:
+        response = query_control(query, initialize_request('ctl:models'))
+    rows = model_rows(response, 'models')
     return model_catalog(model_entry(row.get('value'), row.get('displayName'), row.get('description'))
                          for row in rows)
 

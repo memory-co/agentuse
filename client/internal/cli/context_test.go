@@ -123,3 +123,29 @@ func TestContextPageHelpAndScope(t *testing.T) {
 		}
 	}
 }
+
+func TestContextItemCreateStaysInCurrentConversation(t *testing.T) {
+	t.Setenv("AGENTUSE_CONTEXT", "")
+	var code int
+	out, stderr := capture(t, func() { code = ContextMain([]string{"item", "help"}) })
+	if code != 0 || !strings.Contains(out, "context item create --title") {
+		t.Fatal(code, out, stderr)
+	}
+	for _, args := range [][]string{
+		{"item", "create", "body"},
+		{"item", "create", "--title", "title"},
+		{"item", "create", "--title", "title", "--", " "},
+		{"item", "create", "--conversation", "another", "--title", "title", "--", "body"},
+	} {
+		capture(t, func() { code = ContextMain(args) })
+		if code != 2 {
+			t.Errorf("expected usage error for %v, got %d", args, code)
+		}
+	}
+	_, stderr = capture(t, func() {
+		code = ContextMain([]string{"item", "create", "--title", "title", "--", "- objective\n- next step"})
+	})
+	if code != 1 || !strings.Contains(stderr, "未进入执行上下文") {
+		t.Fatal(code, stderr)
+	}
+}

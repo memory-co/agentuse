@@ -12,6 +12,10 @@ Codes start with a lowercase letter and can contain lowercase letters, digits, a
 
 An item and a conversation can start independently and be bound one-to-one within the same workspace and owner. A bound conversation must be idle or resolved before its item closes. Notes and in-flight results can still arrive, and reopening allows new dispatches. [Conversation service](../conversationService/readme.en.md)
 
+The conversation picker calls `GET /items` with `unbound=true` and the conversation owner's ID in `created_by`. The optional `search` matches part of the title or eight-digit number, with an optional leading `#` for numbers. Only open items qualify until the conversation is idle or resolved. The server filters before pagination and rechecks both records when linking.
+
+**Auto-create** sends a user message with `create_item: true` and one agent recipient to `POST /conversations/{id}/messages`. The active run that accepts this request can use `context item create --title 'Title' -- 'Body'`. The command always uses `item`, regardless of the workspace's `item_code`. The server creates the item, saves its first revision and binds the current conversation in one transaction. The conversation owner owns the item and the agent authors the body.
+
 Items can be related in either direction, with one row per pair. Each item owns its state, body, and conversation. Access to both is required to link them. Unlinking hides the relation. Soft-deleting an item retains its versions, updates, and relations. Active lists and relation views show available records, and the existing conversation deletion rules continue to apply to bound conversations.
 
 Item IDs are random eight-digit numbers. The primary key prevents collisions, and soft-deleted rows keep their IDs. On upgrade, former parent relationships become ordinary relations, and prior hard-deleted reservations become tombstones.

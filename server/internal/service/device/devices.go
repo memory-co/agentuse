@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/identity"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
@@ -402,6 +403,15 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 			}
 			row.Models, row.DefaultModel = models.JSON(data), a.Catalog.DefaultModel
 			columns = append(columns, "models", "default_model")
+		}
+		if protocol.ValidUsage(a.Usage) {
+			data, err := json.Marshal(a.Usage)
+			if err != nil {
+				return nil, err
+			}
+			usage := models.JSON(data)
+			row.Usage, row.UsageUpdatedAt = &usage, now
+			columns = append(columns, "usage", "usage_updated_at")
 		}
 		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "device_id"}, {Name: "harness"}},

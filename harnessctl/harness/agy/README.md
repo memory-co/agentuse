@@ -5,6 +5,7 @@
 ```sh
 A=/path/to/agy/harnessctl
 "$A" models --cwd /path/to/workspace
+"$A" usage --cwd /path/to/workspace
 "$A" init /tmp/agy-events.jsonl --cwd /path/to/workspace
 printf '%s' 'Your prompt' | "$A" send /tmp/agy-events.jsonl
 "$A" status /tmp/agy-events.jsonl
@@ -12,6 +13,7 @@ printf '%s' 'Your prompt' | "$A" send /tmp/agy-events.jsonl
 "$A" reply /tmp/agy-events.jsonl REQUEST_ID allow
 ```
 
+- `usage` 透過 `agy usage --json` 讀取各模型群組的剩餘百分比和重設時間，需要 agy 1.5.22 或更新版本。
 - `init` 可綁定 `--model`、`--agents-md` 和可重複指定的 `--skills-dir`。資源以快照保存於事件檔旁。適配器把指令與技能索引附加到 agy 的 session system prompt，模型按需讀取索引指向的 `SKILL.md`。
 - 適配器保存原生會話 ID，回收後透過 `session/resume` 恢復。執行中收到的輸入會依序排到後續 run。
 - 工具執行遵循 agy 的本機權限設定。若 ACP 發出確認請求，`reply` 支援單次 `allow` 或 `deny`。目前未接入 agy 的問答表單。

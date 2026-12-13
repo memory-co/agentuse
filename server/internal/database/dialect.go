@@ -11,9 +11,9 @@ import (
 // TargetQuery is a dialect-specific projection of message routing metadata.
 // It never creates a delivery record or predicts a run/input identity.
 type TargetQuery struct {
-	message                                                     string
-	From, Key, Version, Device, Harness, Model, Dispatch, Error string
-	DispatchType, ErrorType, Uncertain, Dispatched, Pending     string
+	message                                                             string
+	From, Key, Version, Device, Harness, Model, Dispatch, Error         string
+	DispatchType, ErrorType, Uncertain, Dispatched, Pending, CreateItem string
 }
 
 func MessageTargets(db *gorm.DB, message, target string) TargetQuery {
@@ -36,6 +36,7 @@ func MessageTargets(db *gorm.DB, message, target string) TargetQuery {
 	t.Dispatch, t.Error = jsonText(db, value, "dispatch"), jsonText(db, value, "error")
 	t.DispatchType, t.ErrorType = jsonType(db, value, "dispatch"), jsonType(db, value, "error")
 	t.Uncertain = "CASE WHEN " + jsonText(db, value, "error.uncertain") + " IN ('true','1') THEN 1 ELSE 0 END"
+	t.CreateItem = "COALESCE(" + jsonText(db, value, "create_item") + " IN ('true','1'),false)"
 	t.Dispatched = "COALESCE(" + t.DispatchType + "='object',false)"
 	accepted := "EXISTS(SELECT 1 FROM run_inputs i JOIN runs r ON r.id=i.run_id WHERE i.message_id=" + message + ".id AND r.agent_id=" + key + ")"
 	t.Pending = "NOT " + accepted + " AND (" + t.ErrorType + " IS NULL OR " + t.Uncertain + "=1)"
@@ -126,6 +127,6 @@ func (t TargetQuery) ForVersion(id string) clause.Expression {
 
 func (t TargetQuery) Columns() string {
 	return fmt.Sprintf(`%s.id AS message_id,%s.conversation_id,%s AS agent_id,%s AS agent_version_id,
- %s AS device_id,%s AS harness,%s AS model,%s.content,COALESCE(%s,'null') AS dispatch,COALESCE(%s,'null') AS receipt`,
-		t.message, t.message, t.Key, t.Version, t.Device, t.Harness, t.Model, t.message, t.Dispatch, t.Error)
+ %s AS device_id,%s AS harness,%s AS model,%s.content,COALESCE(%s,'null') AS dispatch,COALESCE(%s,'null') AS receipt,%s AS create_item`,
+		t.message, t.message, t.Key, t.Version, t.Device, t.Harness, t.Model, t.message, t.Dispatch, t.Error, t.CreateItem)
 }

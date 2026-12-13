@@ -167,10 +167,12 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	client := agentuse.New(f.e.ts.URL, f.token)
 
 	var metrics *agentuse.DeviceMetrics
+	var usage *agentuse.HarnessUsage
+	var updates map[string]agentuse.HarnessUsage
 	sn := "SN-first"
 	report := func(id, hostname string, ips []string, v4, v6 string) {
 		t.Helper()
-		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Metrics: metrics, SN: sn, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
+		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Metrics: metrics, UsageUpdates: updates, SN: sn, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
 		if err := channel.Write(ctx, msg); err != nil {
 			t.Fatal(err)
 		}
@@ -194,6 +196,9 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 			t.Fatal("incorrect device resource metrics", obj.Status)
 		}
 		for _, device := range []agentuse.Device{list[0], detail} {
+			if len(device.Harnesses) != 1 || !reflect.DeepEqual(device.Harnesses[0].Usage, usage) || (device.Harnesses[0].UsageUpdatedAt != 0) != (usage != nil) {
+				t.Fatalf("%s: unexpected quota report %+v", id, device.Harnesses)
+			}
 			if !reflect.DeepEqual(device.Metrics, metrics) {
 				t.Fatalf("metrics %s: got %+v want %+v", id, device.Metrics, metrics)
 			}
@@ -210,6 +215,12 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	metrics.CPU.UsedCores = 2.75
 	metrics.SampledAt++
 	report("h:cpu", "build-02", ips, "", "")
+	// A quota-only heartbeat must persist even with no catalog or network change.
+	remaining := 0.0
+	usage = &agentuse.HarnessUsage{Limits: []agentuse.HarnessLimit{{Name: "burst", RemainingPercent: &remaining}}}
+	updates = map[string]agentuse.HarnessUsage{"claude": *usage}
+	report("h:quota", "build-02", ips, "", "")
+	updates = nil
 	metrics = nil
 	report("h:legacy", "build-02", ips, "", "")
 	report("h:ipv4", "build-02", ips, "203.0.113.23", "")

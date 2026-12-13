@@ -35,6 +35,7 @@ tail -f "$events"
 | `harnessctl reply EVENTS REQUEST_ID [ANSWER]` | 将公开的请求 ID 找回原生 `request_id`。向 Claude stdin 写入 `type=control_response`，外层 `response.subtype=success`。提问答案写入 `updatedInput.answers`，显式权限回复映射为 `behavior=allow` 或 `behavior=deny`。 | 事件文件追加同一公开请求 ID 的 `request`，其 `state=replied`。整轮结果仍从 `result` 获得。 |
 | `harnessctl cancel EVENTS` | 清理适配器队列，对已交给 Claude 且尚未消费的输入发送 `cancel_async_message`，带上它的原生 `message_uuid`。有活动轮次时再发送 `interrupt`，带 `cancel_queued: true`。 | 命令退出表示已发出取消动作。已受理且被取消的输入最终写出 `result.status=cancelled`。会话地址仍可用于 `send`。 |
 | `harnessctl models [--cwd DIR]` | 短暂启动 `claude -p --input-format stream-json --output-format stream-json --verbose`，只发送 `initialize`。从成功的控制响应 `response.response.models` 取出列表后关闭临时进程。 | stdout 返回模型目录。原生 `value` 对应 `models[].id`，`displayName` 对应 `name`。`default_model` 为 `null`。可以在 `init` 前调用。 |
+| `harnessctl usage [--cwd DIR]` | 初始化临时 stream-json 进程，发送 `get_usage` 并设置 `skip_behaviors: true`。 | 只读取 `rate_limits`，按各项的使用百分比计算剩余额度。没有订阅额度时返回空列表。 |
 
 [命令分发与本地状态源码](../../../../harnessctl/harness/claudecode/lib/runtime.py) · [Claude Code 启动参数、帧和模型查询源码](../../../../harnessctl/harness/claudecode/lib/claudecode.py)
 

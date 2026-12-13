@@ -257,23 +257,24 @@ func TestRoutingJSONProjectionHandlesAliasesAndReceiptFlags(t *testing.T) {
 	}
 	target := MessageTargets(db.db, "source", "route")
 	for _, test := range []struct {
-		json                string
-		pending, dispatched bool
-		uncertain           int
+		json                            string
+		pending, dispatched, createItem bool
+		uncertain                       int
 	}{
-		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h"}}`, true, false, 0},
-		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h","dispatch":{},"error":{"error":"lost","uncertain":true}}}`, true, true, 1},
-		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h","error":{"error":"rejected","uncertain":false}}}`, false, false, 0},
+		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h"}}`, true, false, false, 0},
+		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h","create_item":true,"dispatch":{},"error":{"error":"lost","uncertain":true}}}`, true, true, true, 1},
+		{`{"coder":{"agent_version_id":"v","device_id":"d","harness":"h","create_item":false,"error":{"error":"rejected","uncertain":false}}}`, false, false, false, 0},
 	} {
 		if err = db.db.Model(&models.Message{}).Where("id=?", "m").Update("agent_targets", models.JSON(test.json)).Error; err != nil {
 			t.Fatal(err)
 		}
 		var id, conversation, key, version, device, harness, model, content, dispatch, receipt string
-		if err = db.db.Table(target.From).Select(target.Columns()).Row().Scan(&id, &conversation, &key, &version, &device, &harness, &model, &content, &dispatch, &receipt); err != nil {
+		var createItem bool
+		if err = db.db.Table(target.From).Select(target.Columns()).Row().Scan(&id, &conversation, &key, &version, &device, &harness, &model, &content, &dispatch, &receipt, &createItem); err != nil {
 			t.Fatal(err)
 		}
-		if id != "m" || conversation != "conversation" || key != "coder" || version != "v" || device != "d" || harness != "h" || content != "body" {
-			t.Fatal("routing projection changed", key, version, device, harness)
+		if id != "m" || conversation != "conversation" || key != "coder" || version != "v" || device != "d" || harness != "h" || content != "body" || createItem != test.createItem {
+			t.Fatal("routing projection changed", key, version, device, harness, createItem)
 		}
 		var pending, dispatched bool
 		var uncertain int
@@ -315,7 +316,7 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 	}
 }
 
-func TestDeviceHarnessModelMigration(t *testing.T) {
+func TestDeviceHarnessProbeMigrations(t *testing.T) {
 	db, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +329,9 @@ func TestDeviceHarnessModelMigration(t *testing.T) {
 	for _, stmt := range []string{
 		"ALTER TABLE device_harnesses DROP COLUMN models",
 		"ALTER TABLE device_harnesses DROP COLUMN default_model",
-		"DELETE FROM schema_migrations WHERE id='0005_device_harness_models'",
+		"ALTER TABLE device_harnesses DROP COLUMN usage_updated_at",
+		"ALTER TABLE device_harnesses DROP COLUMN " + q.Statement.Quote("usage"),
+		"DELETE FROM schema_migrations WHERE id IN ('0005_device_harness_models', '0007_device_harness_usage')",
 	} {
 		if err := q.Exec(stmt).Error; err != nil {
 			t.Fatal(err)
@@ -338,7 +341,7 @@ func TestDeviceHarnessModelMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var row models.DeviceHarness
-	if err := q.Where("id=?", "dh_one").First(&row).Error; err != nil || row.Models != "[]" || row.DefaultModel != nil || row.Available != 1 {
+	if err := q.Where("id=?", "dh_one").First(&row).Error; err != nil || row.Models != "[]" || row.DefaultModel != nil || row.Usage != nil || row.UsageUpdatedAt != 0 || row.Available != 1 {
 		t.Fatal(row, err)
 	}
 }

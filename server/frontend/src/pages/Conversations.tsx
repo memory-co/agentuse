@@ -1,7 +1,7 @@
 import { VoiceCall } from '@/components/VoiceCall';
-import { helpRoute, useAppPath, workspaceHref } from '@/lib/workspace';
+import { helpRoute, navigate, useAppPath, workspaceHref } from '@/lib/workspace';
 import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
-import { IssueBinding } from '@/components/IssueBinding';
+import { ConversationIssueBinding } from '@/components/IssueBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
 import { UnreadDot } from '@/components/InboxIndicator';
@@ -284,7 +284,12 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     {issueDetail && toolbar}
     {issueView && !detail ? issueId
       ? linkedIssue.isError ? <div className="p-4"><ErrorState error={linkedIssue.error} /></div> : <Loading variant="detail" />
-      : canManage ? <IssueBinding conversationId={id} /> : <p className="p-5 text-muted-foreground">{t('v4.unboundIssue')}</p>
+      : canManage ? <ConversationIssueBinding conversation={x} agents={availableAgents} hasMessages={messages.length > 0}
+          preferredAgent={initialTargets?.[0] ?? recentMessages.find(message => message.author_agent_id)?.author_agent_id}
+          onRequested={() => {
+            setConversationView('conversation');
+            if (selectedRound !== undefined || selectedMessage) navigate(workspaceHref('/explorer/conversations/' + encodeURIComponent(id)));
+          }} /> : <p className="p-5 text-muted-foreground">{t('v4.unboundIssue')}</p>
     : (
     <div ref={messageScroll} className="conversation-scroll min-h-0 flex-1 overflow-y-auto" onScroll={({ currentTarget }) => {
       followLatest.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 48;

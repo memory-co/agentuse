@@ -42,6 +42,7 @@ type Service struct {
 	}
 	Runs interface {
 		AccessForRequestIn(context.Context, *gorm.DB, string) (access.Principal, error)
+		CheckItemCreation(context.Context, *gorm.DB, run.AgentSource) error
 	}
 	Changes *notification.Broker
 	Log     *log.Logger
@@ -54,7 +55,7 @@ func notFound(err error) error {
 	return err
 }
 
-var ErrBinding = errors.New("问题或会话已绑定")
+var ErrBinding = errors.New("条目或会话已绑定")
 
 func (s *Service) notify(ctx context.Context, record models.Issue) {
 	if record.ConversationID != "" {
@@ -63,19 +64,31 @@ func (s *Service) notify(ctx context.Context, record models.Issue) {
 	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: record.WorkspaceID, Resource: "issues", IssueID: record.IssueID})
 }
 
-func (s *Service) Create(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
-	return s.CreateResource(ctx, u, req, nil)
+func (s *Service) Create(ctx context.Context, u sdk.User, source *run.AgentSource, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
+	return s.CreateResource(ctx, u, source, req, nil)
 }
-func (s *Service) CreateResource(ctx context.Context, u sdk.User, req sdk.CreateIssueRequest, meta *database.ResourceWrite) (sdk.IssueDetail, error) {
+
+func (s *Service) CreateResource(ctx context.Context, u sdk.User, source *run.AgentSource, req sdk.CreateIssueRequest, meta *database.ResourceWrite) (sdk.IssueDetail, error) {
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
-		return sdk.IssueDetail{}, fmt.Errorf("问题标题不能为空")
+		return sdk.IssueDetail{}, fmt.Errorf("条目标题不能为空")
 	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.IssueDetail{}, err
 	}
 	defer tx.Rollback()
+	if source != nil {
+		if req.ConversationID == "" || req.ConversationID != source.ConversationID {
+			return sdk.IssueDetail{}, run.ErrAccess
+		}
+		if err := s.Runs.CheckItemCreation(ctx, tx, *source); err != nil {
+			return sdk.IssueDetail{}, err
+		}
+		if strings.TrimSpace(req.Body) == "" {
+			return sdk.IssueDetail{}, fmt.Errorf("请提供会话摘要")
+		}
+	}
 	id, err := allocateNumber(tx)
 	if err != nil {
 		return sdk.IssueDetail{}, err
@@ -96,6 +109,9 @@ func (s *Service) CreateResource(ctx context.Context, u sdk.User, req sdk.Create
 		return sdk.IssueDetail{}, err
 	}
 	version := models.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: models.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
+	if source != nil {
+		version.AuthorUserID, version.AuthorAgentID = "", source.AgentID
+	}
 	if err := tx.Create(&version).Error; err != nil {
 		return sdk.IssueDetail{}, err
 	}
@@ -363,7 +379,8 @@ func (s *Service) Get(ctx context.Context, u sdk.User, source *run.AgentSource, 
 }
 
 type ListFilter struct {
-	Scope, Status string
+	Scope, Status, Search string
+	Unbound               bool
 	sdk.IssuePeopleFilter
 	Filters sdk.IssueFilterGroups
 }
@@ -371,6 +388,20 @@ type ListFilter struct {
 func (s *Service) List(ctx context.Context, u sdk.User, before int64, filter ListFilter) (sdk.IssuePage, error) {
 	page := sdk.IssuePage{Items: []sdk.Issue{}}
 	q := s.visibleItems(ctx, s.DB)
+	if filter.Unbound {
+		// Unbound rows have no conversation state to project.
+		q = q.Select("i.*").Where("i.conversation_id IS NULL")
+	}
+	if text := strings.TrimSpace(filter.Search); text != "" {
+		// Treat LIKE metacharacters as literal characters in titles.
+		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(text) + "%"
+		match := s.DB.Where("LOWER(i.title) LIKE LOWER(?) ESCAPE '!'", pattern)
+		digits := strings.TrimPrefix(text, "#")
+		if len(digits) > 0 && len(digits) <= 8 && strings.Trim(digits, "0123456789") == "" {
+			match = match.Or("CAST(i.issue_id AS CHAR(8)) LIKE ?", "%"+digits+"%")
+		}
+		q = q.Where(match)
+	}
 	if filter.Scope == "mine" {
 		q = q.Where("i.owner=?", u.ID)
 	}

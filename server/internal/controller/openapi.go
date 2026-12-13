@@ -383,6 +383,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,
 		issuePageCursor, query("scope", "all, mine, participating（本人创建或关注）"), query("status", "all, open, closed"),
+		query("search", "按标题或编号搜索条目，可在编号前加 #"), query("unbound", "仅列出未绑定会话的条目", &huma.Schema{Type: "boolean"}),
 		query("filters", "条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可"),
 		query("created_by", "创建人的账号 ID"), query("follower", "关注人的账号 ID"),
 		query("match_any_person", "任一人员条件匹配即可，缺省时要求全部匹配", &huma.Schema{Type: "boolean"}))
@@ -390,7 +391,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("PUT", "/api/issues/{issue_id}/tags", "add-item-tag", "按名称复用或创建标签并添加到条目", "item", user, agentuse.AddItemTagRequest{}, agentuse.ItemTag{}, 200, s.handleItemTagAssignment)
 	bind("DELETE", "/api/issues/{issue_id}/tags/{tag_id}", "remove-item-tag", "从条目移除标签", "item", user, nil, nil, 204, s.handleItemTagAssignment)
 	bind("GET", "/api/issues/filter-people", "issue-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleFilterPeople)
-	bind("POST", "/api/issues", "create-issue", "创建条目，可绑定已有会话", "item", user, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
+	bind("POST", "/api/issues", "create-issue", "创建条目。获用户指定的运行仅可创建并绑定当前会话", "item", conversation, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
 	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取条目及当前正文", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
 	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "归档条目，清理绑定会话", "item", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
 	bind("PUT", "/api/issues/{issue_id}/conversation", "bind-issue-conversation", "Bind a conversation and item once", "item", user, agentuse.BindIssueConversation{}, agentuse.IssueDetail{}, 200, s.handleIssue)

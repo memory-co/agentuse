@@ -19,7 +19,13 @@ func (s *Service) CreateConversation(ctx context.Context, u agentuse.User, paren
 }
 
 func (s *Service) SendMessage(ctx context.Context, u agentuse.User, conversation string, input string, toAgentIDs, toUserIDs, attachmentIDs []string, replyToMessageID string) (agentuse.Reply, error) {
-	reply, err := s.sendMessage(ctx, u, conversation, input, toAgentIDs, toUserIDs, attachmentIDs, replyToMessageID)
+	return s.SendUserMessage(ctx, u, conversation, agentuse.MessageRequest{
+		Prompt: input, ToAgentIDs: toAgentIDs, ToUserIDs: toUserIDs, AttachmentIDs: attachmentIDs, ReplyToMessageID: replyToMessageID,
+	})
+}
+
+func (s *Service) SendUserMessage(ctx context.Context, u agentuse.User, conversation string, req agentuse.MessageRequest) (agentuse.Reply, error) {
+	reply, err := s.sendMessage(ctx, u, conversation, req)
 	if err == nil {
 		s.MessageCommitted(ctx, conversation)
 	}
@@ -31,7 +37,7 @@ func (s *Service) SendItemCommentIn(ctx context.Context, tx *gorm.DB, user agent
 	if conversation.IssueID == 0 || conversation.ParentConversationID != "" {
 		return agentuse.Reply{}, ErrConversationScope
 	}
-	return s.sendMessageTx(ctx, tx, user, conversation, body, agents, nil, nil, "", nil, true)
+	return s.sendMessageTx(ctx, tx, user, conversation, agentuse.MessageRequest{Prompt: body, ToAgentIDs: agents}, nil, true)
 }
 
 // ResumeDecision uses the pinned conversation binding and the normal delivery queue.
@@ -40,7 +46,7 @@ func (s *Service) ResumeDecision(ctx context.Context, tx *gorm.DB, u agentuse.Us
 	if err != nil {
 		return "", err
 	}
-	reply, err := s.sendMessageTx(ctx, tx, u, c, text, []string{r.AgentID}, nil, nil, r.FirstMessageID, nil, false)
+	reply, err := s.sendMessageTx(ctx, tx, u, c, agentuse.MessageRequest{Prompt: text, ToAgentIDs: []string{r.AgentID}, ReplyToMessageID: r.FirstMessageID}, nil, false)
 	if err != nil {
 		return "", err
 	}
