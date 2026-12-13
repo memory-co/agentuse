@@ -33,7 +33,7 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.5.4'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.5.5'),
                 capabilities=dict(experimentalApi=True))
 
 
@@ -190,6 +190,23 @@ def trace_tool(r, item):
                         or (type(code) is int and code != 0))
 
 
+def async_questions(item):
+    # request_user_input_async emits a notification, with no RPC id to reply to.
+    questions = item.get('questions')
+    if item.get('delivery') != 'async' or not isinstance(questions, list):
+        return []
+    specs = []
+    for i, q in enumerate(questions, 1):
+        if not isinstance(q, dict) or not isinstance(q.get('title'), str) or not q['title'].strip():
+            return []
+        options = q.get('options') or []
+        if not isinstance(options, list) or not all(isinstance(o, str) and o.strip() for o in options):
+            return []
+        specs.append(dict(id=f'q{i}', text=q['title'], header='', multiple=False,
+                          options=[dict(label=o, description='') for o in options]))
+    return specs
+
+
 def frame(r, f):
     method = f.get('method')
     if method and 'id' in f:
@@ -336,7 +353,11 @@ def frame(r, f):
     elif method in ('item/started', 'item/completed'):
         item = p.get('item', {})
         if item.get('type') == 'agentMessage' and method == 'item/completed':
-            r.message(item.get('text', ''), item.get('id'))
+            questions = async_questions(item)
+            if questions and r.turn and p.get('turnId') == r.turn and r.can_defer_question():
+                r.open_request(f, 'question', 'Please answer the questions', questions)
+            else:
+                r.message(item.get('text', ''), item.get('id'))
         elif item.get('type') in ('commandExecution','fileChange','mcpToolCall','webSearch'):
             from events import tool_status
             r.log('tool.started' if method == 'item/started' else 'tool.finished',
