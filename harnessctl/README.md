@@ -1,6 +1,6 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.3、Claude Code 0.4.5、Antigravity CLI（agy）0.1.4 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.4、Claude Code 0.4.5、Antigravity CLI（agy）0.1.4 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
@@ -155,7 +155,7 @@ Codex CLI 0.177.4 的 turn/started 没有可用于匹配的 handoff_id。适配�
 
 浏览器在原通知连接上用 `voice.probe` 或 `voice.start` 携带 conversation_id、run_id、call_id，能力查询返回 `voice.available` 或 `voice.unavailable`。后续帧按 call_id 关联。Server 为设备连接生成独立的通话 ID，复用 `{"type":"voice","id":"…","voice":{"type":"voice.ready"}}` 形式的设备消息，不创建新 WebSocket。旧通话帧不能注入新的通话。断线后关闭麦克风和媒体流，重新连接不自动恢复录音。
 
-音频帧只在内存中实时转发，队列满时丢弃，不写数据库、events.jsonl 或重放队列。最终字幕在设备事件文件中以 voice.transcript 日志记录。Codex 重开通话时从尾部 1 MiB 提取最近完整文本和字幕，最多 64 条、合计 8000 字节，传入 v3 initialItems。任务沿用会话的消息和运行记录。
+音频帧只在内存中实时转发，队列满时丢弃，不写数据库、events.jsonl 或重放队列。Codex 0.5.4 将最终字幕和结束标记以 `voice.transcript`、`voice.drained` 日志格式同步落盘。前者的 `data` 含 `call_id`、`role` 和 `text`，后者含 `call_id`。支持 `voice_history` 的 Server 通过 Client 按日志位置确认这些记录。转写按发言人进入会话，不触发执行。只有原生委派创建任务，委派内容可在 Run 详情查看。Codex 重开通话时从尾部 1 MiB 提取最近完整文本和字幕，最多 64 条、合计 8000 字节，传入 v3 initialItems。任务沿用会话的消息和运行记录。
 
 设备需要在运行 harnessctl 的 Python 环境安装 aiortc，已验证 Python 3.11 和 aiortc 1.17.2。文字模式不加载媒体依赖。真实端到端测试需另装 Chromium、Playwright 和 espeak-ng，构建 Server 前端并使用已登录 Codex 的测试设备。测试会消耗模型额度。
 
@@ -402,7 +402,7 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.5.3-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.5.4-linux.tar.gz.sha256
 sha256sum -c harnessctl-claudecode-0.4.5-linux.tar.gz.sha256
 sha256sum -c harnessctl-agy-0.1.4-linux.tar.gz.sha256
 sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256

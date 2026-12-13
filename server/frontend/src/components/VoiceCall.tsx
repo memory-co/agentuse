@@ -14,7 +14,7 @@ export function VoiceCall({ conversation, run, device, idle, name }: { conversat
   const zh = useLocale() === 'zh';
   const [available, setAvailable] = useState(false);
   const [status, setStatus] = useState<'idle' | 'connecting' | 'live'>('idle');
-  const [caption, setCaption] = useState('');
+  const [error, setError] = useState('');
   const active = useRef<Call | null>(null);
   const stop = (message = '', notify = true) => {
     const call = active.current;
@@ -27,7 +27,7 @@ export function VoiceCall({ conversation, run, device, idle, name }: { conversat
       if (notify && call.started) sendVoice({ type: 'voice.stop', call_id: call.id });
     }
     setStatus('idle');
-    setCaption(message);
+    setError(message);
   };
 
   useEffect(() => {
@@ -67,9 +67,6 @@ export function VoiceCall({ conversation, run, device, idle, name }: { conversat
           }
           break;
         case 'voice.interrupted': call.interrupted = false; break;
-        case 'voice.transcript':
-          setCaption((frame.role === 'user' ? (zh ? '我' : 'You') : name) + ' · ' + frame.text);
-          break;
         case 'voice.closed': stop('', false); break;
         case 'voice.error': stop(frame.message || 'Voice unavailable', false); break;
       }
@@ -77,11 +74,11 @@ export function VoiceCall({ conversation, run, device, idle, name }: { conversat
     const leave = () => stop();
     window.addEventListener('pagehide', leave);
     return () => { unsubscribe(); window.removeEventListener('pagehide', leave); stop(); };
-  }, [conversation, name, zh]);
+  }, [conversation]);
 
   async function start() {
     if (active.current) return;
-    setCaption('');
+    setError('');
     setStatus('connecting');
     try {
       const ctx = new AudioContext({ sampleRate: 24000 });
@@ -117,9 +114,9 @@ export function VoiceCall({ conversation, run, device, idle, name }: { conversat
     sendVoice({ type: 'voice.interrupt', call_id: call.id });
   }
 
-  if (!available) return null;
-  return <div className="mb-2 flex items-center gap-2 text-sm">
-    {status === 'idle' ? <Button size="sm" variant="outline" onClick={start}>
+  if (!available && !error) return null;
+  return <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+    {status === 'idle' ? available && <Button size="sm" variant="outline" onClick={start}>
       <Mic className="size-4" />{zh ? '语音通话' : 'Voice call'} · {name}
     </Button> : <>
       <span role="status">{status === 'live' ? (zh ? '通话中' : 'Live') : (zh ? '连接中…' : 'Connecting…')}</span>
@@ -130,6 +127,9 @@ export function VoiceCall({ conversation, run, device, idle, name }: { conversat
         <PhoneOff className="size-4" />{zh ? '挂断' : 'Hang up'}
       </Button>
     </>}
-    <span aria-live="polite" className="line-clamp-2 min-w-0 break-words">{caption}</span>
+    {status === 'idle' && available && !error && <span className="text-xs text-muted-foreground">
+      {zh ? '通话转写将保存到对话，工作区成员可见' : 'Transcripts are saved in this conversation and visible to workspace members.'}
+    </span>}
+    {error && <span role="alert" className="min-w-0 break-words text-destructive">{error}</span>}
   </div>;
 }

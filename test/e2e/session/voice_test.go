@@ -107,6 +107,26 @@ func TestRealVoiceRelay(t *testing.T) {
 	if len(detail.Runs) != 3 || len(detail.RunInputs) != 3 {
 		t.Fatalf("expected one voice task between two text turns, got %d runs and %d inputs", len(detail.Runs), len(detail.RunInputs))
 	}
+	speech := map[string]bool{}
+	seen := map[string]bool{}
+	tasks := 0
+	for _, msg := range detail.Messages {
+		if msg.Source == "voice_task" {
+			tasks++
+		}
+		if msg.Source != "voice" {
+			continue
+		}
+		key := msg.VoiceCallID + "/" + msg.VoiceItemID
+		if msg.VoiceCallID == "" || msg.VoiceItemID == "" || seen[key] || len(msg.ToAgentIDs) > 0 {
+			t.Fatal("invalid voice message", msg.ID)
+		}
+		seen[key] = true
+		speech[msg.AuthorRole] = true
+	}
+	if !speech["user"] || !speech["agent"] || tasks != 1 {
+		t.Fatal("missing voice history or unexpected handoff count", speech, tasks)
+	}
 	for _, run := range detail.Runs {
 		if run.Status != "completed" || run.SessionID != first.SessionID {
 			t.Fatal(run.ID, run.Status)

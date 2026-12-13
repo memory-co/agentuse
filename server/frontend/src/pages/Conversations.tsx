@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AgentAvatar } from '@/components/AgentAvatar';
-import { ChevronRight, CircleCheck, ClipboardList, FolderOpen, Info, MessagesSquare, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
+import { ChevronRight, CircleCheck, ClipboardList, FolderOpen, Info, MessagesSquare, Mic, PanelRight, RotateCcw, Trash2, X } from 'lucide-react';
 import { MentionComposer } from '@/components/MentionComposer';
 import { FileManager } from '@/components/FileManager';
 import { useMessageFiles } from '@/hooks/use-message-files';
@@ -163,6 +163,8 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const followLatest = useRef(true);
   const count = q.data?.messages.length ?? 0;
   const hasActiveRun = q.data?.runs.some(isActiveRun) ?? false;
+  const latestIsSpeech = q.data?.messages[count - 1]?.source === 'voice';
+  const lastScrollConversation = useRef<string>();
   const paneHeader = (action?: ReactNode) => header &&
     <header className="workspace-pane-header flex-nowrap">
       <div className="flex min-w-0 items-center gap-2">
@@ -175,10 +177,12 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     if (!issueView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
     } else if (!issueView && selectedRound === undefined) {
+      if (lastScrollConversation.current === id && latestIsSpeech && !followLatest.current) return;
+      lastScrollConversation.current = id;
       followLatest.current = true;
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [count, id, issueView, selectedMessage, selectedRound]);
+  }, [count, id, issueView, latestIsSpeech, selectedMessage, selectedRound]);
   useEffect(() => {
     const scroll = messageScroll.current;
     const content = bottom.current?.parentElement;
@@ -203,6 +207,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const agentAvatars = new Map(agents.data?.map(agent => [agent.id, agent.avatar]));
   const messagesById = new Map(messages.map(message => [message.id, message]));
   const runsByMessage = new Map<string, Run[]>();
+  const runInputs = new Set(q.data.runs.map(run => run.first_message_id));
   for (const run of q.data.runs) {
     const result = run.result_message_id ? messagesById.get(run.result_message_id) : undefined;
     const messageId = result?.author_role === 'agent' ? result.id : run.first_message_id;
@@ -211,7 +216,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
     else runsByMessage.set(messageId, [run]);
   }
   const recentMessages = [...messages].reverse();
-  const lastSent = recentMessages.find(message => message.author_role === 'user' && message.author_user_id === sender);
+  const lastSent = recentMessages.find(message => message.source !== 'voice' && message.author_role === 'user' && message.author_user_id === sender);
   const initialTargets = lastSent?.to_agent_ids ?? (x.parent_agent_id ? [x.parent_agent_id] : undefined);
   const availableAgents = (agents.data ?? []).filter(agent => x.user_id === sender ? canUse(agent) : agent.user_id === x.user_id || canUseInNamespace(agent)).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
   const meta = t(`nest.${x.mode}`);
@@ -304,6 +309,11 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
           {!header && issueProperties && <CompactIssueProperties {...issueProperties} />}
         </IssuePanel> : messages.map(message => {
           const runs = runsByMessage.get(message.id) ?? [];
+          // A handoff is the native task input, available in Run details.
+          // Its spoken counterpart has its own independent transcript.
+          const startingRound = x.parent_conversation_id && q.data.rounds.find(round => round.start_message_seq === message.seq);
+          if (message.source === 'voice_task' && !runs.length && runInputs.has(message.id)
+              && !startingRound && !message.agent_errors && selectedMessage !== message.id) return null;
           const resultRuns = runs.filter(run => message.author_role === 'agent' && run.result_message_id === message.id);
           const authorId = message.author_agent_id || message.author_user_id || '';
           const authorName =
@@ -314,10 +324,16 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
             inline={inline} messages={messages} round={selectedRound} onOpenFile={openFiles} conversation={x} canManage={canManage} />;
           return <div id={`message-${message.id}`} key={message.id} className={cn("grid min-w-0 grid-cols-1 gap-2 rounded-xl",
             message.id === selectedMessage && "outline outline-2 outline-offset-4 outline-ring")}>
-            {x.parent_conversation_id && q.data.rounds.filter(round => round.start_message_seq === message.seq).map(round => <RoundStatus key={round.seq} round={round} />)}
-            <MessageView m={message} authorName={authorName} avatar={agentAvatars.get(authorId)} runDetails={resultRuns.map(run => runDetails(run, true))}
+            {startingRound && <RoundStatus round={startingRound} />}
+            {message.source === 'voice_task' ? <>
+              {(!runInputs.has(message.id) || selectedMessage === message.id) && <details className="text-sm text-muted-foreground">
+                <summary className="cursor-pointer">{t('voice.task')}</summary>
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+              </details>}
+              <MessageErrors message={message} agentNames={agentNames} />
+            </> : <MessageView m={message} authorName={authorName} avatar={agentAvatars.get(authorId)} runDetails={resultRuns.map(run => runDetails(run, true))}
               isRunResult={resultRuns.length > 0} onOpenFile={openFiles} spacious={!!header}
-              ownMessage={!!sender && message.author_user_id === sender} memberNames={memberNames} agentNames={agentNames} />
+              ownMessage={!!sender && message.author_user_id === sender} memberNames={memberNames} agentNames={agentNames} />}
             {runs.filter(run => !resultRuns.includes(run)).map(run => runDetails(run, false))}
           </div>;
         })}
@@ -453,6 +469,9 @@ function MessageView({ m, authorName, avatar, runDetails, isRunResult, onOpenFil
   memberNames: Map<string, string>; agentNames: Map<string, string>;
 }) {
  const t = useT();
+ const mic = m.source === 'voice' && <span title={t('voice.transcript')} className="shrink-0 text-muted-foreground">
+   <Mic className="size-3.5" role="img" aria-label={t('voice.transcript')} />
+ </span>;
  const recipients = <MessageRecipients message={m} memberNames={memberNames} isRunResult={isRunResult} />;
  const errors = <MessageErrors message={m} agentNames={agentNames} />;
  if (m.author_role === 'child_conversation') {
@@ -472,8 +491,11 @@ function MessageView({ m, authorName, avatar, runDetails, isRunResult, onOpenFil
  }
  if (m.author_role === 'user') {
   return <div className={cn("grid min-w-0 max-w-[90%] grid-cols-1 gap-1", ownMessage ? "ml-auto justify-items-end" : "mr-auto justify-items-start",
-    spacious ? "sm:max-w-[78%]" : "sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id}>
-    <span className="max-w-full px-1 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+    spacious ? "sm:max-w-[78%]" : "sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id} data-voice-role={m.source === 'voice' ? m.author_role : undefined}>
+    <span className="inline-flex max-w-full items-center gap-1.5 px-1">
+      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+      {mic}
+    </span>
     <div className={cn("grid w-fit min-w-0 max-w-full grid-cols-1 gap-1.5 bg-muted px-4 leading-6",
       spacious ? "rounded-2xl py-3" : "rounded-xl py-2.5")}>
       {recipients}
@@ -483,16 +505,18 @@ function MessageView({ m, authorName, avatar, runDetails, isRunResult, onOpenFil
     </div>
   </div>;
  }
- return <div className="grid min-w-0 grid-cols-1 gap-2" title={fmtTime(m.created_at)} data-message-id={m.id}>
+ return <div className="grid min-w-0 grid-cols-1 gap-2" title={fmtTime(m.created_at)} data-message-id={m.id} data-voice-role={m.source === 'voice' ? m.author_role : undefined}>
   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span className="inline-flex min-w-0 max-w-full items-center gap-2">
       <AgentAvatar avatar={avatar} />
       <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+      {mic}
     </span>
     {runDetails}
   </div>
   {recipients}
-  <Markdown density={spacious ? 'document' : 'compact'}>{m.content}</Markdown>
+  {m.source === 'voice' ? <div className="whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{m.content}</div>
+    : <Markdown density={spacious ? 'document' : 'compact'}>{m.content}</Markdown>}
   <MessageFiles files={m.attachments} onOpen={onOpenFile} />
   {errors}
  </div>;

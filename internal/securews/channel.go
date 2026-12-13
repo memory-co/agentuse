@@ -147,6 +147,7 @@ type Authentication struct {
 }
 type AuthResult struct {
 	ManagedHarnesses bool   `json:"managed_harnesses,omitempty"`
+	VoiceHistory     bool   `json:"voice_history,omitempty"`
 	ProcessEvents    bool   `json:"process_events,omitempty"`
 	WorkspaceID      string `json:"workspace_id,omitempty"`
 	Type             string `json:"type"`

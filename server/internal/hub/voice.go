@@ -10,12 +10,14 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
 )
 
 type VoiceCall struct {
-	device *deviceConn
-	id     string
-	events chan protocol.Voice
+	device  *deviceConn
+	id      string
+	session string
+	events  chan protocol.Voice
 }
 
 func (h *Hub) voiceDevice(ctx context.Context, owner string, run sdk.Run) *deviceConn {
@@ -43,7 +45,7 @@ func (h *Hub) StartVoice(ctx context.Context, actor sdk.User, run sdk.Run) (*Voi
 	if c == nil {
 		return nil, errors.New("voice unavailable")
 	}
-	v := &VoiceCall{device: c, id: uuid.NewString(), events: make(chan protocol.Voice, 20)}
+	v := &VoiceCall{device: c, session: run.SessionID, id: uuid.NewString(), events: make(chan protocol.Voice, 20)}
 	if err := h.service.ConversationService.RegisterVoiceCall(ctx, v.id, actor, run, c.peer.Generation); err != nil {
 		return nil, err
 	}
@@ -71,13 +73,10 @@ func (h *Hub) deliverVoice(ctx context.Context, c *deviceConn, m protocol.Messag
 		return
 	}
 	v := *m.Voice
-	// Task binding belongs to the authenticated device, even after the
-	// browser is gone or the device has reconnected.
+	// Final speech and task binding survive browser disconnects.
 	switch v.Type {
-	case "voice.drained":
-		if err := h.service.ConversationService.FinishVoiceCall(ctx, m.ID, c.d.ID, c.peer.Generation); err != nil {
-			h.log.Printf("voice route cleanup: %v", err)
-		}
+	case "voice.transcript", "voice.drained":
+		h.commitVoiceEvent(ctx, c, m.ID, v)
 		return
 	case "voice.task":
 		dispatch, err := h.service.ConversationService.BindVoiceTask(ctx, m.ID, c.d.ID, c.peer.Generation, v)
@@ -95,7 +94,7 @@ func (h *Hub) deliverVoice(ctx context.Context, c *deviceConn, m protocol.Messag
 	}
 	call := value.(*VoiceCall)
 	out := call.events
-	// One producer per connection. Media and captions may be dropped.
+	// One producer per connection. Media may be dropped.
 	// Reserve the final slot exclusively for a terminal notification. If
 	// control frames back up, fail closed instead of leaving a live mic.
 	switch v.Type {
@@ -103,11 +102,6 @@ func (h *Hub) deliverVoice(ctx context.Context, c *deviceConn, m protocol.Messag
 		if !v.ValidMedia() || len(out) >= cap(out)-5 {
 			return
 		}
-	case "voice.transcript":
-		if len(out) >= cap(out)-2 {
-			return
-		}
-		v.Audio = nil
 	case "voice.task", "voice.ready", "voice.connecting", "voice.interrupted":
 		v.Audio = nil
 		if len(out) >= cap(out)-1 {
@@ -122,4 +116,39 @@ func (h *Hub) deliverVoice(ctx context.Context, c *deviceConn, m protocol.Messag
 		c.voiceCalls.Delete(m.ID)
 	}
 	out <- v
+}
+
+// Journal records share the normal event cursor and ACK format. Clients
+// predating voice_history only send subtitles while the call is live.
+func (h *Hub) commitVoiceEvent(ctx context.Context, c *deviceConn, id string, v protocol.Voice) {
+	if v.Seq == 0 && v.Type == "voice.transcript" {
+		active, ok := c.voiceCalls.Load(id)
+		if !ok || active.(*VoiceCall).session == "" {
+			return
+		}
+		v.SessionID = active.(*VoiceCall).session
+	}
+	var err error
+	if v.Type == "voice.drained" {
+		err = h.service.ConversationService.FinishVoiceCall(ctx, id, c.d.ID, c.peer.Generation)
+	} else {
+		err = h.service.ConversationService.RecordVoiceTranscript(ctx, id, c.d.ID, c.peer.Generation, v)
+	}
+	if err != nil {
+		h.log.Printf("voice journal %s: %v", v.Type, err)
+	}
+	if v.Seq <= 0 {
+		return
+	}
+	ack := protocol.Message{Type: protocol.TypeAck, ID: protocol.EventID(v.SessionID, v.Seq), Operation: v.Type, Status: protocol.AckOK}
+	if errors.Is(err, database.ErrNotFound) && v.Type == "voice.transcript" {
+		// A deleted conversation must not block all later device events.
+		ack.Status = protocol.AckUnknown
+	} else if err != nil {
+		ack.Status = protocol.AckError
+		ack.Error = "could not commit voice event"
+	}
+	if c.send(ctx, ack) != nil {
+		c.cancel()
+	}
 }

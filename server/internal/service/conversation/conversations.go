@@ -28,7 +28,7 @@ func (s *Service) insertMessage(ctx context.Context, tx *gorm.DB, conversationID
 	if err != nil {
 		return sdk.Message{}, err
 	}
-	return sdk.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: content, CreatedAt: now, ToAgentIDs: []string{}, ToUserIDs: []string{}, Attachments: []sdk.Attachment{}}, nil
+	return sdk.Message{Source: "text", WorkspaceID: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: content, CreatedAt: now, ToAgentIDs: []string{}, ToUserIDs: []string{}, Attachments: []sdk.Attachment{}}, nil
 }
 
 func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string) (sdk.Conversation, error) {
@@ -258,7 +258,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	}
 	var reply *sdk.Reply
 	if input != "" {
-		r, e := s.sendMessageTx(ctx, tx, u, v, sdk.MessageRequest{Prompt: input, ToAgentIDs: toAgentIDs, ToUserIDs: toUserIDs}, source, false)
+		r, e := s.sendMessageTx(ctx, tx, u, v, sdk.MessageRequest{Prompt: input, ToAgentIDs: toAgentIDs, ToUserIDs: toUserIDs}, source, messageOrigin{})
 		if e != nil {
 			return v, nil, e
 		}
@@ -315,7 +315,7 @@ func (s *Service) SendAgentMessage(ctx context.Context, source runservice.AgentS
 	}
 	r, err := s.sendMessageTx(ctx, tx, source.User, v, sdk.MessageRequest{
 		Prompt: input, ToAgentIDs: agents, ToUserIDs: users, AttachmentIDs: attachments, ReplyToMessageID: replyTo,
-	}, &source, false)
+	}, &source, messageOrigin{})
 	if err != nil {
 		return r, err
 	}
@@ -350,14 +350,21 @@ func (s *Service) sendMessage(ctx context.Context, u sdk.User, conversation stri
 	if err != nil {
 		return sdk.Reply{}, err
 	}
-	out, err := s.sendMessageTx(ctx, tx, u, ss, req, nil, false)
+	out, err := s.sendMessageTx(ctx, tx, u, ss, req, nil, messageOrigin{})
 	if err != nil {
 		return out, err
 	}
 	return out, tx.Commit().Error
 }
 
-func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, req sdk.MessageRequest, source *runservice.AgentSource, itemComment bool) (sdk.Reply, error) {
+// Origin is trusted metadata supplied by the service, never by a message request.
+type messageOrigin struct {
+	itemComment              bool
+	voiceCallID, voiceItemID string
+}
+
+func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss sdk.Conversation, req sdk.MessageRequest, source *runservice.AgentSource, origin messageOrigin) (sdk.Reply, error) {
+	itemComment := origin.itemComment
 	input, attachmentIDs, replyToMessageID := req.Prompt, req.AttachmentIDs, req.ReplyToMessageID
 	if !utf8.ValidString(input) || (strings.TrimSpace(input) == "" && len(attachmentIDs) == 0) {
 		return sdk.Reply{}, fmt.Errorf("message text or attachments required")
@@ -414,10 +421,18 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	}
 	agentJSON, _ := json.Marshal(toAgentIDs)
 	userJSON, _ := json.Marshal(toUserIDs)
-	if err = tx.Model(&models.Message{}).Where("id=?", m.ID).Updates(map[string]any{
+	fields := map[string]any{
 		"author_user_id": u.ID, "to_agent_ids": string(agentJSON), "to_user_ids": string(userJSON),
 		"attachments": string(mustAttachmentJSON(files)), "reply_to_message_id": optionalID(replyToMessageID),
-	}).Error; err != nil {
+	}
+	if origin.voiceCallID != "" {
+		m.Source, m.VoiceCallID, m.VoiceItemID = "voice", origin.voiceCallID, origin.voiceItemID
+		if len(toAgentIDs) > 0 {
+			m.Source = "voice_task"
+		}
+		fields["source"], fields["voice_call_id"], fields["voice_item_id"] = m.Source, m.VoiceCallID, m.VoiceItemID
+	}
+	if err = tx.Model(&models.Message{}).Where("id=?", m.ID).Updates(fields).Error; err != nil {
 		return sdk.Reply{}, err
 	}
 	m.AuthorUserID, m.ToAgentIDs, m.ToUserIDs, m.Attachments = u.ID, toAgentIDs, toUserIDs, files
@@ -461,6 +476,11 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 		if err := s.setAgentAuthor(ctx, tx, &m, source); err != nil {
 			return sdk.Reply{}, err
 		}
+	}
+	// The native handoff is an execution input. Only utterances and Run
+	// results should generate activity notifications.
+	if m.Source == "voice_task" {
+		return out, nil
 	}
 	if err := s.recordInboxMessage(ctx, tx, ss, m); err != nil {
 		return sdk.Reply{}, err

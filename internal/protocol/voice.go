@@ -7,6 +7,8 @@ const VoiceCapability = "voice-pcm24-v2"
 const VoiceBytes = 960 // 20 ms of little-endian PCM16, mono, 24 kHz
 
 type Voice struct {
+	// End offset of the final transcript in the session journal. Zero for live media.
+	Seq            int64  `json:"seq,omitempty"`
 	Type           string `json:"type"`
 	CallID         string `json:"call_id,omitempty"`
 	ConversationID string `json:"conversation_id,omitempty"`

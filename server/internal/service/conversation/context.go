@@ -41,6 +41,7 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 		return out, err
 	}
 	messages, err := readMessages(messageQuery(ctx, tx, conversation).Where("seq>? AND seq<?", after, current).
+		Where("messages.source<>?", "voice_task").
 		Where("NOT EXISTS(SELECT 1 FROM runs r WHERE r.result_message_id=messages.id AND r.device_id=? AND r.session_id=?)", device, localSession))
 	if err != nil {
 		return out, err

@@ -8,6 +8,18 @@ Server 对话接口统一使用 `/apis/agentuse.net/v1/namespaces/{namespace}/co
 
 [会话服务设计](../platform/conversationService/readme.md)说明系统拓扑、消息、轮次和父子协作。[执行服务设计](../platform/runService/readme.md)说明派发、受理和 Run 数据表。
 
+## 语音消息
+
+对话快照的 `messages` 同时返回文字和通话转写，按 `seq` 排列。双方的正式转写会保存到对话，工作区成员可见。音频不保存。
+
+| `source` | 含义 | 展示方式 |
+|---|---|---|
+| `text` | 普通文字及 Run 结果 | 原有消息样式 |
+| `voice` | 用户或智能体的一段最终转写 | 按作者展示，标记麦克风 |
+| `voice_task` | 语音模型交给执行器的任务输入 | 通过 Run 的输入详情查看 |
+
+`voice_call_id` 标识一次通话，`voice_item_id` 标识通话中的一条记录。两者由服务端填写。相同的文字可以是不同发言，请使用消息 ID 区分。
+
 ## HTTP 接口
 
 下表路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。

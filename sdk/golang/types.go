@@ -213,6 +213,9 @@ type Conversation struct {
 }
 
 type Message struct {
+	Source               string                  `json:"source,omitempty" enum:"text,voice,voice_task"`
+	VoiceCallID          string                  `json:"voice_call_id,omitempty"`
+	VoiceItemID          string                  `json:"voice_item_id,omitempty"`
 	WorkspaceID          string                  `json:"workspace_id,omitempty"`
 	AgentErrors          map[string]MessageError `json:"agent_errors,omitempty"`
 	AuthorConversationID string                  `json:"author_conversation_id,omitempty"`

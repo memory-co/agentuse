@@ -37,6 +37,7 @@ var errEndpointProtocol = errors.New("client/server protocol upgrade required")
 type endpointConnection struct {
 	voiceRetries     map[string]time.Time // only used by the event flusher
 	voiceSessions    sync.Map             // active media sessions and their native handoffs
+	voiceHistory     bool
 	processEvents    bool
 	cfg              Config
 	log              *log.Logger
@@ -166,6 +167,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	}
 	conn := channel.WS
 	d.processEvents = result.ProcessEvents
+	d.voiceHistory = result.VoiceHistory
 	peer, e := securews.VerifyDevice(d.cfg.Credentials.CA, d.cfg.Credentials.Certificate, time.Now())
 	if e != nil {
 		return errEndpointCredential
@@ -349,7 +351,9 @@ func (d *endpointConnection) session(ctx context.Context) error {
 			if !strings.HasPrefix(m.ID, "e:") {
 				return fmt.Errorf("unexpected ACK %s", m.ID)
 			}
-			if m.Status != protocol.AckOK {
+			if m.Status == protocol.AckUnknown && m.Operation == "voice.transcript" {
+				d.log.Printf("discarding transcript for expired voice route %s", m.ID)
+			} else if m.Status != protocol.AckOK {
 				return fmt.Errorf("server rejected event %s: %s", m.ID, m.Error)
 			}
 			if err = d.ackEventID(m.ID); err != nil {
@@ -865,6 +869,27 @@ func (d *endpointConnection) flushSessionEvents(ctx context.Context, m session.S
 			ConversationID: m.ConversationID, AgentID: m.AgentID, AgentVersionID: m.AgentVersionID,
 			SessionID: m.ID, Harness: m.Harness, Revision: reportedHarnessRevision(m), Seq: offset + int64(len(line)),
 			Event: json.RawMessage(line[:len(line)-1]),
+		}
+		if event.Type == "log" && d.voiceHistory && (event.Topic == "voice.transcript" || event.Topic == "voice.drained") {
+			v := protocol.Voice{Type: event.Topic, SessionID: m.ID, Seq: envelope.Seq}
+			var id string
+			if json.Unmarshal(event.Data["call_id"], &id) != nil || uuid.Validate(id) != nil {
+				offset = envelope.Seq
+				continue
+			}
+			if event.Topic == "voice.transcript" {
+				if json.Unmarshal(event.Data["role"], &v.Role) != nil || (v.Role != "user" && v.Role != "assistant") ||
+					json.Unmarshal(event.Data["text"], &v.Text) != nil || strings.TrimSpace(v.Text) == "" || len(v.Text) > 256<<10 {
+					offset = envelope.Seq
+					continue
+				}
+			}
+			// Serialize final speech with accepted/result. Only the server's
+			// commit ACK may advance past this record, including after hangup.
+			d.mu.Lock()
+			d.streamPending[m.ID] = envelope.Seq
+			d.mu.Unlock()
+			return d.send(ctx, protocol.VoiceFrame(id, v))
 		}
 		if event.Type == "log" && event.Topic == "voice.drained" {
 			var id string

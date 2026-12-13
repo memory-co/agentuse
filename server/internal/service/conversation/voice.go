@@ -3,6 +3,9 @@ package conversation
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -12,6 +15,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
 
 // RegisterVoiceCall pins the browser-authorized source before starting media.
@@ -29,6 +33,90 @@ func (s *Service) FinishVoiceCall(ctx context.Context, id, device string, genera
 	return s.DB.WithContext(ctx).Where("workspace_id=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Delete(&models.ConversationVoiceCall{}).Error
 }
 
+type voiceRoute struct {
+	call         models.ConversationVoiceCall
+	actor        agentuse.User
+	source       agentuse.Run
+	conversation agentuse.Conversation
+}
+
+func (s *Service) voiceRoute(ctx context.Context, tx *gorm.DB, id, device string, generation int64, session string) (voiceRoute, error) {
+	var route voiceRoute
+	call := &route.call
+	if err := tx.Where("workspace_id=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Take(call).Error; err != nil {
+		return route, database.RecordError(err)
+	}
+	var actor agentuse.User
+	if err := database.WorkspaceUsers(ctx, tx).Where("u.id=?", call.UserID).Take(&actor).Error; err != nil {
+		return route, database.RecordError(err)
+	}
+	source, err := s.RunService.RunIn(ctx, tx, call.ConversationID, call.SourceRunID)
+	if err != nil {
+		return route, err
+	}
+	if source.DeviceID != device || source.SessionID != session || source.Status != "completed" {
+		return route, ErrConversationScope
+	}
+	c, err := s.lookupConversation(ctx, tx, actor, source.ConversationID, true)
+	if err != nil {
+		return route, err
+	}
+	if c.UserID != actor.ID {
+		return route, ErrConversationOwner
+	}
+
+	route.actor, route.source, route.conversation = actor, source, c
+	return route, nil
+}
+
+// RecordVoiceTranscript commits one final utterance without dispatching an input.
+// The immutable journal offset identifies retransmissions, even for identical speech.
+func (s *Service) RecordVoiceTranscript(ctx context.Context, id, device string, generation int64, v protocol.Voice) error {
+	if uuid.Validate(id) != nil || v.Seq < 0 || v.SessionID == "" || (v.Role != "user" && v.Role != "assistant") || len(v.Text) > 256<<10 || !utf8.ValidString(v.Text) || strings.TrimSpace(v.Text) == "" {
+		return ErrConversationScope
+	}
+	item := strconv.FormatInt(v.Seq, 10)
+	// Older clients only send live frames.
+	if v.Seq == 0 {
+		item = uuid.NewString()
+	}
+	var changed string
+	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
+		route, err := s.voiceRoute(ctx, tx, id, device, generation, v.SessionID)
+		if err != nil {
+			return err
+		}
+		var author *runservice.AgentSource
+		role := agentuse.RoleUserMsg
+		if v.Role == "assistant" {
+			author = &runservice.AgentSource{AgentID: route.source.AgentID, AgentVersionID: route.source.AgentVersionID}
+			role = agentuse.RoleAgentMsg
+		}
+		var existing models.Message
+		q := tx.Select("author_role", "content").Where("conversation_id=? AND voice_call_id=? AND voice_item_id=?", route.conversation.ID, id, item).Limit(1).Find(&existing)
+		if q.Error != nil {
+			return q.Error
+		}
+		if q.RowsAffected > 0 {
+			if existing.AuthorRole != role || string(existing.Content) != v.Text {
+				return ErrConversationScope
+			}
+			return nil
+		}
+		_, err = s.sendMessageTx(ctx, tx, route.actor, route.conversation, agentuse.MessageRequest{Prompt: v.Text}, author,
+			messageOrigin{voiceCallID: id, voiceItemID: item})
+		if err != nil {
+			return err
+		}
+		changed = route.conversation.ID
+		return nil
+	})
+	if err == nil && changed != "" {
+		s.NotifyConversation(ctx, changed)
+	}
+	return err
+}
+
 // BindVoiceTask freezes the dispatch and its idempotency key together.
 // The native task has already been submitted, including on replay.
 func (s *Service) BindVoiceTask(ctx context.Context, id, device string, generation int64, task protocol.Voice) (protocol.ConversationMessage, error) {
@@ -38,28 +126,11 @@ func (s *Service) BindVoiceTask(ctx context.Context, id, device string, generati
 	}
 	created := false
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		var call models.ConversationVoiceCall
-		if err := tx.Where("workspace_id=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Take(&call).Error; err != nil {
-			return database.RecordError(err)
-		}
-		var actor agentuse.User
-		if err := database.WorkspaceUsers(ctx, tx).Where("u.id=?", call.UserID).Take(&actor).Error; err != nil {
-			return database.RecordError(err)
-		}
-		source, err := s.RunService.RunIn(ctx, tx, call.ConversationID, call.SourceRunID)
+		route, err := s.voiceRoute(ctx, tx, id, device, generation, task.SessionID)
 		if err != nil {
 			return err
 		}
-		if source.DeviceID != device || source.SessionID != task.SessionID || source.Status != "completed" {
-			return ErrConversationScope
-		}
-		c, err := s.lookupConversation(ctx, tx, actor, source.ConversationID, true)
-		if err != nil {
-			return err
-		}
-		if c.UserID != actor.ID {
-			return ErrConversationOwner
-		}
+		call, actor, source, c := route.call, route.actor, route.source, route.conversation
 		var messages map[string]string
 		if err = json.Unmarshal([]byte(call.Messages), &messages); err != nil {
 			return err
@@ -78,7 +149,7 @@ func (s *Service) BindVoiceTask(ctx context.Context, id, device string, generati
 		}
 		reply, err := s.sendMessageTx(ctx, tx, actor, c, agentuse.MessageRequest{
 			Prompt: task.Text, ToAgentIDs: []string{source.AgentID},
-		}, nil, false)
+		}, nil, messageOrigin{voiceCallID: id, voiceItemID: task.InputID})
 		if err != nil {
 			return err
 		}

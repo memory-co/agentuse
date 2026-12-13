@@ -48,6 +48,20 @@ func migrations() []*gormigrate.Migration {
 			return m.CreateTable(&models.ConversationVoiceCall{})
 		}},
 		{ID: "0007_device_harness_usage", Migrate: addHarnessColumns("Usage", "UsageUpdatedAt")},
+		{ID: "0008_voice_messages", Migrate: func(db *gorm.DB) error {
+			m, msg := db.Migrator(), &models.Message{}
+			for _, col := range []string{"Source", "VoiceCallID", "VoiceItemID"} {
+				if !m.HasColumn(msg, col) {
+					if err := m.AddColumn(msg, col); err != nil {
+						return err
+					}
+				}
+			}
+			if !m.HasIndex(msg, "messages_voice_item") {
+				return m.CreateIndex(msg, "messages_voice_item")
+			}
+			return nil
+		}},
 	}
 }
 

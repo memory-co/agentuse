@@ -14,13 +14,21 @@ The server keeps conversations, messages, rounds, and reported execution records
 
 #### Voice calls and task delivery
 
-The browser uses the notification WebSocket. The server relays audio over the existing device WebSocket. Only the adapter on the device connects to the model via WebRTC. The browser checks availability on reconnect, relevant device changes and transitions to idle. Audio stays out of storage. A congested queue can drop audio and captions but reserves room for a terminal event.
+The browser uses the notification WebSocket. The server relays audio over the existing device WebSocket. Only the adapter on the device connects to the model via WebRTC. The browser checks availability on reconnect, relevant device changes and transitions to idle. Audio stays out of storage. A congested queue can drop audio frames but reserves room for a terminal event.
 
 The server verifies conversation and device ownership and pins the source to a completed Run. Hanging up releases media. Native work can still report through the [voice protocol](../../../harnessctl/README.md#22-voice--设备侧实时语音可选).
 
 1. The adapter records the call, input and Run IDs together in `accepted`. The Client replays `voice.task` from its durable cursor even after the browser disconnects.
 2. The server verifies workspace, device, credential generation and native session. It commits the message, frozen dispatch and input mapping together. A retry returns the same dispatch. Conflicting replays fail.
 3. The Client saves the association and reports through the ordinary Run pipeline. It advances the cursor after acknowledgement and never resubmits the native task. Processing `voice.drained` retires the temporary route. Deleting a conversation clears any remaining routes.
+
+#### Voice and text in one timeline
+
+The [Codex adapter](../../../harnessctl/harness/codex/lib/voice.py) journals each final user or assistant transcript from `transcript/done`. Audio and partial transcripts stay out of messages. When the server advertises `voice_history`, the [Client](../../../client/internal/service/run/server_connection.go) replays these records in journal order alongside task inputs. It waits for a commit acknowledgement before advancing past a transcript or the drain marker. Older clients only support live delivery.
+
+[conversationService](../../../server/internal/service/conversation/voice.go) validates the workspace, device, credential generation and native session. The call pins the user and the source Run pins the agent version. The unique pair `(voice_call_id, voice_item_id)` uses the journal end offset for speech and the native input UUID for tasks. Identical speech at different offsets stays distinct.
+
+Messages have source `text`, `voice` or `voice_task`. Speech has no dispatch targets and creates no Run. A native handoff has no shared transcript ID. Its input appears in Run details and does not generate an extra inbox notification. Both speakers appear in conversation sequence order, with the same workspace visibility and deletion rules as text. Draining the call clears temporary routing and retains message history.
 
 ### 2. Messages and rounds
 

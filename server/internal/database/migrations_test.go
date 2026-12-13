@@ -345,3 +345,39 @@ func TestDeviceHarnessProbeMigrations(t *testing.T) {
 		t.Fatal(row, err)
 	}
 }
+
+func TestVoiceMessageMigration(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	q := db.db
+	msg := models.Message{ID: "before", ConversationID: "chat", AuthorRole: "user", Seq: 1, Content: "hello"}
+	if err = q.Create(&msg).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err = q.Migrator().DropIndex(&msg, "messages_voice_item"); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"ALTER TABLE messages DROP COLUMN voice_call_id",
+		"ALTER TABLE messages DROP COLUMN voice_item_id",
+		"ALTER TABLE messages DROP COLUMN " + q.Statement.Quote("source"),
+		"DELETE FROM schema_migrations WHERE id='0008_voice_messages'",
+	} {
+		if err = q.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = migrate(q); err != nil {
+		t.Fatal(err)
+	}
+	var old models.Message
+	if err = q.Take(&old, "id=?", "before").Error; err != nil || old.Source != "text" || old.Content != "hello" || old.VoiceCallID != nil || old.VoiceItemID != nil {
+		t.Fatal(old, err)
+	}
+	if !q.Migrator().HasIndex(&msg, "messages_voice_item") {
+		t.Fatal("missing voice identity index")
+	}
+}

@@ -61,7 +61,7 @@ func valueOrZero[T any](p *T) T {
 }
 
 func (row messageRow) view() (sdk.Message, error) {
-	m := sdk.Message{WorkspaceID: row.WorkspaceID, ID: row.ID, ConversationID: row.ConversationID, Seq: row.Seq, AuthorRole: row.AuthorRole,
+	m := sdk.Message{Source: row.Source, VoiceCallID: valueOrZero(row.VoiceCallID), VoiceItemID: valueOrZero(row.VoiceItemID), WorkspaceID: row.WorkspaceID, ID: row.ID, ConversationID: row.ConversationID, Seq: row.Seq, AuthorRole: row.AuthorRole,
 		AuthorName: row.AuthorName, AuthorAgentID: valueOrZero(row.AuthorAgentID), AuthorUserID: valueOrZero(row.AuthorUserID),
 		AuthorAgentVersionID: valueOrZero(row.AuthorAgentVersionID), AuthorConversationID: valueOrZero(row.AuthorConversationID),
 		AuthorRoundSeq: valueOrZero(row.AuthorRoundSeq), ReplyToMessageID: valueOrZero(row.ReplyToMessageID),

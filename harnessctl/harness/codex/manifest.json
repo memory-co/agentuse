@@ -1,6 +1,6 @@
 {
   "name": "codex",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [

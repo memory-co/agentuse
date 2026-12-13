@@ -126,7 +126,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx = workspace.WithID(ctx, d.WorkspaceID)
-	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true, ManagedHarnesses: h.service.HarnessService.Files != nil}); err != nil {
+	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true, VoiceHistory: true, ManagedHarnesses: h.service.HarnessService.Files != nil}); err != nil {
 		return
 	}
 	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)

@@ -732,8 +732,11 @@ export interface Message {
   id: string;
   reply_to_message_id?: string;
   seq: number;
+  source?: "text" | "voice" | "voice_task";
   to_agent_ids: Array<string>;
   to_user_ids: Array<string>;
+  voice_call_id?: string;
+  voice_item_id?: string;
   workspace_id?: string;
 }
 

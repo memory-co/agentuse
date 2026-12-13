@@ -1,11 +1,13 @@
 package test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
+	"github.com/memory-co/agentuse/server/internal/database"
 )
 
 func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
@@ -30,6 +32,41 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 	id := uuid.NewString()
 	if err = svc.RegisterVoiceCall(ctx, id, u, source, 1); err != nil {
 		t.Fatal(err)
+	}
+	speech := protocol.Voice{Type: "voice.transcript", SessionID: "native", Role: "user", Seq: 100, Text: "check"}
+	if err = svc.RecordVoiceTranscript(ctx, id, "other", 1, speech); err == nil {
+		t.Fatal("foreign device")
+	}
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 2, speech); err == nil {
+		t.Fatal("wrong generation")
+	}
+	if err = svc.RecordVoiceTranscript(workspace.WithID(ctx, "other"), id, d.ID, 1, speech); err == nil {
+		t.Fatal("foreign workspace")
+	}
+	wrong := speech
+	wrong.SessionID = "other"
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, wrong); err == nil {
+		t.Fatal("foreign session")
+	}
+	for range 2 {
+		if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wrong = speech
+	wrong.Text = "modified"
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, wrong); err == nil {
+		t.Fatal("conflicting replay")
+	}
+	speech.Seq = 150
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.RunService.DispatchMessage(ctx, d); !errors.Is(err, database.ErrNotFound) {
+		t.Fatal("transcription dispatched", err)
+	}
+	if state, e := svc.GetConversation(ctx, u, c.ID); e != nil || state.Status != "idle" {
+		t.Fatal(state, e)
 	}
 	task := protocol.Voice{Type: "voice.task", SessionID: "native", RunID: uuid.NewString(), InputID: uuid.NewString(), Text: "check"}
 	if _, err = svc.BindVoiceTask(ctx, id, "other", 1, task); err == nil {
@@ -60,6 +97,10 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 	if err != nil || got.Output != "Checked" || got.Status != "completed" {
 		t.Fatal(got, err)
 	}
+	speech.Seq, speech.Role, speech.Text = 350, "assistant", "All done"
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err != nil {
+		t.Fatal(err)
+	}
 	task.Text = "conflict"
 	if _, err = svc.BindVoiceTask(ctx, id, d.ID, 1, task); err == nil {
 		t.Fatal("accepted conflicting replay")
@@ -71,6 +112,30 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 	}
 	if err = svc.FinishVoiceCall(ctx, id, d.ID, 1); err != nil {
 		t.Fatal(err)
+	}
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err == nil {
+		t.Fatal("accepted speech after drain")
+	}
+	history, err := svc.Messages(ctx, c.ID)
+	if err != nil || len(history) != 8 {
+		t.Fatal(history, err)
+	}
+	if history[0].Source != "text" || history[1].Source != "text" {
+		t.Fatal("lost text messages")
+	}
+	for _, msg := range history[2:4] {
+		if msg.Source != "voice" || msg.AuthorUserID != u.ID || msg.AuthorRole != "user" || msg.Content != "check" || len(msg.ToAgentIDs) != 0 || msg.VoiceCallID != id {
+			t.Fatal(msg)
+		}
+	}
+	if history[2].VoiceItemID != "100" || history[3].VoiceItemID != "150" {
+		t.Fatal("merged independent utterances")
+	}
+	if history[4].Source != "voice_task" || history[4].ID != first.MessageID || history[4].VoiceCallID != id || history[4].VoiceItemID != first.VoiceInputID || history[5].Content != "Checked" {
+		t.Fatal(history[4:6])
+	}
+	if msg := history[6]; msg.Source != "voice" || msg.AuthorRole != "agent" || msg.AuthorAgentID != a.ID || msg.AuthorAgentVersionID != source.AgentVersionID || msg.AuthorUserID != "" || msg.Content != "All done" || msg.VoiceCallID != id {
+		t.Fatal(msg)
 	}
 	if _, err = svc.BindVoiceTask(ctx, id, d.ID, 1, task); err == nil {
 		t.Fatal("accepted an input after drain")

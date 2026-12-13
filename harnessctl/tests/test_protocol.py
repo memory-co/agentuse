@@ -164,6 +164,13 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(self.call('codex', 'voice', 'stop', str(event), key).returncode, 0)
             self.assertEqual(self.voice_read(proc, 'closed')['call_id'], key)
             self.assertEqual(proc.wait(5), 0)
+            self.wait_log(event, 'voice.drained', call_id=key)
+            records = [e for e in self.events(event) if (e.get('data') or {}).get('call_id') == key
+                       and e.get('topic') in ('voice.transcript', 'voice.drained')]
+            self.assertEqual([e['topic'] for e in records],
+                             ['voice.transcript', 'voice.transcript', 'voice.drained'])
+            self.assertEqual([(e['data']['role'], e['data']['text']) for e in records[:2]],
+                             [('user', 'Seven plus five?'), ('assistant', 'Twelve')])
             first_id = key
         frames = [json.loads(line).get('frame', {}) for line in self.log.read_text().splitlines()]
         starts = [f['params'] for f in frames if f.get('method') == 'thread/realtime/start']

@@ -67,7 +67,7 @@ def address(events):
     return '\0harnessctl-' + str(os.getuid()) + '-' + digest
 
 
-def append_event(events, event_type, **fields):
+def append_event(events, event_type, *, durable=False, **fields):
     event = dict(type=event_type, ts=timestamp(), **fields)
     validate_event(event)
     line = json.dumps(event, ensure_ascii=False, allow_nan=False) + '\n'
@@ -83,11 +83,18 @@ def append_event(events, event_type, **fields):
             try:
                 out.write(line.encode('utf8'))
                 out.flush()
-                if event_type not in OPTIONAL_EVENTS:
+                if durable or event_type not in OPTIONAL_EVENTS:
                     os.fsync(out.fileno())
             except OSError:
                 out.truncate(offset)
                 raise
+
+
+def append_voice_record(events, topic, call_id, **data):
+    # These records drive the Client's acknowledged conversation cursor.
+    # Keep the log envelope compatible with existing session readers.
+    append_event(events, 'log', durable=True, topic=topic, message='', level='debug',
+                 data=dict(call_id=call_id, **data), run_id=None)
 
 
 def append_log(events, topic, message='', level='debug', data=None, run_id=None):

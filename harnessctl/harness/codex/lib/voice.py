@@ -7,7 +7,7 @@ import socket
 import sys
 import time
 
-from runtime import Rejected, address, identity
+from runtime import Rejected, address, append_voice_record, identity
 
 PREFIX = 'thread/realtime/'
 
@@ -182,7 +182,7 @@ class Call:
         else:
             self.publish('closed', reason=reason)
         self.disconnect()
-        self.runtime.log('voice.drained', call_id=self.id)
+        append_voice_record(self.runtime.events, 'voice.drained', self.id)
         self.runtime.voice = None
         self.runtime.last_activity = time.monotonic()
         if self.runtime.voice_handoffs:
@@ -246,7 +246,8 @@ class Call:
                 reserve(self, key, text)
         elif method == PREFIX + 'transcript/done':
             if params.get('role') in ('user', 'assistant') and isinstance(params.get('text'), str):
-                self.runtime.log('voice.transcript', call_id=self.id, role=params['role'], text=params['text'])
+                append_voice_record(self.runtime.events, 'voice.transcript', self.id,
+                                    role=params['role'], text=params['text'])
                 self.publish('transcript', role=params['role'], text=params['text'])
         elif not self.stopping and self.deadline:
             if method == PREFIX + 'started':

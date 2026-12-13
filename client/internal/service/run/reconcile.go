@@ -88,9 +88,10 @@ func (s *Service) pendingConversation(ctx context.Context, endpoint, conversatio
 		}
 		for _, line := range bytes.Split(source[cursor.Offset:], []byte{'\n'}) {
 			var event struct {
-				Type string `json:"type"`
+				Type  string `json:"type"`
+				Topic string `json:"topic"`
 			}
-			if len(line) > 0 && (json.Unmarshal(line, &event) != nil || event.Type != "log") {
+			if len(line) > 0 && (json.Unmarshal(line, &event) != nil || event.Type != "log" || event.Topic == "voice.transcript" || event.Topic == "voice.drained") {
 				return true, nil
 			}
 		}

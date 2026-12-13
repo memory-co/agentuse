@@ -738,8 +738,11 @@ type Message struct {
 	ID                   string                  `json:"id"`
 	ReplyToMessageID     *string                 `json:"reply_to_message_id,omitzero"`
 	Seq                  int64                   `json:"seq"`
+	Source               *string                 `json:"source,omitzero"`
 	ToAgentIDs           []string                `json:"to_agent_ids"`
 	ToUserIDs            []string                `json:"to_user_ids"`
+	VoiceCallID          *string                 `json:"voice_call_id,omitzero"`
+	VoiceItemID          *string                 `json:"voice_item_id,omitzero"`
 	WorkspaceID          *string                 `json:"workspace_id,omitzero"`
 }
 

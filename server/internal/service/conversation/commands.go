@@ -37,7 +37,7 @@ func (s *Service) SendItemCommentIn(ctx context.Context, tx *gorm.DB, user agent
 	if conversation.IssueID == 0 || conversation.ParentConversationID != "" {
 		return agentuse.Reply{}, ErrConversationScope
 	}
-	return s.sendMessageTx(ctx, tx, user, conversation, agentuse.MessageRequest{Prompt: body, ToAgentIDs: agents}, nil, true)
+	return s.sendMessageTx(ctx, tx, user, conversation, agentuse.MessageRequest{Prompt: body, ToAgentIDs: agents}, nil, messageOrigin{itemComment: true})
 }
 
 // ResumeDecision uses the pinned conversation binding and the normal delivery queue.
@@ -46,7 +46,7 @@ func (s *Service) ResumeDecision(ctx context.Context, tx *gorm.DB, u agentuse.Us
 	if err != nil {
 		return "", err
 	}
-	reply, err := s.sendMessageTx(ctx, tx, u, c, agentuse.MessageRequest{Prompt: text, ToAgentIDs: []string{r.AgentID}, ReplyToMessageID: r.FirstMessageID}, nil, false)
+	reply, err := s.sendMessageTx(ctx, tx, u, c, agentuse.MessageRequest{Prompt: text, ToAgentIDs: []string{r.AgentID}, ReplyToMessageID: r.FirstMessageID}, nil, messageOrigin{})
 	if err != nil {
 		return "", err
 	}

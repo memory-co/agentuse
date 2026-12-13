@@ -820,6 +820,9 @@ class _MessageOptional(TypedDict, total=False):
     author_round_seq: int
     author_user_id: str
     reply_to_message_id: str
+    source: Literal["text", "voice", "voice_task"]
+    voice_call_id: str
+    voice_item_id: str
     workspace_id: str
 
 class Message(_MessageOptional):

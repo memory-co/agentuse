@@ -196,7 +196,11 @@ func (d *endpointConnection) runVoice(connection, ctx context.Context, id string
 		case "voice.task":
 			// The durable accepted event is the only producer of voice.task.
 			continue
-		case "voice.ready", "voice.connecting", "voice.interrupted", "voice.transcript":
+		case "voice.transcript":
+			if d.voiceHistory {
+				continue
+			} // Only the journal may publish final speech.
+		case "voice.ready", "voice.connecting", "voice.interrupted":
 		case "voice.closed":
 			return nil
 		case "voice.error":

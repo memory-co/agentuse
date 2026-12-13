@@ -1,6 +1,6 @@
 # codex harnessctl 适配器
 
-> 当前实现为 harnessctl/3（包版本 0.5.3）。执行前先 init；send 不再接受配置参数，旧版命令协议不兼容。
+> 当前实现为 harnessctl/3（包版本 0.5.4）。执行前先 init；send 不再接受配置参数，旧版命令协议不兼容。
 
 本目录是完整独立分发包，入口仅加载本目录 lib/。依赖 Linux、Python 3.9+ 标准库以及已安装并配置认证的原生 codex，不依赖父目录、其他适配器或 AgentUse。
 
@@ -46,6 +46,8 @@ python3 -m pip install aiortc==1.17.2
 "$A" voice list
 "$A" voice stream /tmp/task.jsonl
 ```
+
+Codex 适配器将双方的最终转写和通话结束标记分别以 `voice.transcript`、`voice.drained` 写入事件文件并同步落盘。Client 按事件位置补送转写。通话期间的音频和未完成的增量不写入对话。
 
 voice.task 表示原生委派已受理。`voice-pcm24-v2` 的受理记录包含 `voice_call_id`。Client 从日志按顺序补送任务关联，即使媒体已断开也可继续同步。只有一条待处理输入与原生委派匹配时才绑定该任务。挂断后继续从 events.jsonl 按 run_id 读取 result，后续文字会排队。恢复同一原生会话后若仍无法确认任务结果，会返回 failed 并说明执行结果未知。请先核对任务实际效果，避免重复执行。
 

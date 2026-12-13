@@ -5,7 +5,7 @@ import json
 import sys
 from fractions import Fraction
 
-from runtime import address, append_log
+from runtime import address, append_voice_record
 
 RATE = 24000
 SAMPLES = 480
@@ -173,5 +173,5 @@ def stream(events, relay_id=None):
         # If the media bridge failed before submitting the offer (e.g.
         # missing aiortc), there is no runtime Call to write this marker.
         if relay_id and not submitted.is_set():
-            append_log(events, 'voice.drained', data=dict(call_id=relay_id))
+            append_voice_record(events, 'voice.drained', relay_id)
     return 1

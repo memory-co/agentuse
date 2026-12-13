@@ -95,8 +95,9 @@ with sync_playwright() as p:
     page.evaluate('window.played = false')
     audible = False
     speak('Stop counting. What is two plus three?')
-    wait_for(lambda: any(m.get('role') == 'assistant' and re.search(r'\b(five|5)\b', m['text'], re.I)
-                         for m in messages))
+    wait_for(lambda: page.locator('[data-voice-role=user]').count() > 0)
+    wait_for(lambda: page.locator('[data-voice-role=agent]').filter(
+        has_text=re.compile(r'\b(five|5)\b', re.I)).count() > 0)
     wait_for(lambda: audible and page.evaluate('window.played'))
     speak("Ask Codex to run the terminal command P W D and report the current working directory.")
     wait_for(lambda: any(m["type"] == "voice.task" for m in messages))
@@ -106,5 +107,9 @@ with sync_playwright() as p:
     assert any(m['type'] == 'voice.interrupted' for m in messages)
     assert page.evaluate("testMic.stream.getAudioTracks()[0].readyState") == 'ended'
     assert len(sockets) == 1 and sockets[0].startswith(server.replace('http:', 'ws:') + '/'), sockets
+    assert not any(m['type'] == 'voice.transcript' for m in messages)
+    page.reload()
+    wait_for(lambda: page.locator('[data-voice-role=user]').count() > 0)
+    wait_for(lambda: page.locator('[data-voice-role=agent]').count() > 0)
     assert not rejected, rejected
     browser.close()

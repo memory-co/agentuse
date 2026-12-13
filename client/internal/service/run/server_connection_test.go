@@ -261,6 +261,8 @@ func TestVoiceOutboxReplaysWithoutMediaAndWaitsForReceipt(t *testing.T) {
 	line, _ := json.Marshal(map[string]string{"type": "accepted", "run_id": run, "input_id": input, "text": "hello", "voice_call_id": call})
 	line = append(line, '\n')
 	drained := []byte(`{"type":"log","topic":"voice.drained","data":{"call_id":"` + call + `"}}` + "\n")
+	transcript := []byte(`{"type":"log","topic":"voice.transcript","data":{"call_id":"` + call + `","role":"user","text":"hello"}}` + "\n")
+	line = append(transcript, line...)
 	if err = os.WriteFile(filepath.Join(dir, "events.jsonl"), append(line, drained...), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -281,15 +283,28 @@ func TestVoiceOutboxReplaysWithoutMediaAndWaitsForReceipt(t *testing.T) {
 			return protocol.Message{}
 		}
 	}
-	for range 2 {
+	for attempt := range 3 {
 		// Start a completely new connection without a media process. The first
 		// delivery response was lost before any local message receipt existed.
 		d, err = newConnection(cfg, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
+		d.voiceHistory = true
 		received = connectOutbox(t, ctx, d)
 		f := flush()
+		if attempt < 2 {
+			if f.ID != call || f.Voice == nil || f.Voice.Type != "voice.transcript" || f.Voice.Seq != int64(len(transcript)) || f.Voice.Role != "user" || f.Voice.Text != "hello" || f.Voice.SessionID != m.ID {
+				t.Fatalf("lost final transcript %+v", f)
+			}
+			if attempt == 0 { // Disconnect before ACK.
+				continue
+			}
+			if err = d.ackEventID(protocol.EventID(m.ID, f.Voice.Seq)); err != nil {
+				t.Fatal(err)
+			}
+			f = flush()
+		}
 		if f.ID != call || f.Voice == nil || f.Voice.Type != "voice.task" || f.Voice.InputID != input || f.Voice.RunID != run || f.Voice.SessionID != m.ID {
 			t.Fatalf("missing handoff %+v", f)
 		}
@@ -304,5 +319,11 @@ func TestVoiceOutboxReplaysWithoutMediaAndWaitsForReceipt(t *testing.T) {
 	}
 	if f = flush(); f.ID != call || f.Voice == nil || f.Voice.Type != "voice.drained" {
 		t.Fatalf("missing drain %+v", f)
+	}
+	if f.Voice.Seq != int64(len(line)+len(drained)) {
+		t.Fatal("drain was not ordered")
+	}
+	if err = d.ackEventID(protocol.EventID(m.ID, f.Voice.Seq)); err != nil {
+		t.Fatal(err)
 	}
 }

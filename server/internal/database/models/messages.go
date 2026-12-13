@@ -1,6 +1,9 @@
 package models
 
 type Message struct {
+	Source               string  `gorm:"size:16;not null;default:text"`
+	VoiceCallID          *string `gorm:"size:36;uniqueIndex:messages_voice_item,priority:1"`
+	VoiceItemID          *string `gorm:"size:64;uniqueIndex:messages_voice_item,priority:2"`
 	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
 	ID                   string  `gorm:"size:128;primaryKey"`
 	Seq                  int64   `gorm:"not null;uniqueIndex:messages_conversation,priority:2;index:messages_replies,priority:3"`

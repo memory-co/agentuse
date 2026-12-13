@@ -5233,8 +5233,12 @@ export interface components {
             reply_to_message_id?: string;
             /** Format: int64 */
             seq: number;
+            /** @enum {string} */
+            source?: "text" | "voice" | "voice_task";
             to_agent_ids: string[];
             to_user_ids: string[];
+            voice_call_id?: string;
+            voice_item_id?: string;
             workspace_id?: string;
         };
         MessageContext: {
