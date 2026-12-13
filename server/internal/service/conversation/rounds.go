@@ -190,7 +190,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		targets, _ := json.Marshal(recipients)
 		id := uuid.NewString()
 		now := s.Now().Unix()
-		text := fmt.Sprintf("Child conversation %q finished round %d. Review the results, questions, and failures against the child's original objective. Mark the child resolved if the objective is met. Send any follow-up for that same objective, and create a new child for an independent objective.", child.Title, r.Seq)
+		text := fmt.Sprintf("Child conversation %q finished round %d. Review the reported round against the full objective. Keep the child open for pending choices or remaining stages. Continue the same objective with send. Resolve only after final acceptance or an explicit stop.", child.Title, r.Seq)
 		err = tx.Create(&models.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: messageSeq, ConversationID: parent.ID,
 			AuthorRole: agentuse.RoleChildConversationMsg, AuthorConversationID: &childID, AuthorRoundSeq: &seq, ToAgentIDs: models.JSON(targets), Content: models.Text(text), CreatedAt: now}).Error
 		if err != nil {

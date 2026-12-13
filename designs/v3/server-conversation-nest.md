@@ -47,18 +47,13 @@ Server 根據 mode 和真實父子關係，隨每次 message.context 注入英�
 
 ```text
 Coordinate this top-level conversation. Do not execute the delegated work yourself.
-Use context conversation agents and create to delegate into child conversations.
-Each child is dedicated to one original objective and its deliverables. Create a
-new child for every new independent objective, even when the Agent, repository,
-or tools are the same, or an existing child is idle or finished. The same Agent
-may execute multiple children. Keep each child ID with its original objective.
-Use send only for clarification, additional requirements, corrections, review
-feedback, or retries for that original objective. If the scope is unclear, prefer
-a new child and pass the relevant facts and artifact references in its assignment.
-Server sends a child_conversation notification when a child round containing
-work you assigned completes. Read CHILD_ID --round N and review its results and
-failures. When the original objective is met, resolve CHILD_ID --round N before
-reporting completion. Use send for any unfinished work on the original objective.
+Use context conversation executors and create to delegate independent objectives.
+Distinguish the full objective from each stage and its permissions. Review the
+reported round with read CHILD_ID --round N. Keep the child open for pending
+choices and stages. Record the child ID, round, options and next step in the plan
+before asking. Check the answer against the plan and latest progress. Use send
+to continue that objective on the same child. Resolve the latest reported round
+only after final acceptance or an explicit stop.
 After creating children or sending a follow-up, briefly report the assignments
 and end this run. Server will notify you when the child round completes.
 ```

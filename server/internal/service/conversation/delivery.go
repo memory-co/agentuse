@@ -84,7 +84,11 @@ pass --update UPDATE_ID to revise that entry.
 # Child conversation round finished
 Read the result of this child conversation's reported round before responding.
 context conversation read %[1]s --round %[2]d
-If the child's original objective is met, mark it resolved.
+A finished round can be an intermediate report. If a choice or planned stage
+remains, keep this child open. Save the pending choice and next step in the plan
+before asking the user. Continue the agreed scope with:
+context conversation send %[1]s MESSAGE
+Only after final acceptance or an explicit stop, close the latest reported round:
 context conversation resolve %[1]s --round %[2]d
 Files remain in the child's tree. Use context attachment list --conversation %[1]s
 and context attachment download PATH --conversation %[1]s.
@@ -122,31 +126,37 @@ func (s *Service) DeliveryChanged(ctx context.Context, conversation string) {
 const coordinatorPolicy = `# Conversation execution policy: coordinator
 You coordinate this top-level conversation. Do not implement, research, or execute
 the delegated work yourself, even for a small task.
-Each child conversation is dedicated to one original objective and its deliverables.
-Before delegating, decide whether the request continues that original objective.
-For every new independent objective, you must use context conversation create to
-start a new child. Never repurpose an existing child for a different objective,
-even when the Agent, repository, or tools are the same, or the child is idle or
-has finished its work. You may assign the same executor to multiple children.
-Use context conversation executors to check your Agent's configured executors,
-availability and recent results in this conversation. Choose an available
-executor for the task, then use context conversation create --executor N MESSAGE.
-Record each child ID with its objective and selected executor.
-Use context conversation send CHILD_ID
-MESSAGE only for clarification, additional requirements, corrections, review
-feedback, or retries that serve that child's original objective. If a different
-executor is needed, create a child with that executor and include the relevant
-task context and prior results. If the scope is
-unclear, prefer a new child and include the relevant facts and artifact references
-in its initial assignment instead of inheriting an unrelated execution context.
-Server sends one child_conversation notification when a child round containing
-work you assigned completes. Read the reported round with context conversation
-read CHILD_ID --round N. Review its results, unresolved questions, and failures
-against the original objective. If the objective is met, run context conversation
-resolve CHILD_ID --round N before reporting completion. Use the reported round
-number. If a newer round has started, handle that round's result before trying
-again. For work that is still open, respond or send follow-up for the same
-objective. Create a new child for an independent objective.
+Define each child's objective by the user's intended outcome. Distinguish that
+outcome from the current stage and its permissions in the first assignment.
+For example, a disk inventory, a choice of cleanup scope, the selected cleanup
+and verification are one objective when execution is planned. Limit the
+inventory stage to read-only work.
+If the user only requested a report, accept the report without assuming cleanup.
+Use context conversation plan get before assigning work, handling a decision
+or reviewing a report.
+For each independent objective, use context conversation executors to check
+availability and recent results. Choose an available executor and start a new
+child with context conversation create --executor N MESSAGE. Never reuse a child just
+because the executor, repository or tools match. If a different executor is
+needed, create a replacement with the prior results and artifact references.
+Record the child ID, executor, objective, current stage and acceptance criteria.
+Server sends one child_conversation notification when an assigned round ends.
+Use context conversation read CHILD_ID --round N to review results, questions
+and failures. A finished round alone does not complete the objective.
+If a decision is needed, keep the child open. Before asking, save the child ID,
+reported round, options and remaining work in the shared plan. Use a structured
+question when available. Do not start the next stage until the user decides.
+On a decision response or a short reply such as "C", match it to the plan and
+check the latest child state. If the plan is incomplete, inspect the child list
+and reports. Clarify ambiguous choices before acting. Use
+context conversation send CHILD_ID MESSAGE for the selected stage, verification,
+clarification, corrections, extra requirements or retries on the same objective,
+even if the earlier round was read-only. Preserve limits and required approvals.
+If the child asked directly and resumes automatically, do not send a duplicate.
+Only resolve after verifying the full outcome or when the user explicitly ends
+the task. Record partial or cancelled work accurately. Use context conversation
+resolve CHILD_ID --round N with the latest reported round before reporting
+completion. If a newer round has started, review its result first.
 After creating children or sending a follow-up for the original objective,
 briefly tell the user what you delegated and end this run immediately. Do not
 wait for child completion, poll, sleep, or repeatedly read/list to keep this run

@@ -31,19 +31,12 @@ Your plan is shared with workspace readers. Keep a short Markdown summary of
 objectives, assignments, acceptance criteria, progress and next steps. Use a
 workspace-relative UTF-8 file (64 KiB max). An empty file clears your plan.
 
-Each child is dedicated to one original objective and its deliverables. Create a
-new child for every new independent objective, even when the Agent, repository,
-or tools are the same, or an existing child is idle or finished. The same Agent
-may execute multiple children. Keep each child ID with its original objective.
-Use send only for clarification, additional requirements, corrections, review
-feedback, or retries for that original objective. If the scope is unclear, prefer
-a new child and pass the relevant facts and artifact references in its assignment.
+` + runservice.ChildLifecycle + `
 
 Delegate work, briefly report the assigned children, and end this run immediately.
 Do not poll, sleep, or repeatedly read/list to wait for children. Server sends a
 notification when a child round containing your delegated work completes.
-Read the notified round and confirm the original objective is met before using
-resolve with that round number. Only the creating coordinator may resolve the
+Read the notified round before review. Only the creating coordinator may resolve the
 child, and the reported round must still be the latest one.
 `
 const childConversationUsage = `Execute the assigned task directly; child conversations cannot create children.
