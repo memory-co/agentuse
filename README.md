@@ -139,7 +139,7 @@ Server 支持通过 CLI 或管理页面进行[异步自升级](docs/server/upgra
 | [Server 文档](docs/server/README.md) · [CLI](docs/server/cli.md) | 启动服务、存储设置、管理员登录和用户管理 |
 | [Kubernetes 部署](docs/server/kubernetes.md) | 预构建镜像、原生 YAML、Helm、Ingress 和持久化 |
 | [Client 文档](docs/client/README.md) · [CLI](docs/client/cli.md) | 注册、启动、本机调试、远端会话和附件 |
-| [Conversation 协作](docs/server/conversations.md#模式与嵌套) | 单体/协作模式、跨 Client 子会话和消息回传 |
+| [Conversation 协作](docs/server/conversations.md#模式与嵌套) | 普通模式和协作模式、跨 Client 子会话和消息回传 |
 | [数据库配置与升级](docs/server/database.md) | 默认 SQLite、MySQL/PostgreSQL 配置、无 CGO 构建及版本迁移 |
 | [执行上下文](docs/client/context.md) | AI 使用 context 查询执行状态、读写文件；人类选择或进入 run |
 | [Server API](docs/server/api.md) · [Client API](docs/client/api.md) | 鉴权、接口索引、请求示例和在线交互文档入口 |

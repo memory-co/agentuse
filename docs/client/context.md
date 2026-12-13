@@ -198,7 +198,7 @@ create/send 有 Agent 輸入時會返回 round.seq；空對話、備註、上傳
 
 協調者派發或補充子任務後，簡短告知使用者已委派的工作並立即結束當前 run。context 不提供 wait；不要輪詢、sleep 或反覆 read/list 等待。Server 的子輪次完成通知會再次觸發協調者，再讀取通知指定的輪次。
 
-單體根對話沒有協作管理命令。context conversation help 按當前能力顯示幫助。父側故障不回滾子結果，Server 會補送每輪唯一通知；輪次上的 parent_delivery=delivered 僅指父消息已保存，不表示已處理。
+普通模式下的根對話沒有協作管理命令。context conversation help 按當前能力顯示幫助。父側故障不回滾子結果，Server 會補送每輪唯一通知；輪次上的 parent_delivery=delivered 僅指父消息已保存，不表示已處理。
 
 各對話文件樹獨立。協調者用 `context attachment list/download --conversation CHILD_ID` 讀子產物，子 Agent 用 `--conversation parent` 讀父輸入。跨對話文件下載到 `workspace/.context/conversations/ID/`；上傳仍僅限當前對話，不支持跨分支讀取。
 

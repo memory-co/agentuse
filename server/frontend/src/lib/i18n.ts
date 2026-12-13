@@ -312,7 +312,7 @@ const zh = {
 
   'nest.parentTarget': '回传父会话',
   'nest.mode': '会话模式',
-  'nest.single': '单体模式',
+  'nest.single': '普通模式',
   'nest.collaborative': '协作模式',
   'nest.singleHint': '智能体在当前会话中直接完成任务。',
   'nest.collaborativeHint': '智能体将任务拆成子会话，协调执行并汇总结果。',
@@ -455,7 +455,7 @@ const zh = {
   'agents.history': '历史版本',
   'agents.useVersion': '载入此版本配置',
   'agents.manager': '管理者', 'agents.managerHint': '在协作模式的主对话中负责协调。',
-  'agents.executors': '执行者', 'agents.executorsHint': '单体模式从这里随机选择。协作模式由管理者为每个子对话选择。',
+  'agents.executors': '执行者', 'agents.executorsHint': '普通模式从这里随机选择。协作模式由管理者为每个子对话选择。',
   'agents.addExecutor': '添加执行者', 'agents.removeExecutor': '移除执行者',
   'agents.optionalModel': '选择或输入模型 ID（可选）',
   'agents.modelList': '查看可选模型',
