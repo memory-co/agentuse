@@ -165,10 +165,11 @@ export async function sendConversationMessage(queryClient: QueryClient, conversa
   targets: string[];
   users: string[];
   attachmentIds: string[];
+  createItem?: boolean;
 }) {
   await apiData(api.POST('/api/conversations/{id}/messages', {
     params: { path: { id: conversation.id } },
-    body: { prompt: input.prompt, to_agent_ids: input.targets, to_user_ids: input.users, attachment_ids: input.attachmentIds },
+    body: { prompt: input.prompt, to_agent_ids: input.targets, to_user_ids: input.users, attachment_ids: input.attachmentIds, create_item: input.createItem },
   }));
   invalidateConversation(queryClient, conversation);
 }

@@ -1,6 +1,6 @@
 {
   "name": "codex",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [
@@ -24,6 +24,7 @@
     "status",
     "reply",
     "models",
+    "usage",
     "voice"
   ],
   "stdin": [

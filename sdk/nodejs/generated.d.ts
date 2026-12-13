@@ -415,6 +415,8 @@ export interface DeviceHarness {
   harness_revision: string;
   scope: "private" | "namespace";
   updated_at: number;
+  usage?: HarnessUsage;
+  usage_updated_at?: number;
   user_id: string;
   version: string;
 }
@@ -525,6 +527,13 @@ export interface Harness {
   owner_id?: string;
 }
 
+export interface HarnessLimit {
+  group?: string;
+  name: string;
+  remaining_percent: number;
+  resets_at?: string;
+}
+
 export interface HarnessPackage {
   id: string;
   name: string;
@@ -545,6 +554,10 @@ export interface HarnessPackageVersion {
 
 export interface HarnessScopeBody {
   scope: "private" | "namespace";
+}
+
+export interface HarnessUsage {
+  limits: Array<HarnessLimit>;
 }
 
 export interface InboxEntry {
@@ -735,6 +748,7 @@ export interface MessageError {
 
 export interface MessageRequest {
   attachment_ids?: Array<string> | null;
+  create_item?: boolean;
   prompt?: string;
   reply_to_message_id?: string;
   to_agent_ids?: Array<string> | null;
@@ -1155,7 +1169,7 @@ export declare class API {
   createDevice(options?: { body?: CreateDeviceRequest }): Promise<Device>;
   /** 添加设备本机 HTTP 端口 */
   createDevicePort(options: { id: string; body: DevicePortRequest }): Promise<DevicePort>;
-  /** 创建条目，可绑定已有会话 */
+  /** 创建条目。获用户指定的运行仅可创建并绑定当前会话 */
   createIssue(options: { body: CreateIssueRequest }): Promise<IssueDetail>;
   /** 发布条目评论并可在绑定对话中调用智能体 */
   createItemComment(options: { issue_id: string; body: CreateItemCommentRequest }): Promise<IssueUpdate>;
@@ -1302,7 +1316,7 @@ export declare class API {
   /** 分页读取条目正文历史 */
   listIssueVersions(options: { before?: number; issue_id: string }): Promise<IssueVersionPage>;
   /** 分页读取条目 */
-  listIssues(options?: { before?: number; scope?: string; status?: string; filters?: string; created_by?: string; follower?: string; match_any_person?: boolean }): Promise<IssuePage>;
+  listIssues(options?: { before?: number; scope?: string; status?: string; search?: string; unbound?: boolean; filters?: string; created_by?: string; follower?: string; match_any_person?: boolean }): Promise<IssuePage>;
   /** 读取条目的创建人和关注人 */
   listItemFollowers(options: { issue_id: string }): Promise<ItemFollowers>;
   /** 读取我关注的条目动态 */

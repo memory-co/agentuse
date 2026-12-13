@@ -43,3 +43,44 @@ printf '%s' "$RESULT"
 		}
 	}
 }
+
+func TestAdapterUsage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	a := Adapter{Path: filepath.Join(t.TempDir(), "harnessctl")}
+	script := `#!/bin/sh
+[ "$#" = 1 ] && [ "$1" = usage ] && [ -z "$AGENTUSE_TOKEN$AGENTUSE_CONTEXT$AGENTUSE_RUN" ] || exit 1
+printf '%s' "$RESULT"
+`
+	if err := os.WriteFile(a.Path, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"AGENTUSE_TOKEN", "AGENTUSE_CONTEXT", "AGENTUSE_RUN"} {
+		t.Setenv(key, "private")
+	}
+	ctx := t.Context()
+	t.Setenv("RESULT", `{"limits":[{"name":"quota","remaining_percent":0}]}`)
+	if _, err := a.Usage(ctx); err == nil {
+		t.Fatal("queried an unsupported adapter")
+	}
+	a.Manifest.Commands = []string{"usage"}
+	u, err := a.Usage(ctx)
+	if err != nil || len(u.Limits) != 1 || *u.Limits[0].RemainingPercent != 0 {
+		t.Fatal(u, err)
+	}
+	for _, bad := range []string{
+		"{}",
+		`{"limits":null}`,
+		`{"limits":[{"name":"limit"}]}`,
+		`{"limits":[{"name":"limit","remaining_percent":101}]}`,
+		`{"limits":[{"name":"limit","remaining_percent":-0.1}]}`,
+		`{"limits":[{"name":" ","remaining_percent":10}]}`,
+		`{"limits":[{"name":"limit","remaining_percent":20,"resets_at":"later"}]}`,
+	} {
+		t.Setenv("RESULT", bad)
+		if u, err := a.Usage(ctx); err == nil || u != nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}

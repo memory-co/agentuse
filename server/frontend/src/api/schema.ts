@@ -1379,7 +1379,10 @@ export interface paths {
         /** 分页读取条目 */
         get: operations["list-issues"];
         put?: never;
-        /** 创建条目，可绑定已有会话 */
+        /**
+         * 创建条目。获用户指定的运行仅可创建并绑定当前会话
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
+         */
         post: operations["create-issue"];
         delete?: never;
         options?: never;
@@ -3601,8 +3604,8 @@ export interface paths {
         get: operations["workspace-list-issues"];
         put?: never;
         /**
-         * 创建条目，可绑定已有会话
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * 创建条目。获用户指定的运行仅可创建并绑定当前会话
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
          */
         post: operations["workspace-create-issue"];
         delete?: never;
@@ -4871,6 +4874,12 @@ export interface components {
             scope: "private" | "namespace";
             /** Format: int64 */
             updated_at: number;
+            usage?: components["schemas"]["HarnessUsage"];
+            /**
+             * Format: int64
+             * @description 上次成功读取账号额度的 Unix 时间（秒）
+             */
+            usage_updated_at?: number;
             user_id: string;
             version: string;
         };
@@ -4992,6 +5001,14 @@ export interface components {
             name: string;
             owner_id?: string;
         };
+        HarnessLimit: {
+            group?: string;
+            name: string;
+            /** Format: double */
+            remaining_percent: number;
+            /** Format: date-time */
+            resets_at?: string;
+        };
         HarnessPackage: {
             id: string;
             name: string;
@@ -5016,6 +5033,9 @@ export interface components {
              * @enum {string}
              */
             scope: "private" | "namespace";
+        };
+        HarnessUsage: {
+            limits: components["schemas"]["HarnessLimit"][];
         };
         InboxEntry: {
             conversation: components["schemas"]["Conversation"];
@@ -5227,6 +5247,8 @@ export interface components {
         MessageRequest: {
             /** @description 本条消息选定的同会话附件 ID；省略或空数组表示没有附件 */
             attachment_ids?: string[] | null;
+            /** @description 明确授权唯一收件智能体在本次运行中创建条目并绑定当前未关联的会话 */
+            create_item?: boolean;
             /** @description 消息文本；两组收件人均省略时只保存备注 */
             prompt?: string;
             /** @description 回复同一 conversation 中已有的消息 */
@@ -14051,8 +14073,12 @@ export interface operations {
                 match_any_person?: boolean;
                 /** @description all, mine, participating（本人创建或关注） */
                 scope?: string;
+                /** @description 按标题或编号搜索条目，可在编号前加 # */
+                search?: string;
                 /** @description all, open, closed */
                 status?: string;
+                /** @description 仅列出未绑定会话的条目 */
+                unbound?: boolean;
             };
             header?: {
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
@@ -14132,6 +14158,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };
@@ -27499,8 +27533,12 @@ export interface operations {
                 match_any_person?: boolean;
                 /** @description all, mine, participating（本人创建或关注） */
                 scope?: string;
+                /** @description 按标题或编号搜索条目，可在编号前加 # */
+                search?: string;
                 /** @description all, open, closed */
                 status?: string;
+                /** @description 仅列出未绑定会话的条目 */
+                unbound?: boolean;
             };
             header?: {
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
@@ -27582,6 +27620,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
                 /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
                 "X-Agentuse-User"?: string;
             };

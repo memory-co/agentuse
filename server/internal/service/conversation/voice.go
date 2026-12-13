@@ -76,7 +76,9 @@ func (s *Service) BindVoiceTask(ctx context.Context, id, device string, generati
 			out = *saved
 			return nil
 		}
-		reply, err := s.sendMessageTx(ctx, tx, actor, c, task.Text, []string{source.AgentID}, nil, nil, "", nil, false)
+		reply, err := s.sendMessageTx(ctx, tx, actor, c, agentuse.MessageRequest{
+			Prompt: task.Text, ToAgentIDs: []string{source.AgentID},
+		}, nil, false)
 		if err != nil {
 			return err
 		}

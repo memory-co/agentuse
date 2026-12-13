@@ -39,17 +39,7 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
-		{ID: "0005_device_harness_models", Migrate: func(db *gorm.DB) error {
-			m, h := db.Migrator(), &models.DeviceHarness{}
-			for _, column := range []string{"Models", "DefaultModel"} {
-				if !m.HasColumn(h, column) {
-					if err := m.AddColumn(h, column); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		}},
+		{ID: "0005_device_harness_models", Migrate: addHarnessColumns("Models", "DefaultModel")},
 		{ID: "0006_conversation_voice_calls", Migrate: func(db *gorm.DB) error {
 			m := db.Migrator()
 			if m.HasTable(&models.ConversationVoiceCall{}) {
@@ -57,6 +47,21 @@ func migrations() []*gormigrate.Migration {
 			}
 			return m.CreateTable(&models.ConversationVoiceCall{})
 		}},
+		{ID: "0007_device_harness_usage", Migrate: addHarnessColumns("Usage", "UsageUpdatedAt")},
+	}
+}
+
+func addHarnessColumns(columns ...string) gormigrate.MigrateFunc {
+	return func(db *gorm.DB) error {
+		m, h := db.Migrator(), &models.DeviceHarness{}
+		for _, column := range columns {
+			if !m.HasColumn(h, column) {
+				if err := m.AddColumn(h, column); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	}
 }
 

@@ -542,9 +542,13 @@ func (s *Server) handleAddMessage(w http.ResponseWriter, r *http.Request) {
 	var reply agentuse.Reply
 	var err error
 	if source := currentSource(r); source != nil {
+		if req.CreateItem {
+			writeErr(w, http.StatusForbidden, "only a user can request item creation")
+			return
+		}
 		reply, err = s.service.ConversationService.SendAgentMessage(r.Context(), *source, r.PathValue("id"), req.Prompt, req.ToAgentIDs, req.ToUserIDs, req.AttachmentIDs, req.ReplyToMessageID)
 	} else {
-		reply, err = s.service.ConversationService.SendMessage(r.Context(), currentUser(r), r.PathValue("id"), req.Prompt, req.ToAgentIDs, req.ToUserIDs, req.AttachmentIDs, req.ReplyToMessageID)
+		reply, err = s.service.ConversationService.SendUserMessage(r.Context(), currentUser(r), r.PathValue("id"), req)
 	}
 	if err != nil {
 		s.serviceErr(w, err)

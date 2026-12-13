@@ -414,15 +414,17 @@ type DeviceFilterCondition struct {
 }
 
 type DeviceHarness struct {
-	Available       bool     `json:"available"`
-	Capabilities    []string `json:"capabilities"`
-	DeviceID        string   `json:"device_id"`
-	Harness         string   `json:"harness"`
-	HarnessRevision string   `json:"harness_revision"`
-	Scope           string   `json:"scope"`
-	UpdatedAt       int64    `json:"updated_at"`
-	UserID          string   `json:"user_id"`
-	Version         string   `json:"version"`
+	Available       bool          `json:"available"`
+	Capabilities    []string      `json:"capabilities"`
+	DeviceID        string        `json:"device_id"`
+	Harness         string        `json:"harness"`
+	HarnessRevision string        `json:"harness_revision"`
+	Scope           string        `json:"scope"`
+	UpdatedAt       int64         `json:"updated_at"`
+	Usage           *HarnessUsage `json:"usage,omitzero"`
+	UsageUpdatedAt  *int64        `json:"usage_updated_at,omitzero"`
+	UserID          string        `json:"user_id"`
+	Version         string        `json:"version"`
 }
 
 type DeviceLoad struct {
@@ -531,6 +533,13 @@ type Harness struct {
 	OwnerID     *string `json:"owner_id,omitzero"`
 }
 
+type HarnessLimit struct {
+	Group            *string `json:"group,omitzero"`
+	Name             string  `json:"name"`
+	RemainingPercent float64 `json:"remaining_percent"`
+	ResetsAt         *string `json:"resets_at,omitzero"`
+}
+
 type HarnessPackage struct {
 	ID                string                  `json:"id"`
 	Name              string                  `json:"name"`
@@ -551,6 +560,10 @@ type HarnessPackageVersion struct {
 
 type HarnessScopeBody struct {
 	Scope string `json:"scope"`
+}
+
+type HarnessUsage struct {
+	Limits []HarnessLimit `json:"limits"`
 }
 
 type InboxEntry struct {
@@ -741,6 +754,7 @@ type MessageError struct {
 
 type MessageRequest struct {
 	AttachmentIDs    []string `json:"attachment_ids,omitzero"`
+	CreateItem       *bool    `json:"create_item,omitzero"`
 	Prompt           *string  `json:"prompt,omitzero"`
 	ReplyToMessageID *string  `json:"reply_to_message_id,omitzero"`
 	ToAgentIDs       []string `json:"to_agent_ids,omitzero"`
@@ -1259,7 +1273,7 @@ type CreateIssueParams struct {
 	Body CreateIssueRequest
 }
 
-// CreateIssue 创建条目，可绑定已有会话
+// CreateIssue 创建条目。获用户指定的运行仅可创建并绑定当前会话
 func (c *Client) CreateIssue(ctx context.Context, p CreateIssueParams) (IssueDetail, error) {
 	return decode[IssueDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{body: p.Body})
 }
@@ -1915,6 +1929,8 @@ type ListIssuesParams struct {
 	Before         *int64
 	Scope          *string
 	Status         *string
+	Search         *string
+	Unbound        *bool
 	Filters        *string
 	CreatedBy      *string
 	Follower       *string
@@ -1923,7 +1939,7 @@ type ListIssuesParams struct {
 
 // ListIssues 分页读取条目
 func (c *Client) ListIssues(ctx context.Context, p ListIssuesParams) (IssuePage, error) {
-	return decode[IssuePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{query: values{"before": optional(p.Before), "scope": optional(p.Scope), "status": optional(p.Status), "filters": optional(p.Filters), "created_by": optional(p.CreatedBy), "follower": optional(p.Follower), "match_any_person": optional(p.MatchAnyPerson)}})
+	return decode[IssuePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{query: values{"before": optional(p.Before), "scope": optional(p.Scope), "status": optional(p.Status), "search": optional(p.Search), "unbound": optional(p.Unbound), "filters": optional(p.Filters), "created_by": optional(p.CreatedBy), "follower": optional(p.Follower), "match_any_person": optional(p.MatchAnyPerson)}})
 }
 
 type ListItemFollowersParams struct {

@@ -456,7 +456,11 @@ class DeviceFilterCondition(TypedDict):
     value: str
 
 
-class DeviceHarness(TypedDict):
+class _DeviceHarnessOptional(TypedDict, total=False):
+    usage: HarnessUsage
+    usage_updated_at: int
+
+class DeviceHarness(_DeviceHarnessOptional):
     available: bool
     capabilities: List[str]
     device_id: str
@@ -588,6 +592,15 @@ class Harness(_HarnessOptional):
     name: str
 
 
+class _HarnessLimitOptional(TypedDict, total=False):
+    group: str
+    resets_at: str
+
+class HarnessLimit(_HarnessLimitOptional):
+    name: str
+    remaining_percent: float
+
+
 class _HarnessPackageOptional(TypedDict, total=False):
     selected_version_id: str
 
@@ -610,6 +623,10 @@ class HarnessPackageVersion(TypedDict):
 
 class HarnessScopeBody(TypedDict):
     scope: Literal["private", "namespace"]
+
+
+class HarnessUsage(TypedDict):
+    limits: List[HarnessLimit]
 
 
 class InboxEntry(TypedDict):
@@ -830,6 +847,7 @@ class MessageError(_MessageErrorOptional):
 
 class MessageRequest(TypedDict, total=False):
     attachment_ids: Optional[List[str]]
+    create_item: bool
     prompt: str
     reply_to_message_id: str
     to_agent_ids: Optional[List[str]]
@@ -1303,7 +1321,7 @@ class API:
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports", path={"id": id}, body=body)
 
     def create_issue(self, *, body: CreateIssueRequest) -> IssueDetail:
-        "创建条目，可绑定已有会话"
+        "创建条目。获用户指定的运行仅可创建并绑定当前会话"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", body=body)
 
     def create_item_comment(self, *, issue_id: str, body: CreateItemCommentRequest) -> IssueUpdate:
@@ -1594,9 +1612,9 @@ class API:
         "分页读取条目正文历史"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions", path={"issue_id": issue_id}, query={"before": before})
 
-    def list_issues(self, *, before: Optional[int] = None, scope: Optional[str] = None, status: Optional[str] = None, filters: Optional[str] = None, created_by: Optional[str] = None, follower: Optional[str] = None, match_any_person: Optional[bool] = None) -> IssuePage:
+    def list_issues(self, *, before: Optional[int] = None, scope: Optional[str] = None, status: Optional[str] = None, search: Optional[str] = None, unbound: Optional[bool] = None, filters: Optional[str] = None, created_by: Optional[str] = None, follower: Optional[str] = None, match_any_person: Optional[bool] = None) -> IssuePage:
         "分页读取条目"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", query={"before": before, "scope": scope, "status": status, "filters": filters, "created_by": created_by, "follower": follower, "match_any_person": match_any_person})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", query={"before": before, "scope": scope, "status": status, "search": search, "unbound": unbound, "filters": filters, "created_by": created_by, "follower": follower, "match_any_person": match_any_person})
 
     def list_item_followers(self, *, issue_id: str) -> ItemFollowers:
         "读取条目的创建人和关注人"

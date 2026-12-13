@@ -11,12 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
-type modelOutput []byte
+type queryOutput []byte
 
-func (b *modelOutput) Write(p []byte) (int, error) {
+func (b *queryOutput) Write(p []byte) (int, error) {
 	if len(*b)+len(p) > 1<<20 {
 		return 0, io.ErrShortBuffer
 	}
@@ -24,27 +25,42 @@ func (b *modelOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Models is a standalone read-only query. It has no event address or run credentials.
-func (a Adapter) Models(ctx context.Context) (*agentuse.RuntimeModels, error) {
-	if !slices.Contains(a.Manifest.Commands, "models") {
-		return nil, errors.New("adapter does not support models")
+// Standalone read-only queries have no event address or run credentials.
+func (a Adapter) query(ctx context.Context, command string, result any) error {
+	if !slices.Contains(a.Manifest.Commands, command) {
+		return errors.New("adapter does not support " + command)
 	}
 	if err := available(a); err != nil {
-		return nil, err
+		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, a.Path, "models")
+	cmd := exec.CommandContext(ctx, a.Path, command)
 	cmd.Env = append(os.Environ(), a.Env...)
 	cmd.Env = append(cmd.Env, "AGENTUSE_TOKEN=", "AGENTUSE_CONTEXT=", "AGENTUSE_RUN=")
 	cmd.WaitDelay = time.Second
-	var out modelOutput
+	var out queryOutput
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
+		return err
+	}
+	return json.Unmarshal(out, result)
+}
+
+func (a Adapter) Usage(ctx context.Context) (*agentuse.HarnessUsage, error) {
+	var result agentuse.HarnessUsage
+	if err := a.query(ctx, "usage", &result); err != nil {
 		return nil, err
 	}
+	if !protocol.ValidUsage(&result) {
+		return nil, errors.New("invalid account quota snapshot")
+	}
+	return &result, nil
+}
+
+func (a Adapter) Models(ctx context.Context) (*agentuse.RuntimeModels, error) {
 	var result agentuse.RuntimeModels
-	if err := json.Unmarshal(out, &result); err != nil {
+	if err := a.query(ctx, "models", &result); err != nil {
 		return nil, err
 	}
 	if result.Models == nil {

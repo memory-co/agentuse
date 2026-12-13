@@ -11,7 +11,9 @@ type DeviceHarness struct {
 	HarnessRevision Text    `gorm:"not null;default:('')"`
 	Models          JSON    `gorm:"not null;default:('[]')"`
 	DefaultModel    *string `gorm:"type:text"`
-	Capabilities    JSON    `gorm:"not null;default:('[]')"`
-	Available       int16   `gorm:"not null;default:0"`
-	UpdatedAt       int64   `gorm:"autoUpdateTime:false;not null"`
+	Usage           *JSON
+	UsageUpdatedAt  int64 `gorm:"not null;default:0;autoUpdateTime:false"`
+	Capabilities    JSON  `gorm:"not null;default:('[]')"`
+	Available       int16 `gorm:"not null;default:0"`
+	UpdatedAt       int64 `gorm:"autoUpdateTime:false;not null"`
 }

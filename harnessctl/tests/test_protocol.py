@@ -314,7 +314,7 @@ class ProtocolTests(unittest.TestCase):
             result=self.call(adapter,'--help')
             self.assertEqual(result.returncode,0)
             extra = ',voice' if adapter == 'codex' else ''
-            self.assertIn('{init,send,cancel,status,reply,models' + extra + '}', result.stdout)
+            self.assertIn('{init,send,cancel,status,reply,models,usage' + extra + '}', result.stdout)
             for verb in ('start','doctor','close'):
                 self.assertEqual(self.call(adapter,verb,self.root/'absent').returncode,2)
             for flag in ('--delivery','--if-idle','--resume','--id','--backend-arg','--run-id'):

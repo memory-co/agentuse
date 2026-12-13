@@ -27,7 +27,7 @@ class ModelQuery:
     def remaining(self):
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
-            raise ValueError('native model query timed out')
+            raise ValueError('native query timed out')
         return remaining
 
     def write(self, frame):
@@ -36,7 +36,7 @@ class ModelQuery:
         while wire:
             _, writable, _ = select.select([], [fd], [], self.remaining())
             if not writable:
-                raise ValueError('native model query timed out')
+                raise ValueError('native query timed out')
             wire = wire[os.write(fd, wire):]
 
     def receive(self, matches):
@@ -53,13 +53,13 @@ class ModelQuery:
                         return frame
                 continue
             if len(self.buffer) >= MAX_FRAME_BYTES:
-                raise ValueError('native model query response is too large')
+                raise ValueError('native query response is too large')
             readable, _, _ = select.select([fd], [], [], remaining)
             if not readable:
-                raise ValueError('native model query timed out')
+                raise ValueError('native query timed out')
             chunk = os.read(fd, min(65536, MAX_FRAME_BYTES - len(self.buffer)))
             if not chunk:
-                raise ValueError('native CLI exited before completing the model query')
+                raise ValueError('native CLI exited before completing the query')
             self.buffer.extend(chunk)
 
     def rpc(self, method, params, *, acp=False):

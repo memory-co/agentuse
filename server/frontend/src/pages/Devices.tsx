@@ -260,11 +260,46 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
                 <SelectItem value="namespace">{scopes.namespace}</SelectItem>
               </SelectContent>
             </Select> : <span className="text-muted-foreground">{h.scope === 'private' ? t('access.private') : scopes.namespace}</span>}
+            <HarnessQuota harness={h} online={d.status === 'online'} />
           </div>)}
         </div>
       </div> : <p className="text-muted-foreground">{t('devices.noHarnesses')}</p>}
     </CardContent>
   </Card>
   <DevicePorts device={d} names={names} owner={me.id === d.user_id} />
+  </div>;
+}
+
+function HarnessQuota({ harness, online }: { harness: Device['harnesses'][number]; online: boolean }) {
+  const t = useT();
+  const { usage, usage_updated_at: updated } = harness;
+  if (!usage?.limits.length) return null;
+
+  const now = Date.now();
+  // Allow the 30-minute probe and its next heartbeat to complete.
+  const stale = !online || !harness.available || !updated || now - updated * 1000 > 35 * 60_000;
+  return <div className="min-w-0 basis-full pt-1.5">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-muted-foreground">
+      <span>{t('devices.quota')}</span>
+      <span>{stale && <span className="mr-2 text-amber-600">{t('devices.quotaStale')}</span>}
+        {updated && t('devices.quotaUpdated', { time: fmtTime(updated) })}</span>
+    </div>
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-x-6 gap-y-3">
+      {usage.limits.map(({ name, group, remaining_percent: remaining, resets_at: reset }, index) => {
+        const expired = reset && Date.parse(reset) <= now;
+        return <div key={index} className="grid min-w-0 grid-cols-[1fr_auto] content-start items-center gap-1.5">
+          <dt className="[overflow-wrap:anywhere]">{group && group !== name && `${group} · `}{name}</dt>
+          <dd className="tabular-nums">{remaining}%</dd>
+          <dd aria-hidden className="col-span-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className={`h-full rounded-full ${stale || expired ? 'bg-foreground/30' : remaining <= 10 ? 'bg-amber-500' : 'bg-foreground/60'}`}
+              style={{ width: `${remaining}%` }} />
+          </dd>
+          {reset && <dd className="col-span-2 text-muted-foreground">
+            {t('devices.quotaReset', { time: new Date(reset).toLocaleString() })}
+            {expired && !stale && <span className="ml-2 text-amber-600">{t('devices.quotaStale')}</span>}
+          </dd>}
+        </div>;
+      })}
+    </dl>
   </div>;
 }

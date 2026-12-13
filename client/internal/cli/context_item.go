@@ -13,31 +13,35 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-const issueContextUsage = `context issue — manage the Issue bound to this coordination run
+const itemContextUsage = `context item — manage the item bound to the current conversation
 
-  context issue read [--version N]
-  context issue versions [--before N]
-  context issue messages
-  context issue updates [--before N]
-  context issue edit-body --base-version N [--messages ID,ID] BODY
-  context issue publish --messages ID,ID [--update UPDATE_ID] SUMMARY
+  context item create --title TITLE -- BODY  (only on an explicit create-item request)
+
+  context item read [--version N]
+  context item versions [--before N]
+  context item messages
+  context item updates [--before N]
+  context item edit-body --base-version N [--messages ID,ID] BODY
+  context item publish --messages ID,ID [--update UPDATE_ID] SUMMARY
 
 Use confirmed goals, scope, constraints and acceptance criteria for the body.
 After reviewing completed work, publish a concise Update citing saved messages.
 Pass --update to edit an existing Update about the same outcome.
 `
 
-func runContextIssue(ctx context.Context, path, run string, args []string) error {
+func runContextItem(ctx context.Context, path, run string, args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprint(os.Stdout, issueContextUsage)
+		fmt.Fprint(os.Stdout, itemContextUsage)
 		return nil
 	}
 	op := args[0]
-	fs := command.NewFlags("context issue " + op)
-	fs.Usage = func() { fmt.Fprint(os.Stderr, issueContextUsage) }
+	fs := command.NewFlags("context item " + op)
+	fs.Usage = func() { fmt.Fprint(os.Stderr, itemContextUsage) }
 	var version, before, base int64
-	var ids, updateID string
+	var ids, updateID, title string
 	switch op {
+	case "create":
+		fs.StringVar(&title, "title", "", "条目标题")
 	case "read":
 		fs.Int64Var(&version, "version", 0, "正文版本")
 	case "messages":
@@ -50,7 +54,7 @@ func runContextIssue(ctx context.Context, path, run string, args []string) error
 		fs.StringVar(&updateID, "update", "", "修改已有 Update 的 ID")
 		fs.StringVar(&ids, "messages", "", "引用消息 ID，逗号分隔")
 	default:
-		return command.UsageErr("未知的 context issue 子命令 %s", op)
+		return command.UsageErr("未知的 context item 子命令 %s", op)
 	}
 	if err := command.Parse(fs, args[1:]); err != nil {
 		return err
@@ -58,11 +62,14 @@ func runContextIssue(ctx context.Context, path, run string, args []string) error
 	if version < 0 || before < 0 {
 		return command.UsageErr("版本和游标须为非负整数")
 	}
-	write := op == "edit-body" || op == "publish"
+	write := op == "create" || op == "edit-body" || op == "publish"
 	if !write && fs.NArg() != 0 {
 		return command.UsageErr("%s 不接受位置参数", op)
 	}
 	text := strings.Join(fs.Args(), " ")
+	if op == "create" && (strings.TrimSpace(title) == "" || !utf8.ValidString(title) || strings.TrimSpace(text) == "") {
+		return command.UsageErr("需要 --title 标题和正文")
+	}
 	if op == "edit-body" && (base <= 0 || fs.NArg() == 0) {
 		return command.UsageErr("需要 --base-version N 和正文")
 	}
@@ -76,13 +83,24 @@ func runContextIssue(ctx context.Context, path, run string, args []string) error
 	if err != nil {
 		return err
 	}
-	client, detail, err := c.IssueClient(ctx)
+	if op == "create" {
+		client, err := c.ConversationClient(ctx)
+		if err != nil {
+			return err
+		}
+		item, err := client.CreateIssue(ctx, sdk.CreateIssueRequest{ConversationID: c.ConversationID, Title: title, Body: text})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(item)
+	}
+	client, detail, err := c.ItemClient(ctx)
 	if err != nil {
 		return err
 	}
 	id := detail.Issue.ID
 	if id == 0 {
-		return fmt.Errorf("当前协作会话没有关联问题")
+		return fmt.Errorf("当前协作会话没有关联条目")
 	}
 	messageIDs := []string{}
 	for entry := range strings.SplitSeq(ids, ",") {

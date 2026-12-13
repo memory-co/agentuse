@@ -3,6 +3,7 @@ package test
 import (
 	"context"
 	"testing"
+	"time"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
@@ -69,5 +70,40 @@ func TestRuntimeModelsSurviveReconnectAndOffline(t *testing.T) {
 	h = devices[0].Harnesses[0]
 	if h.Models == nil || len(h.Models) != 0 || h.DefaultModel != nil {
 		t.Fatal("explicit empty catalog was ignored", h)
+	}
+}
+
+func TestHarnessQuotaSnapshots(t *testing.T) {
+	s := newService(t)
+	ctx := t.Context()
+	u, _, _, _ := s.UserService.CreateUser(ctx, "u", "user", "user@example.test", agentuse.RoleUser)
+	d := registered(t, s, u, "device", "codex")
+	report := func(now int64, usage *agentuse.HarnessUsage) agentuse.DeviceHarness {
+		t.Helper()
+		s.DeviceService.Now = func() time.Time { return time.Unix(now, 0) }
+		if _, err := s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex", Usage: usage}}); err != nil {
+			t.Fatal(err)
+		}
+		device, err := s.DeviceService.GetDevice(ctx, u, d.ID)
+		if err != nil || len(device.Harnesses) != 1 {
+			t.Fatal(device, err)
+		}
+		return device.Harnesses[0]
+	}
+	if h := report(1, nil); h.Usage != nil || h.UsageUpdatedAt != 0 {
+		t.Fatal("missing quotas should be omitted", h)
+	}
+	p := 63.25
+	snapshot := &agentuse.HarnessUsage{Limits: []agentuse.HarnessLimit{{Group: "group", Name: "90m", RemainingPercent: &p, ResetsAt: "2030-01-01T00:00:00Z"}}}
+	report(2, snapshot)
+	report(3, snapshot)
+	report(4, nil)
+	h := report(5, &agentuse.HarnessUsage{Limits: []agentuse.HarnessLimit{{Name: "broken"}}})
+	if h.UsageUpdatedAt != 3 || h.Usage == nil || len(h.Usage.Limits) != 1 || *h.Usage.Limits[0].RemainingPercent != p || h.Usage.Limits[0].ResetsAt != snapshot.Limits[0].ResetsAt {
+		t.Fatal("last successful snapshot lost", h)
+	}
+	h = report(6, &agentuse.HarnessUsage{Limits: []agentuse.HarnessLimit{}})
+	if h.UsageUpdatedAt != 6 || h.Usage == nil || h.Usage.Limits == nil || len(h.Usage.Limits) != 0 {
+		t.Fatal("explicit empty quotas should clear previous data", h)
 	}
 }

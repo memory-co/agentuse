@@ -722,7 +722,7 @@ def public_status(state, config):
 
 
 def parser():
-    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models, voice')
+    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models, usage, voice')
     sub = p.add_subparsers(dest='verb', required=True)
     for verb in ('init', 'send', 'cancel', 'status', 'reply'):
         sp = sub.add_parser(verb)
@@ -738,6 +738,7 @@ def parser():
             sp.add_argument('request_id')
             sp.add_argument('answer', nargs='?', help='omitted: read UTF-8 stdin to EOF')
     sub.add_parser('models', help='list available native models').add_argument('--cwd')
+    sub.add_parser('usage', help='read remaining account quotas').add_argument('--cwd')
     voice = sub.add_parser('voice', help='WebRTC signaling').add_subparsers(dest='action', required=True)
     voice.add_parser('list').add_argument('--cwd')
     voice.add_parser('start').add_argument('events', type=Path)
@@ -954,8 +955,9 @@ def main(backend):
                 if not offer.startswith('v=0') or '\nm=audio ' not in offer:
                     raise Rejected('expected WebRTC audio SDP offer on stdin', 2)
             args.verb = 'voice.' + args.action
-        if args.verb == 'models':
-            result = backend.models(working_directory(args.cwd))
+        if args.verb in ('models', 'usage'):
+            query = backend.models if args.verb == 'models' else backend.usage
+            result = query(working_directory(args.cwd))
             sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8'))
             return 0
         content = body(args.prompt) if args.verb == 'send' else body(args.answer) if args.verb == 'reply' else None

@@ -43,17 +43,24 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	for key := range q {
 		switch key {
-		case "before", "scope", "status", "created_by", "follower", "match_any_person", "filters":
+		case "before", "scope", "status", "created_by", "follower", "match_any_person", "filters", "search", "unbound":
 		default:
 			writeErr(w, http.StatusBadRequest, "unknown query parameter: "+key)
 			return
 		}
 	}
 	filter := itemservice.ListFilter{
-		Scope: q.Get("scope"), Status: q.Get("status"),
+		Scope: q.Get("scope"), Status: q.Get("status"), Search: strings.TrimSpace(q.Get("search")),
 		IssuePeopleFilter: sdk.IssuePeopleFilter{
 			CreatedBy: q.Get("created_by"), Follower: q.Get("follower"),
 		},
+	}
+	if raw := q.Get("unbound"); raw != "" {
+		filter.Unbound, err = strconv.ParseBool(raw)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "unbound must be a boolean")
+			return
+		}
 	}
 	if raw := q.Get("filters"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &filter.Filters); err != nil || filter.Filters == nil || !filter.Filters.Valid() {
@@ -87,7 +94,7 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 		s.serviceErr(w, err)
 		return
 	}
-	out, err := s.service.ItemService.Create(r.Context(), currentUser(r), req)
+	out, err := s.service.ItemService.Create(r.Context(), currentUser(r), currentSource(r), req)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
