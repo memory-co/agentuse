@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ArrowDownToLine, Brain, ChevronRight, CircleHelp, FileJson2, FileText, Flag, Globe, MessageSquare, Pencil, Search, Terminal, Wrench } from 'lucide-react';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
@@ -101,6 +101,7 @@ function EventRow({ event, conversationId, runId }: { event: RunEventPreview; co
 
 type TraceRow = { id: string; detail: string; links: string[] };
 type ProcessBlock =
+  | { kind: 'message'; id: string; text: string }
   | { kind: 'thinking'; id: string; fragments: string[] }
   | { kind: 'trace'; id: string; action: string; code: string; rows: TraceRow[] }
   | { kind: 'large'; id: string; eventKind: string };
@@ -118,16 +119,30 @@ function webLinks(raw: unknown): string[] {
   }))];
 }
 
-function processBlocks(events: RunEventPreview[]): ProcessBlock[] {
+function processBlocks(events: RunEventPreview[], live: boolean): ProcessBlock[] {
   const blocks: ProcessBlock[] = [];
-  // The harness builds result.output from its message snapshots. Conversation
-  // replies and run details already render that output, so the trace projects
-  // only thinking and tool events. The raw log still contains the snapshots.
-  const traceEvents = events.filter(event => event.kind === 'thinking.process' || event.kind === 'pretty.trace');
-  for (const { id, kind, payload, payload_preview } of traceEvents) {
+  // A message replaces its previous snapshot. Once the run ends the reply
+  // renders result.output, so omit all message previews from the trace.
+  const latest = new Map<string, string>();
+  if (live) {
+    for (const event of events) {
+      if (event.kind !== 'message') continue;
+      const key = textAt(event.payload, ['message_id']);
+      if (key) latest.set(key, event.id);
+    }
+  }
+  for (const { id, kind, payload, payload_preview } of events) {
+    if (kind === 'message') {
+      if (!live) continue;
+      const key = textAt(payload, ['message_id']);
+      if (key && latest.get(key) !== id) continue;
+    } else if (kind !== 'thinking.process' && kind !== 'pretty.trace') continue;
     const previous = blocks[blocks.length - 1];
     if (payload_preview) {
       blocks.push({ kind: 'large', id, eventKind: kind });
+    } else if (kind === 'message') {
+      const text = textAt(payload, ['text']);
+      if (text) blocks.push({ kind, id, text });
     } else if (kind === 'thinking.process') {
       const fragment = valueAt(payload, ['data', 'text']);
       if (typeof fragment !== 'string' || !fragment.length) continue;
@@ -164,7 +179,7 @@ function LargeProcessEvent({ conversationId, runId, id, eventKind }: {
   const t = useT();
   const [open, setOpen] = useState(false);
   const payload = useRunEventPayload(conversationId, runId, id, open);
-  const text = textAt(payload.data, eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
+  const text = textAt(payload.data, eventKind === 'message' ? ['text'] : eventKind === 'pretty.trace' ? ['data', 'sub_action'] : ['data', 'text']);
   return <details className="rounded-lg border px-3 py-2" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer">{t('run.processFull')}</summary>
     {open && (payload.isPending ? <Loading /> : payload.isError ? <ErrorState error={payload.error} />
@@ -177,7 +192,13 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
 }) {
   const t = useT();
   const query = useRunProcess(conversationId, runId, enabled);
-  const blocks = processBlocks(query.data?.pages.flatMap(page => page.events) ?? []);
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  useEffect(() => {
+    if (enabled && live && hasNextPage && !isFetching && !isError) {
+      void fetchNextPage({ cancelRefetch: false });
+    }
+  }, [enabled, live, hasNextPage, isFetching, isError, fetchNextPage, query.data?.pages.length]);
+  const blocks = processBlocks(query.data?.pages.flatMap(page => page.events) ?? [], live);
   if (!enabled) return null;
   if (query.isPending) return <Loading />;
   if (query.isError && !query.data) return <ErrorState error={query.error} />;
@@ -187,6 +208,10 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
     </p>}
     {blocks.map(block => {
       if (block.kind === 'large') return <LargeProcessEvent key={block.id} {...block} conversationId={conversationId} runId={runId} />;
+      if (block.kind === 'message') return <section key={block.id} className="min-w-0 rounded-lg bg-muted/50 px-3 py-2.5">
+        <h3 className="mb-1 flex items-center gap-1.5 text-muted-foreground"><MessageSquare className="size-3.5" aria-hidden="true" />{t('run.progress')}</h3>
+        <p className="whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{block.text}</p>
+      </section>;
       if (block.kind === 'thinking') return <section key={block.id} className="min-w-0 rounded-lg bg-muted/50 px-3 py-2.5">
         <h3 className="mb-1 flex items-center gap-1.5 text-muted-foreground"><Brain className="size-3.5" aria-hidden="true" />{t('run.thinking')}</h3>
         <p className="whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{block.fragments.join('')}</p>
@@ -210,11 +235,11 @@ export function RunProcess({ conversationId, runId, enabled, live = false }: {
       </details>;
     })}
     {query.isError && <ErrorState error={query.error} />}
-    {query.hasNextPage && <Button size="sm" variant="outline" className="w-fit" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{t('run.processMore')}</Button>}
+    {hasNextPage && (!live || isError) && <Button size="sm" variant="outline" className="w-fit" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>{t('run.processMore')}</Button>}
   </div>;
 }
 
-export function RunEvents({ conversationId, runId }: { conversationId: string; runId: string }) {
+export function RunEvents({ conversationId, runId, live }: { conversationId: string; runId: string; live: boolean }) {
   const t = useT();
   const contentId = useId();
   const [expanded, setExpanded] = useState(true);
@@ -244,7 +269,7 @@ export function RunEvents({ conversationId, runId }: { conversationId: string; r
       </div>
       <div id={contentId} className="min-w-0" hidden={!expanded}>
         <TabsContent value="process" keepMounted>
-          <RunProcess conversationId={conversationId} runId={runId} enabled={expanded && tab === 'process'} />
+          <RunProcess conversationId={conversationId} runId={runId} enabled={expanded && tab === 'process'} live={live} />
         </TabsContent>
         <TabsContent value="raw" keepMounted>
           {(next || cursors.length > 1) && <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
