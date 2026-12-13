@@ -14,7 +14,7 @@ On mobile, tap **Explore** in the bottom bar and open the menu in the upper-left
 - **Inbox** shows conversations you started or joined in the current workspace. New messages and completed child rounds move the parent up and show an unread dot. If the dot remains after you open the parent, open **Conversation resources** in the title bar and visit each marked child to read its latest result.
 - Everyone in the workspace can follow a conversation link to read messages, files and run events. As the owner, open **Conversation members** in the title bar to add people from the current workspace. They can open the conversation from their Inbox, read its messages and files, and reply.
 - **Overview** shows the status of your conversations in this workspace and the token activity reported for them.
-- To track a longer-term goal, open the item tab next to the conversation title. Its default label is **Issue**. Search unlinked items by title or number, select one and confirm. This link is permanent.
-- You can also choose an agent and select **Auto-create**. The app returns to **Conversation** and sends a request. The agent summarizes the discussion into a title and body, then creates and links the item.
+- To track a longer-term goal, open the item tab next to the conversation title. Its default label is **Issue**. Choose an agent and select **Auto-create**. The app returns to **Conversation** while the agent summarizes the discussion, creates the item and links it here.
+- To use an existing item, select **Link Issue** to open the search box. Search unlinked items by title or number, select one and choose **Confirm link**. This link is permanent.
 
 [Read the design for conversations, rounds, and runs](../../../platform/conversationService/readme.en.md)
