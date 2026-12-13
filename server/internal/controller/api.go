@@ -14,7 +14,6 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/hub"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
 	userservice "github.com/memory-co/agentuse/server/internal/service/user"
 )
 
@@ -389,30 +388,6 @@ func (s *Server) handleResetDevice(w http.ResponseWriter, r *http.Request) {
 		s.cfg.Proxy.DropDevice(workspace.ID(r.Context()), d.ID, false)
 	}
 	s.writeDeviceSetup(w, http.StatusOK, d)
-}
-
-func (s *Server) handleListRuntimeModels(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	id, harness := r.PathValue("id"), r.PathValue("harness")
-	if err := s.service.DeviceService.CheckRuntime(ctx, s.service.DB, currentUser(r).ID, id, harness); err != nil {
-		if errors.Is(err, deviceservice.ErrRuntimeUnavailable) {
-			writeErr(w, http.StatusNotFound, "执行器不可用")
-			return
-		}
-		s.serviceErr(w, err)
-		return
-	}
-	transport, ok := s.cfg.ClientHandler.(*hub.Hub)
-	if !ok {
-		writeErr(w, http.StatusServiceUnavailable, "设备连接不可用")
-		return
-	}
-	models, err := transport.RuntimeModels(ctx, id, harness)
-	if err != nil {
-		writeErr(w, http.StatusServiceUnavailable, "无法获取模型列表，可手动输入模型 ID")
-		return
-	}
-	writeJSON(w, http.StatusOK, models)
 }
 
 func (s *Server) handleListRuntimeDevices(w http.ResponseWriter, r *http.Request) {

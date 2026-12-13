@@ -65,10 +65,6 @@ func TestMessageProtocolPushAcceptanceAndReplay(t *testing.T) {
 		t.Fatal(ack)
 	}
 	client := agentuse.New(f.e.ts.URL, f.token)
-	// An older Client must never receive an unknown models frame.
-	if _, err := client.ListRuntimeModels(ctx, "", f.d.ID, "claude"); !agentuse.IsStatus(err, http.StatusServiceUnavailable) {
-		t.Fatal("model lookup on legacy connection", err)
-	}
 	first, e := client.SendMessage(ctx, "", f.conversation.ID, agentuse.MessageRequest{Prompt: "first", ToAgentIDs: []string{f.agent}})
 	if e != nil {
 		t.Fatal(e)

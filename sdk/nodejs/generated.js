@@ -296,9 +296,6 @@ export class API {
   listRuntimeDevices() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes", {  });
   }
-  listRuntimeModels(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}/models", { path: {"id": required(options, "id"), "harness": required(options, "harness")} });
-  }
   listServerUpgrades(options = {}) {
     return this._call("GET", "/api/upgrades", { query: {"cursor": options.cursor, "limit": options.limit} });
   }

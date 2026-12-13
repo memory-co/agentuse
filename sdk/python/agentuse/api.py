@@ -1094,7 +1094,9 @@ class RuntimeDevice(TypedDict):
 
 class RuntimeHarness(TypedDict):
     available: bool
+    default_model: Optional[str]
     harness: str
+    models: List[RuntimeModel]
     scope: Literal["private", "namespace"]
 
 
@@ -1104,11 +1106,6 @@ class _RuntimeModelOptional(TypedDict, total=False):
 class RuntimeModel(_RuntimeModelOptional):
     id: str
     name: str
-
-
-class RuntimeModels(TypedDict):
-    default_model: Optional[str]
-    models: List[RuntimeModel]
 
 
 class SavePreview(TypedDict):
@@ -1640,10 +1637,6 @@ class API:
     def list_runtime_devices(self) -> List[RuntimeDevice]:
         "列出可用于配置智能体的设备及执行器，不含设备详情"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes")
-
-    def list_runtime_models(self, *, id: str, harness: str) -> RuntimeModels:
-        "查询有权使用的在线执行器的模型建议，允许手动指定其他模型"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}/models", path={"id": id, "harness": harness})
 
     def list_server_upgrades(self, *, cursor: Optional[str] = None, limit: Optional[int] = None) -> ServerUpgradeState:
         "查看 Server 版本、当前升级及历史记录"

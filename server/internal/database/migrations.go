@@ -39,6 +39,17 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0005_device_harness_models", Migrate: func(db *gorm.DB) error {
+			m, h := db.Migrator(), &models.DeviceHarness{}
+			for _, column := range []string{"Models", "DefaultModel"} {
+				if !m.HasColumn(h, column) {
+					if err := m.AddColumn(h, column); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}},
 	}
 }
 

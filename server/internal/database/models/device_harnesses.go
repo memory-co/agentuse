@@ -9,6 +9,8 @@ type DeviceHarness struct {
 	UserID          string  `gorm:"size:128;not null;index:device_harnesses_user_harness,priority:1"`
 	Version         *string `gorm:"size:512"`
 	HarnessRevision Text    `gorm:"not null;default:('')"`
+	Models          JSON    `gorm:"not null;default:('[]')"`
+	DefaultModel    *string `gorm:"type:text"`
 	Capabilities    JSON    `gorm:"not null;default:('[]')"`
 	Available       int16   `gorm:"not null;default:0"`
 	UpdatedAt       int64   `gorm:"autoUpdateTime:false;not null"`

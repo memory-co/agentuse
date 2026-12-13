@@ -27,10 +27,11 @@ func (s *Service) ListHarnesses(ctx context.Context, u agentuse.User) ([]agentus
 
 // ReportedHarness is the public identity snapshot reported by a connected device.
 type ReportedHarness struct {
-	Capabilities []string `json:"capabilities,omitempty"`
-	Revision     string   `json:"revision,omitempty"`
-	Name         string   `json:"name"`
-	Version      string   `json:"version,omitempty"`
+	Catalog      *agentuse.RuntimeModels `json:"catalog,omitempty"`
+	Capabilities []string                `json:"capabilities,omitempty"`
+	Revision     string                  `json:"revision,omitempty"`
+	Name         string                  `json:"name"`
+	Version      string                  `json:"version,omitempty"`
 }
 
 func harnessScope(shared bool) string {

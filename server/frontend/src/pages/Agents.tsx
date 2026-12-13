@@ -47,7 +47,8 @@ function RuntimeFields({ row, onChange, options, label }: {
     <RuntimePicker label={label} value={row} options={options}
       onChange={runtime => onChange({ ...row, ...runtime, model: '' })} />
     <RuntimeModelInput key={`${row.device_id}/${row.harness}`} label={`${label} · ${t('run.model')}`}
-      userID={options.userID} deviceID={row.device_id} harness={row.harness}
+      disabled={!row.device_id || !row.harness}
+      runtime={options.devices?.find(d => d.id === row.device_id)?.harnesses.find(h => h.harness === row.harness)}
       value={row.model} onChange={model => onChange({ ...row, model })} />
   </div>;
 }

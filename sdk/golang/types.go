@@ -159,6 +159,7 @@ type RuntimeModel struct {
 }
 
 type RuntimeHarness struct {
+	RuntimeModels
 	Harness   string `json:"harness"`
 	Available bool   `json:"available"`
 	Scope     string `json:"scope" enum:"private,namespace"`

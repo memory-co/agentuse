@@ -76,7 +76,7 @@ These are the core v4 tables. Each table name links to its Go definition.
 | --- | --- | --- |
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision` |
+| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, last reported `models` and `default_model` |
 | [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
@@ -99,8 +99,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Port sharing | `GET /deviceports` lists accessible ports. The device owner manages grants via `GET /deviceports/{id}/access` and `PUT /deviceports/{id}/access` |
 | Manage sharing | `GET /devices/{id}/access` and `PUT /devices/{id}/access` |
 | Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
-| List harness names and accessible runtimes | `GET /harnesses`, `GET /devices/runtimes` |
-| List suggested models | `GET /devices/{id}/harnesses/{harness}/models` returns `models` and a nullable `default_model`. Requires use access to that installation. |
+| List harness names and accessible runtimes | `GET /harnesses`, `GET /devices/runtimes`. Runtimes include the stored model list and nullable default for each authorized installation, including offline devices. |
 | Set harness access | `PUT /devices/{id}/harnesses/{harness}` with `{"scope":"private"}` or `{"scope":"namespace"}` |
 | Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |
 

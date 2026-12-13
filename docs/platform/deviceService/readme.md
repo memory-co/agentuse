@@ -78,7 +78,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | --- | --- | --- |
 | [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision` |
+| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、上次成功上报的 `models` 和 `default_model` |
 | [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
@@ -101,8 +101,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 端口共享 | `GET /deviceports` 列出有权访问的端口。登记人用 `GET /deviceports/{id}/access` 和 `PUT /deviceports/{id}/access` 管理授权 |
 | 管理共享 | `GET /devices/{id}/access`、`PUT /devices/{id}/access` |
 | 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
-| 读取执行器名称及可用设备 | `GET /harnesses`、`GET /devices/runtimes` |
-| 查询执行器支持的模型 | `GET /devices/{id}/harnesses/{harness}/models` 返回 `models` 和可为空的 `default_model`。需要该执行器的使用权限。 |
+| 读取执行器名称及可用设备 | `GET /harnesses`、`GET /devices/runtimes`。运行时列表随有使用权限的执行器返回已存储的模型列表和可为空的默认模型，设备离线也可读取。 |
 | 设置执行器使用范围 | `PUT /devices/{id}/harnesses/{harness}`，请求体为 `{"scope":"private"}` 或 `{"scope":"namespace"}` |
 | 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |
 

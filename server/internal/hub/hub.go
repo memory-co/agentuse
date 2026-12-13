@@ -45,8 +45,6 @@ type deviceConn struct {
 	portsChanged chan struct{}
 	capacity     protocol.Message
 	canUpgrade   bool
-	modelQueries map[string]chan protocol.Message
-	done         <-chan struct{}
 }
 
 func New(s *service.Service, logger *log.Logger) *Hub {
@@ -157,10 +155,6 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c.d.ClientVersion = first.ClientVersion
 	c.canUpgrade = first.ClientUpgrade
-	if first.ModelDiscovery {
-		c.modelQueries = make(map[string]chan protocol.Message)
-		c.done = ctx.Done()
-	}
 	channel.Limit = securews.MaxMessage
 	<-h.authenticating
 	authSlot = false
@@ -203,7 +197,11 @@ func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot proto
 		if adapterarchive.BuiltinName(a.Name) {
 			a.Version, a.Revision = "", ""
 		}
-		reported = append(reported, deviceservice.ReportedHarness{Name: a.Name, Version: a.Version, Revision: a.Revision, Capabilities: a.Capabilities})
+		item := deviceservice.ReportedHarness{Name: a.Name, Version: a.Version, Revision: a.Revision, Capabilities: a.Capabilities}
+		if catalog, ok := snapshot.ModelUpdates[a.Name]; ok {
+			item.Catalog = &catalog
+		}
+		reported = append(reported, item)
 	}
 	caps := []string{protocol.ExecutionProtocol, "conversation-attachments-v1"}
 	if c.canUpgrade {
@@ -296,10 +294,11 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 		case m := <-incoming:
 			switch m.Type {
 			case protocol.TypeHeartbeat:
-				if !sameHarnesses(c.capacity.Harnesses, m.Harnesses) {
-					if !first.ManagedHarnesses || !m.ManagedHarnesses {
-						return errors.New("harness snapshot changed; reconnect required")
-					}
+				changed := !sameHarnesses(c.capacity.Harnesses, m.Harnesses)
+				if changed && (!first.ManagedHarnesses || !m.ManagedHarnesses) {
+					return errors.New("harness snapshot changed; reconnect required")
+				}
+				if changed || len(m.ModelUpdates) > 0 {
 					if err := h.reportHarnesses(ctx, c, m); err != nil {
 						return err
 					}
@@ -316,6 +315,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					snapshot.Metrics = nil
 				}
 				h.recordDevice(ctx, c.d.ID, true, snapshot)
+				m.ModelUpdates = nil
 				c.capacity = m
 				// Outstanding new bindings may not yet be visible in the received snapshot.
 				outstanding, e := h.service.RunService.PendingMessages(ctx, c.d.ID)
@@ -375,8 +375,6 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 				if err != nil {
 					return err
 				}
-			case protocol.TypeHarnessModels:
-				h.receiveModels(c, m)
 			case protocol.TypeClientUpgrade:
 				if m.Status == "" {
 					return errors.New("missing client upgrade status")

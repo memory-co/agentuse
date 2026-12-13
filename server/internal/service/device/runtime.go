@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -41,13 +42,14 @@ func (s *Service) CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceI
 // requiring or disclosing access to the host's inventory, IPs or other CLIs.
 func (s *Service) ListRuntimeDevices(ctx context.Context, u agentuse.User) ([]agentuse.RuntimeDevice, error) {
 	var rows []struct {
-		DeviceID, Name, UserID, Status, Harness string
-		Available                               bool
-		Shared                                  bool
+		DeviceID, Name, UserID, Status, Harness, Models string
+		DefaultModel                                    *string
+		Available                                       bool
+		Shared                                          bool
 	}
 	public := permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)
 	err := usableHarnesses(ctx, s.DB, u.ID).
-		Select("h.device_id,d.name,d.user_id,d.status,h.harness,h.available,(?) AS shared", public).
+		Select("h.device_id,d.name,d.user_id,d.status,h.harness,h.available,h.models,h.default_model,(?) AS shared", public).
 		Joins("JOIN devices d ON d.id=h.device_id AND d.workspace_id=h.workspace_id").
 		Order("d.created_at,h.device_id,h.harness").Scan(&rows).Error
 	if err != nil {
@@ -59,7 +61,12 @@ func (s *Service) ListRuntimeDevices(ctx context.Context, u agentuse.User) ([]ag
 			out = append(out, agentuse.RuntimeDevice{ID: row.DeviceID, Name: row.Name, UserID: row.UserID, Status: row.Status})
 		}
 		d := &out[len(out)-1]
-		d.Harnesses = append(d.Harnesses, agentuse.RuntimeHarness{Harness: row.Harness, Available: row.Available, Scope: harnessScope(row.Shared)})
+		runtime := agentuse.RuntimeHarness{Harness: row.Harness, Available: row.Available, Scope: harnessScope(row.Shared)}
+		if err := json.Unmarshal([]byte(row.Models), &runtime.Models); err != nil {
+			return nil, err
+		}
+		runtime.DefaultModel = row.DefaultModel
+		d.Harnesses = append(d.Harnesses, runtime)
 	}
 	return out, nil
 }

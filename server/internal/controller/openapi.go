@@ -379,7 +379,6 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	createDevice.RequestBody.Required = false
 	bind("DELETE", "/api/devices/{id}", "delete-device", "删除设备并断开连接", "device", user, nil, nil, 204, s.handleDeleteDevice)
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
-	bind("GET", "/api/devices/{id}/harnesses/{harness}/models", "list-runtime-models", "查询有权使用的在线执行器的模型建议，允许手动指定其他模型", "device", user, nil, agentuse.RuntimeModels{}, 200, s.handleListRuntimeModels)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "set-device-harness-scope", "设置设备执行器的使用范围", "device", user, harnessScopeBody{}, deviceView{}, 200, s.handleSetHarnessScope)
 	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
 	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,

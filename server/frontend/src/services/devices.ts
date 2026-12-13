@@ -4,7 +4,6 @@ import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
 import type { ViewFilters } from '@/services/views';
-import { useWorkspaceID } from '@/lib/workspace';
 import type { Device } from '@/lib/types';
 
 const listKey = ['devices'] as const;
@@ -36,19 +35,6 @@ export function useRuntimeDevices() {
   return useQuery({
     queryKey: [...listKey, 'runtimes'],
     queryFn: ({ signal }) => apiData(api.GET('/api/devices/runtimes', { signal })),
-  });
-}
-
-export function useRuntimeModels(userID: string, id: string, harness: string, enabled: boolean) {
-  const workspace = useWorkspaceID();
-  return useQuery({
-    queryKey: [...listKey, 'models', workspace, userID, id, harness],
-    queryFn: ({ signal }) => apiData(api.GET('/api/devices/{id}/harnesses/{harness}/models', {
-      params: { path: { id, harness } }, signal,
-    })),
-    enabled: enabled && !!id && !!harness,
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
   });
 }
 

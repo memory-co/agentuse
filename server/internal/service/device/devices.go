@@ -388,14 +388,25 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 			return nil, err
 		}
 		encoded, _ := json.Marshal(capabilities)
-		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "device_id"}, {Name: "harness"}},
-			DoUpdates: clause.AssignmentColumns([]string{"version", "harness_revision", "capabilities", "available", "updated_at"}),
-		}).Create(&models.DeviceHarness{
+		row := models.DeviceHarness{
 			ID: identity.NewID("dh_"), WorkspaceID: d.WorkspaceID, DeviceID: d.ID, UserID: d.UserID,
 			Harness: a.Name, Version: &a.Version, HarnessRevision: models.Text(a.Revision),
 			Capabilities: models.JSON(encoded), Available: 1, UpdatedAt: now,
-		}).Error; err != nil {
+		}
+		columns := []string{"version", "harness_revision", "capabilities", "available", "updated_at"}
+		// An explicit empty list clears a catalog. Startup and failed probes omit it.
+		if a.Catalog != nil && a.Catalog.Models != nil {
+			data, err := json.Marshal(a.Catalog.Models)
+			if err != nil {
+				return nil, err
+			}
+			row.Models, row.DefaultModel = models.JSON(data), a.Catalog.DefaultModel
+			columns = append(columns, "models", "default_model")
+		}
+		if err := tx.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "device_id"}, {Name: "harness"}},
+			DoUpdates: clause.AssignmentColumns(columns),
+		}).Create(&row).Error; err != nil {
 			return nil, err
 		}
 	}

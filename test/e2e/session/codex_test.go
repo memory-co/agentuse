@@ -78,9 +78,22 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 	manager := agentuse.AgentRuntime{DeviceID: d.ID, Harness: "codex"}
 	executor := manager
 	if !real {
-		catalog, err := c.ListRuntimeModels(ctx, user, d.ID, "codex")
-		if err != nil || len(catalog.Models) != 1 || catalog.Models[0].ID != "fixture/fast" || catalog.Models[0].Name != "Fast" || catalog.DefaultModel == nil || *catalog.DefaultModel != "fixture/fast" {
-			t.Fatalf("device model discovery: %+v, %v", catalog, err)
+		var catalog agentuse.RuntimeHarness
+		e2eutil.WaitFor(t, 25*time.Second, "Codex model report", func() bool {
+			devices, err := c.ListRuntimeDevices(ctx, user)
+			if err != nil || len(devices) != 1 || devices[0].ID != d.ID {
+				return false
+			}
+			for _, h := range devices[0].Harnesses {
+				if h.Harness == "codex" && len(h.Models) > 0 {
+					catalog = h
+					return true
+				}
+			}
+			return false
+		})
+		if len(catalog.Models) != 1 || catalog.Models[0].ID != "fixture/fast" || catalog.Models[0].Name != "Fast" || catalog.DefaultModel == nil || *catalog.DefaultModel != "fixture/fast" {
+			t.Fatalf("device model discovery: %+v", catalog)
 		}
 		manager.Model = catalog.Models[0].ID
 		executor.Model = "private/endpoint-alias"

@@ -986,20 +986,17 @@ type RuntimeDevice struct {
 }
 
 type RuntimeHarness struct {
-	Available bool   `json:"available"`
-	Harness   string `json:"harness"`
-	Scope     string `json:"scope"`
+	Available    bool           `json:"available"`
+	DefaultModel *string        `json:"default_model"`
+	Harness      string         `json:"harness"`
+	Models       []RuntimeModel `json:"models"`
+	Scope        string         `json:"scope"`
 }
 
 type RuntimeModel struct {
 	Description *string `json:"description,omitzero"`
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
-}
-
-type RuntimeModels struct {
-	DefaultModel *string        `json:"default_model"`
-	Models       []RuntimeModel `json:"models"`
 }
 
 type SavePreview struct {
@@ -2001,16 +1998,6 @@ func (c *Client) ListRunPorts(ctx context.Context, p ListRunPortsParams) ([]Devi
 // ListRuntimeDevices 列出可用于配置智能体的设备及执行器，不含设备详情
 func (c *Client) ListRuntimeDevices(ctx context.Context) ([]RuntimeDevice, error) {
 	return decode[[]RuntimeDevice](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes", request{})
-}
-
-type ListRuntimeModelsParams struct {
-	ID      string
-	Harness string
-}
-
-// ListRuntimeModels 查询有权使用的在线执行器的模型建议，允许手动指定其他模型
-func (c *Client) ListRuntimeModels(ctx context.Context, p ListRuntimeModelsParams) (RuntimeModels, error) {
-	return decode[RuntimeModels](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}/models", request{path: map[string]string{"id": p.ID, "harness": p.Harness}})
 }
 
 type ListServerUpgradesParams struct {

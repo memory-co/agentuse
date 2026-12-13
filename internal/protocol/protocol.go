@@ -23,7 +23,6 @@ const (
 	TypeDevicePorts            = "device_ports"
 	CapabilityDevicePorts      = "device-ports-v1"
 	MaxDevicePorts             = 32
-	TypeHarnessModels          = "harness_models"
 	TypeHarnessPackage         = "harness_package"
 	CapabilityManagedHarnesses = "managed-harnesses-v1"
 	TypeClientUpgrade          = "client_upgrade"
@@ -58,39 +57,38 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
-	ModelDiscovery   bool                 `json:"model_discovery,omitempty"`
-	ModelHarness     string               `json:"model_harness,omitempty"`
-	ModelList        *sdk.RuntimeModels   `json:"model_list,omitempty"`
-	Metrics          *sdk.DeviceMetrics   `json:"metrics,omitempty"`
-	ManagedPorts     bool                 `json:"managed_ports,omitempty"`
-	Ports            []uint16             `json:"ports,omitempty"`
-	ManagedHarnesses bool                 `json:"managed_harnesses,omitempty"`
-	HarnessPackages  []HarnessPackage     `json:"harness_packages,omitempty"`
-	HarnessVersionID string               `json:"harness_version_id,omitempty"`
-	HarnessArchive   []byte               `json:"harness_archive,omitempty"`
-	CSR              []byte               `json:"csr,omitempty"`
-	Certificate      []byte               `json:"certificate,omitempty"`
-	Access           *Access              `json:"access,omitempty"`
-	RunID            string               `json:"run_id,omitempty"`
-	Operation        string               `json:"op,omitempty"`
-	Type             string               `json:"type"`
-	ID               string               `json:"id"`
-	Status           string               `json:"status,omitempty"`
-	Error            string               `json:"error,omitempty"`
-	FreeSessions     int                  `json:"free_sessions,omitempty"`
-	ActiveStreams    []StreamRef          `json:"active,omitempty"`
-	Harnesses        []Harness            `json:"harnesses,omitempty"`
-	SN               string               `json:"sn,omitempty"`
-	Hostname         string               `json:"hostname,omitempty"`
-	LocalIP          []string             `json:"local_ip,omitempty"`
-	PublicIPv4       string               `json:"public_ipv4,omitempty"`
-	PublicIPv6       string               `json:"public_ipv6,omitempty"`
-	ClientVersion    string               `json:"client_version,omitempty"`
-	ClientUpgrade    bool                 `json:"client_upgrade,omitempty"`
-	TargetVersion    string               `json:"target_version,omitempty"`
-	Delivery         *ConversationMessage `json:"-"`
-	ClientEvent      *ClientEvent         `json:"-"`
-	Control          *SessionControl      `json:"-"`
+	// Only successful, changed catalogs accompany a heartbeat. Omission preserves the last report.
+	ModelUpdates     map[string]sdk.RuntimeModels `json:"model_updates,omitempty"`
+	Metrics          *sdk.DeviceMetrics           `json:"metrics,omitempty"`
+	ManagedPorts     bool                         `json:"managed_ports,omitempty"`
+	Ports            []uint16                     `json:"ports,omitempty"`
+	ManagedHarnesses bool                         `json:"managed_harnesses,omitempty"`
+	HarnessPackages  []HarnessPackage             `json:"harness_packages,omitempty"`
+	HarnessVersionID string                       `json:"harness_version_id,omitempty"`
+	HarnessArchive   []byte                       `json:"harness_archive,omitempty"`
+	CSR              []byte                       `json:"csr,omitempty"`
+	Certificate      []byte                       `json:"certificate,omitempty"`
+	Access           *Access                      `json:"access,omitempty"`
+	RunID            string                       `json:"run_id,omitempty"`
+	Operation        string                       `json:"op,omitempty"`
+	Type             string                       `json:"type"`
+	ID               string                       `json:"id"`
+	Status           string                       `json:"status,omitempty"`
+	Error            string                       `json:"error,omitempty"`
+	FreeSessions     int                          `json:"free_sessions,omitempty"`
+	ActiveStreams    []StreamRef                  `json:"active,omitempty"`
+	Harnesses        []Harness                    `json:"harnesses,omitempty"`
+	SN               string                       `json:"sn,omitempty"`
+	Hostname         string                       `json:"hostname,omitempty"`
+	LocalIP          []string                     `json:"local_ip,omitempty"`
+	PublicIPv4       string                       `json:"public_ipv4,omitempty"`
+	PublicIPv6       string                       `json:"public_ipv6,omitempty"`
+	ClientVersion    string                       `json:"client_version,omitempty"`
+	ClientUpgrade    bool                         `json:"client_upgrade,omitempty"`
+	TargetVersion    string                       `json:"target_version,omitempty"`
+	Delivery         *ConversationMessage         `json:"-"`
+	ClientEvent      *ClientEvent                 `json:"-"`
+	Control          *SessionControl              `json:"-"`
 }
 type messageFields Message
 
@@ -168,10 +166,6 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 				return fmt.Errorf("invalid device port")
 			}
 			seen[port] = true
-		}
-	case TypeHarnessModels:
-		if m.ModelHarness == "" || (m.Status != "" && m.Status != AckOK && m.Status != AckError) || (m.Status == AckOK) != (m.ModelList != nil) {
-			return fmt.Errorf("invalid harness models message")
 		}
 	case TypeHarnessPackage:
 		if m.Operation != "list" && m.Operation != "download" || len(m.HarnessVersionID) > 36 {

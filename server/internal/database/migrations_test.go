@@ -314,3 +314,31 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestDeviceHarnessModelMigration(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	q := db.db
+	if err := q.Create(&models.DeviceHarness{ID: "dh_one", DeviceID: "dev_one", Harness: "codex", UserID: "owner", Available: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"ALTER TABLE device_harnesses DROP COLUMN models",
+		"ALTER TABLE device_harnesses DROP COLUMN default_model",
+		"DELETE FROM schema_migrations WHERE id='0005_device_harness_models'",
+	} {
+		if err := q.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(q); err != nil {
+		t.Fatal(err)
+	}
+	var row models.DeviceHarness
+	if err := q.Where("id=?", "dh_one").First(&row).Error; err != nil || row.Models != "[]" || row.DefaultModel != nil || row.Available != 1 {
+		t.Fatal(row, err)
+	}
+}
