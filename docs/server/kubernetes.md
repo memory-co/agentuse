@@ -4,17 +4,17 @@ AgentUse Server 镜像支持 Linux amd64 和 arm64，包含管理网页以及 Li
 
 每个 GitHub Release 包含同版本的 GHCR 镜像、镜像归档和 Helm chart，文件校验值见 Release 的 `SHA256SUMS`。开发镜像使用 `:main`。
 
-> **首次部署 v0.4.0 时请使用空数据库和新的存储位置。** 从旧版切换时，请保留原卷和数据库备份，为新实例分配独立的卷或对象存储前缀。[数据库配置与升级](database.md#结构版本)
+> **升级到 v0.4.1**。从 v0.4.0 升级时，先备份数据库和文件存储，停止旧版 Server 后再启动新版，启动时自动迁移。v0.3.x 及更早版本仍需使用空数据库和新的文件存储位置独立部署。[部署与备份说明](database.md#结构版本)
 
 ## Docker 启动
 
 下面的示例从公开 Release 导入 amd64 镜像。arm64 环境使用 `agentuse-server-image-linux-arm64.tar.gz`。
 
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.4.0/agentuse-server-image-linux-amd64.tar.gz
+curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.4.1/agentuse-server-image-linux-amd64.tar.gz
 docker load -i agentuse-server-image-linux-amd64.tar.gz
 docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.4.0
+  ghcr.io/memory-co/agentuse-server:v0.4.1
 docker logs agentuse
 ```
 
@@ -37,7 +37,7 @@ kubectl apply -n agentuse -f deploy/kubernetes.yaml
 
 ```bash
 helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.4.0/agentuse-0.4.0.tgz \
+  https://github.com/memory-co/agentuse/releases/download/v0.4.1/agentuse-0.4.1.tgz \
   --namespace agentuse --create-namespace
 ```
 

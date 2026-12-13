@@ -4,7 +4,7 @@ from __future__ import annotations
 from http.client import HTTPResponse
 from typing import Any, BinaryIO, Callable, Dict, List, Literal, NamedTuple, Optional, TypedDict, Union
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 
 
 class Upload(NamedTuple):
