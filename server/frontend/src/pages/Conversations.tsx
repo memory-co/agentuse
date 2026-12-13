@@ -618,6 +618,6 @@ function RunDetails({run,messages,round,conversation,canManage,onOpenFile}:RunVi
   {canManage&&active&&<Button size="sm" variant="outline" disabled={cancel.isPending} onClick={()=>cancel.mutate()}>{t('run.cancel')}</Button>}
   {cancel.isSuccess&&active&&<p className="mt-2 text-muted-foreground">{t('run.cancelPending')}</p>}
   {cancel.isError&&<ErrorState error={cancel.error}/>}
-  <RunEvents conversationId={conversation.id} runId={run.id} />
+  <RunEvents conversationId={conversation.id} runId={run.id} live={isActiveRun(run)} />
  </>;
 }
