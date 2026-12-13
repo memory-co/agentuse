@@ -62,22 +62,29 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 		progress[route.CommentRoute] = &commentProgress{reply: reply}
 	}
 
-	// A review run inherits the originating comment only through the report
-	// of a child round assigned by a run already in the chain.
+	// Only explicit continuations and review messages inherit the original comment.
 	reportTargets := database.MessageTargets(s.DB, "report", "target")
 	pending := tx.Table(reportTargets.From).Select("1").
 		Where("report.id=d.report_message_id").
 		Where("r.agent_id=?", gorm.Expr(reportTargets.Key)).
 		Where(reportTargets.Pending)
+	pendingResume := tx.Table(reportTargets.From).Select("1").
+		Where("report.id=d.resume_message_id").
+		Where("r.agent_id=?", gorm.Expr(reportTargets.Key)).
+		Where(reportTargets.Pending)
 	var executions []commentExecution
 	if err := tx.WithContext(ctx).Raw(`
-		WITH RECURSIVE chain(origin_id, run_id, agent_id) AS (
+		WITH RECURSIVE links AS (
+			SELECT parent_run_id,report_message_id,workspace_id,parent_conversation_id FROM conversation_run_delegations WHERE parent_conversation_id=?
+			UNION ALL
+			SELECT run_id,resume_message_id,workspace_id,conversation_id FROM decisions WHERE conversation_id=? AND resume_message_id IS NOT NULL
+		), chain(origin_id, run_id, agent_id) AS (
 			SELECT i.message_id, r.id, r.agent_id FROM run_inputs i JOIN runs r ON r.id=i.run_id
 			WHERE r.workspace_id=? AND r.conversation_id=? AND i.message_id IN ?
 			UNION
 			SELECT previous.origin_id, review.id, review.agent_id
 			FROM chain previous
-			JOIN conversation_run_delegations d ON d.parent_run_id=previous.run_id
+			JOIN links d ON d.parent_run_id=previous.run_id
 			JOIN run_inputs i ON i.message_id=d.report_message_id
 			JOIN runs review ON review.id=i.run_id AND review.agent_id=previous.agent_id
 			AND review.workspace_id=d.workspace_id AND review.conversation_id=d.parent_conversation_id
@@ -97,7 +104,12 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 				WHERE i.message_id=d.report_message_id AND review.agent_id=r.agent_id
 			)
 		)
-		SELECT chain.origin_id,chain.agent_id,r.status,
+		SELECT chain.origin_id,chain.agent_id,CASE
+			WHEN EXISTS (SELECT 1 FROM decisions d WHERE d.run_id=r.id AND d.deferred AND d.state='pending') THEN 'waiting'
+			WHEN EXISTS (SELECT 1 FROM decisions d WHERE d.run_id=r.id AND d.resume_message_id IS NOT NULL AND d.resume_run_id IS NULL AND EXISTS (?)) THEN 'running'
+			WHEN EXISTS (SELECT 1 FROM decisions d WHERE d.run_id=r.id AND d.resume_message_id IS NOT NULL AND d.resume_run_id IS NULL) THEN 'failed'
+			WHEN EXISTS (SELECT 1 FROM decisions d WHERE d.run_id=r.id AND d.deferred AND d.state='cancelled') THEN 'cancelled'
+			ELSE r.status END AS status,
 			COALESCE(answer.id,'') AS message_id, COALESCE(answer.content,'') AS body,
 			r.error, COALESCE(answer.created_at,r.updated_at) AS created_at,
 			CASE WHEN EXISTS (SELECT 1 FROM conversation_run_delegations d WHERE d.parent_run_id=r.id)
@@ -109,7 +121,7 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 		FROM chain JOIN runs r ON r.id=chain.run_id
 		JOIN messages first_input ON first_input.id=r.first_message_id
 		LEFT JOIN messages answer ON answer.id=r.result_message_id AND answer.conversation_id=r.conversation_id
-		ORDER BY first_input.seq,r.id`, conversation.WorkspaceID, conversation.ID, origins, pending).Scan(&executions).Error; err != nil {
+		ORDER BY first_input.seq,r.id`, conversation.ID, conversation.ID, conversation.WorkspaceID, conversation.ID, origins, pending, pendingResume).Scan(&executions).Error; err != nil {
 		return err
 	}
 
@@ -164,15 +176,19 @@ func (state *commentProgress) record(execution commentExecution) {
 func (s *Service) IsCommentDelivery(ctx context.Context, tx *gorm.DB, conversation, message, agent string) (bool, error) {
 	var count int64
 	err := tx.WithContext(ctx).Raw(`
-		WITH RECURSIVE ancestors(message_id) AS (
+		WITH RECURSIVE links AS (
+			SELECT parent_run_id,report_message_id FROM conversation_run_delegations WHERE parent_conversation_id=?
+			UNION ALL
+			SELECT run_id,resume_message_id FROM decisions WHERE conversation_id=? AND resume_message_id IS NOT NULL
+		), ancestors(message_id) AS (
 			SELECT id FROM messages WHERE id=? AND workspace_id=? AND conversation_id=?
 			UNION
 			SELECT i.message_id FROM ancestors a
-			JOIN conversation_run_delegations d ON d.report_message_id=a.message_id
+			JOIN links d ON d.report_message_id=a.message_id
 			JOIN runs r ON r.id=d.parent_run_id AND r.agent_id=?
 			JOIN run_inputs i ON i.run_id=r.id
 		)
 		SELECT COUNT(*) FROM ancestors a JOIN issue_updates u ON u.conversation_message_id=a.message_id`,
-		message, workspace.ID(ctx), conversation, agent).Scan(&count).Error
+		conversation, conversation, message, workspace.ID(ctx), conversation, agent).Scan(&count).Error
 	return count > 0, err
 }

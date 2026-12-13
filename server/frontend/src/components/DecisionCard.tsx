@@ -2,13 +2,13 @@ import { useId, useState } from 'react';
 import { CircleCheck, CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ErrorState } from '@/components/Shared';
+import { Confirm, ErrorState } from '@/components/Shared';
 import type { Question } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
 import { workspaceHref } from '@/lib/workspace';
 import { useT } from '@/lib/i18n';
 import type { ConversationScope } from '@/services/conversations';
-import { useAnswerRunRequest } from '@/services/runs';
+import { useAnswerRunRequest, useCancelRun } from '@/services/runs';
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -36,6 +36,7 @@ export function DecisionCard({ q, conversation, canManage, agentName }: {
   const group = useId();
   const child = conversation.id !== q.conversation_id;
   const target = child ? { ...conversation, id: q.conversation_id, parent_conversation_id: conversation.id } : conversation;
+  const cancel = useCancelRun(target, q.run_id);
   const reply = useAnswerRunRequest(target, q.run_id, q.request_id);
   const [choices, setChoices] = useState<Map<string, Selection>>(() => new Map());
   const selection = (id: string) => choices.get(id) ?? { labels: [], text: '' };
@@ -47,7 +48,7 @@ export function DecisionCard({ q, conversation, canManage, agentName }: {
     return [...labels, ...(text.trim() ? [text.trim()] : [])];
   });
   const complete = items.length > 0 && values.every(row => row.length > 0);
-  const busy = reply.isPending || q.state === 'submitting';
+  const busy = cancel.isPending || reply.isPending || q.state === 'submitting';
   const active = q.state === 'pending' || q.state === 'submitting';
   const answer = q.answer ?? payload.answer;
   const Icon = q.state === 'replied' ? CircleCheck : CircleHelp;
@@ -59,7 +60,8 @@ export function DecisionCard({ q, conversation, canManage, agentName }: {
       {child && <a className="ui-link" href={workspaceHref(`/conversations/${encodeURIComponent(q.conversation_id)}`)}>{t('decision.child')}</a>}
       <span className="ml-auto">{fmtTime(q.answered_at ?? q.created_at)}</span>
     </header>
-    {typeof payload.message === 'string' && <p className="whitespace-pre-wrap">{payload.message}</p>}
+    {q.deferred && active && <p className="text-sm text-muted-foreground">{t('decision.deferred')}</p>}
+    {!q.deferred && typeof payload.message === 'string' && <p className="whitespace-pre-wrap">{payload.message}</p>}
     {!active || !canManage ? <div className="grid gap-2 text-muted-foreground">
       {items.map(item => {
         const value = record(answer)[item.id];
@@ -98,12 +100,16 @@ export function DecisionCard({ q, conversation, canManage, agentName }: {
             onChange={e => update(item.id, { labels: item.multiple ? current.labels : [], text: e.target.value })} />
         </fieldset>;
       })}
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {q.deferred && <Confirm title={t('decision.cancelConfirm')} action={t('decision.cancel')} onConfirm={() => cancel.mutate()}>
+          <Button type="button" variant="ghost" disabled={busy} size="sm" className="mr-auto">{t('decision.cancel')}</Button>
+        </Confirm>}
         {items.length > 1 && <span className="text-xs tabular-nums text-muted-foreground">{values.filter(v => v.length).length} / {items.length}</span>}
-        <Button type="submit" size="sm" disabled={busy || !complete}>{t('decision.submit')}</Button>
+        <Button type="submit" size="sm" disabled={busy || !complete}>{t(q.deferred ? 'decision.resume' : 'decision.submit')}</Button>
       </div>
     </form>}
     {q.delivery_error && <p className="text-destructive">{q.delivery_error}</p>}
+    {cancel.isError && <ErrorState error={cancel.error} />}
     {reply.isError && <ErrorState error={reply.error} />}
   </section>;
 }

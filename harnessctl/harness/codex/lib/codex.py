@@ -31,7 +31,7 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.4.4'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.4.5'),
                 capabilities=dict(experimentalApi=True))
 
 

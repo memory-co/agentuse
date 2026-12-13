@@ -1,6 +1,6 @@
 {
   "name": "claudecode",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "protocol": "harnessctl/3",
   "entrypoint": "harnessctl",
   "platforms": [

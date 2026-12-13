@@ -36,4 +36,4 @@ A member follows parent conversation A with children B and C. The inbox only lis
 
 ### Pending decisions
 
-The [decision service](../decisionService/readme.en.md) groups requests under the root conversation. Both `source_type` and `event_type` are `decision`. The source ID is the native `request_id`. Each request counts once regardless of question count. The `decision_count` is included in `unread_count`. Ordinary `MarkRead` skips decisions. Native reply confirmation, expiry or cancellation clears the notification for all recipients.
+The [decision service](../decisionService/readme.en.md) groups requests under the root conversation. Both `source_type` and `event_type` are `decision`. The source ID is the native `request_id`. Each request counts once regardless of question count. The `decision_count` is included in `unread_count`. Ordinary `MarkRead` skips decisions. Deferred questions clear when the answer and continuation message commit together. Live approvals clear on native confirmation. Expiry or cancellation withdraws obsolete notifications.

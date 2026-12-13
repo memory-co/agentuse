@@ -247,6 +247,26 @@ class ProtocolTests(unittest.TestCase):
             self.send(adapter,'after-cancel',event=event)
             self.wait(event,'message',text='after-cancel')
 
+    def test_deferred_question_stops_worker_and_resumes_without_tool_approval(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        for adapter in ADAPTERS:
+            with self.subTest(adapter=adapter):
+                event = self.send(adapter, 'ask')
+                result = self.wait(event, 'result', status='completed')
+                question, = result['deferred_questions']
+                self.assertEqual(question['questions'][0]['text'], 'Which language?')
+                self.assertEqual(question['run_id'], result['run_id'])
+                self.assertFalse(any(item['type'] == 'request' for item in self.events(event)))
+                self.wait_log(event, 'runtime.stopped')
+                self.assertEqual(self.call(adapter, 'reply', event, question['request_id'],
+                                           stdin='{"q1":"Go"}').returncode, 4)
+                self.send(adapter, 'question', event=event)
+                approval = self.wait(event, 'request', state='pending', kind='permission')
+                self.assertNotEqual(approval['run_id'], result['run_id'])
+                self.assertEqual(self.call(adapter, 'reply', event, approval['request_id'],
+                                           stdin='deny').returncode, 0)
+                self.wait(event, 'request', state='replied', answer='deny')
+
     def test_replies_normalize_permissions_and_questions(self):
         for adapter in ADAPTERS:
             event=self.send(adapter,'question')

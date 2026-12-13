@@ -277,13 +277,31 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 	if err = c.ReplyRunRequest(ctx, user, id, question.RunID, question.RequestID, map[string]string{body.Questions[0].ID: "Go"}); err != nil {
 		t.Fatal(err)
 	}
-	detail, err = c.WaitMessageRuns(ctx, user, id, ask.Message.ID, 50*time.Millisecond)
-	if err != nil {
-		t.Fatal(err)
+	if !question.Deferred {
+		t.Fatal("native question did not end the first run", question)
 	}
-	if r := lastResult(t, detail); !r.OK || !strings.Contains(r.Output, "answer=Go") {
-		t.Fatal("answer", r)
-	}
+	e2eutil.WaitFor(t, 15*time.Second, "decision resumed the same session in a new run", func() bool {
+		view, e := c.GetConversation(ctx, user, id)
+		if e != nil {
+			return false
+		}
+		for _, q := range view.Questions {
+			if q.RequestID != question.RequestID || q.ResumeRunID == nil || q.ResumeMessageID == nil {
+				continue
+			}
+			var before, after agentuse.Run
+			for _, r := range view.Runs {
+				if r.ID == question.RunID {
+					before = r
+				}
+				if r.ID == *q.ResumeRunID {
+					after = r
+				}
+			}
+			return q.State == "replied" && before.FirstMessageID == ask.Message.ID && before.Status == "completed" && before.ResultMessageID == nil && before.ID != after.ID && before.SessionID == after.SessionID && after.Status == "completed" && after.FirstMessageID == *q.ResumeMessageID && strings.Contains(after.Output, "用哪种语言") && strings.Contains(after.Output, "Go")
+		}
+		return false
+	})
 	release := filepath.Join(t.TempDir(), "release-child")
 	native, err := c.GetAgent(ctx, user, "native")
 	if err != nil {

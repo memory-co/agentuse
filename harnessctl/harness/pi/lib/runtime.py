@@ -156,6 +156,8 @@ class Runtime:
         self.inputs = {}  # input id -> exact request and terminal delivery receipt
         self.queued = collections.deque()
         self.requests = {}
+        self.deferred = []
+        self.interrupt_deadline = None
         self.pending = {}
         self.counter = 0
         self.frames = queue.Queue()
@@ -234,12 +236,12 @@ class Runtime:
             else:
                 self.work_model = value
 
-    def result(self, items, status, output='', usage=None, cost=None, error=None, model=None):
+    def result(self, items, status, output='', usage=None, cost=None, error=None, model=None, **extra):
         unresolved = [item for item in items if not item.get('resolved')]
         if not unresolved:
             return
         self.emit('result', run_id=unresolved[0]['run_id'], input_ids=[item['id'] for item in unresolved], status=status,
-                  output=output, model=model, usage=usage, cost_usd=cost, error=error)
+                  output=output, model=model, usage=usage, cost_usd=cost, error=error, **extra)
         for item in unresolved:
             item['resolved'] = True
 
@@ -285,6 +287,20 @@ class Runtime:
         public = dict(run_id=self.active_run_id, request_id=key, state='pending', kind=kind, message=message)
         if questions is not None:
             public['questions'] = questions
+        # Only a Server that can persist and resume questions opts in.
+        # Never convert a pending tool authorization into a later user message.
+        if (kind == 'question' and os.getenv('HARNESSCTL_DEFER_QUESTIONS') == '1'
+                and not self.requests and self.thread and self.thread != 'pending'):
+            question = dict(type='request', ts=timestamp(), **public)
+            validate_event(question)
+            self.deferred.append(question)
+            if len(self.deferred) == 1:
+                self.interrupt_deadline = time.monotonic() + 5
+                self.backend.cancel(self)
+            return
+        if self.deferred:
+            self.backend.decline(self, native)
+            return
         self.emit('request', **public)
         self.requests[key] = dict(native=native, kind=kind, public=public)
 
@@ -354,7 +370,7 @@ class Runtime:
         self.failed = False
         self.last_activity = time.monotonic()
         self.inputs[item['id']] = item
-        if self.turn and not self.finishing and not self.cancelling and not self.requests and self.backend.STEER_WHILE_BUSY:
+        if self.turn and not self.finishing and not self.cancelling and not self.requests and not self.deferred and self.backend.STEER_WHILE_BUSY:
             # A native receipt decides the run. Do not publish a provisional
             # assignment which a completion/steer race could make incorrect.
             self.backend.steer(self, item)
@@ -396,8 +412,15 @@ class Runtime:
         status = 'cancelled' if status == 'interrupted' else status
         output = '\n\n'.join(self.messages[key]['text'] or '' for key in self.message_order)
         error = (fields.get('error') or self.last_error or 'Execution failed') if status == 'failed' else None
+        extra = {}
+        if self.deferred:
+            # Commit the question and the end of this run in one durable event.
+            extra['deferred_questions'] = self.deferred
+            status, output, error = 'completed', '', None
         self.result(self.work_inputs, status, output, self.work_usage, self.work_cost, error,
-                    model=self.work_model or self.session_model)
+                    model=self.work_model or self.session_model, **extra)
+        self.deferred = []
+        self.interrupt_deadline = None
         self.finishing = None
         self.work_inputs = []
         self.active_run_id = None
@@ -407,6 +430,10 @@ class Runtime:
         self.cancelling = False
         self.failed = status == 'failed'
         self.last_activity = time.monotonic()
+        if extra and not self.queued and all(i.get('resolved') for i in self.inputs.values()):
+            # Use the normal idle shutdown lock, including protection against racing sends.
+            self.pending.clear()
+            self.last_activity -= IDLE_SECONDS
         self.drain()
 
     def command(self, cmd):
@@ -422,6 +449,8 @@ class Runtime:
         if verb == 'send':
             return self.accept(cmd)
         elif verb == 'cancel':
+            self.deferred = []
+            self.interrupt_deadline = None
             while self.queued:
                 self.dropped(self.queued.popleft(), 'cancelled')
             for item in self.inputs.values():
@@ -527,6 +556,10 @@ class Runtime:
                                 else:
                                     self.backend.frame(self, frame)
                                     self.complete_finished()
+                            if self.interrupt_deadline and time.monotonic() >= self.interrupt_deadline:
+                                # A backend stuck in its question dialog must not retain a slot.
+                                self.exit_reason = 'terminated'
+                                self.stopping = True
                             if self.stopping:
                                 break
                             self.save()

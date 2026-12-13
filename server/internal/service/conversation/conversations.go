@@ -180,11 +180,11 @@ func (s *Service) ProjectStatus(ctx context.Context, tx *gorm.DB, conversation s
 		return tx.Model(&models.Run{}).Select("1").Where("conversation_id=? AND status=?", conversation, status)
 	}
 	status := gorm.Expr(`CASE
-		WHEN EXISTS (?) THEN 'waiting'
+		WHEN EXISTS (?) OR EXISTS (?) THEN 'waiting'
 		WHEN EXISTS (?) THEN 'running'
 		WHEN EXISTS (?) THEN 'pending'
 		WHEN status='resolved' THEN 'resolved' ELSE 'idle' END`,
-		runs("waiting"), runs("running"), pendingMessageTargets(tx, conversation))
+		runs("waiting"), pendingQuestions(tx, conversation), runs("running"), pendingMessageTargets(tx, conversation))
 	err := tx.Model(&models.Conversation{}).Where("id=?", conversation).Updates(map[string]any{"status": status, "updated_at": now}).Error
 	if err != nil {
 		return err

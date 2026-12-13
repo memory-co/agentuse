@@ -5383,9 +5383,13 @@ export interface components {
             conversation_id: string;
             /** Format: int64 */
             created_at: number;
+            /** @description Answer starts a new run in the original session. */
+            deferred?: boolean;
             delivery_error?: string;
             payload: unknown;
             request_id: string;
+            resume_message_id?: string;
+            resume_run_id?: string;
             run_id: string;
             /** @enum {string} */
             state: "pending" | "submitting" | "replied" | "expired" | "cancelled";

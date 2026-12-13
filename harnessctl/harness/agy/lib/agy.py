@@ -28,7 +28,7 @@ def request(r, method, params):
 
 def initialize_params():
     return dict(protocolVersion=1, clientCapabilities={},
-                clientInfo=dict(name='harnessctl', version='0.1.2'))
+                clientInfo=dict(name='harnessctl', version='0.1.3'))
 
 
 def initialize(r):

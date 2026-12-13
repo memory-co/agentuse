@@ -110,6 +110,8 @@ replied 说明答案已写向原生连接，不保证工具已执行。执行结
 
 ## 6. result：交互终态与计量，关键
 
+启用 `HARNESSCTL_DEFER_QUESTIONS=1` 后，支持会话恢复的适配器可在 `completed` 结果中返回 `deferred_questions`。数组每项是完整的 `questionPending` 快照，含相同的 `run_id`、唯一的 `request_id` 和一组题目。这些快照随终态一次写入，不另发待回复事件。此时 `output` 为空，调用方持久化问题，收到答案后通过同一事件地址的 `send` 开始新 Run。禁止把权限请求放进该数组。默认模式及需要原生回调的交互仍使用 `request` 和 `reply`。
+
 除 model 为兼容旧事件允许缺省外，以下字段全部必填；0.4.1 起的内置适配器始终返回 model：
 
 | 字段 | 类型/取值 |

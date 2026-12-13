@@ -70,6 +70,9 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 	}
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastUsedAt > sessions[j].LastUsedAt })
 	for _, saved := range sessions {
+		if p.ResumeSessionID != "" && saved.ID != p.ResumeSessionID {
+			continue
+		}
 		if saved.AgentID == p.AgentID && saved.AgentVersionID == p.AgentVersionID && saved.Harness == p.Harness &&
 			saved.HarnessPackageKey == pinnedKey &&
 			(saved.Status == "idle" || saved.Status == "running") {
@@ -79,6 +82,9 @@ func (d *endpointConnection) resolveResources(ctx context.Context, p protocol.Co
 				return request, err
 			}
 		}
+	}
+	if p.ResumeSessionID != "" {
+		return request, fmt.Errorf("cannot resume decision: original session is unavailable")
 	}
 	request.adapter, err = d.resolveHarness(p.Harness, p.HarnessRevision, key)
 	if err != nil {

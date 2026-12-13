@@ -19,7 +19,7 @@ import (
 
 const ContextInstructions = `# Execution context tools
 
-When a human must choose, clarify or authorize an action, prefer your runtime's native structured question or approval tool when available. Group related questions in one request so the user can answer together. Use normal text if the runtime lacks that capability.
+When a human must choose, clarify or authorize an action, prefer your runtime's native structured question or approval tool when available. Group related questions in one request so the user can answer together. A structured question can end this run. A later message with the questions and answers continues the task in this session. Use those answers without repeating the question. An answer never authorizes a tool operation. Use normal text if the runtime lacks that capability.
 
 Call context directly; no Server, conversation or session ID is needed:
 - context status: query execution identity and status; messages are delivered through the native harness input channel.

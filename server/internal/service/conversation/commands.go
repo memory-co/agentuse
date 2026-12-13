@@ -34,6 +34,19 @@ func (s *Service) SendItemCommentIn(ctx context.Context, tx *gorm.DB, user agent
 	return s.sendMessageTx(ctx, tx, user, conversation, body, agents, nil, nil, "", nil, true)
 }
 
+// ResumeDecision uses the pinned conversation binding and the normal delivery queue.
+func (s *Service) ResumeDecision(ctx context.Context, tx *gorm.DB, u agentuse.User, r agentuse.Run, text string) (string, error) {
+	c, err := s.LookupConversation(ctx, tx, u, r.ConversationID)
+	if err != nil {
+		return "", err
+	}
+	reply, err := s.sendMessageTx(ctx, tx, u, c, text, []string{r.AgentID}, nil, nil, r.FirstMessageID, nil, false)
+	if err != nil {
+		return "", err
+	}
+	return reply.Message.ID, nil
+}
+
 func (s *Service) MessageCommitted(ctx context.Context, conversation string) {
 	s.Notifier.KickAll()
 	s.NotifyConversation(ctx, conversation)

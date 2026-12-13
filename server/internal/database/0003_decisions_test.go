@@ -26,18 +26,21 @@ func TestDecisionMigrationPreservesOpenRequests(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, idx := range []string{"decisions_conversation", "decisions_root_state", "decisions_run"} {
+	for _, idx := range []string{"decisions_conversation", "decisions_root_state", "decisions_run", "decisions_resume_message"} {
 		if err := m.DropIndex(&models.Decision{}, idx); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, sql := range []string{
+		"ALTER TABLE decisions DROP COLUMN deferred",
+		"ALTER TABLE decisions DROP COLUMN resume_message_id",
+		"ALTER TABLE decisions DROP COLUMN resume_run_id",
 		"ALTER TABLE decisions DROP COLUMN root_id",
 		"ALTER TABLE decisions DROP COLUMN agent_id",
 		"ALTER TABLE decisions DROP COLUMN answered_at",
 		"ALTER TABLE decisions RENAME TO run_requests",
 		"ALTER TABLE inbox DROP COLUMN decision_count",
-		"DELETE FROM schema_migrations WHERE id='0003_decisions'",
+		"DELETE FROM schema_migrations WHERE id IN ('0003_decisions','0004_decision_continuations')",
 	} {
 		if err := q.Exec(sql).Error; err != nil {
 			t.Fatal(err)
@@ -48,6 +51,13 @@ func TestDecisionMigrationPreservesOpenRequests(t *testing.T) {
 	}
 	if m.HasTable("run_requests") {
 		t.Fatal("obsolete table retained")
+	}
+	if !m.HasIndex(&models.Decision{}, "decisions_resume_message") || !m.HasColumn(&models.Decision{}, "ResumeRunID") {
+		t.Fatal("missing continuation schema")
+	}
+	var live models.Decision
+	if err := q.Take(&live, "request_id=?", "open").Error; err != nil || live.Deferred || live.State != "pending" || live.ResumeRunID != nil || live.ResumeMessageID != nil {
+		t.Fatal("existing native approval must remain live", live, err)
 	}
 	var history models.Decision
 	if err := q.Take(&history, "request_id=?", "done").Error; err != nil || history.RootID != parent || history.AgentID != agent || history.AnsweredAt == nil || *history.AnsweredAt != 7 || history.AnsweredBy != nil {

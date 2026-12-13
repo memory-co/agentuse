@@ -33,6 +33,10 @@ func source(d models.Decision) inbox.Ref {
 // Apply runs in the serialized transaction that accepts the native event.
 // A retransmitted pending snapshot cannot reopen or overwrite a decision.
 func (s *Service) Apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state string, raw json.RawMessage, now int64) error {
+	return s.apply(ctx, tx, r, id, state, raw, now, false)
+}
+
+func (s *Service) apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state string, raw json.RawMessage, now int64, deferred bool) error {
 	var d models.Decision
 	err := tx.Take(&d, "request_id=?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -40,7 +44,7 @@ func (s *Service) Apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state s
 		if err != nil {
 			return err
 		}
-		d = models.Decision{WorkspaceID: workspace.ID(ctx), RequestID: id, RootID: root, ConversationID: r.ConversationID, RunID: r.ID, AgentID: r.AgentID, SessionID: r.SessionID, DeviceID: r.DeviceID, Payload: models.Text(raw), State: "pending", CreatedAt: now, UpdatedAt: now}
+		d = models.Decision{Deferred: deferred, WorkspaceID: workspace.ID(ctx), RequestID: id, RootID: root, ConversationID: r.ConversationID, RunID: r.ID, AgentID: r.AgentID, SessionID: r.SessionID, DeviceID: r.DeviceID, Payload: models.Text(raw), State: "pending", CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&d).Error; err != nil {
 			return err
 		}
@@ -50,7 +54,7 @@ func (s *Service) Apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state s
 	} else if err != nil {
 		return err
 	}
-	if d.WorkspaceID != workspace.ID(ctx) || d.RunID != r.ID || d.DeviceID != r.DeviceID || d.ConversationID != r.ConversationID {
+	if d.Deferred != deferred || d.WorkspaceID != workspace.ID(ctx) || d.RunID != r.ID || d.DeviceID != r.DeviceID || d.ConversationID != r.ConversationID {
 		return errors.New("request identity belongs to another run")
 	}
 	if state == "pending" || d.State == state {
@@ -90,7 +94,7 @@ func (s *Service) Apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state s
 }
 
 func (s *Service) close(ctx context.Context, tx *gorm.DB, d models.Decision, state string, now int64) error {
-	if state != "replied" {
+	if state != "replied" && !d.Deferred {
 		// A result may end the run without a native expired snapshot.
 		var snapshot map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(d.Payload), &snapshot); err != nil {
@@ -115,7 +119,7 @@ func (s *Service) close(ctx context.Context, tx *gorm.DB, d models.Decision, sta
 // Finish covers adapters that end without sending an explicit expiration.
 func (s *Service) Finish(ctx context.Context, tx *gorm.DB, run, status string, now int64) error {
 	var rows []models.Decision
-	if err := tx.Where("workspace_id=? AND run_id=?", workspace.ID(ctx), run).Where(open).Find(&rows).Error; err != nil {
+	if err := tx.Where("workspace_id=? AND run_id=?", workspace.ID(ctx), run).Where("deferred=?", false).Where(open).Find(&rows).Error; err != nil {
 		return err
 	}
 	state := "expired"
@@ -147,7 +151,7 @@ func (s *Service) DeleteConversation(ctx context.Context, tx *gorm.DB, id string
 // Claim and creation of the answer control share one writer transaction.
 func (s *Service) Claim(ctx context.Context, tx *gorm.DB, run, id, user string, answer json.RawMessage, now int64) error {
 	var d models.Decision
-	err := tx.Where("workspace_id=? AND run_id=? AND request_id=? AND state='pending'", workspace.ID(ctx), run, id).Take(&d).Error
+	err := tx.Where("workspace_id=? AND run_id=? AND request_id=? AND state='pending' AND deferred=?", workspace.ID(ctx), run, id, false).Take(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrClosed
 	}

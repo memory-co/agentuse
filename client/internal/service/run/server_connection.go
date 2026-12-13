@@ -532,6 +532,9 @@ func (d *endpointConnection) receiveMessage(ctx context.Context, p protocol.Conv
 	request.agentID = p.AgentID
 	request.agentVersionID = p.AgentVersionID
 	request.environment = []string{"AGENTUSE_SERVER=" + d.cfg.Server, "AGENTUSE_TOKEN=", "AGENTUSE_CONFIG=" + d.cfg.ConfigPath, "AGENTUSE_CONVERSATION=" + p.ConversationID, "AGENTUSE_AGENT=" + p.AgentID, "AGENTUSE_MESSAGE_ID=" + p.MessageID, "AGENTUSE_ENDPOINT=" + d.cfg.EndpointID, "AGENTUSE_RUN=", "AGENTUSE_ATTEMPT=", "AGENTUSE_PROMPT="}
+	if p.DeferQuestions {
+		request.environment = append(request.environment, "HARNESSCTL_DEFER_QUESTIONS=1")
+	}
 	if exe, e := os.Executable(); e == nil {
 		request.environment = append(request.environment, "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}

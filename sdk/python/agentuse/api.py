@@ -979,7 +979,10 @@ class _QuestionOptional(TypedDict, total=False):
     answer: Any
     answered_at: int
     answered_by: str
+    deferred: bool
     delivery_error: str
+    resume_message_id: str
+    resume_run_id: str
 
 class Question(_QuestionOptional):
     conversation_id: str

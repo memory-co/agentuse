@@ -30,7 +30,7 @@ func (s *Service) Questions(ctx context.Context, q *gorm.DB, conversation, runID
 	}
 	out := make([]agentuse.Question, len(rows))
 	for i, row := range rows {
-		r := agentuse.Question{AgentID: row.AgentID, AnsweredAt: row.AnsweredAt, RequestID: row.RequestID, ConversationID: row.ConversationID, RunID: row.RunID, Payload: json.RawMessage(row.Payload), State: row.State, CreatedAt: row.CreatedAt, DeliveryError: row.DeliveryError}
+		r := agentuse.Question{Deferred: row.Deferred, ResumeMessageID: row.ResumeMessageID, ResumeRunID: row.ResumeRunID, AgentID: row.AgentID, AnsweredAt: row.AnsweredAt, RequestID: row.RequestID, ConversationID: row.ConversationID, RunID: row.RunID, Payload: json.RawMessage(row.Payload), State: row.State, CreatedAt: row.CreatedAt, DeliveryError: row.DeliveryError}
 		if row.State == "replied" && row.Answer == nil {
 			// Old adapters only persisted the answer inside the request snapshot.
 			var snapshot struct{ Answer json.RawMessage }

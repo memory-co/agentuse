@@ -4,6 +4,8 @@
 
 The [Harness service design](../harnessService/readme.en.md) describes package management, distribution, and rollback through the Server.
 
+When Server supports deferred questions, Client sets `HARNESSCTL_DEFER_QUESTIONS=1`. The adapter ends the run and passes ordinary questions to the [decision service](../decisionService/readme.en.md) in `result.deferred_questions`. The device can go offline while the user decides. Client resumes the original event address with `send` after submission. Tool approvals stay with the original process and use `reply`.
+
 ### Session address and configuration
 
 The canonical absolute path to `events.jsonl` identifies a local harness session. `init` binds the working directory and model and snapshots the supplied instructions and skills. The first `send` starts the native session. Later inputs use the same event address, and configuration changes require a new address. Recovery uses the original address and its accompanying private state.

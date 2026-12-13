@@ -36,4 +36,4 @@
 
 ### 待决策提醒
 
-[决策服务](../decisionService/readme.md) 将当前会话及其子会话的请求投递到顶层会话。`source_type` 和 `event_type` 均为 `decision`，`source_id` 为原生 `request_id`。每次请求只计一条，题目数量不影响计数。`decision_count` 已包含在 `unread_count` 中。普通 `MarkRead` 跳过决策。原生回复确认后统一清除，取消或过期则撤销提醒。
+[决策服务](../decisionService/readme.md) 将当前会话及其子会话的请求投递到顶层会话。`source_type` 和 `event_type` 均为 `decision`，`source_id` 为原生 `request_id`。每次请求只计一条，题目数量不影响计数。`decision_count` 已包含在 `unread_count` 中。普通 `MarkRead` 跳过决策。跨 Run 提问在回答和续跑消息一起写入后清除。实时审批在原生回复确认后清除。取消或失效会撤销提醒。

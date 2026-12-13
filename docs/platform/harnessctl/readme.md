@@ -4,6 +4,8 @@
 
 Server 统一管理框架包、版本分发和回退的方案见[执行框架服务](../harnessService/readme.md)。
 
+Server 支持跨 Run 提问时，Client 设置 `HARNESSCTL_DEFER_QUESTIONS=1`。适配器把普通提问作为 `result.deferred_questions` 交给[决策服务](../decisionService/readme.md)，结束当前执行。等待期间不需要保持设备在线。用户回答后，Client 使用原有事件地址执行 `send` 并恢复原生上下文。权限审批始终使用当前进程的 `reply`。
+
 ### 会话地址与配置
 
 规范化后的绝对 `events.jsonl` 路径标识一个本机执行会话。先用 `init` 绑定工作目录和模型，并保存显式提供的指令与技能快照。首次 `send` 才启动原生会话。后续输入沿用这个事件地址，配置变更时使用新地址。同一会话恢复时继续使用原地址及其配套的私有状态。

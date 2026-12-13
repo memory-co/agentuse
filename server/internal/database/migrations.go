@@ -25,6 +25,20 @@ func migrations() []*gormigrate.Migration {
 			return db.Migrator().AddColumn(&models.AgentVersion{}, "Avatar")
 		}},
 		{ID: "0003_decisions", Migrate: migrateDecisions},
+		{ID: "0004_decision_continuations", Migrate: func(db *gorm.DB) error {
+			m, d := db.Migrator(), &models.Decision{}
+			for _, col := range []string{"Deferred", "ResumeMessageID", "ResumeRunID"} {
+				if !m.HasColumn(d, col) {
+					if err := m.AddColumn(d, col); err != nil {
+						return err
+					}
+				}
+			}
+			if !m.HasIndex(d, "decisions_resume_message") {
+				return m.CreateIndex(d, "decisions_resume_message")
+			}
+			return nil
+		}},
 	}
 }
 

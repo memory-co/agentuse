@@ -1,6 +1,6 @@
 # codex harnessctl 适配器
 
-> 当前实现为 harnessctl/3（包版本 0.4.4）。执行前先 init；send 不再接受配置参数，旧版命令协议不兼容。
+> 当前实现为 harnessctl/3（包版本 0.4.5）。执行前先 init；send 不再接受配置参数，旧版命令协议不兼容。
 
 本目录是完整独立分发包，入口仅加载本目录 lib/。依赖 Linux、Python 3.9+ 标准库以及已安装并配置认证的原生 codex，不依赖父目录、其他适配器或 AgentUse。
 

@@ -48,12 +48,16 @@ func (s *Service) startRound(ctx context.Context, tx *gorm.DB, conversation stri
 	return &r, err
 }
 
+func pendingQuestions(tx *gorm.DB, conversation string) *gorm.DB {
+	return tx.Model(&models.Decision{}).Select("1").Where("conversation_id=? AND deferred=? AND state='pending'", conversation, true)
+}
+
 func (s *Service) finishRound(ctx context.Context, tx *gorm.DB, conversation string, now int64) error {
 	latest := tx.Model(&models.Message{}).Where("conversation_id=?", conversation).Select("MAX(seq)")
 	active := tx.Model(&models.Run{}).Where("conversation_id=? AND status IN ('running','waiting')", conversation).Select("1")
 	pending := pendingMessageTargets(tx, conversation)
 	result := tx.Model(&models.ConversationRound{}).Where("conversation_id=? AND finished_at IS NULL", conversation).
-		Where("NOT EXISTS (?)", active).Where("NOT EXISTS (?)", pending).
+		Where("NOT EXISTS (?)", active).Where("NOT EXISTS (?)", pending).Where("NOT EXISTS (?)", pendingQuestions(tx, conversation)).
 		Updates(map[string]any{"end_message_seq": gorm.Expr("(?)", latest), "finished_at": now})
 	if result.Error != nil || result.RowsAffected == 0 {
 		return result.Error

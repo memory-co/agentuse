@@ -20,17 +20,18 @@ import (
 )
 
 type ExecutionFacts struct {
-	Type      string             `json:"type"`
-	RunID     string             `json:"run_id"`
-	InputID   string             `json:"input_id"`
-	InputIDs  []string           `json:"input_ids"`
-	RequestID string             `json:"request_id"`
-	State     string             `json:"state"`
-	Status    string             `json:"status"`
-	Output    string             `json:"output"`
-	Model     *string            `json:"model"`
-	Usage     *agentuse.RunUsage `json:"usage"`
-	Error     *string            `json:"error"`
+	DeferredQuestions []json.RawMessage  `json:"deferred_questions"`
+	Type              string             `json:"type"`
+	RunID             string             `json:"run_id"`
+	InputID           string             `json:"input_id"`
+	InputIDs          []string           `json:"input_ids"`
+	RequestID         string             `json:"request_id"`
+	State             string             `json:"state"`
+	Status            string             `json:"status"`
+	Output            string             `json:"output"`
+	Model             *string            `json:"model"`
+	Usage             *agentuse.RunUsage `json:"usage"`
+	Error             *string            `json:"error"`
 }
 
 type ExecutionEventConsumer interface {
@@ -159,6 +160,9 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&models.RunInput{WorkspaceID: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
 				return err
 			}
+			if err = s.Decisions.BindResume(ctx, tx, r, prompt.MessageID); err != nil {
+				return err
+			}
 			if err = s.ConversationService.SaveMessageError(ctx, tx, prompt.MessageID, prompt.AgentID, nil); err != nil {
 				return err
 			}
@@ -236,6 +240,14 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 
 				if err := s.Decisions.Finish(ctx, tx, r.ID, event.Status, now); err != nil {
 					return err
+				}
+				if len(event.DeferredQuestions) > 0 {
+					if event.Status != "completed" {
+						return fmt.Errorf("deferred questions require a completed turn")
+					}
+					if err := s.Decisions.Defer(ctx, tx, r, event.DeferredQuestions, now); err != nil {
+						return err
+					}
 				}
 				completed = &r
 			}

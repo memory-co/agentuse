@@ -28,7 +28,18 @@ Claude Code 的 [AskUserQuestion 适配器](../../../harnessctl/harness/claudeco
 
 Client 的[执行提示词](../../../client/internal/service/run/context.go)引导模型优先使用原生交互工具，将相关问题放在同一请求里。没有额外的创建决策命令。仅以普通文本发出的问句不会生成决策或强制未读提醒。
 
-### 状态和投递
+### 普通提问可以跨 Run 等待
+
+1. Server 在派发时声明 `defer_questions=true`，Client 为适配器设置 `HARNESSCTL_DEFER_QUESTIONS=1`。支持恢复的适配器收到普通提问后中断当前原生轮次，将完整问题批次放进 `result.deferred_questions`。这个 Run 以 `completed` 结束，释放执行名额，空闲的原生进程退出。
+2. Server 在同一事务里保存终态、[待决策问题](../../../server/internal/service/decision/continuations.go)和提醒。会话仍为 `waiting`，不写空回复，不提前结束子会话轮次或向父会话汇报。问题没有倒计时，Run 事件归档、Server 重启或设备离线都不会删除问题。
+3. 用户在原会话或父会话提交整组答案。Server 以原会话中的用户消息保存问题和答案，固定到原智能体，写入 `resume_message_id`，把决策标为 `replied` 并清除提醒。以上操作一起提交，重复提交只接受一次。取消等待会撤销该 Run 仍未回答的问题，保留历史。
+4. 设备可用后，Client 在原会话地址执行新的 `send`。以 Claude Code 为例，新的进程通过 `--resume` 恢复历史，收到问题和用户答案后继续。新 Run 使用新的执行凭据，原 Run 的权限不会延续。设备上报 `accepted` 后才写 `resume_run_id`。条目评论和父会话据此追踪后续结果。
+
+部署时一起更新 Server 和 Client。已固定旧版适配器的会话继续使用原生回复。等待期间需保留设备上的原会话和 CLI 历史，手工清除或磁盘回收导致原会话不可用时，续跑会报告投递失败。用户答案仍保留在会话中。
+
+### 原生审批和实时回答
+
+权限请求必须回到仍在等待的原生进程。独立使用 harnessctl、未启用跨 Run 的适配器，以及已有待处理原生审批的轮次，也沿用以下路径。Client 对这类实时请求保留 30 分钟等待上限。
 
 | 事件 | 决策状态 | 收件箱 |
 | --- | --- | --- |
@@ -45,7 +56,7 @@ Client 的[执行提示词](../../../client/internal/service/run/context.go)引�
 
 - [`decisions`](../../../server/internal/database/models/decisions.go) 使用 `request_id` 作为主键。`root_id` 指向顶层会话，`conversation_id` 指向实际发起会话，另存工作区、智能体、Run、设备和原生会话标识。`payload` 保存问题和选项，`answer`、`answered_by` 和 `answered_at` 记录回答信息。Run 事件归档后仍可查看，删除会话时一起清理。
 - [inboxService](../inboxService/readme.md) 使用 `resource_type=conversation`、`resource_id=root_id`、`source_type=decision`、`source_id=request_id`、`event_type=decision`。`decision_count` 是 `unread_count` 的子集。一组多题只计一次。普通已读操作跳过决策。成员退出会话时清理该成员的提醒。
-- 在父会话里可以查看并回答子会话的待决策请求。回复始终投递到原会话的 Run。普通成员可以查看，会话所有者和管理员可以提交。
+- 在父会话里可以查看并回答子会话的待决策请求。续跑消息始终发送到实际发起问题的会话。普通成员可以查看，会话所有者和管理员可以提交。
 
 ### 接口
 
@@ -57,5 +68,8 @@ Client 的[执行提示词](../../../client/internal/service/run/context.go)引�
 | 查看当前会话和直接子会话的待决策卡片 | `GET /conversations/{id}?view=summary` 的 `pending_decisions`，没有待办时省略 |
 | 查看某次 Run 的决策历史 | `GET /conversations/{id}/runs/{run_id}?view=metadata` 的 `questions` |
 | 提交回答 | `POST /conversations/{id}/runs/{run_id}/requests/{request_id}/reply`，使用实际发起会话 ID。`202` 表示已入队 |
+| 取消等待 | `POST /conversations/{id}/runs/{run_id}/cancel`，已完成的 Run 只撤销该 Run 的待答问题，不改写执行结果 |
+
+[迁移 0004](../../../server/internal/database/migrations.go) 增加 `deferred`、`resume_message_id` 和 `resume_run_id`。原生请求保持原有行为。
 
 [迁移 0003](../../../server/internal/database/0003_decisions.go) 将 `0001_resource_inbox` 基线中的 `run_requests` 原表升级为 `decisions`，为未结束的请求补发提醒。旧记录缺失回答人时留空。

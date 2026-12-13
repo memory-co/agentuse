@@ -88,6 +88,11 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 			t.Fatal("unexpected comment delivery instructions", input.Context)
 		}
 		runID, sessionID := uuid.NewString(), uuid.NewString()
+		seq := int64(1)
+		if input.ResumeSessionID != "" {
+			sessionID = input.ResumeSessionID
+			seq = 3
+		}
 		report := func(seq int64, event map[string]any) {
 			raw, err := json.Marshal(event)
 			if err != nil {
@@ -100,10 +105,15 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		report(1, map[string]any{"type": "accepted", "run_id": runID, "input_id": "one", "text": input.Content})
+		report(seq, map[string]any{"type": "accepted", "run_id": runID, "input_id": runID, "text": input.Content})
 		client := sdk.New(e.ts.URL, input.Access.Token)
 		return client, func(text string) {
-			report(2, map[string]any{"type": "result", "run_id": runID, "input_ids": []string{"one"}, "status": "completed", "output": text})
+			result := map[string]any{"type": "result", "run_id": runID, "input_ids": []string{runID}, "status": "completed", "output": text}
+			if text == "ask" {
+				result["output"] = ""
+				result["deferred_questions"] = []any{map[string]any{"type": "request", "kind": "question", "state": "pending", "request_id": "review", "run_id": runID, "questions": []any{map[string]string{"id": "approve", "text": "Which language?"}}}}
+			}
+			report(seq+1, result)
 		}
 	}
 	reply := func() sdk.ItemCommentReply {
@@ -133,7 +143,22 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 		t.Fatal("unreviewed child result appeared in the activity", out)
 	}
 	_, finishReview := accept(parent)
-	finishReview("Final reviewed answer")
+	finishReview("ask")
+	if out := reply(); out.Status != "waiting" || out.Body != "" {
+		t.Fatal(out)
+	}
+	summary, err := admin.GetConversation(ctx, "", parent)
+	if err != nil || len(summary.Questions) != 1 {
+		t.Fatal(summary, err)
+	}
+	if err := admin.ReplyRunRequest(ctx, "", parent, summary.Questions[0].RunID, "review", map[string]string{"approve": "Go"}); err != nil {
+		t.Fatal(err)
+	}
+	if out := reply(); out.Status != "running" || out.Body != "" {
+		t.Fatal(out)
+	}
+	_, finishResume := accept(parent)
+	finishResume("Final reviewed answer")
 	out := reply()
 	if out.Status != "completed" || out.Body != "Final reviewed answer" || out.MessageID == "" || out.AgentID != agent.ID {
 		t.Fatal(out)

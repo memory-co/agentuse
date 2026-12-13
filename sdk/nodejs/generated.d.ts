@@ -870,9 +870,12 @@ export interface Question {
   answered_by?: string;
   conversation_id: string;
   created_at: number;
+  deferred?: boolean;
   delivery_error?: string;
   payload: unknown;
   request_id: string;
+  resume_message_id?: string;
+  resume_run_id?: string;
   run_id: string;
   state: "pending" | "submitting" | "replied" | "expired" | "cancelled";
 }

@@ -54,7 +54,10 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 		Where("?=?", gorm.Expr(wq.Device), gorm.Expr(tq.Device)).
 		Where("?=?", gorm.Expr(wq.Version), gorm.Expr(tq.Version)).
 		Where(wq.Dispatched).Where(wq.Pending)
-	query := tx.Where("m.workspace_id=?", workspace.ID(ctx)).Where(tq.ForDevice(d.ID)).
+	// A continuation must be the first input of a new run, never a steer.
+	busyResume := tx.Table("decisions d").Select("1").Joins("JOIN runs rr ON rr.workspace_id=d.workspace_id AND rr.device_id=d.device_id AND rr.session_id=d.session_id").
+		Where("d.resume_message_id=m.id AND rr.status IN ('running','waiting')")
+	query := tx.Where("NOT EXISTS (?)", busyResume).Where("m.workspace_id=?", workspace.ID(ctx)).Where(tq.ForDevice(d.ID)).
 		Where(tq.Pending).Not(tq.Dispatched).
 		Where("EXISTS (?)", availableHarness(tx, tq)).
 		Where("NOT EXISTS (?)", inFlight)
@@ -77,6 +80,13 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 	out, err := s.ConversationService.PrepareMessage(ctx, tx, p)
 	if err != nil {
 		return out, err
+	}
+	out.DeferQuestions = true
+	if out.ResumeSessionID, err = s.Decisions.ResumeSession(ctx, tx, p.MessageID, p.AgentID); err != nil {
+		return out, err
+	}
+	if out.ResumeSessionID != "" {
+		out.Context += "\n# Decision response\nContinue the previous task using the answers in the current message. Each question is followed by its JSON answer. These answers do not grant tool permissions.\n"
 	}
 	if err = tx.Table("device_harnesses h").Select("hc.id,h.harness_revision").
 		Joins("JOIN harnesses hc ON hc.name=h.harness AND hc.scope_id=?", workspace.ID(ctx)).
@@ -172,6 +182,19 @@ func (s *Service) DeviceConversationAccess(ctx context.Context, device, conversa
 func (s *Service) CancelRun(ctx context.Context, u agentuse.User, conversation, id string) (agentuse.Run, error) {
 	r, err := s.runForControl(ctx, u, conversation, id)
 	if err != nil {
+		return r, err
+	}
+	if r.Status == "completed" {
+		err = s.Database.Tx(ctx, func(tx *gorm.DB) error {
+			now := s.Now().Unix()
+			if err := s.Decisions.CancelDeferred(ctx, tx, r.ID, now); err != nil {
+				return err
+			}
+			return s.ConversationService.ProjectStatus(ctx, tx, conversation, now)
+		})
+		if err == nil {
+			s.ConversationService.DeliveryChanged(ctx, conversation)
+		}
 		return r, err
 	}
 	if r.Status != "running" && r.Status != "waiting" {

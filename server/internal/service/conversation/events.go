@@ -34,7 +34,7 @@ func (c conversationEvents) Applied(ctx context.Context, tx *gorm.DB, envelope p
 		if err != nil {
 			return err
 		}
-		if event.Status == "cancelled" && conversation.ParentConversationID == "" {
+		if len(event.DeferredQuestions) > 0 || (event.Status == "cancelled" && conversation.ParentConversationID == "") {
 			return s.ProjectStatus(ctx, tx, envelope.ConversationID, s.Now().Unix())
 		}
 		var author string

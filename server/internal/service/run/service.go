@@ -39,6 +39,8 @@ type agentService interface {
 }
 
 type conversationService interface {
+	ResumeDecision(context.Context, *gorm.DB, agentuse.User, agentuse.Run, string) (string, error)
+	MessageCommitted(context.Context, string)
 	NotifyConversation(context.Context, string)
 	GetConversation(ctx context.Context, u agentuse.User, id string) (agentuse.Conversation, error)
 	DeliveryChanged(ctx context.Context, conversation string)

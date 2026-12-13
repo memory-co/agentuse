@@ -238,6 +238,16 @@ func askUser(stdin *bufio.Reader) string {
 		"input": map[string]any{"questions": []any{map[string]any{"question": q, "header": "语言", "multiSelect": false,
 			"options": []any{map[string]any{"label": "Go"}, map[string]any{"label": "Python"}}}}}}})
 	line, _ := stdin.ReadBytes('\n')
+	var control struct {
+		RequestID string `json:"request_id"`
+		Request   struct {
+			Subtype string `json:"subtype"`
+		}
+	}
+	if json.Unmarshal(line, &control) == nil && control.Request.Subtype == "interrupt" {
+		emit(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": control.RequestID, "response": map[string]any{}}})
+		return "interrupted"
+	}
 	var resp struct {
 		Response struct {
 			RequestID string `json:"request_id"`

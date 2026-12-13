@@ -303,17 +303,20 @@ type ConversationDetail struct {
 
 // Question preserves the public harnessctl request snapshot. Use ReplyRunRequest.
 type Question struct {
-	AgentID        string          `json:"agent_id,omitempty"`
-	AnsweredAt     *int64          `json:"answered_at,omitempty"`
-	DeliveryError  string          `json:"delivery_error,omitempty"`
-	RequestID      string          `json:"request_id"`
-	ConversationID string          `json:"conversation_id"`
-	RunID          string          `json:"run_id"`
-	State          string          `json:"state" enum:"pending,submitting,replied,expired,cancelled"`
-	Payload        json.RawMessage `json:"payload"`
-	Answer         json.RawMessage `json:"answer,omitempty"`
-	AnsweredBy     string          `json:"answered_by,omitempty"`
-	CreatedAt      int64           `json:"created_at"`
+	Deferred        bool            `json:"deferred,omitempty" doc:"Answer starts a new run in the original session."`
+	ResumeMessageID *string         `json:"resume_message_id,omitempty"`
+	ResumeRunID     *string         `json:"resume_run_id,omitempty"`
+	AgentID         string          `json:"agent_id,omitempty"`
+	AnsweredAt      *int64          `json:"answered_at,omitempty"`
+	DeliveryError   string          `json:"delivery_error,omitempty"`
+	RequestID       string          `json:"request_id"`
+	ConversationID  string          `json:"conversation_id"`
+	RunID           string          `json:"run_id"`
+	State           string          `json:"state" enum:"pending,submitting,replied,expired,cancelled"`
+	Payload         json.RawMessage `json:"payload"`
+	Answer          json.RawMessage `json:"answer,omitempty"`
+	AnsweredBy      string          `json:"answered_by,omitempty"`
+	CreatedAt       int64           `json:"created_at"`
 }
 
 // Reply contains the saved message. Execution facts arrive through Client accepted events.

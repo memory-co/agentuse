@@ -3,6 +3,8 @@ package test
 import (
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,5 +157,81 @@ func TestDecisionRetryAndTerminalCleanup(t *testing.T) {
 	}
 	if controls, err = s.RunService.PendingControls(ctx, f.d.ID); err != nil || len(controls) != 0 {
 		t.Fatal("stale control", controls, err)
+	}
+}
+
+func finishWithQuestions(t *testing.T, f roundFixture) string {
+	t.Helper()
+	agent := f.executor.ID
+	id := f.runs[agent]
+	q := map[string]any{"type": "request", "kind": "question", "state": "pending", "request_id": "choose", "run_id": id, "questions": []any{
+		map[string]any{"id": "dev", "text": "Language?"}, map[string]any{"id": "tests", "text": "Tests?", "multiple": true}}}
+	reportNative(t, f.s, f.d, f.inputs[agent], "child-"+agent, 2, map[string]any{"type": "result", "run_id": id, "input_ids": []string{"initial"}, "status": "completed", "output": "", "deferred_questions": []any{q}})
+	return id
+}
+
+func TestDeferredDecisionResumesChildOnce(t *testing.T) {
+	ctx := t.Context()
+	f := roundSetup(t, true)
+	s := f.s
+	id := finishWithQuestions(t, f)
+	child, err := s.ConversationService.GetConversation(ctx, f.u, f.child.ID)
+	if err != nil || child.Status != "waiting" || len(parentNotices(t, f)) != 0 {
+		t.Fatal("premature child completion", child, err)
+	}
+	summary, err := s.ConversationService.ReadConversationSummary(ctx, f.u, f.parent.ID, 0)
+	if err != nil || len(summary.PendingDecisions) != 1 || !summary.PendingDecisions[0].Deferred {
+		t.Fatal(summary, err)
+	}
+	now := s.Now().Add(72 * time.Hour)
+	s.Now = func() time.Time { return now }
+	reply := func(v string) error {
+		return s.RunService.ReplyRequest(ctx, f.u, f.child.ID, id, "choose", json.RawMessage(v))
+	}
+	if reply(`{"dev":"Go"}`) == nil {
+		t.Fatal("partial answer accepted")
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- reply(`{"dev":"Go","tests":["A,B","Integration"]}`) }()
+	}
+	a, b := <-results, <-results
+	if (a == nil) == (b == nil) {
+		t.Fatal("one continuation expected", a, b)
+	}
+	if controls, err := s.RunService.PendingControls(ctx, f.d.ID); err != nil || len(controls) != 0 {
+		t.Fatal("sent reply to ended run", controls, err)
+	}
+	msg, err := s.RunService.DispatchMessage(ctx, f.d)
+	session := "child-" + f.executor.ID
+	if err != nil || msg.ResumeSessionID != session || msg.AgentID != f.executor.ID || !strings.Contains(msg.Content, "Language?") || !strings.Contains(msg.Content, `["A,B","Integration"]`) {
+		t.Fatal(msg, err)
+	}
+	replay, err := s.RunService.PendingMessages(ctx, f.d.ID)
+	if err != nil || len(replay) != 1 || replay[0].MessageID != msg.MessageID || replay[0].ResumeSessionID != session {
+		t.Fatal("lost replay identity", replay, err)
+	}
+	next := uuid.NewString()
+	reportNative(t, s, f.d, msg, session, 3, acceptedEvent(next, "resume", msg.Content))
+	reportNative(t, s, f.d, msg, session, 4, map[string]any{"type": "result", "run_id": next, "input_ids": []string{"resume"}, "status": "completed", "output": "done"})
+	questions, err := s.RunService.RunQuestions(ctx, f.child.ID)
+	if err != nil || len(questions) != 1 || questions[0].State != "replied" || questions[0].ResumeRunID == nil || *questions[0].ResumeRunID != next || questions[0].RunID != id || len(parentNotices(t, f)) != 1 {
+		t.Fatal(questions, err)
+	}
+}
+
+func TestCancelDeferredDecision(t *testing.T) {
+	ctx := t.Context()
+	f := roundSetup(t, true)
+	id := finishWithQuestions(t, f)
+	if _, err := f.s.RunService.CancelRun(ctx, f.u, f.child.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	q, err := f.s.RunService.RunQuestions(ctx, f.child.ID)
+	if err != nil || len(q) != 1 || q[0].State != "cancelled" || q[0].ResumeMessageID != nil {
+		t.Fatal(q, err)
+	}
+	if err = f.s.RunService.ReplyRequest(ctx, f.u, f.child.ID, id, "choose", json.RawMessage(`{"dev":"a","tests":["b"]}`)); !errors.Is(err, run.ErrQuestionClosed) {
+		t.Fatal(err)
 	}
 }

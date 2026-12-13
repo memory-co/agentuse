@@ -870,17 +870,20 @@ type PublishAgentVersionRequest struct {
 }
 
 type Question struct {
-	AgentID        *string `json:"agent_id,omitzero"`
-	Answer         any     `json:"answer,omitzero"`
-	AnsweredAt     *int64  `json:"answered_at,omitzero"`
-	AnsweredBy     *string `json:"answered_by,omitzero"`
-	ConversationID string  `json:"conversation_id"`
-	CreatedAt      int64   `json:"created_at"`
-	DeliveryError  *string `json:"delivery_error,omitzero"`
-	Payload        any     `json:"payload"`
-	RequestID      string  `json:"request_id"`
-	RunID          string  `json:"run_id"`
-	State          string  `json:"state"`
+	AgentID         *string `json:"agent_id,omitzero"`
+	Answer          any     `json:"answer,omitzero"`
+	AnsweredAt      *int64  `json:"answered_at,omitzero"`
+	AnsweredBy      *string `json:"answered_by,omitzero"`
+	ConversationID  string  `json:"conversation_id"`
+	CreatedAt       int64   `json:"created_at"`
+	Deferred        *bool   `json:"deferred,omitzero"`
+	DeliveryError   *string `json:"delivery_error,omitzero"`
+	Payload         any     `json:"payload"`
+	RequestID       string  `json:"request_id"`
+	ResumeMessageID *string `json:"resume_message_id,omitzero"`
+	ResumeRunID     *string `json:"resume_run_id,omitzero"`
+	RunID           string  `json:"run_id"`
+	State           string  `json:"state"`
 }
 
 type ReadInboxRequest struct {

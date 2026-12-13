@@ -270,6 +270,11 @@
             "failed"
           ]
         },
+        "deferred_questions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/questionPending" }
+        },
         "output": {
           "type": "string"
         },

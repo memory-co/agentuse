@@ -1,6 +1,6 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.4、Claude Code 0.4.3、Antigravity CLI（agy）0.1.2 和 Pi 0.1.2。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.5、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
@@ -216,6 +216,8 @@ cancel 不删除对话历史，也不要求用户关闭进程；之后对同一�
 
 ## 7. reply：统一权限和问题回答
 
+默认交互模式使用下文的 `reply`。AgentUse Server 下发 `defer_questions=true` 时，Client 设置 `HARNESSCTL_DEFER_QUESTIONS=1`。支持此模式的运行框架可以把需要人回答的问题交给 Server，结束当前 Run。下一次 `send` 使用相同事件地址恢复上下文，并带上用户回答。权限审批始终通过原进程的 `reply` 完成。
+
 需要外部决定时追加 state=pending 的 request；status 的 requests 中也能看到当前待回复请求。该请求及后续状态快照都携带所属 run_id。
 
 权限请求：
@@ -312,10 +314,10 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.4.4-linux.tar.gz.sha256
-sha256sum -c harnessctl-claudecode-0.4.3-linux.tar.gz.sha256
-sha256sum -c harnessctl-agy-0.1.2-linux.tar.gz.sha256
-sha256sum -c harnessctl-pi-0.1.2-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.4.5-linux.tar.gz.sha256
+sha256sum -c harnessctl-claudecode-0.4.4-linux.tar.gz.sha256
+sha256sum -c harnessctl-agy-0.1.3-linux.tar.gz.sha256
+sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256
 ```
 
 每个压缩包只包含对应的独立适配器目录，使用固定时间和属主元数据，可重复构建。安装/解压不自动执行代码。测试仅复制独立目录到仓库外，并隐藏其他适配器；除现有 stdin、忙时补充、取消、回复、失联和独立归档验证外，还必须覆盖：
