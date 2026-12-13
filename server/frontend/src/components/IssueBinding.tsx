@@ -83,7 +83,7 @@ export function ConversationIssueBinding({ conversation, agents, preferredAgent,
             <div className="relative border-b">
               <Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
               <Input autoFocus type="search" aria-label={t('issue.bindSearch')} placeholder={t('issue.bindSearch')}
-                className="h-10 rounded-none border-0 pl-10 focus-visible:ring-inset" value={input} disabled={busy}
+                className="h-10 rounded-t-[calc(var(--radius-xl)-1px)] rounded-b-none border-0 pl-10 focus-visible:ring-inset" value={input} disabled={busy}
                 onChange={e => { setInput(e.target.value); setSelection(undefined); bind.reset(); }} />
             </div>
             <div className="max-h-[42dvh] overflow-y-auto">
