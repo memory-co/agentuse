@@ -1,6 +1,6 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.4、Claude Code 0.4.5、Antigravity CLI（agy）0.1.4 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.5、Claude Code 0.4.5、Antigravity CLI（agy）0.1.4 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
@@ -402,7 +402,7 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.5.4-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.5.5-linux.tar.gz.sha256
 sha256sum -c harnessctl-claudecode-0.4.5-linux.tar.gz.sha256
 sha256sum -c harnessctl-agy-0.1.4-linux.tar.gz.sha256
 sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256
