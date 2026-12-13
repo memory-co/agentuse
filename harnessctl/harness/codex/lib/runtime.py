@@ -170,6 +170,7 @@ class Runtime:
         self.queued = collections.deque()
         self.requests = {}
         self.deferred = []
+        self.deferred_items = set()
         self.interrupt_deadline = None
         self.pending = {}
         self.counter = 0
@@ -209,6 +210,12 @@ class Runtime:
         slot['buffer'] += text
         slot['dirty'] = True
         self.log('text.delta', data_text=text, message_id=slot['id'])
+
+    def mark_deferred_item(self, key):
+        # A streamed question belongs to the decision, not the final message list.
+        self.deferred_items.add((self.turn, key))
+        if self.messages.pop(key, None) is not None:
+            self.message_order.remove(key)
 
     def message_slot(self, key):
         if key not in self.messages:
@@ -414,6 +421,7 @@ class Runtime:
     def begin_work(self, item):
         self.work_inputs = [item]
         self.active_run_id = item['run_id']
+        self.deferred_items.clear()
         self.work_model = None
         self.messages = {}
         self.message_order = []

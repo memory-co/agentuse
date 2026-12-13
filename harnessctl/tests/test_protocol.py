@@ -464,6 +464,22 @@ class ProtocolTests(unittest.TestCase):
         self.send('codex', 'Plan C', event=event)
         self.wait(event, 'message', text='Plan C')
 
+    def test_codex_async_replay_preserves_distinct_batches(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        event = self.send('codex', 'async-replay')
+        result = self.wait(event, 'result', status='completed')
+        batches = result['deferred_questions']
+        self.assertEqual(len(batches), 2)
+        self.assertNotEqual(batches[0]['request_id'], batches[1]['request_id'])
+        self.assertEqual(batches[0]['questions'], batches[1]['questions'])
+
+    def test_codex_async_stream_keeps_only_unrelated_messages(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        event = self.send('codex', 'async-stream')
+        result = self.wait(event, 'result', status='completed')
+        self.assertEqual(len(result['deferred_questions']), 1)
+        self.assertEqual([e['text'] for e in self.events(event) if e['type'] == 'message'], ['Disk report'])
+
     def test_codex_async_message_fallback(self):
         for prompt, defer in [('async-ask', '0'), ('async-notice', '1'), ('async-invalid', '1')]:
             with self.subTest(prompt=prompt):

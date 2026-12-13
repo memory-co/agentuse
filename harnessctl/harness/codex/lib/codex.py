@@ -347,14 +347,19 @@ def frame(r, f):
             status = 'failed'
         r.finished(status, f, error=(turn.get('error') or {}).get('message'))
     elif method == 'item/agentMessage/delta':
-        r.chunk(p.get('delta', ''), p.get('itemId'))
+        if (r.turn, p.get('itemId')) not in r.deferred_items:
+            r.chunk(p.get('delta', ''), p.get('itemId'))
     elif method == 'item/reasoning/summaryTextDelta' and r.turn and p.get('turnId') == r.turn:
         r.trace.thinking(p.get('delta'), (p.get('itemId'), p.get('summaryIndex')))
     elif method in ('item/started', 'item/completed'):
         item = p.get('item', {})
         if item.get('type') == 'agentMessage' and method == 'item/completed':
+            key = item.get('id')
+            if (r.turn, key) in r.deferred_items:
+                return
             questions = async_questions(item)
-            if questions and r.turn and p.get('turnId') == r.turn and r.can_defer_question():
+            if questions and key and r.turn and p.get('turnId') == r.turn and r.can_defer_question():
+                r.mark_deferred_item(key)
                 r.open_request(f, 'question', 'Please answer the questions', questions)
             else:
                 r.message(item.get('text', ''), item.get('id'))
