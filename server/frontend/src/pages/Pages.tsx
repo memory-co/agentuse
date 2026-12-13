@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CircleHelp, FileCode2, MessagesSquare, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { CircleHelp, FileCode2, Maximize2, MessagesSquare, Minimize2, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { api, apiData, downloadFile } from '@/api/client';
 import type { components } from '@/api/schema';
 import { useAssets } from '@/services/assets';
 import { useLocale, useT } from '@/lib/i18n';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
-import { useListView } from '@/components/SavedViewPage';
-import { fmtTime } from '@/lib/utils';
+import { useListView, type ViewDetail } from '@/components/SavedViewPage';
+import { cn, fmtTime } from '@/lib/utils';
 import { navigate, pageHref, workspaceHref } from '@/lib/workspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -57,14 +57,14 @@ function PageOrigin({ page }: { page: Page }) {
   );
 }
 
-function PageHelp() {
+function PageHelp({ className }: { className?: string }) {
   const t = useT();
   return (
     <Button
       variant="ghost"
       size="sm"
       nativeButton={false}
-      className="text-muted-foreground"
+      className={cn('text-muted-foreground', className)}
       render={<a href={workspaceHref('/settings/design/page')} />}
     >
       <CircleHelp />
@@ -77,45 +77,12 @@ type PageProps = { name?: string; viewKey: string; me: DTO['User'] };
 
 export function Pages({ name, me, viewKey }: PageProps) {
   const state = useListView('page', viewKey);
-  const [adding, setAdding] = useState(false);
   const href = (id?: string) => pageHref({ id, viewKey });
-
-  if (name || adding) {
-    const close = () => {
-      setAdding(false);
-      navigate(href());
-    };
-    return (
-      <PageDetail
-        key={name ?? ''}
-        name={name}
-        me={me}
-        close={close}
-        open={(id) => {
-          setAdding(false);
-          navigate(href(id));
-        }}
-      />
-    );
-  }
-  return <PageList me={me} state={state} href={href} create={() => setAdding(true)} />;
-}
-
-function PageList({
-  me,
-  state,
-  href,
-  create,
-}: {
-  me: DTO['User'];
-  state: ReturnType<typeof useListView>;
-  href: (id?: string) => string;
-  create: () => void;
-}) {
   const zh = useLocale() === 'zh';
   const t = useT();
   const people = useFilterPeople(me);
   const { filters, unresolved } = state;
+  const { pane, create } = usePagePane(name, me, people.names, href);
   const list = useQuery({
     queryKey: ['pages', 'list', filters],
     enabled: !unresolved,
@@ -133,14 +100,16 @@ function PageList({
       state={state}
       userID={me.id}
       list={list}
+      selected={name}
+      pane={pane}
       error={people.error}
       href={href}
       name={(page) => page.title}
       renderName={(page, title) => (
-        <>
-          {title}
-          <span className="block font-normal text-muted-foreground">{page.name}</span>
-        </>
+        <span className="[overflow-wrap:anywhere]">
+          <span className="line-clamp-2" title={title}>{title}</span>
+          <span className="line-clamp-1 font-normal text-muted-foreground" title={page.name}>{page.name}</span>
+        </span>
       )}
       fields={[
         {
@@ -167,7 +136,9 @@ function PageList({
           key: 'status',
           label: t('page.status'),
           compact: true,
-          value: (page) => (page.published ? t('page.published') + ' · v' + page.published : t('page.draft')),
+          value: (page) => <span className="whitespace-nowrap">
+            {page.published ? t('page.published') + ' · v' + page.published : t('page.draft')}
+          </span>,
         },
         {
           key: 'access',
@@ -206,22 +177,27 @@ function PageList({
   );
 }
 
-function PageDetail({
-  name,
-  me,
-  close,
-  open,
-}: Omit<PageProps, 'viewKey'> & { close: () => void; open: (id: string) => void }) {
+function usePagePane(name: string | undefined, me: DTO['User'], names: Map<string, string>, href: (id?: string) => string) {
   const zh = useLocale() === 'zh';
   const t = useT();
-  const [editing, setEditing] = useState(false);
+  const initial = { name, adding: false, editing: false, maximized: false };
+  const [view, setView] = useState(initial);
+  if (view.name !== name) setView(initial);
+  const { adding, editing, maximized } = view;
+  const create = () => {
+    navigate(href());
+    setView({ ...initial, name: undefined, adding: true });
+  };
+  const close = () => {
+    setView(initial);
+    navigate(href());
+  };
   const detail = useQuery({
     queryKey: ['pages', 'detail', name],
     enabled: !!name,
     queryFn: ({ signal }) => apiData(api.GET('/api/pages/{name}', { params: { path: { name: name! } }, signal })),
   });
   const item = detail.data;
-  const { names } = useFilterPeople(me);
   const manage = !!item && (item.owner === me.id || me.role === 'admin');
   const canEdit = manage || item?.access_role === 'editor';
   const canReadSource = canEdit || item?.access_role === 'user';
@@ -232,26 +208,37 @@ function PageDetail({
     queryFn: ({ signal }) =>
       apiData(api.GET('/api/pages/{name}/source', { params: { path: { name: name! } }, signal })),
   });
-  return (
-    <>
-      <header className="workspace-pane-header">
-        <Button size="icon" variant="ghost" aria-label={t('v4.allPages')} onClick={close}>
-          <ArrowLeft />
-        </Button>
-        <h1 className="min-w-0 flex-1 truncate">{item?.title || t('nav.pages')}</h1>
-        {item && <PageOrigin page={item} />}
-        <PageHelp />
-        {item && (manage
-          ? <ResourceAccess kind="pages" owner={item.owner} resource={{ ...item, id: item.name }} names={names} />
-          : <span className="text-muted-foreground"><RoleLabel resource={item} /></span>)}
-        {canReadSource && item && !!item.published && (
-          <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>
-            <FileCode2 />
-            {editing ? (zh ? '查看发布版' : 'View published') : canEdit ? (zh ? '编辑 JSX' : 'Edit JSX') : (zh ? '查看 JSX' : 'View JSX')}
-          </Button>
+  if (!name && !adding) return { create };
+  const resizeLabel = maximized ? (zh ? '还原' : 'Restore') : (zh ? '最大化' : 'Maximize');
+  const pane: ViewDetail = {
+    detailLabel: item?.title || name || (zh ? '新建页面' : 'New page'),
+    onClose: close,
+    maximized,
+    detailActions: (
+      <>
+        {item && (
+          <div className="order-last flex w-full flex-wrap items-center gap-2 @lg:order-none @lg:w-auto">
+            <PageOrigin page={item} />
+            {manage
+              ? <ResourceAccess kind="pages" owner={item.owner} resource={{ ...item, id: item.name }} names={names} />
+              : <span className="text-muted-foreground"><RoleLabel resource={item} /></span>}
+            {canReadSource && !!item.published && (
+              <Button variant="outline" size="sm" onClick={() => setView({ ...view, editing: !editing })}>
+                <FileCode2 />
+                {editing ? (zh ? '查看发布版' : 'View published') : canEdit ? (zh ? '编辑 JSX' : 'Edit JSX') : (zh ? '查看 JSX' : 'View JSX')}
+              </Button>
+            )}
+          </div>
         )}
-      </header>
-      <div className="min-h-0 flex-1 overflow-auto bg-muted/20 p-4 sm:p-6">
+        <PageHelp className={maximized ? undefined : 'lg:hidden'} />
+        <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex"
+          aria-label={resizeLabel} title={resizeLabel} onClick={() => setView({ ...view, maximized: !maximized })}>
+          {maximized ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+      </>
+    ),
+    detail: (
+      <div key={name ?? ''} className="min-h-0 flex-1 overflow-auto bg-muted/20 p-4 sm:p-6">
         {name && detail.isPending ? (
           <Loading />
         ) : detail.error ? (
@@ -278,8 +265,8 @@ function PageDetail({
                   close();
                   return;
                 }
-                setEditing(!p.published);
-                if (name !== p.name) open(p.name);
+                setView(current => ({ ...current, name: p.name, adding: false, editing: !p.published }));
+                if (name !== p.name) navigate(href(p.name));
               }}
             />
           )
@@ -287,8 +274,9 @@ function PageDetail({
           item && <Published item={item} />
         )}
       </div>
-    </>
-  );
+    ),
+  };
+  return { pane, create };
 }
 
 async function renderTree(body: DTO['RenderRequest'], signal?: AbortSignal) {
@@ -448,7 +436,7 @@ function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; 
     },
   });
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="@container grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           className="sm:max-w-60"
@@ -478,11 +466,11 @@ function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; 
           />
         </label>
       </div>
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(360px,2fr)_minmax(0,3fr)]">
+      <div className="grid min-w-0 gap-4 @4xl:grid-cols-[minmax(360px,2fr)_minmax(0,3fr)]">
         <div className="grid min-w-0 content-start gap-3">
           <textarea
             spellCheck={false}
-            className="min-h-80 w-full rounded-xl border bg-background p-4 font-mono leading-6 xl:min-h-[48vh]"
+            className="min-h-80 w-full rounded-xl border bg-background p-4 font-mono leading-6 @4xl:min-h-[48vh]"
             aria-label="JSX"
             value={source}
             onChange={(e) => setSource(e.target.value)}

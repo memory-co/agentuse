@@ -2,7 +2,9 @@
 
 Open **Pages → New page**, edit the device example or upload a `.jsx` file, preview and save a draft or publish it. Viewers can change the time range, refresh every 30 seconds, inspect data points and export a report. The built-in `agentuse` source is ready to use.
 
-**Pages** lists all pages you can read. Filter by publication status, creator or sharing scope, then save a personal or shared [view](../viewService/readme.en.md). Sharing a view shares its filters and keeps page permissions intact. Select a row to open the dashboard or edit an unpublished draft. The back arrow returns to the filtered list.
+**Pages** lists all pages you can read. Filter by publication status, creator or sharing scope, then save a personal or shared [view](../viewService/readme.en.md). Sharing a view shares its filters and keeps page permissions intact.
+
+On desktop, select a row to view the dashboard or edit an unpublished draft in the right pane. Select **Maximize** in the upper right to fill the workspace or **Restore** to return to the split view. Both layouts keep your time range, refresh setting and unsaved edits. Select **Close** to return to the filtered list.
 
 ```jsx
 import { Page, Grid, Stat, TimeSeries, Table } from "@agentuse/ui"

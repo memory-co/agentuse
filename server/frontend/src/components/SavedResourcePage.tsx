@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { SavedViewPage } from '@/components/SavedViewPage';
+import { SavedViewPage, type ViewDetail } from '@/components/SavedViewPage';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useT } from '@/lib/i18n';
@@ -16,13 +16,13 @@ function columnVisibility<T>(column: Column<T>) {
 }
 
 type DetailProps<T> = {
-  detail: UseQueryResult<T>; selected: string;
+  detail: UseQueryResult<T>; selected: string; pane?: never;
   renderDetail: (row: T, close: () => void) => ReactNode;
-} | { detail?: never; selected?: never; renderDetail?: never };
+} | { detail?: never; selected?: string; renderDetail?: never; pane?: ViewDetail };
 
 // The selected record can outlive its membership in the filtered list.
 export function SavedResourcePage<T extends { id: string }>({
-  list, detail, selected, href, name, renderName, columns, renderDetail, error, empty, ...page
+  list, detail, selected, href, name, renderName, columns, renderDetail, pane, error, empty, ...page
 }: PageProps & DetailProps<T> & {
   list: UseQueryResult<T[]>;
   href: (id?: string) => string; name: (row: T) => string; columns: Column<T>[];
@@ -31,13 +31,16 @@ export function SavedResourcePage<T extends { id: string }>({
 }) {
   const t = useT();
   const rows = list.data ?? [];
-  const visible = selected ? columns.filter(column => column.compact) : columns;
   const close = () => navigate(href());
-  return <SavedViewPage {...page}
-    results={list.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}
-    detailLabel={detail?.data ? name(detail.data) : selected} onClose={close}
-    detail={selected ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
-      : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{renderDetail(detail.data, close)}</div> : undefined}>
+  const panel = selected && detail ? {
+    detailLabel: detail.data ? name(detail.data) : selected,
+    onClose: close,
+    detail: detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
+      : <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-6">{renderDetail(detail.data, close)}</div>,
+  } : pane;
+  const visible = panel ? columns.filter(column => column.compact) : columns;
+  return <SavedViewPage {...page} {...panel}
+    results={list.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}>
     {error && <ErrorState error={error} />}
     {list.isPending ? <Loading variant="list" /> : list.isError ? <ErrorState error={list.error} /> : !rows.length
       ? <div className="p-4 text-muted-foreground">{page.state.filters.length ? t('v4.empty') : empty ?? t('v4.empty')}</div>

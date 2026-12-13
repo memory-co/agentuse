@@ -16,26 +16,28 @@ export type CatalogView<T> = {
   actions?: (closeSidebar?: () => void) => ReactNode;
 };
 
-export function SplitContent({ list, detail, detailLabel, detailNavigation, helpSection, onClose }: {
+export function SplitContent({ list, detail, detailLabel, detailNavigation, detailActions, maximized, helpSection, onClose }: {
   list: ReactNode; detail?: ReactNode; detailLabel?: string; detailNavigation?: ReactNode; helpSection?: HelpSection; onClose?: () => void;
+  detailActions?: ReactNode; maximized?: boolean;
 }) {
   const t = useT();
   const close = useRef<HTMLButtonElement>(null);
   const open = detail !== undefined;
   useEffect(() => { if (open) close.current?.focus(); }, [open]);
-  return <div className={cn('grid min-h-0 min-w-0 flex-1 overflow-hidden', open && 'lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]')}>
-    <div className={cn('relative min-h-0 min-w-0', open && 'hidden lg:block')}>
+  return <div className={cn('grid min-h-0 min-w-0 flex-1 overflow-hidden', open && !maximized && 'lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]')}>
+    <div className={cn('relative min-h-0 min-w-0', open && (maximized ? 'hidden' : 'hidden lg:block'))}>
       <LoadingScope>
         <div className="h-full overflow-auto">{list}</div>
       </LoadingScope>
     </div>
-    {open && <section aria-label={detailLabel} className="relative flex min-h-0 min-w-0 flex-col overflow-hidden lg:border-l">
+    {open && <section aria-label={detailLabel} className={cn('relative flex min-h-0 min-w-0 flex-col overflow-hidden', !maximized && 'lg:border-l')}>
       <LoadingScope>
-        <header className="workspace-pane-header flex-nowrap justify-between">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className={cn('workspace-pane-header justify-between', detailActions ? '@container' : 'flex-nowrap')}>
+          <div className={cn('flex min-w-0 items-center gap-2', detailActions && 'flex-1')}>
             {detailNavigation}
             <h2 className={cn('truncate', detailNavigation && 'leading-6')}>{detailLabel}</h2>
           </div>
+          {detailActions}
           {helpSection && <HelpLink section={helpSection} className="lg:hidden" />}
           <Button ref={close} variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')}><X /></Button>
         </header>

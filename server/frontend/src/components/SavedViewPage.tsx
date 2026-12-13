@@ -168,9 +168,9 @@ export function useListView(kind: ListKind, viewKey: string) {
   };
 }
 
-type DetailProps = Pick<ComponentProps<typeof SplitContent>, 'detail' | 'detailLabel' | 'detailNavigation' | 'onClose'>;
+export type ViewDetail = Omit<ComponentProps<typeof SplitContent>, 'list' | 'helpSection'>;
 
-export function SavedViewPage({ state, userID, fields, actions, results, children, ...detail }: DetailProps & {
+export function SavedViewPage({ state, userID, fields, actions, results, children, ...detail }: ViewDetail & {
   state: ReturnType<typeof useListView>;
   userID: string;
   fields: [FilterField, ...FilterField[]];
@@ -215,7 +215,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   }));
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={labels(true)} />
+    {(unresolved || !detail.maximized) && <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={labels(true)} />}
     <SplitContent helpSection={section} {...(!unresolved && detail)}
       list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4">
         {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
