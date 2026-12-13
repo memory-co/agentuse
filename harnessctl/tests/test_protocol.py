@@ -118,11 +118,106 @@ class ProtocolTests(unittest.TestCase):
             self.stop(event)
         self.temp.cleanup()
 
+    def voice_start(self, event, mode='ok'):
+        proc = subprocess.Popen([self.dist/'codex/harnessctl', 'voice', 'start', event],
+                                cwd=self.root, env=self.env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, bufsize=0)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.wait, 5)
+        self.addCleanup(proc.kill)
+        proc.stdin.write(f'v=0\r\nm=audio 9 RTP/AVP 0\r\ns={mode}\r\n'.encode())
+        proc.stdin.close()
+        return proc
+
+    def voice_read(self, proc, kind):
+        import select
+        self.assertTrue(select.select([proc.stdout], [], [], 5)[0], kind)
+        item = json.loads(proc.stdout.readline())
+        self.assertEqual(item['type'], 'voice.' + kind)
+        return item
+
+    def test_voice_discovery_and_input(self):
+        for name in ADAPTERS:
+            manifest = json.loads((self.dist/name/'manifest.json').read_text())
+            self.assertEqual('voice' in manifest['commands'], name == 'codex')
+        result = self.call('codex', 'voice', 'list')
+        self.assertEqual(json.loads(result.stdout), dict(voices=['maple'], transport='webrtc'))
+        self.assertEqual(self.call('codex', 'voice', 'start', 'missing', stdin='bad').returncode, 2)
+        self.assertEqual(self.call('codex', 'voice', 'start', 'missing',
+                                   stdin='v=0\nm=audio 9 RTP/AVP 0').returncode, 4)
+
+    def test_voice_signaling_and_reopen(self):
+        event = self.root/'voice.jsonl'
+        self.sessions[event] = 'codex'
+        self.assertEqual(self.call('codex', 'init', event).returncode, 0)
+        first_id = 'missing'
+        for _ in range(2):
+            proc = self.voice_start(event)
+            key = self.voice_read(proc, 'connecting')['call_id']
+            answer = self.voice_read(proc, 'answer')
+            self.assertEqual((answer['call_id'], answer['sdp']), (key, 'private-answer'))
+            self.assertEqual(self.voice_read(proc, 'transcript')['role'], 'user')
+            self.assertEqual(self.voice_read(proc, 'transcript')['text'], 'Twelve')
+            self.assertEqual(self.call('codex', 'voice', 'stop', str(event), first_id).returncode, 4)
+            self.assertEqual(self.call('codex', 'voice', 'start', str(event),
+                                       stdin='v=0\nm=audio 9 RTP/AVP 0').returncode, 2)
+            self.assertEqual(self.call('codex', 'voice', 'stop', str(event), key).returncode, 0)
+            self.assertEqual(self.voice_read(proc, 'closed')['call_id'], key)
+            self.assertEqual(proc.wait(5), 0)
+            first_id = key
+        frames = [json.loads(line).get('frame', {}) for line in self.log.read_text().splitlines()]
+        starts = [f['params'] for f in frames if f.get('method') == 'thread/realtime/start']
+        self.assertEqual(len(starts), 2)
+        self.assertEqual(starts[1]['initialItems'], [dict(role='user', text='Seven plus five?'),
+                                                     dict(role='assistant', text='Twelve')])
+        self.assertNotIn('private-answer', event.read_text())
+        self.assertNotIn('m=audio', event.read_text())
+        self.assertTrue(all(e['type']=='log' for e in self.events(event)))
+        self.send('codex', 'next', event=event)
+        self.wait(event, 'result', status='completed')
+
+    def test_voice_native_task_is_tracked_once(self):
+        event = self.root/'voice.jsonl'
+        self.sessions[event] = 'codex'
+        self.assertEqual(self.call('codex', 'init', event).returncode, 0)
+        proc = self.voice_start(event, 'task')
+        key = self.voice_read(proc, 'connecting')['call_id']
+        self.voice_read(proc, 'answer')
+        task = self.voice_read(proc, 'task')
+        result = self.wait(event, 'result', run_id=task['run_id'])
+        self.assertEqual(result['input_ids'], [task['input_id']])
+        self.assertEqual(result['output'], 'Checked')
+        self.assertEqual([e['text'] for e in self.events(event) if e['type']=='accepted'], ['Check directory'])
+        self.assertNotIn('turn/start', self.log.read_text())
+        self.assertEqual(self.call('codex', 'voice', 'stop', str(event), key).returncode, 0)
+        self.voice_read(proc, 'closed')
+        self.assertEqual(proc.wait(5), 0)
+
+    def test_voice_failure_and_disconnect_leave_text_available(self):
+        event = self.send('codex', 'first')
+        self.wait(event, 'result', status='completed')
+        for mode in ('reject', 'auth', 'disconnect'):
+            proc = self.voice_start(event, mode)
+            key = self.voice_read(proc, 'connecting')['call_id']
+            if mode == 'disconnect':
+                self.voice_read(proc, 'answer')
+                proc.kill()
+                proc.wait(5)
+                self.wait_log(event, 'voice.transcript', call_id=key)
+            else:
+                self.assertEqual(self.voice_read(proc, 'error')['message'], 'denied')
+                self.assertEqual(proc.wait(5), 1)
+            self.send('codex', mode, event=event)
+            receipt = self.wait(event, 'accepted', text=mode)
+            self.wait(event, 'result', run_id=receipt['run_id'], status='completed')
+        self.assertEqual(self.log.read_text().count('thread/realtime/stop'), 2)
+
     def test_public_commands(self):
         for adapter in ADAPTERS:
             result=self.call(adapter,'--help')
             self.assertEqual(result.returncode,0)
-            self.assertIn('{init,send,cancel,status,reply,models}',result.stdout)
+            extra = ',voice' if adapter == 'codex' else ''
+            self.assertIn('{init,send,cancel,status,reply,models' + extra + '}', result.stdout)
             for verb in ('start','doctor','close'):
                 self.assertEqual(self.call(adapter,verb,self.root/'absent').returncode,2)
             for flag in ('--delivery','--if-idle','--resume','--id','--backend-arg','--run-id'):

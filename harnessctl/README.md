@@ -1,10 +1,10 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.4.5、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。models 可以在 init 前查询可用模型。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.0、Claude Code 0.4.4、Antigravity CLI（agy）0.1.3 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
-协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply、models**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
+协议参考 [agentctl 的设计](https://twwy.net/blog/agent-cli-protocol/)，公开接口为 **init、send、cancel、status、reply、models** 及可选的 **voice**。本版取代先前命令协议，不保留 start、doctor、close、delivery、if-idle、resume、backend-arg 或调用方指定 input ID 等接口。
 
 ## 1. 独立分发包
 
@@ -19,7 +19,7 @@ harnessctl/
 │   │   ├── icon.svg                Server 构建时读取的图标
 │   │   ├── README.md
 │   │   ├── LICENSE
-│   │   └── lib/{runtime.py,codex.py}
+│   │   └── lib/{runtime.py,codex.py,voice.py}
 │   ├── claudecode/                 完整独立包
 │   │   ├── harnessctl
 │   │   ├── manifest.json
@@ -52,6 +52,9 @@ harnessctl cancel <events.jsonl>
 harnessctl status <events.jsonl>
 harnessctl reply  <events.jsonl> <request_id> [<answer>]
 harnessctl models [--cwd DIR]
+harnessctl voice list [--cwd DIR]
+harnessctl voice start <events.jsonl> < offer.sdp
+harnessctl voice stop <events.jsonl> <call_id>
 ```
 
 --skills-dir 可重复出现，每次指定一个查找根目录，例如 `--skills-dir /skills/common --skills-dir /skills/reviewer`。send 不接受 cwd、model 或资源配置参数；未初始化的地址必须先 init。
@@ -102,6 +105,42 @@ harnessctl models [--cwd DIR]
 | Pi | 在 JSONL RPC 中调用 `get_available_models`，用原生模型的 `provider/id` 作为选择值。默认值可与 `get_state` 返回的模型核对。 [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md#get_available_models) |
 
 该命令作为 `harnessctl/3` 的可选扩展。适配器验证原生查询后，在 `manifest.json` 的 `commands` 中声明 `models`，调用方据此发现能力。原生版本的差异由适配器处理。实现验收覆盖分页、同名模型、空目录、查询失败和超时，并验证返回的 ID 可以用于 `init --model`、查询期间没有执行事件。
+
+### 2.2 voice · WebRTC 实时语音（可选）
+
+调用前检查适配器包的 `manifest.json`。当 `commands` 包含 `"voice"` 时，适配器实现下列三条命令。缺少该声明的旧包及其他适配器按不支持处理。Client 可调用 `Adapter.CanVoice()`。声明表示支持协议，实际连接还取决于设备上的原生版本、账号权限和网络。
+
+```sh
+"$A" voice list --cwd "$workspace"
+"$A" voice start "$events" < offer.sdp
+# 在另一个进程中使用 voice.connecting 返回的 call_id
+"$A" voice stop "$events" "$call_id"
+```
+
+- `voice list [--cwd DIR]` 可在 init 前调用，成功时输出一行 JSON，例如 `{"transport":"webrtc","voices":["maple","spruce"]}`。Codex 返回 v3 音色目录，启动使用原生默认音色。查询成功不能证明通话权限。
+- `voice start <events.jsonl>` 复用 init 绑定的会话。浏览器创建 RTCPeerConnection，添加可收发的音轨及名为 `oai-events` 的数据通道，设置本地描述。将完整 SDP offer 原文写入 stdin 并关闭 stdin，限制为 256 KiB UTF-8。每个地址同时只允许一通电话。调用方持续读取 stdout，每行一个 JSON 对象，直到终止事件或进程退出。
+- `voice stop <events.jsonl> <call_id>` 请求挂断。退出码 0 表示已受理，最终结果以原 start 流为准。过期 ID 返回 4，不影响新通话。终止 start 进程或关闭读取端也会触发清理。挂断不取消编程任务，取消任务仍用 cancel。
+
+每个信令事件都有 `type` 和适配器生成的 `call_id`。它们只出现在 start 的 stdout，和执行事件文件分开。
+
+| type | 其他字段 | 语义 |
+| --- | --- | --- |
+| `voice.connecting` | 无 | 本地已受理，可立即用 call_id 挂断 |
+| `voice.answer` | `sdp` | 收到原生 started 和 SDP answer，浏览器调用 `setRemoteDescription({type:"answer",sdp})` |
+| `voice.transcript` | `role`、`text` | user 或 assistant 的最终字幕分段 |
+| `voice.task` | `run_id`、`input_id` | 原生模型已派发任务，按 ID 关联事件文件中的 accepted 和 result，勿再次 send |
+| `voice.closed` | `reason`，可为空 | 通话已关闭，start 退出 0 |
+| `voice.error` | `message` | 原生请求、鉴权或超时错误，start 退出 1 |
+
+参数、地址或进程错误也可能只产生 stderr 和非零退出码。启动等待上限 30 秒，挂断等待上限 10 秒。收到 answer 时媒体可能仍在协商，浏览器应在连接成功且远端音轨可用后才显示通话中。媒体直连原生服务，用户通过持续发送麦克风音频打断回复，无需逐帧 append 或单独 interrupt 命令。连接失败、挂断、进程退出时，调用方应停止本地音轨、关闭数据通道和 PeerConnection，并在媒体断开时主动请求挂断。
+
+适配器不把 SDP、音频或增量字幕写入执行事件文件。最终字幕另以 `log` 的 `voice.transcript` 主题记录，data 包含 call_id、role 和 text。使用实时流及历史记录时避免重复展示。Codex 重开语音时从事件文件末尾 1 MiB 内取最近的完整文本和字幕，最多 64 条、合计 8000 字节，作为 v3 的 initialItems。删除日志可能使语音缺失部分上下文。SDP 含连接凭据，调用方应保护信令通道并避免记录原文。
+
+真实通话测试需另装 Chromium、Python Playwright 和 espeak-ng，使用本机已登录的 Codex 并消耗模型额度。测试发送合成语音，检查双向字幕、答案和接收端音频能量，记录从开始播放问题到首次检测到音频的时间。
+
+```sh
+HARNESSCTL_REAL_VOICE=1 python3 -m unittest discover -s harnessctl/tests -p test_real_codex_voice.py -v
+```
 
 ## 3. stdin 输入
 
@@ -314,7 +353,7 @@ python3 -m unittest discover -s harnessctl/tests -v
 python3 harnessctl/package.py
 python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
-sha256sum -c harnessctl-codex-0.4.5-linux.tar.gz.sha256
+sha256sum -c harnessctl-codex-0.5.0-linux.tar.gz.sha256
 sha256sum -c harnessctl-claudecode-0.4.4-linux.tar.gz.sha256
 sha256sum -c harnessctl-agy-0.1.3-linux.tar.gz.sha256
 sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256

@@ -31,12 +31,23 @@ def open_thread(r):
 
 
 def initialize_params():
-    return dict(clientInfo=dict(name='harnessctl', version='0.4.5'),
+    return dict(clientInfo=dict(name='harnessctl', version='0.5.0'),
                 capabilities=dict(experimentalApi=True))
 
 
 def initialize(r):
     r.request('initialize', initialize_params())
+
+
+def voices(cwd):
+    with open_query(argv(dict(model=None)), cwd) as query:
+        query.rpc('initialize', initialize_params())
+        query.write(dict(method='initialized', params={}))
+        catalog = query.rpc('thread/realtime/listVoices', {}).get('voices')
+        voices = catalog.get('v3') if isinstance(catalog, dict) else None
+        if not isinstance(voices, list) or not all(isinstance(v, str) and v for v in voices):
+            raise ValueError('Codex did not return a v3 voice catalog')
+        return dict(voices=voices, transport='webrtc')
 
 
 def models(cwd):
@@ -155,6 +166,10 @@ def frame(r, f):
         if pending is None:
             return
         method, item, _ = pending
+        if method.startswith('thread/realtime/'):
+            if f.get('error') and r.voice is item:
+                item.finish(error=f['error'].get('message') or 'voice request failed')
+            return
         if item is not None and item.get('cancelled') and method == 'turn/steer':
             return
         if f.get('error'):
@@ -204,6 +219,9 @@ def frame(r, f):
             r.starting = False
             r.log('execution.started', evidence='rpc_response', native=f)
             r.delivered(item, 'started_turn', f, turn=r.turn, evidence='rpc_response')
+            if r.voice_handoffs:
+                from voice import adopt_handoffs
+                adopt_handoffs(r, r.turn)
             if getattr(r, 'cancel_starting', False):
                 r.cancel_starting = False
                 cancel(r)
@@ -222,7 +240,14 @@ def frame(r, f):
         return
     if p.get('threadId') and p['threadId'] != r.thread:
         return
-    if method == 'thread/settings/updated':
+    if method and method.startswith('thread/realtime/'):
+        if r.voice and r.voice.sent and p.get('threadId') == r.thread:
+            r.voice.notify(method, p)
+        return
+    if method == 'turn/started' and r.voice_handoffs and not r.starting and not r.turn:
+        from voice import adopt_handoffs
+        adopt_handoffs(r, p['turn']['id'])
+    elif method == 'thread/settings/updated':
         r.model(p.get('threadSettings', {}).get('model'), session=True)
     elif method == 'model/rerouted':
         if r.turn and p.get('turnId') == r.turn:

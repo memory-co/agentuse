@@ -149,6 +149,8 @@ class Runtime:
         self.backend = backend
         self.config = config
         self.proc = None
+        self.voice = None
+        self.voice_handoffs = collections.deque()
         self.thread = None
         self.turn = None
         self.starting = False
@@ -362,11 +364,14 @@ class Runtime:
         item['accepted'] = True
         self.respond_waiter(item)
 
-    def accept(self, command):
-        item = dict(id=identity(), text=command['prompt'])
+    def mark_history(self):
         self.config['history_started'] = True
         persisted = {k: v for k, v in self.config.items() if k != 'resume'}
         write_json(self.directory / 'config.json', persisted)
+
+    def accept(self, command):
+        item = dict(id=identity(), text=command['prompt'])
+        self.mark_history()
         self.failed = False
         self.last_activity = time.monotonic()
         self.inputs[item['id']] = item
@@ -384,6 +389,10 @@ class Runtime:
             return
         item = self.queued.popleft()
         self.starting = True
+        self.begin_work(item)
+        self.backend.start_turn(self, item)
+
+    def begin_work(self, item):
         self.work_inputs = [item]
         self.active_run_id = item['run_id']
         self.work_model = None
@@ -392,7 +401,6 @@ class Runtime:
         self.work_usage = None
         self.work_cost = None
         self.last_error = None
-        self.backend.start_turn(self, item)
 
     def finished(self, status, native, **fields):
         if self.turn is None and not self.starting:
@@ -441,10 +449,15 @@ class Runtime:
         if verb == 'status':
             return self.public_status()
         if verb == '_recycle':
-            if self.turn or self.starting or self.queued or self.requests or self.pending:
+            if self.voice or self.turn or self.starting or self.queued or self.requests or self.pending:
                 raise Rejected('cannot change environment while work is active', 2)
             self.stopping = True
             self.exit_reason = 'reconfigured'
+            return
+        if verb == 'voice.stop':
+            if not self.voice or self.voice.id != cmd['call_id']:
+                raise Rejected('unknown or expired voice call', 4)
+            self.voice.stop()
             return
         if verb == 'send':
             return self.accept(cmd)
@@ -491,6 +504,13 @@ class Runtime:
                 if len(raw) > MAX_COMMAND:
                     raise Rejected('command too large', 2)
                 cmd = json.loads(raw)
+                if cmd['verb'] == 'voice.start':
+                    from voice import Call
+                    if self.voice:
+                        raise Rejected('voice call already active', 2)
+                    self.voice = Call(self, conn, cmd['offer'])
+                    deferred = True
+                    return
                 value = self.command(cmd)
                 if cmd['verb'] == 'send' and value is not None:
                     self.waiters[value['id']] = conn
@@ -556,6 +576,8 @@ class Runtime:
                                 else:
                                     self.backend.frame(self, frame)
                                     self.complete_finished()
+                            if self.voice:
+                                self.voice.tick()
                             if self.interrupt_deadline and time.monotonic() >= self.interrupt_deadline:
                                 # A backend stuck in its question dialog must not retain a slot.
                                 self.exit_reason = 'terminated'
@@ -567,7 +589,7 @@ class Runtime:
                                 self.serve_connection(listener)
                             except socket.timeout:
                                 pass
-                            if (not self.turn and not self.starting and not self.queued and not self.requests
+                            if (not self.voice and not self.turn and not self.starting and not self.queued and not self.requests
                                     and not self.pending and time.monotonic()-self.last_activity > IDLE_SECONDS):
                                 shutdown = open(self.directory / 'control.lock', 'a')
                                 try:
@@ -591,6 +613,8 @@ class Runtime:
                     self.work_cost = None
                 finally:
                     self.stopping = True
+                    if self.voice:
+                        self.voice.finish(error='voice runtime stopped')
                     try:
                         if self.turn or self.starting:
                             self.finished('interrupted' if self.exit_reason == 'terminated' else 'failed', None)
@@ -657,7 +681,7 @@ def public_status(state, config):
 
 
 def parser():
-    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models')
+    p = argparse.ArgumentParser(description='harnessctl/3: init, send, cancel, status, reply, models, voice')
     sub = p.add_subparsers(dest='verb', required=True)
     for verb in ('init', 'send', 'cancel', 'status', 'reply'):
         sp = sub.add_parser(verb)
@@ -673,6 +697,12 @@ def parser():
             sp.add_argument('request_id')
             sp.add_argument('answer', nargs='?', help='omitted: read UTF-8 stdin to EOF')
     sub.add_parser('models', help='list available native models').add_argument('--cwd')
+    voice = sub.add_parser('voice', help='WebRTC signaling').add_subparsers(dest='action', required=True)
+    voice.add_parser('list').add_argument('--cwd')
+    voice.add_parser('start').add_argument('events', type=Path)
+    stop = voice.add_parser('stop')
+    stop.add_argument('events', type=Path)
+    stop.add_argument('call_id')
     return p
 
 
@@ -870,6 +900,15 @@ def main(backend):
             Runtime(events, backend, config).run()
             return 0
         args = parser().parse_args()
+        if args.verb == 'voice':
+            if args.action == 'list':
+                print(json.dumps(backend.voices(working_directory(args.cwd))))
+                return 0
+            if args.action == 'start':
+                offer = body(None)
+                if not offer.startswith('v=0') or '\nm=audio ' not in offer:
+                    raise Rejected('expected WebRTC audio SDP offer on stdin', 2)
+            args.verb = 'voice.' + args.action
         if args.verb == 'models':
             result = backend.models(working_directory(args.cwd))
             sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8'))
@@ -897,7 +936,7 @@ def main(backend):
             if config.get('adapter') != backend.NAME:
                 raise Rejected('event file belongs to another adapter', 2)
             import resources
-            if args.verb in ('init', 'send'):
+            if args.verb in ('init', 'send', 'voice.start'):
                 resources.validate(config)
             if args.verb == 'init':
                 try:
@@ -909,7 +948,7 @@ def main(backend):
             if args.verb == 'status':
                 print(json.dumps(state, ensure_ascii=False))
                 return 0
-            if args.verb == 'send':
+            if args.verb in ('send', 'voice.start'):
                 current_environment = environment_hash()
                 if live and config.get('environment_hash') != current_environment:
                     recycle(events)
@@ -922,6 +961,10 @@ def main(backend):
                 # Acceptance may wait for a native consumption boundary. Release
                 # the process-control lock before waiting, so status/reply/cancel
                 # and other sends remain available.
+            elif args.verb == 'voice.stop':
+                if not live:
+                    raise Rejected('voice call has expired', 4)
+                rpc(events, dict(verb='voice.stop', call_id=args.call_id))
             elif args.verb == 'cancel':
                 if live:
                     rpc(events, dict(verb='cancel'))
@@ -933,6 +976,9 @@ def main(backend):
                 if not live:
                     raise Rejected('request has expired', 4)
                 rpc(events, dict(verb='reply', request_id=args.request_id, answer=content))
+        if args.verb == 'voice.start':
+            from voice import stream
+            return stream(events, offer)
         if args.verb == 'send':
             rpc(events, dict(verb='send', prompt=content))
         return 0

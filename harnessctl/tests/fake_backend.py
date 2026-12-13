@@ -152,6 +152,40 @@ for line in sys.stdin:
             emit(dict(id=f['id'], result=dict(data=[dict(cwd=f['params']['cwds'][0], skills=skills, errors=[])])))
         elif method in ('thread/start','thread/resume'):
             emit(dict(id=f['id'], result=dict(thread=dict(id='native-session'), model=os.environ.get('HARNESSCTL_TEST_MODEL'))))
+        elif method == 'thread/realtime/listVoices':
+            emit(dict(id=f['id'], result=dict(voices=dict(v3=['maple']))))
+        elif method == 'thread/realtime/start':
+            params = f['params']
+            assert params['threadId'] == 'native-session' and params['version'] == 'v3'
+            assert params['outputModality'] == 'audio' and params['transport']['type'] == 'webrtc'
+            offer = params['transport']['sdp']
+            if 's=reject' in offer:
+                emit(dict(id=f['id'], error=dict(message='denied')))
+                continue
+            emit(dict(id=f['id'], result={}))
+            def notify(name, **fields):
+                emit(dict(method='thread/realtime/'+name, params=dict(threadId='native-session', **fields)))
+            if 's=auth' in offer:
+                notify('error', message='denied')
+                continue
+            notify('sdp', sdp='private-answer')
+            notify('started', version='v3')
+            if 's=task' in offer:
+                for _ in range(2):
+                    notify('itemAdded', item=dict(type='handoff_request', handoff_id='one',
+                                                  input_transcript='Check directory'))
+                turn = 'native-task'
+                emit(dict(method='turn/started', params=dict(threadId='native-session', turn=dict(id=turn))))
+                emit(dict(method='item/completed', params=dict(threadId='native-session', turnId=turn,
+                          item=dict(type='agentMessage', id='done', text='Checked'))))
+                finish()
+                continue
+            notify('transcript/delta', role='user', delta='Seven')
+            notify('transcript/done', role='user', text='Seven plus five?')
+            notify('transcript/done', role='assistant', text='Twelve')
+        elif method == 'thread/realtime/stop':
+            emit(dict(id=f['id'], result={}))
+            emit(dict(method='thread/realtime/closed', params=dict(threadId='native-session', reason='requested')))
         elif method == 'turn/start':
             if f['params']['input'][0]['text'] == 'starting_hold':
                 gate = os.environ.get('HARNESSCTL_TEST_STARTING_GATE')
