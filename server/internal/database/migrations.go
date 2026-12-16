@@ -68,6 +68,13 @@ func migrations() []*gormigrate.Migration {
 			}
 			return db.Migrator().CreateTable(&models.ServerExport{})
 		}},
+		{ID: "0010_workspace_navigation", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			if m.HasColumn(&models.Workspace{}, "Navigation") {
+				return nil
+			}
+			return m.AddColumn(&models.Workspace{}, "Navigation")
+		}},
 	}
 }
 

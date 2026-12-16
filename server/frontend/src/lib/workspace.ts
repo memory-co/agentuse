@@ -16,9 +16,17 @@ export const harnessHelpTopics = ['use', 'claude-code'] as const;
 export type HelpTopicID = typeof helpTopics[number] | typeof harnessHelpTopics[number];
 const navigationEvent = 'agentuse:navigate';
 
-function itemCode(id: string) {
+function workspaceByID(id: string) {
   return queryClient.getQueryData<components['schemas']['Workspace'][]>(workspacesKey)
-    ?.find(workspace => workspace.workspace_id === id)?.item_code || defaultItemCode;
+    ?.find(workspace => workspace.workspace_id === id);
+}
+
+function itemCode(id: string) {
+  return workspaceByID(id)?.item_code || defaultItemCode;
+}
+
+export function webSegment(id: string) {
+  return id === 'explore' ? 'explorer' : id === 'issues' ? defaultItemCode : id;
 }
 
 function helpBase(section: HelpSection) {
@@ -68,7 +76,9 @@ export function workspaceRoute(path: string) {
   const id = workspacePrefix.exec(path)?.[1] ?? currentWorkspaceID();
   const route = path.replace(workspacePrefix, '').replace(/^\//, '');
   const segment = route.split(/[/?]/, 1)[0];
-  return (segment === itemCode(id) || segment === defaultItemCode) ? 'issues' + route.slice(segment.length) : route;
+  if (segment === itemCode(id) || segment === defaultItemCode) return 'issues' + route.slice(segment.length);
+  const alias = segment && workspaceByID(id)?.navigation?.find(entry => entry.code === segment);
+  return alias ? webSegment(alias.id) + route.slice(segment.length) : route;
 }
 
 export function workspaceAPIPath(path: string, id = currentWorkspaceID()) {
@@ -83,7 +93,13 @@ function itemPath(path: string, id: string) {
 }
 
 export function workspaceHref(route: string, id = currentWorkspaceID()) {
-  return `/${id}${itemPath(route.replace(/^\/explore(?=\/|\?|$)/, '/explorer'), id)}`;
+  const path = route.replace(/^\/([^/?#]+)/, (_, segment: string) => {
+    if (segment === 'issues') return '/' + itemCode(id);
+    const key = segment === 'explorer' ? 'explore' : segment;
+    const alias = workspaceByID(id)?.navigation?.find(entry => entry.id === key);
+    return '/' + (alias?.code || webSegment(key));
+  });
+  return '/' + id + path;
 }
 
 // Keep the list view when following item links. The detail tab uses its own "view" parameter.
@@ -115,10 +131,10 @@ export const agentHref = (location: ListLocation) => listHref('agent', location)
 export const assetHref = (location: ListLocation) => listHref('asset', location);
 export const deviceHref = (location: ListLocation) => listHref('device', location);
 
-export function canonicalItemHref(path: string) {
+export function canonicalWorkspaceHref(path: string) {
   const id = workspacePrefix.exec(path)?.[1];
   const route = workspaceRoute(path);
-  if (id && /^issues(?=\/|\?|$)/.test(route)) return workspaceHref('/' + route, id);
+  if (id && /^(?:issues|explorer?|agents|assets|devices|models|pages)(?=\/|\?|$)/.test(route)) return workspaceHref('/' + route, id);
   return path;
 }
 

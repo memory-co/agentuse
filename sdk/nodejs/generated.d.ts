@@ -773,6 +773,13 @@ export interface ModelUsage {
   usage: RunUsage | null;
 }
 
+export interface NavigationAlias {
+  code?: string;
+  icon?: string;
+  id: "explore" | "agents" | "devices" | "models" | "assets" | "pages";
+  name?: string;
+}
+
 export interface NavigationViewConfig {
   items: Array<string>;
 }
@@ -1108,6 +1115,7 @@ export interface UpdateItemDefinitionRequest {
   item_code: string;
   item_icon?: string;
   item_name: string;
+  navigation?: Array<NavigationAlias>;
 }
 
 export interface UpdateViewFilters {
@@ -1148,6 +1156,7 @@ export interface Workspace {
   item_icon: string;
   item_name: string;
   name: string;
+  navigation?: Array<NavigationAlias> | null;
   role: "admin" | "user";
   workspace_id: string;
 }
@@ -1486,7 +1495,7 @@ export declare class API {
   unlinkItem(options: { issue_id: string; related_id: string }): Promise<void>;
   /** 修改设备端口配置 */
   updateDevicePort(options: { id: string; port_id: string; body: DevicePortRequest }): Promise<DevicePort>;
-  /** 修改工作区条目的名称、URL 代码和导航图标 */
+  /** 修改工作区条目定义与导航菜单的名称、路径和图标 */
   updateItemDefinition(options: { workspace_id: string; body: UpdateItemDefinitionRequest }): Promise<Workspace>;
   /** 更新本人保存的问题、智能体、设备、资产或页面视图的筛选条件 */
   updateViewFilters(options: { key: string; body: UpdateViewFilters }): Promise<View>;

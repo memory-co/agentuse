@@ -779,6 +779,13 @@ type ModelUsage struct {
 	Usage      *RunUsage `json:"usage"`
 }
 
+type NavigationAlias struct {
+	Code *string `json:"code,omitzero"`
+	Icon *string `json:"icon,omitzero"`
+	ID   string  `json:"id"`
+	Name *string `json:"name,omitzero"`
+}
+
 type NavigationViewConfig struct {
 	Items []string `json:"items"`
 }
@@ -1112,9 +1119,10 @@ type TokenActivity struct {
 }
 
 type UpdateItemDefinitionRequest struct {
-	ItemCode string  `json:"item_code"`
-	ItemIcon *string `json:"item_icon,omitzero"`
-	ItemName string  `json:"item_name"`
+	ItemCode   string            `json:"item_code"`
+	ItemIcon   *string           `json:"item_icon,omitzero"`
+	ItemName   string            `json:"item_name"`
+	Navigation []NavigationAlias `json:"navigation,omitzero"`
 }
 
 type UpdateViewFilters struct {
@@ -1152,13 +1160,14 @@ type View struct {
 }
 
 type Workspace struct {
-	CreatedAt   int64  `json:"created_at"`
-	ItemCode    string `json:"item_code"`
-	ItemIcon    string `json:"item_icon"`
-	ItemName    string `json:"item_name"`
-	Name        string `json:"name"`
-	Role        string `json:"role"`
-	WorkspaceID string `json:"workspace_id"`
+	CreatedAt   int64             `json:"created_at"`
+	ItemCode    string            `json:"item_code"`
+	ItemIcon    string            `json:"item_icon"`
+	ItemName    string            `json:"item_name"`
+	Name        string            `json:"name"`
+	Navigation  []NavigationAlias `json:"navigation,omitzero"`
+	Role        string            `json:"role"`
+	WorkspaceID string            `json:"workspace_id"`
 }
 
 type WorkspaceMemberRequest struct {
@@ -2649,7 +2658,7 @@ type UpdateItemDefinitionParams struct {
 	Body        UpdateItemDefinitionRequest
 }
 
-// UpdateItemDefinition 修改工作区条目的名称、URL 代码和导航图标
+// UpdateItemDefinition 修改工作区条目定义与导航菜单的名称、路径和图标
 func (c *Client) UpdateItemDefinition(ctx context.Context, p UpdateItemDefinitionParams) (Workspace, error) {
 	return decode[Workspace](ctx, c, "PUT", "/api/v1/namespaces/{workspace_id}/item-definition", request{path: map[string]string{"workspace_id": p.WorkspaceID}, body: p.Body})
 }

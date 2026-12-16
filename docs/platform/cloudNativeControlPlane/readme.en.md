@@ -74,7 +74,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 
 | Resource | Operations |
 | --- | --- |
-| Namespace | List, get, create, apply, update labels and item definition. Names are immutable. Deletion is disabled |
+| Namespace | List, get, create, apply, update labels, item definition and [menu aliases](../workspaceService/readme.en.md#menu-aliases). Names are immutable. Deletion is disabled |
 | Agent | List, get, create, apply, delete. Reference devices by name and assets by `assets: [{name, version}]` |
 | Device | List, get, create, apply, delete. Configure display name and inventory sharing. The owner can set `private` or `namespace` for each reported harness in `spec.harnesses`. The Client reports status and SN |
 | Item | List, get, create, apply, archive. Set title, body and optionally conversation on creation. Use the binding subresource afterward |

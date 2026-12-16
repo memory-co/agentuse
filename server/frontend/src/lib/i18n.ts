@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore } from 're
 // 中英文界面。中文界面使用「设备」「执行器」「问题」和「智能体」。
 // 选择记在 localStorage,没选过就跟浏览器语言。服务端返回的错误信息不翻译。
 export type Locale = 'zh' | 'en';
-export const ItemNameContext = createContext<string | undefined>(undefined);
+export const WorkspaceLabelsContext = createContext<{ item?: string; names?: Partial<Record<Key, string>> }>({});
 export const locales: { value: Locale; label: string }[] = [{ value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }];
 
 const zh = {
@@ -174,10 +174,15 @@ const zh = {
   'issue.noRelations': '暂无关联',
   'issue.addRelation': '添加关联',
   'issue.removeRelation': '解除关联',
-  'workspace.itemDefinition': '条目定义',
-  'workspace.itemCode': '条目代码',
-  'workspace.itemName': '条目名称',
-  'workspace.itemIcon': '条目图标',
+  'workspace.viewAll': '查看全部{name}',
+  'workspace.menuAliases': '菜单别名',
+  'workspace.menuHint': '菜单名称和图标对整个工作区生效。名称或路径留空时使用默认值。',
+  'workspace.menuName': '名称',
+  'workspace.menuCode': '网页路径',
+  'workspace.menuIcon': '图标',
+  'workspace.menuReset': '恢复默认',
+  'workspace.menuInvalid': '路径不能重复或占用系统路径。请以小写字母开头，可使用小写字母、数字和连字符。',
+  'workspace.menuSaved': '菜单设置已保存',
   'workspace.iconSearch': '搜索图标，如 folder',
   'workspace.iconCategories': '图标分类',
   'workspace.iconCategories.common': '常用',
@@ -187,8 +192,6 @@ const zh = {
   'workspace.iconCategories.editing': '编辑',
   'workspace.iconCategories.data': '数据',
   'workspace.iconNoResults': '没有匹配的图标。',
-  'workspace.itemCodeHint': '代码用于 URL。以小写字母开头，可使用数字和连字符。',
-  'workspace.itemSaved': '条目定义已保存',
   'issue.title': "标题",
   'issue.open': "已打开",
   'issue.closed': "已关闭",
@@ -723,10 +726,15 @@ const en: Record<Key, string> = {
   'issue.noRelations': 'No related records',
   'issue.addRelation': 'Add relation',
   'issue.removeRelation': 'Remove relation',
-  'workspace.itemDefinition': 'Item definition',
-  'workspace.itemCode': 'Item code',
-  'workspace.itemName': 'Item name',
-  'workspace.itemIcon': 'Item icon',
+  'workspace.viewAll': 'View all {name}',
+  'workspace.menuAliases': 'Menu aliases',
+  'workspace.menuHint': 'Names and icons apply to the entire workspace. Leave a name or path blank to use its default.',
+  'workspace.menuName': 'Name',
+  'workspace.menuCode': 'Web path',
+  'workspace.menuIcon': 'Icon',
+  'workspace.menuReset': 'Restore defaults',
+  'workspace.menuInvalid': 'Use a unique, non-reserved path starting with a lowercase letter. Use lowercase letters, digits and hyphens.',
+  'workspace.menuSaved': 'Menu settings saved',
   'workspace.iconSearch': 'Search icons, e.g. folder',
   'workspace.iconCategories': 'Icon categories',
   'workspace.iconCategories.common': 'Common',
@@ -736,8 +744,6 @@ const en: Record<Key, string> = {
   'workspace.iconCategories.editing': 'Editing',
   'workspace.iconCategories.data': 'Data',
   'workspace.iconNoResults': 'No matching icons.',
-  'workspace.itemCodeHint': 'The code is used in URLs. Start with a lowercase letter and use lowercase letters, digits, or hyphens.',
-  'workspace.itemSaved': 'Item definition saved',
   'issue.title': "Title",
   'issue.open': "Open",
   'issue.closed': "Closed",
@@ -1134,7 +1140,7 @@ export function t(key: Key, vars?: Record<string, string | number>) {
 /** 组件里用：语言一换就重画。 */
 export function useT() {
   useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, getLocale);
-  const item = useContext(ItemNameContext);
-  return useCallback<typeof t>((key, vars) => t(key, item ? { item, ...vars } : vars), [item]);
+  const { item, names } = useContext(WorkspaceLabelsContext);
+  return useCallback<typeof t>((key, vars) => names?.[key] ?? t(key, item ? { item, ...vars } : vars), [item, names]);
 }
 export const useLocale = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, getLocale);

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { MobileNavigation, MorePage } from '@/components/MobileNavigation';
 import { InboxIndicator } from '@/components/InboxIndicator';
@@ -12,11 +12,10 @@ import { LoadingScope } from '@/components/PaneLoading';
 import { PageHelp } from '@/components/PageHelp';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { featureHelp } from '@/help/content';
-import { ItemNameContext, useLocale, useT } from '@/lib/i18n';
-import { destinations, ItemNavigationIconContext, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
+import { WorkspaceLabelsContext, useLocale, useT } from '@/lib/i18n';
+import { destinations, NavigationContext, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
 import { createQueryClient } from '@/lib/query';
-import { itemIconName } from '@/lib/item-icons';
-import { canonicalItemHref, currentWorkspaceID, defaultItemCode, defaultItemName, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
+import { canonicalWorkspaceHref, currentWorkspaceID, defaultItemCode, defaultItemName, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
 import { useWorkspaces, type Workspace } from '@/services/workspaces';
@@ -62,6 +61,10 @@ function WorkspaceGate({ me }: { me: User }) {
   const atRoot = useAppPath().split('?')[0] === '/';
   const remembered = atRoot ? workspaces.data?.find(item => item.workspace_id === lastWorkspace()) : undefined;
   const active = workspaces.data?.find(item => item.workspace_id === workspaceID);
+  const names = useMemo(() => Object.fromEntries(destinations.flatMap(({ id, label }) => {
+    const alias = active?.navigation?.find(entry => entry.id === id);
+    return alias?.name ? [[label, alias.name]] : [];
+  })), [active?.navigation]);
   const landing = atRoot ? remembered ?? active ?? workspaces.data?.[0] : undefined;
   useEffect(() => {
     if (landing) {
@@ -83,11 +86,11 @@ function WorkspaceGate({ me }: { me: User }) {
   const name = active.item_name || defaultItemName;
   const itemName = locale === 'en' && active.item_code === defaultItemCode && name === defaultItemName ? 'Issue' : name;
   return <WorkspaceScope key={JSON.stringify([active.workspace_id, me.id])}>
-    <ItemNameContext.Provider value={itemName}>
-      <ItemNavigationIconContext.Provider value={itemIconName(active.item_icon)}>
+    <WorkspaceLabelsContext.Provider value={{ item: itemName, names }}>
+      <NavigationContext.Provider value={active}>
         <Shell me={{ ...me, role: active.role }} instanceAdmin={me.role === 'admin'} workspace={active} workspaces={workspaces.data} />
-      </ItemNavigationIconContext.Provider>
-    </ItemNameContext.Provider>
+      </NavigationContext.Provider>
+    </WorkspaceLabelsContext.Provider>
   </WorkspaceScope>;
 }
 
@@ -105,7 +108,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const locale = useLocale();
   const mobile = useNavigationSurface() === 'mobile';
   const url = useAppPath();
-  const canonicalURL = canonicalItemHref(url);
+  const canonicalURL = canonicalWorkspaceHref(url);
   useEffect(() => {
     if (canonicalURL !== url) navigate(canonicalURL, { replace: true });
   }, [canonicalURL, url]);

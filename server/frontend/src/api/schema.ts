@@ -4130,7 +4130,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 修改工作区条目的名称、URL 代码和导航图标 */
+        /** 修改工作区条目定义与导航菜单的名称、路径和图标 */
         put: operations["update-item-definition"];
         post?: never;
         delete?: never;
@@ -5346,6 +5346,13 @@ export interface components {
             runs: number;
             usage: components["schemas"]["RunUsage"];
         };
+        NavigationAlias: {
+            code?: string;
+            icon?: string;
+            /** @enum {string} */
+            id: "explore" | "agents" | "devices" | "models" | "assets" | "pages";
+            name?: string;
+        };
         NavigationViewConfig: {
             items: string[];
         };
@@ -5728,6 +5735,7 @@ export interface components {
             item_code: string;
             item_icon?: string;
             item_name: string;
+            navigation?: components["schemas"]["NavigationAlias"][];
         };
         UpdateViewFilters: {
             filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][];
@@ -5767,6 +5775,7 @@ export interface components {
             item_icon: string;
             item_name: string;
             name: string;
+            navigation?: components["schemas"]["NavigationAlias"][] | null;
             /** @enum {string} */
             role: "admin" | "user";
             workspace_id: string;

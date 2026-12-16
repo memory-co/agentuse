@@ -11,7 +11,7 @@ import { ErrorState, Loading } from '@/components/Shared';
 import { FilterChips, ViewFilterBar, type FilterField } from '@/components/ViewFilterBar';
 import { useDeleteView, useSavedViews, useSaveView, useUpdateViewFilters, type ListConfig, type ListKind, type ViewFilters, type SavedView } from '@/services/views';
 import { cn } from '@/lib/utils';
-import { useT } from '@/lib/i18n';
+import { t as defaultLabel, useT } from '@/lib/i18n';
 import { agentHref, assetHref, deviceHref, issueHref, navigate, pageHref } from '@/lib/workspace';
 
 const pages = {
@@ -183,7 +183,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
     applyFilters, selectView, overwrite, updateFilters, root } = state;
   const { section, title: titleKey, all: allKey } = pages[kind];
   const title = t(titleKey);
-  const all = t(allKey);
+  const all = title === defaultLabel(titleKey) ? t(allKey) : t('workspace.viewAll', { name: title });
   const canSave = !view || view.owner === userID;
   const [draft, setDraft] = useState<ViewDraft>();
   const [deleting, setDeleting] = useState<SavedView>();

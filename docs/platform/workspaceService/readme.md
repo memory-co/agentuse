@@ -20,13 +20,30 @@
 
 同一 Client 可以用同一 Server 地址接入多个工作空间。每个接入有独立的设备 ID、凭据和 WebSocket，Server 从认证后的设备身份确定空间。本机执行容量由同一个 Client 进程统一管理。[设备服务与多空间接入](../deviceService/readme.md)
 
-工作区管理员在常规设置中配置条目名称和代码，代码作为 URL 的路径段。[条目服务](../itemService/readme.md)
+### 菜单别名
+
+工作区管理员在「设置 → 常规 → 菜单别名」中配置探索、问题、智能体、设备、模型、资产和页面。每个入口可以单独设置名称、图标和网页路径，留空使用默认值。保存后同一工作区的成员共用配置，个人排序和手机固定项仍以菜单 ID 保存。
+
+[条目](../itemService/readme.md)沿用 `item_name`、`item_icon`、`item_code`，代码也用于条目业务 API。其余六项使用 `navigation` 数组，ID 为 `explore`、`agents`、`devices`、`models`、`assets`、`pages`。省略数组会保留已有设置，传入数组会整体替换，传入 `[]` 恢复这六项的默认值。Namespace 的 `spec.navigation` 使用同一格式。
+
+例如将设备改为「主机」后，`/default/hosts` 和默认链接 `/default/devices` 均可访问，设备 API 和 kubectl 仍使用 `devices`。再次改名时，之前自定义的路径不保留。名称最多 40 个字符。路径最多 32 个字符，以小写字母开头，允许小写字母、数字和分隔用的连字符，不能与系统路径或其他菜单路径冲突。
+
+```json
+{
+  "item_name": "工单",
+  "item_code": "ticket",
+  "navigation": [
+    {"id": "devices", "name": "主机", "icon": "monitor", "code": "hosts"},
+    {"id": "agents", "name": "助手"}
+  ]
+}
+```
 
 ### 3. 数据库表
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`，创建者 `created_by` | 工作空间身份、创建记录、条目代码和名称 |
+| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`，创建者 `created_by` | 工作空间身份、创建记录、条目定义和菜单别名 `navigation` |
 | [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | 账号的成员资格和空间角色 |
 
 `workspace_members.user_id` 关联实例级账号。账号身份和凭据由用户服务管理。[用户服务](../userService/readme.md)
@@ -39,6 +56,6 @@
 | 创建空间 | `POST /api/v1/namespaces`，需要实例管理员权限 |
 | 添加现有账号或调整角色 | `PUT /api/v1/namespaces/{namespace}/members/{id}` |
 | 移除成员 | `DELETE /api/v1/namespaces/{namespace}/members/{id}` |
-| 设置条目名称、代码和图标 | `PUT /api/v1/namespaces/{namespace}/item-definition` |
+| 设置条目定义和菜单别名 | `PUT /api/v1/namespaces/{namespace}/item-definition` |
 
 成员管理需要目标空间的管理员权限。[Server API](../../server/api.md) · [会话服务](../conversationService/readme.md) · [视图服务](../viewService/readme.md)

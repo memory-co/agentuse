@@ -235,7 +235,7 @@ function PageDetail({
   return (
     <>
       <header className="workspace-pane-header">
-        <Button size="icon" variant="ghost" aria-label={t('v4.allPages')} onClick={close}>
+        <Button size="icon" variant="ghost" aria-label={t('workspace.viewAll', { name: t('nav.pages') })} onClick={close}>
           <ArrowLeft />
         </Button>
         <h1 className="min-w-0 flex-1 truncate">{item?.title || t('nav.pages')}</h1>

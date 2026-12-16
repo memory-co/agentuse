@@ -8,7 +8,7 @@ export type Workspace = components['schemas']['Workspace'];
 export type ItemDefinition = components['schemas']['UpdateItemDefinitionRequest'];
 
 type Namespace = Resource<
-  { displayName: string; itemName: string; itemCode: string; itemIcon: string },
+  { displayName: string; itemName: string; itemCode: string; itemIcon: string; navigation?: Workspace['navigation'] },
   { role: Workspace['role'] }
 >;
 
@@ -20,7 +20,7 @@ export function useWorkspaces(enabled = true) {
       const { items } = await getResource<{ items: Namespace[] }>('/api/v1/namespaces', signal);
       return items.map(({ metadata, spec, status }): Workspace => ({
         workspace_id: metadata.name, name: spec.displayName, role: status.role,
-        item_code: spec.itemCode, item_name: spec.itemName, item_icon: spec.itemIcon,
+        item_code: spec.itemCode, item_name: spec.itemName, item_icon: spec.itemIcon, navigation: spec.navigation ?? [],
         created_at: Date.parse(metadata.creationTimestamp) / 1000,
       }));
     },

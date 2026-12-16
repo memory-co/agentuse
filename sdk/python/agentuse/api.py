@@ -874,6 +874,15 @@ class ModelUsage(_ModelUsageOptional):
     usage: Optional[RunUsage]
 
 
+class _NavigationAliasOptional(TypedDict, total=False):
+    code: str
+    icon: str
+    name: str
+
+class NavigationAlias(_NavigationAliasOptional):
+    id: Literal["explore", "agents", "devices", "models", "assets", "pages"]
+
+
 class NavigationViewConfig(TypedDict):
     items: List[str]
 
@@ -1229,6 +1238,7 @@ class TokenActivity(TypedDict):
 
 class _UpdateItemDefinitionRequestOptional(TypedDict, total=False):
     item_icon: str
+    navigation: List[NavigationAlias]
 
 class UpdateItemDefinitionRequest(_UpdateItemDefinitionRequestOptional):
     item_code: str
@@ -1267,7 +1277,10 @@ class View(TypedDict):
     public: bool
 
 
-class Workspace(TypedDict):
+class _WorkspaceOptional(TypedDict, total=False):
+    navigation: Optional[List[NavigationAlias]]
+
+class Workspace(_WorkspaceOptional):
     created_at: int
     item_code: str
     item_icon: str
@@ -1932,7 +1945,7 @@ class API:
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports/{port_id}", path={"id": id, "port_id": port_id}, body=body)
 
     def update_item_definition(self, *, workspace_id: str, body: UpdateItemDefinitionRequest) -> Workspace:
-        "修改工作区条目的名称、URL 代码和导航图标"
+        "修改工作区条目定义与导航菜单的名称、路径和图标"
         return self._call("PUT", "/api/v1/namespaces/{workspace_id}/item-definition", path={"workspace_id": workspace_id}, body=body)
 
     def update_view_filters(self, *, key: str, body: UpdateViewFilters) -> View:
