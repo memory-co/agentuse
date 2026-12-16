@@ -1,5 +1,7 @@
 # agentuse-proxy · 设备端口代理
 
+> [实例服务设计草案](../instanceService/readme.md)拟将预览端口归属到具体实例。本文描述当前版本按设备管理端口的实现。
+
 [English](readme.en.md)
 
 `agentuse-proxy/` 放在仓库根目录，与 `harnessctl/` 平级，以 Go 构建为同名二进制，由设备侧独立运行。它把设备上显式选定的本地 Web 服务接到 AgentUse Server。设备主动发起出站连接，因此位于 NAT 后面的设备也能提供预览。

@@ -1,4 +1,4 @@
-import { FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Settings2, Terminal, UserRound } from 'lucide-react';
+import { Container, FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Settings2, Terminal, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
@@ -29,6 +29,9 @@ import exportZh from '../../../../docs/platform/exportService/readme.md?raw';
 import exportEn from '../../../../docs/platform/exportService/readme.en.md?raw';
 import metricZh from '../../../../docs/platform/metricService/readme.md?raw';
 import metricEn from '../../../../docs/platform/metricService/readme.en.md?raw';
+import instanceZh from '../../../../docs/platform/instanceService/readme.md?raw';
+import instanceEn from '../../../../docs/platform/instanceService/readme.en.md?raw';
+import instanceArchitecture from '../../../../docs/platform/instanceService/architecture.svg?url';
 import deviceZh from '../../../../docs/platform/deviceService/readme.md?raw';
 import deviceEn from '../../../../docs/platform/deviceService/readme.en.md?raw';
 import deviceTopologyZh from '../../../../docs/platform/deviceService/topology.svg?url';
@@ -77,6 +80,8 @@ export const platformDocs = {
       images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: '指标服务', body: metricZh, source: 'platform/metricService/readme.md' },
     { id: 'export', icon: FileArchive, title: '导出服务', body: exportZh, source: 'platform/exportService/readme.md' },
+    { id: 'instance', icon: Container, title: '实例服务（设计草案）', body: instanceZh, source: 'platform/instanceService/readme.md',
+      images: new Map([['./architecture.svg', instanceArchitecture]]) },
     { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
       images: new Map([['./topology.svg', deviceTopologyZh]]) },
     { id: 'harness', icon: Terminal, title: '执行框架服务', body: harnessServiceZh, source: 'platform/harnessService/readme.md',
@@ -106,6 +111,8 @@ export const platformDocs = {
       images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: 'Metric service', body: metricEn, source: 'platform/metricService/readme.en.md' },
     { id: 'export', icon: FileArchive, title: 'Export service', body: exportEn, source: 'platform/exportService/readme.en.md' },
+    { id: 'instance', icon: Container, title: 'Instance service (proposal)', body: instanceEn, source: 'platform/instanceService/readme.en.md',
+      images: new Map([['./architecture.svg', instanceArchitecture]]) },
     { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
       images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
     { id: 'harness', icon: Terminal, title: 'Harness service', body: harnessServiceEn, source: 'platform/harnessService/readme.en.md',

@@ -1,5 +1,7 @@
 ## deviceService · Device service
 
+> The [instance service proposal](../instanceService/readme.en.md) moves preview ports under individual workloads. This document describes the current device-based implementation.
+
 **A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
 
 ### 1. From registration to execution

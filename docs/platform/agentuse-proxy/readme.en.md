@@ -1,5 +1,7 @@
 # agentuse-proxy · Device port proxy
 
+> The [instance service proposal](../instanceService/readme.en.md) moves preview ports under individual workloads. This document describes the current device-based implementation.
+
 [简体中文](readme.md)
 
 The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go binary runs independently on a registered device. It connects explicitly selected local web services to AgentUse Server. The device initiates the outbound connection, so previews can work behind NAT.

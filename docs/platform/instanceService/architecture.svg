@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="416" viewBox="0 0 1040 416" role="img" aria-labelledby="title desc">
+  <title id="title">Instance control and preview routes</title>
+  <desc id="desc">The Server manages device Docker containers through the Client and cloud workloads through provider APIs. Authorized previews use the device tunnel or the cloud gateway.</desc>
+  <defs>
+    <marker id="task" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#4257bf" d="M0 0L8 4L0 8Z"/></marker>
+    <marker id="web" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#00786e" d="M0 0L8 4L0 8Z"/></marker>
+    <style>
+      text{font:15px system-ui,sans-serif;fill:#46546d;text-anchor:middle}
+      .title{font-weight:650;font-size:18px;fill:#152849}
+      .cap{font-weight:650;letter-spacing:1.4px;font-size:13px}
+      .control{fill:none;stroke:#4257bf;stroke-width:2;marker-end:url(#task)}
+      .preview{fill:none;stroke:#00786e;stroke-width:2;stroke-dasharray:6 4;marker-end:url(#web)}
+      .blue{fill:#354aa9}.green{fill:#006d63}
+    </style>
+  </defs>
+  <rect width="1040" height="416" rx="18" fill="#f6f8fc"/>
+  <text x="127" y="39" class="cap">REQUEST</text>
+  <text x="439" y="39" class="cap">AGENTUSE SERVER</text>
+  <text x="872" y="39" class="cap">RUN TARGET</text>
+  <g fill="#fff" stroke="#cbd4e5">
+    <rect x="24" y="70" width="206" height="116" rx="12"/>
+    <rect x="24" y="230" width="206" height="116" rx="12"/>
+    <rect x="306" y="70" width="266" height="116" rx="12" fill="#edf0ff" stroke="#bcc8fb"/>
+    <rect x="306" y="230" width="266" height="116" rx="12" fill="#e5f6f1" stroke="#98d6c4"/>
+    <rect x="730" y="58" width="284" height="136" rx="12"/>
+    <rect x="730" y="222" width="284" height="136" rx="12"/>
+  </g>
+  <text class="title" x="127" y="117">UI · kubectl · Run</text>
+  <text x="127" y="147">image + target + ports</text>
+  <text class="title" x="127" y="278">Browser</text>
+  <text x="127" y="308">/proxy/&lt;preview_id&gt;/</text>
+  <text class="title blue" x="439" y="107">instanceService</text>
+  <text x="439" y="135">spec · runtime · operation</text>
+  <text x="439" y="160">instance → ports</text>
+  <text class="title green" x="439" y="267">Preview gateway</text>
+  <text x="439" y="295">access · TTL · revision</text>
+  <text x="439" y="320">port ID → active endpoint</text>
+  <text class="title" x="872" y="94">Device · Docker</text>
+  <text x="872" y="122">Client + agentuse-proxy</text>
+  <text x="872" y="153">127.0.0.1:49152 → pr-17:8080</text>
+  <text x="872" y="176">127.0.0.1:49153 → pr-18:8080</text>
+  <text class="title" x="872" y="260">Cloud runtime</text>
+  <text x="872" y="290">Aliyun ECI · AWS Fargate</text>
+  <text x="872" y="316">GCP Cloud Run</text>
+  <path class="control" d="M230 128H304"/>
+  <path class="control" d="M572 98H728"/>
+  <path class="control" d="M572 159H596V250H728"/>
+  <path class="preview" d="M230 288H304"/>
+  <path class="preview" d="M572 276H616V165H728"/>
+  <path class="preview" d="M572 321H728"/>
+  <path class="control" d="M439 186V228"/>
+  <text class="blue" x="651" y="86">/api/client/ws</text>
+  <text class="green" x="672" y="153">/data</text>
+  <text class="blue" x="674" y="238">Cloud API</text>
+  <text class="green" x="651" y="309">VPC / HTTPS</text>
+  <path class="control" d="M342 389H387"/>
+  <text class="blue" x="449" y="394">Lifecycle</text>
+  <path class="preview" d="M535 389H580"/>
+  <text class="green" x="637" y="394">Preview</text>
+</svg>
