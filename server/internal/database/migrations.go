@@ -62,6 +62,12 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0009_server_exports", Migrate: func(db *gorm.DB) error {
+			if db.Migrator().HasTable(&models.ServerExport{}) {
+				return nil
+			}
+			return db.Migrator().CreateTable(&models.ServerExport{})
+		}},
 	}
 }
 

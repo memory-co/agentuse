@@ -54,7 +54,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"conversation_agent_bindings": "conversation", "conversation_run_delegations": "conversation",
 		"file": "file", "file_use": "file",
 		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "decisions": "decision", "run_controls": "run",
-		"server_upgrades": "upgrade", "asset": "asset", "views": "view",
+		"server_exports": "export", "server_upgrades": "upgrade", "asset": "asset", "views": "view",
 		"harnesses": "harness", "harness_versions": "harness", "workspace_harnesses": "harness",
 		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
 		"workspaces": "workspace", "settings": "setting",
@@ -72,7 +72,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "Decision": "decisions", "RunControl": "run_controls",
 		"Harness": "harnesses", "HarnessVersion": "harness_versions",
-		"ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
+		"ServerExport": "server_exports", "ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
@@ -201,7 +201,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
-		"permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
+		"export": {"file": true}, "permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
 		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
 		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
 		"page": {"permission": true, "file": true, "asset": true}, "asset": {"permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"permission": true}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},

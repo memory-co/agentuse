@@ -18,7 +18,7 @@ func TestInitialSchema(t *testing.T) {
 	}
 	m := db.db.Migrator()
 	for _, table := range []string{
-		"settings", "conversation_member", "inbox", "inbox_notification", "item_relations", "item_followers",
+		"server_exports", "settings", "conversation_member", "inbox", "inbox_notification", "item_relations", "item_followers",
 		"item_tags", "item_tag_assignments", "harness_versions", "resource_metadata",
 		"resource_permissions", "page_publications", "page_assets", "metric_series", "metric_samples",
 	} {

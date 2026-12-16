@@ -326,6 +326,10 @@ export interface CreateItemCommentRequest {
   to_agent_ids?: Array<string> | null;
 }
 
+export interface CreateServerExportRequest {
+  include_attachments: boolean;
+}
+
 export interface CreateUserRequest {
   email: string;
   id?: string;
@@ -1028,6 +1032,24 @@ export interface SelectHarnessVersionRequest {
   version_id: string;
 }
 
+export interface ServerExport {
+  completed_at?: number;
+  created_at: number;
+  error: string;
+  file_count: number;
+  id: string;
+  include_attachments: boolean;
+  phase: string;
+  phase_current: number;
+  phase_total: number;
+  requested_by: string;
+  row_count: number;
+  sha256: string;
+  size_bytes: number;
+  status: string;
+  updated_at: number;
+}
+
 export interface ServerRelease {
   available: boolean;
   current_version: string;
@@ -1178,6 +1200,8 @@ export declare class API {
   createItemComment(options: { issue_id: string; body: CreateItemCommentRequest }): Promise<IssueUpdate>;
   /** 创建页面 */
   createPage(options: { body: PageInput }): Promise<Page>;
+  /** 异步导出全部工作区数据 */
+  createServerExport(options: { body: CreateServerExportRequest }): Promise<ServerExport>;
   /** 按邮箱创建用户并返回 API 令牌和一次性密码 */
   createUser(options: { body: CreateUserRequest }): Promise<CreatedUser>;
   /** 创建工作区 */
@@ -1200,6 +1224,8 @@ export declare class API {
   deleteIssue(options: { recursive?: boolean; issue_id: string }): Promise<void>;
   /** 删除页面 */
   deletePage(options: { name: string }): Promise<void>;
+  /** 删除导出包和记录 */
+  deleteServerExport(options: { id: string }): Promise<void>;
   /** 删除当前用户保存的问题、智能体、设备、资产或页面视图 */
   deleteView(options: { key: string }): Promise<void>;
   /** 设备登记人查看最近 100 条端口操作 */
@@ -1214,6 +1240,8 @@ export declare class API {
   downloadHarnessArchive(options: { version_id: string }): Promise<Response>;
   /** 下载单条运行事件的完整 JSON */
   downloadRunEvent(options: { id: string; run_id: string; event_id: string }): Promise<Response>;
+  /** 下载导出 ZIP */
+  downloadServerExport(options: { id: string }): Promise<Response>;
   /** 基于当前正文版本修改正文 */
   editIssueBody(options: { issue_id: string; body: IssueBodyRequest }): Promise<IssueVersion>;
   /** 修改原条目更新 */
@@ -1268,6 +1296,8 @@ export declare class API {
   getPageMetadata(options: { name: string }): Promise<Page>;
   /** 读取 Client 上报的 run */
   getRun(options: { view?: "metadata"; id: string; run_id: string }): Promise<RunDetail>;
+  /** 查看导出状态 */
+  getServerExport(options: { id: string }): Promise<ServerExport>;
   /** 查看异步升级进度和结果 */
   getServerUpgrade(options: { id: string }): Promise<ServerUpgrade>;
   /** 按邮箱创建工作区成员并返回一次性密码 */
@@ -1340,6 +1370,8 @@ export declare class API {
   listRunPorts(options: { id: string }): Promise<Array<DevicePort>>;
   /** 列出可用于配置智能体的设备及执行器，不含设备详情 */
   listRuntimeDevices(): Promise<Array<RuntimeDevice>>;
+  /** 列出实例数据导出记录 */
+  listServerExports(): Promise<Array<ServerExport>>;
   /** 查看 Server 版本、当前升级及历史记录 */
   listServerUpgrades(options?: { cursor?: string; limit?: number }): Promise<ServerUpgradeState>;
   /** 列出当前用户尚未查看结果的子会话 ID */

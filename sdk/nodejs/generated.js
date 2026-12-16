@@ -53,6 +53,9 @@ export class API {
   createPage(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", { body: required(options, "body") });
   }
+  createServerExport(options = {}) {
+    return this._call("POST", "/api/exports", { body: required(options, "body") });
+  }
   createUser(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/users", { body: required(options, "body") });
   }
@@ -86,6 +89,9 @@ export class API {
   deletePage(options = {}) {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}", { path: {"name": required(options, "name")} });
   }
+  deleteServerExport(options = {}) {
+    return this._call("DELETE", "/api/exports/{id}", { path: {"id": required(options, "id")} });
+  }
   deleteView(options = {}) {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}", { path: {"key": required(options, "key")} });
   }
@@ -106,6 +112,9 @@ export class API {
   }
   downloadRunEvent(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/events/{event_id}", { path: {"id": required(options, "id"), "run_id": required(options, "run_id"), "event_id": required(options, "event_id")}, stream: true });
+  }
+  downloadServerExport(options = {}) {
+    return this._call("GET", "/api/exports/{id}/download", { path: {"id": required(options, "id")}, stream: true });
   }
   editIssueBody(options = {}) {
     return this._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/body", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
@@ -187,6 +196,9 @@ export class API {
   }
   getRun(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}", { path: {"id": required(options, "id"), "run_id": required(options, "run_id")}, query: {"view": options.view} });
+  }
+  getServerExport(options = {}) {
+    return this._call("GET", "/api/exports/{id}", { path: {"id": required(options, "id")} });
   }
   getServerUpgrade(options = {}) {
     return this._call("GET", "/api/upgrades/{id}", { path: {"id": required(options, "id")} });
@@ -295,6 +307,9 @@ export class API {
   }
   listRuntimeDevices() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes", {  });
+  }
+  listServerExports() {
+    return this._call("GET", "/api/exports", {  });
   }
   listServerUpgrades(options = {}) {
     return this._call("GET", "/api/upgrades", { query: {"cursor": options.cursor, "limit": options.limit} });

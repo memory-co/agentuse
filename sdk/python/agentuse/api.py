@@ -373,6 +373,10 @@ class CreateItemCommentRequest(_CreateItemCommentRequestOptional):
     body: str
 
 
+class CreateServerExportRequest(TypedDict):
+    include_attachments: bool
+
+
 class _CreateUserRequestOptional(TypedDict, total=False):
     id: str
     role: Literal["admin", "user"]
@@ -1149,6 +1153,26 @@ class SelectHarnessVersionRequest(TypedDict):
     version_id: str
 
 
+class _ServerExportOptional(TypedDict, total=False):
+    completed_at: int
+
+class ServerExport(_ServerExportOptional):
+    created_at: int
+    error: str
+    file_count: int
+    id: str
+    include_attachments: bool
+    phase: str
+    phase_current: int
+    phase_total: int
+    requested_by: str
+    row_count: int
+    sha256: str
+    size_bytes: int
+    status: str
+    updated_at: int
+
+
 class ServerRelease(TypedDict):
     available: bool
     current_version: str
@@ -1335,6 +1359,10 @@ class API:
         "创建页面"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", body=body)
 
+    def create_server_export(self, *, body: CreateServerExportRequest) -> ServerExport:
+        "异步导出全部工作区数据"
+        return self._call("POST", "/api/exports", body=body)
+
     def create_user(self, *, body: CreateUserRequest) -> CreatedUser:
         "按邮箱创建用户并返回 API 令牌和一次性密码"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/users", body=body)
@@ -1379,6 +1407,10 @@ class API:
         "删除页面"
         return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}", path={"name": name})
 
+    def delete_server_export(self, *, id: str) -> None:
+        "删除导出包和记录"
+        return self._call("DELETE", "/api/exports/{id}", path={"id": id})
+
     def delete_view(self, *, key: str) -> None:
         "删除当前用户保存的问题、智能体、设备、资产或页面视图"
         return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}", path={"key": key})
@@ -1406,6 +1438,10 @@ class API:
     def download_run_event(self, *, id: str, run_id: str, event_id: str) -> HTTPResponse:
         "下载单条运行事件的完整 JSON"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/events/{event_id}", path={"id": id, "run_id": run_id, "event_id": event_id}, stream=True)
+
+    def download_server_export(self, *, id: str) -> HTTPResponse:
+        "下载导出 ZIP"
+        return self._call("GET", "/api/exports/{id}/download", path={"id": id}, stream=True)
 
     def edit_issue_body(self, *, issue_id: str, body: IssueBodyRequest) -> IssueVersion:
         "基于当前正文版本修改正文"
@@ -1514,6 +1550,10 @@ class API:
     def get_run(self, *, view: Optional[Literal["metadata"]] = None, id: str, run_id: str) -> RunDetail:
         "读取 Client 上报的 run"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}", path={"id": id, "run_id": run_id}, query={"view": view})
+
+    def get_server_export(self, *, id: str) -> ServerExport:
+        "查看导出状态"
+        return self._call("GET", "/api/exports/{id}", path={"id": id})
 
     def get_server_upgrade(self, *, id: str) -> ServerUpgrade:
         "查看异步升级进度和结果"
@@ -1658,6 +1698,10 @@ class API:
     def list_runtime_devices(self) -> List[RuntimeDevice]:
         "列出可用于配置智能体的设备及执行器，不含设备详情"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes")
+
+    def list_server_exports(self) -> List[ServerExport]:
+        "列出实例数据导出记录"
+        return self._call("GET", "/api/exports")
 
     def list_server_upgrades(self, *, cursor: Optional[str] = None, limit: Optional[int] = None) -> ServerUpgradeState:
         "查看 Server 版本、当前升级及历史记录"

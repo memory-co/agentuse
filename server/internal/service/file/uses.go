@@ -268,6 +268,11 @@ func (s *Service) OpenUse(ctx context.Context, db *gorm.DB, workspaceID, digest 
 	if err != nil {
 		return nil, 0, err
 	}
+	return s.OpenBlob(ctx, blob)
+}
+
+// OpenBlob reads an immutable blob identified in an earlier database snapshot.
+func (s *Service) OpenBlob(ctx context.Context, blob models.File) (io.ReadCloser, int64, error) {
 	key, err := s.storedKey(blob)
 	if err != nil {
 		return nil, 0, err

@@ -21,6 +21,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/decision"
 	"github.com/memory-co/agentuse/server/internal/service/device"
+	"github.com/memory-co/agentuse/server/internal/service/export"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/harness"
 	"github.com/memory-co/agentuse/server/internal/service/inbox"
@@ -36,6 +37,7 @@ import (
 )
 
 type Service struct {
+	ExportService       *export.Service
 	PermissionService   *permission.Service
 	DecisionService     *decision.Service
 	InboxService        *inbox.Service
@@ -97,6 +99,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.AssetService = &asset.Service{Permissions: s.PermissionService, Engine: asset.NewQueryEngine(), DB: s.DB, Now: now, Conversations: s.ConversationService}
 	s.PageService = &page.Service{Permissions: s.PermissionService, DB: s.DB, Assets: s.AssetService, Now: now}
 	s.ConversationService.AssetReferences = s.AssetService
+	s.ExportService = export.New(s.Database, s.RunService, now)
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.DeviceService.ConversationService = s.ConversationService
 	s.DeviceService.Runs = s.RunService
@@ -130,6 +133,7 @@ func Open(path string) (*Service, error) {
 	return New(db), nil
 }
 func (s *Service) Close() error {
+	s.ExportService.Close()
 	s.AssetService.Engine.Close()
 	s.MetricService.Close()
 	s.UpgradeService.Close()
@@ -157,6 +161,7 @@ func (s *Service) ConfigureFiles(files *file.Service) error {
 	s.PageService.Files = files
 	s.HarnessService.Files = files
 	s.RunService.Files = files
+	s.ExportService.Files = files
 	if files == nil {
 		return asset.ErrStorageUnavailable
 	}

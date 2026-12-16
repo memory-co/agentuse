@@ -14,6 +14,7 @@ These documents describe the platform’s design and invariants. Open them under
 | `inboxService` | [收件箱服务](inboxService/readme.md) | [Inbox service](inboxService/readme.en.md) |
 | `itemService` | [条目服务](itemService/readme.md) | [Item service](itemService/readme.en.md) |
 | `fileService` | [文件服务](fileService/readme.md) | [File service](fileService/readme.en.md) |
+| `exportService` | [导出服务](exportService/readme.md) | [Export service](exportService/readme.en.md) |
 | `assetService` | [资产服务](assetService/readme.md) | [Asset service](assetService/readme.en.md) |
 | `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
 | `pageService` | [页面服务](pageService/readme.md) | [Page service](pageService/readme.en.md) |

@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { FileArchive, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
@@ -12,6 +12,7 @@ import { platformDocs } from '@/help/platform';
 import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
 import { AddMember, Users } from '@/pages/Users';
+import { Exports } from '@/pages/Exports';
 import { Upgrades } from '@/pages/Upgrades';
 import { useUpdateItemDefinition, type ItemDefinition, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
@@ -19,7 +20,7 @@ import { defaultItemCode, defaultItemName, workspaceHref } from '@/lib/workspace
 import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
 import { itemIconName } from '@/lib/item-icons';
 
-export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'exports' | 'design';
 
 type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
 
@@ -36,7 +37,10 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
     ] },
     { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
-      ...(instanceAdmin ? [{ id: 'server' as const, label: t('nav.upgrades'), icon: ArrowUpCircle }] : []),
+      ...(instanceAdmin ? [
+        { id: 'server' as const, label: t('nav.upgrades'), icon: ArrowUpCircle },
+        { id: 'exports' as const, label: t('nav.exports'), icon: FileArchive },
+      ] : []),
       { id: 'design', label: t('platform.designDocs'), icon: BookOpen },
     ] },
   ];
@@ -105,6 +109,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   const isMembers = active.id === 'members';
   const content = active.id === 'harnesses' ? <Harnesses canManage={workspace.role === 'admin'} />
     : active.id === 'members' ? <Users me={me} />
+    : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
     : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} canEdit={me.role === 'admin'} />
