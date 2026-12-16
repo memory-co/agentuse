@@ -1,6 +1,6 @@
 # agentuse-proxy · Device port proxy
 
-> The [instance service proposal](../instanceService/readme.en.md) moves preview ports under individual workloads. This document describes the current device-based implementation.
+> The [instance service](../instanceService/readme.en.md) proposal defines container ports. The [ingress service](../ingressService/readme.en.md) proposal manages the routes users select. This document describes current device ports.
 
 [简体中文](readme.md)
 

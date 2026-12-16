@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="416" viewBox="0 0 1040 416" role="img" aria-labelledby="title desc">
+  <title id="title">Two routes to one instance port</title>
+  <desc id="desc">A 60 minute proxy route and a 30 minute public listener lead to the same local Docker binding. A second container uses its own binding and has no ingress.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#536886" d="M0 0L8 4L0 8Z"/></marker>
+    <style>
+      text{font:15px system-ui,sans-serif;fill:#40516d;text-anchor:middle}
+      .title{font-weight:650;font-size:18px;fill:#152849}
+      .cap{font-weight:650;letter-spacing:1.4px;font-size:13px}
+      .arrow{fill:none;stroke:#536886;stroke-width:2;marker-end:url(#arrow)}
+      .blue{fill:#354aa9}.green{fill:#006d63}
+    </style>
+  </defs>
+  <rect width="1040" height="416" rx="18" fill="#f6f8fc"/>
+  <rect x="323" y="16" width="701" height="384" rx="16" fill="#e8edf6"/>
+  <text x="151" y="46" class="cap">BROWSER</text>
+  <text x="674" y="46" class="cap">DEVICE A · DOCKER</text>
+  <g stroke="#c5d0e0" fill="#fff">
+    <rect x="22" y="69" width="258" height="94" rx="12" fill="#edf0ff" stroke="#bcc8fb"/>
+    <rect x="22" y="195" width="258" height="94" rx="12" fill="#e5f6f1" stroke="#98d6c4"/>
+    <rect x="345" y="69" width="199" height="94" rx="12"/>
+    <rect x="345" y="195" width="199" height="94" rx="12"/>
+    <rect x="611" y="131" width="186" height="94" rx="12"/>
+    <rect x="830" y="131" width="172" height="94" rx="12"/>
+    <rect x="611" y="303" width="186" height="74" rx="12"/>
+    <rect x="830" y="303" width="172" height="74" rx="12"/>
+  </g>
+  <text class="title blue" x="151" y="106">Server · 60 min</text>
+  <text x="151" y="136">/proxy/&lt;preview_id&gt;/</text>
+  <text class="title green" x="151" y="232">Direct · 30 min</text>
+  <text x="151" y="262">203.0.113.10:18080</text>
+  <text class="title" x="445" y="106">agentuse-proxy</text>
+  <text x="445" y="136">/data tunnel</text>
+  <text class="title" x="445" y="232">Public listener</text>
+  <text x="445" y="262">Host port 18080</text>
+  <text class="title" x="704" y="168">Loopback</text>
+  <text x="704" y="198">127.0.0.1:49152</text>
+  <text class="title" x="916" y="168">pr-17 / web</text>
+  <text x="916" y="198">Container :80</text>
+  <text x="445" y="346" class="cap">NO INGRESS</text>
+  <text class="title" x="704" y="334">Loopback</text>
+  <text x="704" y="359">127.0.0.1:49153</text>
+  <text class="title" x="916" y="334">pr-18 / web</text>
+  <text x="916" y="359">Container :80</text>
+  <path class="arrow" d="M280 116H343"/>
+  <path class="arrow" d="M280 242H343"/>
+  <path class="arrow" d="M544 116H575V155H609"/>
+  <path class="arrow" d="M544 242H575V201H609"/>
+  <path class="arrow" d="M797 178H828"/>
+  <path class="arrow" d="M797 340H828"/>
+</svg>

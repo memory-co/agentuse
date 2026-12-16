@@ -1,6 +1,6 @@
 ## deviceService · Device service
 
-> The [instance service proposal](../instanceService/readme.en.md) moves preview ports under individual workloads. This document describes the current device-based implementation.
+> The [instance service](../instanceService/readme.en.md) proposal defines container ports. The [ingress service](../ingressService/readme.en.md) proposal manages the routes users select. This document describes current device ports.
 
 **A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
 

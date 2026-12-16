@@ -2,30 +2,31 @@
 
 [简体中文](readme.md)
 
-> **Proposal.** The Instance resource, commands, APIs and tables below are planned. For current behavior see the [device service](../deviceService/readme.en.md) and [device port proxy](../agentuse-proxy/readme.en.md).
+> **Proposal.** See the [device service](../deviceService/readme.en.md) and [device proxy](../agentuse-proxy/readme.en.md) for current behavior.
 
-**Choose a Docker image and a target to create an independently managed instance.** The target can be Docker on a registered device, Alibaba Cloud, AWS or GCP. Every preview port belongs to exactly one instance. The device detail page links to its instances and no longer accepts standalone host ports.
+**The instance service runs a Docker image on a selected target and declares the ports the application listens on.** The independent [ingress service](../ingressService/readme.en.md) lets users choose how, where, to whom and for how long to offer access. One port may have zero or more Ingress resources.
 
-Two branches on device A can both listen on container port `8080`. Users see `pr-17/web` and `pr-18/web` with separate links, grants and expiration times. Stopping `pr-17` leaves `pr-18` connected. Neither the user nor the agent needs to allocate a host port.
-
-[![The Server directs a workload to a device or cloud provider and routes authorized previews by instance port.](./architecture.svg)](./architecture.svg)
+[![The instance service runs an application on a device or cloud target. The ingress service attaches user-selected routes to named ports.](./architecture.svg)](./architecture.svg)
 
 ## 1. Resource boundaries
 
-| Object | Responsibility | Lifetime |
+| Object | Owner | Responsibility |
 | --- | --- | --- |
-| `target` | A device or an authorized cloud profile | One target can host many instances |
-| `Instance` | Workspace, owner, image, arguments, limits, target and desired state | One logical workload with one application container in the first release |
-| `InstanceRuntime` | An actual container, task or cloud service and its external IDs | Each replacement gets a new revision. Retain the previous record until cleanup is confirmed |
-| `InstancePort` | Name, container port, protocol, grants and preview expiry | Zero or more per instance, subject to target capabilities |
+| `target` | Device or cloud profile referenced by the instance service | Defines capabilities, region, limits and use grants. Can host many instances |
+| `Instance` | Instance service | Workspace, owner, image, arguments, limits, target and desired state. One application container initially |
+| `InstanceRuntime` | Instance service | One provisioned container, task or service and its internal endpoints. Replacement creates a new revision |
+| `InstancePort` | Individual instance | Unique name, container port and protocol declared in the instance spec |
+| `Ingress` | Ingress service | References one named port in the same workspace. Owns route type, published address, grants, expiry and audit |
 
-A [Run](../runService/readme.en.md) can create, inspect or operate an instance. Users can continue previewing it after the Run ends. Instance quotas and expiry are independent of Run concurrency slots. Cloud instances require no Device registration.
+For example, `pr-17/web` and `pr-18/web` can both listen on container port `80` on the same device. Docker assigns internal endpoints `127.0.0.1:49152` and `127.0.0.1:49153`. A user can attach a proxy preview and public device port `18080` to the former and keep the latter unexposed. Reusing a container port is safe. Reserving the same host listener twice is a conflict.
+
+A [Run](../runService/readme.en.md) can create and operate an instance. The instance survives the Run until its own deadline without occupying a Run slot. Cloud instances require no Device registration.
 
 ## 2. Launching an instance
 
-Under **Instances → New**, select a target, image, CPU, memory, lifetime and optional HTTP ports. Starting from a device preselects that device. The detail page shows image pull, startup, readiness or failure. Its Ports section supports opening, visiting, renewing, closing, sharing and auditing previews.
+Under **Instances → New**, select a target, image, resources, lifetime and optional ports. Starting from device details preselects that device. Instance details show runtime status, declared ports and associated routes. **Add ingress** preselects the instance and port. The user chooses how to publish it.
 
-The UI and kubectl share the [namespaced API](../cloudNativeControlPlane/readme.en.md). This example declares an nginx instance with one entry named `web`.
+The UI and kubectl share the [namespaced API](../cloudNativeControlPlane/readme.en.md). This nginx example declares one HTTP port named `web`.
 
 ```yaml
 apiVersion: agentuse.net/v1
@@ -50,18 +51,18 @@ spec:
 
 For cloud deployment, replace the entire `target` at creation with `{cloudProfileRef: team-fargate}` and select a supported image and resource size. Specify exactly one target. Moving to another target requires a new instance so that grants, data and billing stay within the chosen account.
 
-**A declaration describes where the application listens.** Once ready, click **Open preview** or send `{"ttlMinutes":60}` to `POST /instances/pr-17/ports/web/open`. The response contains a port ID, preview entry and expiration time. Applying identical YAML again does not create another workload, renew a lease or reopen a closed preview.
+Applying this manifest creates only the instance. Once `web` is ready, reference it in the [ingress example](../ingressService/readme.en.md). Identical applies never replace or renew the workload or provision ingress. Adding, modifying or deleting ingress leaves `spec.ports` and the container unchanged.
 
 ## 3. Image and target selection
 
 Accept OCI references with a tag or `@sha256:…`. Resolve and validate the image for the target platform and record the requested reference, platform and actual digest. The Client uses Docker Engine on a device. Managed cloud services pull through their configured identity. Image layers never pass through the Server. Pin mutable tags on first deployment and reuse the digest on retries and restarts. Resolve a new digest only on explicit refresh or image change.
 
-| Target | Launch and stop | Preview upstream and constraints |
+| Target | Launch and stop | Internal endpoints and limits |
 | --- | --- | --- |
 | Device / Docker | The Client creates a labeled container through local Docker Engine and removes it on stop | Docker allocates an ephemeral `127.0.0.1` host port per declaration. The Client inspects actual mappings. Multiple ports supported |
-| Alibaba Cloud ECI | Create one elastic container group and delete it on stop. Wait for release | Reach the private group IP over a connected VPC. Multiple declared ports, no public IP |
-| AWS ECS Fargate | Register a managed task definition and start one standalone task. Stop the task and retire unused managed definition revisions | Use the task ENI private IP under `awsvpc`. Restrict security group ingress to the preview gateway. Multiple ports supported |
-| GCP Cloud Run Service | Create an IAM-protected service with scaling limits. Delete on stop and recreate from the stored spec on restart | One HTTP ingress port. Listen on `0.0.0.0:$PORT`. Call the service HTTPS URL with a dedicated identity. Scaling to zero still counts as available |
+| Alibaba Cloud ECI | Create one elastic container group and delete it on stop. Wait for release | Record the private group IP. Multiple declared ports, no public IP |
+| AWS ECS Fargate | Register a managed task definition and start one standalone task. Stop the task and retire unused managed definition revisions | Use the task ENI private IP under `awsvpc`. Deny external ingress by default. Multiple ports supported |
+| GCP Cloud Run Service | Create an IAM-protected service with scaling limits. Delete on stop and recreate from the stored spec on restart | One HTTP ingress port. Listen on `0.0.0.0:$PORT`. Record the service URL and deny anonymous invocation by default. Scaling to zero still counts as available |
 
 Cloud Run may replace the underlying container. Choose another target for multiple HTTP ports or a continuously running process. The initial design supports stateless workloads. Replacements discard the writable layer. Only targets that support background tasks accept zero ports.
 
@@ -74,62 +75,33 @@ Check device opt-in, runtime version, architecture, registry access, size, port 
 1. Authenticate the user or Run ticket. Check workspace, target authorization and quota. Commit the desired spec, resource version, pending operation and audit entry together before making external calls. Return `Pending` and let the UI query status.
 2. A worker leases the instance. Cloud operations use provider APIs. Device operations use `/api/client/ws` with operation ID, instance UID, runtime revision and spec digest. The Client reports phases and actual bindings on changes and reconnects. No additional polling connection is required.
 3. Adapters report capabilities, ensure presence, inspect state and ensure release. Generate external identities from workspace, instance UID and revision. Use provider idempotency tokens and recover by external ID, deterministic name or labels. Inspect an uncertain creation result before retrying.
-4. `status` exposes `phase`, `observedGeneration`, `runtimeRevision`, `resolvedImage`, `conditions` and per-port status. Distinguish startup, application readiness and preview reachability. Device disconnects and cloud timeouts move status to `Unknown` and suspend forwarding. Reconcile persisted intent with actual resources on reconnect and Server restart. Reject stale reports.
-5. Changes to image, arguments, limits or declared ports trigger replacement. Revoke previews, drain old streams and release the previous runtime before starting the next one. Brief downtime is expected. Display metadata, grants and preview lifetime changes leave the container running. Record unexpected exits and require explicit restart to prevent runaway costs.
+4. Report `phase`, `observedGeneration`, `runtimeRevision`, `resolvedImage`, `conditions` and port readiness in `status`. Runtime state, application readiness and external reachability have separate checks. A disconnected device or cloud timeout sets `Unknown` and blocks new bindings. Reconcile and reject stale reports on reconnect.
+5. Image, argument, resource or port declaration changes may require replacement. Revoke access paths before releasing the old runtime and starting the next one. Brief downtime is possible. Record unexpected exits, notify the ingress service and require explicit restart to avoid runaway costs.
 
-| Action | Preview effect | Resource effect |
-| --- | --- | --- |
-| Close or expire a port | Revoke its tickets, sessions and streams | Instance keeps running and may incur charges |
-| Stop or expire the instance | Close all ports | Set desired state to `Stopped`, release resources and keep spec and history |
-| Start again | Explicitly reopen previews | New runtime revision and authorized lifetime |
-| Delete | Deny all traffic immediately | Keep `Deleting` until release is confirmed. Retain audit history |
+## 5. Contract with the ingress service
 
-Proposed default instance lifetime is **120 minutes** from acceptance of a start. Cleanup deadlines also cover failed starts. Previews retain the **60 minute** default from opening and end at the earlier deadline. Only authorized humans may specify `0` for an unlimited lifetime. An unlimited preview still ends with its instance. Reconnects, reads, duplicate requests and Server restarts never renew a lease. AI creation and renewal require bounded lifetimes within profile limits.
+- **Resolve.** Port names and `(instance_id, protocol, container_port)` are unique within an instance. Resolve the workspace, instance name and port name to instance UID, port ID, runtime revision, protocol and readiness. Only trusted drivers read the internal address. Reject caller-supplied upstream IPs. Recreating a name issues new IDs.
+- **Bind.** Check the target is outside stop, replace and delete transitions and persist the association in one transaction. Verify the revision before and after the driver operation. Stale results can clean up old resources only. The runtime owns internal endpoints. The ingress service owns published addresses and listeners.
+- **Revoke.** Block new bindings and persist revocation requests before stopping, expiring, restarting, replacing or deleting. Wait for route isolation before planned replacement. On an unexpected exit or forced stop, prioritize workload shutdown, prevent endpoint reuse by old routes and track unconfirmed cleanup. Reopening requires explicit authorization after restart.
+- **Independent lifetimes.** The proposed instance default is 120 minutes from start acceptance. Expiry closes all routes and releases runtime resources while preserving the stopped spec. Closing or expiring one ingress leaves the workload running and potentially billable. Only authorized humans may specify `0` for an unlimited instance lifetime. AI requests have a policy ceiling. Server restarts, reconnects and duplicate requests never renew leases.
 
-Failed cleanup retains external IDs, cleanup responsibility and quota accounting. Retry with backoff and alert operators. Resolve affected instances before device reset or deletion. Emergency revocation terminates connections immediately and flags offline containers for verification. The Client enforces local deadlines too. Lost cloud credentials or connectivity can leave resources billable. Report stopped only after confirmed release.
+Deletion enters `Deleting` until runtime and route cleanup are confirmed. Retain external IDs and applicable quota on failure. Retry with backoff and alert operators. Resolve affected instances before device reset or deletion. Emergency revocation terminates the channel and flags offline containers for verification. The Client enforces deadlines locally. Cloud unavailability never constitutes proof of release.
 
-## 5. Preview routing
+## 6. Authorization, storage and API
 
-**The business key is `(workspace_id, instance_id, name)`.** Each `(protocol, container_port)` is unique within an instance. Host ports, private IPs and service URLs belong to runtime records and confer no access. Recreating a port with the same name issues a new ID. Each opening issues a new preview ID so prior links and tickets cannot reach a new target.
-
-| Instance | Declaration | Runtime endpoint example | Browser entry example |
-| --- | --- | --- | --- |
-| `pr-17` | `web → 8080` | Device A `127.0.0.1:49152` | `/proxy/p17/` |
-| `pr-18` | `web → 8080` | Device A `127.0.0.1:49153` | `/proxy/p18/` |
-| `report` | `web → 8080` | Fargate task `10.0.3.8:8080` | `/proxy/p19/` |
-
-- **Device.** Reuse the [proxy](../agentuse-proxy/readme.en.md) tunnel over `/data`, independent TLS and yamux. Each device shares one managed tunnel. Route by port ID and runtime revision in place of `port-<host port>`. Hot reload the allowlist from inspected bindings and verify ownership before dialing. Revoke on container exit, expiry, closure or loss of authorization. Reject older Clients lacking instance support.
-- **Cloud.** The preview gateway verifies provider-returned endpoints. ECI and Fargate require private routing from the Server. Cloud Run requires permitted ingress and an audience-bound identity token. Deny anonymous access. Allow application ingress only through the gateway. Fail closed if the private route is unavailable.
-- **Browser.** Keep `/proxy/<preview_id>/` by default or a dedicated preview domain. Reuse one-use tickets, short-lived cookies, origin validation and ongoing access checks. Support HTTP with WebSocket upgrades where the provider and preview mode permit. Reject caller-supplied upstream addresses. Strip platform credentials, send invocation credentials only to the verified service and isolate connection pools by port ID, runtime revision and preview ID.
-
-## 6. Identity, access and audit
-
-Use [resource permissions](../permissionService/readme.en.md) to check target use, instance management and per-port preview access separately. Harness access does not authorize Docker. Viewing an instance does not grant application access.
-
-| Object | viewer | user | editor |
-| --- | --- | --- | --- |
-| Instance | Redacted spec and status | Permitted runtime logs | Change spec, start, stop and manage ports. Recheck target grants and quota on launch |
-| Instance port | Port status | Visit the application, including permitted writes | Open, close and renew |
-
-Instances and ports start private. Owners and workspace administrators control sharing and deletion. Sharing one preview grants no access to other ports, environment variables, logs or cloud profiles. Device registrants grant Docker use. Administrators grant profile access. AI may use only explicitly delegated targets and budgets.
-
-Follow [parent and child conversation](../conversationService/readme.en.md) rules. A proposed command is `context instance port open pr-17 web --ttl-minutes 30`. Require an instance and declared port. Resolve user, agent, executing device, target conversation and parent from the Run ticket. Coordinators can list and close previews opened by direct children they delegated. This conveys no right to change images, renew or delete instances. Keep the target child C and parent P alongside the acting conversation P and actual Run.
-
-Audit `user`, `ai` and `system` separately. Record creation, start, replacement, stop, expiry, deletion, access changes, port opening, preview issuance, renewal and closure. Correlate acceptance and external outcomes by operation ID. Omit secrets, tickets, cookies and request bodies.
-
-## 7. Storage and API
+Follow [resource permissions](../permissionService/readme.en.md). Device registrants grant Docker usage separately from harness access. Administrators grant cloud profile use. Instances start private. Viewers see redacted specs and state. Users can read permitted logs. Editors can start, stop and change specs and ports. Recheck target permissions and quota on launch. Owners and workspace administrators manage sharing and deletion. Ingress creation also checks route type and target policy.
 
 | Proposed table | Fields and constraints |
 | --- | --- |
 | `instances` | UID, workspace, active unique name within workspace, owner, target reference, image and digest, desired spec, generation, status, expiry and originating Run and conversation |
 | `instance_runtimes` | Instance UID and unique revision, driver, profile version, external IDs, actual mappings, state, last observation and release time |
-| `instance_ports` | Port ID, required instance UID, matching workspace, name, container port, protocol, enabled flag, preview ID, lifetime, expiry and creation context |
+| `instance_ports` | Port ID, workspace, required instance UID, name, container port and protocol. Runtime-specific endpoints live in `instance_runtimes` |
 | `instance_operations` | Operation ID, instance UID, generation, idempotency key, state, lease deadline, next retry and error summary for recovery |
 | `instance_events` | Immutable instance and optional port snapshots, operation ID, action, actor type, user, agent, Run, execution device, target, acting and target conversations with parent, result and time |
 
-Use `resource_metadata` for names, labels and concurrency versions. Reuse resource grants. Send CPU, memory, startup duration and preview connections to the [metrics service](../metricService/readme.en.md) by workspace, provider and instance UID. Archive logs through the [file service](../fileService/readme.en.md).
+Reuse `resource_metadata`, the [metrics service](../metricService/readme.en.md) for CPU, memory and startup duration and the [file service](../fileService/readme.en.md) for archived logs. The ingress service owns route configuration, grants and events.
 
-All routes below use `/apis/agentuse.net/v1/namespaces/{namespace}`. `{name}` identifies the instance and `{port}` identifies a named port within it. Support ordinary kubectl apply without Watch.
+All proposed routes below use `/apis/agentuse.net/v1/namespaces/{namespace}`. Support regular kubectl apply without Watch.
 
 | Action | Proposed API |
 | --- | --- |
@@ -138,16 +110,7 @@ All routes below use `/apis/agentuse.net/v1/namespaces/{namespace}`. `{name}` id
 | Status, audit and logs | `GET /instances/{name}/status`, `GET /instances/{name}/events`, `GET /instances/{name}/logs` |
 | Lifecycle | `POST /instances/{name}/{start,stop,restart,renew}` |
 | Inspect ports | `GET /instances/{name}/ports`. Modify declarations through `spec.ports` |
-| Preview actions | `POST /instances/{name}/ports/{port}/{open,renew,close,preview}` |
-| Access | `GET/PUT /instances/{name}/access`, `GET/PUT /instances/{name}/ports/{port}/access` |
+| Instance access | `GET/PUT /instances/{name}/access` |
+| Associated routes | `GET /ingresses?instanceRef={name}` via the ingress service |
 
-Start and stop update `desiredState`. Repeated starts never extend an active lifetime. Asynchronous actions return `202` and an operation ID and support `Idempotency-Key`. Return `409` for naming or version conflicts, `422` for unsupported target capabilities and `403` for access denial. UI and Run clients use the same validation.
-
-## 8. Retiring standalone ports
-
-Existing [device ports](../../../server/internal/database/models/device_ports.go) identify a device and host port only. Inferring container ownership from a number could expose an unrelated application.
-
-1. Inventory affected devices, owners, ports and expiry times. Owners create instances and verify replacements. Existing host processes remain unmanaged and running.
-2. Freeze legacy writes and revoke old previews, tickets, streams and registrations. Keep `device_port_events` read-only. Issue new links and grants explicitly.
-3. Retire `/devices/{id}/ports`, `/deviceports` and unscoped `context port open`. Conversation lists aggregate only authorized instance ports. Require an instance for management. Manual `--forward` cannot register independent previews on the Server.
-4. Deliver device Docker and preview routing first, followed by ECI, Fargate and Cloud Run. Enable profiles by capability. Test same-device port reuse, independent expiry, delegation audit, device outages, Server restarts, ambiguous creation and failed cleanup. Verify one runtime per request and that old links can never reach replacement containers.
+Start and stop update `desiredState`. Asynchronous actions return `202` and an operation ID and support `Idempotency-Key`. Return `409` for naming or version conflicts, `422` for unsupported capabilities and `403` for denied access. See the [ingress service](../ingressService/readme.en.md) for migration, route selection and acceptance tests.

@@ -1,6 +1,6 @@
 ## deviceService · 设备服务
 
-> [实例服务设计草案](../instanceService/readme.md)拟将预览端口归属到具体实例。本文描述当前版本按设备管理端口的实现。
+> 设计草案将容器端口归属到[实例服务](../instanceService/readme.md)，用户选择的访问路径由[入口服务](../ingressService/readme.md)管理。本文描述当前设备端口的实现。
 
 **设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
 

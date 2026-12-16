@@ -1,6 +1,6 @@
 # agentuse-proxy · 设备端口代理
 
-> [实例服务设计草案](../instanceService/readme.md)拟将预览端口归属到具体实例。本文描述当前版本按设备管理端口的实现。
+> 设计草案将容器端口归属到[实例服务](../instanceService/readme.md)，用户选择的访问路径由[入口服务](../ingressService/readme.md)管理。本文描述当前设备端口的实现。
 
 [English](readme.en.md)
 
