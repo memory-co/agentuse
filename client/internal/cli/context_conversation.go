@@ -179,7 +179,7 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 		return err
 	}
 	if d.Conversation.Mode != "collaborative" || d.Conversation.ParentConversationID != "" {
-		return fmt.Errorf("只有协作模式可管理直接子会话；子会话正常结束本轮后会自动通知协调者")
+		return fmt.Errorf("只有并发模式可管理直接子会话。子会话正常结束本轮后会自动通知协调者")
 	}
 	ids := func(s string) []string {
 		out := []string{}
