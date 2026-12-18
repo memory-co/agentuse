@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-> **Proposal.** Migration 0011 creates the schema. Runtime work is pending. The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
+> **Proposal.** Migration 0012 creates the schema. Runtime work is pending. The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
 
 **Users choose the access paths for each node port.** Each Ingress targets one named port on one node in the same workspace. A port can have zero or more Ingress resources. Creating a node runs the application. Creating an Ingress offers the selected route. Users can choose direct node access, AgentUse proxy, both, or neither.
 
@@ -84,7 +84,7 @@ Use the profile identity to create a route or grant invocation access. Persist p
 
 ## 3. Lifecycle and recovery
 
-1. **Create.** Resolve `nodeRef` and `portRef` transactionally to workspace, node UID, port ID and runtime revision. Check readiness, type and authorization. Persist the Ingress, operation ID, idempotency key and event. Workers reconcile by UID and activation revision. Initial creation requests opening. Report the actual address on success. Identical applies never reopen or renew.
+1. **Create.** Resolve `nodeRef` and `portRef` transactionally to workspace, node UID, port ID and runtime revision. Check readiness, type and authorization. Persist the Ingress, operation with its idempotency key and audit snapshot. Workers reconcile by UID and activation revision. Initial creation requests opening. Report the actual address on success. Identical applies never reopen or renew.
 2. **Use.** The target and type are immutable. Create a parallel route to validate and switch. Report `phase`, `conditions`, `observedGeneration`, `runtimeRevision`, `address`, `expiresAt` and redacted errors. Phases include `Pending`, `Active`, `Closing`, `Closed`, `Expired`, `Failed` and `Unknown`. Clean up partial allocations on failure.
 3. **Expire.** Default to 60 minutes from acceptance, capped by node expiry. Only authorized humans may set `ttlMinutes: 0` to remove the additional deadline. Node renewal never extends routes automatically. AI must request a finite policy-bounded lifetime. Retain closed or expired configurations. Explicit `open` rechecks authorization and invalidates previous tickets.
 4. **Revoke.** On closure, deletion, loss of target permission or node termination, block new traffic, revoke tickets and routes, and close the affected listener and streams. Keep unconfirmed cleanup in `Closing` or `Unknown` and retry. Finish deletion after driver confirmation. Leave other routes intact.
@@ -104,8 +104,9 @@ The Server derives `user`, `ai` or `system` from session, Run ticket or system j
 | Table | Contents |
 | --- | --- |
 | [`ingresses`](../../../server/internal/database/models/ingresses.go) | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
-| [`ingress_bindings`](../../../server/internal/database/models/ingresses.go) | Ingress UID, activation and runtime revisions, local sandbox ID and mapping, listener node UID, device registration ID, listener, advertised address, preview ID or cloud rule reference, control lease and cleanup status |
-| [`ingress_events`](../../../server/internal/database/models/ingresses.go) | Immutable target and actor snapshots, action, operation ID, acceptance, outcome and failure reason. Retain after deletion. Exclude secrets, cookies and tickets |
+| [`node_operations`](../../../server/internal/database/models/node_operations.go) | Shared operation history by ingress ID. Preserve the actor, conversations, target snapshot and transitions. Exclude secrets, cookies and tickets |
+
+`ingresses.binding` stores the current sandbox, mapping, published address and cloud references. Separate columns hold the listener node, device, runtime revision, preview ID and lease. Keep `cleanup_target` on the cleanup operation until revocation is confirmed before reopening. See [node storage](../nodeService/readme.en.md).
 
 Reuse `resource_metadata` and the permission service. Send observable connection counts and provisioning latency to the [metrics service](../metricService/readme.en.md). Prefix all proposed routes with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI, kubectl and Runs share validation. Support ordinary apply without Watch.
 

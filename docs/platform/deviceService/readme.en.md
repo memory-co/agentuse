@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-Device service retains enrollment, certificate issuance and revocation, control channel authentication, heartbeat and harness reporting. [Node service](../nodeService/readme.en.md) manages compute resources and placement. It links existing Devices via [node_connections](../../../server/internal/database/models/node_connections.go), preserving device IDs, credential generations and harness permissions. Reset affects only that registration. See [Ingress service](../ingressService/readme.en.md) for the proposed publication design.
+Device service retains enrollment, certificate issuance and revocation, control channel authentication, heartbeat and harness reporting. [Node service](../nodeService/readme.en.md) manages compute resources and placement. It links existing Devices via [`devices.node_id`](../../../server/internal/database/models/devices.go), preserving device IDs, credential generations and harness permissions. Reset affects only that registration. See [Ingress service](../ingressService/readme.en.md) for the proposed publication design.
 
 **A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
 
@@ -74,7 +74,7 @@ The configuration service stores the instance's device CA, transport identity, a
 
 On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
 
-Migration `0011_nodes_ingresses` preserves registrations, certificates and credential generations on supported databases. A separate empty database requires fresh enrollments. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
+Migration `0012_node_details` preserves registrations, certificates and credential generations on supported databases. A separate empty database requires fresh enrollments. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
 
 ## 4. Database tables
 

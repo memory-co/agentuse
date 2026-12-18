@@ -76,6 +76,7 @@ func migrations() []*gormigrate.Migration {
 			return m.AddColumn(&models.Workspace{}, "Navigation")
 		}},
 		{ID: "0011_nodes_ingresses", Migrate: migrateNodes},
+		{ID: "0012_node_details", Migrate: inlineNodeDetails},
 	}
 }
 

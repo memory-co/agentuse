@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-> **设计草案，迁移 0011 已建表，尚未接入运行逻辑。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
+> **设计草案，迁移 0012 已建表，尚未接入运行逻辑。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
 
 **用户为每个节点端口选择访问方式。** 一个 Ingress 只连接同一工作区内的一个具名节点端口。一个端口可绑定零到多个 Ingress。创建节点只运行应用，创建入口才提供选定的访问路径。用户可以只选节点直连、只选 AgentUse 代理、同时使用两者，或保持无入口。
 
@@ -84,7 +84,7 @@ Client 在现有 `/api/client/ws` 控制通道上接收配置，独立的本地�
 
 ## 3. 生命周期和故障处理
 
-1. **创建。** 在事务中解析 `nodeRef` 和 `portRef`，固定工作区、节点 UID、端口 ID 和运行代次。检查目标就绪、类型和权限，保存入口、操作 ID、幂等键及事件。工作者按入口 UID 和开启代次执行驱动操作。首次创建申请开启，成功后回填实际地址。相同 apply 不重复开通、不续期。
+1. **创建。** 在事务中解析 `nodeRef` 和 `portRef`，固定工作区、节点 UID、端口 ID 和运行代次。检查目标就绪、类型和权限，保存入口、含幂等键和审计快照的操作记录。工作者按入口 UID 和开启代次执行驱动操作。首次创建申请开启，成功后回填实际地址。相同 apply 不重复开通、不续期。
 2. **使用。** 端口和类型引用创建后固定。改目标或类型应创建新入口，便于并行验证再切换。`status` 包含 `phase`、`conditions`、`observedGeneration`、`runtimeRevision`、`address`、`expiresAt` 和脱敏的失败原因。`Pending`、`Active`、`Closing`、`Closed`、`Expired`、`Failed`、`Unknown` 分别表达开通进度与异常。首次开通失败要回收已分配的部分资源。
 3. **到期。** 默认 60 分钟，从受理开启起计。截止时间不晚于节点截止时间。仅经授权的人可显式选 `ttlMinutes: 0`，表示入口不设额外期限。节点续期不会自动延长入口。AI 只能在策略上限内申请有限期入口。关闭或到期后保留配置，重新开启须显式调用 `open` 并重新校验，旧授权票据作废。
 4. **撤销。** 关闭、删除、失去目标使用权或节点结束时，先禁止新增连接，再撤销票据和路由，关闭该入口的监听与连接。外部回收结果未确认时保留 `Closing` 或 `Unknown` 并重试。删除仅在驱动确认后完成。其他入口不受影响。
@@ -104,8 +104,9 @@ Server 从登录身份、Run 票据或系统任务确定 `user`、`ai`、`system
 | 已建表 | 主要内容 |
 | --- | --- |
 | [`ingresses`](../../../server/internal/database/models/ingresses.go) | 工作区、UID、活动名称唯一、所有者、节点 UID、端口 ID、类型、驱动配置、期望状态、开启代次、TTL、截止时间和来源会话 |
-| [`ingress_bindings`](../../../server/internal/database/models/ingresses.go) | 入口 UID、开启代次、运行代次、本地沙箱 ID 与映射、监听节点 UID、设备登记 ID、监听地址、发布地址、预览 ID 或云规则引用、控制租约和回收状态 |
-| [`ingress_events`](../../../server/internal/database/models/ingresses.go) | 不可变的目标与操作者快照、动作、操作 ID、受理时间、结果和失败原因。删除入口后保留，排除密钥、Cookie 和票据 |
+| [`node_operations`](../../../server/internal/database/models/node_operations.go) | 与节点共用操作记录，按入口 ID 查询。保留操作者、会话、目标快照和状态变化。排除密钥、Cookie 和票据 |
+
+`ingresses.binding` 保存当前沙箱、映射、发布地址及云规则引用。监听节点、设备、运行代次、预览 ID 和租约直接存列。旧代次未清理时保留清理任务的 `cleanup_target`，确认撤销后才能重新开启。详见[节点存储](../nodeService/readme.md)。
 
 元数据和共享分别复用 `resource_metadata` 及权限服务。通过[指标服务](../metricService/readme.md)记录可观测的连接量和开通耗时。以下拟议接口使用 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。网页、kubectl 和 Run 使用同一套校验，支持普通 apply，不支持 Watch。
 

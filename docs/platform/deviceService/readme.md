@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-设备服务继续负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [node_connections](../../../server/internal/database/models/node_connections.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
+设备服务继续负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [`devices.node_id`](../../../server/internal/database/models/devices.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
 
 **设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
 
@@ -76,7 +76,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
 
-从受支持的旧版本应用迁移 `0011_nodes_ingresses` 时，原有登记、证书和凭据代次继续有效，无需清库或重新登记。只有另建空库时才需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
+从受支持的旧版本应用迁移 `0012_node_details` 时，原有登记、证书和凭据代次继续有效，无需清库或重新登记。只有另建空库时才需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
 
 ## 4. 数据库表
 

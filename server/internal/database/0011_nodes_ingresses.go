@@ -10,11 +10,8 @@ import (
 
 func nodeModels() []any {
 	return []any{
-		&models.Node{}, &models.NodeClosure{}, &models.NodeWorkspace{},
-		&models.NodeProvider{}, &models.NodeIdentity{}, &models.NodeRuntime{},
-		&models.NodeContainer{}, &models.NodeComponent{}, &models.NodeConnection{},
-		&models.NodePort{}, &models.NodeOperation{}, &models.NodeEvent{},
-		&models.Ingress{}, &models.IngressBinding{}, &models.IngressEvent{},
+		&models.Node{}, &models.NodeClosure{}, &models.Ingress{},
+		&models.NodeOperation{},
 	}
 }
 
@@ -25,6 +22,7 @@ func migrateNodes(db *gorm.DB) error {
 		db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 	}
 	m := db.Migrator()
+	legacy := m.HasTable("nodes") && m.HasColumn(&models.Node{}, "management_workspace_id")
 	for _, model := range nodeModels() {
 		if !m.HasTable(model) {
 			if err := m.CreateTable(model); err != nil {
@@ -47,6 +45,10 @@ func migrateNodes(db *gorm.DB) error {
 			names[col.Name()] = true
 		}
 		for _, name := range stmt.Schema.DBNames {
+			// An interrupted old baseline may not have the 0012 columns yet.
+			if legacy && inlineColumns[stmt.Table][name] {
+				continue
+			}
 			if !names[name] {
 				return fmt.Errorf("incompatible table %s: missing column %s", stmt.Table, name)
 			}
