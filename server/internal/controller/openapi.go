@@ -250,6 +250,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	emailLogin.Responses["429"] = jsonResponse(429, apiErrorBody{})
 	bind("POST", "/api/logout", "logout", "清除登录 cookie", "auth", public, nil, nil, 204, s.handleLogout)
 	bind("GET", "/api/browser/ws", "browser-notifications", "Browser change notifications over WebSocket; fetch data through HTTP APIs", "browser", apiAccess{security: config.Security}, nil, nil, 101, s.handleBrowserWS, query("as", "Acting user ID; administrators only. Authentication uses the login cookie."))
+	bind("GET", "/api/me/decisions", "list-my-decisions", "跨工作区查询我的决策", "auth", user, nil, agentuse.PersonalDecisions{}, 200, s.handleMyDecisions, query("view", "pending、replied 或 count"), query("page", "从 1 开始，每页 20 条", positiveInteger))
 	bind("GET", "/api/me", "get-current-user", "读取当前用户", "auth", user, nil, agentuse.User{}, 200, s.handleMe)
 	bind("GET", "/api/exports", "list-server-exports", "列出实例数据导出记录", "export", admin, nil, []agentuse.ServerExport{}, 200, s.handleListExports)
 	bind("POST", "/api/exports", "create-server-export", "异步导出全部工作区数据", "export", admin, agentuse.CreateServerExportRequest{}, agentuse.ServerExport{}, 202, s.handleCreateExport)

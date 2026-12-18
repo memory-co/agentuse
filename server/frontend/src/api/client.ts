@@ -18,10 +18,10 @@ async function checkResponse(response: Response, path: string) {
 
 // Scope the URL before Request construction so uploads and JSON bodies retain their normal transport.
 class WorkspaceRequest extends Request {
-  constructor(input: RequestInfo | URL, init?: RequestInit) {
+  constructor(input: RequestInfo | URL, init?: RequestInit, workspaceId?: string) {
     if (typeof input === 'string') {
       const url = new URL(input, location.origin);
-      url.pathname = workspaceAPIPath(url.pathname);
+      url.pathname = workspaceAPIPath(url.pathname, workspaceId);
       input = url;
     }
     super(input, init);
@@ -32,10 +32,20 @@ class WorkspaceRequest extends Request {
   }
 }
 
-const transport = createClient<paths>({ baseUrl: location.origin, Request: WorkspaceRequest });
-transport.use({
-  async onResponse({ response, schemaPath }) { await checkResponse(response, schemaPath); },
-});
+function createTransport(workspaceId?: string) {
+  class ScopedRequest extends WorkspaceRequest {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(input, init, workspaceId);
+    }
+  }
+  const client = createClient<paths>({ baseUrl: location.origin, Request: ScopedRequest });
+  client.use({
+    async onResponse({ response, schemaPath }) { await checkResponse(response, schemaPath); },
+  });
+  return client;
+}
+
+const transport = createTransport();
 
 type SuccessData<Result> = Result extends { data: infer Data } ? Data : never;
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -56,6 +66,7 @@ type APIClient = {
 
 // Infer options from the path alone so excess body and query fields are checked.
 export const api = transport as APIClient;
+export const workspaceApi = (id?: string): APIClient => id ? createTransport(id) as APIClient : api;
 
 // The middleware throws on error responses before openapi-fetch parses the body.
 export async function apiData<Result extends { data?: unknown; error?: unknown }>(request: Promise<Result>): Promise<SuccessData<Result>> {

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
@@ -61,4 +62,26 @@ func (s *Server) handleSetConversationMember(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleMyDecisions(w http.ResponseWriter, r *http.Request) {
+	params := r.URL.Query()
+	view := params.Get("view")
+	if view == "" {
+		view = "pending"
+	}
+	page := 1
+	if params.Has("page") {
+		page, _ = strconv.Atoi(params.Get("page"))
+	}
+	if (view != "pending" && view != "replied" && view != "count") || page < 1 || page > 100000000 {
+		writeErr(w, 400, "invalid decision view or page")
+		return
+	}
+	data, err := s.service.DecisionService.Personal(r.Context(), s.service.DB, currentUser(r).ID, view, page)
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, 200, data)
 }
