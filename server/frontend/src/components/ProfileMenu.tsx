@@ -30,7 +30,7 @@ export function ProfileMenu({ me, workspace, workspaces, canCreate, settingsActi
   const workspaceOptions = { active: workspace, workspaces, canCreate, onPick: close };
   const count = useDecisions(me.id, 'count').data?.total ?? 0;
   const decisions = workspace && <div className="border-b pb-1">
-    <a href={workspaceHref('/explorer/decisions?view_key=pending')} onClick={close}
+    <a href={workspaceHref('/explorer/decisions')} onClick={close}
       className="flex min-h-9 items-center gap-2 rounded-md px-2.5 text-sm hover:bg-accent">
       <ListChecks className="size-4 text-muted-foreground" />{t('decision.mine')}
       <span className="ml-auto" />

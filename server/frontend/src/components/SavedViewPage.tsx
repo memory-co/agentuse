@@ -133,17 +133,16 @@ function ViewMenu({ name, onCopy, onDelete }: {
   </Menu.Root>;
 }
 
-export function useListView(kind: ListKind, viewKey: string, presets: Pick<SavedView, 'id' | 'name' | 'filters'>[] = []) {
+export function useListView(kind: ListKind, viewKey: string) {
   const [layoutOverride, setLayout] = useState<ListConfig['layout']>();
   const [filterOverride, setFilterOverride] = useState<ViewFilters>();
   const saved = useSavedViews(kind);
   const updateFilters = useUpdateViewFilters(kind);
   const views = saved.data ?? [];
   const view = views.find(item => item.id === viewKey);
-  const preset = presets.find(item => item.id === viewKey);
-  const unresolved = !!viewKey && !view && !preset;
+  const unresolved = !!viewKey && !view;
   const layout = layoutOverride ?? view?.layout ?? 'list';
-  const viewFilters = view?.filters ?? preset?.filters ?? [];
+  const viewFilters = view?.filters ?? [];
   const filters = filterOverride ?? viewFilters;
   const savedSignature = filterSignature(viewFilters);
   const filtersChanged = !!filterOverride && filterSignature(filters) !== savedSignature;
@@ -166,7 +165,7 @@ export function useListView(kind: ListKind, viewKey: string, presets: Pick<Saved
   }
 
   return {
-    kind, viewKey, saved, views, view, presets, preset, unresolved, layout, setLayout, filters, filtersChanged, applyFilters,
+    kind, viewKey, saved, views, view, unresolved, layout, setLayout, filters, filtersChanged, applyFilters,
     selectView, overwrite, updateFilters, root: href(''),
   };
 }
@@ -182,7 +181,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   children: ReactNode;
 }) {
   const t = useT();
-  const { kind, viewKey, saved, views, view, presets, preset, unresolved, layout, setLayout, filters, filtersChanged,
+  const { kind, viewKey, saved, views, view, unresolved, layout, setLayout, filters, filtersChanged,
     applyFilters, selectView, overwrite, updateFilters, root } = state;
   const { section, title: titleKey, all: allKey } = pages[kind];
   const title = t(titleKey);
@@ -218,18 +217,16 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   }));
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    {(unresolved || !detail.maximized) && <PageViews current={viewKey} onSelect={selectView} personal={[
-      ...presets.map(item => ({ id: item.id, label: item.name, matches: () => true })), ...labels(false),
-    ]} shared={kind === 'decision' ? undefined : labels(true)} />}
+    {(unresolved || !detail.maximized) && <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={kind === 'decision' ? undefined : labels(true)} />}
     <SplitContent helpSection={section} {...(!unresolved && detail)}
       list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4">
         {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
         <a href={root} className="ui-link">{all}</a>
       </div> : <section className="grid min-w-0 grid-cols-1">
         <header className="workspace-pane-header justify-between">
-          <h1 className="min-w-0 break-words">{view || preset ? <>
+          <h1 className="min-w-0 break-words">{view ? <>
             <a className="text-muted-foreground ui-link" title={all} href={root}>{title}</a>
-            <span className="text-muted-foreground"> / </span>{view?.name ?? preset?.name}
+            <span className="text-muted-foreground"> / </span>{view.name}
           </> : title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {section && <HelpLink section={section} />}{actions}

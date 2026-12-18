@@ -20,11 +20,7 @@ function subject(payload: unknown, fallback: string) {
 
 export function MyDecisions({ user, viewKey, workspaces }: { user: string; viewKey: string; workspaces: Workspace[] }) {
   const t = useT();
-  const state = useListView('decision', viewKey, [
-    { id: 'pending', name: t('decision.pending'), filters: [[{ field: 'status', value: 'pending' }]] },
-    { id: 'replied', name: t('decision.replied'), filters: [[{ field: 'status', value: 'replied' }]] },
-    { id: '', name: t('decision.all'), filters: [] },
-  ]);
+  const state = useListView('decision', viewKey);
   const [page, setPage] = useState(1);
   const [selected, select] = useState<string>();
   const list = useDecisions(user, 'all', page, state.filters, !state.unresolved);
