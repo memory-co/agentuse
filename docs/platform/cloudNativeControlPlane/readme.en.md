@@ -1,6 +1,6 @@
 # Cloud-native control plane
 
-> The proposed namespaced [Node](../nodeService/readme.en.md) and [Ingress](../ingressService/readme.en.md) resources use `nodes.agentuse.net` and `ingresses.agentuse.net`. The API below covers the current release.
+> The proposed namespaced [Node](../nodeService/readme.en.md) and [Ingress](../ingressService/readme.en.md) resources use `nodes.agentuse.net` and `ingresses.agentuse.net`. They will record direct owners within the namespace in `metadata.ownerReferences`, pinning each identity by `metadata.uid`. Node management mode and placement use `spec.management` and `spec.parentRef` respectively. The API below covers the current release.
 
 Point kubectl directly at AgentUse Server. The browser and CLI operate on the same records. This works without a Kubernetes cluster, CRDs, etcd or a separate gateway.
 

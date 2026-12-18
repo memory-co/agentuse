@@ -1,6 +1,6 @@
 # 云原生操作平面
 
-> 拟新增工作区级 [Node](../nodeService/readme.md) 和 [Ingress](../ingressService/readme.md)，资源名分别为 `nodes.agentuse.net` 和 `ingresses.agentuse.net`。两者仍在设计中，下文列出现有 API。
+> 拟新增工作区级 [Node](../nodeService/readme.md) 和 [Ingress](../ingressService/readme.md)，资源名分别为 `nodes.agentuse.net` 和 `ingresses.agentuse.net`。设计中，两者使用 `metadata.ownerReferences` 记录工作区内的直接所有者，通过 `metadata.uid` 固定资源身份。节点管理方式和运行宿主分别使用 `spec.management`、`spec.parentRef`。下文列出现有 API。
 
 AgentUse Server 可以直接作为 `kubectl` 的服务地址。管理员可以查询设备、用 YAML 管理智能体和条目，再回到网页查看同一份数据。无需安装 Kubernetes 集群、CRD、etcd 或额外的代理。
 

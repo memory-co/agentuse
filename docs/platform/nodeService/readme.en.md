@@ -48,7 +48,42 @@ worker-01  (Aliyun ECS · Client)
 
 A laptop that provisions `worker-01` through a cloud API is its creator. If `devbox` starts a container through the host Docker socket, the new container belongs under `worker-01`. Only an independent nested runtime adds a level. Host socket passthrough and privileged workloads are disabled by default. Nested virtualization requires separate configuration and authorization.
 
-There is no fixed depth. Lock affected nodes and traverse parents on writes to reject self-parenting and cycles. Page immediate children and hide inaccessible ancestors. Check host capacity and workspace quota at each level. Avoid double counting nested usage in aggregate metrics. Hosting never confers control. Block destructive actions when children or other workspaces depend on a node. On external host shutdown mark unreachable children unknown and suspend ingress.
+There is no fixed depth. Lock affected nodes and traverse parents on writes to reject self-parenting and cycles. Page immediate children and hide inaccessible ancestors. Check host capacity and workspace quota at each level. Avoid double counting nested usage in aggregate metrics. Hosting never confers control. Block destructive actions when children outside the cascade or other workspaces depend on a node. On external host shutdown mark unreachable children unknown and suspend ingress.
+
+### Direct owners and garbage collection
+
+**List every direct owner and omit transitive ancestors.** Following Kubernetes [owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/), the dependent records lifecycle edges in `metadata.ownerReferences[]`. Hosting forms a forest. Ownership forms a separate directed acyclic graph with potentially several owners per dependent.
+
+| Question | Field | Example |
+| --- | --- | --- |
+| Can the platform operate and release the resource? | `spec.management` | `observed` registers existing resources. `managed` permits authorized lifecycle operations. An independently managed node may have no owner |
+| Where does it run? | `spec.parentRef` | `pr-17` runs on `worker-01`. Resolve at most one immediate host and pin its UID |
+| Which resources determine its lifetime? | `metadata.ownerReferences[]` | `pr-17-preview` follows deletion of `pr-17`. Hosting a group creates no automatic ownership edge |
+| Who initiated the operation? | Provenance and audit | Creating node, Run, parent and child conversations and actor. Attribution grants no control or cascade rights |
+
+When a user explicitly requests cleanup of the temporary group on removal of the host registration, `pr-17` may reference `worker-01` as both host and owner. This partial readback uses the same-namespace `metadata.uid` of `worker-01`.
+
+```yaml
+metadata:
+  namespace: default
+  name: pr-17
+  ownerReferences:
+    - apiVersion: agentuse.net/v1
+      kind: Node
+      name: worker-01
+      uid: 12dd7136-d211-4cb5-8147-c7bdf4ed3c97
+      controller: false
+      blockOwnerDeletion: true
+spec:
+  parentRef: worker-01
+  management: managed
+```
+
+In this case `worker-01 → pr-17 → pr-17-preview` has two direct ownership edges. The ingress lists only `pr-17`. Resolve upstream owners recursively by UID with deduplication and authorization checks. List two entries only for two direct owners. Docker and Podman group members are part of the Node spec and have no separate owner entries.
+
+- **Writes.** Initially allow same-namespace Nodes to own managed Nodes or Ingress resources. Pin the namespaced object's UID independently of its name, runtime revision and shared underlying identity. Recreation issues a new UID. Transactionally verify kind, name, UID and permissions on both ends. Reject duplicates, cross-namespace edges, self-references, cycles and new references to deleting owners. At most one entry has `controller: true`, set only by the actual reconciling controller. Setting `blockOwnerDeletion: true` also requires permission to delete the owner.
+- **Collection.** Nodes created without owners live independently. Keep a dependent while any valid owner remains. Deletion of the last owner triggers collection. Explicitly removing the last reference can leave a managed node independent. Stop, disconnect, member restart and ingress expiry do not count as owner deletion. Explicit deletion and node TTL still follow their own rules.
+- **Deletion safeguards.** For foreground cascades enter `Deleting` and wait for cleanup of collectible dependents with `blockOwnerDeletion: true`. Detach only this edge if another owner remains. Block host destruction while surviving children or other workspaces depend on it. Preserve cloud destruction authorization. Removing an observed registration leaves the actual VM intact. Require a deletion event or confirmed deletion before collection. Retry inconclusive lookups including timeouts and access failures.
 
 ## 4. Component status and execution
 
@@ -232,6 +267,7 @@ Managed destruction enters `Deleting` until runtime and ingress cleanup are conf
 | Proposed table | Responsibility |
 | --- | --- |
 | `nodes` | Server-wide UID, type, provider, management mode, host, creator, managing workspace, desired state and generation |
+| `resource_owner_references` | Proposed shared edge table keyed by namespace, dependent resource UID and owner resource UID. Store kind, name, API version and both flags. Index direct dependents by owner UID. Update atomically with metadata and cleanup operations |
 | `node_workspaces` | Workspace-local name, role and grant references. Unique name per workspace and unique `(workspace_id, node_id)` |
 | `node_providers`, `node_identities` | Separate provider configuration and credential references from verified identities. An external identity binds to one node with potentially several sources |
 | `node_runtimes` | Node UID, runtime revision, external ID such as Pod or sandbox ID, actual bindings, observation and release times |
@@ -242,7 +278,7 @@ Managed destruction enters `Deleting` until runtime and ingress cleanup are conf
 | `node_ports` | Stable port ID, node UID, declaring member, name, transport protocol and application port. The ingress service manages external listeners, addresses, permissions and expiry |
 | `node_operations`, `node_events` | Durable idempotency keys, leases, retries, actors, acting and target nodes, Run, parent and child conversations, actions and outcomes |
 
-Use `resource_metadata` and [resource permissions](../permissionService/readme.en.md). Separate viewing, harness use, child creation, lifecycle and publication grants. Only the managing workspace can authorize destruction of a shared node. Send CPU, memory, disk, load and startup latency to the [metrics service](../metricService/readme.en.md). Count each sample once across connections. Archive logs through the [file service](../fileService/readme.en.md).
+Extend `resource_metadata` with an immutable resource UID for each namespace projection. Use [resource permissions](../permissionService/readme.en.md). Separate viewing, harness use, child creation, lifecycle and publication grants. Only the managing workspace can authorize destruction of a shared node. Send CPU, memory, disk, load and startup latency to the [metrics service](../metricService/readme.en.md). Count each sample once across connections. Archive logs through the [file service](../fileService/readme.en.md).
 
 Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/agentuse.net/v1/namespaces/{namespace}`.
 
@@ -264,6 +300,8 @@ Map existing enrollments to nodes, connections and harnesses. Preserve historica
 Test both discovery orders and concurrency, VMs sharing an SN, workspace isolation, independent resets, concurrent Server and Client, nesting and cycle prevention, host outages, cloud cleanup failure and stale route invalidation after name reuse.
 
 On both Docker and Podman test failed init gating, sidecar startup and reverse shutdown, shared storage and loopback, port collisions within a group, port reuse across groups, single-member recovery, reconnect deduplication, per-member logs, group expiry cleanup and rejection of unsupported fields.
+
+Test direct edges across three levels, successive deletion of multiple owners, explicit detachment, foreground blocking, name reuse and rejection of cross-namespace edges and cycles.
 
 ## Appendix · Current Client enrollment and execution
 
