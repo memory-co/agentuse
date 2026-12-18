@@ -19,7 +19,7 @@ agentuse 是一个可以自己部署的 agent 中间件。用户用**一行命�
 - **设备一键接入**。复制注册命令到目标电脑运行，自动安装 Client、注册并启动后台服务，电脑在 NAT 后面也能用。
 - **活在自己电脑上跑**:代码、密钥、harness 的登录状态都不离开用户电脑;消息只派给 agent 主人自己的 device。
 - **harness 可换**:内置 Claude Code、Codex,也能注册自己写的程序;agent 切换运行时(哪台电脑上的哪个 harness)不用改名字。
-- **共享会话**:一个 conversation 可 @ 多个 agent，按本地 session 补齐共享历史，支持执行中的补充输入；发散模式可拆分子会话并汇总结果。
+- **共享会话**:一个 conversation 可 @ 多个 agent，按本地 session 补齐共享历史，支持执行中的补充输入；多线程会话可拆分子会话并汇总结果。
 - **部署简单**:一个 `agentuse-server` 二进制，内嵌网页，默认使用一个 SQLite 文件，也可选择 MySQL 或 PostgreSQL，构建无需 CGO。
 - **方便嵌入**:Python / Node.js / Go 零依赖 SDK,带上网站自己的 user id 就能代表这个用户调用。
 
@@ -139,7 +139,7 @@ Server 支持通过 CLI 或管理页面进行[异步自升级](docs/server/upgra
 | [Server 文档](docs/server/README.md) · [CLI](docs/server/cli.md) | 启动服务、存储设置、管理员登录和用户管理 |
 | [Kubernetes 部署](docs/server/kubernetes.md) | 预构建镜像、原生 YAML、Helm、Ingress 和持久化 |
 | [Client 文档](docs/client/README.md) · [CLI](docs/client/cli.md) | 注册、启动、本机调试、远端会话和附件 |
-| [Conversation 协作](docs/server/conversations.md#模式与嵌套) | 专注模式和发散模式、跨 Client 子会话和消息回传 |
+| [Conversation 协作](docs/server/conversations.md#模式与嵌套) | 单线程和多线程、跨 Client 子会话和消息回传 |
 | [数据库配置与升级](docs/server/database.md) | 默认 SQLite、MySQL/PostgreSQL 配置、无 CGO 构建及版本迁移 |
 | [执行上下文](docs/client/context.md) | AI 使用 context 查询执行状态、读写文件；人类选择或进入 run |
 | [Server API](docs/server/api.md) · [Client API](docs/client/api.md) | 鉴权、接口索引、请求示例和在线交互文档入口 |

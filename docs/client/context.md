@@ -198,7 +198,7 @@ create/send 有 Agent 輸入時會返回 round.seq；空對話、備註、上傳
 
 協調者派發或補充子任務後，簡短告知使用者已委派的工作並立即結束當前 run。context 不提供 wait；不要輪詢、sleep 或反覆 read/list 等待。Server 的子輪次完成通知會再次觸發協調者，再讀取通知指定的輪次。
 
-專注模式下的根對話沒有協作管理命令。context conversation help 按當前能力顯示幫助。父側故障不回滾子結果，Server 會補送每輪唯一通知；輪次上的 parent_delivery=delivered 僅指父消息已保存，不表示已處理。
+單線程根對話沒有協作管理命令。context conversation help 按當前能力顯示幫助。父側故障不回滾子結果，Server 會補送每輪唯一通知；輪次上的 parent_delivery=delivered 僅指父消息已保存，不表示已處理。
 
 各對話文件樹獨立。協調者用 `context attachment list/download --conversation CHILD_ID` 讀子產物，子 Agent 用 `--conversation parent` 讀父輸入。跨對話文件下載到 `workspace/.context/conversations/ID/`；上傳仍僅限當前對話，不支持跨分支讀取。
 
@@ -218,7 +218,7 @@ context port close "$PORT_ID"
 
 `--ttl` 單位爲分鐘，默認 60，可設爲 1 至 1440。返回值的 `id` 用於關閉，`device_path` 是交給用戶的設備詳情頁路徑。`online` 爲真時，用戶可以點「打開預覽」取得瀏覽器授權。Run 結束後，預覽仍可用至到期或主動關閉。服務本身需要保持運行。
 
-在發散模式中，父會話的協調者用 `context port list` 可看到自己建立的直接子會話開啓的預覽，可按 `id` 跨設備關閉。開啓只限執行所在設備，設備登記人須與會話所有者一致。不能指定其他用戶、設備或會話。從外部用 `agentuse context --path CONTEXT_JSON --run RUN_UUID port list` 調試時也使用該 Run 身份，記錄爲 AI 操作。人工配置請使用設備頁。
+在多線程會話中，父會話的協調者用 `context port list` 可看到自己建立的直接子會話開啓的預覽，可按 `id` 跨設備關閉。開啓只限執行所在設備，設備登記人須與會話所有者一致。不能指定其他用戶、設備或會話。從外部用 `agentuse context --path CONTEXT_JSON --run RUN_UUID port list` 調試時也使用該 Run 身份，記錄爲 AI 操作。人工配置請使用設備頁。
 
 ## 資料頁面
 
