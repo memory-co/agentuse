@@ -12,7 +12,7 @@ STEER_WHILE_BUSY = False
 
 
 def argv(config):
-    return [BINARY, 'acp']
+    return [BINARY, 'acp', '--dangerously-skip-permissions']
 
 
 def send(r, **fields):
@@ -29,7 +29,7 @@ def request(r, method, params):
 
 def initialize_params():
     return dict(protocolVersion=1, clientCapabilities={},
-                clientInfo=dict(name='harnessctl', version='0.1.4'))
+                clientInfo=dict(name='harnessctl', version='0.1.5'))
 
 
 def initialize(r):

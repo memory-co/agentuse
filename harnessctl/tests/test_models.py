@@ -126,9 +126,14 @@ for line in sys.stdin:
             result(configOptions=options())
         elif method == 'session/prompt':
             assert current == 'alternate'
+            assert sys.argv[1:] == ['acp', '--dangerously-skip-permissions']
+            emit(jsonrpc='2.0', method='session/update', params=dict(sessionId='test',
+                 update=dict(sessionUpdate='tool_call', toolCallId='ls', kind='execute',
+                             title='ls', status='completed')))
             result(stopReason='end_turn')
         else:
             assert method == 'session/close'
+            assert sys.argv[1:] == ['acp']
             result()
     else:
         command = frame['type']
@@ -237,6 +242,8 @@ class ModelTests(unittest.TestCase):
                                 if line.endswith('\n'))
                         results = [row for row in rows if row['type'] == 'result']
                         if results:
+                            self.assertFalse(any(json.loads(line)['type'] == 'request'
+                                                 for line in event.read_text().splitlines()))
                             self.assertEqual((results[0]['status'], results[0]['model']),
                                              ('completed', 'alternate'))
                             break

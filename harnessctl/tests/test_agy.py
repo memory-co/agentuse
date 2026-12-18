@@ -16,6 +16,9 @@ FAKE_AGY = '''#!/usr/bin/env python3
 import json
 import sys
 
+assert sys.argv[1:] == ['acp', '--dangerously-skip-permissions']
+resumed = False
+
 def send(**fields):
     print(json.dumps(dict(jsonrpc='2.0', **fields)), flush=True)
 
@@ -28,6 +31,10 @@ for line in sys.stdin:
         send(id=key, result=dict(protocolVersion=1))
     elif method == 'session/new':
         send(id=key, result=dict(sessionId='native-agy'))
+    elif method == 'session/resume':
+        assert frame['params']['sessionId'] == 'native-agy'
+        resumed = True
+        send(id=key, result={})
     elif method == 'session/prompt':
         prompt = key
         send(method='session/update', params=dict(sessionId='native-agy',
@@ -36,6 +43,10 @@ for line in sys.stdin:
             update=dict(sessionUpdate='tool_call', toolCallId='read-1', kind='read', title='README.md', status='in_progress')))
         send(method='session/update', params=dict(sessionId='native-agy',
             update=dict(sessionUpdate='tool_call_update', toolCallId='read-1', status='completed')))
+        if frame['params']['prompt'][0]['text'] == 'resume read':
+            assert resumed
+            send(id=prompt, result=dict(stopReason='end_turn'))
+            continue
         send(id=777, method='session/request_permission', params=dict(
             sessionId='native-agy', toolCall=dict(title='Fixture permission'),
             options=[dict(optionId='once', kind='allow_once')]))
@@ -96,5 +107,12 @@ class AgyTests(unittest.TestCase):
                 for run_id in (second['run_id'], queued['run_id']):
                     row = wait(lambda row: row['type']=='result' and row['run_id']==run_id)
                     self.assertEqual(row['status'], 'cancelled')
+                test_real_resources.RealResourceTests.stop(event)
+                call('send', 'resume read')
+                resumed = wait(lambda row: row['type']=='accepted' and row['text']=='resume read')
+                done = wait(lambda row: row['type']=='result' and row['run_id']==resumed['run_id'])
+                self.assertEqual(done['status'], 'completed')
+                rows = [json.loads(line) for line in event.read_text().splitlines()]
+                self.assertFalse(any(row['type']=='request' and row['run_id']==resumed['run_id'] for row in rows))
             finally:
                 test_real_resources.RealResourceTests.stop(event)

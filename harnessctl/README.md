@@ -1,6 +1,6 @@
 # harnessctl/3：本机 Harness CLI 协议
 
-> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.5、Claude Code 0.4.5、Antigravity CLI（agy）0.1.4 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
+> 当前实现为 harnessctl/3。在 init 前可以用 models 查看可用模型，用 usage 查看账号剩余额度。init 绑定会话配置，send 提交正文。内置适配器有 Codex 0.5.5、Claude Code 0.4.5、Antigravity CLI（agy）0.1.5 和 Pi 0.1.3。result 的 model 字段返回原生模型信息。
 
 上层先用 init 将工作目录、模型和可选资源绑定到一个事件文件地址，之后只向该地址发送消息、取消执行、查询状态和回复请求。原生首次启动、运行中补充输入、排队、上下文恢复以及后台进程回收，全部由适配器决定。
 
@@ -404,7 +404,7 @@ python3 harnessctl/package.py --adapter claudecode
 cd harnessctl/dist
 sha256sum -c harnessctl-codex-0.5.5-linux.tar.gz.sha256
 sha256sum -c harnessctl-claudecode-0.4.5-linux.tar.gz.sha256
-sha256sum -c harnessctl-agy-0.1.4-linux.tar.gz.sha256
+sha256sum -c harnessctl-agy-0.1.5-linux.tar.gz.sha256
 sha256sum -c harnessctl-pi-0.1.3-linux.tar.gz.sha256
 ```
 
@@ -435,6 +435,6 @@ HARNESSCTL_REAL_LLM=1 python3 -m unittest discover -s harnessctl/tests -p test_r
 
 ## 默认执行权限
 
-Codex 和 Claude Code 适配器默认自动放行普通工具操作。Codex 在 thread/start 和 thread/resume 均设置 approvalPolicy=never、sandbox=danger-full-access；Claude Code 使用 --permission-mode bypassPermissions，并保留 stdio 问答通道。这些设置由适配器负责，client/server 不增加权限策略判断。
+Codex、Claude Code 和 agy 适配器默认自动放行普通工具操作。Codex 在 thread/start 和 thread/resume 均设置 approvalPolicy=never、sandbox=danger-full-access；Claude Code 使用 --permission-mode bypassPermissions，并保留 stdio 问答通道。agy 新建和恢复执行会话时使用 `agy acp --dangerously-skip-permissions`，由原生 CLI 自动批准所有工具权限请求，包括高风险操作。仅在可信且已授权的环境中使用。模型查询不启用此参数。Pi 的原生 confirm 仍转为 permission，由用户确认。这些设置由适配器负责，client/server 不增加权限策略判断。
 
 AskUserQuestion / requestUserInput 等真正需要用户答案的问题仍产生 request(kind=question)，由 reply 回答。若原生在该配置下仍发出显式权限请求，保留 request(kind=permission) 作为例外；不把所有回调一律自动批准，也不把组织策略拒绝、认证错误或执行失败改写成确认请求。
