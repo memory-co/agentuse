@@ -82,7 +82,8 @@ function SettingsHeader({ title, icon: Icon, leading, action }: {
 function PlatformDesignDocs({ topicID }: { topicID?: string }) {
   const t = useT();
   const topics = platformDocs[useLocale()];
-  const active = topics.find(topic => topic.id === (topicID === 'issue' ? 'item' : topicID)) ?? topics[0];
+  const id = topicID === 'issue' ? 'item' : topicID === 'device' || topicID === 'instance' ? 'node' : topicID;
+  const active = topics.find(topic => topic.id === id) ?? topics[0];
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <WorkspaceSidebar className="p-3 pt-4">{close =>

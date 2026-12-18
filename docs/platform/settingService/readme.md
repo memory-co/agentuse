@@ -30,7 +30,7 @@ security:
 
 SQLite 默认把记录保存在数据库文件内，也可在首次生成前配置加密密钥。MySQL 和 PostgreSQL 使用 AES-256-GCM 加密。重建 Pod 时提供原数据库和同一加密密钥，Server 会加载原 CA 与签名密钥。设备证书的登记和吊销由设备服务按设备管理。
 
-进程在启动时加载这份配置。内部代码通过类型明确的方法读取和更新记录，管理页面的设计文档只展示配置结构。 [安全配置实现](../../../server/internal/service/setting/security.go) · [设备服务](../deviceService/readme.md)
+进程在启动时加载这份配置。内部代码通过类型明确的方法读取和更新记录，管理页面的设计文档只展示配置结构。 [安全配置实现](../../../server/internal/service/setting/security.go) · [节点服务](../nodeService/readme.md)
 
 ### 3. 初始化与恢复
 

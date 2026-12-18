@@ -1,5 +1,7 @@
 ## permissionService · Resource permissions
 
+> The [node](../nodeService/readme.en.md) and [ingress](../ingressService/readme.en.md) proposals separate viewing, harness use, child creation and publication. Enrollment and hosting do not propagate grants. Current rules follow.
+
 Agents, devices, assets, pages and device ports use one `access` list. New resources start with owner access. Share with individual members or the entire namespace. The UI, API and YAML operate on the same grants.
 
 ### 1. Roles
@@ -60,6 +62,6 @@ Creation accepts an `access` array. Multipart uploads encode it as a JSON string
 - [Authorization scopes](../../../server/internal/service/permission/scope.go) apply before filters and pagination. Lists load roles in batches. After commit, both previous and current recipients receive notifications.
 - Invoking an agent grants no separate rights to devices or assets. Dispatch checks the agent owner’s access to the specific harness installation. New dependencies must also be usable by the editor. Existing executions retain their pinned versions and ticket lifetimes.
 - Collected files inherit conversation access. The system manages the built-in `agentuse` data source. Page data queries use the visitor’s [asset permissions](../assetService/readme.en.md).
-- Each [harness installation](../deviceService/readme.en.md) has its own `deviceharnesses` permission keyed by its `id`. Only the device owner may switch between no grants and `NamespaceMembers/user` using `spec.harnesses` or the harness scope API. Device inventory access grants no execution rights.
+- Each [harness installation](../nodeService/readme.en.md) has its own `deviceharnesses` permission keyed by its `id`. Only the device owner may switch between no grants and `NamespaceMembers/user` using `spec.harnesses` or the harness scope API. Device inventory access grants no execution rights.
 - Port access is independent of device access. Share only with trusted users since applications can accept writes. Revocation invalidates the affected user’s tickets, sessions and streams. Manual forward grants follow the same format and live only in memory. Run-created ports retain the execution ticket and lifetime checks.
 - [Initialization](../../../server/internal/database/0001_baseline.go) creates the grant table on a fresh database. There is no conversion of previous grants or filters.

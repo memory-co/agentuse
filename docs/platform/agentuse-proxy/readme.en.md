@@ -1,6 +1,6 @@
 # agentuse-proxy · Device port proxy
 
-> The [instance service](../instanceService/readme.en.md) proposal defines container ports. The [ingress service](../ingressService/readme.en.md) proposal manages the routes users select. This document describes current device ports.
+> The [node service](../nodeService/readme.en.md) proposal defines application ports. The [ingress service](../ingressService/readme.en.md) proposal manages the routes users select. This document describes current device ports.
 
 [简体中文](readme.md)
 
@@ -23,7 +23,7 @@ The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go 
 | Access | After authorizing access, Server opens a bidirectional stream for the upstream connection and sends the forward name. Proxy looks up the address, dials it, and reports the outcome in the stream. On success, the stream carries the HTTP request and response bytes. |
 | Disconnect | When Proxy exits or the connection drops, Server removes its forwards and ends its streams. Proxy reconnects with backoff, reloads credentials, and registers again. The caller decides whether it can retry an interrupted request. |
 
-The data connection uses inner TLS 1.3 and reuses the AgentUse device CA, certificate verification, and revocation records. The authentication handshake and signatures bind to the data protocol identifier. An expired, reset, or revoked credential closes the data connection. The registered Client maintains its credentials and Proxy reads them under the same operating-system user. [Device service](../deviceService/readme.en.md) · [Device certificate verification](../../../server/internal/service/device/certificates.go) · [Existing authentication handshake](../../../internal/securews/channel.go)
+The data connection uses inner TLS 1.3 and reuses the AgentUse device CA, certificate verification, and revocation records. The authentication handshake and signatures bind to the data protocol identifier. An expired, reset, or revoked credential closes the data connection. The registered Client maintains its credentials and Proxy reads them under the same operating-system user. [Node service](../nodeService/readme.en.md) · [Device certificate verification](../../../server/internal/service/device/certificates.go) · [Existing authentication handshake](../../../internal/securews/channel.go)
 
 ### Device page
 

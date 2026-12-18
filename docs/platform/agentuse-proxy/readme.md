@@ -1,6 +1,6 @@
 # agentuse-proxy · 设备端口代理
 
-> 设计草案将容器端口归属到[实例服务](../instanceService/readme.md)，用户选择的访问路径由[入口服务](../ingressService/readme.md)管理。本文描述当前设备端口的实现。
+> 设计草案将应用端口归属到[节点服务](../nodeService/readme.md)，用户选择的访问路径由[入口服务](../ingressService/readme.md)管理。本文描述当前设备端口的实现。
 
 [English](readme.en.md)
 
@@ -23,7 +23,7 @@
 | 访问 | Server 验证访问权限后，为预览上游连接开一个双向流并发送转发名称。Proxy 根据本机映射拨号，并在流内确认拨号结果。确认后，HTTP 请求和响应字节通过这个流传递。 |
 | 断开 | Proxy 退出或连接中断后，Server 撤下该连接的映射并结束其中的流。Proxy 退避重连，重新读取凭据并登记端口。已中断的请求由访问方按自身语义决定是否重试。 |
 
-复用 AgentUse 设备 CA、证书验证和撤销记录。认证握手和签名证明绑定到数据协议标识，数据通道使用加密传输。证书过期、重置或吊销时关闭数据连接。隧道使用独立的内层 TLS 1.3。设备凭据由已登记的 Client 维护，Proxy 以同一操作系统用户读取。 [设备服务](../deviceService/readme.md) · [设备证书验证](../../../server/internal/service/device/certificates.go) · [现有认证握手](../../../internal/securews/channel.go)
+复用 AgentUse 设备 CA、证书验证和撤销记录。认证握手和签名证明绑定到数据协议标识，数据通道使用加密传输。证书过期、重置或吊销时关闭数据连接。隧道使用独立的内层 TLS 1.3。设备凭据由已登记的 Client 维护，Proxy 以同一操作系统用户读取。 [节点服务](../nodeService/readme.md) · [设备证书验证](../../../server/internal/service/device/certificates.go) · [现有认证握手](../../../internal/securews/channel.go)
 
 ### 在设备页配置
 

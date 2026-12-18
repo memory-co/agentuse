@@ -1,5 +1,7 @@
 # Cloud-native control plane
 
+> The proposed namespaced [Node](../nodeService/readme.en.md) and [Ingress](../ingressService/readme.en.md) resources use `nodes.agentuse.net` and `ingresses.agentuse.net`. The API below covers the current release.
+
 Point kubectl directly at AgentUse Server. The browser and CLI operate on the same records. This works without a Kubernetes cluster, CRDs, etcd or a separate gateway.
 
 ## Connect
@@ -84,7 +86,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 | DevicePort | List and get ports. Device owners can update `spec.access` on existing ports |
 | Run, Harness, Model | List and get run summaries, reported harnesses and observed model usage |
 
-Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Serial numbers can be missing or duplicated. See [device service](../deviceService/readme.en.md).
+Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Serial numbers can be missing or duplicated. See [node service](../nodeService/readme.en.md).
 
 The following paths are relative to `/apis/agentuse.net/v1/namespaces/{namespace}`. Explicit actions are independent of apply.
 

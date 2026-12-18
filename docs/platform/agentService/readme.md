@@ -1,5 +1,7 @@
 ## agentService · 智能体服务
 
+> 按[节点服务草案](../nodeService/readme.md)，管理者和执行者将选择 Node + Harness。派发时再解析当前工作区的 Client 连接，历史版本保留原执行身份。下文说明当前实现。
+
 用户在会话里可以一直用同一个 `@ID` 找到智能体，同时更新它的指令、资产或执行设备。智能体服务保存稳定的身份和每次发布的配置，让新绑定使用当前配置，也让历史执行能追溯到当时的配置。
 
 ### 1. 身份与版本
@@ -40,7 +42,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 ### 3. 与设备、资产和执行的关系
 
-- **设备与 Harness。** 发布版本、提交新任务及派发时，Server 校验智能体所有者能否使用这台设备上的指定执行器，以及 Client 是否检测到它。更换设备时发布新配置，历史版本保留原设备和 Harness。[设备服务](../deviceService/readme.md)
+- **设备与 Harness。** 发布版本、提交新任务及派发时，Server 校验智能体所有者能否使用这台设备上的指定执行器，以及 Client 是否检测到它。更换设备时发布新配置，历史版本保留原设备和 Harness。[节点服务](../nodeService/readme.md)
 - **资产。** 每个智能体版本通过 `assets` 按顺序固定最多 64 组 `asset_id` 和 `asset_version`。切换文件、技能或配置版本时需要发布新的智能体版本。[资产服务](../assetService/readme.md)
 - **会话与执行。** 消息保存时从绑定生成派发目标，固定 `agent_version_id`、`device_id`、`harness` 和模型。Client 从投递消息获取本次运行时，并用执行授权读取固定的指令和资产。删除智能体后，它从可选目标中移除，历史版本仍可用于追溯。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
 

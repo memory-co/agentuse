@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="416" viewBox="0 0 1040 416" role="img" aria-labelledby="title desc">
-  <title id="title">Two routes to one instance port</title>
-  <desc id="desc">A 60 minute proxy route and a 30 minute public listener lead to the same local Docker binding. A second container uses its own binding and has no ingress.</desc>
+  <title id="title">Two routes to one node port</title>
+  <desc id="desc">A 60 minute proxy route and a 30 minute public listener lead to the same local Docker binding. A second container node uses its own binding and has no ingress.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#536886" d="M0 0L8 4L0 8Z"/></marker>
     <style>
@@ -14,7 +14,7 @@
   <rect width="1040" height="416" rx="18" fill="#f6f8fc"/>
   <rect x="323" y="16" width="701" height="384" rx="16" fill="#e8edf6"/>
   <text x="151" y="46" class="cap">BROWSER</text>
-  <text x="674" y="46" class="cap">DEVICE A · DOCKER</text>
+  <text x="674" y="46" class="cap">HOST NODE · worker-01 · DOCKER</text>
   <g stroke="#c5d0e0" fill="#fff">
     <rect x="22" y="69" width="258" height="94" rx="12" fill="#edf0ff" stroke="#bcc8fb"/>
     <rect x="22" y="195" width="258" height="94" rx="12" fill="#e5f6f1" stroke="#98d6c4"/>
