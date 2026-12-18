@@ -1,4 +1,4 @@
-// Package view owns the workspace-scoped storage and visibility of saved views.
+// Package view owns the storage and visibility of saved views.
 package view
 
 import (
@@ -24,6 +24,13 @@ var ErrInvalid = errors.New("invalid view kind, key, or configuration")
 
 type Service struct{ DB *gorm.DB }
 
+func viewWorkspace(ctx context.Context, kind string) string {
+	if kind == sdk.ViewKindDecision {
+		return ""
+	}
+	return workspace.ID(ctx)
+}
+
 func (s *Service) List(ctx context.Context, owner, kind, key string) ([]sdk.View, error) {
 	spec, ok := kinds[kind]
 	if !ok {
@@ -34,7 +41,7 @@ func (s *Service) List(ctx context.Context, owner, kind, key string) ([]sdk.View
 			return nil, ErrInvalid
 		}
 	}
-	query := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=?", workspace.ID(ctx), kind)
+	query := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=?", viewWorkspace(ctx, kind), kind)
 	if spec.shareable {
 		query = query.Where("(owner=? OR public=?)", owner, true)
 	} else {
@@ -93,7 +100,7 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 		return sdk.View{}, false, err
 	}
 	row := models.View{
-		WorkspaceID: workspace.ID(ctx), Kind: input.Kind, Owner: owner, ViewKey: key,
+		WorkspaceID: viewWorkspace(ctx, input.Kind), Kind: input.Kind, Owner: owner, ViewKey: key,
 		Name: name, Public: input.Public, Config: models.JSON(config),
 	}
 	query := s.DB.WithContext(ctx)
@@ -111,25 +118,28 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 
 // Only named views have server-generated keys. Navigation slots are personal
 // account settings and cannot be modified through the named-view endpoints.
-func ownedViews(ctx context.Context, db *gorm.DB, owner, key string) *gorm.DB {
+func ownedViews(ctx context.Context, db *gorm.DB, owner, key string, signedIn bool) *gorm.DB {
 	var named []string
 	for kind, spec := range kinds {
-		if spec.defaults == nil {
+		if spec.defaults == nil && kind != sdk.ViewKindDecision {
 			named = append(named, kind)
 		}
 	}
-	return db.WithContext(ctx).Where("workspace_id=? AND kind IN ? AND owner=? AND view_key=?",
-		workspace.ID(ctx), named, owner, key)
+	query := db.WithContext(ctx).Where("owner=? AND view_key=?", owner, key)
+	if signedIn {
+		return query.Where("((workspace_id=? AND kind IN ?) OR (workspace_id='' AND kind=?))", workspace.ID(ctx), named, sdk.ViewKindDecision)
+	}
+	return query.Where("workspace_id=? AND kind IN ?", workspace.ID(ctx), named)
 }
 
-func (s *Service) UpdateFilters(ctx context.Context, owner, key string, input sdk.UpdateViewFilters) (sdk.View, error) {
+func (s *Service) UpdateFilters(ctx context.Context, owner, key string, signedIn bool, input sdk.UpdateViewFilters) (sdk.View, error) {
 	if len(input.Filters) == 0 || string(input.Filters) == "null" {
 		return sdk.View{}, ErrInvalid
 	}
 	var updated sdk.View
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row models.View
-		err := ownedViews(ctx, tx, owner, key).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row).Error
+		err := ownedViews(ctx, tx, owner, key, signedIn).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return database.ErrNotFound
 		}
@@ -151,7 +161,7 @@ func (s *Service) UpdateFilters(ctx context.Context, owner, key string, input sd
 		if err != nil {
 			return err
 		}
-		if err := tx.Model(&row).UpdateColumn("config", models.JSON(config)).Error; err != nil {
+		if err := tx.Model(&row).Where("workspace_id=?", row.WorkspaceID).UpdateColumn("config", models.JSON(config)).Error; err != nil {
 			return err
 		}
 		updated = savedView(row, config)
@@ -160,8 +170,8 @@ func (s *Service) UpdateFilters(ctx context.Context, owner, key string, input sd
 	return updated, err
 }
 
-func (s *Service) Delete(ctx context.Context, owner, key string) error {
-	result := ownedViews(ctx, s.DB, owner, key).Delete(&models.View{})
+func (s *Service) Delete(ctx context.Context, owner, key string, signedIn bool) error {
+	result := ownedViews(ctx, s.DB, owner, key, signedIn).Delete(&models.View{})
 	if result.Error != nil {
 		return result.Error
 	}

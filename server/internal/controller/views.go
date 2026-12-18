@@ -66,12 +66,12 @@ func (s *Server) handleUpdateViewFilters(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	result, err := s.service.ViewService.UpdateFilters(r.Context(), currentUser(r).ID, r.PathValue("key"), input)
+	result, err := s.service.ViewService.UpdateFilters(r.Context(), currentUser(r).ID, r.PathValue("key"), r.Header.Get(actAsHeader) == "", input)
 	s.writeView(w, http.StatusOK, result, err)
 }
 
 func (s *Server) handleDeleteView(w http.ResponseWriter, r *http.Request) {
-	if err := s.service.ViewService.Delete(r.Context(), currentUser(r).ID, r.PathValue("key")); err != nil {
+	if err := s.service.ViewService.Delete(r.Context(), currentUser(r).ID, r.PathValue("key"), r.Header.Get(actAsHeader) == ""); err != nil {
 		s.serviceErr(w, err)
 		return
 	}

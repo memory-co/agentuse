@@ -376,6 +376,15 @@ type DataQuery struct {
 	Version    *int64            `json:"version,omitzero"`
 }
 
+type DecisionFilterCondition struct {
+	Field string `json:"field"`
+	Value string `json:"value"`
+}
+
+type DecisionViewConfig struct {
+	Filters [][]DecisionFilterCondition `json:"filters"`
+}
+
 type Device struct {
 	AccessRole     *string         `json:"access_role,omitzero"`
 	Capabilities   []string        `json:"capabilities"`
@@ -868,6 +877,18 @@ type PageViewConfig struct {
 	Filters [][]PageFilterCondition `json:"filters"`
 }
 
+type PersonalDecision struct {
+	Question      Question `json:"question"`
+	Title         string   `json:"title"`
+	WorkspaceID   string   `json:"workspace_id"`
+	WorkspaceName string   `json:"workspace_name"`
+}
+
+type PersonalDecisions struct {
+	Items []PersonalDecision `json:"items"`
+	Total int64              `json:"total"`
+}
+
 type Preview struct {
 	Access        []AccessGrant `json:"access,omitzero"`
 	AccessRole    *string       `json:"access_role,omitzero"`
@@ -1034,7 +1055,7 @@ type SavePreview struct {
 }
 
 type SaveView struct {
-	// IssueViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or NavigationViewConfig
+	// IssueViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
 	Config any     `json:"config"`
 	Key    *string `json:"key,omitzero"`
 	Kind   string  `json:"kind"`
@@ -1126,7 +1147,7 @@ type UpdateItemDefinitionRequest struct {
 }
 
 type UpdateViewFilters struct {
-	// [][]IssueFilterCondition or [][]AgentFilterCondition or [][]AssetFilterCondition or [][]PageFilterCondition or [][]DeviceFilterCondition
+	// [][]IssueFilterCondition or [][]AgentFilterCondition or [][]AssetFilterCondition or [][]PageFilterCondition or [][]DeviceFilterCondition or [][]DecisionFilterCondition
 	Filters any `json:"filters"`
 }
 
@@ -1150,7 +1171,7 @@ type UserToken struct {
 }
 
 type View struct {
-	// IssueViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or NavigationViewConfig
+	// IssueViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
 	Config any    `json:"config"`
 	Key    string `json:"key"`
 	Kind   string `json:"kind"`
@@ -2043,6 +2064,17 @@ func (c *Client) ListItemTags(ctx context.Context) ([]ItemTag, error) {
 // ListModelUsage Observed model usage in the current workspace
 func (c *Client) ListModelUsage(ctx context.Context) ([]ModelUsage, error) {
 	return decode[[]ModelUsage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/models", request{})
+}
+
+type ListMyDecisionsParams struct {
+	View    *string
+	Filters *string
+	Page    *int64
+}
+
+// ListMyDecisions 跨工作区查询我的决策
+func (c *Client) ListMyDecisions(ctx context.Context, p ListMyDecisionsParams) (PersonalDecisions, error) {
+	return decode[PersonalDecisions](ctx, c, "GET", "/api/me/decisions", request{query: values{"view": optional(p.View), "filters": optional(p.Filters), "page": optional(p.Page)}})
 }
 
 // ListNamespaceDevicePorts 列出本人拥有或获授权的端口

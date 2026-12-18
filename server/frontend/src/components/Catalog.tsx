@@ -48,11 +48,11 @@ export function SplitContent({ list, detail, detailLabel, detailNavigation, deta
 }
 
 export function PageViews<T>({ current, onSelect, personal, shared, items }: {
-  current: string; onSelect: (id: string) => void; personal: CatalogView<T>[]; shared: CatalogView<T>[]; items?: T[];
+  current: string; onSelect: (id: string) => void; personal: CatalogView<T>[]; shared?: CatalogView<T>[]; items?: T[];
 }) {
   const t = useT();
   return <WorkspaceSidebar className="p-3 pt-4">{close => <>
-    {([{ title: t('v4.personal'), views: personal }, { title: t('v4.shared'), views: shared }]).map(({ title, views }) => <section key={title} className="sm:mb-4">
+    {([{ title: t('v4.personal'), views: personal }, ...(shared ? [{ title: t('v4.shared'), views: shared }] : [])]).map(({ title, views }) => <section key={title} className="sm:mb-4">
       <h2 className="mb-1 px-2 text-muted-foreground">{title}</h2>
       {views.map(view => <div key={view.id} className="group/view-row relative">
         <Button type="button" variant={view.id === current ? 'secondary' : 'ghost'} size="sm" onClick={() => { onSelect(view.id); close?.(); }}

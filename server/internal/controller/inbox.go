@@ -74,11 +74,15 @@ func (s *Server) handleMyDecisions(w http.ResponseWriter, r *http.Request) {
 	if params.Has("page") {
 		page, _ = strconv.Atoi(params.Get("page"))
 	}
-	if (view != "pending" && view != "replied" && view != "count") || page < 1 || page > 100000000 {
+	if (view != "pending" && view != "replied" && view != "count" && view != "all") || page < 1 || page > 100000000 {
 		writeErr(w, 400, "invalid decision view or page")
 		return
 	}
-	data, err := s.service.DecisionService.Personal(r.Context(), s.service.DB, currentUser(r).ID, view, page)
+	filters, ok := readFilterGroups[sdk.DecisionFilterGroups](w, r)
+	if !ok {
+		return
+	}
+	data, err := s.service.DecisionService.Personal(r.Context(), s.service.DB, currentUser(r).ID, view, page, filters)
 	if err != nil {
 		s.serviceErr(w, err)
 		return

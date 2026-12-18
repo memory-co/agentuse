@@ -293,6 +293,9 @@ export class API {
   listModelUsage() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/models", {  });
   }
+  listMyDecisions(options = {}) {
+    return this._call("GET", "/api/me/decisions", { query: {"view": options.view, "filters": options.filters, "page": options.page} });
+  }
   listNamespaceDevicePorts() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports", {  });
   }

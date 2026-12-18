@@ -7,6 +7,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"gorm.io/gorm"
+	"strings"
 )
 
 func (s *Service) Questions(ctx context.Context, q *gorm.DB, conversation, runID string, pending bool) ([]agentuse.Question, error) {
@@ -60,18 +61,44 @@ func (row decisionRow) question() (agentuse.Question, error) {
 }
 
 // Personal uses the role in each workspace, independent of the active workspace.
-func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, page int) (agentuse.PersonalDecisions, error) {
+func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, page int, filters agentuse.DecisionFilterGroups) (agentuse.PersonalDecisions, error) {
 	result := agentuse.PersonalDecisions{Items: []agentuse.PersonalDecision{}}
 	query := db.WithContext(ctx).Model(&models.Decision{}).
 		Joins("JOIN workspace_members wm ON wm.workspace_id=decisions.workspace_id AND wm.user_id=?", user).
 		Joins("JOIN conversations c ON c.workspace_id=decisions.workspace_id AND c.id=decisions.conversation_id").
 		Joins("JOIN workspaces w ON w.id=decisions.workspace_id")
 	order := "decisions.created_at DESC, decisions.request_id"
-	if view == "replied" {
-		query = query.Where("decisions.state='replied' AND decisions.answered_by=?", user)
+	const pending = "decisions.state IN ('pending','submitting') AND (wm.role='admin' OR c.user_id=?)"
+	const replied = "decisions.state='replied' AND decisions.answered_by=?"
+	switch view {
+	case "all":
+		query = query.Where("(("+pending+") OR ("+replied+"))", user, user)
+		order = "COALESCE(decisions.answered_at,decisions.created_at) DESC, decisions.request_id"
+	case "replied":
+		query = query.Where(replied, user)
 		order = "decisions.answered_at DESC, decisions.request_id"
-	} else {
-		query = query.Where("decisions.state IN ('pending','submitting') AND (wm.role='admin' OR c.user_id=?)", user)
+	default:
+		query = query.Where(pending, user)
+	}
+	// Apply the filter groups within the authorized set, before counting and paging.
+	var groups []string
+	var args []any
+	for _, group := range filters {
+		var conditions []string
+		for _, c := range group {
+			if c.Field == "workspace_id" {
+				conditions = append(conditions, "decisions.workspace_id=?")
+				args = append(args, c.Value)
+			} else if c.Value == "pending" {
+				conditions = append(conditions, "decisions.state IN ('pending','submitting')")
+			} else {
+				conditions = append(conditions, "decisions.state='replied'")
+			}
+		}
+		groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
+	}
+	if len(groups) > 0 {
+		query = query.Where("("+strings.Join(groups, " OR ")+")", args...)
 	}
 	if err := query.Count(&result.Total).Error; err != nil || view == "count" || result.Total == 0 {
 		return result, err

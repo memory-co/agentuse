@@ -417,6 +417,15 @@ class DataQuery(_DataQueryOptional):
     query: str
 
 
+class DecisionFilterCondition(TypedDict):
+    field: Literal["workspace_id", "status"]
+    value: str
+
+
+class DecisionViewConfig(TypedDict):
+    filters: List[List[DecisionFilterCondition]]
+
+
 class _DeviceOptional(TypedDict, total=False):
     access_role: Literal["owner", "editor", "user", "viewer"]
     client_upgrade: ClientUpgrade
@@ -973,6 +982,18 @@ class PageViewConfig(TypedDict):
     filters: List[List[PageFilterCondition]]
 
 
+class PersonalDecision(TypedDict):
+    question: Question
+    title: str
+    workspace_id: str
+    workspace_name: str
+
+
+class PersonalDecisions(TypedDict):
+    items: Optional[List[PersonalDecision]]
+    total: int
+
+
 class _PreviewOptional(TypedDict, total=False):
     access: Optional[List[AccessGrant]]
     access_role: Literal["owner", "editor", "user", "viewer"]
@@ -1154,8 +1175,8 @@ class _SaveViewOptional(TypedDict, total=False):
     public: bool
 
 class SaveView(_SaveViewOptional):
-    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, NavigationViewConfig]
-    kind: Literal["issue", "agent", "asset", "device", "page", "navigation"]
+    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
+    kind: Literal["issue", "agent", "asset", "device", "page", "decision", "navigation"]
 
 
 class SelectHarnessVersionRequest(TypedDict):
@@ -1246,7 +1267,7 @@ class UpdateItemDefinitionRequest(_UpdateItemDefinitionRequestOptional):
 
 
 class UpdateViewFilters(TypedDict):
-    filters: Union[List[List[IssueFilterCondition]], List[List[AgentFilterCondition]], List[List[AssetFilterCondition]], List[List[PageFilterCondition]], List[List[DeviceFilterCondition]]]
+    filters: Union[List[List[IssueFilterCondition]], List[List[AgentFilterCondition]], List[List[AssetFilterCondition]], List[List[PageFilterCondition]], List[List[DeviceFilterCondition]], List[List[DecisionFilterCondition]]]
 
 
 class User(TypedDict):
@@ -1269,9 +1290,9 @@ class UserToken(TypedDict):
 
 
 class View(TypedDict):
-    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, NavigationViewConfig]
+    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
     key: str
-    kind: Literal["issue", "agent", "asset", "device", "page", "navigation"]
+    kind: Literal["issue", "agent", "asset", "device", "page", "decision", "navigation"]
     name: str
     owner: str
     public: bool
@@ -1692,6 +1713,10 @@ class API:
         "Observed model usage in the current workspace"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/models")
 
+    def list_my_decisions(self, *, view: Optional[str] = None, filters: Optional[str] = None, page: Optional[int] = None) -> PersonalDecisions:
+        "跨工作区查询我的决策"
+        return self._call("GET", "/api/me/decisions", query={"view": view, "filters": filters, "page": page})
+
     def list_namespace_device_ports(self) -> DevicePorts:
         "列出本人拥有或获授权的端口"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports")
@@ -1728,7 +1753,7 @@ class API:
         "列出用户"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/users")
 
-    def list_views(self, *, kind: Literal["issue", "agent", "asset", "page", "device", "navigation"], key: Optional[str] = None) -> List[View]:
+    def list_views(self, *, kind: Literal["issue", "agent", "asset", "page", "device", "decision", "navigation"], key: Optional[str] = None) -> List[View]:
         "按类型读取工作区视图"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", query={"kind": kind, "key": key})
 

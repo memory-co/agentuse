@@ -2244,7 +2244,7 @@ export interface paths {
         put?: never;
         /**
          * 创建问题、智能体、设备、资产或页面视图，或保存个人导航配置
-         * @description 保存问题、智能体、设备、资产或页面视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * @description 保存问题、智能体、设备、资产或页面视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。决策视图仅本人可见，跨工作区使用。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["save-view"];
         delete?: never;
@@ -4436,7 +4436,7 @@ export interface paths {
         put?: never;
         /**
          * 创建问题、智能体、设备、资产或页面视图，或保存个人导航配置
-         * @description 保存问题、智能体、设备、资产或页面视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。
+         * @description 保存问题、智能体、设备、资产或页面视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。决策视图仅本人可见，跨工作区使用。导航通过 mobile 或 desktop 定位当前账号的配置。
          */
         post: operations["workspace-save-view"];
         delete?: never;
@@ -4896,6 +4896,14 @@ export interface components {
             to?: number;
             /** Format: int64 */
             version?: number;
+        };
+        DecisionFilterCondition: {
+            /** @enum {string} */
+            field: "workspace_id" | "status";
+            value: string;
+        };
+        DecisionViewConfig: {
+            filters: components["schemas"]["DecisionFilterCondition"][][];
         };
         Device: {
             /** @enum {string} */
@@ -5665,10 +5673,10 @@ export interface components {
             name: string;
         };
         SaveView: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key?: string;
             /** @enum {string} */
-            kind: "issue" | "agent" | "asset" | "device" | "page" | "navigation";
+            kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
             name?: string;
             public?: boolean;
         };
@@ -5766,7 +5774,7 @@ export interface components {
             navigation?: components["schemas"]["NavigationAlias"][];
         };
         UpdateViewFilters: {
-            filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][];
+            filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][] | components["schemas"]["DecisionFilterCondition"][][];
         };
         User: {
             /** Format: int64 */
@@ -5788,10 +5796,10 @@ export interface components {
             user: components["schemas"]["User"];
         };
         View: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key: string;
             /** @enum {string} */
-            kind: "issue" | "agent" | "asset" | "device" | "page" | "navigation";
+            kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
             name: string;
             owner: string;
             public: boolean;
@@ -17166,9 +17174,11 @@ export interface operations {
     "list-my-decisions": {
         parameters: {
             query?: {
+                /** @description 按 workspace_id 和 status 分组筛选 */
+                filters?: string;
                 /** @description 从 1 开始，每页 20 条 */
                 page?: number;
-                /** @description pending、replied 或 count */
+                /** @description pending、replied、all 或 count */
                 view?: string;
             };
             header?: {
@@ -19072,10 +19082,10 @@ export interface operations {
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "agent" | "asset" | "page" | "device" | "navigation";
+                kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
             };
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -19152,7 +19162,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path?: never;
@@ -19242,7 +19252,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -19319,7 +19329,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -32265,10 +32275,10 @@ export interface operations {
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "agent" | "asset" | "page" | "device" | "navigation";
+                kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
             };
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -32347,7 +32357,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -32439,7 +32449,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {
@@ -32517,7 +32527,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。 */
+                /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
                 "X-Agentuse-User"?: string;
             };
             path: {

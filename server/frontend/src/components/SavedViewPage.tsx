@@ -12,9 +12,11 @@ import { FilterChips, ViewFilterBar, type FilterField } from '@/components/ViewF
 import { useDeleteView, useSavedViews, useSaveView, useUpdateViewFilters, type ListConfig, type ListKind, type ViewFilters, type SavedView } from '@/services/views';
 import { cn } from '@/lib/utils';
 import { t as defaultLabel, useT } from '@/lib/i18n';
-import { agentHref, assetHref, deviceHref, issueHref, navigate, pageHref } from '@/lib/workspace';
+import { agentHref, assetHref, deviceHref, issueHref, navigate, pageHref, workspaceHref } from '@/lib/workspace';
 
 const pages = {
+  decision: { section: undefined, title: 'decision.mine', all: 'decision.all',
+    href: ({ viewKey }: { viewKey: string }) => workspaceHref('/explorer/decisions' + (viewKey ? '?view_key=' + encodeURIComponent(viewKey) : '')) },
   issue: { section: 'issues', title: 'nav.rail.issues', all: 'v4.allItems', href: issueHref },
   agent: { section: 'agents', title: 'nav.rail.agents', all: 'v4.allAgents', href: agentHref },
   page: { section: undefined, title: 'nav.pages', all: 'v4.allPages', href: pageHref },
@@ -81,7 +83,7 @@ function SaveViewDialog({ kind, draft, fields, onClose, onSaved, finalFocus }: {
             <FilterChips filters={draft.config.filters} fields={fields} showEmpty />
           </div>
         </section>
-        <fieldset className="min-w-0 disabled:opacity-50" disabled={save.isPending}>
+        {kind !== 'decision' && <fieldset className="min-w-0 disabled:opacity-50" disabled={save.isPending}>
           <legend className="mb-1.5">{t('v4.viewVisibility')}</legend>
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
             {([['personal', 'v4.personalView'], ['workspace', 'v4.workspaceView']] as const).map(([value, label]) =>
@@ -93,7 +95,7 @@ function SaveViewDialog({ kind, draft, fields, onClose, onSaved, finalFocus }: {
                 </span>
               </label>)}
           </div>
-        </fieldset>
+        </fieldset>}
         {save.isError && <div role="alert"><ErrorState error={save.error} /></div>}
         <DialogFooter className="flex-row justify-end">
           <DialogClose render={<Button type="button" variant="outline" disabled={save.isPending} />}>{t('common.cancel')}</DialogClose>
@@ -131,16 +133,17 @@ function ViewMenu({ name, onCopy, onDelete }: {
   </Menu.Root>;
 }
 
-export function useListView(kind: ListKind, viewKey: string) {
+export function useListView(kind: ListKind, viewKey: string, presets: Pick<SavedView, 'id' | 'name' | 'filters'>[] = []) {
   const [layoutOverride, setLayout] = useState<ListConfig['layout']>();
   const [filterOverride, setFilterOverride] = useState<ViewFilters>();
   const saved = useSavedViews(kind);
   const updateFilters = useUpdateViewFilters(kind);
   const views = saved.data ?? [];
   const view = views.find(item => item.id === viewKey);
-  const unresolved = !!viewKey && !view;
+  const preset = presets.find(item => item.id === viewKey);
+  const unresolved = !!viewKey && !view && !preset;
   const layout = layoutOverride ?? view?.layout ?? 'list';
-  const viewFilters = view?.filters ?? [];
+  const viewFilters = view?.filters ?? preset?.filters ?? [];
   const filters = filterOverride ?? viewFilters;
   const savedSignature = filterSignature(viewFilters);
   const filtersChanged = !!filterOverride && filterSignature(filters) !== savedSignature;
@@ -163,7 +166,7 @@ export function useListView(kind: ListKind, viewKey: string) {
   }
 
   return {
-    kind, viewKey, saved, views, view, unresolved, layout, setLayout, filters, filtersChanged, applyFilters,
+    kind, viewKey, saved, views, view, presets, preset, unresolved, layout, setLayout, filters, filtersChanged, applyFilters,
     selectView, overwrite, updateFilters, root: href(''),
   };
 }
@@ -179,7 +182,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   children: ReactNode;
 }) {
   const t = useT();
-  const { kind, viewKey, saved, views, view, unresolved, layout, setLayout, filters, filtersChanged,
+  const { kind, viewKey, saved, views, view, presets, preset, unresolved, layout, setLayout, filters, filtersChanged,
     applyFilters, selectView, overwrite, updateFilters, root } = state;
   const { section, title: titleKey, all: allKey } = pages[kind];
   const title = t(titleKey);
@@ -215,16 +218,18 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   }));
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
-    {(unresolved || !detail.maximized) && <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={labels(true)} />}
+    {(unresolved || !detail.maximized) && <PageViews current={viewKey} onSelect={selectView} personal={[
+      ...presets.map(item => ({ id: item.id, label: item.name, matches: () => true })), ...labels(false),
+    ]} shared={kind === 'decision' ? undefined : labels(true)} />}
     <SplitContent helpSection={section} {...(!unresolved && detail)}
       list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4">
         {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
         <a href={root} className="ui-link">{all}</a>
       </div> : <section className="grid min-w-0 grid-cols-1">
         <header className="workspace-pane-header justify-between">
-          <h1 className="min-w-0 break-words">{view ? <>
+          <h1 className="min-w-0 break-words">{view || preset ? <>
             <a className="text-muted-foreground ui-link" title={all} href={root}>{title}</a>
-            <span className="text-muted-foreground"> / </span>{view.name}
+            <span className="text-muted-foreground"> / </span>{view?.name ?? preset?.name}
           </> : title}</h1>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {section && <HelpLink section={section} />}{actions}

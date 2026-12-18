@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	ViewKindDecision   = "decision"
 	ViewKindIssue      = "issue"
 	ViewKindAgent      = "agent"
 	ViewKindDevice     = "device"
@@ -17,7 +18,7 @@ const (
 )
 
 type View struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,decision,navigation"`
 	Key    string          `json:"key"`
 	Owner  string          `json:"owner"`
 	Name   string          `json:"name"`
@@ -26,7 +27,7 @@ type View struct {
 }
 
 type SaveView struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,decision,navigation"`
 	Key    string          `json:"key,omitempty"`
 	Name   string          `json:"name,omitempty"`
 	Public bool            `json:"public,omitempty"`
@@ -249,4 +250,36 @@ type IssuePeopleFilter struct {
 
 type NavigationViewConfig struct {
 	Items []string `json:"items" nullable:"false"`
+}
+
+type DecisionViewConfig struct {
+	Filters DecisionFilterGroups `json:"filters" nullable:"false"`
+}
+type DecisionFilterCondition struct {
+	Field string `json:"field" enum:"workspace_id,status"`
+	Value string `json:"value"`
+}
+type DecisionFilterGroups [][]DecisionFilterCondition
+
+func (groups DecisionFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, c := range group {
+			switch c.Field {
+			case "workspace_id":
+				if strings.TrimSpace(c.Value) == "" || len(c.Value) > 128 {
+					return false
+				}
+			case "status":
+				if c.Value != "pending" && c.Value != "replied" {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }

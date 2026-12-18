@@ -85,7 +85,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
-	listConfigs := []*huma.Schema{schema(agentuse.IssueViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.PageViewConfig{}), schema(agentuse.DeviceViewConfig{})}
+	listConfigs := []*huma.Schema{schema(agentuse.IssueViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.PageViewConfig{}), schema(agentuse.DeviceViewConfig{}), schema(agentuse.DecisionViewConfig{})}
 	var filterTypes []*huma.Schema
 	for _, config := range listConfigs {
 		filters := api.OpenAPI().Components.Schemas.SchemaFromRef(config.Ref).Properties["filters"]
@@ -250,7 +250,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	emailLogin.Responses["429"] = jsonResponse(429, apiErrorBody{})
 	bind("POST", "/api/logout", "logout", "清除登录 cookie", "auth", public, nil, nil, 204, s.handleLogout)
 	bind("GET", "/api/browser/ws", "browser-notifications", "Browser change notifications over WebSocket; fetch data through HTTP APIs", "browser", apiAccess{security: config.Security}, nil, nil, 101, s.handleBrowserWS, query("as", "Acting user ID; administrators only. Authentication uses the login cookie."))
-	bind("GET", "/api/me/decisions", "list-my-decisions", "跨工作区查询我的决策", "auth", user, nil, agentuse.PersonalDecisions{}, 200, s.handleMyDecisions, query("view", "pending、replied 或 count"), query("page", "从 1 开始，每页 20 条", positiveInteger))
+	bind("GET", "/api/me/decisions", "list-my-decisions", "跨工作区查询我的决策", "auth", user, nil, agentuse.PersonalDecisions{}, 200, s.handleMyDecisions, query("view", "pending、replied、all 或 count"), query("filters", "按 workspace_id 和 status 分组筛选"), query("page", "从 1 开始，每页 20 条", positiveInteger))
 	bind("GET", "/api/me", "get-current-user", "读取当前用户", "auth", user, nil, agentuse.User{}, 200, s.handleMe)
 	bind("GET", "/api/exports", "list-server-exports", "列出实例数据导出记录", "export", admin, nil, []agentuse.ServerExport{}, 200, s.handleListExports)
 	bind("POST", "/api/exports", "create-server-export", "异步导出全部工作区数据", "export", admin, agentuse.CreateServerExportRequest{}, agentuse.ServerExport{}, 202, s.handleCreateExport)
@@ -354,13 +354,13 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/assets/{id}/versions/{version}", "get-asset-version", "读取固定资产版本", "asset", resource, nil, agentuse.AssetVersion{}, 200, s.handleAssetVersion)
 	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", resource, nil, nil, 200, s.handleAssetContent)
 	binaryResponse(assetContent, "*/*")
-	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindPage, agentuse.ViewKindDevice, agentuse.ViewKindNavigation}})
+	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindPage, agentuse.ViewKindDevice, agentuse.ViewKindDecision, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
-	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
+	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
 		viewKind, query("key", "可选视图键，例如 mobile 或 desktop"), viewActor)
 	saveView := bind("POST", "/api/views", "save-view", "创建问题、智能体、设备、资产或页面视图，或保存个人导航配置", "view", user, agentuse.SaveView{}, agentuse.View{}, 200, s.handleSaveView, viewActor)
-	saveView.Description = "保存问题、智能体、设备、资产或页面视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。导航通过 mobile 或 desktop 定位当前账号的配置。"
+	saveView.Description = "保存问题、智能体、设备、资产或页面视图时提交 name 和 config.filters 条件组，问题视图还需提交 config.layout。Server 分配 key。决策视图仅本人可见，跨工作区使用。导航通过 mobile 或 desktop 定位当前账号的配置。"
 	saveView.Responses["201"] = jsonResponse(201, agentuse.View{})
 	bind("PATCH", "/api/views/{key}", "update-view-filters", "更新本人保存的问题、智能体、设备、资产或页面视图的筛选条件", "view", user,
 		agentuse.UpdateViewFilters{}, agentuse.View{}, 200, s.handleUpdateViewFilters, viewActor)

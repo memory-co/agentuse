@@ -17,11 +17,12 @@ type viewKind struct {
 var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
 
 var kinds = map[string]viewKind{
-	sdk.ViewKindIssue:  {shareable: true, normalize: issueConfig},
-	sdk.ViewKindAgent:  {shareable: true, normalize: listConfig[sdk.AgentFilterGroups]},
-	sdk.ViewKindDevice: {shareable: true, normalize: listConfig[sdk.DeviceFilterGroups]},
-	sdk.ViewKindPage:   {shareable: true, normalize: listConfig[sdk.PageFilterGroups]},
-	sdk.ViewKindAsset:  {shareable: true, normalize: listConfig[sdk.AssetFilterGroups]},
+	sdk.ViewKindDecision: {normalize: listConfig[sdk.DecisionFilterGroups]},
+	sdk.ViewKindIssue:    {shareable: true, normalize: issueConfig},
+	sdk.ViewKindAgent:    {shareable: true, normalize: listConfig[sdk.AgentFilterGroups]},
+	sdk.ViewKindDevice:   {shareable: true, normalize: listConfig[sdk.DeviceFilterGroups]},
+	sdk.ViewKindPage:     {shareable: true, normalize: listConfig[sdk.PageFilterGroups]},
+	sdk.ViewKindAsset:    {shareable: true, normalize: listConfig[sdk.AssetFilterGroups]},
 	sdk.ViewKindNavigation: {
 		normalize: navigationConfig,
 		defaults: map[string]any{

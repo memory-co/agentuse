@@ -370,6 +370,15 @@ export interface DataQuery {
   version?: number;
 }
 
+export interface DecisionFilterCondition {
+  field: "workspace_id" | "status";
+  value: string;
+}
+
+export interface DecisionViewConfig {
+  filters: Array<Array<DecisionFilterCondition>>;
+}
+
 export interface Device {
   access_role?: "owner" | "editor" | "user" | "viewer";
   capabilities: Array<string> | null;
@@ -862,6 +871,18 @@ export interface PageViewConfig {
   filters: Array<Array<PageFilterCondition>>;
 }
 
+export interface PersonalDecision {
+  question: Question;
+  title: string;
+  workspace_id: string;
+  workspace_name: string;
+}
+
+export interface PersonalDecisions {
+  items: Array<PersonalDecision> | null;
+  total: number;
+}
+
 export interface Preview {
   access?: Array<AccessGrant> | null;
   access_role?: "owner" | "editor" | "user" | "viewer";
@@ -1028,9 +1049,9 @@ export interface SavePreview {
 }
 
 export interface SaveView {
-  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | NavigationViewConfig;
+  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
   key?: string;
-  kind: "issue" | "agent" | "asset" | "device" | "page" | "navigation";
+  kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
   name?: string;
   public?: boolean;
 }
@@ -1119,7 +1140,7 @@ export interface UpdateItemDefinitionRequest {
 }
 
 export interface UpdateViewFilters {
-  filters: Array<Array<IssueFilterCondition>> | Array<Array<AgentFilterCondition>> | Array<Array<AssetFilterCondition>> | Array<Array<PageFilterCondition>> | Array<Array<DeviceFilterCondition>>;
+  filters: Array<Array<IssueFilterCondition>> | Array<Array<AgentFilterCondition>> | Array<Array<AssetFilterCondition>> | Array<Array<PageFilterCondition>> | Array<Array<DeviceFilterCondition>> | Array<Array<DecisionFilterCondition>>;
 }
 
 export interface User {
@@ -1142,9 +1163,9 @@ export interface UserToken {
 }
 
 export interface View {
-  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | NavigationViewConfig;
+  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
   key: string;
-  kind: "issue" | "agent" | "asset" | "device" | "page" | "navigation";
+  kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
   name: string;
   owner: string;
   public: boolean;
@@ -1369,6 +1390,8 @@ export declare class API {
   listItemTags(): Promise<Array<ItemTag>>;
   /** Observed model usage in the current workspace */
   listModelUsage(): Promise<Array<ModelUsage>>;
+  /** 跨工作区查询我的决策 */
+  listMyDecisions(options?: { view?: string; filters?: string; page?: number }): Promise<PersonalDecisions>;
   /** 列出本人拥有或获授权的端口 */
   listNamespaceDevicePorts(): Promise<DevicePorts>;
   /** 列出页面 */
@@ -1388,7 +1411,7 @@ export declare class API {
   /** 列出用户 */
   listUsers(): Promise<Array<User>>;
   /** 按类型读取工作区视图 */
-  listViews(options: { kind: "issue" | "agent" | "asset" | "page" | "device" | "navigation"; key?: string }): Promise<Array<View>>;
+  listViews(options: { kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation"; key?: string }): Promise<Array<View>>;
   /** 列出账号加入的工作区 */
   listWorkspaces(): Promise<Array<Workspace>>;
   /** 清除登录 cookie */

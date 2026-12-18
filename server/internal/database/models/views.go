@@ -1,6 +1,6 @@
 package models
 
-// View stores one saved configuration for a workspace and its owner.
+// View uses an empty WorkspaceID for account-wide decision views.
 type View struct {
 	WorkspaceID string `gorm:"size:128;primaryKey"`
 	Kind        string `gorm:"size:32;primaryKey"`
