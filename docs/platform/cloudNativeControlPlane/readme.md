@@ -1,6 +1,6 @@
 # 云原生操作平面
 
-> 拟新增工作区级 [Node](../nodeService/readme.md) 和 [Ingress](../ingressService/readme.md)，资源名分别为 `nodes.agentuse.net` 和 `ingresses.agentuse.net`。设计中，两者使用 `metadata.ownerReferences` 记录工作区内的直接所有者，通过 `metadata.uid` 固定资源身份。节点管理方式和运行宿主分别使用 `spec.management`、`spec.parentRef`。下文列出现有 API。
+> 拟新增工作区级 [Node](../nodeService/readme.md) 和 [Ingress](../ingressService/readme.md)，资源名分别为 `nodes.agentuse.net` 和 `ingresses.agentuse.net`。设计中，两者通过 `metadata.ownerReferences` 只读展示从业务关系推导的直接所有者，通过 `metadata.uid` 固定资源身份。节点管理方式和运行宿主分别使用 `spec.management`、`spec.parentRef`。下文列出现有 API。
 
 AgentUse Server 可以直接作为 `kubectl` 的服务地址。管理员可以查询设备、用 YAML 管理智能体和条目，再回到网页查看同一份数据。无需安装 Kubernetes 集群、CRD、etcd 或额外的代理。
 
@@ -86,7 +86,7 @@ kubectl get agent assistant -o yaml
 | DevicePort | 查询端口。设备登记人可用 `spec.access` 管理已有端口的授权 |
 | Run、Harness、Model | 查询。对应运行记录、设备上报的框架和模型使用统计 |
 
-设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。设备登记后才有机会读到 SN，多台虚拟机可能上报相同值，详见[节点服务](../nodeService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
+设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。设备登记后才有机会读到 SN，多台虚拟机可能上报相同值，详见[设备服务](../deviceService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
 
 资源前缀是 `/apis/agentuse.net/v1/namespaces/{namespace}`。下表中的路径都相对于此前缀。一次性动作单独调用，重复 Apply 不会重置设备或取消任务。
 

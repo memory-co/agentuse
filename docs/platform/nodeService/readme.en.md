@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-> **Proposal.** This document defines the proposed Node resource. The appendix preserves current Client enrollment, authentication, execution and device APIs. The current release still uses those APIs.
+> **Proposal.** [Migration 0011](../../../server/internal/database/0011_nodes_ingresses.go) creates the schema. Node APIs, topology maintenance and runtime orchestration are pending. [Device authentication service](../deviceService/readme.en.md) retains Client authentication and execution.
 
 **Each distinct runtime environment has one Node identity.** When cloud inventory finds an Alibaba Cloud ECS VM and AgentUse Client subsequently registers on that VM, the platform adds a component and connection to the existing node. Each independent Docker or Podman group on the VM is one child node. Its members share identity, networking and lifecycle. A node can run AgentUse Server, Client, both or neither.
 
@@ -50,40 +50,34 @@ A laptop that provisions `worker-01` through a cloud API is its creator. If `dev
 
 There is no fixed depth. Lock affected nodes and traverse parents on writes to reject self-parenting and cycles. Page immediate children and hide inaccessible ancestors. Check host capacity and workspace quota at each level. Avoid double counting nested usage in aggregate metrics. Hosting never confers control. Block destructive actions when children outside the cascade or other workspaces depend on a node. On external host shutdown mark unreachable children unknown and suspend ingress.
 
-### Direct owners and garbage collection
+### Hierarchy queries and deletion policy
 
-**List every direct owner and omit transitive ancestors.** Following Kubernetes [owners and dependents](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/), the dependent records lifecycle edges in `metadata.ownerReferences[]`. Hosting forms a forest. Ownership forms a separate directed acyclic graph with potentially several owners per dependent.
+`nodes.parent_node_id` is authoritative for placement. The rebuildable `node_closure` table stores one path per `(ancestor_id, descendant_id)` primary key. Depth is zero for self, one for a direct child and two for a grandchild. There is no fixed maximum depth. The branch `worker-01 → devbox → test-db` produces six rows.
 
-| Question | Field | Example |
+| ancestor_id | descendant_id | depth |
 | --- | --- | --- |
-| Can the platform operate and release the resource? | `spec.management` | `observed` registers existing resources. `managed` permits authorized lifecycle operations. An independently managed node may have no owner |
-| Where does it run? | `spec.parentRef` | `pr-17` runs on `worker-01`. Resolve at most one immediate host and pin its UID |
-| Which resources determine its lifetime? | `metadata.ownerReferences[]` | `pr-17-preview` follows deletion of `pr-17`. Hosting a group creates no automatic ownership edge |
-| Who initiated the operation? | Provenance and audit | Creating node, Run, parent and child conversations and actor. Attribution grants no control or cascade rights |
+| worker-01 | worker-01 | 0 |
+| devbox | devbox | 0 |
+| test-db | test-db | 0 |
+| worker-01 | devbox | 1 |
+| devbox | test-db | 1 |
+| worker-01 | test-db | 2 |
 
-When a user explicitly requests cleanup of the temporary group on removal of the host registration, `pr-17` may reference `worker-01` as both host and owner. This partial readback uses the same-namespace `metadata.uid` of `worker-01`.
+Names stand in for internal IDs. `node_closure_down` indexes ancestor, depth and descendant. `node_closure_up` indexes descendant, depth and ancestor. Resolve an authorized starting point in the workspace and fetch descendants in one query. Apply the caller's read permissions before pagination. Paths confer no rights.
 
-```yaml
-metadata:
-  namespace: default
-  name: pr-17
-  ownerReferences:
-    - apiVersion: agentuse.net/v1
-      kind: Node
-      name: worker-01
-      uid: 12dd7136-d211-4cb5-8147-c7bdf4ed3c97
-      controller: false
-      blockOwnerDeletion: true
-spec:
-  parentRef: worker-01
-  management: managed
+```sql
+SELECT w.id, w.name, n.phase, c.depth
+FROM node_closure c
+JOIN nodes n ON n.id = c.descendant_id
+JOIN node_workspaces w ON w.node_id = n.id
+WHERE c.ancestor_id = ? AND w.workspace_id = ? AND c.depth > 0
+ORDER BY c.depth, c.descendant_id;
 ```
 
-In this case `worker-01 → pr-17 → pr-17-preview` has two direct ownership edges. The ingress lists only `pr-17`. Resolve upstream owners recursively by UID with deduplication and authorization checks. List two entries only for two direct owners. Docker and Podman group members are part of the Node spec and have no separate owner entries.
-
-- **Writes.** Initially allow same-namespace Nodes to own managed Nodes or Ingress resources. Pin the namespaced object's UID independently of its name, runtime revision and shared underlying identity. Recreation issues a new UID. Transactionally verify kind, name, UID and permissions on both ends. Reject duplicates, cross-namespace edges, self-references, cycles and new references to deleting owners. At most one entry has `controller: true`, set only by the actual reconciling controller. Setting `blockOwnerDeletion: true` also requires permission to delete the owner.
-- **Collection.** Nodes created without owners live independently. Keep a dependent while any valid owner remains. Deletion of the last owner triggers collection. Explicitly removing the last reference can leave a managed node independent. Stop, disconnect, member restart and ingress expiry do not count as owner deletion. Explicit deletion and node TTL still follow their own rules.
-- **Deletion safeguards.** For foreground cascades enter `Deleting` and wait for cleanup of collectible dependents with `blockOwnerDeletion: true`. Detach only this edge if another owner remains. Block host destruction while surviving children or other workspaces depend on it. Preserve cloud destruction authorization. Removing an observed registration leaves the actual VM intact. Require a deletion event or confirmed deletion before collection. Retry inconclusive lookups including timeouts and access failures.
+- **Writes.** The proposed nodeService locks affected nodes and writes the parent pointer, self row and paths from all ancestors of the parent at depth plus one in one transaction. Reject moves under self or a descendant. Keep paths inside the moved subtree and replace paths crossing its boundary. Add the distance to the new parent, one edge and the distance within the subtree. Remove affected paths on deletion. Storage is the sum of one plus each node's ancestor count, quadratic for a chain.
+- **Deletion.** `spec.management` governs control of the runtime. Each child's `spec.deletionPolicy` defaults to `restrict`, blocking host destruction while that child exists. Only an authorized managed child can opt into `cascade`. Preflight grants, shared dependencies and policies at each level. Revoke routes and release leaves first. Keep records and retries for unconfirmed work. Removing a workspace projection leaves the physical cloud resource intact.
+- **Derived owners.** Return `metadata.ownerReferences` as read-only output without a generic ownership table. A cascading child references only its immediate host Node in the management workspace. Roots and restricted children return an empty list. An Ingress references its target Node within the namespace. Use `node_workspaces.id` for `uid` together with `apiVersion`, `kind`, `name`, `controller: false` and `blockOwnerDeletion: true`. Hide inaccessible parents. Reject cascade without a parent projection in the management workspace and reject owner edits via apply. Arbitrary multiple owners are out of scope.
+- **Identity boundary.** `deviceService` owns Client enrollment, certificates, live connections and harnesses. `node_connections.device_id` binds an existing registration to at most one Client installation. An installation can have several workspace registrations. Discovered nodes may have none. Credential reset preserves the node. Removing a registration detaches it and revokes dependent routes without deleting cloud resources or other registrations.
 
 ## 4. Component status and execution
 
@@ -105,7 +99,7 @@ status:
     - {id: server-1, kind: server, installed: "True", running: "True", version: v0.4.1, source: localProbe, observedAt: "2026-12-16T10:00:00Z"}
     - {id: client-1, kind: client, installed: "True", running: "True", version: v0.4.1, source: heartbeat, observedAt: "2026-12-16T10:00:00Z"}
   connections:
-    - {componentRef: client-1, name: default-client, connected: true}
+    - {componentRef: client-1, deviceID: dev-example, connected: true}
   capabilities:
     docker: true
     podman: true
@@ -143,6 +137,7 @@ spec:
   provider: docker
   management: managed
   parentRef: worker-01
+  deletionPolicy: restrict
   desiredState: Running
   ttlMinutes: 120
   restartPolicy: Always
@@ -264,21 +259,20 @@ Managed destruction enters `Deleting` until runtime and ingress cleanup are conf
 
 ## 7. Storage and API
 
-| Proposed table | Responsibility |
+| Table | Responsibility |
 | --- | --- |
-| `nodes` | Server-wide UID, type, provider, management mode, host, creator, managing workspace, desired state and generation |
-| `resource_owner_references` | Proposed shared edge table keyed by namespace, dependent resource UID and owner resource UID. Store kind, name, API version and both flags. Index direct dependents by owner UID. Update atomically with metadata and cleanup operations |
-| `node_workspaces` | Workspace-local name, role and grant references. Unique name per workspace and unique `(workspace_id, node_id)` |
-| `node_providers`, `node_identities` | Separate provider configuration and credential references from verified identities. An external identity binds to one node with potentially several sources |
-| `node_runtimes` | Node UID, runtime revision, external ID such as Pod or sandbox ID, actual bindings, observation and release times |
-| `node_containers` | Unique by node UID, revision, member name and attempt. Record role, init order, digest, runtime ID, state, result and log reference |
-| `node_components` | Node UID, optional member name, installation ID, kind, version, installation and process states, source and observation time |
-| `node_connections` | Client component, workspace, Server, registrant, key fingerprint, credential generation, certificate status and heartbeat. Client private keys stay with the Client |
-| `node_harnesses` | Installations, versions, availability, models and quotas. Scope visibility and use to workspace connections |
-| `node_ports` | Stable port ID, node UID, declaring member, name, transport protocol and application port. The ingress service manages external listeners, addresses, permissions and expiry |
-| `node_operations`, `node_events` | Durable idempotency keys, leases, retries, actors, acting and target nodes, Run, parent and child conversations, actions and outcomes |
+| [`nodes`](../../../server/internal/database/models/nodes.go) | Server-wide UID, type, provider, management mode, host, creator, managing workspace, desired state and generation |
+| [`node_closure`](../../../server/internal/database/models/nodes.go) | Ancestor, descendant and relative depth for subtree and reverse traversal |
+| [`node_workspaces`](../../../server/internal/database/models/nodes.go) | Workspace-local name, role and grant references. Unique name per workspace and unique `(workspace_id, node_id)` |
+| [`node_providers`](../../../server/internal/database/models/nodes.go), [`node_identities`](../../../server/internal/database/models/nodes.go) | Separate provider configuration and credential references from verified identities. An external identity binds to one node with potentially several sources |
+| [`node_runtimes`](../../../server/internal/database/models/node_runtimes.go) | Node UID, runtime revision, external ID such as Pod or sandbox ID, actual bindings, observation and release times |
+| [`node_containers`](../../../server/internal/database/models/node_runtimes.go) | Unique by node UID, revision, member name and attempt. Record role, init order, digest, runtime ID, state, result and log reference |
+| [`node_components`](../../../server/internal/database/models/node_connections.go) | Node UID, optional member name, installation ID, kind, version, installation and process states, source and observation time |
+| [`node_connections`](../../../server/internal/database/models/node_connections.go) | Map a device ID to its Client installation. Reuse [`devices`](../../../server/internal/database/models/devices.go), [`device_certificates`](../../../server/internal/database/models/device_certificates.go) and [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) for enrollment, credentials and harnesses |
+| [`node_ports`](../../../server/internal/database/models/node_runtimes.go) | Stable port ID, node UID, declaring member, name, transport protocol and application port. The ingress service manages external listeners, addresses, permissions and expiry |
+| [`node_operations`](../../../server/internal/database/models/node_operations.go), [`node_events`](../../../server/internal/database/models/node_operations.go) | Durable idempotency keys, leases, retries, actors, acting and target nodes, Run, parent and child conversations, actions and outcomes |
 
-Extend `resource_metadata` with an immutable resource UID for each namespace projection. Use [resource permissions](../permissionService/readme.en.md). Separate viewing, harness use, child creation, lifecycle and publication grants. Only the managing workspace can authorize destruction of a shared node. Send CPU, memory, disk, load and startup latency to the [metrics service](../metricService/readme.en.md). Count each sample once across connections. Archive logs through the [file service](../fileService/readme.en.md).
+Reuse `resource_metadata` with `node_workspaces.id` as the immutable projection UID. Use [resource permissions](../permissionService/readme.en.md). Separate viewing, harness use, child creation, lifecycle and publication grants. Only the managing workspace can authorize destruction of a shared node. Send CPU, memory, disk, load and startup latency to the [metrics service](../metricService/readme.en.md). Count each sample once across connections. Archive logs through the [file service](../fileService/readme.en.md).
 
 Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/agentuse.net/v1/namespaces/{namespace}`.
 
@@ -287,6 +281,8 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 | Cloud discovery | `GET /nodeproviders`, `POST /nodeproviders/{name}/sync` |
 | Manage nodes | `GET/POST /nodes`, `GET/PUT/PATCH/DELETE /nodes/{name}`. Deleting an observed node only unlinks it |
 | Immediate children, components and connections | `GET /nodes?parentRef={name}`, `GET /nodes/{name}/components`, `GET/POST /nodes/{name}/connections` |
+| Descendants, exact depth or depth limit | `GET /nodes?ancestorRef={name}` with optional `depth=2` or `maxDepth=3` (mutually exclusive positive integers). Excludes self |
+| Ancestors | `GET /nodes/{name}/ancestors`, root to immediate host with inaccessible nodes filtered out |
 | Reset a connection | `POST /nodes/{name}/connections/{connection}/reset` |
 | Status, history, logs, harnesses and ports | `GET /nodes/{name}/{status,events,logs,harnesses,ports}` |
 | Members and individual logs | `GET /nodes/{name}/containers` and `GET /nodes/{name}/logs?container=web&previous=true`. Require a name for multiple members. `previous` reads the preceding attempt of that member |
@@ -295,130 +291,10 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 ## 8. Migration and acceptance
 
-Map existing enrollments to nodes, connections and harnesses. Preserve historical device IDs, credential generations, conversations, Runs and agent versions. Reconcile duplicates after verification. Historical execution records keep their original identities with mappings to current nodes. Enrollment grants no implicit Docker, Podman or cloud management rights. Reauthorize old ports under the [ingress migration plan](../ingressService/readme.en.md).
+Verify node identity before linking existing enrollments. Keep the original harness records. Preserve historical device IDs, credential generations, conversations, Runs and agent versions. Reconcile duplicates after verification. Historical execution records keep their original identities with mappings to current nodes. Enrollment grants no implicit Docker, Podman or cloud management rights. Reauthorize old ports under the [ingress migration plan](../ingressService/readme.en.md).
 
 Test both discovery orders and concurrency, VMs sharing an SN, workspace isolation, independent resets, concurrent Server and Client, nesting and cycle prevention, host outages, cloud cleanup failure and stale route invalidation after name reuse.
 
 On both Docker and Podman test failed init gating, sidecar startup and reverse shutdown, shared storage and loopback, port collisions within a group, port reuse across groups, single-member recovery, reconnect deduplication, per-member logs, group expiry cleanup and rejection of unsupported fields.
 
-Test direct edges across three levels, successive deletion of multiple owners, explicit detachment, foreground blocking, name reuse and rejection of cross-namespace edges and cycles.
-
-## Appendix · Current Client enrollment and execution
-
-The following documents the current implementation for migration. Device identifies an enrollment. Table names, APIs, protocol and certificate rules below describe the deployed model.
-
-**A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
-
-### 1. From registration to execution
-
-[![One Client connects to two workspaces on the same server through distinct devices, credentials, and WebSocket connections. The Client manages local harnesses and execution capacity.](./connections.en.svg)](./connections.en.svg)
-
-1. **Provision.** A user creates a device in the target workspace. The server saves its workspace, owner, and public-key fingerprint. The registration command returned on creation or reset contains the Ed25519 private key. Device lists omit the key.
-2. **Connect.** The Client imports the key, initiates `/api/client/ws`, and proves possession to get a device certificate. The server derives the workspace from the device identity. Once authenticated, the Client reports its version, capabilities, and locally detected harnesses. Heartbeats report execution capacity.
-3. **Execute.** A conversation message pins its target Agent version, device, and harness. The server dispatches over that device's connection, and the Client calls the local harness and reports events and results. The device certificate authenticates the connection. Short-lived input or Run credentials authorize business HTTP calls such as reading context and attachments. [How dispatch and Run recording work](../runService/readme.en.md)
-
-### 2. Connection, availability and harness access
-
-A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
-
-**Serial number (SN).** At startup, the Client tries once in the background with its existing privileges. Linux reads DMI `product_serial` and falls back to the device tree `serial-number`. macOS reads `IOPlatformSerialNumber`. Windows queries `Win32_BIOS.SerialNumber`. Missing, inaccessible, invalid or placeholder values yield an empty string. If the first heartbeat precedes the lookup, a later heartbeat delivers the result.
-
-The server stores the last report in `devices.sn`. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. All registrations of the same Client receive the same host serial. Serial numbers may repeat and serve only as inventory information. Credentials continue to establish identity.
-
-**Hostname and IP addresses** are visible to people who can view the device. The hostname is stored separately from the display name. The list shows the first local address and a count of additional addresses. Device details show all reported IPv4 and IPv6 addresses.
-
-When a remote endpoint is enabled, the Client reads the hostname and local IPs once at startup. It checks public IPv4 and IPv6 in parallel. Each lookup tries the corresponding HTTPS endpoints of ipify, icanhazip and ident.me in order, allowing up to two seconds per service. Each stops at the first valid address of the requested family. If a lookup fails, its field stays empty. With NAT or a proxy, the IP reflects the outbound address observed by the external service.
-
-All connections and reconnects share the result in memory. Restart the Client after changing networks to refresh the addresses. Offline devices keep the last report. Resetting a device clears it.
-
-**Account quotas** follow device visibility. The Client queries [`usage`](../../../harnessctl/README.md#23-usage--查询账号剩余额度) for adapters advertising the command on connection, installation, upgrade or reactivation and every 30 minutes alongside model discovery. Results are independent and travel in the same heartbeat. Every successful quota report refreshes the timestamp, even when the percentages stay unchanged. An explicit empty list clears the snapshot. A failed query preserves it. Token counts still come from individual Runs.
-
-Device details show the remaining percentage, name, optional group and reset time for each limit. The UI marks the snapshot stale when the device is offline, the harness is unavailable or the report is over 35 minutes old. A limit past its reset time is also stale. Harness access alone does not expose quotas through `GET /devices/runtimes`.
-
-**Resource usage** follows device visibility. When remote connections are enabled, a [background sampler](../../../client/internal/service/run/device_metrics.go) refreshes a shared snapshot every 10 seconds. Each connection sends the latest completed sample in its heartbeat. The first heartbeat may arrive before sampling finishes. Sampling runs independently of dispatch capacity.
-
-| Metric | Measurement |
-| --- | --- |
-| Load average | OS averages over 1, 5 and 15 minutes |
-| CPU | The fraction of time the CPU was busy over one second times the logical core count. An eight-core machine at 25% shows 2 / 8 cores. |
-| Memory | Total physical memory minus available memory, including usage by other processes |
-| Disk | Used space and capacity of the filesystem holding the Client session directory |
-
-The Server replaces `devices.metrics` in the same write as `last_seen_at`. This field stores the latest sample. The [metric service](../metricService/readme.en.md) saves history for device charts asynchronously. Offline devices retain their last sample and timestamp. Resetting the device clears the snapshot. Missing measurements appear as a dash.
-
-A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports detection through `available`. Built-in harnesses ship with the Client and report their name and availability. Custom harnesses also report their installed version and revision. Dispatch requires an online connection and an available harness the agent owner can use. Starting new work also depends on the capacity reported by the Client. Device details show detection results. Server settings show custom workspace packages and their reported revisions. The next heartbeat acknowledgement or reconnect delivers the administrator’s selection. Only missing packages require a download from the [Harness service](../harnessService/readme.en.md).
-
-**Reset and deletion** both revoke certificates and disconnect the device. Reset keeps its ID, replaces the public-key fingerprint, and advances the credential generation. The Client must register again. Deletion removes the device, harness, and capability records. Historical Agent versions still reference the old device. Switching devices requires publishing a new Agent version. [Agent service](../agentService/readme.en.md)
-
-**Device information access** governs details, network addresses and telemetry. Editors can rename the device. The owner and namespace administrators can manage device information access, reset credentials, upgrade and delete.
-
-**Harness access** is set independently for each installation by the device owner. New installations default to **Only me**. Selecting **Everyone in this namespace** lets other members run their own agents on this machine through that harness. Device details, other harnesses and ports keep their own permissions.
-
-```yaml
-spec:
-  harnesses:
-    codex: namespace
-    claude: private
-```
-
-The [permission service](../permissionService/readme.en.md) keys each installation by `device_harnesses.id`. `private` has no grants. `namespace` assigns `user` to `NamespaceMembers`. Reconnects, adapter updates and missing reports preserve the permissions. Resetting or deleting the device clears them. New installations default to private access.
-
-Publishing an agent, submitting work and dispatching queued messages all check the agent owner's harness access. Returning a harness to private blocks new submissions for other owners and pauses queued work until sharing resumes. Already dispatched work continues. The device owner can still offer their own [shared agents](../agentService/readme.en.md).
-
-**Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. Port access is independent of device access. Resetting a device key removes all managed ports.
-
-An accepted Run may also open private previews on its execution device if the conversation owner owns that device. An agent coordinating a parent conversation can list and close previews from direct children it created. Server records both the acting Run and the target conversation pair. See [preview lifecycle](../agentuse-proxy/readme.en.md).
-
-### 3. Server identity and device credentials
-
-**Devices trust the Server's CA.** At enrollment, the Client checks the CA fingerprint from its registration command and saves the trust root. On reconnect, it checks `ServerID` and verifies the transport certificate signed by that CA. The Server checks the device certificate against the recorded device ID, public-key fingerprint, credential generation, validity, and revocation status. After enrollment, the Client holds its own private key. [Enrollment and authentication](../../../designs/v3/client-server-security.md)
-
-The configuration service stores the instance's device CA, transport identity, and signing keys under `server.security` in `settings`. The device service tracks device certificate registration and revocation in `device_certificates` within each device's workspace. [Configuration service](../settingService/readme.en.md)
-
-On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
-
-This major release requires an empty database. Enroll devices again in the new database. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
-
-### 4. Database tables
-
-These are the core v4 tables. Each table name links to its Go definition.
-
-| Table | Keys and relationships | Responsibility |
-| --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
-| [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
-| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
-| [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
-
-### 5. APIs
-
-The list accepts grouped `filters` on status, owner and sharing. Details use the same read permissions, including for shared devices. [Saved views](../viewService/readme.en.md)
-
-Prefix management paths with `/apis/agentuse.net/v1/namespaces/{namespace}`. Users manage their own devices. Workspace admins can manage devices in that workspace. See the [Server API](../../server/api.md) for payloads and access rules.
-
-For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md). Creation in this format returns one-time registration credentials. After YAML creation, call `POST /devices/{name}/reset` to obtain the registration command.
-
-| Scenario | Method and path |
-| --- | --- |
-| Read device details | `GET /devices/{id}` |
-| Manage device ports | `GET /devices/{id}/ports`, `POST /devices/{id}/ports`, `PUT /devices/{id}/ports/{port_id}`, `DELETE /devices/{id}/ports/{port_id}` |
-| Owner activity log | `GET /devices/{id}/ports/history` |
-| Active Run previews | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
-| List or provision a device | `GET /devices`, `POST /devices` |
-| Port sharing | `GET /deviceports` lists accessible ports. The device owner manages grants via `GET /deviceports/{id}/access` and `PUT /deviceports/{id}/access` |
-| Manage sharing | `GET /devices/{id}/access` and `PUT /devices/{id}/access` |
-| Reset credentials or remove a device | `POST /devices/{id}/reset`, `DELETE /devices/{id}` |
-| List harness names and accessible runtimes | `GET /harnesses`, `GET /devices/runtimes`. Runtimes include the stored model list and nullable default for each authorized installation, including offline devices. |
-| Set harness access | `PUT /devices/{id}/harnesses/{harness}` with `{"scope":"private"}` or `{"scope":"namespace"}` |
-| Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |
-
-Read status and harnesses at `GET /devices/{name}/status` and `GET /devices/{name}/harnesses`. Use `metadata.name` for `{name}`. The default mapping changes the `dev_` prefix to `dev-`. The device resource includes `status.sn` when the Client can read the hardware serial number.
-
-The device channel upgrades `GET /api/client/ws` to WebSocket and uses `agentuse-client/3`. First registration, authenticated connections, certificate renewal, and execution reporting use this channel. [Secure channel and run access](../../../designs/v3/client-server-security.md)
-
-### Related docs
-
-- [Device help](../../server/devices/schema/readme.en.md) · [Client setup](../../client/cli.md#接入-server)
-- [Workspace service](../workspaceService/readme.en.md) · [Historical design · Devices](../../../designs/v3/server-device.md)
+Test self rows, traversal, subtree moves and rollback, closure rebuilds, workspace filtering, restricted deletion and explicit cascading.

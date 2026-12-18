@@ -12,7 +12,7 @@
 
 普通提问可以随 `result.deferred_questions` 结束当前 Run。会话保持待决策，回答后在同一原生会话里启动新 Run，审批始终使用原生回复。详见[决策服务](../decisionService/readme.md)。
 
-同一设备和原生 session 下，事件按 `event_seq` 去重。断线重连时沿用原输入标识，并根据已保存的收据恢复。一次会话轮次可以包含多个 Run。[设备连接与运行容量](../nodeService/readme.md) · [本机命令和事件协议](../harnessctl/readme.md)
+同一设备和原生 session 下，事件按 `event_seq` 去重。断线重连时沿用原输入标识，并根据已保存的收据恢复。一次会话轮次可以包含多个 Run。[设备连接与运行容量](../deviceService/readme.md) · [本机命令和事件协议](../harnessctl/readme.md)
 
 ### 2. 数据库表
 

@@ -12,7 +12,7 @@ When someone sends an Agent a message, the input may wait for dispatch or join w
 
 A result with `deferred_questions` ends the run and keeps its conversation waiting. Answering starts a new run in the original session. Approvals use the original process. See the [decision service](../decisionService/readme.en.md).
 
-Events are deduplicated by `event_seq` within a device and native session. Reconnection reuses input identities and recovers from saved receipts. A conversation round can include several Runs. [Device connections and capacity](../nodeService/readme.en.md) · [Local command and event protocol](../harnessctl/readme.en.md)
+Events are deduplicated by `event_seq` within a device and native session. Reconnection reuses input identities and recovers from saved receipts. A conversation round can include several Runs. [Device connections and capacity](../deviceService/readme.en.md) · [Local command and event protocol](../harnessctl/readme.en.md)
 
 ### 2. Database tables
 

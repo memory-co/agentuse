@@ -19,6 +19,7 @@ These documents describe the platform’s design and invariants. Open them under
 | `runService` | [执行服务](runService/readme.md) | [Execution service](runService/readme.en.md) |
 | `pageService` | [页面服务](pageService/readme.md) | [Page service](pageService/readme.en.md) |
 | `metricService` | [指标服务](metricService/readme.md) | [Metric service](metricService/readme.en.md) |
+| `deviceService` | [设备认证服务](deviceService/readme.md) | [Device authentication service](deviceService/readme.en.md) |
 | `nodeService` | [节点服务（设计草案）](nodeService/readme.md) | [Node service (proposal)](nodeService/readme.en.md) |
 | `ingressService` | [入口服务（设计草案）](ingressService/readme.md) | [Ingress service (proposal)](ingressService/readme.en.md) |
 | `harnessService` | [执行框架服务](harnessService/readme.md) | [Harness service](harnessService/readme.en.md) |

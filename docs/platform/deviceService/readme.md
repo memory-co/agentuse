@@ -1,0 +1,123 @@
+# deviceService · 设备认证服务
+
+[English](readme.en.md)
+
+设备服务继续负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [node_connections](../../../server/internal/database/models/node_connections.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
+
+**设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
+
+## 1. 从登记到执行
+
+[![同一个 Client 以两个设备身份接入同一 Server 的两个工作区。注册凭据和连接各自独立，本机 Harness 和执行容量由 Client 管理。](./connections.svg)](./connections.svg)
+
+1. **登记。** 用户在目标工作区创建设备。Server 保存工作区、所有者和公钥指纹，在创建或重置时返回含 Ed25519 私钥的注册命令。设备列表不返回私钥。
+2. **连接。** Client 导入私钥，主动连接 `/api/client/ws`，证明持有私钥并取得设备证书。Server 从设备身份确定工作区。认证后，Client 上报版本、能力和本机检测到的 Harness，并用心跳报告执行容量。
+3. **执行。** 会话消息固定目标 Agent 的版本、设备和 Harness。Server 通过对应设备的连接投递，Client 调用本机 Harness 并上报事件和结果。设备证书用于连接身份，读取执行上下文、附件等业务数据使用限于本次输入或 Run 的短期票据。[消息如何派发与记录 Run](../runService/readme.md)
+
+## 2. 设备信息与执行器使用范围
+
+**设备信息权限**控制谁能看到设备详情、网络地址和监控数据。编辑者还可修改设备名称。设备登记人和空间管理员可以管理设备信息权限、重置凭据、升级和删除设备。
+
+**账号剩余额度**随设备信息权限展示。Client 在连接成功、安装、升级或重新启用执行器时查询，之后每 30 分钟与模型发现一起刷新。仅对声明了 [`usage`](../../../harnessctl/README.md#23-usage--查询账号剩余额度) 的适配器执行查询。模型与额度的结果独立处理，随同一轮心跳上报。额度不变也会刷新成功时间，查询失败保留旧值，明确的空列表清空旧值。每次 Run 的 Token 统计仍由执行结果提供。
+
+设备详情按执行器展示各项剩余百分比、分组、名称和可选重置时间。设备离线、执行器不可用、超过 35 分钟没有成功刷新，或某项已到重置时间时，对应数据标为过期。仅有执行器使用权限的成员无法通过 `GET /devices/runtimes` 读取账号额度。
+
+**执行器使用范围**由设备登记人逐项设置。Client 首次上报的执行器默认「仅自己可用」。选择「空间内公开」后，当前空间的所有成员都能用该执行器在这台机器上运行自己的智能体。设备信息权限、其他执行器和端口的授权保持不变。
+
+例如，在一台设备上单独公开 Codex，保留 Claude 为私有。
+
+```yaml
+spec:
+  harnesses:
+    codex: namespace
+    claude: private
+```
+
+[权限服务](../permissionService/readme.md)以 `device_harnesses.id` 为授权键。`private` 对应空授权，`namespace` 对应一条 `NamespaceMembers` 的 `user` 授权。重连、升级适配器和暂时未检测到执行器都保留设置。重置登记或删除设备会清除对应授权。新登记的执行器默认为私有。
+
+发布智能体、提交消息和派发排队任务时会检查智能体所有者的执行器权限。改回私有后，其他成员的智能体不能再提交新任务，尚未派发的任务等待重新公开。已派发的任务继续执行。登记人仍可通过[共享智能体](../agentService/readme.md)提供服务。
+
+`pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
+
+**设备序列号（SN）** 由 Client 启动时在后台尝试读取一次。Linux 优先读取 DMI 的 `product_serial`，不可用时尝试设备树的 `serial-number`。macOS 读取 `IOPlatformSerialNumber`，Windows 查询 `Win32_BIOS.SerialNumber`。采集使用 Client 当前权限，读取失败、权限不足、厂商占位值或无效值均留空。首次心跳时尚未完成的结果随后续心跳上报，不阻塞连接。
+
+Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 沿用设备可见范围。一个 Client 的各登记会收到相同的本机 SN。序列号可能重复或缺失，仅用于资产核对，认证仍依赖设备凭据。
+
+**主机名和 IP** 在设备列表和详情中显示，跟随设备的可见范围。主机名与设备名称分别保存。本地 IP 包含启用网卡上的 IPv4 和 IPv6 地址，列表只显示第一个地址和其余地址数量，详情列出所有地址。
+
+启用远程连接的 Client 在启动时读取一次主机名和本地 IP，同时在后台分别查询公网 IPv4 和 IPv6。两项查询并行执行，每项按顺序尝试 ipify、icanhazip 和 ident.me 的对应地址，每次 HTTPS 请求最多等待 2 秒。每项查到首个有效地址即停止，失败的字段留空。使用 NAT 或代理时，显示的是外部服务看到的出口地址。
+
+所有连接和重连共用进程内存中的结果。切换网络后，重启 Client 可重新采集。设备离线时保留最近上报的信息，重置设备会清空这些字段。
+
+**资源使用情况**沿用设备的可见范围。启用远程连接时，Client 的[后台采样任务](../../../client/internal/service/run/device_metrics.go)每 10 秒更新一次，所有工作区连接共用同一份快照。心跳携带最近一次完成的采样，首份心跳可能尚无数据。采样不阻塞心跳，也不影响派发容量。
+
+| 指标 | 计算方式 |
+| --- | --- |
+| 平均负载 | 操作系统报告的 1、5、15 分钟平均负载 |
+| CPU | 采样窗口为 1 秒。整机忙碌比例乘以逻辑核数得到已用核数。例如 8 核设备忙碌 25% 时显示 2 / 8 核 |
+| 内存 | 物理内存总量减去可用量，包含其他进程的用量 |
+| 磁盘 | Client 会话工作目录所在文件系统的已用空间和总容量 |
+
+Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只保留最新快照。历史采样由[指标服务](../metricService/readme.md)异步保存，设备详情可查看趋势。设备离线后可查看最后采样时间和用量，重置时清空。未上报的指标显示为「—」。
+
+**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 已检测到且有权使用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。管理员选用版本后，设备通过下次心跳响应接收选择，离线设备重连时同步。缺包时才建立下载连接。 [执行框架服务](../harnessService/readme.md)
+
+**重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
+
+**端口。** 设备登记人可以在设备页配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
+
+已受理的活动 Run 可在当前执行设备上开启私有临时端口，要求会话所有者与设备登记人一致。父会话协调者能查看、关闭自己创建的直接子会话所开的端口。Server 同时记录实际操作的 Run 和端口所属的父子会话。详见[端口生命周期](../agentuse-proxy/readme.md)。
+
+## 3. 服务端身份与设备凭据
+
+**设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
+
+配置服务在 `settings` 的 `server.security` 中保存实例共用的设备 CA、通道身份和签名密钥。设备服务在 `device_certificates` 中按设备所在工作区管理证书登记和吊销。 [配置服务](../settingService/readme.md)
+
+Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
+
+从受支持的旧版本应用迁移 `0011_nodes_ingresses` 时，原有登记、证书和凭据代次继续有效，无需清库或重新登记。只有另建空库时才需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
+
+## 4. 数据库表
+
+以下是 v4 中的核心表。点击表名可查看 Go 定义。
+
+| 表 | 主键与关联 | 职责 |
+| --- | --- | --- |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
+| [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
+| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
+| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
+| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
+| [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
+
+## 5. 接口
+
+列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看获授权的设备。[保存视图](../viewService/readme.md)
+
+管理接口加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
+
+下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。 使用业务格式创建时会返回一次性注册凭据。用 YAML 创建设备后，调用 `POST /devices/{name}/reset` 获取注册命令。
+
+| 场景 | 方法与路径 |
+| --- | --- |
+| 读取设备详情 | `GET /devices/{id}` |
+| 管理设备端口 | `GET /devices/{id}/ports`, `POST /devices/{id}/ports`, `PUT /devices/{id}/ports/{port_id}`, `DELETE /devices/{id}/ports/{port_id}` |
+| 登记人查看记录 | `GET /devices/{id}/ports/history` |
+| 活动 Run 管理预览 | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
+| 列出或登记设备 | `GET /devices`、`POST /devices` |
+| 端口共享 | `GET /deviceports` 列出有权访问的端口。登记人用 `GET /deviceports/{id}/access` 和 `PUT /deviceports/{id}/access` 管理授权 |
+| 管理共享 | `GET /devices/{id}/access`、`PUT /devices/{id}/access` |
+| 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
+| 读取执行器名称及可用设备 | `GET /harnesses`、`GET /devices/runtimes`。运行时列表随有使用权限的执行器返回已存储的模型列表和可为空的默认模型，设备离线也可读取。 |
+| 设置执行器使用范围 | `PUT /devices/{id}/harnesses/{harness}`，请求体为 `{"scope":"private"}` 或 `{"scope":"namespace"}` |
+| 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |
+
+使用资源名读取状态时，调用 `GET /devices/{name}/status` 或 `GET /devices/{name}/harnesses`。`{name}` 取自 `metadata.name`，默认把 `dev_` 前缀映射为 `dev-`。Client 能读取机器序列号时，设备资源的 `status.sn` 会包含该值。
+
+设备通道使用 `GET /api/client/ws` 升级为 WebSocket，协议为 `agentuse-client/3`。首次注册、认证连接、证书续签和执行上报均走这个通道。[安全通道与执行授权](../../../designs/v3/client-server-security.md)
+
+## 相关文档
+
+- [设备功能帮助](../../server/devices/schema/readme.md) · [Client 接入步骤](../../client/cli.md#接入-server)
+- [工作空间服务](../workspaceService/readme.md) · [历史设计 · 设备](../../../designs/v3/server-device.md)

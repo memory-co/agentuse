@@ -42,7 +42,7 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 ### 3. 与设备、资产和执行的关系
 
-- **设备与 Harness。** 发布版本、提交新任务及派发时，Server 校验智能体所有者能否使用这台设备上的指定执行器，以及 Client 是否检测到它。更换设备时发布新配置，历史版本保留原设备和 Harness。[节点服务](../nodeService/readme.md)
+- **设备与 Harness。** 发布版本、提交新任务及派发时，Server 校验智能体所有者能否使用这台设备上的指定执行器，以及 Client 是否检测到它。更换设备时发布新配置，历史版本保留原设备和 Harness。[设备服务](../deviceService/readme.md)
 - **资产。** 每个智能体版本通过 `assets` 按顺序固定最多 64 组 `asset_id` 和 `asset_version`。切换文件、技能或配置版本时需要发布新的智能体版本。[资产服务](../assetService/readme.md)
 - **会话与执行。** 消息保存时从绑定生成派发目标，固定 `agent_version_id`、`device_id`、`harness` 和模型。Client 从投递消息获取本次运行时，并用执行授权读取固定的指令和资产。删除智能体后，它从可选目标中移除，历史版本仍可用于追溯。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
 

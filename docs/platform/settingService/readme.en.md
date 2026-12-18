@@ -30,7 +30,7 @@ The `server.security` key holds one versioned record with the CA and private key
 
 SQLite stores this record in its database file by default and supports encryption if a key is configured before the first write. MySQL and PostgreSQL use AES-256-GCM. A replacement Pod loads the original CA and signing keys from the same database and uses the same encryption key. The device service manages individual device certificate records and revocations.
 
-The process loads the configuration at startup. Internal callers use typed methods, and the design docs describe the configuration structure. [Security setting implementation](../../../server/internal/service/setting/security.go) · [Node service](../nodeService/readme.en.md)
+The process loads the configuration at startup. Internal callers use typed methods, and the design docs describe the configuration structure. [Security setting implementation](../../../server/internal/service/setting/security.go) · [Device service](../deviceService/readme.en.md)
 
 ### 3. Initialization and recovery
 

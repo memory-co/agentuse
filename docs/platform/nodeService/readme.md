@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-> **设计草案。** 本文定义下一版 Node 资源。文末附录保留当前版本 Client 登记、认证、执行和设备 API 的实现说明。当前接口尚未切换。
+> **设计草案。** [迁移 0011](../../../server/internal/database/0011_nodes_ingresses.go) 已建立表结构，节点 API、拓扑维护和运行时编排尚未接入。Client 认证和执行仍由[设备认证服务](../deviceService/readme.md)负责。
 
 **一个实际运行环境对应一个 Node。** 云 API 发现一台阿里云 ECS，随后这台机器安装 AgentUse Client，平台应在同一个节点上补充组件和连接。这台机器上每个独立的 Docker 或 Podman 容器组对应一个子节点。组内多个容器共享节点身份、网络和生命周期。节点可以同时运行 AgentUse Server 和 Client，也可以两者都不运行。
 
@@ -50,40 +50,34 @@ worker-01  (Aliyun ECS · Client)
 
 模型不设固定层数。写入时锁定相关节点并沿父链检查，拒绝自引用和环。查询按直接子节点分页，隐藏不可见祖先。资源分配逐层校验父节点剩余额度和工作区限额，监控聚合避免把宿主总用量和子节点用量重复相加。父子关系不传递控制权。存在回收范围外的子节点或其他空间依赖时默认阻止破坏性操作，返回冲突并要求先处理依赖。外部关机导致子节点失联时将其标为未知并暂停入口。
 
-### 直接所有者与回收
+### 层级查询与删除策略
 
-**只列全部直接所有者，不展开祖先。** 参照 Kubernetes 的[属主与附属](https://kubernetes.io/zh-cn/docs/concepts/overview/working-with-objects/owners-dependents/)，依赖方通过 `metadata.ownerReferences[]` 声明生命周期关系。承载关系可以形成多棵树，所有权可以是多对多的有向无环图。两者分别查询。
+`nodes.parent_node_id` 是承载关系的唯一事实来源。`node_closure` 保存可重建的祖先路径，主键为 `(ancestor_id, descendant_id)`。自身行深度为 0，直接子节点为 1，孙节点为 2。没有固定的层数上限。示例中 `worker-01 → devbox → test-db` 产生六行。
 
-| 要回答的问题 | 字段 | 示例 |
+| ancestor_id | descendant_id | depth |
 | --- | --- | --- |
-| 平台能否管理实际资源的启停与回收？ | `spec.management` | `observed` 只登记已有资源，`managed` 按授权管理。独立创建的受管节点可以没有所有者 |
-| 实际运行在哪里？ | `spec.parentRef` | `pr-17` 运行在 `worker-01`，最多一个直接宿主，服务端解析并固定宿主 UID |
-| 跟随哪些资源的生命周期？ | `metadata.ownerReferences[]` | `pr-17-preview` 随 `pr-17` 删除。宿主不会自动成为容器组的所有者 |
-| 谁发起了操作？ | 创建来源和审计记录 | 发起创建的节点、Run、父子会话及操作者。记录来源不会授予控制权或触发级联删除 |
+| worker-01 | worker-01 | 0 |
+| devbox | devbox | 0 |
+| test-db | test-db | 0 |
+| worker-01 | devbox | 1 |
+| devbox | test-db | 1 |
+| worker-01 | test-db | 2 |
 
-例如，用户明确要求临时容器组随宿主登记一起回收时，`pr-17` 可以同时引用 `worker-01` 作为宿主和所有者。下面是这时的查询结果节选，UID 来自同一工作区内 `worker-01` 的 `metadata.uid`。
+上表用名称代指内部 ID。`node_closure_down` 索引按祖先、深度、后代排列，`node_closure_up` 按后代、深度、祖先排列。先在当前工作区解析获准的起点，按以下方式一次查询后代。结果还要按调用者的节点读取权限过滤后再分页，路径不授予访问权。
 
-```yaml
-metadata:
-  namespace: default
-  name: pr-17
-  ownerReferences:
-    - apiVersion: agentuse.net/v1
-      kind: Node
-      name: worker-01
-      uid: 12dd7136-d211-4cb5-8147-c7bdf4ed3c97
-      controller: false
-      blockOwnerDeletion: true
-spec:
-  parentRef: worker-01
-  management: managed
+```sql
+SELECT w.id, w.name, n.phase, c.depth
+FROM node_closure c
+JOIN nodes n ON n.id = c.descendant_id
+JOIN node_workspaces w ON w.node_id = n.id
+WHERE c.ancestor_id = ? AND w.workspace_id = ? AND c.depth > 0
+ORDER BY c.depth, c.descendant_id;
 ```
 
-此时 `worker-01 → pr-17 → pr-17-preview` 是两条直接所有权关系。入口只引用 `pr-17`。查看完整上游时按 UID 递归读取、去重并过滤权限。若一个对象确有两个直接所有者，则列出两条记录。Docker 和 Podman 组内成员属于 Node 规格，不单独写入所有者列表。
-
-- **写入。** 首期允许同一工作区内的 Node 拥有受管 Node 或 Ingress。引用固定工作区资源的 UID，不能用名称、运行代次或跨空间共享的底层身份替代。重建同名对象生成新 UID。写入时在事务内核验类型、名称、UID 和双方权限，拒绝重复、跨空间、自引用、环和指向删除中对象的新增引用。一个对象最多一个 `controller: true`，仅由实际负责协调该对象的控制器设置。设置 `blockOwnerDeletion: true` 还要求有权删除所有者。
-- **回收。** 从未设置所有者的节点独立存在。一个所有者消失时，只要仍有有效所有者就保留依赖方。最后一个所有者被删除才触发依赖回收。显式解除最后一条引用可使受管节点独立存在。停止、失联、成员重启和入口到期都不等于所有者被删除。手动删除及节点自身 TTL 仍按各自规则生效。
-- **删除保护。** 前台级联删除时，标记 `Deleting` 并等待 `blockOwnerDeletion: true` 且需要回收的依赖清理完成。仍有其他所有者的依赖只解除本条关联。存在未纳入回收的实际子节点或其他空间依赖时拒绝销毁宿主。回收不得越过云资源销毁授权。移除观察节点登记不会删除真实云主机。仅在明确收到删除事件或确认资源已删除后执行回收，权限不足或查询超时需重试。
+- **写入。** nodeService 在同一事务中锁定相关节点，写入父指针、自身行及父节点所有祖先到新节点的路径（深度加一）。移动子树前拒绝把自身或后代设为父节点。保留子树内部路径，替换跨边界的路径，新深度为祖先至新父节点的距离加一再加子树内距离。删除时清除相关路径。闭包表占用的行数为每个节点的祖先数加一后求和，链状树最坏为平方级。
+- **默认保护。** `spec.management` 表示能否托管资源。子节点的 `spec.deletionPolicy` 默认为 `restrict`，宿主销毁前必须先处理该子节点。只有具备授权的受管子节点可显式选择 `cascade`。逐层预检权限、共享依赖和删除策略，先撤销入口，再从叶到根回收。任何一步未确认都保留记录和重试状态。删除工作区投影不销毁真实云主机。
+- **派生所有者。** `metadata.ownerReferences` 是只读输出，不建通用关系表。`cascade` 子节点只返回管理工作区内直接宿主的 Node 引用，`restrict` 或根节点返回空列表。Ingress 始终返回本工作区目标 Node 的引用。引用使用 `node_workspaces.id` 作为 `uid`，包括 `apiVersion`、`kind`、`name`，`controller: false`、`blockOwnerDeletion: true`。跨空间不可见的宿主不输出，管理空间缺少宿主投影时拒绝设置级联。拒绝通过 apply 改写引用。首期不支持任意多所有者。
+- **身份边界。** `deviceService` 管理 Client 登记、证书、实时连接和执行器。`node_connections.device_id` 关联已有登记，一个登记最多对应一个 Client 安装，同一安装可关联多个工作区登记。云发现的节点可以没有登记。重置凭据不会移除节点。删除登记时解除映射并撤销依赖该连接的路径，不自动删除云资源或其他登记。
 
 ## 4. 组件状态与执行
 
@@ -105,7 +99,7 @@ status:
     - {id: server-1, kind: server, installed: "True", running: "True", version: v0.4.1, source: localProbe, observedAt: "2026-12-16T10:00:00Z"}
     - {id: client-1, kind: client, installed: "True", running: "True", version: v0.4.1, source: heartbeat, observedAt: "2026-12-16T10:00:00Z"}
   connections:
-    - {componentRef: client-1, name: default-client, connected: true}
+    - {componentRef: client-1, deviceID: dev-example, connected: true}
   capabilities:
     docker: true
     podman: true
@@ -143,6 +137,7 @@ spec:
   provider: docker
   management: managed
   parentRef: worker-01
+  deletionPolicy: restrict
   desiredState: Running
   ttlMinutes: 120
   restartPolicy: Always
@@ -266,21 +261,20 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 
 ## 7. 数据模型和接口
 
-| 拟议表 | 职责和约束 |
+| 已建表 | 职责和约束 |
 | --- | --- |
-| `nodes` | Server 内唯一 UID、类型、提供商、管理方式、实际父节点、创建来源、管理工作区、期望状态和版本 |
-| `resource_owner_references` | 拟新增通用关系表。按工作区、依赖方资源 UID、所有者资源 UID 唯一，保存类型、名称、API 版本及两个控制标志。按所有者 UID 反查直接依赖，与资源元数据和回收操作在同一事务中更新 |
-| `node_workspaces` | 节点在工作区内的名称、角色与授权引用。工作区内名称唯一，`(workspace_id, node_id)` 唯一 |
-| `node_providers`、`node_identities` | 云配置和凭据引用与已核验资源身份分离。外部身份唯一绑定一个节点，发现来源可有多个 |
-| `node_runtimes` | 节点 UID、运行代次、Pod 或基础容器等外部 ID、实际映射、最近观测和释放时间 |
-| `node_containers` | 按节点 UID、运行代次、成员名和尝试号唯一。记录角色、初始化顺序、镜像摘要、运行时 ID、状态、退出结果和日志引用 |
-| `node_components` | 节点 UID、可选成员名、组件安装标识、类型、版本、安装和运行状态、来源、观测时间 |
-| `node_connections` | 关联 Client 组件、工作区、目标 Server、登记人、公钥指纹、凭据代次、证书状态和最近心跳。Client 私钥仍由 Client 持有 |
-| `node_harnesses` | 节点上的执行器安装、版本、可用性、模型与额度，按工作区连接控制可见性和使用权 |
-| `node_ports` | 不可变端口 ID、节点 UID、声明成员名、名称、传输协议和应用端口。监听器、外部地址、访问控制和有效期由入口服务管理 |
-| `node_operations`、`node_events` | 持久化幂等键、执行锁和重试状态。审计用户、AI 或系统、操作节点、目标节点、Run、父子会话、动作和结果 |
+| [`nodes`](../../../server/internal/database/models/nodes.go) | Server 内唯一 UID、类型、提供商、管理方式、实际父节点、创建来源、管理工作区、期望状态和版本 |
+| [`node_closure`](../../../server/internal/database/models/nodes.go) | 祖先、后代及相对深度，支持整棵子树和反向路径查询 |
+| [`node_workspaces`](../../../server/internal/database/models/nodes.go) | 节点在工作区内的名称、角色与授权引用。工作区内名称唯一，`(workspace_id, node_id)` 唯一 |
+| [`node_providers`](../../../server/internal/database/models/nodes.go)、[`node_identities`](../../../server/internal/database/models/nodes.go) | 云配置和凭据引用与已核验资源身份分离。外部身份唯一绑定一个节点，发现来源可有多个 |
+| [`node_runtimes`](../../../server/internal/database/models/node_runtimes.go) | 节点 UID、运行代次、Pod 或基础容器等外部 ID、实际映射、最近观测和释放时间 |
+| [`node_containers`](../../../server/internal/database/models/node_runtimes.go) | 按节点 UID、运行代次、成员名和尝试号唯一。记录角色、初始化顺序、镜像摘要、运行时 ID、状态、退出结果和日志引用 |
+| [`node_components`](../../../server/internal/database/models/node_connections.go) | 节点 UID、可选成员名、组件安装标识、类型、版本、安装和运行状态、来源、观测时间 |
+| [`node_connections`](../../../server/internal/database/models/node_connections.go) | 以设备 ID 为主键关联 Client 安装。登记、公钥、证书及执行器分别复用 [`devices`](../../../server/internal/database/models/devices.go)、[`device_certificates`](../../../server/internal/database/models/device_certificates.go) 和 [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) |
+| [`node_ports`](../../../server/internal/database/models/node_runtimes.go) | 不可变端口 ID、节点 UID、声明成员名、名称、传输协议和应用端口。监听器、外部地址、访问控制和有效期由入口服务管理 |
+| [`node_operations`](../../../server/internal/database/models/node_operations.go)、[`node_events`](../../../server/internal/database/models/node_operations.go) | 持久化幂等键、执行锁和重试状态。审计用户、AI 或系统、操作节点、目标节点、Run、父子会话、动作和结果 |
 
-元数据沿用 `resource_metadata`，拟增加不可变的工作区资源 UID，节点在不同工作区的投影各有独立 UID。授权复用[权限服务](../permissionService/readme.md)，区分查看、执行器使用、创建子节点、生命周期管理和对外发布。共享控制只在管理工作区内授权，其他空间的编辑权限不能用于销毁共用节点。CPU、内存、硬盘、负载和启动耗时接入[指标服务](../metricService/readme.md)，同一个采样不按连接重复累计。归档日志走[文件服务](../fileService/readme.md)。
+元数据沿用 `resource_metadata`，以 `node_workspaces.id` 标识工作区投影。授权复用[权限服务](../permissionService/readme.md)，区分查看、执行器使用、创建子节点、生命周期管理和对外发布。共享控制只在管理工作区内授权，其他空间的编辑权限不能用于销毁共用节点。CPU、内存、硬盘、负载和启动耗时接入[指标服务](../metricService/readme.md)，同一个采样不按连接重复累计。归档日志走[文件服务](../fileService/readme.md)。
 
 拟议 API 使用[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。
 
@@ -289,6 +283,8 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 | 云清单同步 | `GET /nodeproviders`、`POST /nodeproviders/{name}/sync` |
 | 节点管理 | `GET/POST /nodes`、`GET/PUT/PATCH/DELETE /nodes/{name}`。删除观察节点仅解除关联 |
 | 直接子节点、组件与连接 | `GET /nodes?parentRef={name}`、`GET /nodes/{name}/components`、`GET/POST /nodes/{name}/connections` |
+| 全部后代、指定层、深度上限 | `GET /nodes?ancestorRef={name}`，可选 `depth=2` 或 `maxDepth=3`（互斥，正整数）。不包含起点 |
+| 祖先路径 | `GET /nodes/{name}/ancestors`，从根到直接宿主，过滤不可见节点 |
 | 重置指定连接 | `POST /nodes/{name}/connections/{connection}/reset` |
 | 状态、事件、日志、执行器和端口 | `GET /nodes/{name}/{status,events,logs,harnesses,ports}`，每次选择一个子资源 |
 | 容器与分容器日志 | `GET /nodes/{name}/containers`、`GET /nodes/{name}/logs?container=web&previous=true`。多成员须指定名称，`previous` 读取该成员上一次执行 |
@@ -297,132 +293,10 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 
 ## 8. 迁移和验收
 
-先按既有登记生成节点、连接与执行器映射，保留历史设备 ID、凭据代次、会话、Run 和智能体版本的可追溯关系。经核验后合并重复节点。历史执行记录保留当时的身份，界面通过映射定位节点。已存在的设备不会自动获得 Docker、Podman 或云资源控制权。旧端口按[入口迁移方案](../ingressService/readme.md)重新授权。
+后续接入时先核验已有登记对应的节点身份，再绑定设备，原有执行器记录继续使用，保留历史设备 ID、凭据代次、会话、Run 和智能体版本的可追溯关系。经核验后合并重复节点。历史执行记录保留当时的身份，界面通过映射定位节点。已存在的设备不会自动获得 Docker、Podman 或云资源控制权。旧端口按[入口迁移方案](../ingressService/readme.md)重新授权。
 
 验收覆盖云清单与 Client 先后及并发接入、相同 SN 的不同虚拟机、跨空间权限隔离、同机多连接单独重置、Server 和 Client 同时运行、多层嵌套与防环、父节点离线、云资源清理失败和同名节点重建后旧入口失效。
 
 Docker 与 Podman 均需验证初始化失败阻断应用、Sidecar 启动门槛及逆序停止、共享卷与回环通信、同组端口冲突、跨组复用、单成员重启、重连去重、分容器日志、整组到期清理和不支持字段的拒绝行为。
 
-所有权测试覆盖三层依赖仅保存直接引用、多个所有者逐一删除、显式解除引用、前台删除等待、同名重建、跨工作区及环路拒绝。
-
-## 附录 · 当前版本的 Client 登记与执行
-
-以下为现行实现，供迁移核对。这里的 Device 对应登记身份，现有表名、接口、协议和证书约束继续按当前实现解释。
-
-**设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
-
-### 1. 从登记到执行
-
-[![同一个 Client 以两个设备身份接入同一 Server 的两个工作区。注册凭据和连接各自独立，本机 Harness 和执行容量由 Client 管理。](./connections.svg)](./connections.svg)
-
-1. **登记。** 用户在目标工作区创建设备。Server 保存工作区、所有者和公钥指纹，在创建或重置时返回含 Ed25519 私钥的注册命令。设备列表不返回私钥。
-2. **连接。** Client 导入私钥，主动连接 `/api/client/ws`，证明持有私钥并取得设备证书。Server 从设备身份确定工作区。认证后，Client 上报版本、能力和本机检测到的 Harness，并用心跳报告执行容量。
-3. **执行。** 会话消息固定目标 Agent 的版本、设备和 Harness。Server 通过对应设备的连接投递，Client 调用本机 Harness 并上报事件和结果。设备证书用于连接身份，读取执行上下文、附件等业务数据使用限于本次输入或 Run 的短期票据。[消息如何派发与记录 Run](../runService/readme.md)
-
-### 2. 设备信息与执行器使用范围
-
-**设备信息权限**控制谁能看到设备详情、网络地址和监控数据。编辑者还可修改设备名称。设备登记人和空间管理员可以管理设备信息权限、重置凭据、升级和删除设备。
-
-**账号剩余额度**随设备信息权限展示。Client 在连接成功、安装、升级或重新启用执行器时查询，之后每 30 分钟与模型发现一起刷新。仅对声明了 [`usage`](../../../harnessctl/README.md#23-usage--查询账号剩余额度) 的适配器执行查询。模型与额度的结果独立处理，随同一轮心跳上报。额度不变也会刷新成功时间，查询失败保留旧值，明确的空列表清空旧值。每次 Run 的 Token 统计仍由执行结果提供。
-
-设备详情按执行器展示各项剩余百分比、分组、名称和可选重置时间。设备离线、执行器不可用、超过 35 分钟没有成功刷新，或某项已到重置时间时，对应数据标为过期。仅有执行器使用权限的成员无法通过 `GET /devices/runtimes` 读取账号额度。
-
-**执行器使用范围**由设备登记人逐项设置。Client 首次上报的执行器默认「仅自己可用」。选择「空间内公开」后，当前空间的所有成员都能用该执行器在这台机器上运行自己的智能体。设备信息权限、其他执行器和端口的授权保持不变。
-
-例如，在一台设备上单独公开 Codex，保留 Claude 为私有。
-
-```yaml
-spec:
-  harnesses:
-    codex: namespace
-    claude: private
-```
-
-[权限服务](../permissionService/readme.md)以 `device_harnesses.id` 为授权键。`private` 对应空授权，`namespace` 对应一条 `NamespaceMembers` 的 `user` 授权。重连、升级适配器和暂时未检测到执行器都保留设置。重置登记或删除设备会清除对应授权。新登记的执行器默认为私有。
-
-发布智能体、提交消息和派发排队任务时会检查智能体所有者的执行器权限。改回私有后，其他成员的智能体不能再提交新任务，尚未派发的任务等待重新公开。已派发的任务继续执行。登记人仍可通过[共享智能体](../agentService/readme.md)提供服务。
-
-`pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
-
-**设备序列号（SN）** 由 Client 启动时在后台尝试读取一次。Linux 优先读取 DMI 的 `product_serial`，不可用时尝试设备树的 `serial-number`。macOS 读取 `IOPlatformSerialNumber`，Windows 查询 `Win32_BIOS.SerialNumber`。采集使用 Client 当前权限，读取失败、权限不足、厂商占位值或无效值均留空。首次心跳时尚未完成的结果随后续心跳上报，不阻塞连接。
-
-Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 沿用设备可见范围。一个 Client 的各登记会收到相同的本机 SN。序列号可能重复或缺失，仅用于资产核对，认证仍依赖设备凭据。
-
-**主机名和 IP** 在设备列表和详情中显示，跟随设备的可见范围。主机名与设备名称分别保存。本地 IP 包含启用网卡上的 IPv4 和 IPv6 地址，列表只显示第一个地址和其余地址数量，详情列出所有地址。
-
-启用远程连接的 Client 在启动时读取一次主机名和本地 IP，同时在后台分别查询公网 IPv4 和 IPv6。两项查询并行执行，每项按顺序尝试 ipify、icanhazip 和 ident.me 的对应地址，每次 HTTPS 请求最多等待 2 秒。每项查到首个有效地址即停止，失败的字段留空。使用 NAT 或代理时，显示的是外部服务看到的出口地址。
-
-所有连接和重连共用进程内存中的结果。切换网络后，重启 Client 可重新采集。设备离线时保留最近上报的信息，重置设备会清空这些字段。
-
-**资源使用情况**沿用设备的可见范围。启用远程连接时，Client 的[后台采样任务](../../../client/internal/service/run/device_metrics.go)每 10 秒更新一次，所有工作区连接共用同一份快照。心跳携带最近一次完成的采样，首份心跳可能尚无数据。采样不阻塞心跳，也不影响派发容量。
-
-| 指标 | 计算方式 |
-| --- | --- |
-| 平均负载 | 操作系统报告的 1、5、15 分钟平均负载 |
-| CPU | 采样窗口为 1 秒。整机忙碌比例乘以逻辑核数得到已用核数。例如 8 核设备忙碌 25% 时显示 2 / 8 核 |
-| 内存 | 物理内存总量减去可用量，包含其他进程的用量 |
-| 磁盘 | Client 会话工作目录所在文件系统的已用空间和总容量 |
-
-Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只保留最新快照。历史采样由[指标服务](../metricService/readme.md)异步保存，设备详情可查看趋势。设备离线后可查看最后采样时间和用量，重置时清空。未上报的指标显示为「—」。
-
-**Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 已检测到且有权使用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。管理员选用版本后，设备通过下次心跳响应接收选择，离线设备重连时同步。缺包时才建立下载连接。 [执行框架服务](../harnessService/readme.md)
-
-**重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
-
-**端口。** 设备登记人可以在设备页配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
-
-已受理的活动 Run 可在当前执行设备上开启私有临时端口，要求会话所有者与设备登记人一致。父会话协调者能查看、关闭自己创建的直接子会话所开的端口。Server 同时记录实际操作的 Run 和端口所属的父子会话。详见[端口生命周期](../agentuse-proxy/readme.md)。
-
-### 3. 服务端身份与设备凭据
-
-**设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
-
-配置服务在 `settings` 的 `server.security` 中保存实例共用的设备 CA、通道身份和签名密钥。设备服务在 `device_certificates` 中按设备所在工作区管理证书登记和吊销。 [配置服务](../settingService/readme.md)
-
-Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
-
-本次大版本升级需要空库。新库中的设备需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
-
-### 4. 数据库表
-
-以下是 v4 中的核心表。点击表名可查看 Go 定义。
-
-| 表 | 主键与关联 | 职责 |
-| --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
-| [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
-| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
-| [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
-
-### 5. 接口
-
-列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看获授权的设备。[保存视图](../viewService/readme.md)
-
-管理接口加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的设备，工作区管理员可管理该工作区内的设备。请求、响应和权限见 [Server API](../../server/api.md)。
-
-下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。 使用业务格式创建时会返回一次性注册凭据。用 YAML 创建设备后，调用 `POST /devices/{name}/reset` 获取注册命令。
-
-| 场景 | 方法与路径 |
-| --- | --- |
-| 读取设备详情 | `GET /devices/{id}` |
-| 管理设备端口 | `GET /devices/{id}/ports`, `POST /devices/{id}/ports`, `PUT /devices/{id}/ports/{port_id}`, `DELETE /devices/{id}/ports/{port_id}` |
-| 登记人查看记录 | `GET /devices/{id}/ports/history` |
-| 活动 Run 管理预览 | `GET /conversations/{id}/ports`, `POST /conversations/{id}/ports`, `POST /conversations/{id}/ports/{port_id}/close` |
-| 列出或登记设备 | `GET /devices`、`POST /devices` |
-| 端口共享 | `GET /deviceports` 列出有权访问的端口。登记人用 `GET /deviceports/{id}/access` 和 `PUT /deviceports/{id}/access` 管理授权 |
-| 管理共享 | `GET /devices/{id}/access`、`PUT /devices/{id}/access` |
-| 重置凭据或删除设备 | `POST /devices/{id}/reset`、`DELETE /devices/{id}` |
-| 读取执行器名称及可用设备 | `GET /harnesses`、`GET /devices/runtimes`。运行时列表随有使用权限的执行器返回已存储的模型列表和可为空的默认模型，设备离线也可读取。 |
-| 设置执行器使用范围 | `PUT /devices/{id}/harnesses/{harness}`，请求体为 `{"scope":"private"}` 或 `{"scope":"namespace"}` |
-| 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |
-
-使用资源名读取状态时，调用 `GET /devices/{name}/status` 或 `GET /devices/{name}/harnesses`。`{name}` 取自 `metadata.name`，默认把 `dev_` 前缀映射为 `dev-`。Client 能读取机器序列号时，设备资源的 `status.sn` 会包含该值。
-
-设备通道使用 `GET /api/client/ws` 升级为 WebSocket，协议为 `agentuse-client/3`。首次注册、认证连接、证书续签和执行上报均走这个通道。[安全通道与执行授权](../../../designs/v3/client-server-security.md)
-
-### 相关文档
-
-- [设备功能帮助](../../server/devices/schema/readme.md) · [Client 接入步骤](../../client/cli.md#接入-server)
-- [工作空间服务](../workspaceService/readme.md) · [历史设计 · 设备](../../../designs/v3/server-device.md)
+拓扑验收覆盖自身行、跨层读写、子树移动与回滚、闭包重建、跨空间过滤、默认阻止销毁和显式级联。

@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-> **设计草案，尚未实现。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
+> **设计草案，迁移 0011 已建表，尚未接入运行逻辑。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
 
 **用户为每个节点端口选择访问方式。** 一个 Ingress 只连接同一工作区内的一个具名节点端口。一个端口可绑定零到多个 Ingress。创建节点只运行应用，创建入口才提供选定的访问路径。用户可以只选节点直连、只选 AgentUse 代理、同时使用两者，或保持无入口。
 
@@ -57,7 +57,7 @@ spec:
 
 `nodeRef` 指向工作负载节点，`portRef` 指向它的具名应用端口。绑定时固定节点 UID、端口 ID 和运行代次。示例中 `pr-17` 拥有 `web`，实际的 Docker 回环映射在其宿主节点 `worker-01`。驱动解析该宿主上获授权的 Client 连接，另存监听节点 UID 和连接 ID。此时 `pr-17` 内部无需安装 Client。应用直接运行在主机上时，目标与监听节点可以相同。
 
-**生命周期归属。** 创建时服务端从 `nodeRef` 解析本工作区的 Node，将其 `apiVersion`、`kind`、`name` 和 `metadata.uid` 写入入口的 `metadata.ownerReferences`，作为唯一直接所有者。`pr-17-preview` 与 `pr-17-public` 都只列 `pr-17`，不列监听宿主 `worker-01`。该引用由服务端维护，提交时可省略，冲突的引用会被拒绝。`nodeRef + portRef` 决定流量目标。停止节点或关闭入口仅撤销路径并保留配置。删除目标节点登记则先撤销路径，再回收入口对象并保留审计。反向删除入口不影响节点。
+**生命周期归属。** 创建时服务端从 `nodeRef` 解析本工作区的 Node，将其 `apiVersion`、`kind`、`name` 和 `metadata.uid` 投影到入口的只读 `metadata.ownerReferences`，作为唯一直接所有者。`pr-17-preview` 与 `pr-17-public` 都只列 `pr-17`，不列监听宿主 `worker-01`。该引用由服务端维护，提交时可省略，冲突的引用会被拒绝。`nodeRef + portRef` 决定流量目标。停止节点或关闭入口仅撤销路径并保留配置。删除目标节点登记则先撤销路径，再回收入口对象并保留审计。反向删除入口不影响节点。
 
 Docker 和 Podman 的入口绑定整个容器组的具名端口。示例里的 `web` 容器声明 `web:80/TCP`，`health` 只监听组内 `127.0.0.1:8081`。入口不接收 `containerRef`，也不能发布未声明的内部地址。同组共用 IP 和端口空间，声明成员名只用于定位和审计，无法隔离组内进程。需要独立访问边界时拆成不同节点。
 
@@ -101,11 +101,11 @@ Server 从登录身份、Run 票据或系统任务确定 `user`、`ai`、`system
 
 ## 5. 存储和 API
 
-| 拟新增表 | 主要内容 |
+| 已建表 | 主要内容 |
 | --- | --- |
-| `ingresses` | 工作区、UID、活动名称唯一、所有者、节点 UID、端口 ID、类型、驱动配置、期望状态、开启代次、TTL、截止时间和来源会话 |
-| `ingress_bindings` | 入口 UID、开启代次、运行代次、本地沙箱 ID 与映射、监听节点 UID、连接 ID、监听地址、发布地址、预览 ID 或云规则引用、控制租约和回收状态 |
-| `ingress_events` | 不可变的目标与操作者快照、动作、操作 ID、受理时间、结果和失败原因。删除入口后保留，排除密钥、Cookie 和票据 |
+| [`ingresses`](../../../server/internal/database/models/ingresses.go) | 工作区、UID、活动名称唯一、所有者、节点 UID、端口 ID、类型、驱动配置、期望状态、开启代次、TTL、截止时间和来源会话 |
+| [`ingress_bindings`](../../../server/internal/database/models/ingresses.go) | 入口 UID、开启代次、运行代次、本地沙箱 ID 与映射、监听节点 UID、设备登记 ID、监听地址、发布地址、预览 ID 或云规则引用、控制租约和回收状态 |
+| [`ingress_events`](../../../server/internal/database/models/ingresses.go) | 不可变的目标与操作者快照、动作、操作 ID、受理时间、结果和失败原因。删除入口后保留，排除密钥、Cookie 和票据 |
 
 元数据和共享分别复用 `resource_metadata` 及权限服务。通过[指标服务](../metricService/readme.md)记录可观测的连接量和开通耗时。以下拟议接口使用 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。网页、kubectl 和 Run 使用同一套校验，支持普通 apply，不支持 Watch。
 

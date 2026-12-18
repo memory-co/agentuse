@@ -43,7 +43,7 @@ func createInitialSchema(db *gorm.DB) error {
 // DataModels is the application table allowlist shared by the baseline and
 // data export. Never enumerate unrelated tables in a shared database.
 func DataModels() []any {
-	return []any{
+	return append([]any{
 		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{},
 		&models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
@@ -63,5 +63,5 @@ func DataModels() []any {
 
 		&models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{},
 		&models.ItemRelation{}, &models.ItemFollower{}, &models.ItemTag{}, &models.ItemTagAssignment{},
-	}
+	}, nodeModels()...)
 }

@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-> **Proposal.** The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
+> **Proposal.** Migration 0011 creates the schema. Runtime work is pending. The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
 
 **Users choose the access paths for each node port.** Each Ingress targets one named port on one node in the same workspace. A port can have zero or more Ingress resources. Creating a node runs the application. Creating an Ingress offers the selected route. Users can choose direct node access, AgentUse proxy, both, or neither.
 
@@ -55,9 +55,9 @@ Initially support HTTP applications with WebSocket upgrades where available. Req
 
 ### Target and listener
 
-`nodeRef` identifies the workload node and `portRef` its named application port. Bind to immutable node UID, port ID and runtime revision. In the example `pr-17` owns `web`, while its Docker host `worker-01` supplies the loopback mapping. The driver resolves the authorized Client connection on that host and records the listener node UID and connection ID separately. The workload needs no embedded Client. On a host running its own application the two node UIDs may coincide.
+`nodeRef` identifies the workload node and `portRef` its named application port. Bind to immutable node UID, port ID and runtime revision. In the example `pr-17` owns `web`, while its Docker host `worker-01` supplies the loopback mapping. The driver resolves the authorized Client connection on that host and records the listener node UID and device registration ID separately. The workload needs no embedded Client. On a host running its own application the two node UIDs may coincide.
 
-**Lifecycle owner.** On creation resolve `nodeRef` in the current namespace. The Server writes the Node’s `apiVersion`, `kind`, `name` and `metadata.uid` into `metadata.ownerReferences` as the sole direct owner. Both `pr-17-preview` and `pr-17-public` list only `pr-17`, excluding the listener host `worker-01`. Clients can omit this server-maintained edge. Reject conflicting references. `nodeRef + portRef` selects the traffic target. Stopping the node or closing the ingress revokes the route and retains configuration. Deleting the target registration revokes the route and collects the ingress while preserving audit history. Deleting the ingress leaves the node intact.
+**Lifecycle owner.** On creation resolve `nodeRef` in the current namespace. The Server projects the Node’s `apiVersion`, `kind`, `name` and `metadata.uid` into read-only `metadata.ownerReferences` as the sole direct owner. Both `pr-17-preview` and `pr-17-public` list only `pr-17`, excluding the listener host `worker-01`. Clients can omit this server-maintained edge. Reject conflicting references. `nodeRef + portRef` selects the traffic target. Stopping the node or closing the ingress revokes the route and retains configuration. Deleting the target registration revokes the route and collects the ingress while preserving audit history. Deleting the ingress leaves the node intact.
 
 Docker and Podman ingress targets a named group port. The `web` container declares `web:80/TCP`. The `health` sidecar only listens on `127.0.0.1:8081` within the group. Ingress accepts no `containerRef` or undeclared internal endpoint. Members share an IP and port space. The declaring member name supports diagnostics and auditing only. Use separate nodes when workloads require isolation.
 
@@ -101,11 +101,11 @@ The Server derives `user`, `ai` or `system` from session, Run ticket or system j
 
 ## 5. Storage and API
 
-| Proposed table | Contents |
+| Table | Contents |
 | --- | --- |
-| `ingresses` | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
-| `ingress_bindings` | Ingress UID, activation and runtime revisions, local sandbox ID and mapping, listener node UID, connection ID, listener, advertised address, preview ID or cloud rule reference, control lease and cleanup status |
-| `ingress_events` | Immutable target and actor snapshots, action, operation ID, acceptance, outcome and failure reason. Retain after deletion. Exclude secrets, cookies and tickets |
+| [`ingresses`](../../../server/internal/database/models/ingresses.go) | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
+| [`ingress_bindings`](../../../server/internal/database/models/ingresses.go) | Ingress UID, activation and runtime revisions, local sandbox ID and mapping, listener node UID, device registration ID, listener, advertised address, preview ID or cloud rule reference, control lease and cleanup status |
+| [`ingress_events`](../../../server/internal/database/models/ingresses.go) | Immutable target and actor snapshots, action, operation ID, acceptance, outcome and failure reason. Retain after deletion. Exclude secrets, cookies and tickets |
 
 Reuse `resource_metadata` and the permission service. Send observable connection counts and provisioning latency to the [metrics service](../metricService/readme.en.md). Prefix all proposed routes with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI, kubectl and Runs share validation. Support ordinary apply without Watch.
 

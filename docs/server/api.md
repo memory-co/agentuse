@@ -117,7 +117,7 @@ Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书�
 
 每条 `harnesses[]` 记录的 `available` 表示本机检测结果，`scope` 默认 `private`，仅登记人可用。设为 `namespace` 后，本空间的所有成员都能将该执行器绑定到自己的智能体。更改使用范围须以登记人本人身份操作，不能由管理员代为设置。收回授权后，未派发的任务将等待重新授权。
 
-设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[节点服务](../platform/nodeService/readme.md)。
+设备列表和详情均返回 `hostname`（主机名）、`local_ip`（本地 IPv4 和 IPv6 地址数组）、`public_ipv4` 和 `public_ipv6`（各自的公网出口地址）。未获取到的主机名和公网地址返回空字符串，本地地址返回空数组。地址来自 Client 启动时的采集结果，详见[设备服务](../platform/deviceService/readme.md)。
 
 历史指标使用 [PromQL 查询接口](../platform/metricService/readme.md)。在 `/apis/agentuse.net/v1/namespaces/{namespace}/metrics` 下，`GET /query` 支持 `query` 和可选的 `time`，`GET /query_range` 支持 `query`、`start`、`end`、`step`。也可使用 POST 表单。
 
