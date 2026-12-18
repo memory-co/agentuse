@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-const Version = "0.4.0"
+const Version = "0.4.1"
 
 type AccessGrant struct {
 	Role    string        `json:"role"`
@@ -330,6 +330,10 @@ type CreateItemCommentRequest struct {
 	Body       string   `json:"body"`
 	ID         *string  `json:"id,omitzero"`
 	ToAgentIDs []string `json:"to_agent_ids,omitzero"`
+}
+
+type CreateServerExportRequest struct {
+	IncludeAttachments bool `json:"include_attachments"`
 }
 
 type CreateUserRequest struct {
@@ -775,6 +779,13 @@ type ModelUsage struct {
 	Usage      *RunUsage `json:"usage"`
 }
 
+type NavigationAlias struct {
+	Code *string `json:"code,omitzero"`
+	Icon *string `json:"icon,omitzero"`
+	ID   string  `json:"id"`
+	Name *string `json:"name,omitzero"`
+}
+
 type NavigationViewConfig struct {
 	Items []string `json:"items"`
 }
@@ -1035,6 +1046,24 @@ type SelectHarnessVersionRequest struct {
 	VersionID string `json:"version_id"`
 }
 
+type ServerExport struct {
+	CompletedAt        *int64 `json:"completed_at,omitzero"`
+	CreatedAt          int64  `json:"created_at"`
+	Error              string `json:"error"`
+	FileCount          int64  `json:"file_count"`
+	ID                 string `json:"id"`
+	IncludeAttachments bool   `json:"include_attachments"`
+	Phase              string `json:"phase"`
+	PhaseCurrent       int64  `json:"phase_current"`
+	PhaseTotal         int64  `json:"phase_total"`
+	RequestedBy        string `json:"requested_by"`
+	RowCount           int64  `json:"row_count"`
+	Sha256             string `json:"sha256"`
+	SizeBytes          int64  `json:"size_bytes"`
+	Status             string `json:"status"`
+	UpdatedAt          int64  `json:"updated_at"`
+}
+
 type ServerRelease struct {
 	Available      bool   `json:"available"`
 	CurrentVersion string `json:"current_version"`
@@ -1090,9 +1119,10 @@ type TokenActivity struct {
 }
 
 type UpdateItemDefinitionRequest struct {
-	ItemCode string  `json:"item_code"`
-	ItemIcon *string `json:"item_icon,omitzero"`
-	ItemName string  `json:"item_name"`
+	ItemCode   string            `json:"item_code"`
+	ItemIcon   *string           `json:"item_icon,omitzero"`
+	ItemName   string            `json:"item_name"`
+	Navigation []NavigationAlias `json:"navigation,omitzero"`
 }
 
 type UpdateViewFilters struct {
@@ -1130,13 +1160,14 @@ type View struct {
 }
 
 type Workspace struct {
-	CreatedAt   int64  `json:"created_at"`
-	ItemCode    string `json:"item_code"`
-	ItemIcon    string `json:"item_icon"`
-	ItemName    string `json:"item_name"`
-	Name        string `json:"name"`
-	Role        string `json:"role"`
-	WorkspaceID string `json:"workspace_id"`
+	CreatedAt   int64             `json:"created_at"`
+	ItemCode    string            `json:"item_code"`
+	ItemIcon    string            `json:"item_icon"`
+	ItemName    string            `json:"item_name"`
+	Name        string            `json:"name"`
+	Navigation  []NavigationAlias `json:"navigation,omitzero"`
+	Role        string            `json:"role"`
+	WorkspaceID string            `json:"workspace_id"`
 }
 
 type WorkspaceMemberRequest struct {
@@ -1300,6 +1331,15 @@ func (c *Client) CreatePage(ctx context.Context, p CreatePageParams) (Page, erro
 	return decode[Page](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", request{body: p.Body})
 }
 
+type CreateServerExportParams struct {
+	Body CreateServerExportRequest
+}
+
+// CreateServerExport 异步导出全部工作区数据
+func (c *Client) CreateServerExport(ctx context.Context, p CreateServerExportParams) (ServerExport, error) {
+	return decode[ServerExport](ctx, c, "POST", "/api/exports", request{body: p.Body})
+}
+
 type CreateUserParams struct {
 	Body CreateUserRequest
 }
@@ -1405,6 +1445,15 @@ func (c *Client) DeletePage(ctx context.Context, p DeletePageParams) error {
 	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}", request{path: map[string]string{"name": p.Name}})
 }
 
+type DeleteServerExportParams struct {
+	ID string
+}
+
+// DeleteServerExport 删除导出包和记录
+func (c *Client) DeleteServerExport(ctx context.Context, p DeleteServerExportParams) error {
+	return noContent(ctx, c, "DELETE", "/api/exports/{id}", request{path: map[string]string{"id": p.ID}})
+}
+
 type DeleteViewParams struct {
 	Key string
 }
@@ -1472,6 +1521,15 @@ type DownloadRunEventParams struct {
 // DownloadRunEvent 下载单条运行事件的完整 JSON
 func (c *Client) DownloadRunEvent(ctx context.Context, p DownloadRunEventParams) (*http.Response, error) {
 	return stream(ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/events/{event_id}", request{path: map[string]string{"id": p.ID, "run_id": p.RunID, "event_id": p.EventID}})
+}
+
+type DownloadServerExportParams struct {
+	ID string
+}
+
+// DownloadServerExport 下载导出 ZIP
+func (c *Client) DownloadServerExport(ctx context.Context, p DownloadServerExportParams) (*http.Response, error) {
+	return stream(ctx, c, "GET", "/api/exports/{id}/download", request{path: map[string]string{"id": p.ID}})
 }
 
 type EditIssueBodyParams struct {
@@ -1719,6 +1777,15 @@ type GetRunParams struct {
 // GetRun 读取 Client 上报的 run
 func (c *Client) GetRun(ctx context.Context, p GetRunParams) (RunDetail, error) {
 	return decode[RunDetail](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}", request{path: map[string]string{"id": p.ID, "run_id": p.RunID}, query: values{"view": optional(p.View)}})
+}
+
+type GetServerExportParams struct {
+	ID string
+}
+
+// GetServerExport 查看导出状态
+func (c *Client) GetServerExport(ctx context.Context, p GetServerExportParams) (ServerExport, error) {
+	return decode[ServerExport](ctx, c, "GET", "/api/exports/{id}", request{path: map[string]string{"id": p.ID}})
 }
 
 type GetServerUpgradeParams struct {
@@ -2017,6 +2084,11 @@ func (c *Client) ListRunPorts(ctx context.Context, p ListRunPortsParams) ([]Devi
 // ListRuntimeDevices 列出可用于配置智能体的设备及执行器，不含设备详情
 func (c *Client) ListRuntimeDevices(ctx context.Context) ([]RuntimeDevice, error) {
 	return decode[[]RuntimeDevice](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes", request{})
+}
+
+// ListServerExports 列出实例数据导出记录
+func (c *Client) ListServerExports(ctx context.Context) ([]ServerExport, error) {
+	return decode[[]ServerExport](ctx, c, "GET", "/api/exports", request{})
 }
 
 type ListServerUpgradesParams struct {
@@ -2586,7 +2658,7 @@ type UpdateItemDefinitionParams struct {
 	Body        UpdateItemDefinitionRequest
 }
 
-// UpdateItemDefinition 修改工作区条目的名称、URL 代码和导航图标
+// UpdateItemDefinition 修改工作区条目定义与导航菜单的名称、路径和图标
 func (c *Client) UpdateItemDefinition(ctx context.Context, p UpdateItemDefinitionParams) (Workspace, error) {
 	return decode[Workspace](ctx, c, "PUT", "/api/v1/namespaces/{workspace_id}/item-definition", request{path: map[string]string{"workspace_id": p.WorkspaceID}, body: p.Body})
 }

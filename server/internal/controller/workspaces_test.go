@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -286,5 +287,74 @@ func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
 	}
 	if status := e.code(token, "GET", "/api/workspaces/default/issue", nil); status != 200 {
 		t.Fatal(status)
+	}
+}
+
+func TestWorkspaceNavigationAliases(t *testing.T) {
+	e := newEnv(t, Config{})
+	_, admin := e.user("menu-admin", agentuse.RoleAdmin)
+	_, member := e.user("menu-member", agentuse.RoleUser)
+	const endpoint = "/api/v1/namespaces/default/item-definition"
+	entries := []agentuse.NavigationAlias{
+		{ID: "explore", Code: "chat", Name: "对话"},
+		{ID: "agents", Code: "team", Name: "助手", Icon: "rocket"},
+		{ID: "devices", Code: "hosts"},
+		{ID: "models", Name: "模型仓库"},
+		{ID: "assets", Icon: "folder"},
+		{ID: "pages", Code: "reports"},
+	}
+	req := agentuse.UpdateItemDefinitionRequest{ItemCode: "ticket", ItemName: "工单", Navigation: &entries}
+	if status := e.code(member, "PUT", endpoint, req); status != 403 {
+		t.Fatal(status)
+	}
+	if status := e.code(admin, "PUT", endpoint, req); status != 200 {
+		t.Fatal(status)
+	}
+	for _, bad := range [][]agentuse.NavigationAlias{
+		{{ID: "settings"}}, {{ID: "issues"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
+		{{ID: "assets", Code: "issue"}}, {{ID: "assets", Code: "ticket"}}, {{ID: "assets", Code: "a/b"}},
+		{{ID: "agents", Icon: "not-an-icon"}}, {{ID: "agents", Name: "bad\nname"}},
+		{{ID: "models"}, {ID: "models"}}, {{ID: "pages", Code: "a"}, {ID: "assets", Code: "a"}},
+	} {
+		invalid := req
+		invalid.Navigation = &bad
+		if status := e.code(admin, "PUT", endpoint, invalid); status != 400 {
+			t.Fatal(bad, status)
+		}
+	}
+	req.Navigation = nil
+	req.ItemCode = "team"
+	if status := e.code(admin, "PUT", endpoint, req); status != 400 {
+		t.Fatal(status)
+	}
+	req.ItemCode = "task"
+	if status := e.code(admin, "PUT", endpoint, req); status != 200 {
+		t.Fatal(status)
+	}
+	list, err := agentuse.New(e.ts.URL, member).ListWorkspaces(context.Background())
+	if err != nil || len(list) != 1 || list[0].ItemCode != "task" || !slices.Equal(list[0].Navigation, entries) {
+		t.Fatal(list, err)
+	}
+	matches := func(path string) bool {
+		r, err := http.NewRequest("GET", e.ts.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.srv.isWorkspaceWebRoute(r)
+	}
+	for _, path := range []string{"/default/agents", "/default/team/help/use", "/default/task", "/default/chat/conversations/123", "/default/reports/detail", "/default/hosts"} {
+		if !matches(path) {
+			t.Fatal(path)
+		}
+	}
+	if matches("/another/team") || matches("/default/ticket") || matches("/default/missing") {
+		t.Fatal("unexpected route")
+	}
+	if status := e.code(admin, "GET", "/api/workspaces/default/team", nil); status != 404 {
+		t.Fatal("web alias leaked into API", status)
+	}
+	req.Navigation = &[]agentuse.NavigationAlias{}
+	if status := e.code(admin, "PUT", endpoint, req); status != 200 || matches("/default/team") || !matches("/default/task") {
+		t.Fatal("reset", status)
 	}
 }

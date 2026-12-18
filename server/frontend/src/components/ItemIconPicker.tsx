@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Search, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
@@ -38,8 +38,8 @@ function moveIconFocus(event: KeyboardEvent<HTMLDivElement>) {
   buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
 }
 
-export function ItemIconPicker({ id, value, disabled, onChange }: {
-  id: string; value: string; disabled: boolean; onChange: (value: string) => void;
+export function ItemIconPicker({ id, value, label, fallback: Fallback, disabled, onChange }: {
+  id: string; value: string; label: string; fallback: LucideIcon; disabled: boolean; onChange: (value: string) => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -58,13 +58,13 @@ export function ItemIconPicker({ id, value, disabled, onChange }: {
     }
     setOpen(next);
   }}>
-    <PopoverTrigger render={<Button id={id} title={value} type="button" variant="outline" className="w-full justify-between" disabled={disabled} />}>
-      <ItemIcon name={value} className="size-5" />
+    <PopoverTrigger render={<Button id={id} aria-label={label} title={label} type="button" variant="outline" className="w-full justify-between" disabled={disabled} />}>
+      {value ? <ItemIcon name={value} className="size-5" /> : <Fallback className="size-5" />}
       <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
     </PopoverTrigger>
     <PopoverContent align="end" side="top" sideOffset={8} collisionPadding={12} initialFocus={searchInput}
       className="max-h-[min(26rem,var(--available-height))] w-[min(36rem,calc(100vw-1.5rem))] gap-2 p-3">
-      <PopoverTitle className="sr-only">{t('workspace.itemIcon')}</PopoverTitle>
+      <PopoverTitle className="sr-only">{label}</PopoverTitle>
       <div className="relative shrink-0">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input ref={searchInput} type="search" value={search} autoComplete="off" spellCheck={false}

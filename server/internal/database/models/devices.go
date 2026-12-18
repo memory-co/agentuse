@@ -1,13 +1,15 @@
 package models
 
 type Device struct {
+	// Unverified registrations have no node. A node can have many registrations.
+	NodeID               *string `gorm:"size:128;index:devices_node_workspace,priority:1"`
 	Metrics              *JSON
 	SN                   string  `gorm:"column:sn;size:128;not null;default:''"`
 	Hostname             string  `gorm:"size:255;not null;default:''"`
 	LocalIP              JSON    `gorm:"not null;default:('[]')"`
 	PublicIPv4           string  `gorm:"column:public_ipv4;size:15;not null;default:''"`
 	PublicIPv6           string  `gorm:"column:public_ipv6;size:45;not null;default:''"`
-	WorkspaceID          string  `gorm:"size:128;not null;default:default;index"`
+	WorkspaceID          string  `gorm:"size:128;not null;default:default;index;index:devices_node_workspace,priority:2"`
 	ClientVersion        string  `gorm:"size:128;not null;default:''"`
 	PublicKeyHash        *string `gorm:"size:64;uniqueIndex:devices_public_key"`
 	CredentialGeneration int64   `gorm:"not null;default:1"`

@@ -1,5 +1,7 @@
 # Cloud-native control plane
 
+> The proposed namespaced [Node](../nodeService/readme.en.md) and [Ingress](../ingressService/readme.en.md) resources use `nodes.agentuse.net` and `ingresses.agentuse.net`. They will derive read-only `metadata.ownerReferences` from business relationships, pinning each identity by `metadata.uid`. Node management mode and placement use `spec.management` and `spec.parentRef` respectively. The API below covers the current release.
+
 Point kubectl directly at AgentUse Server. The browser and CLI operate on the same records. This works without a Kubernetes cluster, CRDs, etcd or a separate gateway.
 
 ## Connect
@@ -74,7 +76,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 
 | Resource | Operations |
 | --- | --- |
-| Namespace | List, get, create, apply, update labels and item definition. Names are immutable. Deletion is disabled |
+| Namespace | List, get, create, apply, update labels, item definition and [menu aliases](../workspaceService/readme.en.md#menu-aliases). Names are immutable. Deletion is disabled |
 | Agent | List, get, create, apply, delete. Reference devices by name and assets by `assets: [{name, version}]` |
 | Device | List, get, create, apply, delete. Configure display name and inventory sharing. The owner can set `private` or `namespace` for each reported harness in `spec.harnesses`. The Client reports status and SN |
 | Item | List, get, create, apply, archive. Set title, body and optionally conversation on creation. Use the binding subresource afterward |

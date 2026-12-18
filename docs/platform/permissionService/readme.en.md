@@ -1,5 +1,7 @@
 ## permissionService · Resource permissions
 
+> The [node](../nodeService/readme.en.md) and [ingress](../ingressService/readme.en.md) proposals separate viewing, harness use, child creation and publication. Enrollment and hosting do not propagate grants. Current rules follow.
+
 Agents, devices, assets, pages and device ports use one `access` list. New resources start with owner access. Share with individual members or the entire namespace. The UI, API and YAML operate on the same grants.
 
 ### 1. Roles

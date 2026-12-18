@@ -1,5 +1,7 @@
 # agentuse-proxy · 设备端口代理
 
+> 设计草案将应用端口归属到[节点服务](../nodeService/readme.md)，用户选择的访问路径由[入口服务](../ingressService/readme.md)管理。本文描述当前设备端口的实现。
+
 [English](readme.en.md)
 
 `agentuse-proxy/` 放在仓库根目录，与 `harnessctl/` 平级，以 Go 构建为同名二进制，由设备侧独立运行。它把设备上显式选定的本地 Web 服务接到 AgentUse Server。设备主动发起出站连接，因此位于 NAT 后面的设备也能提供预览。

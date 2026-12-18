@@ -1,5 +1,7 @@
 # metricService · Metric service
 
+> The [node proposal](../nodeService/readme.en.md) identifies hosts and workloads by node UID. Deduplicate identical samples across Client connections and avoid adding child usage to inclusive host totals. The current implementation follows.
+
 The metric service stores time series from business services. The same PromQL expressions and response format work with the AgentUse database and compatible external stores.
 
 ## Data flow

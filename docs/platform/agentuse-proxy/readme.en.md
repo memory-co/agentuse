@@ -1,5 +1,7 @@
 # agentuse-proxy · Device port proxy
 
+> The [node service](../nodeService/readme.en.md) proposal defines application ports. The [ingress service](../ingressService/readme.en.md) proposal manages the routes users select. This document describes current device ports.
+
 [简体中文](readme.md)
 
 The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go binary runs independently on a registered device. It connects explicitly selected local web services to AgentUse Server. The device initiates the outbound connection, so previews can work behind NAT.

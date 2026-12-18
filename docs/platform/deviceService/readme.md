@@ -1,16 +1,20 @@
-## deviceService · 设备服务
+# deviceService · 设备认证服务
+
+[English](readme.en.md)
+
+设备服务继续负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [`devices.node_id`](../../../server/internal/database/models/devices.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
 
 **设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
 
-### 1. 从登记到执行
+## 1. 从登记到执行
 
-[![同一个 Client 以两个设备身份接入同一 Server 的两个工作区。注册凭据和连接各自独立，本机 Harness 和执行容量由 Client 管理。](./topology.svg)](./topology.svg)
+[![同一个 Client 以两个设备身份接入同一 Server 的两个工作区。注册凭据和连接各自独立，本机 Harness 和执行容量由 Client 管理。](./connections.svg)](./connections.svg)
 
 1. **登记。** 用户在目标工作区创建设备。Server 保存工作区、所有者和公钥指纹，在创建或重置时返回含 Ed25519 私钥的注册命令。设备列表不返回私钥。
 2. **连接。** Client 导入私钥，主动连接 `/api/client/ws`，证明持有私钥并取得设备证书。Server 从设备身份确定工作区。认证后，Client 上报版本、能力和本机检测到的 Harness，并用心跳报告执行容量。
 3. **执行。** 会话消息固定目标 Agent 的版本、设备和 Harness。Server 通过对应设备的连接投递，Client 调用本机 Harness 并上报事件和结果。设备证书用于连接身份，读取执行上下文、附件等业务数据使用限于本次输入或 Run 的短期票据。[消息如何派发与记录 Run](../runService/readme.md)
 
-### 2. 设备信息与执行器使用范围
+## 2. 设备信息与执行器使用范围
 
 **设备信息权限**控制谁能看到设备详情、网络地址和监控数据。编辑者还可修改设备名称。设备登记人和空间管理员可以管理设备信息权限、重置凭据、升级和删除设备。
 
@@ -64,7 +68,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 已受理的活动 Run 可在当前执行设备上开启私有临时端口，要求会话所有者与设备登记人一致。父会话协调者能查看、关闭自己创建的直接子会话所开的端口。Server 同时记录实际操作的 Run 和端口所属的父子会话。详见[端口生命周期](../agentuse-proxy/readme.md)。
 
-### 3. 服务端身份与设备凭据
+## 3. 服务端身份与设备凭据
 
 **设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
 
@@ -72,9 +76,9 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
 
-本次大版本升级需要空库。新库中的设备需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
+从受支持的旧版本应用迁移 `0012_node_details` 时，原有登记、证书和凭据代次继续有效，无需清库或重新登记。只有另建空库时才需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
 
-### 4. 数据库表
+## 4. 数据库表
 
 以下是 v4 中的核心表。点击表名可查看 Go 定义。
 
@@ -87,7 +91,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
 
-### 5. 接口
+## 5. 接口
 
 列表支持通过 `filters` 按状态、登记人和使用范围组合筛选。设备详情沿用列表的读取权限。成员可以查看获授权的设备。[保存视图](../viewService/readme.md)
 
@@ -113,7 +117,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 设备通道使用 `GET /api/client/ws` 升级为 WebSocket，协议为 `agentuse-client/3`。首次注册、认证连接、证书续签和执行上报均走这个通道。[安全通道与执行授权](../../../designs/v3/client-server-security.md)
 
-### 相关文档
+## 相关文档
 
 - [设备功能帮助](../../server/devices/schema/readme.md) · [Client 接入步骤](../../client/cli.md#接入-server)
 - [工作空间服务](../workspaceService/readme.md) · [历史设计 · 设备](../../../designs/v3/server-device.md)

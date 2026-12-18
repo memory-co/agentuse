@@ -1,5 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { FileArchive, RotateCcw, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
@@ -12,14 +12,16 @@ import { platformDocs } from '@/help/platform';
 import { NavigationSettings } from '@/pages/NavigationSettings';
 import { Harnesses } from '@/pages/Harnesses';
 import { AddMember, Users } from '@/pages/Users';
+import { Exports } from '@/pages/Exports';
 import { Upgrades } from '@/pages/Upgrades';
-import { useUpdateItemDefinition, type ItemDefinition, type Workspace } from '@/services/workspaces';
+import { useUpdateItemDefinition, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
-import { defaultItemCode, defaultItemName, workspaceHref } from '@/lib/workspace';
-import { locales, setLocale, useLocale, useT } from '@/lib/i18n';
-import { itemIconName } from '@/lib/item-icons';
+import { defaultItemCode, defaultItemName, webSegment, workspaceHref } from '@/lib/workspace';
+import { t as defaultLabel, locales, setLocale, useLocale, useT } from '@/lib/i18n';
+import { destinations, type NavigationEntry } from '@/lib/navigation';
+import { defaultItemIcon } from '@/lib/item-icons';
 
-export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'exports' | 'design';
 
 type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
 
@@ -36,7 +38,10 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
     ] },
     { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
-      ...(instanceAdmin ? [{ id: 'server' as const, label: t('nav.upgrades'), icon: ArrowUpCircle }] : []),
+      ...(instanceAdmin ? [
+        { id: 'server' as const, label: t('nav.upgrades'), icon: ArrowUpCircle },
+        { id: 'exports' as const, label: t('nav.exports'), icon: FileArchive },
+      ] : []),
       { id: 'design', label: t('platform.designDocs'), icon: BookOpen },
     ] },
   ];
@@ -77,7 +82,8 @@ function SettingsHeader({ title, icon: Icon, leading, action }: {
 function PlatformDesignDocs({ topicID }: { topicID?: string }) {
   const t = useT();
   const topics = platformDocs[useLocale()];
-  const active = topics.find(topic => topic.id === (topicID === 'issue' ? 'item' : topicID)) ?? topics[0];
+  const id = topicID === 'issue' ? 'item' : topicID === 'instance' ? 'node' : topicID;
+  const active = topics.find(topic => topic.id === id) ?? topics[0];
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     <WorkspaceSidebar className="p-3 pt-4">{close =>
@@ -105,6 +111,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   const isMembers = active.id === 'members';
   const content = active.id === 'harnesses' ? <Harnesses canManage={workspace.role === 'admin'} />
     : active.id === 'members' ? <Users me={me} />
+    : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
     : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} canEdit={me.role === 'admin'} />
@@ -155,60 +162,96 @@ function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdi
         </div>
       </dl>
     </section>
-    <ItemDefinitionForm workspace={workspace} canEdit={canEdit} />
+    <MenuAliasesForm workspace={workspace} canEdit={canEdit} />
   </div>;
 }
 
-function ItemDefinitionForm({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
+type MenuID = NavigationEntry['id'];
+type MenuFields = { name: string; code: string; icon: string };
+const emptyMenu = { name: '', code: '', icon: '' };
+
+function menuFields(workspace: Workspace, id: MenuID): MenuFields {
+  if (id === 'issues') return {
+    name: workspace.item_name === defaultItemName ? '' : workspace.item_name,
+    code: workspace.item_code === defaultItemCode ? '' : workspace.item_code,
+    icon: workspace.item_icon === defaultItemIcon ? '' : workspace.item_icon,
+  };
+  const entry = workspace.navigation?.find(alias => alias.id === id);
+  return { name: entry?.name ?? '', code: entry?.code ?? '', icon: entry?.icon ?? '' };
+}
+
+function MenuAliasesForm({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
   const update = useUpdateItemDefinition(workspace.workspace_id);
-  const fieldID = useId();
-  const [draft, setDraft] = useState<Required<ItemDefinition>>();
-  const current = {
-    item_code: workspace.item_code || defaultItemCode,
-    item_name: workspace.item_name || defaultItemName,
-    item_icon: itemIconName(workspace.item_icon),
-  };
-  const values = draft ?? current;
-  const name = values.item_name.trim();
-  const validCode = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(values.item_code);
-  const changed = values.item_code !== current.item_code || name !== current.item_name || values.item_icon !== current.item_icon;
+  const [draft, setDraft] = useState<Partial<Record<MenuID, MenuFields>>>({});
   const editable = canEdit && !update.isPending;
-  return <form className="grid gap-3" onSubmit={event => {
+  const rows = destinations.map(entry => {
+    const current = menuFields(workspace, entry.id);
+    const fields = draft[entry.id] ?? current;
+    const code = fields.code === webSegment(entry.id) ? '' : fields.code;
+    const name = fields.name.trim();
+    const changed = code !== current.code || name !== current.name || fields.icon !== current.icon;
+    return { ...entry, fields, changed, alias: { name, code, icon: fields.icon } };
+  });
+  const changed = rows.some(row => row.changed);
+  const invalid = rows.filter(({ id, alias: { code } }) => code && (
+    !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(code) ||
+    rows.some(other => other.id !== id && (other.alias.code === code || webSegment(other.id) === code))
+  ));
+
+  return <form className="grid min-w-0 gap-3" onSubmit={event => {
     event.preventDefault();
-    if (editable && changed && name && validCode) {
-      update.mutate({ ...values, item_name: name }, { onSuccess: () => setDraft(undefined) });
-    }
+    if (!editable || !changed || invalid.length) return;
+    const item = rows.find(row => row.id === 'issues')!.alias;
+    update.mutate({
+      item_name: item.name || defaultItemName, item_code: item.code || defaultItemCode,
+      item_icon: item.icon || defaultItemIcon,
+      navigation: rows.flatMap(({ id, alias }) => id !== 'issues' && (alias.name || alias.code || alias.icon)
+        ? [{ id, ...alias }] : []),
+    }, { onSuccess: () => setDraft({}) });
   }}>
-    <h2>{t('workspace.itemDefinition')}</h2>
-    <div className={settingsCard}>
-      <div className={settingsRow}>
-        <label htmlFor={`${fieldID}-name`}>{t('workspace.itemName')}</label>
-        <Input id={`${fieldID}-name`} required maxLength={40} value={values.item_name} readOnly={!editable}
-          onChange={event => setDraft({ ...values, item_name: event.target.value })} />
-      </div>
-      <div className={settingsRow}>
-        <div className="space-y-1">
-          <label htmlFor={`${fieldID}-code`}>{t('workspace.itemCode')}</label>
-          <p id={`${fieldID}-hint`} className="text-muted-foreground">{t('workspace.itemCodeHint')}</p>
-        </div>
-        <div className="grid min-w-0 gap-1.5">
-          <Input id={`${fieldID}-code`} aria-describedby={`${fieldID}-hint`} required maxLength={32}
-            autoCapitalize="none" spellCheck={false} value={values.item_code} readOnly={!editable}
-            onChange={event => setDraft({ ...values, item_code: event.target.value })} />
-          <code className="w-fit max-w-full break-all rounded-md bg-muted px-2 py-1 text-muted-foreground @lg:justify-self-end">/{workspace.workspace_id}/{values.item_code}</code>
-        </div>
-      </div>
-      <div className={settingsRow}>
-        <label htmlFor={`${fieldID}-icon`}>{t('workspace.itemIcon')}</label>
-        <ItemIconPicker id={`${fieldID}-icon`} value={values.item_icon} disabled={!editable}
-          onChange={item_icon => setDraft({ ...values, item_icon })} />
-      </div>
+    <div className="space-y-1">
+      <h2>{t('workspace.menuAliases')}</h2>
+      <p className="text-muted-foreground">{t('workspace.menuHint')}</p>
     </div>
+    <div className={settingsCard}>
+      <div aria-hidden="true" className="hidden items-center gap-3 px-4 py-2.5 text-muted-foreground @lg:grid @lg:grid-cols-[6rem_4rem_1fr_1fr_2rem]">
+        <span /><span>{t('workspace.menuIcon')}</span><span>{t('workspace.menuName')}</span><span>{t('workspace.menuCode')}</span>
+      </div>
+      {rows.map(row => {
+        const { id, fields } = row;
+        const label = defaultLabel(row.label);
+        const reset = label + ' · ' + t('workspace.menuReset');
+        const set = (patch: Partial<MenuFields>) => setDraft({ ...draft, [id]: { ...fields, ...patch } });
+        return <div key={id} className="grid grid-cols-[minmax(0,1fr)_4rem_auto] items-center gap-2 px-4 py-3 @lg:grid-cols-[6rem_4rem_minmax(0,1fr)_minmax(0,1fr)_2rem] @lg:gap-3">
+          <label htmlFor={`nav-${id}-name`}>{label}</label>
+          <ItemIconPicker id={`nav-${id}-icon`} value={fields.icon} fallback={row.icon}
+            label={label + ' · ' + t('workspace.menuIcon')} disabled={!editable} onChange={icon => set({ icon })} />
+          <label className="col-span-full row-start-2 flex min-w-0 items-center @lg:col-auto @lg:row-auto">
+            <span className="w-20 shrink-0 text-muted-foreground @lg:hidden">{t('workspace.menuName')}</span>
+            <Input id={`nav-${id}-name`} aria-label={label + ' · ' + t('workspace.menuName')}
+              placeholder={label} maxLength={40} readOnly={!editable}
+              value={fields.name} onChange={event => set({ name: event.target.value })} />
+          </label>
+          <label className="col-span-full row-start-3 flex min-w-0 items-center @lg:col-auto @lg:row-auto">
+            <span className="w-20 shrink-0 text-muted-foreground @lg:hidden">{t('workspace.menuCode')}</span>
+            <Input id={`nav-${id}-code`} className="font-mono"
+              aria-label={label + ' · ' + t('workspace.menuCode')} placeholder={webSegment(id)} maxLength={32}
+              aria-invalid={invalid.includes(row)} title={`/${workspace.workspace_id}/${fields.code || webSegment(id)}`}
+              autoCapitalize="none" spellCheck={false} readOnly={!editable}
+              value={fields.code} onChange={event => set({ code: event.target.value })} />
+          </label>
+          {canEdit && <Button type="button" size="icon" variant="ghost" className="size-8 text-muted-foreground"
+            aria-label={reset} title={reset} disabled={!editable || !(fields.name || fields.code || fields.icon)}
+            onClick={() => set(emptyMenu)}><RotateCcw /></Button>}
+        </div>;
+      })}
+    </div>
+    {!!invalid.length && <p role="alert" className="text-destructive">{t('workspace.menuInvalid')}</p>}
     {update.isError && <ErrorState error={update.error} />}
     {canEdit && <div className="flex items-center justify-end gap-3">
-      {update.isSuccess && !changed && <p role="status" className="text-muted-foreground">{t('workspace.itemSaved')}</p>}
-      <Button size="sm" type="submit" disabled={!editable || !changed || !name || !validCode}>{t('common.save')}</Button>
+      {update.isSuccess && !changed && <p role="status" className="text-muted-foreground">{t('workspace.menuSaved')}</p>}
+      <Button size="sm" type="submit" disabled={!editable || !changed || !!invalid.length}>{t('common.save')}</Button>
     </div>}
   </form>;
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { Box, PanelsTopLeft, Cpu, createLucideIcon, ListChecks, MonitorSmartphone, Orbit } from 'lucide-react';
-import { defaultItemIcon, navigationItemIcon } from '@/lib/item-icons';
+import type { Workspace } from '@/services/workspaces';
+import { navigationItemIcon } from '@/lib/item-icons';
 
 export const AgentIcon = createLucideIcon('Agent', [
   ['circle', { cx: '12', cy: '12', r: '9', key: 'outline' }],
@@ -20,12 +21,15 @@ export const destinations = [
 export type NavigationEntry = typeof destinations[number];
 export type NavigationSurface = 'mobile' | 'desktop';
 
-export const ItemNavigationIconContext = createContext(defaultItemIcon);
+export const NavigationContext = createContext<Workspace | undefined>(undefined);
 
 export function useDestinations(): NavigationEntry[] {
-  const name = useContext(ItemNavigationIconContext);
-  const icon = useMemo(() => navigationItemIcon(name), [name]);
-  return destinations.map(entry => entry.id === 'issues' ? { ...entry, icon } : entry);
+  const workspace = useContext(NavigationContext);
+  return useMemo(() => destinations.map(entry => {
+    const icon = entry.id === 'issues' ? workspace?.item_icon
+      : workspace?.navigation?.find(alias => alias.id === entry.id)?.icon;
+    return icon ? { ...entry, icon: navigationItemIcon(icon) } : entry;
+  }), [workspace]);
 }
 
 export function orderedNavigation(surface: NavigationSurface, available: NavigationEntry[], items?: string[]) {

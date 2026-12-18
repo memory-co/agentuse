@@ -62,6 +62,22 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0009_server_exports", Migrate: func(db *gorm.DB) error {
+			if db.Migrator().HasTable(&models.ServerExport{}) {
+				return nil
+			}
+			return db.Migrator().CreateTable(&models.ServerExport{})
+		}},
+		{ID: "0010_workspace_navigation", Migrate: func(db *gorm.DB) error {
+			m := db.Migrator()
+			if m.HasColumn(&models.Workspace{}, "Navigation") {
+				return nil
+			}
+			return m.AddColumn(&models.Workspace{}, "Navigation")
+		}},
+		{ID: "0011_nodes_ingresses", Migrate: migrateNodes},
+		{ID: "0012_node_details", Migrate: inlineNodeDetails},
+        {ID: "0013_operations", Migrate: migrateOperations},
 	}
 }
 

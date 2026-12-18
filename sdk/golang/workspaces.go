@@ -6,14 +6,22 @@ import (
 	"net/url"
 )
 
+type NavigationAlias struct {
+	ID   string `json:"id" enum:"explore,agents,devices,models,assets,pages"`
+	Name string `json:"name,omitempty" maxLength:"40"`
+	Code string `json:"code,omitempty" maxLength:"32"`
+	Icon string `json:"icon,omitempty" maxLength:"64"`
+}
+
 type Workspace struct {
-	ID        string `json:"workspace_id"`
-	Name      string `json:"name"`
-	Role      string `json:"role" enum:"admin,user"`
-	ItemCode  string `json:"item_code"`
-	ItemName  string `json:"item_name"`
-	ItemIcon  string `json:"item_icon" maxLength:"64"`
-	CreatedAt int64  `json:"created_at"`
+	Navigation []NavigationAlias `json:"navigation,omitempty"`
+	ID         string            `json:"workspace_id"`
+	Name       string            `json:"name"`
+	Role       string            `json:"role" enum:"admin,user"`
+	ItemCode   string            `json:"item_code"`
+	ItemName   string            `json:"item_name"`
+	ItemIcon   string            `json:"item_icon" maxLength:"64"`
+	CreatedAt  int64             `json:"created_at"`
 }
 
 type CreateWorkspaceRequest struct {
@@ -21,9 +29,11 @@ type CreateWorkspaceRequest struct {
 }
 
 type UpdateItemDefinitionRequest struct {
-	ItemCode string `json:"item_code" maxLength:"32"`
-	ItemName string `json:"item_name" maxLength:"40"`
-	ItemIcon string `json:"item_icon,omitempty" maxLength:"64"`
+	// Omit to preserve existing overrides. An empty array restores the defaults.
+	Navigation *[]NavigationAlias `json:"navigation,omitempty"`
+	ItemCode   string             `json:"item_code" maxLength:"32"`
+	ItemName   string             `json:"item_name" maxLength:"40"`
+	ItemIcon   string             `json:"item_icon,omitempty" maxLength:"64"`
 }
 
 type WorkspaceMemberRequest struct {

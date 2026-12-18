@@ -1,5 +1,7 @@
 ## agentService · Agent service
 
+> The [node proposal](../nodeService/readme.en.md) selects Node + Harness for managers and executors. Dispatch resolves a workspace Client connection. Historical versions retain their execution identities. The current behavior follows.
+
 Users can address an Agent by the same `@ID` as its instructions, assets, or execution device change. The Agent service keeps a stable identity and a snapshot of each published configuration. New conversation bindings use the current configuration. Past executions retain the version they used.
 
 ### 1. Identity and versions

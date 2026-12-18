@@ -170,6 +170,7 @@ class Runtime:
         self.queued = collections.deque()
         self.requests = {}
         self.deferred = []
+        self.deferred_items = set()
         self.interrupt_deadline = None
         self.pending = {}
         self.counter = 0
@@ -209,6 +210,12 @@ class Runtime:
         slot['buffer'] += text
         slot['dirty'] = True
         self.log('text.delta', data_text=text, message_id=slot['id'])
+
+    def mark_deferred_item(self, key):
+        # A streamed question belongs to the decision, not the final message list.
+        self.deferred_items.add((self.turn, key))
+        if self.messages.pop(key, None) is not None:
+            self.message_order.remove(key)
 
     def message_slot(self, key):
         if key not in self.messages:
@@ -291,6 +298,10 @@ class Runtime:
         write_json(self.directory / 'native.json', dict(resume=self.thread))
         self.log('session.ready', native=native)
 
+    def can_defer_question(self):
+        return (os.getenv('HARNESSCTL_DEFER_QUESTIONS') == '1'
+                and not self.cancelling and not self.requests and self.thread and self.thread != 'pending')
+
     def open_request(self, native, kind, message, questions=None):
         if self.cancelling:
             self.backend.decline(self, native)
@@ -305,8 +316,7 @@ class Runtime:
             public['questions'] = questions
         # Only a Server that can persist and resume questions opts in.
         # Never convert a pending tool authorization into a later user message.
-        if (kind == 'question' and os.getenv('HARNESSCTL_DEFER_QUESTIONS') == '1'
-                and not self.requests and self.thread and self.thread != 'pending'):
+        if kind == 'question' and self.can_defer_question():
             question = dict(type='request', ts=timestamp(), **public)
             validate_event(question)
             self.deferred.append(question)
@@ -411,6 +421,7 @@ class Runtime:
     def begin_work(self, item):
         self.work_inputs = [item]
         self.active_run_id = item['run_id']
+        self.deferred_items.clear()
         self.work_model = None
         self.messages = {}
         self.message_order = []

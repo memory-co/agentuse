@@ -150,7 +150,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			}
 		}
 		for _, credentials := range access.security {
-			if _, ok := credentials["bearerAuth"]; ok && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/harnesses/") && !strings.HasPrefix(path, "/api/devices/{id}/ports") && !strings.HasPrefix(path, "/api/deviceports") {
+			if _, ok := credentials["bearerAuth"]; ok && tag != "export" && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/harnesses/") && !strings.HasPrefix(path, "/api/devices/{id}/ports") && !strings.HasPrefix(path, "/api/deviceports") {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: actAsHeader, In: "header", Description: "仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。", Schema: &huma.Schema{Type: "string"}})
 				break
 			}
@@ -251,6 +251,12 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("POST", "/api/logout", "logout", "清除登录 cookie", "auth", public, nil, nil, 204, s.handleLogout)
 	bind("GET", "/api/browser/ws", "browser-notifications", "Browser change notifications over WebSocket; fetch data through HTTP APIs", "browser", apiAccess{security: config.Security}, nil, nil, 101, s.handleBrowserWS, query("as", "Acting user ID; administrators only. Authentication uses the login cookie."))
 	bind("GET", "/api/me", "get-current-user", "读取当前用户", "auth", user, nil, agentuse.User{}, 200, s.handleMe)
+	bind("GET", "/api/exports", "list-server-exports", "列出实例数据导出记录", "export", admin, nil, []agentuse.ServerExport{}, 200, s.handleListExports)
+	bind("POST", "/api/exports", "create-server-export", "异步导出全部工作区数据", "export", admin, agentuse.CreateServerExportRequest{}, agentuse.ServerExport{}, 202, s.handleCreateExport)
+	bind("GET", "/api/exports/{id}", "get-server-export", "查看导出状态", "export", admin, nil, agentuse.ServerExport{}, 200, s.handleGetExport)
+	bind("DELETE", "/api/exports/{id}", "delete-server-export", "删除导出包和记录", "export", admin, nil, nil, 204, s.handleDeleteExport)
+	binaryResponse(bind("GET", "/api/exports/{id}/download", "download-server-export", "下载导出 ZIP", "export", admin, nil, nil, 200, s.handleDownloadExport), "application/zip")
+
 	bind("GET", "/api/upgrades", "list-server-upgrades", "查看 Server 版本、当前升级及历史记录", "upgrade", admin, nil, agentuse.ServerUpgradeState{}, 200, s.handleUpgradeState, query("cursor", "上一页的 next_cursor"), query("limit", "每页记录数，1–100，默认 20", positiveInteger))
 	bind("GET", "/api/upgrades/latest", "latest-server-release", "查询 GitHub 最新正式版本", "upgrade", admin, nil, agentuse.ServerRelease{}, 200, s.handleLatestUpgrade)
 	bind("GET", "/api/upgrades/{id}", "get-server-upgrade", "查看异步升级进度和结果", "upgrade", admin, nil, agentuse.ServerUpgrade{}, 200, s.handleGetUpgrade)
@@ -499,7 +505,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	bind("GET", "/api/workspaces", "list-workspaces", "列出账号加入的工作区", "workspace", user, nil, []agentuse.Workspace{}, 200, s.handleListWorkspaces)
 	bind("POST", "/api/workspaces", "create-workspace", "创建工作区", "workspace", admin, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 201, s.handleCreateWorkspace)
-	bind("PUT", "/api/workspaces/{workspace_id}/item-definition", "update-item-definition", "修改工作区条目的名称、URL 代码和导航图标", "workspace", apiAccess{security: config.Security}, agentuse.UpdateItemDefinitionRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleUpdateItemDefinition)))
+	bind("PUT", "/api/workspaces/{workspace_id}/item-definition", "update-item-definition", "修改工作区条目定义与导航菜单的名称、路径和图标", "workspace", apiAccess{security: config.Security}, agentuse.UpdateItemDefinitionRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleUpdateItemDefinition)))
 	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	return api.OpenAPI()

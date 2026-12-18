@@ -1,5 +1,7 @@
 # 云原生操作平面
 
+> 拟新增工作区级 [Node](../nodeService/readme.md) 和 [Ingress](../ingressService/readme.md)，资源名分别为 `nodes.agentuse.net` 和 `ingresses.agentuse.net`。设计中，两者通过 `metadata.ownerReferences` 只读展示从业务关系推导的直接所有者，通过 `metadata.uid` 固定资源身份。节点管理方式和运行宿主分别使用 `spec.management`、`spec.parentRef`。下文列出现有 API。
+
 AgentUse Server 可以直接作为 `kubectl` 的服务地址。管理员可以查询设备、用 YAML 管理智能体和条目，再回到网页查看同一份数据。无需安装 Kubernetes 集群、CRD、etcd 或额外的代理。
 
 ## 连接自己的 Server
@@ -74,7 +76,7 @@ kubectl get agent assistant -o yaml
 
 | 资源 | 支持的操作 |
 | --- | --- |
-| Namespace | 查询、创建、Apply、修改标签和条目定义。名称固定，不支持删除 |
+| Namespace | 查询、创建、Apply、修改标签、条目定义和[菜单别名](../workspaceService/readme.md#菜单别名)。名称固定，不支持删除 |
 | Agent | 查询、创建、Apply、删除。运行时引用设备名和框架，资产绑定使用 `assets: [{name, version}]` |
 | Device | 查询、创建、Apply、删除。配置名称和设备信息权限。登记人可在 `spec.harnesses` 按执行器名称指定 `private` 或 `namespace`。设备状态和 SN 由 Client 上报 |
 | Item | 查询、创建、Apply、归档。配置 `title`、`body`，创建时可指定 `conversation`。已有会话的绑定由子资源管理 |

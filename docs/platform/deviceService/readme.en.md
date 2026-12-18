@@ -1,16 +1,20 @@
-## deviceService · Device service
+# deviceService · Device authentication service
+
+[简体中文](readme.md)
+
+Device service retains enrollment, certificate issuance and revocation, control channel authentication, heartbeat and harness reporting. [Node service](../nodeService/readme.en.md) manages compute resources and placement. It links existing Devices via [`devices.node_id`](../../../server/internal/database/models/devices.go), preserving device IDs, credential generations and harness permissions. Reset affects only that registration. See [Ingress service](../ingressService/readme.en.md) for the proposed publication design.
 
 **A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
 
-### 1. From registration to execution
+## 1. From registration to execution
 
-[![One Client connects to two workspaces on the same server through distinct devices, credentials, and WebSocket connections. The Client manages local harnesses and execution capacity.](./topology.en.svg)](./topology.en.svg)
+[![One Client connects to two workspaces on the same server through distinct devices, credentials, and WebSocket connections. The Client manages local harnesses and execution capacity.](./connections.en.svg)](./connections.en.svg)
 
 1. **Provision.** A user creates a device in the target workspace. The server saves its workspace, owner, and public-key fingerprint. The registration command returned on creation or reset contains the Ed25519 private key. Device lists omit the key.
 2. **Connect.** The Client imports the key, initiates `/api/client/ws`, and proves possession to get a device certificate. The server derives the workspace from the device identity. Once authenticated, the Client reports its version, capabilities, and locally detected harnesses. Heartbeats report execution capacity.
 3. **Execute.** A conversation message pins its target Agent version, device, and harness. The server dispatches over that device's connection, and the Client calls the local harness and reports events and results. The device certificate authenticates the connection. Short-lived input or Run credentials authorize business HTTP calls such as reading context and attachments. [How dispatch and Run recording work](../runService/readme.en.md)
 
-### 2. Connection, availability and harness access
+## 2. Connection, availability and harness access
 
 A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
 
@@ -62,7 +66,7 @@ Publishing an agent, submitting work and dispatching queued messages all check t
 
 An accepted Run may also open private previews on its execution device if the conversation owner owns that device. An agent coordinating a parent conversation can list and close previews from direct children it created. Server records both the acting Run and the target conversation pair. See [preview lifecycle](../agentuse-proxy/readme.en.md).
 
-### 3. Server identity and device credentials
+## 3. Server identity and device credentials
 
 **Devices trust the Server's CA.** At enrollment, the Client checks the CA fingerprint from its registration command and saves the trust root. On reconnect, it checks `ServerID` and verifies the transport certificate signed by that CA. The Server checks the device certificate against the recorded device ID, public-key fingerprint, credential generation, validity, and revocation status. After enrollment, the Client holds its own private key. [Enrollment and authentication](../../../designs/v3/client-server-security.md)
 
@@ -70,9 +74,9 @@ The configuration service stores the instance's device CA, transport identity, a
 
 On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
 
-This major release requires an empty database. Enroll devices again in the new database. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
+Migration `0012_node_details` preserves registrations, certificates and credential generations on supported databases. A separate empty database requires fresh enrollments. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
 
-### 4. Database tables
+## 4. Database tables
 
 These are the core v4 tables. Each table name links to its Go definition.
 
@@ -85,7 +89,7 @@ These are the core v4 tables. Each table name links to its Go definition.
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
 
-### 5. APIs
+## 5. APIs
 
 The list accepts grouped `filters` on status, owner and sharing. Details use the same read permissions, including for shared devices. [Saved views](../viewService/readme.en.md)
 
@@ -111,7 +115,7 @@ Read status and harnesses at `GET /devices/{name}/status` and `GET /devices/{nam
 
 The device channel upgrades `GET /api/client/ws` to WebSocket and uses `agentuse-client/3`. First registration, authenticated connections, certificate renewal, and execution reporting use this channel. [Secure channel and run access](../../../designs/v3/client-server-security.md)
 
-### Related docs
+## Related docs
 
 - [Device help](../../server/devices/schema/readme.en.md) · [Client setup](../../client/cli.md#接入-server)
 - [Workspace service](../workspaceService/readme.en.md) · [Historical design · Devices](../../../designs/v3/server-device.md)

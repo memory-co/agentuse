@@ -69,7 +69,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			if name != "" && name != v.ID {
 				continue
 			}
-			add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "itemName": v.ItemName, "itemCode": v.ItemCode, "itemIcon": v.ItemIcon}, kube.Map{"role": v.Role, "phase": "Active"}, v.Name, v.Role).Managed = v.Role == sdk.RoleAdmin
+			add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "itemName": v.ItemName, "itemCode": v.ItemCode, "itemIcon": v.ItemIcon, "navigation": v.Navigation}, kube.Map{"role": v.Role, "phase": "Active"}, v.Name, v.Role).Managed = v.Role == sdk.RoleAdmin
 		}
 	case "agents":
 		var list []sdk.Agent

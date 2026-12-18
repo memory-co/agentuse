@@ -18,27 +18,7 @@ func createInitialSchema(db *gorm.DB) error {
 	if db.Dialector.Name() == "mysql" {
 		schema = schema.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 	}
-	if err := schema.Migrator().CreateTable(
-		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{},
-		&models.Setting{}, &models.ServerUpgrade{}, &models.TransactionLock{},
-		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
-
-		&models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
-		&models.DevicePort{}, &models.DevicePortEvent{}, &models.Harness{}, &models.HarnessVersion{},
-		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
-
-		&models.Conversation{}, &models.ConversationMember{}, &models.ConversationAgentBinding{},
-		&models.ConversationRound{}, &models.ConversationRunDelegation{}, &models.Message{},
-		&models.Inbox{}, &models.InboxNotification{},
-		&models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.Decision{}, &models.RunControl{},
-
-		&models.File{}, &models.FileUse{}, &models.RunFileOutput{}, &models.Asset{},
-		&models.Page{}, &models.PageAsset{}, &models.PagePublication{},
-		&models.MetricSeries{}, &models.MetricSample{},
-
-		&models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{},
-		&models.ItemRelation{}, &models.ItemFollower{}, &models.ItemTag{}, &models.ItemTagAssignment{},
-	); err != nil {
+	if err := schema.Migrator().CreateTable(append(DataModels(), &models.TransactionLock{})...); err != nil {
 		return err
 	}
 
@@ -58,4 +38,30 @@ func createInitialSchema(db *gorm.DB) error {
 		return err
 	}
 	return db.Create(&models.TransactionLock{ID: 1}).Error
+}
+
+// DataModels is the application table allowlist shared by the baseline and
+// data export. Never enumerate unrelated tables in a shared database.
+func DataModels() []any {
+	return append([]any{
+		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{},
+		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
+		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
+
+		&models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
+		&models.DevicePort{}, &models.DevicePortEvent{}, &models.Harness{}, &models.HarnessVersion{},
+		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
+
+		&models.Conversation{}, &models.ConversationVoiceCall{}, &models.ConversationMember{}, &models.ConversationAgentBinding{},
+		&models.ConversationRound{}, &models.ConversationRunDelegation{}, &models.Message{},
+		&models.Inbox{}, &models.InboxNotification{},
+		&models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.Decision{}, &models.RunControl{},
+
+		&models.File{}, &models.FileUse{}, &models.RunFileOutput{}, &models.Asset{},
+		&models.Page{}, &models.PageAsset{}, &models.PagePublication{},
+		&models.MetricSeries{}, &models.MetricSample{},
+
+		&models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{},
+		&models.ItemRelation{}, &models.ItemFollower{}, &models.ItemTag{}, &models.ItemTagAssignment{},
+	}, nodeModels()...)
 }

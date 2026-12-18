@@ -212,3 +212,15 @@ func (s *Service) scanArchive(ctx context.Context, db *gorm.DB, r models.Run, q 
 	}
 	return nil
 }
+
+// WalkArchivedEvents restores the database columns of events moved to file
+// storage. The caller supplies the run as it appeared in its own snapshot.
+func (s *Service) WalkArchivedEvents(ctx context.Context, r models.Run, visit func(models.RunEvent) error) error {
+	var writeErr error
+	err := s.scanArchive(ctx, s.DB, r, archiveQuery{}, func(e archivedEvent) {
+		if writeErr == nil {
+			writeErr = visit(models.RunEvent{WorkspaceID: r.WorkspaceID, ID: e.ID, ConversationID: r.ConversationID, SessionID: r.SessionID, RunID: r.ID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, DeviceID: r.DeviceID, EventSeq: e.EventSeq, MessageID: e.MessageID, Kind: e.Kind, Payload: models.Text(e.Payload), CreatedAt: e.CreatedAt})
+		}
+	})
+	return errors.Join(err, writeErr)
+}

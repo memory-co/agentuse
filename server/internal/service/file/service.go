@@ -44,6 +44,14 @@ func Key(namespace, name string) (string, error) {
 	return namespace + "/" + name, nil
 }
 func (s *Service) Put(ctx context.Context, namespace, name string, source io.Reader, exclusive bool) error {
+	return s.PutGenerated(ctx, namespace, name, exclusive, func(w io.Writer) error {
+		_, err := io.Copy(w, source)
+		return err
+	})
+}
+
+// PutGenerated publishes only after the writer has completed successfully.
+func (s *Service) PutGenerated(ctx context.Context, namespace, name string, exclusive bool, write func(io.Writer) error) error {
 	key, err := Key(namespace, name)
 	if err != nil {
 		return err
@@ -55,7 +63,10 @@ func (s *Service) Put(ctx context.Context, namespace, name string, source io.Rea
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	size, err := io.Copy(file, source)
+	if err = write(file); err != nil {
+		return err
+	}
+	size, err := file.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return err
 	}

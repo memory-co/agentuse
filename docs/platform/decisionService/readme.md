@@ -26,7 +26,7 @@ Claude Code 的 [AskUserQuestion 适配器](../../../harnessctl/harness/claudeco
 
 权限审批使用 `kind=permission`，答案为 `{"answer":"allow"}` 或 `{"answer":"deny"}`。拒绝也是一次有效决策。一个 Run 可以同时发出多个不同的 `request_id`，每个请求独立处理。
 
-Client 的[执行提示词](../../../client/internal/service/run/context.go)引导模型优先使用原生交互工具，将相关问题放在同一请求里。没有额外的创建决策命令。仅以普通文本发出的问句不会生成决策或强制未读提醒。
+Client 的[执行提示词](../../../client/internal/service/run/context.go)要求模型在原生交互工具可用时使用它，将相关问题放在同一请求里。没有额外的创建决策命令。仅以普通文本发出的问句不会生成决策或强制未读提醒。
 
 ### 普通提问可以跨 Run 等待
 

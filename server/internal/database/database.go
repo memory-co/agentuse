@@ -3,6 +3,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/url"
@@ -43,7 +44,8 @@ type Config struct {
 }
 
 type DB struct {
-	db *gorm.DB
+	sqliteReaderDSN string
+	db              *gorm.DB
 }
 
 func Open(path string) (*DB, error) { return OpenConfig(Config{Driver: "sqlite", DSN: path}) }
@@ -53,6 +55,7 @@ func OpenConfig(config Config) (*DB, error) {
 		config.Driver = "sqlite"
 	}
 	var dialector gorm.Dialector
+	var readerDSN string
 	switch config.Driver {
 	case "sqlite":
 		path := config.DSN
@@ -69,6 +72,7 @@ func OpenConfig(config Config) (*DB, error) {
 				return nil, fmt.Errorf("database: secure SQLite files: %w", err)
 			}
 			dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
+			readerDSN = dsn + "?mode=ro&_pragma=busy_timeout(5000)"
 		}
 		dsn += "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 		dialector = gormlite.Open(dsn)
@@ -126,7 +130,7 @@ func OpenConfig(config Config) (*DB, error) {
 		pool.Close()
 		return nil, fmt.Errorf("database: migrate: %w", err)
 	}
-	return &DB{db: db}, nil
+	return &DB{db: db, sqliteReaderDSN: readerDSN}, nil
 }
 
 func protectSQLiteFiles(path string) error {
@@ -187,4 +191,28 @@ func (s *DB) Tx(ctx context.Context, fn func(*gorm.DB) error) error {
 		return err
 	}
 	return tx.Commit().Error
+}
+
+// ReadSnapshot gives long reads a consistent view without taking the shared
+// metadata writer lock. File-backed SQLite has a single application connection,
+// so use a separate WAL reader for the lifetime of the snapshot.
+func (s *DB) ReadSnapshot(ctx context.Context, fn func(*gorm.DB) error) error {
+	db := s.db
+	opts := &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead}
+	if db.Dialector.Name() == "sqlite" {
+		opts.Isolation = sql.LevelDefault
+	}
+	if s.sqliteReaderDSN != "" {
+		reader, err := gorm.Open(gormlite.Open(s.sqliteReaderDSN), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+		if err != nil {
+			return err
+		}
+		pool, err := reader.DB()
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		db = reader
+	}
+	return db.WithContext(ctx).Transaction(fn, opts)
 }

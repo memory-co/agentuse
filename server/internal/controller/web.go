@@ -24,7 +24,7 @@ func (s *Server) isWorkspaceWebRoute(r *http.Request) bool {
 		return false
 	}
 	code, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, prefix), "/")
-	return s.matchesItemCode(r, strings.Trim(prefix, "/"), code)
+	return s.service != nil && s.service.WorkspaceService.MatchesWebCode(r.Context(), strings.Trim(prefix, "/"), code)
 }
 
 // handleWeb 托管 frontend/dist 里的网页。没构建前端时给一句提示,API 不受影响。

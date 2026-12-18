@@ -1,4 +1,4 @@
-import { CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, MonitorSmartphone, Settings2, Terminal, UserRound } from 'lucide-react';
+import { History, Network, Server, MonitorSmartphone, FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, Settings2, Terminal, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
@@ -25,12 +25,22 @@ import executionEn from '../../../../docs/platform/runService/execution.en.svg?u
 import pageZh from '../../../../docs/platform/pageService/readme.md?raw';
 import pageEn from '../../../../docs/platform/pageService/readme.en.md?raw';
 import pageArchitecture from '../../../../docs/platform/pageService/architecture.svg?url';
+import exportZh from '../../../../docs/platform/exportService/readme.md?raw';
+import exportEn from '../../../../docs/platform/exportService/readme.en.md?raw';
 import metricZh from '../../../../docs/platform/metricService/readme.md?raw';
 import metricEn from '../../../../docs/platform/metricService/readme.en.md?raw';
 import deviceZh from '../../../../docs/platform/deviceService/readme.md?raw';
 import deviceEn from '../../../../docs/platform/deviceService/readme.en.md?raw';
-import deviceTopologyZh from '../../../../docs/platform/deviceService/topology.svg?url';
-import deviceTopologyEn from '../../../../docs/platform/deviceService/topology.en.svg?url';
+import operationZh from '../../../../docs/platform/operationService/readme.md?raw';
+import operationEn from '../../../../docs/platform/operationService/readme.en.md?raw';
+import nodeZh from '../../../../docs/platform/nodeService/readme.md?raw';
+import nodeEn from '../../../../docs/platform/nodeService/readme.en.md?raw';
+import nodeArchitecture from '../../../../docs/platform/nodeService/architecture.svg?url';
+import connectionsZh from '../../../../docs/platform/deviceService/connections.svg?url';
+import connectionsEn from '../../../../docs/platform/deviceService/connections.en.svg?url';
+import ingressZh from '../../../../docs/platform/ingressService/readme.md?raw';
+import ingressEn from '../../../../docs/platform/ingressService/readme.en.md?raw';
+import ingressRoutes from '../../../../docs/platform/ingressService/routes.svg?url';
 import workspaceZh from '../../../../docs/platform/workspaceService/readme.md?raw';
 import workspaceEn from '../../../../docs/platform/workspaceService/readme.en.md?raw';
 import workspaceTopologyZh from '../../../../docs/platform/workspaceService/topology.svg?url';
@@ -74,8 +84,14 @@ export const platformDocs = {
     { id: 'page', icon: LayoutGrid, title: '页面服务', body: pageZh, source: 'platform/pageService/readme.md',
       images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: '指标服务', body: metricZh, source: 'platform/metricService/readme.md' },
-    { id: 'device', icon: MonitorSmartphone, title: '设备服务', body: deviceZh, source: 'platform/deviceService/readme.md',
-      images: new Map([['./topology.svg', deviceTopologyZh]]) },
+    { id: 'export', icon: FileArchive, title: '导出服务', body: exportZh, source: 'platform/exportService/readme.md' },
+    { id: 'device', icon: MonitorSmartphone, title: '设备认证服务', body: deviceZh, source: 'platform/deviceService/readme.md',
+      images: new Map([['./connections.svg', connectionsZh]]) },
+    { id: 'operation', icon: History, title: '操作服务', body: operationZh, source: 'platform/operationService/readme.md' },
+    { id: 'node', icon: Server, title: '节点服务（设计草案）', body: nodeZh, source: 'platform/nodeService/readme.md',
+      images: new Map([['./architecture.svg', nodeArchitecture]]) },
+    { id: 'ingress', icon: Network, title: '入口服务（设计草案）', body: ingressZh, source: 'platform/ingressService/readme.md',
+      images: new Map([['./routes.svg', ingressRoutes]]) },
     { id: 'harness', icon: Terminal, title: '执行框架服务', body: harnessServiceZh, source: 'platform/harnessService/readme.md',
       images: new Map([['./distribution.svg', harnessDistributionZh]]) },
     { id: 'harnessctl', icon: Terminal, title: 'harnessctl', body: harnessZh, source: 'platform/harnessctl/readme.md' },
@@ -102,8 +118,14 @@ export const platformDocs = {
     { id: 'page', icon: LayoutGrid, title: 'Page service', body: pageEn, source: 'platform/pageService/readme.en.md',
       images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: 'Metric service', body: metricEn, source: 'platform/metricService/readme.en.md' },
-    { id: 'device', icon: MonitorSmartphone, title: 'Device service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
-      images: new Map([['./topology.en.svg', deviceTopologyEn]]) },
+    { id: 'export', icon: FileArchive, title: 'Export service', body: exportEn, source: 'platform/exportService/readme.en.md' },
+    { id: 'device', icon: MonitorSmartphone, title: 'Device authentication service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
+      images: new Map([['./connections.en.svg', connectionsEn]]) },
+    { id: 'operation', icon: History, title: 'Operation service', body: operationEn, source: 'platform/operationService/readme.md' },
+    { id: 'node', icon: Server, title: 'Node service (proposal)', body: nodeEn, source: 'platform/nodeService/readme.en.md',
+      images: new Map([['./architecture.svg', nodeArchitecture]]) },
+    { id: 'ingress', icon: Network, title: 'Ingress service (proposal)', body: ingressEn, source: 'platform/ingressService/readme.en.md',
+      images: new Map([['./routes.svg', ingressRoutes]]) },
     { id: 'harness', icon: Terminal, title: 'Harness service', body: harnessServiceEn, source: 'platform/harnessService/readme.en.md',
       images: new Map([['./distribution.en.svg', harnessDistributionEn]]) },
     { id: 'harnessctl', icon: Terminal, title: 'harnessctl', body: harnessEn, source: 'platform/harnessctl/readme.en.md' },

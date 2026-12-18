@@ -35,6 +35,7 @@ class ProtocolTests(unittest.TestCase):
         self.log = self.root/'native.jsonl'
         self.env = dict(os.environ, PATH=str(binary)+':'+os.environ['PATH'],
                         HARNESSCTL_TEST_LOG=str(self.log))
+        self.env.pop('HARNESSCTL_DEFER_QUESTIONS', None)  # Only deferred tests opt in.
         self.sessions = {}
 
     def call(self, adapter, verb, event=None, *args, stdin=None):
@@ -445,6 +446,49 @@ class ProtocolTests(unittest.TestCase):
             self.assertFalse(any(x['type']=='message' and x.get('text')=='must-not-run' for x in self.events(event)))
             self.send(adapter,'after-cancel',event=event)
             self.wait(event,'message',text='after-cancel')
+
+    def test_codex_async_questions_defer_once_and_resume(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        event = self.send('codex', 'async-ask')
+        result = self.wait(event, 'result', status='completed')
+        request, = result['deferred_questions']
+        self.assertEqual(request['run_id'], result['run_id'])
+        self.assertEqual(request['kind'], 'question')
+        plan, exclusions = request['questions']
+        self.assertEqual((plan['id'], plan['text'], plan['multiple']), ('q1', 'Which plan?', False))
+        self.assertEqual([o['label'] for o in plan['options']], list('ABCD'))
+        self.assertEqual((exclusions['id'], exclusions['text'], exclusions['options']),
+                         ('q2', 'Any exclusions?', []))
+        self.wait_log(event, 'runtime.stopped')
+        self.assertFalse(any(e['type'] in ('request', 'message') for e in self.events(event)))
+        self.send('codex', 'Plan C', event=event)
+        self.wait(event, 'message', text='Plan C')
+
+    def test_codex_async_replay_preserves_distinct_batches(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        event = self.send('codex', 'async-replay')
+        result = self.wait(event, 'result', status='completed')
+        batches = result['deferred_questions']
+        self.assertEqual(len(batches), 2)
+        self.assertNotEqual(batches[0]['request_id'], batches[1]['request_id'])
+        self.assertEqual(batches[0]['questions'], batches[1]['questions'])
+
+    def test_codex_async_stream_keeps_only_unrelated_messages(self):
+        self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'
+        event = self.send('codex', 'async-stream')
+        result = self.wait(event, 'result', status='completed')
+        self.assertEqual(len(result['deferred_questions']), 1)
+        self.assertEqual([e['text'] for e in self.events(event) if e['type'] == 'message'], ['Disk report'])
+
+    def test_codex_async_message_fallback(self):
+        for prompt, defer in [('async-ask', '0'), ('async-notice', '1'), ('async-invalid', '1')]:
+            with self.subTest(prompt=prompt):
+                self.env['HARNESSCTL_DEFER_QUESTIONS'] = defer
+                event = self.send('codex', prompt, event=self.root/(prompt+'.jsonl'))
+                self.wait(event, 'message', text='Rendered text')
+                result = self.wait(event, 'result', status='completed')
+                self.assertNotIn('deferred_questions', result)
+                self.assertFalse(any(e['type'] == 'request' for e in self.events(event)))
 
     def test_deferred_question_stops_worker_and_resumes_without_tool_approval(self):
         self.env['HARNESSCTL_DEFER_QUESTIONS'] = '1'

@@ -286,14 +286,17 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		_, err := s.service.PageService.Save(ctx, u, sdk.PageInput{Name: o.Meta.Name, Title: spec.Title, Source: spec.Source, Access: meta.Access, Publish: spec.Publish, Assets: spec.Assets, BaseVersion: int64(base)}, meta)
 		return err
 	case "Namespace":
-		var spec struct{ DisplayName, ItemCode, ItemName, ItemIcon string }
+		var spec struct {
+			DisplayName, ItemCode, ItemName, ItemIcon string
+			Navigation                                *[]sdk.NavigationAlias
+		}
 		if err := decodeSpec(o.Spec, &spec); err != nil && o.Spec != nil {
 			return err
 		}
 		if spec.DisplayName == "" {
 			spec.DisplayName = o.Meta.Name
 		}
-		definition := sdk.UpdateItemDefinitionRequest{ItemCode: spec.ItemCode, ItemName: spec.ItemName, ItemIcon: spec.ItemIcon}
+		definition := sdk.UpdateItemDefinitionRequest{ItemCode: spec.ItemCode, ItemName: spec.ItemName, ItemIcon: spec.ItemIcon, Navigation: spec.Navigation}
 		if id != "" {
 			if spec.DisplayName != old.Spec["displayName"] {
 				return errors.New("namespace display name is immutable")
