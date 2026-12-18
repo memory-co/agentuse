@@ -43,7 +43,7 @@ type archivedEvent struct {
 func processKind(kind string) bool { return protocol.IsProcessEvent(kind) || kind == "message" }
 func payloadName(id int64) string  { return "payload/" + strconv.FormatInt(id, 10) + ".json" }
 func archiveScope(r models.Run) file.Scope {
-	return file.Scope{WorkspaceID: r.WorkspaceID, Kind: archiveScopeKind, ID: r.ID}
+	return file.Scope{WorkspaceID: r.Namespace, Kind: archiveScopeKind, ID: r.ID}
 }
 
 type archiveStats struct{ count, minSeq, maxSeq int64 }
@@ -52,7 +52,7 @@ func (s *Service) writeArchive(ctx context.Context, r models.Run, dst io.Writer)
 	var stats archiveStats
 	rows, err := s.DB.WithContext(ctx).Model(&models.RunEvent{}).
 		Select("id,event_seq,created_at,message_id,kind,payload").
-		Where("workspace_id=? AND conversation_id=? AND run_id=? AND device_id=? AND session_id=? AND agent_id=? AND agent_version_id=?", r.WorkspaceID, r.ConversationID, r.ID, r.DeviceID, r.SessionID, r.AgentID, r.AgentVersionID).
+		Where("namespace=? AND conversation_id=? AND run_id=? AND device_id=? AND session_id=? AND agent_id=? AND agent_version_id=?", r.Namespace, r.ConversationID, r.ID, r.DeviceID, r.SessionID, r.AgentID, r.AgentVersionID).
 		Order("id").Rows()
 	if err != nil {
 		return stats, err
@@ -219,7 +219,7 @@ func (s *Service) WalkArchivedEvents(ctx context.Context, r models.Run, visit fu
 	var writeErr error
 	err := s.scanArchive(ctx, s.DB, r, archiveQuery{}, func(e archivedEvent) {
 		if writeErr == nil {
-			writeErr = visit(models.RunEvent{WorkspaceID: r.WorkspaceID, ID: e.ID, ConversationID: r.ConversationID, SessionID: r.SessionID, RunID: r.ID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, DeviceID: r.DeviceID, EventSeq: e.EventSeq, MessageID: e.MessageID, Kind: e.Kind, Payload: models.Text(e.Payload), CreatedAt: e.CreatedAt})
+			writeErr = visit(models.RunEvent{Namespace: r.Namespace, ID: e.ID, ConversationID: r.ConversationID, SessionID: r.SessionID, RunID: r.ID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, DeviceID: r.DeviceID, EventSeq: e.EventSeq, MessageID: e.MessageID, Kind: e.Kind, Payload: models.Text(e.Payload), CreatedAt: e.CreatedAt})
 		}
 	})
 	return errors.Join(err, writeErr)

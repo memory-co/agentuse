@@ -34,7 +34,7 @@ Every version defines one `manager` and 1–64 ordered `executors`. Each entry s
 
 Single mode chooses a permitted, available executor at random on the first assignment, giving online devices priority. If every eligible device is offline, the message queues for one of them. A collaborative root uses the Agent’s manager. That manager lists available executors and run statistics from the same conversation tree with `context conversation executors`, then selects an executor by its version-local number with `context conversation create --executor N MESSAGE`. Each child keeps its selected runtime and the same Agent identity. Assigning a different executor requires a new child and a handoff of the task context.
 
-The Server pins the Agent version and runtime for each conversation and Agent, including later messages and child results. New bindings use the current Agent version. Switching to this baseline requires an empty database. Upgrade Server and Client together.
+The Server pins the Agent version and runtime for each conversation and Agent, including later messages and child results. New bindings use the current Agent version. An offline import preserves existing bindings. Upgrade Server and Client together.
 
 ### 3. Devices, assets, and execution
 
@@ -46,7 +46,7 @@ The Server pins the Agent version and runtime for each conversation and Agent, i
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `workspace_id`, `user_id`, and `current_version_id` | Stable identity, owner, current version, and soft-deletion state |
+| [`agents`](../../../server/internal/database/models/agents.go) | Primary key `id`, with `namespace`, `user_id`, and `current_version_id` | Stable identity, owner, current version, and soft-deletion state |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | Primary key `id`, unique `(agent_id, version)` | Immutable configuration with `manager`, ordered `executors`, and instructions |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | Primary key `(agent_version_id, asset_id)`, unique `(agent_version_id, position)` | Pinned `asset_version` and load order for each asset |
 

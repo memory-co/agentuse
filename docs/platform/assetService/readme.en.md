@@ -19,7 +19,7 @@ External descriptors are limited to 64 KiB. They contain configuration only, exc
 | Table | Responsibility |
 | --- | --- |
 | [`asset`](../../../server/internal/database/models/asset.go) | Workspace, kind, name, description, owner, source and deletion time |
-| [`file_use`](../../../server/internal/database/models/file_use.go) | Filename, digest and publisher for each version at `(workspace_id, 'asset', asset_id, 'content')`. The highest version is current |
+| [`file_use`](../../../server/internal/database/models/file_use.go) | Filename, digest and publisher for each version at `(namespace, 'asset', asset_id, 'content')`. The highest version is current |
 | [`file`](../../../server/internal/database/models/file.go) | Size and physical location, deduplicated by workspace and SHA-256 |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | Primary key `(agent_version_id, asset_id)`, pinned number `asset_version` and load order `position` |
 
@@ -51,7 +51,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Read or download a version | `GET /assets/{id}/versions/{version}`, `GET /assets/{id}/versions/{version}/content` |
 | [Preview a version](../fileService/readme.en.md#file-previews) | Check `GET /assets/{id}/versions/{version}/preview`, then request `/preview/text`, `/preview/zip` or `/preview/pdf` as needed |
 
-**Deployment.** Back up the database and file store. Start with an empty database and a new file storage location, then recreate assets and bindings. Update the Client to use page commands.
+The import preserves assets and bindings. Back up the file store and retain object paths. [Migration guide](../../server/database.md#结构版本)
 
 ### 5. Data source access
 

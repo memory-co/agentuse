@@ -40,7 +40,7 @@ Tool approvals always stay with the original process. Standalone harnessctl, old
 
 ### Storage and API
 
-[decisions](../../../server/internal/database/models/decisions.go) uses `request_id` as its primary key. It records the workspace, root and originating conversations, agent, run, device, session, payload, answer, responding user and confirmation time. Records survive event archival and are removed with the originating conversation. [Migration 0003](../../../server/internal/database/0003_decisions.go) upgrades `run_requests` from the `0001_resource_inbox` baseline and restores outstanding notifications. Missing historical user identities remain empty.
+[decisions](../../../server/internal/database/models/decisions.go) uses `request_id` as its primary key. It records the workspace, root and originating conversations, agent, run, device, session, payload, answer, responding user and confirmation time. Records survive event archival and are removed with the originating conversation. [Offline migration](../../server/database.md#结构版本) preserves pending decisions and replies.
 
 [inboxService](../inboxService/readme.en.md) groups notifications under `conversation / root_id`, with source `decision / request_id` and event type `decision`. Ordinary read actions skip them. Members can view pending questions. The owner and administrators can answer them directly from the parent.
 

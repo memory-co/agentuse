@@ -31,8 +31,8 @@ type Service struct {
 }
 
 func (s *Service) Role(ctx context.Context, id, user string) (string, error) {
-	var membership models.WorkspaceMember
-	err := s.DB.WithContext(ctx).Take(&membership, "workspace_id=? AND user_id=?", id, user).Error
+	var membership models.NamespaceMember
+	err := s.DB.WithContext(ctx).Take(&membership, "namespace=? AND user_id=?", id, user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		err = database.ErrNotFound
 	}
@@ -41,12 +41,12 @@ func (s *Service) Role(ctx context.Context, id, user string) (string, error) {
 
 func (s *Service) List(ctx context.Context, user string) ([]sdk.Workspace, error) {
 	var rows []struct {
-		models.Workspace
+		models.Namespace
 		Role string
 	}
-	err := s.DB.WithContext(ctx).Table("workspaces w").
+	err := s.DB.WithContext(ctx).Table("v2_namespaces w").
 		Select("w.*, m.role").
-		Joins("JOIN workspace_members m ON m.workspace_id=w.id").
+		Joins("JOIN v2_namespace_members m ON m.namespace=w.id").
 		Where("m.user_id=?", user).Order("w.name,w.id").Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -57,7 +57,7 @@ func (s *Service) List(ctx context.Context, user string) ([]sdk.Workspace, error
 		if err != nil {
 			return nil, err
 		}
-		item := workspaceView(row.Workspace, nav)
+		item := workspaceView(row.Namespace, nav)
 		item.Role = row.Role
 		items = append(items, item)
 	}
@@ -92,7 +92,7 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 	if err := validateDefinition(&definition); err != nil {
 		return sdk.Workspace{}, err
 	}
-	record := models.Workspace{ID: id, Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
+	record := models.Namespace{ID: id, Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
 		ItemCode: definition.ItemCode, ItemName: definition.ItemName, ItemIcon: definition.ItemIcon}
 	nav, err := setNavigation(&record, definition.Navigation)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 	if err := tx.Create(&record).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
-	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
+	if err := tx.Create(&models.NamespaceMember{Namespace: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
 	if s.SeedAssets != nil {
@@ -120,13 +120,13 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 	return workspaceView(record, nav), tx.Commit().Error
 }
 
-func workspaceView(record models.Workspace, nav []sdk.NavigationAlias) sdk.Workspace {
+func workspaceView(record models.Namespace, nav []sdk.NavigationAlias) sdk.Workspace {
 	return sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin,
 		ItemCode: record.ItemCode, ItemName: record.ItemName, ItemIcon: record.ItemIcon, Navigation: nav}
 }
 
 func (s *Service) ItemCode(ctx context.Context, workspaceID string) (string, error) {
-	var record models.Workspace
+	var record models.Namespace
 	err := s.DB.WithContext(ctx).Select("item_code").Take(&record, "id=?", workspaceID).Error
 	return record.ItemCode, err
 }
@@ -164,14 +164,14 @@ func (s *Service) UpdateNamespace(ctx context.Context, actor string, req sdk.Upd
 		return sdk.Workspace{}, err
 	}
 	defer tx.Rollback()
-	var membership models.WorkspaceMember
-	if err := tx.Take(&membership, "workspace_id=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
+	var membership models.NamespaceMember
+	if err := tx.Take(&membership, "namespace=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			err = database.ErrNotFound
 		}
 		return sdk.Workspace{}, err
 	}
-	var record models.Workspace
+	var record models.Namespace
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&record, "id=?", id).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
@@ -201,8 +201,8 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 		return err
 	}
 	defer tx.Rollback()
-	var current models.WorkspaceMember
-	if err := tx.Take(&current, "workspace_id=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
+	var current models.NamespaceMember
+	if err := tx.Take(&current, "namespace=? AND user_id=? AND role=?", id, actor, sdk.RoleAdmin).Error; err != nil {
 		return database.ErrNotFound
 	}
 	var exists int64
@@ -214,7 +214,7 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 	}
 	if role != sdk.RoleAdmin {
 		var others int64
-		if err := tx.Model(&models.WorkspaceMember{}).Where("workspace_id=? AND role=? AND user_id<>?", id, sdk.RoleAdmin, user).Count(&others).Error; err != nil {
+		if err := tx.Model(&models.NamespaceMember{}).Where("namespace=? AND role=? AND user_id<>?", id, sdk.RoleAdmin, user).Count(&others).Error; err != nil {
 			return err
 		}
 		if others == 0 {
@@ -230,10 +230,10 @@ func (s *Service) ChangeMember(ctx context.Context, id, actor, user, role string
 				return err
 			}
 		}
-		err = tx.Delete(&models.WorkspaceMember{}, "workspace_id=? AND user_id=?", id, user).Error
+		err = tx.Delete(&models.NamespaceMember{}, "namespace=? AND user_id=?", id, user).Error
 	} else {
-		err = tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "workspace_id"}, {Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).
-			Create(&models.WorkspaceMember{WorkspaceID: id, UserID: user, Role: role}).Error
+		err = tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "namespace"}, {Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"role"})}).
+			Create(&models.NamespaceMember{Namespace: id, UserID: user, Role: role}).Error
 	}
 	if err != nil {
 		return err

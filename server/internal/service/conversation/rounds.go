@@ -44,7 +44,7 @@ func (s *Service) startRound(ctx context.Context, tx *gorm.DB, conversation stri
 	if err = tx.Model(&models.ConversationRound{}).Select("COALESCE(MAX(seq),0)+1").Where("conversation_id=?", conversation).Scan(&r.Seq).Error; err != nil {
 		return nil, err
 	}
-	err = tx.Create(&models.ConversationRound{WorkspaceID: workspace.ID(ctx), ConversationID: conversation, Seq: r.Seq, StartMessageSeq: messageSeq, CreatedAt: r.CreatedAt}).Error
+	err = tx.Create(&models.ConversationRound{Namespace: workspace.ID(ctx), ConversationID: conversation, Seq: r.Seq, StartMessageSeq: messageSeq, CreatedAt: r.CreatedAt}).Error
 	return &r, err
 }
 
@@ -91,10 +91,10 @@ func parentInputs(db *gorm.DB) *gorm.DB {
 }
 
 func pendingParentRounds(db *gorm.DB) *gorm.DB {
-	report := db.Table("messages m").Select("1").
+	report := db.Table("v2_messages m").Select("1").
 		Where("m.conversation_id=c.parent_conversation_id").
 		Where("m.author_conversation_id=c.id AND m.author_round_seq=r.seq")
-	return db.Table("conversation_rounds r").Joins("JOIN conversations c ON c.id=r.conversation_id").
+	return db.Table("v2_conversation_rounds r").Joins("JOIN v2_conversations c ON c.id=r.conversation_id").
 		Where("r.finished_at IS NOT NULL").
 		Where("EXISTS (?)", parentInputs(db)).Where("NOT EXISTS (?)", report)
 }
@@ -105,7 +105,7 @@ func (s *Service) projectRoundDelivery(ctx context.Context, q *gorm.DB, r *agent
 	}
 	var parent, agent, owner string
 	var hasParentInput bool
-	if err := q.WithContext(ctx).Table("conversation_rounds r").Joins("JOIN conversations c ON c.id=r.conversation_id").
+	if err := q.WithContext(ctx).Table("v2_conversation_rounds r").Joins("JOIN v2_conversations c ON c.id=r.conversation_id").
 		Select("COALESCE(c.parent_conversation_id,''),COALESCE(c.parent_agent_id,''),c.user_id,EXISTS (?)", parentInputs(q)).
 		Where("r.conversation_id=? AND r.seq=?", r.ConversationID, r.Seq).Row().Scan(&parent, &agent, &owner, &hasParentInput); err != nil {
 		return err
@@ -128,7 +128,7 @@ func (s *Service) projectRoundDelivery(ctx context.Context, q *gorm.DB, r *agent
 	r.ParentDelivery = "pending"
 	var agentOwner string
 
-	err = q.WithContext(ctx).Model(&models.Agent{}).Select("user_id").Where("id=? AND workspace_id=? AND deleted_at IS NULL", agent, workspace.ID(ctx)).Row().Scan(&agentOwner)
+	err = q.WithContext(ctx).Model(&models.Agent{}).Select("user_id").Where("id=? AND namespace=? AND deleted_at IS NULL", agent, workspace.ID(ctx)).Row().Scan(&agentOwner)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		r.ParentDelivery = "failed"
@@ -191,12 +191,12 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 		id := uuid.NewString()
 		now := s.Now().Unix()
 		text := fmt.Sprintf("Child conversation %q finished round %d. Review the results, questions, and failures against the child's original objective. Mark the child resolved if the objective is met. Send any follow-up for that same objective, and create a new child for an independent objective.", child.Title, r.Seq)
-		err = tx.Create(&models.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: messageSeq, ConversationID: parent.ID,
+		err = tx.Create(&models.Message{Namespace: workspace.ID(ctx), ID: id, Seq: messageSeq, ConversationID: parent.ID,
 			AuthorRole: agentuse.RoleChildConversationMsg, AuthorConversationID: &childID, AuthorRoundSeq: &seq, ToAgentIDs: models.JSON(targets), Content: models.Text(text), CreatedAt: now}).Error
 		if err != nil {
 			return err
 		}
-		if err = tx.Model(&models.ConversationRunDelegation{}).Where("workspace_id=? AND child_conversation_id=? AND child_round_seq=?", workspace.ID(ctx), childID, seq).
+		if err = tx.Model(&models.ConversationRunDelegation{}).Where("namespace=? AND child_conversation_id=? AND child_round_seq=?", workspace.ID(ctx), childID, seq).
 			Update("report_message_id", id).Error; err != nil {
 			return err
 		}
@@ -269,8 +269,8 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 // The unique author/round key is the delivery receipt for a delegated round.
 func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 	var pending []models.ConversationRound
-	err := pendingParentRounds(s.DB.WithContext(ctx)).Select("r.conversation_id,r.seq,r.workspace_id").
-		Joins("JOIN agents a ON a.id=c.parent_agent_id AND a.workspace_id=c.workspace_id AND a.deleted_at IS NULL").
+	err := pendingParentRounds(s.DB.WithContext(ctx)).Select("r.conversation_id,r.seq,r.namespace").
+		Joins("JOIN v2_agents a ON a.id=c.parent_agent_id AND a.namespace=c.namespace AND a.deleted_at IS NULL").
 		Where(permission.Allowed(s.DB, permission.Agent, "a", "user_id", clause.Column{Table: "c", Name: "user_id"}, permission.Use)).
 		Order("r.finished_at,r.conversation_id,r.seq").Find(&pending).Error
 	if err != nil {
@@ -282,7 +282,7 @@ func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 		if blocked[v.ConversationID] {
 			continue
 		}
-		if err = s.notifyFinishedRound(workspace.WithID(ctx, v.WorkspaceID), v.ConversationID, v.Seq); err != nil {
+		if err = s.notifyFinishedRound(workspace.WithID(ctx, v.Namespace), v.ConversationID, v.Seq); err != nil {
 			// Preserve round order for this child while allowing other children
 			// to notify their coordinators independently.
 			blocked[v.ConversationID] = true

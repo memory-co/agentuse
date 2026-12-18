@@ -21,7 +21,7 @@ After a Client upgrade, new sessions use its current built-in package. Existing 
 
 | Record | Key fields | Responsibility |
 | --- | --- | --- |
-| [`harnesses`](../../../server/internal/database/models/harnesses.go) | `id`, `scope_id`, `name`, `default_version_id` | Owning workspace, globally unique name, and selected release |
+| [`harnesses`](../../../server/internal/database/models/harnesses.go) | `id`, `namespace`, `name`, `default_version_id` | Owning workspace, globally unique name, and selected release |
 | [`harness_versions`](../../../server/internal/database/models/harnesses.go) | `id`, `harness_id`, `version`, `revision`, `file_use_id` | Metadata and immutable archive reference for a custom release |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `device_id`, `harness`, `available`, `id` | Device detection and the installation permission key. Custom harnesses also record their installed version and `harness_revision` |
 

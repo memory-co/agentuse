@@ -20,7 +20,7 @@
 | Table source | Primary key | Responsibility |
 | --- | --- | --- |
 | [`users`](../../../server/internal/database/models/users.go) | `id` | Account details, separate credential hashes, and the `auth_version` used to revoke older JWTs |
-| [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | Workspace membership and the account's role in that workspace |
+| [`namespace_members`](../../../server/internal/database/models/namespace_members.go) | `(namespace, user_id)` | Workspace membership and the account's role in that workspace |
 
 ### API
 

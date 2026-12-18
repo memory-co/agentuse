@@ -74,9 +74,9 @@ Each table name links to its Go model. The [initial schema](../../../server/inte
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`conversations`](../../../server/internal/database/models/conversations.go) | `id`, `workspace_id`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
-| [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | Root conversation ownership, membership, and join time |
-| [`inbox`](../../../server/internal/database/models/inbox.go) | `workspace_id, user_id, resource_type, resource_id` | The inbox service maintains per-member parent entries, activity timestamps and unread counts |
+| [`conversations`](../../../server/internal/database/models/conversations.go) | `id`, `namespace`. A child has `parent_conversation_id` and `parent_agent_id` | Title, ownership, mode, and current state |
+| [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(namespace, conversation_id, user_id)` | Root conversation ownership, membership, and join time |
+| [`inbox`](../../../server/internal/database/models/inbox.go) | `namespace, user_id, resource_type, resource_id` | The inbox service maintains per-member parent entries, activity timestamps and unread counts |
 | [`inbox_notification`](../../../server/internal/database/models/inbox.go) | Inbox key plus `source_type, source_id, event_type` | Pending sources and their latest sequence, deleted on read |
 | [`conversation_voice_calls`](../../../server/internal/database/models/conversation_voice_calls.go) | `id`, `conversation_id`, `source_run_id` | Temporary authorization and input-to-message mapping. Contains no audio or captions |
 | [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | Pinned version and runtime, plus a separately editable `coordination_plan` for each root manager |

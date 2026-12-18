@@ -54,10 +54,10 @@ func TestServerExport(t *testing.T) {
 	}
 	secret := "test-secret"
 	for _, record := range []any{
-		&models.Workspace{ID: "second", Name: "Second"},
+		&models.Namespace{ID: "second", Name: "Second"},
 		&models.Setting{Key: models.ServerSecuritySettingKey, Value: []byte(secret)},
-		&models.Run{ID: "done", WorkspaceID: "second", ConversationID: "conv", DeviceID: "dev", SessionID: "session", AgentID: "agent", AgentVersionID: "version", Status: "completed", AccessTokenHash: &secret},
-		&models.RunEvent{RunID: "done", WorkspaceID: "second", ConversationID: "conv", DeviceID: "dev", SessionID: "session", AgentID: "agent", AgentVersionID: "version", EventSeq: 1, Payload: `{"from":"archive"}`, Kind: "message"},
+		&models.Run{ID: "done", Namespace: "second", ConversationID: "conv", DeviceID: "dev", SessionID: "session", AgentID: "agent", AgentVersionID: "version", Status: "completed", AccessTokenHash: &secret},
+		&models.RunEvent{RunID: "done", Namespace: "second", ConversationID: "conv", DeviceID: "dev", SessionID: "session", AgentID: "agent", AgentVersionID: "version", EventSeq: 1, Payload: `{"from":"archive"}`, Kind: "message"},
 		&models.RunEvent{RunID: "live", DeviceID: "another", EventSeq: 2, Payload: `{"from":"live"}`, Kind: "message"},
 	} {
 		if err := e.st.DB.Create(record).Error; err != nil {
@@ -114,7 +114,10 @@ func TestServerExport(t *testing.T) {
 			}
 			entries[f.Name] = data
 			if f.Name == "manifest.json" {
-				if !json.Valid(data) {
+				var manifest struct {
+					DatabaseMajor int `json:"database_major"`
+				}
+				if json.Unmarshal(data, &manifest) != nil || manifest.DatabaseMajor != models.DatabaseMajor {
 					t.Fatal("invalid manifest")
 				}
 			} else if strings.HasPrefix(f.Name, "data/") {
@@ -140,8 +143,8 @@ func TestServerExport(t *testing.T) {
 		if got := string(entries["files/second/"+digest]); (include && got != content) || (!include && got != "") {
 			t.Fatal(got)
 		}
-		if !bytes.Contains(entries["data/workspaces/000001.json"], []byte("Second")) {
-			t.Fatal("missing workspace")
+		if !bytes.Contains(entries["data/namespaces/000001.json"], []byte("Second")) {
+			t.Fatal("missing namespace")
 		}
 		events := string(entries["data/run_events/000001.json"])
 		if strings.Count(events, "archive") != 1 || !strings.Contains(events, "live") {

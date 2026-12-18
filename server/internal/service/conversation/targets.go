@@ -52,7 +52,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, ss agentus
 
 func (s *Service) messageTargets(ctx context.Context, tx *gorm.DB, message string) (map[string]run.MessageTarget, error) {
 	var raw string
-	if err := tx.Model(&models.Message{}).Select("agent_targets").Where("workspace_id=? AND id=?", workspace.ID(ctx), message).Row().Scan(&raw); err != nil {
+	if err := tx.Model(&models.Message{}).Select("agent_targets").Where("namespace=? AND id=?", workspace.ID(ctx), message).Row().Scan(&raw); err != nil {
 		return nil, err
 	}
 	targets := map[string]run.MessageTarget{}
@@ -83,7 +83,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 	}
 	if s.AccessSigner != nil {
 		var generation int64
-		if err = tx.Model(&models.Device{}).Select("credential_generation").Where("id=? AND workspace_id=?", target.DeviceID, workspace.ID(ctx)).Row().Scan(&generation); err != nil {
+		if err = tx.Model(&models.Device{}).Select("credential_generation").Where("id=? AND namespace=?", target.DeviceID, workspace.ID(ctx)).Row().Scan(&generation); err != nil {
 			return err
 		}
 		prepare := s.PrepareTimeout

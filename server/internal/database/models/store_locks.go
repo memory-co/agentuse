@@ -7,4 +7,3 @@ type TransactionLock struct {
 }
 
 // TableName is fixed by the published migration, independently of Go naming.
-func (TransactionLock) TableName() string { return "store_locks" }

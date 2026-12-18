@@ -49,7 +49,7 @@ func (s *Service) Defer(ctx context.Context, tx *gorm.DB, r sdk.Run, questions [
 // The client assigns the next run ID only after native acceptance.
 func (s *Service) AnswerDeferred(ctx context.Context, tx *gorm.DB, r sdk.Run, id, user string, answer json.RawMessage, now int64, send func(string) (string, error)) error {
 	var d models.Decision
-	err := tx.Where("workspace_id=? AND run_id=? AND request_id=? AND deferred=? AND state='pending'", workspace.ID(ctx), r.ID, id, true).Take(&d).Error
+	err := tx.Where("namespace=? AND run_id=? AND request_id=? AND deferred=? AND state='pending'", workspace.ID(ctx), r.ID, id, true).Take(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrClosed
 	}
@@ -96,13 +96,13 @@ func (s *Service) AnswerDeferred(ctx context.Context, tx *gorm.DB, r sdk.Run, id
 
 func (s *Service) ResumeSession(ctx context.Context, tx *gorm.DB, message, agent string) (string, error) {
 	var session string
-	err := tx.Model(&models.Decision{}).Where("workspace_id=? AND resume_message_id=? AND agent_id=?", workspace.ID(ctx), message, agent).Select("session_id").Scan(&session).Error
+	err := tx.Model(&models.Decision{}).Where("namespace=? AND resume_message_id=? AND agent_id=?", workspace.ID(ctx), message, agent).Select("session_id").Scan(&session).Error
 	return session, err
 }
 
 func (s *Service) BindResume(ctx context.Context, tx *gorm.DB, r sdk.Run, message string) error {
 	var d models.Decision
-	err := tx.Where("workspace_id=? AND resume_message_id=?", workspace.ID(ctx), message).Take(&d).Error
+	err := tx.Where("namespace=? AND resume_message_id=?", workspace.ID(ctx), message).Take(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
 	}
@@ -117,7 +117,7 @@ func (s *Service) BindResume(ctx context.Context, tx *gorm.DB, r sdk.Run, messag
 
 func (s *Service) CancelDeferred(ctx context.Context, tx *gorm.DB, run string, now int64) error {
 	var rows []models.Decision
-	if err := tx.Where("workspace_id=? AND run_id=? AND deferred=? AND state='pending'", workspace.ID(ctx), run, true).Find(&rows).Error; err != nil {
+	if err := tx.Where("namespace=? AND run_id=? AND deferred=? AND state='pending'", workspace.ID(ctx), run, true).Find(&rows).Error; err != nil {
 		return err
 	}
 	if len(rows) == 0 {

@@ -61,7 +61,7 @@ func (s *Service) notify(ctx context.Context, record models.Issue) {
 	if record.ConversationID != "" {
 		s.Conversations.NotifyConversation(ctx, record.ConversationID)
 	}
-	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: record.WorkspaceID, Resource: "issues", IssueID: record.IssueID})
+	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: record.Namespace, Resource: "issues", IssueID: record.IssueID})
 }
 
 func (s *Service) Create(ctx context.Context, u sdk.User, source *run.AgentSource, req sdk.CreateIssueRequest) (sdk.IssueDetail, error) {
@@ -94,7 +94,7 @@ func (s *Service) CreateResource(ctx context.Context, u sdk.User, source *run.Ag
 		return sdk.IssueDetail{}, err
 	}
 	now := s.Now().Unix()
-	record := models.Issue{WorkspaceID: workspace.ID(ctx), IssueID: id, Title: models.Text(title), Owner: u.ID, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
+	record := models.Issue{Namespace: workspace.ID(ctx), IssueID: id, Title: models.Text(title), Owner: u.ID, Status: "open", Version: 1, CreatedAt: now, UpdatedAt: now}
 	if req.ConversationID != "" {
 		if _, err := s.checkBinding(ctx, tx, u, record, req.ConversationID); err != nil {
 			return sdk.IssueDetail{}, err
@@ -108,7 +108,7 @@ func (s *Service) CreateResource(ctx context.Context, u sdk.User, source *run.Ag
 	if err := insert.Create(&record).Error; err != nil {
 		return sdk.IssueDetail{}, err
 	}
-	version := models.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: 1, Body: models.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
+	version := models.IssueVersion{Namespace: workspace.ID(ctx), IssueID: id, Version: 1, Body: models.Text(req.Body), AuthorUserID: u.ID, MessageIDs: "[]", CreatedAt: now}
 	if source != nil {
 		version.AuthorUserID, version.AuthorAgentID = "", source.AgentID
 	}
@@ -180,7 +180,7 @@ func (s *Service) Bind(ctx context.Context, u sdk.User, id int64, input sdk.Bind
 		if _, err = s.checkBinding(ctx, tx, u, record, conversationID); err != nil {
 			return sdk.IssueDetail{}, err
 		}
-		if err = tx.Model(&models.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).
+		if err = tx.Model(&models.Issue{}).Where("namespace=? AND issue_id=?", workspace.ID(ctx), id).
 			Updates(map[string]any{"conversation_id": conversationID, "updated_at": s.Now().Unix()}).Error; err != nil {
 			return sdk.IssueDetail{}, err
 		}
@@ -216,7 +216,7 @@ func (s *Service) SetConversationClosed(ctx context.Context, u sdk.User, convers
 	if closed && v.Status != sdk.ConversationIdle && v.Status != sdk.ConversationResolved {
 		return v, true, fmt.Errorf("%w: 请在会话空闲后关闭问题", conversation.ErrConversationState)
 	}
-	if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
+	if err := tx.Model(&models.Issue{}).Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", workspace.ID(ctx), v.ID).Updates(map[string]any{"status": status, "updated_at": s.Now().Unix()}).Error; err != nil {
 		return v, true, err
 	}
 	if err := tx.Commit().Error; err != nil {
@@ -252,7 +252,7 @@ func (s *Service) SetClosed(ctx context.Context, u sdk.User, id int64, closed bo
 			return sdk.IssueDetail{}, conversation.ErrConversationState
 		}
 		record.Status, record.UpdatedAt = state, s.Now().Unix()
-		if err := tx.Model(&models.Issue{}).Where("workspace_id=? AND issue_id=?", workspace.ID(ctx), id).Updates(map[string]any{"status": state, "updated_at": record.UpdatedAt}).Error; err != nil {
+		if err := tx.Model(&models.Issue{}).Where("namespace=? AND issue_id=?", workspace.ID(ctx), id).Updates(map[string]any{"status": state, "updated_at": record.UpdatedAt}).Error; err != nil {
 			return sdk.IssueDetail{}, err
 		}
 	}
@@ -295,7 +295,7 @@ func (s *Service) archive(ctx context.Context, tx *gorm.DB, id int64) error {
 		return err
 	}
 	return tx.WithContext(ctx).Model(&models.Issue{}).
-		Where("workspace_id=? AND issue_id=? AND deleted_at IS NULL", workspace.ID(ctx), id).
+		Where("namespace=? AND issue_id=? AND deleted_at IS NULL", workspace.ID(ctx), id).
 		UpdateColumn("deleted_at", s.Now().Unix()).Error
 }
 
@@ -317,7 +317,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 		if err := s.archive(ctx, tx, v.IssueID); err != nil {
 			return err
 		}
-		archived = append(archived, models.Issue{WorkspaceID: v.WorkspaceID, IssueID: v.IssueID, Owner: v.UserID})
+		archived = append(archived, models.Issue{Namespace: v.WorkspaceID, IssueID: v.IssueID, Owner: v.UserID})
 	}
 	if err := tx.Commit().Error; err != nil {
 		return err
@@ -330,7 +330,7 @@ func (s *Service) DeleteConversation(ctx context.Context, u sdk.User, id string,
 }
 
 func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *run.AgentSource, id int64) (record models.Issue, v sdk.Conversation, err error) {
-	err = notFound(db.WithContext(ctx).Take(&record, "issue_id=? AND workspace_id=? AND deleted_at IS NULL", id, workspace.ID(ctx)).Error)
+	err = notFound(db.WithContext(ctx).Take(&record, "issue_id=? AND namespace=? AND deleted_at IS NULL", id, workspace.ID(ctx)).Error)
 	if err != nil {
 		return
 	}
@@ -347,12 +347,12 @@ func (s *Service) lookup(ctx context.Context, db *gorm.DB, u sdk.User, source *r
 }
 
 func view(r models.Issue) sdk.Issue {
-	out := sdk.Issue{Tags: []sdk.ItemTag{}, Owner: r.Owner, CreatedBy: r.Owner, WorkspaceID: r.WorkspaceID, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	out := sdk.Issue{Tags: []sdk.ItemTag{}, Owner: r.Owner, CreatedBy: r.Owner, WorkspaceID: r.Namespace, ID: r.IssueID, ConversationID: r.ConversationID, Title: string(r.Title), Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	return out
 }
 
 func versionView(r models.IssueVersion) (out sdk.IssueVersion, err error) {
-	out = sdk.IssueVersion{WorkspaceID: r.WorkspaceID, Version: r.Version, Body: string(r.Body), AuthorUserID: r.AuthorUserID, AuthorAgentID: r.AuthorAgentID, CreatedAt: r.CreatedAt}
+	out = sdk.IssueVersion{WorkspaceID: r.Namespace, Version: r.Version, Body: string(r.Body), AuthorUserID: r.AuthorUserID, AuthorAgentID: r.AuthorAgentID, CreatedAt: r.CreatedAt}
 	err = json.Unmarshal([]byte(r.MessageIDs), &out.MessageIDs)
 	return
 }
@@ -468,8 +468,8 @@ func issueFilterCondition(condition sdk.IssueFilterCondition) clause.Expression 
 	case "follower":
 		return clause.Expr{SQL: hasItemFollow, Vars: value}
 	case "tag":
-		return clause.Expr{SQL: `EXISTS (SELECT 1 FROM item_tag_assignments a
-			WHERE a.workspace_id=i.workspace_id AND a.item_id=i.issue_id AND a.tag_id=?)`, Vars: value}
+		return clause.Expr{SQL: `EXISTS (SELECT 1 FROM v2_item_tag_assignments a
+			WHERE a.namespace=i.namespace AND a.item_id=i.issue_id AND a.tag_id=?)`, Vars: value}
 	case "status":
 		return clause.Eq{Column: "i.status", Value: condition.Value}
 	}
@@ -501,7 +501,7 @@ func (s *Service) ListVersions(ctx context.Context, u sdk.User, source *run.Agen
 	if _, _, err := s.lookup(ctx, s.DB, u, source, id); err != nil {
 		return page, err
 	}
-	q := s.DB.WithContext(ctx).Table("issue_versions").Select("version, author_user_id, author_agent_id, created_at").Where("issue_id=?", id)
+	q := s.DB.WithContext(ctx).Table("v2_issue_versions").Select("version, author_user_id, author_agent_id, created_at").Where("issue_id=?", id)
 	if before != 0 {
 		q = q.Where("version<?", before)
 	}
@@ -572,7 +572,7 @@ func (s *Service) EditResource(ctx context.Context, u sdk.User, source *run.Agen
 		return sdk.IssueVersion{}, err
 	}
 	raw, _ := json.Marshal(ids)
-	version := models.IssueVersion{WorkspaceID: workspace.ID(ctx), IssueID: id, Version: record.Version + 1, Body: models.Text(req.Body), CreatedAt: s.Now().Unix(), MessageIDs: models.Text(raw)}
+	version := models.IssueVersion{Namespace: workspace.ID(ctx), IssueID: id, Version: record.Version + 1, Body: models.Text(req.Body), CreatedAt: s.Now().Unix(), MessageIDs: models.Text(raw)}
 	if source != nil {
 		version.AuthorAgentID = source.AgentID
 	} else {
@@ -608,7 +608,7 @@ func sourceIDs(ctx context.Context, tx *gorm.DB, conv string, ids []string) ([]s
 		return unique, nil
 	}
 	var count int64
-	if err := tx.WithContext(ctx).Table("messages").Where("conversation_id=? AND id IN ?", conv, unique).Count(&count).Error; err != nil {
+	if err := tx.WithContext(ctx).Table("v2_messages").Where("conversation_id=? AND id IN ?", conv, unique).Count(&count).Error; err != nil {
 		return nil, err
 	}
 	if count != int64(len(unique)) {
@@ -634,12 +634,12 @@ func (s *Service) Messages(ctx context.Context, u sdk.User, source *run.AgentSou
 		return nil, err
 	}
 	out := []sdk.IssueUpdateSource{}
-	err = s.DB.WithContext(ctx).Table("messages m").
+	err = s.DB.WithContext(ctx).Table("v2_messages m").
 		Select(`m.id AS message_id,substr(m.content,1,240) AS preview,
  CASE m.author_role WHEN 'agent' THEN COALESCE(a.name,'') WHEN 'child_conversation' THEN COALESCE(child.title,'') ELSE COALESCE(u.name,'') END AS author_name`).
-		Joins("LEFT JOIN agent_versions a ON a.id=m.author_agent_version_id").
-		Joins("LEFT JOIN conversations child ON child.id=m.author_conversation_id").
-		Joins("LEFT JOIN users u ON u.id=m.author_user_id").
+		Joins("LEFT JOIN v2_agent_versions a ON a.id=m.author_agent_version_id").
+		Joins("LEFT JOIN v2_conversations child ON child.id=m.author_conversation_id").
+		Joins("LEFT JOIN v2_users u ON u.id=m.author_user_id").
 		Where("m.conversation_id=?", v.ID).Order("m.seq DESC").Limit(30).Scan(&out).Error
 	return out, err
 }
@@ -653,8 +653,8 @@ func (s *Service) CurrentItems(ctx context.Context) ([]sdk.IssueDetail, error) {
 		Execution string
 	}
 	err := s.visibleItems(ctx, s.DB).
-		Joins("JOIN issue_versions v ON v.workspace_id=i.workspace_id AND v.issue_id=i.issue_id AND v.version=i.version").
-		Joins("LEFT JOIN conversations c ON c.workspace_id=i.workspace_id AND c.id=i.conversation_id").
+		Joins("JOIN v2_issue_versions v ON v.namespace=i.namespace AND v.issue_id=i.issue_id AND v.version=i.version").
+		Joins("LEFT JOIN v2_conversations c ON c.namespace=i.namespace AND c.id=i.conversation_id").
 		Select("i.*,v.body,COALESCE(c.status,'') AS execution").Order("i.issue_id DESC").Scan(&rows).Error
 	if err != nil {
 		return nil, err

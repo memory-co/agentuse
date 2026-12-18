@@ -2,9 +2,9 @@ package models
 
 type DevicePort struct {
 	ID                   string `gorm:"size:32;primaryKey"`
-	WorkspaceID          string `gorm:"size:128;not null;index"`
-	DeviceID             string `gorm:"size:128;not null;uniqueIndex:device_ports_target"`
-	Port                 int    `gorm:"not null;uniqueIndex:device_ports_target"`
+	Namespace            string `gorm:"size:128;not null;index"`
+	DeviceID             string `gorm:"size:128;not null;uniqueIndex:v2_device_ports_target"`
+	Port                 int    `gorm:"not null;uniqueIndex:v2_device_ports_target"`
 	Name                 string `gorm:"size:128;not null"`
 	Enabled              bool   `gorm:"not null"`
 	TTLMinutes           int    `gorm:"not null;default:0"`
@@ -19,9 +19,9 @@ type DevicePort struct {
 
 // DevicePortEvent snapshots the target independently of the actor and survives deletion.
 type DevicePortEvent struct {
-	ID                   int64  `gorm:"primaryKey;autoIncrement;index:port_event_device,priority:3"`
-	WorkspaceID          string `gorm:"size:128;not null;index:port_event_device,priority:1"`
-	DeviceID             string `gorm:"size:128;not null;index:port_event_device,priority:2"`
+	ID                   int64  `gorm:"primaryKey;autoIncrement;index:v2_port_event_device,priority:3"`
+	Namespace            string `gorm:"size:128;not null;index:v2_port_event_device,priority:1"`
+	DeviceID             string `gorm:"size:128;not null;index:v2_port_event_device,priority:2"`
 	PortID               string `gorm:"size:32;not null;index"`
 	Port                 int    `gorm:"not null"`
 	Name                 string `gorm:"size:128;not null"`

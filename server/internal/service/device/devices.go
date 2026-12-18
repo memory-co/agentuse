@@ -50,7 +50,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	err = tx.Create(&models.Device{WorkspaceID: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
+	err = tx.Create(&models.Device{Namespace: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
 		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt}).Error
 	if err == nil && len(grants) > 0 {
 		err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: userID}, deviceResource(d), grants)
@@ -117,8 +117,8 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 }
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
-	return db.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,workspace_id,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
+	return db.WithContext(ctx).Model(&models.Device{}).Where("namespace=?", workspace.ID(ctx)).
+		Select("id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
 }
 
 func deviceView(row models.Device) (agentuse.Device, error) {
@@ -134,7 +134,7 @@ func deviceView(row models.Device) (agentuse.Device, error) {
 	}
 	return agentuse.Device{
 		Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
-		WorkspaceID: row.WorkspaceID, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
+		WorkspaceID: row.Namespace, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion,
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
 	}, nil
@@ -175,7 +175,7 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 }
 
 func (s *Service) visibleQuery(ctx context.Context, u agentuse.User) *gorm.DB {
-	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "devices", "user_id", permission.Viewer))
+	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_devices", "user_id", permission.Viewer))
 }
 
 func (s *Service) VisibleIDs(ctx context.Context, u agentuse.User) ([]string, error) {
@@ -199,7 +199,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
 				if c.Field == "access" {
-					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "devices", c.Value))
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "v2_devices", c.Value))
 					continue
 				}
 				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
@@ -257,7 +257,7 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	}
 	*d = device
 	var bound int64
-	if err := tx.Model(&models.Device{}).Where("workspace_id=? AND id=? AND node_id IS NOT NULL", workspace.ID(ctx), d.ID).Count(&bound).Error; err != nil {
+	if err := tx.Model(&models.Device{}).Where("namespace=? AND id=? AND node_id IS NOT NULL", workspace.ID(ctx), d.ID).Count(&bound).Error; err != nil {
 		return err
 	}
 	if bound > 0 {
@@ -280,7 +280,7 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.Device{}, "id=? AND workspace_id=?", d.ID, d.WorkspaceID).Error; err != nil {
+	if err := tx.Delete(&models.Device{}, "id=? AND namespace=?", d.ID, d.WorkspaceID).Error; err != nil {
 		return err
 	}
 	grants, err := s.Permissions.Grants(ctx, tx, permission.Device, d.ID)
@@ -338,7 +338,7 @@ func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
 		return err
 	}
 	if err := s.DB.WithContext(ctx).Model(&models.Device{}).
-		Where("id=? AND workspace_id=? AND status=?", d.ID, workspace.ID(ctx), agentuse.DeviceOnline).
+		Where("id=? AND namespace=? AND status=?", d.ID, workspace.ID(ctx), agentuse.DeviceOnline).
 		Updates(updates).Error; err != nil {
 		return err
 	}
@@ -360,16 +360,16 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 	defer tx.Rollback()
 	var refreshed models.Device
-	if err := tx.Select("workspace_id,user_id").Take(&refreshed, "id=? AND workspace_id=?", d.ID, workspace.ID(ctx)).Error; err != nil {
+	if err := tx.Select("namespace,user_id").Take(&refreshed, "id=? AND namespace=?", d.ID, workspace.ID(ctx)).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
-	d.WorkspaceID, d.UserID = refreshed.WorkspaceID, refreshed.UserID
+	d.WorkspaceID, d.UserID = refreshed.Namespace, refreshed.UserID
 	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
 		return nil, err
 	}
 	if len(caps) > 0 {
 		for _, c := range caps[0] {
-			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&models.DeviceCapability{WorkspaceID: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
+			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&models.DeviceCapability{Namespace: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
 				return nil, err
 			}
 		}
@@ -397,7 +397,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		}
 		encoded, _ := json.Marshal(capabilities)
 		row := models.DeviceHarness{
-			ID: identity.NewID("dh_"), WorkspaceID: d.WorkspaceID, DeviceID: d.ID, UserID: d.UserID,
+			ID: identity.NewID("dh_"), Namespace: d.WorkspaceID, DeviceID: d.ID, UserID: d.UserID,
 			Harness: a.Name, Version: &a.Version, HarnessRevision: models.Text(a.Revision),
 			Capabilities: models.JSON(encoded), Available: 1, UpdatedAt: now,
 		}
@@ -451,7 +451,7 @@ func (s *Service) TouchDevice(ctx context.Context, id string, metrics *agentuse.
 	if err != nil {
 		return err
 	}
-	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("workspace_id=? AND id=? AND status=?", workspace.ID(ctx), id, agentuse.DeviceOnline).Updates(updates).Error
+	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("namespace=? AND id=? AND status=?", workspace.ID(ctx), id, agentuse.DeviceOnline).Updates(updates).Error
 }
 
 // MarkAllDevicesOffline 在服务启动时调用:上次进程留下的 online 都不作数了。
@@ -481,10 +481,10 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	}
 	defer tx.Rollback()
 	var row models.Device
-	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "devices", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
+	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_devices", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
 		return database.RecordError(err)
 	}
-	if err = meta.Save(tx, row.WorkspaceID, "devices", id); err != nil {
+	if err = meta.Save(tx, row.Namespace, "devices", id); err != nil {
 		return err
 	}
 	r := permission.Resource{Kind: permission.Device, ID: id, Owner: row.UserID}
@@ -501,7 +501,7 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 			return err
 		}
 	}
-	if err = tx.Model(&models.Device{}).Where("id=? AND workspace_id=?", id, row.WorkspaceID).Update("name", name).Error; err != nil {
+	if err = tx.Model(&models.Device{}).Where("id=? AND namespace=?", id, row.Namespace).Update("name", name).Error; err != nil {
 		return err
 	}
 	for key, scope := range scopes {
@@ -516,7 +516,7 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	if err = tx.Commit().Error; err != nil {
 		return err
 	}
-	s.publishRuntimeChange(agentuse.Device{ID: id, UserID: row.UserID, WorkspaceID: row.WorkspaceID}, previous)
+	s.publishRuntimeChange(agentuse.Device{ID: id, UserID: row.UserID, WorkspaceID: row.Namespace}, previous)
 	s.Notifier.KickUser(row.UserID)
 	return nil
 }

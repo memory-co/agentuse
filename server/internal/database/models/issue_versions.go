@@ -1,7 +1,7 @@
 package models
 
 type IssueVersion struct {
-	WorkspaceID   string `gorm:"size:128;not null;default:default;index"`
+	Namespace     string `gorm:"size:128;not null;default:default;index"`
 	IssueID       int64  `gorm:"primaryKey;autoIncrement:false"`
 	Version       int64  `gorm:"primaryKey;autoIncrement:false"`
 	Body          Text   `gorm:"not null"`

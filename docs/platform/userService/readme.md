@@ -20,7 +20,7 @@
 | 表结构源码 | 主键 | 职责 |
 | --- | --- | --- |
 | [`users`](../../../server/internal/database/models/users.go) | `id` | 保存账号资料、三种凭据的哈希及用于撤销旧 JWT 的 `auth_version` |
-| [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | 保存账号在各空间里的成员资格及空间角色 |
+| [`namespace_members`](../../../server/internal/database/models/namespace_members.go) | `(namespace, user_id)` | 保存账号在各空间里的成员资格及空间角色 |
 
 ### 接口
 

@@ -27,7 +27,7 @@
 
 ### 数据库表
 
-所有已保存视图都存入 [`views`](../../../server/internal/database/models/views.go)。联合主键为 `(workspace_id, kind, owner, view_key)`，`owner` 是账号 ID。`name` 和 `public` 保存显示名称和共享范围，`config` 保存 JSON 配置。
+所有已保存视图都存入 [`views`](../../../server/internal/database/models/views.go)。联合主键为 `(namespace, kind, owner, view_key)`，`owner` 是账号 ID。`name` 和 `public` 保存显示名称和共享范围，`config` 保存 JSON 配置。
 
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |

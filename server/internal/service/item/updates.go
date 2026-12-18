@@ -44,7 +44,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	now := s.Now().Unix()
 	var record models.IssueUpdate
 	if updateID == "" {
-		record = models.IssueUpdate{WorkspaceID: workspace.ID(ctx), UpdateID: uuid.NewString(), IssueID: id, Summary: models.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
+		record = models.IssueUpdate{Namespace: workspace.ID(ctx), UpdateID: uuid.NewString(), IssueID: id, Summary: models.Text(req.Summary), PublishedBy: source.AgentID, UpdatedBy: source.AgentID, PublishedAt: now, UpdatedAt: now}
 		if err := insertActivity(ctx, tx, &record); err != nil {
 			return sdk.IssueUpdate{}, err
 		}
@@ -74,7 +74,7 @@ func (s *Service) SaveUpdate(ctx context.Context, u sdk.User, source *run.AgentS
 	}
 	refs := make([]models.IssueUpdateMessage, 0, len(ids))
 	for i, msg := range ids {
-		refs = append(refs, models.IssueUpdateMessage{WorkspaceID: workspace.ID(ctx), UpdateID: record.UpdateID, MessageID: msg, Position: i})
+		refs = append(refs, models.IssueUpdateMessage{Namespace: workspace.ID(ctx), UpdateID: record.UpdateID, MessageID: msg, Position: i})
 	}
 	if err := tx.Create(&refs).Error; err != nil {
 		return sdk.IssueUpdate{}, err
@@ -98,7 +98,7 @@ func updateView(row models.IssueUpdate) sdk.IssueUpdate {
 	if kind == "" {
 		kind = "update"
 	}
-	out := sdk.IssueUpdate{Kind: kind, WorkspaceID: row.WorkspaceID, ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
+	out := sdk.IssueUpdate{Kind: kind, WorkspaceID: row.Namespace, ID: row.UpdateID, Seq: row.Seq, Summary: string(row.Summary), PublishedBy: row.PublishedBy, UpdatedBy: row.UpdatedBy, PublishedAt: row.PublishedAt, UpdatedAt: row.UpdatedAt, Sources: []sdk.IssueUpdateSource{}}
 	if row.ConversationMessageID != nil {
 		out.ConversationMessageID = *row.ConversationMessageID
 	}
@@ -107,7 +107,7 @@ func updateView(row models.IssueUpdate) sdk.IssueUpdate {
 
 func insertActivity(ctx context.Context, tx *gorm.DB, record *models.IssueUpdate) error {
 	if err := tx.WithContext(ctx).Model(&models.IssueUpdate{}).Select("COALESCE(MAX(seq),0)+1").
-		Where("workspace_id=? AND issue_id=?", record.WorkspaceID, record.IssueID).Scan(&record.Seq).Error; err != nil {
+		Where("namespace=? AND issue_id=?", record.Namespace, record.IssueID).Scan(&record.Seq).Error; err != nil {
 		return err
 	}
 	return tx.Create(record).Error
@@ -177,13 +177,13 @@ func loadSources(ctx context.Context, db *gorm.DB, conv string, items []sdk.Issu
 		index[item.ID] = i
 	}
 	var rows []struct{ UpdateID, MessageID, AuthorName, Preview string }
-	err := db.WithContext(ctx).Table("issue_update_messages r").
+	err := db.WithContext(ctx).Table("v2_issue_update_messages r").
 		Select(`r.update_id,r.message_id,COALESCE(substr(m.content,1,240),'') AS preview,
      CASE m.author_role WHEN 'agent' THEN COALESCE(a.name,'') WHEN 'child_conversation' THEN COALESCE(child.title,'') ELSE COALESCE(u.name,'') END AS author_name`).
-		Joins("LEFT JOIN messages m ON m.id=r.message_id AND m.conversation_id=?", conv).
-		Joins("LEFT JOIN agent_versions a ON a.id=m.author_agent_version_id").
-		Joins("LEFT JOIN conversations child ON child.id=m.author_conversation_id").
-		Joins("LEFT JOIN users u ON u.id=m.author_user_id").
+		Joins("LEFT JOIN v2_messages m ON m.id=r.message_id AND m.conversation_id=?", conv).
+		Joins("LEFT JOIN v2_agent_versions a ON a.id=m.author_agent_version_id").
+		Joins("LEFT JOIN v2_conversations child ON child.id=m.author_conversation_id").
+		Joins("LEFT JOIN v2_users u ON u.id=m.author_user_id").
 		Where("r.update_id IN ?", ids).Order("r.update_id,r.position").Scan(&rows).Error
 	if err != nil {
 		return err

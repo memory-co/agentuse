@@ -76,7 +76,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
 
-从受支持的旧版本应用迁移 `0012_node_details` 时，原有登记、证书和凭据代次继续有效，无需清库或重新登记。只有另建空库时才需要重新登记。首次启动可导入原有 CA 和签名密钥，并核对启动日志的 `ServerID`。导入密钥不会恢复设备登记、授权或账号。 [初始化与恢复步骤](../../server/database.md#服务端安全身份)
+导入 v1 数据时保留设备登记、证书和凭据代次。请沿用原安全密钥。见[迁移说明](../../server/database.md#结构版本)。
 
 ## 4. 数据库表
 
@@ -84,7 +84,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `workspace_id`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `namespace`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
 | [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |

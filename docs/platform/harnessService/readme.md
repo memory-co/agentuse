@@ -21,7 +21,7 @@
 
 | 记录 | 关键字段 | 职责 |
 | --- | --- | --- |
-| [`harnesses`](../../../server/internal/database/models/harnesses.go) | `id`、`scope_id`、`name`、`default_version_id` | 工作区归属、全局唯一名称和当前选定版本 |
+| [`harnesses`](../../../server/internal/database/models/harnesses.go) | `id`、`namespace`、`name`、`default_version_id` | 工作区归属、全局唯一名称和当前选定版本 |
 | [`harness_versions`](../../../server/internal/database/models/harnesses.go) | `id`、`harness_id`、`version`、`revision`、`file_use_id` | 固定一个自定义 ZIP 的内容和元数据 |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `device_id`、`harness`、`available`、`id` | 记录设备探测结果和执行器授权标识，自定义框架额外记录实际版本和 `harness_revision` |
 

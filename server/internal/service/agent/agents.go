@@ -127,7 +127,7 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 		return err
 	}
 	err = tx.Create(&models.AgentVersion{
-		WorkspaceID: workspace.ID(ctx), ID: v.ID, AgentID: v.AgentID, Version: int64(v.Version), Name: models.Text(v.Name), Avatar: models.Text(v.Avatar), Description: models.Text(v.Description),
+		Namespace: workspace.ID(ctx), ID: v.ID, AgentID: v.AgentID, Version: int64(v.Version), Name: models.Text(v.Name), Avatar: models.Text(v.Avatar), Description: models.Text(v.Description),
 		Manager: models.Text(manager), Executors: models.Text(executors), Instructions: models.Text(v.Instructions), CreatedAt: v.CreatedAt,
 	}).Error
 	if err != nil {
@@ -138,7 +138,7 @@ func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse
 	}
 	refs := make([]models.AgentAsset, len(v.Assets))
 	for i, ref := range v.Assets {
-		refs[i] = models.AgentAsset{WorkspaceID: workspace.ID(ctx), AgentVersionID: v.ID, AssetID: ref.AssetID, AssetVersion: ref.AssetVersion, Position: int64(i)}
+		refs[i] = models.AgentAsset{Namespace: workspace.ID(ctx), AgentVersionID: v.ID, AssetID: ref.AssetID, AssetVersion: ref.AssetVersion, Position: int64(i)}
 	}
 	return tx.Create(&refs).Error
 }
@@ -169,7 +169,7 @@ func (s *Service) CreateConfiguredAgentResource(ctx context.Context, user string
 	}
 	now := s.Now().Unix()
 	v := agentuse.AgentVersion{WorkspaceID: workspace.ID(ctx), ID: uuid.NewString(), AgentID: id, Version: 1, AgentConfig: c, CreatedAt: now}
-	if err = tx.Create(&models.Agent{WorkspaceID: workspace.ID(ctx), ID: id, UserID: user,
+	if err = tx.Create(&models.Agent{Namespace: workspace.ID(ctx), ID: id, UserID: user,
 		CurrentVersionID: v.ID, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return agentuse.Agent{}, agentWriteErr(err, id)
 	}
@@ -201,7 +201,7 @@ func versionAssets(ctx context.Context, db *gorm.DB, ids []string) (map[string][
 	for batch := range slices.Chunk(ids, 500) {
 		var refs []models.AgentAsset
 		err := db.WithContext(ctx).Select("agent_version_id,asset_id,asset_version").
-			Where("workspace_id=? AND agent_version_id IN ?", workspace.ID(ctx), batch).
+			Where("namespace=? AND agent_version_id IN ?", workspace.ID(ctx), batch).
 			Order("agent_version_id,position").Find(&refs).Error
 		if err != nil {
 			return nil, err
@@ -227,7 +227,7 @@ func readVersions(ctx context.Context, db *gorm.DB, rows []models.AgentVersion) 
 	out := make([]agentuse.AgentVersion, len(rows))
 	for i, row := range rows {
 		v := agentuse.AgentVersion{
-			WorkspaceID: row.WorkspaceID, ID: row.ID, AgentID: row.AgentID, Version: int(row.Version), CreatedAt: row.CreatedAt,
+			WorkspaceID: row.Namespace, ID: row.ID, AgentID: row.AgentID, Version: int(row.Version), CreatedAt: row.CreatedAt,
 			AgentConfig: agentuse.AgentConfig{Name: string(row.Name), Avatar: string(row.Avatar), Description: string(row.Description), Instructions: string(row.Instructions), Assets: assets[row.ID]},
 		}
 		if err := json.Unmarshal([]byte(row.Manager), &v.Manager); err != nil {
@@ -243,7 +243,7 @@ func readVersions(ctx context.Context, db *gorm.DB, rows []models.AgentVersion) 
 
 func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agentuse.AgentVersion, error) {
 	var row models.AgentVersion
-	if err := q.WithContext(ctx).Take(&row, "id=? AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+	if err := q.WithContext(ctx).Take(&row, "id=? AND namespace=?", id, workspace.ID(ctx)).Error; err != nil {
 		return agentuse.AgentVersion{}, database.RecordError(err)
 	}
 	versions, err := readVersions(ctx, q, []models.AgentVersion{row})
@@ -255,7 +255,7 @@ func (s *Service) ReadVersion(ctx context.Context, q *gorm.DB, id string) (agent
 
 func (s *Service) GetAgentVersion(ctx context.Context, u agentuse.User, id, version string) (agentuse.AgentVersion, error) {
 	var agent models.Agent
-	if err := s.DB.WithContext(ctx).Select("user_id").Take(&agent, "id=? AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Select("user_id").Take(&agent, "id=? AND namespace=?", id, workspace.ID(ctx)).Error; err != nil {
 		return agentuse.AgentVersion{}, database.RecordError(err)
 	}
 	if err := s.requireEditor(ctx, s.DB, u, id, agent.UserID); err != nil {
@@ -277,7 +277,7 @@ func (s *Service) AgentVersions(ctx context.Context, u agentuse.User, id string)
 		return nil, err
 	}
 	var rows []models.AgentVersion
-	if err := s.DB.WithContext(ctx).Where("agent_id=? AND workspace_id=?", id, workspace.ID(ctx)).
+	if err := s.DB.WithContext(ctx).Where("agent_id=? AND namespace=?", id, workspace.ID(ctx)).
 		Order("version DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -309,7 +309,7 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 	}
 	defer tx.Rollback()
 	var agent models.Agent
-	if err = tx.Take(&agent, "id=? AND deleted_at IS NULL AND workspace_id=?", id, workspace.ID(ctx)).Error; err != nil {
+	if err = tx.Take(&agent, "id=? AND deleted_at IS NULL AND namespace=?", id, workspace.ID(ctx)).Error; err != nil {
 		return agentuse.Agent{}, database.RecordError(err)
 	}
 	owner, head := agent.UserID, agent.CurrentVersionID
@@ -397,7 +397,7 @@ func (s *Service) DeleteAgent(ctx context.Context, u agentuse.User, id string) e
 		return err
 	}
 	now := s.Now().Unix()
-	if err = tx.Model(&models.Agent{}).Where("id=? AND workspace_id=?", id, a.WorkspaceID).
+	if err = tx.Model(&models.Agent{}).Where("id=? AND namespace=?", id, a.WorkspaceID).
 		Updates(map[string]any{"deleted_at": now, "updated_at": now}).Error; err != nil {
 		return err
 	}
@@ -445,9 +445,9 @@ func (s *Service) RecentRuns(ctx context.Context, u agentuse.User, id string) ([
 		return nil, database.RecordError(err)
 	}
 	rows := []agentuse.AgentRun{}
-	err := s.DB.WithContext(ctx).Table("runs r").
-		Joins("JOIN conversations c ON c.workspace_id=r.workspace_id AND c.id=r.conversation_id").
-		Where("r.workspace_id=? AND r.agent_id=?", workspace.ID(ctx), agent.ID).
+	err := s.DB.WithContext(ctx).Table("v2_runs r").
+		Joins("JOIN v2_conversations c ON c.namespace=r.namespace AND c.id=r.conversation_id").
+		Where("r.namespace=? AND r.agent_id=?", workspace.ID(ctx), agent.ID).
 		Select("r.id,r.conversation_id,c.title AS conversation_title,r.first_message_id,r.harness,r.status,r.created_at").
 		Order("r.created_at DESC,r.id DESC").Limit(10).Scan(&rows).Error
 	return rows, err

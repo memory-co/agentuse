@@ -19,7 +19,7 @@
 | 表 | 职责 |
 | --- | --- |
 | [`asset`](../../../server/internal/database/models/asset.go) | 工作区、类型、名称、说明、所有者、来源和删除时间 |
-| [`file_use`](../../../server/internal/database/models/file_use.go) | `(workspace_id, 'asset', asset_id, 'content')` 下每个版本的文件名、摘要和发布者，最大版本号为当前版本 |
+| [`file_use`](../../../server/internal/database/models/file_use.go) | `(namespace, 'asset', asset_id, 'content')` 下每个版本的文件名、摘要和发布者，最大版本号为当前版本 |
 | [`file`](../../../server/internal/database/models/file.go) | 按工作区和 SHA-256 去重，保存大小与物理位置 |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | 主键为 `(agent_version_id, asset_id)`，`asset_version` 固定版本号，`position` 记录顺序 |
 
@@ -51,7 +51,7 @@
 | 固定版本详情、下载 | `GET /assets/{id}/versions/{version}`、`GET /assets/{id}/versions/{version}/content` |
 | [预览固定版本](../fileService/readme.md#文件预览) | 用 `GET /assets/{id}/versions/{version}/preview` 查询类型，再按需请求 `/preview/text`、`/preview/zip` 或 `/preview/pdf` |
 
-**部署**　切换到新基线时请备份数据库和文件后端，使用空库和新的文件存储位置，重新创建资产和绑定。同步升级 Client 以使用页面命令。
+导入 v1 数据会保留资产和绑定。请备份文件后端并保持原对象路径。见[迁移说明](../../server/database.md#结构版本)。
 
 ### 5. 数据源授权与查询
 

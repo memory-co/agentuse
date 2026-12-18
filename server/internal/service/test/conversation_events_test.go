@@ -23,7 +23,7 @@ func TestResultAndReplyRollbackTogether(t *testing.T) {
 	}
 	run := uuid.NewString()
 	reportNative(t, s, d, delivery, "native", 1, acceptedEvent(run, "one", "work"))
-	restore_reject_agent_reply := testdb.RejectWrite(t, s.DB, "messages", "INSERT", "NEW.author_role='agent'", "forced reply failure")
+	restore_reject_agent_reply := testdb.RejectWrite(t, s.DB, "v2_messages", "INSERT", "NEW.author_role='agent'", "forced reply failure")
 	data, _ := json.Marshal(map[string]any{"type": "result", "run_id": run, "status": "completed", "input_ids": []string{"one"}, "output": "done"})
 	envelope := reportEnvelope(delivery, "native", 2, data)
 	if err = s.ConversationService.ReportClientEvent(ctx, d.ID, envelope); err == nil {

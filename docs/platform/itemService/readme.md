@@ -45,12 +45,12 @@
 
 | 表 | 关键字段 | 职责 |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`、`item_name`、`item_icon` | 工作区的路径代码、显示名称和导航图标 |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`、`workspace_id`、`owner`、`conversation_id`、`deleted_at` | 条目身份、创建人、会话绑定、状态和删除标记 |
-| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`、`level` | 每人一条关注记录，保存通知范围及各类活动的未读进度 |
-| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`、`(workspace_id, name_key)` | 工作区标签目录与规范化名称 |
-| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(workspace_id, item_id, tag_id)` | 条目和标签的多对多关联 |
-| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
+| [`namespaces`](../../../server/internal/database/models/namespaces.go) | `item_code`、`item_name`、`item_icon` | 工作区的路径代码、显示名称和导航图标 |
+| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`、`namespace`、`owner`、`conversation_id`、`deleted_at` | 条目身份、创建人、会话绑定、状态和删除标记 |
+| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(namespace, item_id, user_id)`、`level` | 每人一条关注记录，保存通知范围及各类活动的未读进度 |
+| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`、`(namespace, name_key)` | 工作区标签目录与规范化名称 |
+| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(namespace, item_id, tag_id)` | 条目和标签的多对多关联 |
+| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(namespace, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | 正文版本与作者、来源消息 |
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`、`(issue_id, seq)`、`kind`、`conversation_message_id` | 有序进展和评论，带智能体的评论引用会话消息 |
 | [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`、`position` | 进展引用的原消息与顺序 |

@@ -31,6 +31,7 @@ const serverUsage = `agentuse-server —— agentuse 服务端
 
 用法:
   agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--admin-email EMAIL] [--reset-admin-password] [--reset-admin-token] [-pid-file 路径]
+  agentuse-server database export-v1|import-v2 迁移包.zip [-db 路径]
   agentuse-server login -server URL -token 管理员 API 令牌
   agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
   agentuse-server user list [-json]
@@ -39,7 +40,7 @@ const serverUsage = `agentuse-server —— agentuse 服务端
   agentuse-server upgrade check|status|history [-json]
   agentuse-server version
 
-start 是服务进程，只有它读写数据库。其余命令带用户令牌调 HTTP API，用户管理需要管理员权限,
+start 是服务进程，database 仅限停服后离线迁移，迁移包含完整凭据。其余命令带用户令牌调 HTTP API，用户管理需要管理员权限,
 服务地址和令牌按 -server/-token 参数 → AGENTUSE_SERVER/AGENTUSE_TOKEN → login 存的配置 的顺序找。
 start 从参数、环境变量和 ~/.agentuse/settings.yaml 读取启动配置。服务端身份和签名密钥存储在数据库中。
 MySQL 和 PostgreSQL 需要通过 AGENTUSE_SECURITY_KEY 提供稳定的加密密钥。
@@ -49,6 +50,7 @@ MySQL 和 PostgreSQL 需要通过 AGENTUSE_SECURITY_KEY 提供稳定的加密密
 func Main(args []string) int {
 	return command.Dispatch("agentuse-server", serverUsage, args, []command.Command{
 		{Name: "start", Run: runStart},
+		{Name: "database", Run: runDatabase},
 		{Name: "login", Run: runLogin},
 		{Name: "user", Run: runUser},
 		{Name: "upgrade", Run: runUpgrade},

@@ -2,7 +2,7 @@ package models
 
 // ConversationAgentBinding freezes a session's Agent version and runtime.
 type ConversationAgentBinding struct {
-	WorkspaceID      string `gorm:"size:128;not null"`
+	Namespace        string `gorm:"size:128;not null"`
 	ConversationID   string `gorm:"size:128;primaryKey"`
 	AgentID          string `gorm:"size:128;primaryKey"`
 	AgentVersionID   string `gorm:"size:128;not null"`

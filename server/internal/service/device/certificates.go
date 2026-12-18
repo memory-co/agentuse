@@ -33,10 +33,10 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 		}
 		return agentuse.Device{}, nil, err
 	}
-	if !auth.WorkspaceEndpoints && stored.WorkspaceID != workspace.DefaultID {
+	if !auth.WorkspaceEndpoints && stored.Namespace != workspace.DefaultID {
 		return agentuse.Device{}, nil, fmt.Errorf("client does not support workspace endpoints")
 	}
-	ctx = workspace.WithID(ctx, stored.WorkspaceID)
+	ctx = workspace.WithID(ctx, stored.Namespace)
 	raw, err := s.Identity.Issue(auth.CSR, stored.ID, stored.CredentialGeneration, s.Now())
 	if err != nil {
 		return agentuse.Device{}, nil, err
@@ -78,12 +78,12 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 }
 
 func (s *Service) recordCertificate(ctx context.Context, tx *gorm.DB, p securews.Peer) error {
-	return tx.WithContext(ctx).Create(&models.DeviceCertificate{WorkspaceID: workspace.ID(ctx), Serial: p.Serial, DeviceID: p.DeviceID, Generation: p.Generation, KeyHash: p.KeyHash, NotBefore: p.Certificate.NotBefore.Unix(), NotAfter: p.NotAfter.Unix()}).Error
+	return tx.WithContext(ctx).Create(&models.DeviceCertificate{Namespace: workspace.ID(ctx), Serial: p.Serial, DeviceID: p.DeviceID, Generation: p.Generation, KeyHash: p.KeyHash, NotBefore: p.Certificate.NotBefore.Unix(), NotAfter: p.NotAfter.Unix()}).Error
 }
 
 func (s *Service) AuthenticateCertificate(ctx context.Context, p securews.Peer) (agentuse.Device, error) {
 	var id string
-	err := s.DB.WithContext(ctx).Table("device_certificates c").Select("d.workspace_id").Joins("JOIN devices d ON d.id=c.device_id AND d.credential_generation=c.generation").Where("c.serial=? AND c.device_id=? AND c.generation=? AND c.key_hash=? AND c.revoked_at IS NULL AND c.not_before<=? AND c.not_after>?", p.Serial, p.DeviceID, p.Generation, p.KeyHash, s.Now().Unix(), s.Now().Unix()).Row().Scan(&id)
+	err := s.DB.WithContext(ctx).Table("v2_device_certificates c").Select("d.namespace").Joins("JOIN v2_devices d ON d.id=c.device_id AND d.credential_generation=c.generation").Where("c.serial=? AND c.device_id=? AND c.generation=? AND c.key_hash=? AND c.revoked_at IS NULL AND c.not_before<=? AND c.not_after>?", p.Serial, p.DeviceID, p.Generation, p.KeyHash, s.Now().Unix(), s.Now().Unix()).Row().Scan(&id)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
@@ -98,7 +98,7 @@ func (s *Service) RenewCertificate(ctx context.Context, p securews.Peer, csr []b
 	defer tx.Rollback()
 	// Check the current generation and serial inside the same transaction.
 	var count int64
-	if err = tx.WithContext(ctx).Table("device_certificates c").Joins("JOIN devices d ON d.id=c.device_id AND d.credential_generation=c.generation").Where("c.serial=? AND c.device_id=? AND c.revoked_at IS NULL AND c.not_after>?", p.Serial, p.DeviceID, s.Now().Unix()).Count(&count).Error; err != nil || count != 1 {
+	if err = tx.WithContext(ctx).Table("v2_device_certificates c").Joins("JOIN v2_devices d ON d.id=c.device_id AND d.credential_generation=c.generation").Where("c.serial=? AND c.device_id=? AND c.revoked_at IS NULL AND c.not_after>?", p.Serial, p.DeviceID, s.Now().Unix()).Count(&count).Error; err != nil || count != 1 {
 		return nil, fmt.Errorf("device credential cannot renew")
 	}
 	raw, err := s.Identity.Issue(csr, p.DeviceID, p.Generation, s.Now())

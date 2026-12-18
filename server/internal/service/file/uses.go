@@ -30,12 +30,12 @@ type Scope struct {
 
 func (s Scope) Uses(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.FileUse{}).
-		Where("file_use.workspace_id=? AND file_use.scope_kind=? AND file_use.scope_id=?", s.WorkspaceID, s.Kind, s.ID)
+		Where("v2_file_use.namespace=? AND v2_file_use.scope_kind=? AND v2_file_use.scope_id=?", s.WorkspaceID, s.Kind, s.ID)
 }
 
 // CurrentVersion matches the latest revision, including deletion markers.
-const CurrentVersion = `NOT EXISTS (SELECT 1 FROM file_use newer
-	WHERE newer.workspace_id=f.workspace_id AND newer.scope_kind=f.scope_kind AND newer.scope_id=f.scope_id
+const CurrentVersion = `NOT EXISTS (SELECT 1 FROM v2_file_use newer
+	WHERE newer.namespace=f.namespace AND newer.scope_kind=f.scope_kind AND newer.scope_id=f.scope_id
 	AND newer.path_hash=f.path_hash AND newer.version>f.version)`
 
 const blobPrefix = "blobs/workspaces/"
@@ -48,7 +48,7 @@ func blobKey(workspaceID, digest string) (string, error) {
 }
 
 func (s *Service) storedKey(blob models.File) (string, error) {
-	key, err := blobKey(blob.WorkspaceID, blob.SHA256)
+	key, err := blobKey(blob.Namespace, blob.SHA256)
 	if err != nil {
 		return "", err
 	}
@@ -147,11 +147,11 @@ func (s *Service) putUse(ctx context.Context, tx *gorm.DB, scope Scope, use *mod
 	}
 
 	var blob models.File
-	err = tx.WithContext(ctx).Take(&blob, "workspace_id=? AND sha256=?", scope.WorkspaceID, digest).Error
+	err = tx.WithContext(ctx).Take(&blob, "namespace=? AND sha256=?", scope.WorkspaceID, digest).Error
 	newBlob := errors.Is(err, gorm.ErrRecordNotFound)
 	if newBlob {
 		kind, address := s.backend.Location(key)
-		blob = models.File{WorkspaceID: scope.WorkspaceID, SHA256: digest, SizeBytes: size, StorageBackend: kind, StoragePath: models.Text(address)}
+		blob = models.File{Namespace: scope.WorkspaceID, SHA256: digest, SizeBytes: size, StorageBackend: kind, StoragePath: models.Text(address)}
 	} else {
 		if err != nil {
 			return err
@@ -181,7 +181,7 @@ func (s *Service) putUse(ctx context.Context, tx *gorm.DB, scope Scope, use *mod
 // LinkUse records a revision for already stored bytes within the same workspace.
 // Like PutUse, it runs under the shared writer lock.
 func (s Scope) LinkUse(ctx context.Context, tx *gorm.DB, use *models.FileUse, source models.FileUse) error {
-	if source.WorkspaceID != s.WorkspaceID || source.FileSHA256 == nil {
+	if source.Namespace != s.WorkspaceID || source.FileSHA256 == nil {
 		return database.ErrNotFound
 	}
 	if _, err := nextVersion(ctx, tx, s, use, nil); err != nil {
@@ -230,7 +230,7 @@ func nextVersion(ctx context.Context, tx *gorm.DB, scope Scope, use *models.File
 	if expected != nil && *expected != last.Version {
 		return models.FileUse{}, ErrVersionConflict
 	}
-	use.WorkspaceID, use.ScopeKind, use.ScopeID = scope.WorkspaceID, scope.Kind, scope.ID
+	use.Namespace, use.ScopeKind, use.ScopeID = scope.WorkspaceID, scope.Kind, scope.ID
 	use.PathHash, use.Version = pathDigest(path), last.Version+1
 	return last, nil
 }
@@ -261,7 +261,7 @@ func (s Scope) Resolve(ctx context.Context, db *gorm.DB, path string, version in
 
 func (s *Service) OpenUse(ctx context.Context, db *gorm.DB, workspaceID, digest string) (io.ReadCloser, int64, error) {
 	var blob models.File
-	err := db.WithContext(ctx).Take(&blob, "workspace_id=? AND sha256=?", workspaceID, digest).Error
+	err := db.WithContext(ctx).Take(&blob, "namespace=? AND sha256=?", workspaceID, digest).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, 0, database.ErrNotFound
 	}
@@ -292,16 +292,16 @@ func checkStoredSize(stream io.ReadCloser, size, expected int64, err error) (io.
 // UsedBytes counts each retained revision against the owning file tree's quota.
 func (s Scope) UsedBytes(ctx context.Context, db *gorm.DB) (int64, error) {
 	var used int64
-	err := db.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
-		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=?", s.WorkspaceID, s.Kind, s.ID).
+	err := db.WithContext(ctx).Table("v2_file_use f").Joins(database.FileUseBlobJoin).
+		Where("f.namespace=? AND f.scope_kind=? AND f.scope_id=?", s.WorkspaceID, s.Kind, s.ID).
 		Select("COALESCE(SUM(storage_file.size_bytes),0)").Scan(&used).Error
 	return used, err
 }
 
 func (s Scope) LivePaths(ctx context.Context, db *gorm.DB) ([]string, error) {
 	paths := []string{}
-	err := db.WithContext(ctx).Table("file_use f").
-		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=? AND f.file_sha256 IS NOT NULL", s.WorkspaceID, s.Kind, s.ID).
+	err := db.WithContext(ctx).Table("v2_file_use f").
+		Where("f.namespace=? AND f.scope_kind=? AND f.scope_id=? AND f.file_sha256 IS NOT NULL", s.WorkspaceID, s.Kind, s.ID).
 		Where(CurrentVersion).Pluck("f.path", &paths).Error
 	return paths, err
 }
@@ -349,7 +349,7 @@ func (s Scope) Clear(ctx context.Context, tx *gorm.DB) error {
 
 // ClearScopes releases file revisions for the selected scope IDs in a workspace.
 func ClearScopes(ctx context.Context, tx *gorm.DB, workspaceID, kind string, ids *gorm.DB) error {
-	return tx.WithContext(ctx).Where("workspace_id=? AND scope_kind=? AND scope_id IN (?)", workspaceID, kind, ids).
+	return tx.WithContext(ctx).Where("namespace=? AND scope_kind=? AND scope_id IN (?)", workspaceID, kind, ids).
 		Delete(&models.FileUse{}).Error
 }
 
@@ -358,7 +358,7 @@ func ClearScopes(ctx context.Context, tx *gorm.DB, workspaceID, kind string, ids
 // The caller holds the writer lock.
 func (s *Service) RestoreContent(ctx context.Context, tx *gorm.DB, workspaceID, digest string, src io.ReadSeeker, size int64) error {
 	var blob models.File
-	if err := tx.WithContext(ctx).Take(&blob, "workspace_id=? AND sha256=?", workspaceID, digest).Error; err != nil {
+	if err := tx.WithContext(ctx).Take(&blob, "namespace=? AND sha256=?", workspaceID, digest).Error; err != nil {
 		return err
 	}
 	if blob.SizeBytes != size {

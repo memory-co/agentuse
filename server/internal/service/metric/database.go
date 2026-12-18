@@ -35,7 +35,7 @@ func (s *sqlStore) write(ctx context.Context, batch []prompb.TimeSeries) error {
 				if err != nil {
 					return err
 				}
-				series := models.MetricSeries{WorkspaceID: ls.Get("namespace"), Name: ls.Get("__name__"), Fingerprint: key, Labels: models.JSON(data)}
+				series := models.MetricSeries{Namespace: ls.Get("namespace"), Name: ls.Get("__name__"), Fingerprint: key, Labels: models.JSON(data)}
 				if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&series).Error; err != nil {
 					return err
 				}
@@ -80,7 +80,7 @@ func (s *sqlStore) prune(ctx context.Context, now time.Time) error {
 			break
 		}
 	}
-	res := db.Where("created_at < ? AND NOT EXISTS (SELECT 1 FROM metric_samples WHERE series_id=metric_series.id)", cutoff/1000).Delete(&models.MetricSeries{})
+	res := db.Where("created_at < ? AND NOT EXISTS (SELECT 1 FROM v2_metric_samples WHERE series_id=v2_metric_series.id)", cutoff/1000).Delete(&models.MetricSeries{})
 	if res.RowsAffected > 0 || res.Error != nil {
 		clear(s.ids)
 	}
@@ -89,7 +89,7 @@ func (s *sqlStore) prune(ctx context.Context, now time.Time) error {
 
 func (s *sqlStore) read(ctx context.Context, q selection) ([]prompb.TimeSeries, error) {
 	db := s.db.WithContext(ctx)
-	query := db.Where("workspace_id=?", q.namespace)
+	query := db.Where("namespace=?", q.namespace)
 	for _, m := range q.matchers {
 		if m.Type == labels.MatchEqual && m.Name == "__name__" {
 			query = query.Where("name=?", m.Value)

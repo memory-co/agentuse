@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-const unreferenced = `NOT EXISTS (SELECT 1 FROM file_use
-	WHERE file_use.workspace_id=file.workspace_id AND file_use.file_sha256=file.sha256)`
+const unreferenced = `NOT EXISTS (SELECT 1 FROM v2_file_use
+	WHERE v2_file_use.namespace=v2_file.namespace AND v2_file_use.file_sha256=v2_file.sha256)`
 
 type garbageCandidate struct {
 	workspaceID string
@@ -29,7 +29,7 @@ func (s *Service) CollectGarbage(ctx context.Context, db *gorm.DB) error {
 	candidates := make(map[garbageCandidate]struct{}, len(blobs))
 	for _, blob := range blobs {
 		if key, err := s.storedKey(blob); err == nil {
-			candidates[garbageCandidate{blob.WorkspaceID, blob.SHA256, key}] = struct{}{}
+			candidates[garbageCandidate{blob.Namespace, blob.SHA256, key}] = struct{}{}
 		}
 	}
 	objects, err := s.backend.List(ctx, blobPrefix)
@@ -47,7 +47,7 @@ func (s *Service) CollectGarbage(ctx context.Context, db *gorm.DB) error {
 			continue
 		}
 		var exists int64
-		if err := db.WithContext(ctx).Model(&models.File{}).Where("workspace_id=? AND sha256=?", workspaceID, digest).Count(&exists).Error; err != nil {
+		if err := db.WithContext(ctx).Model(&models.File{}).Where("namespace=? AND sha256=?", workspaceID, digest).Count(&exists).Error; err != nil {
 			return err
 		}
 		if exists == 0 {
@@ -71,7 +71,7 @@ func (s *Service) collectBlob(ctx context.Context, db *gorm.DB, candidate garbag
 	}
 	defer tx.Rollback()
 	var blob models.File
-	err = tx.Take(&blob, "workspace_id=? AND sha256=?", candidate.workspaceID, candidate.digest).Error
+	err = tx.Take(&blob, "namespace=? AND sha256=?", candidate.workspaceID, candidate.digest).Error
 	if err == nil {
 		if key, err := s.storedKey(blob); err != nil || key != candidate.key {
 			return nil
@@ -82,14 +82,14 @@ func (s *Service) collectBlob(ctx context.Context, db *gorm.DB, candidate garbag
 
 	var uses int64
 	if err := tx.Model(&models.FileUse{}).
-		Where("workspace_id=? AND file_sha256=?", candidate.workspaceID, candidate.digest).
+		Where("namespace=? AND file_sha256=?", candidate.workspaceID, candidate.digest).
 		Count(&uses).Error; err != nil || uses != 0 {
 		return err
 	}
 	if err := s.backend.Delete(ctx, candidate.key); err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.File{}, "workspace_id=? AND sha256=?", candidate.workspaceID, candidate.digest).Error; err != nil {
+	if err := tx.Delete(&models.File{}, "namespace=? AND sha256=?", candidate.workspaceID, candidate.digest).Error; err != nil {
 		return err
 	}
 	return tx.Commit().Error

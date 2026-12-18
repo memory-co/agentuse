@@ -6,7 +6,7 @@
 
 | [模型](../../../server/internal/database/models/inbox.go) | 主键 | 用途 |
 | --- | --- | --- |
-| `inbox` | `workspace_id, user_id, resource_type, resource_id` | 每人每个资源一行。按 `last_activity_at` 排序，`unread_count` 是该行对应的未读明细数。 |
+| `inbox` | `namespace, user_id, resource_type, resource_id` | 每人每个资源一行。按 `last_activity_at` 排序，`unread_count` 是该行对应的未读明细数。 |
 | `inbox_notification` | 上述四列加 `source_type, source_id, event_type` | 每个来源的每类事件保留一行。`latest_seq` 记录最新序号，读完即删。 |
 
 收件人始终是具体用户。两张表直接用前四列关联。资源决定列表入口，来源决定已读范围。两位成员收到同一事件时各有一条明细，互相不影响。

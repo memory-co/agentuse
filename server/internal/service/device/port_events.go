@@ -29,11 +29,11 @@ func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User
 	if err != nil || p.Preparing || p.RunID == "" || p.Claims.ConversationID != conversation || p.UserID != u.ID {
 		return actor, source, access.ErrAccess
 	}
-	if err := tx.Where("workspace_id=? AND id=? AND user_id=?", workspace.ID(ctx), conversation, u.ID).Take(&source).Error; err != nil {
+	if err := tx.Where("namespace=? AND id=? AND user_id=?", workspace.ID(ctx), conversation, u.ID).Take(&source).Error; err != nil {
 		return actor, source, database.RecordError(err)
 	}
 	actor = models.DevicePortEvent{
-		WorkspaceID: workspace.ID(ctx), ActorType: "ai", UserID: u.ID, AgentID: p.Claims.AgentID,
+		Namespace: workspace.ID(ctx), ActorType: "ai", UserID: u.ID, AgentID: p.Claims.AgentID,
 		ActorDeviceID: p.DeviceID, ActorConversationID: conversation, RunID: p.RunID,
 	}
 	return actor, source, nil
@@ -41,8 +41,8 @@ func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User
 
 // Only a coordinating agent can also manage its direct children's previews.
 func runPorts(tx *gorm.DB, actor models.DevicePortEvent, source models.Conversation) *gorm.DB {
-	devices := tx.Model(&models.Device{}).Select("id").Where("workspace_id=? AND user_id=?", actor.WorkspaceID, actor.UserID)
-	q := tx.Model(&models.DevicePort{}).Where("workspace_id=? AND device_id IN (?)", actor.WorkspaceID, devices)
+	devices := tx.Model(&models.Device{}).Select("id").Where("namespace=? AND user_id=?", actor.Namespace, actor.UserID)
+	q := tx.Model(&models.DevicePort{}).Where("namespace=? AND device_id IN (?)", actor.Namespace, devices)
 	if source.Mode == "collaborative" && source.ParentConversationID == nil {
 		return q.Where("((conversation_id=? AND agent_id=?) OR (parent_conversation_id=? AND parent_agent_id=?))", source.ID, actor.AgentID, source.ID, actor.AgentID)
 	}
@@ -75,7 +75,7 @@ func (s *Service) CloseRunPort(ctx context.Context, u agentuse.User, conversatio
 }
 
 func writePortEvent(tx *gorm.DB, row models.DevicePort, action string, event models.DevicePortEvent, now int64) error {
-	event.WorkspaceID, event.DeviceID, event.PortID = row.WorkspaceID, row.DeviceID, row.ID
+	event.Namespace, event.DeviceID, event.PortID = row.Namespace, row.DeviceID, row.ID
 	event.Name, event.Port = row.Name, row.Port
 	event.Action, event.CreatedAt, event.TTLMinutes, event.ExpiresAt = action, now, row.TTLMinutes, row.ExpiresAt
 	if row.ConversationID != "" {
@@ -93,7 +93,7 @@ func (s *Service) PortHistory(ctx context.Context, u agentuse.User, deviceID str
 		return nil, database.ErrNotFound
 	}
 	events := []agentuse.DevicePortEvent{}
-	err = s.DB.WithContext(ctx).Model(&models.DevicePortEvent{}).Where("workspace_id=? AND device_id=?", workspace.ID(ctx), deviceID).Order("id DESC").Limit(100).Find(&events).Error
+	err = s.DB.WithContext(ctx).Model(&models.DevicePortEvent{}).Where("namespace=? AND device_id=?", workspace.ID(ctx), deviceID).Order("id DESC").Limit(100).Find(&events).Error
 	return events, err
 }
 
@@ -105,11 +105,11 @@ func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id str
 	defer tx.Rollback()
 	var row models.DevicePort
 	now := s.Now().Unix()
-	if err := activePorts(tx.Model(&models.DevicePort{}), now).Where("workspace_id=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
+	if err := activePorts(tx.Model(&models.DevicePort{}), now).Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
 		return database.RecordError(err)
 	}
 	var owner string
-	if err = tx.Model(&models.Device{}).Select("user_id").Where("workspace_id=? AND id=?", row.WorkspaceID, row.DeviceID).Take(&owner).Error; err != nil {
+	if err = tx.Model(&models.Device{}).Select("user_id").Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&owner).Error; err != nil {
 		return database.RecordError(err)
 	}
 	ok, err := s.Permissions.Can(ctx, tx, u.ID, permission.Resource{Kind: permission.Port, ID: id, Owner: owner}, permission.Use)
@@ -164,7 +164,7 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 	devices := map[string]agentuse.Device{}
 	for _, row := range rows {
 		if row.ConversationID != "" {
-			if err = s.Permissions.DeleteAccess(workspace.WithID(ctx, row.WorkspaceID), tx, permission.Port, row.ID); err != nil {
+			if err = s.Permissions.DeleteAccess(workspace.WithID(ctx, row.Namespace), tx, permission.Port, row.ID); err != nil {
 				return err
 			}
 			err = tx.Delete(&row).Error
@@ -179,10 +179,10 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 		}
 		if _, ok := devices[row.DeviceID]; !ok {
 			var d models.Device
-			if err := tx.Where("workspace_id=? AND id=?", row.WorkspaceID, row.DeviceID).Take(&d).Error; err != nil {
+			if err := tx.Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&d).Error; err != nil {
 				return err
 			}
-			devices[row.DeviceID] = agentuse.Device{ID: d.ID, WorkspaceID: d.WorkspaceID, UserID: d.UserID}
+			devices[row.DeviceID] = agentuse.Device{ID: d.ID, WorkspaceID: d.Namespace, UserID: d.UserID}
 		}
 	}
 	if err := tx.Commit().Error; err != nil {

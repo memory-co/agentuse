@@ -31,20 +31,20 @@ func (s *Service) Followers(ctx context.Context, user sdk.User, id int64) (sdk.I
 	}
 	out.CanManage = canManageItem(user, item)
 	out.Creator.UserID = item.Owner
-	if err := tx.Table("users").Select("name").Where("id=?", item.Owner).Scan(&out.Creator.Name).Error; err != nil {
+	if err := tx.Table("v2_users").Select("name").Where("id=?", item.Owner).Scan(&out.Creator.Name).Error; err != nil {
 		return out, err
 	}
-	if err := tx.Table("item_followers f").Select("f.user_id, u.name, f.level").
-		Joins("JOIN workspace_members wm ON wm.workspace_id=f.workspace_id AND wm.user_id=f.user_id").
-		Joins("JOIN users u ON u.id=f.user_id").Where("f.workspace_id=? AND f.item_id=?", item.WorkspaceID, id).
+	if err := tx.Table("v2_item_followers f").Select("f.user_id, u.name, f.level").
+		Joins("JOIN v2_namespace_members wm ON wm.namespace=f.namespace AND wm.user_id=f.user_id").
+		Joins("JOIN v2_users u ON u.id=f.user_id").Where("f.namespace=? AND f.item_id=?", item.Namespace, id).
 		Order("u.name,f.user_id").Scan(&out.Followers).Error; err != nil {
 		return out, err
 	}
 	if out.CanManage {
-		if err := tx.Table("workspace_members wm").Select("wm.user_id,u.name").
-			Joins("JOIN users u ON u.id=wm.user_id").Where("wm.workspace_id=?", item.WorkspaceID).
-			Where(`NOT EXISTS (SELECT 1 FROM item_followers f
-				WHERE f.workspace_id=wm.workspace_id AND f.item_id=? AND f.user_id=wm.user_id)`, id).
+		if err := tx.Table("v2_namespace_members wm").Select("wm.user_id,u.name").
+			Joins("JOIN v2_users u ON u.id=wm.user_id").Where("wm.namespace=?", item.Namespace).
+			Where(`NOT EXISTS (SELECT 1 FROM v2_item_followers f
+				WHERE f.namespace=wm.namespace AND f.item_id=? AND f.user_id=wm.user_id)`, id).
 			Order("u.name,wm.user_id").Scan(&out.Candidates).Error; err != nil {
 			return out, err
 		}
@@ -69,16 +69,16 @@ func (s *Service) SetFollower(ctx context.Context, user sdk.User, id int64, foll
 		return ErrItemOwner
 	}
 	if level == "" {
-		err = tx.Delete(&models.ItemFollower{}, "workspace_id=? AND item_id=? AND user_id=?", item.WorkspaceID, id, followerID).Error
+		err = tx.Delete(&models.ItemFollower{}, "namespace=? AND item_id=? AND user_id=?", item.Namespace, id, followerID).Error
 	} else {
-		var member models.WorkspaceMember
-		if err := tx.Take(&member, "workspace_id=? AND user_id=?", item.WorkspaceID, followerID).Error; err != nil {
+		var member models.NamespaceMember
+		if err := tx.Take(&member, "namespace=? AND user_id=?", item.Namespace, followerID).Error; err != nil {
 			return notFound(err)
 		}
 		err = tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "item_id"}, {Name: "user_id"}},
+			Columns:   []clause.Column{{Name: "namespace"}, {Name: "item_id"}, {Name: "user_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"level"}),
-		}).Create(&models.ItemFollower{WorkspaceID: item.WorkspaceID, ItemID: id, UserID: followerID, Level: string(level)}).Error
+		}).Create(&models.ItemFollower{Namespace: item.Namespace, ItemID: id, UserID: followerID, Level: string(level)}).Error
 	}
 	if err != nil {
 		return err
@@ -87,11 +87,11 @@ func (s *Service) SetFollower(ctx context.Context, user sdk.User, id int64, foll
 		return err
 	}
 	s.notify(ctx, item)
-	s.Changes.PublishUser(notification.Change{WorkspaceID: item.WorkspaceID, Resource: "issues", IssueID: id}, followerID)
-	s.Changes.PublishUser(notification.Change{WorkspaceID: item.WorkspaceID, Resource: "item_inbox"}, followerID)
+	s.Changes.PublishUser(notification.Change{WorkspaceID: item.Namespace, Resource: "issues", IssueID: id}, followerID)
+	s.Changes.PublishUser(notification.Change{WorkspaceID: item.Namespace, Resource: "item_inbox"}, followerID)
 	return nil
 }
 
 func (s *Service) RemoveWorkspaceFollower(ctx context.Context, tx *gorm.DB, workspaceID, userID string) error {
-	return tx.WithContext(ctx).Delete(&models.ItemFollower{}, "workspace_id=? AND user_id=?", workspaceID, userID).Error
+	return tx.WithContext(ctx).Delete(&models.ItemFollower{}, "namespace=? AND user_id=?", workspaceID, userID).Error
 }

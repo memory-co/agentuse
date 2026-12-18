@@ -41,7 +41,7 @@ func (s *Service) List(ctx context.Context, owner, kind, key string) ([]sdk.View
 			return nil, ErrInvalid
 		}
 	}
-	query := s.DB.WithContext(ctx).Where("workspace_id=? AND kind=?", viewWorkspace(ctx, kind), kind)
+	query := s.DB.WithContext(ctx).Where("namespace=? AND kind=?", viewWorkspace(ctx, kind), kind)
 	if spec.shareable {
 		query = query.Where("(owner=? OR public=?)", owner, true)
 	} else {
@@ -100,13 +100,13 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 		return sdk.View{}, false, err
 	}
 	row := models.View{
-		WorkspaceID: viewWorkspace(ctx, input.Kind), Kind: input.Kind, Owner: owner, ViewKey: key,
+		Namespace: viewWorkspace(ctx, input.Kind), Kind: input.Kind, Owner: owner, ViewKey: key,
 		Name: name, Public: input.Public, Config: models.JSON(config),
 	}
 	query := s.DB.WithContext(ctx)
 	if !generatedKey {
 		query = query.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "workspace_id"}, {Name: "kind"}, {Name: "owner"}, {Name: "view_key"}},
+			Columns:   []clause.Column{{Name: "namespace"}, {Name: "kind"}, {Name: "owner"}, {Name: "view_key"}},
 			DoUpdates: clause.AssignmentColumns([]string{"config"}),
 		})
 	}
@@ -127,9 +127,9 @@ func ownedViews(ctx context.Context, db *gorm.DB, owner, key string, signedIn bo
 	}
 	query := db.WithContext(ctx).Where("owner=? AND view_key=?", owner, key)
 	if signedIn {
-		return query.Where("((workspace_id=? AND kind IN ?) OR (workspace_id='' AND kind=?))", workspace.ID(ctx), named, sdk.ViewKindDecision)
+		return query.Where("((namespace=? AND kind IN ?) OR (namespace='' AND kind=?))", workspace.ID(ctx), named, sdk.ViewKindDecision)
 	}
-	return query.Where("workspace_id=? AND kind IN ?", workspace.ID(ctx), named)
+	return query.Where("namespace=? AND kind IN ?", workspace.ID(ctx), named)
 }
 
 func (s *Service) UpdateFilters(ctx context.Context, owner, key string, signedIn bool, input sdk.UpdateViewFilters) (sdk.View, error) {
@@ -161,7 +161,7 @@ func (s *Service) UpdateFilters(ctx context.Context, owner, key string, signedIn
 		if err != nil {
 			return err
 		}
-		if err := tx.Model(&row).Where("workspace_id=?", row.WorkspaceID).UpdateColumn("config", models.JSON(config)).Error; err != nil {
+		if err := tx.Model(&row).Where("namespace=?", row.Namespace).UpdateColumn("config", models.JSON(config)).Error; err != nil {
 			return err
 		}
 		updated = savedView(row, config)

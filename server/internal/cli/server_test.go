@@ -241,7 +241,7 @@ func TestStartUsesSelectedBackendAndMigratesBeforeListening(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if !db.Connection().Migrator().HasTable("schema_migrations") {
+	if !db.Connection().Migrator().HasTable("v2_schema_migrations") {
 		t.Fatal("CLI did not initialize the selected database")
 	}
 }

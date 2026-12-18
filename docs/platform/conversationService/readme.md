@@ -71,9 +71,9 @@ Server 核验会话和设备所有者后，按已完成的 Run 固定本次通�
 
 | 表 | 主键与关键关联 | 职责 |
 | --- | --- | --- |
-| [`conversations`](../../../server/internal/database/models/conversations.go) | `id`、`workspace_id`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
-| [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(workspace_id, conversation_id, user_id)` | 顶层会话的所有者、参与成员及加入时间 |
-| [`inbox`](../../../server/internal/database/models/inbox.go) | `workspace_id, user_id, resource_type, resource_id` | 收件箱服务维护每个成员的顶层会话入口、活动时间与未读数 |
+| [`conversations`](../../../server/internal/database/models/conversations.go) | `id`、`namespace`。子会话记录 `parent_conversation_id`、`parent_agent_id` | 标题、归属、模式和当前状态 |
+| [`conversation_member`](../../../server/internal/database/models/conversation_member.go) | `(namespace, conversation_id, user_id)` | 顶层会话的所有者、参与成员及加入时间 |
+| [`inbox`](../../../server/internal/database/models/inbox.go) | `namespace, user_id, resource_type, resource_id` | 收件箱服务维护每个成员的顶层会话入口、活动时间与未读数 |
 | [`inbox_notification`](../../../server/internal/database/models/inbox.go) | 收件箱主键加 `source_type, source_id, event_type` | 每个来源的待阅提醒及最新序号，读完即删 |
 | [`conversation_voice_calls`](../../../server/internal/database/models/conversation_voice_calls.go) | `id`, `conversation_id`, `source_run_id` | 通话期间的授权来源和输入到消息的映射，不含音频或字幕 |
 | [`conversation_agent_bindings`](../../../server/internal/database/models/conversation_agent_bindings.go) | `(conversation_id, agent_id)` | 固定 Agent 版本、管理者或执行者编号、设备、CLI 和模型。管理者的 `coordination_plan` 可独立更新 |

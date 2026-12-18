@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Service) Questions(ctx context.Context, q *gorm.DB, conversation, runID string, pending bool) ([]agentuse.Question, error) {
-	query := q.WithContext(ctx).Model(&models.Decision{}).Where("workspace_id=?", workspace.ID(ctx))
+	query := q.WithContext(ctx).Model(&models.Decision{}).Where("namespace=?", workspace.ID(ctx))
 	if pending {
 		query = query.Where(open).Where("root_id=? OR conversation_id=?", conversation, conversation)
 	} else {
@@ -22,7 +22,7 @@ func (s *Service) Questions(ctx context.Context, q *gorm.DB, conversation, runID
 	}
 	latest := latestError(ctx, q)
 	var rows []decisionRow
-	if err := query.Select("decisions.*,(?) AS delivery_error", latest).Order("created_at,request_id").Find(&rows).Error; err != nil {
+	if err := query.Select("v2_decisions.*,(?) AS delivery_error", latest).Order("created_at,request_id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]agentuse.Question, len(rows))
@@ -64,19 +64,19 @@ func (row decisionRow) question() (agentuse.Question, error) {
 func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, page int, filters agentuse.DecisionFilterGroups) (agentuse.PersonalDecisions, error) {
 	result := agentuse.PersonalDecisions{Items: []agentuse.PersonalDecision{}}
 	query := db.WithContext(ctx).Model(&models.Decision{}).
-		Joins("JOIN workspace_members wm ON wm.workspace_id=decisions.workspace_id AND wm.user_id=?", user).
-		Joins("JOIN conversations c ON c.workspace_id=decisions.workspace_id AND c.id=decisions.conversation_id").
-		Joins("JOIN workspaces w ON w.id=decisions.workspace_id")
-	order := "decisions.created_at DESC, decisions.request_id"
-	const pending = "decisions.state IN ('pending','submitting') AND (wm.role='admin' OR c.user_id=?)"
-	const replied = "decisions.state='replied' AND decisions.answered_by=?"
+		Joins("JOIN v2_namespace_members wm ON wm.namespace=v2_decisions.namespace AND wm.user_id=?", user).
+		Joins("JOIN v2_conversations c ON c.namespace=v2_decisions.namespace AND c.id=v2_decisions.conversation_id").
+		Joins("JOIN v2_namespaces w ON w.id=v2_decisions.namespace")
+	order := "v2_decisions.created_at DESC, v2_decisions.request_id"
+	const pending = "v2_decisions.state IN ('pending','submitting') AND (wm.role='admin' OR c.user_id=?)"
+	const replied = "v2_decisions.state='replied' AND v2_decisions.answered_by=?"
 	switch view {
 	case "all":
 		query = query.Where("(("+pending+") OR ("+replied+"))", user, user)
-		order = "COALESCE(decisions.answered_at,decisions.created_at) DESC, decisions.request_id"
+		order = "COALESCE(v2_decisions.answered_at,v2_decisions.created_at) DESC, v2_decisions.request_id"
 	case "replied":
 		query = query.Where(replied, user)
-		order = "decisions.answered_at DESC, decisions.request_id"
+		order = "v2_decisions.answered_at DESC, v2_decisions.request_id"
 	default:
 		query = query.Where(pending, user)
 	}
@@ -87,12 +87,12 @@ func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, 
 		var conditions []string
 		for _, c := range group {
 			if c.Field == "workspace_id" {
-				conditions = append(conditions, "decisions.workspace_id=?")
+				conditions = append(conditions, "v2_decisions.namespace=?")
 				args = append(args, c.Value)
 			} else if c.Value == "pending" {
-				conditions = append(conditions, "decisions.state IN ('pending','submitting')")
+				conditions = append(conditions, "v2_decisions.state IN ('pending','submitting')")
 			} else {
-				conditions = append(conditions, "decisions.state='replied'")
+				conditions = append(conditions, "v2_decisions.state='replied'")
 			}
 		}
 		groups = append(groups, "("+strings.Join(conditions, " AND ")+")")
@@ -109,7 +109,7 @@ func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, 
 		Title         string
 	}
 	const size = 20
-	if err := query.Select("decisions.*,w.name AS workspace_name,c.title AS title,(?) AS delivery_error", latestError(ctx, db)).Order(order).Limit(size).Offset((page - 1) * size).Find(&rows).Error; err != nil {
+	if err := query.Select("v2_decisions.*,w.name AS workspace_name,c.title AS title,(?) AS delivery_error", latestError(ctx, db)).Order(order).Limit(size).Offset((page - 1) * size).Find(&rows).Error; err != nil {
 		return result, err
 	}
 	for _, row := range rows {
@@ -117,12 +117,12 @@ func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, 
 		if err != nil {
 			return result, err
 		}
-		result.Items = append(result.Items, agentuse.PersonalDecision{WorkspaceID: row.DecisionRow.WorkspaceID, WorkspaceName: row.WorkspaceName, Title: row.Title, Question: q})
+		result.Items = append(result.Items, agentuse.PersonalDecision{WorkspaceID: row.DecisionRow.Namespace, WorkspaceName: row.WorkspaceName, Title: row.Title, Question: q})
 	}
 	return result, nil
 }
 
 func latestError(ctx context.Context, q *gorm.DB) *gorm.DB {
-	return q.WithContext(ctx).Table("run_controls c").Select("c.error").
-		Where("c.run_id=decisions.run_id AND c.request_id=decisions.request_id AND c.kind='answer' AND c.state='failed' AND decisions.state='pending'").Order("c.created_at DESC,c.seq DESC").Limit(1)
+	return q.WithContext(ctx).Table("v2_run_controls c").Select("c.error").
+		Where("c.run_id=v2_decisions.run_id AND c.request_id=v2_decisions.request_id AND c.kind='answer' AND c.state='failed' AND v2_decisions.state='pending'").Order("c.created_at DESC,c.seq DESC").Limit(1)
 }

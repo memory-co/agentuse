@@ -4,8 +4,8 @@ type Page struct {
 	ConversationID string `gorm:"size:128;not null;default:'';index"`
 	RunID          string `gorm:"size:128;not null;default:''"`
 	ID             string `gorm:"size:128;primaryKey"`
-	WorkspaceID    string `gorm:"size:128;not null;uniqueIndex:page_name,priority:1"`
-	Name           string `gorm:"size:63;not null;uniqueIndex:page_name,priority:2"`
+	Namespace      string `gorm:"size:128;not null;uniqueIndex:v2_page_name,priority:1"`
+	Name           string `gorm:"size:63;not null;uniqueIndex:v2_page_name,priority:2"`
 	Title          string `gorm:"size:191;not null"`
 	Owner          string `gorm:"size:128;not null"`
 	Version        int64  `gorm:"not null"`

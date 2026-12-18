@@ -6,7 +6,7 @@ A screenshot can appear under several paths, and a report at one path can change
 
 The Server uses local storage by default and can use Alibaba Cloud OSS. The [OSS adapter](../../../server/internal/service/file/oss.go) implements the existing [fileService storage interface](../../../server/internal/service/file/service.go). The existing [S3 backend](../../../server/internal/service/file/s3.go) remains available.
 
-Backends store objects under namespace-specific prefixes such as `blobs/workspaces/<workspace_id>/sha256/3a/<sha256>`. The database records the physical location at publication. Local storage records an absolute filesystem path. OSS records `oss://<bucket>/<full-object-key>`, and S3 records `s3://<bucket>/<full-object-key>`. The full object key includes the configured prefix.
+Backends store objects under namespace-specific prefixes such as `blobs/workspaces/<namespace>/sha256/3a/<sha256>`. The database records the physical location at publication. Local storage records an absolute filesystem path. OSS records `oss://<bucket>/<full-object-key>`, and S3 records `s3://<bucket>/<full-object-key>`. The full object key includes the configured prefix.
 
 The Server checks that the recorded location matches the configured backend before reading or collecting an object. Moving existing files requires copying and verifying the objects and updating both the recorded locations and the Server configuration.
 
@@ -16,17 +16,17 @@ One [`file`](../../../server/internal/database/models/file.go) can have many [`f
 
 | Table | Fields | Meaning |
 | --- | --- | --- |
-| `file` | `workspace_id`, `sha256` | Composite primary key. The Server computes the SHA-256 digest from the complete bytes. |
+| `file` | `namespace`, `sha256` | Composite primary key. The Server computes the SHA-256 digest from the complete bytes. |
 | `file` | `size_bytes` | Byte length used for read validation and quota accounting. |
 | `file` | `storage_backend`, `storage_path` | Storage backend and absolute filesystem path or object URI. |
 | `file_use` | `id` | Primary key identifying one specific path version. |
-| `file_use` | `workspace_id`, `scope_kind`, `scope_id` | Business file tree, such as one conversation in one namespace. |
+| `file_use` | `namespace`, `scope_kind`, `scope_id` | Business file tree, such as one conversation in one namespace. |
 | `file_use` | `path`, `path_hash`, `version` | Canonical relative path, indexed path digest, and sequence starting at 1. |
-| `file_use` | `workspace_id`, `file_sha256` | Composite foreign key to a file in the same namespace. Deletion markers have a null digest. |
+| `file_use` | `namespace`, `file_sha256` | Composite foreign key to a file in the same namespace. Deletion markers have a null digest. |
 | `file_use` | `filename`, `content_type` | Display name and media type for this revision. |
 | `file_use` | `created_at`, `created_by` | Version creation time and actor. |
 
-The path version is unique on `(workspace_id, scope_kind, scope_id, path_hash, version)`. Reads also compare the full `path`. The `(workspace_id, file_sha256)` index supports reference checks. Reuse the relative-path validation that keeps paths within their business file tree.
+The path version is unique on `(namespace, scope_kind, scope_id, path_hash, version)`. Reads also compare the full `path`. The `(namespace, file_sha256)` index supports reference checks. Reuse the relative-path validation that keeps paths within their business file tree.
 
 A version produced by a Run still belongs to the conversation file tree. The [Execution service](../runService/readme.en.md) records its `file_use.id` in `run_file_outputs`. The conversation API uses that link to derive output attribution.
 
@@ -71,7 +71,7 @@ The conversation service authorizes both entry points before calling fileService
 
 The path endpoint accepts `GET ?version=N` to read a historical version. `PUT` and `DELETE` accept `?expected_version=N` and return the new version in `X-File-Version`. Listing attachments shows current paths. Filtering by `run_id` lists the output versions from that Run. Deleting an attachment by ID removes an unreferenced revision. Deleting by path hides the current file and retains pinned versions.
 
-v4 initializes an empty database and a new file store. The Server checks for unreferenced blobs hourly. See [conversation files](../../server/conversation-files.md) and [storage configuration](../../server/cli.md).
+Keep the original file store when importing v1 data. The Server checks for unreferenced blobs hourly. See [conversation files](../../server/conversation-files.md) and [storage configuration](../../server/cli.md).
 
 ### File previews
 

@@ -1,7 +1,10 @@
 package database
 
 import (
+	"strings"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
@@ -13,14 +16,32 @@ func TestInitialSchema(t *testing.T) {
 	}
 	defer db.Close()
 	var ids []string
-	if err := db.db.Table("schema_migrations").Order("id").Pluck("id", &ids).Error; err != nil || len(ids) != len(migrations()) || ids[0] != InitialMigration {
+	if err := db.db.Table("v2_schema_migrations").Order("id").Pluck("id", &ids).Error; err != nil || len(ids) != len(migrations()) || ids[0] != InitialMigration {
 		t.Fatalf("expected migrations starting with the baseline, got %v: %v", ids, err)
 	}
 	m := db.db.Migrator()
+	tables, err := m.GetTables()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range tables {
+		if !strings.HasPrefix(table, models.TablePrefix) && !strings.HasPrefix(table, "sqlite_") {
+			t.Errorf("unexpected unversioned table %s", table)
+		}
+	}
+	for _, model := range DataModels() {
+		stmt := &gorm.Statement{DB: db.db}
+		if err := stmt.Parse(model); err != nil {
+			t.Fatal(err)
+		}
+		if stmt.Schema.FieldsByDBName["workspace_id"] != nil {
+			t.Errorf("legacy workspace column on %s", stmt.Schema.Table)
+		}
+	}
 	for _, table := range []string{
-		"server_exports", "settings", "conversation_member", "inbox", "inbox_notification", "item_relations", "item_followers",
-		"item_tags", "item_tag_assignments", "harness_versions", "resource_metadata",
-		"resource_permissions", "page_publications", "page_assets", "metric_series", "metric_samples",
+		"v2_server_exports", "v2_settings", "v2_conversation_member", "v2_inbox", "v2_inbox_notification", "v2_item_relations", "v2_item_followers",
+		"v2_item_tags", "v2_item_tag_assignments", "v2_harness_versions", "v2_resource_metadata",
+		"v2_resource_permissions", "v2_page_publications", "v2_page_assets", "v2_metric_series", "v2_metric_samples",
 	} {
 		if !m.HasTable(table) {
 			t.Errorf("missing table %s", table)
@@ -48,23 +69,23 @@ func TestInitialSchema(t *testing.T) {
 		model any
 		name  string
 	}{
-		{&models.DevicePort{}, "device_ports_target"},
-		{&models.DeviceHarness{}, "device_harnesses_id"},
-		{&models.Inbox{}, "inbox_activity"},
-		{&models.InboxNotification{}, "inbox_notification_resource"},
+		{&models.DevicePort{}, "v2_device_ports_target"},
+		{&models.DeviceHarness{}, "v2_device_harnesses_id"},
+		{&models.Inbox{}, "v2_inbox_activity"},
+		{&models.InboxNotification{}, "v2_inbox_notification_resource"},
 		{&models.Page{}, "ConversationID"},
-		{&models.Run{}, "runs_agent_recent"},
-		{&models.Run{}, "runs_event_source"},
-		{&models.Run{}, "runs_archive_pending"},
-		{&models.Harness{}, "harness_name"},
-		{&models.Harness{}, "harness_workspace"},
-		{&models.Asset{}, "asset_code"},
+		{&models.Run{}, "v2_runs_agent_recent"},
+		{&models.Run{}, "v2_runs_event_source"},
+		{&models.Run{}, "v2_runs_archive_pending"},
+		{&models.Harness{}, "v2_harness_name"},
+		{&models.Harness{}, "v2_harness_namespace"},
+		{&models.Asset{}, "v2_asset_code"},
 	} {
 		if !m.HasIndex(idx.model, idx.name) {
 			t.Errorf("missing index %s on %T", idx.name, idx.model)
 		}
 	}
-	for _, table := range []string{"agents", "devices", "asset", "pages", "device_ports", "device_port_events"} {
+	for _, table := range []string{"v2_agents", "v2_devices", "v2_asset", "v2_pages", "v2_device_ports", "v2_device_port_events"} {
 		if !m.HasTable(table) || m.HasColumn(table, "visibility") {
 			t.Errorf("unexpected schema for %s", table)
 		}
@@ -77,7 +98,7 @@ func TestInitialDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	var ws models.Workspace
+	var ws models.Namespace
 	if err = db.db.Take(&ws, "id=?", "default").Error; err != nil || ws.Name != "Default" || ws.ItemCode != "issue" || ws.ItemIcon != "list-checks" {
 		t.Fatal(ws, err)
 	}

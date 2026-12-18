@@ -47,7 +47,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	for len(ids) > 0 {
 		take := min(300, len(ids))
 		var devices []models.Device
-		if err := db.Select("id,node_id,status,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("workspace_id=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
+		if err := db.Select("id,node_id,status,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("namespace=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
 			return nil, err
 		}
 		ids = ids[take:]
@@ -74,7 +74,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			continue
 		}
 		var caps []models.DeviceCapability
-		if err := db.Where("workspace_id=? AND device_id IN ?", ns, dids).Find(&caps).Error; err != nil {
+		if err := db.Where("namespace=? AND device_id IN ?", ns, dids).Find(&caps).Error; err != nil {
 			return nil, err
 		}
 		for _, c := range caps {
@@ -83,7 +83,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			}
 		}
 		var hs []models.DeviceHarness
-		if err := db.Select("device_id,harness,available").Where("workspace_id=? AND device_id IN ?", ns, dids).Order("device_id,harness").Find(&hs).Error; err != nil {
+		if err := db.Select("device_id,harness,available").Where("namespace=? AND device_id IN ?", ns, dids).Order("device_id,harness").Find(&hs).Error; err != nil {
 			return nil, err
 		}
 		for _, h := range hs {
@@ -96,7 +96,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 
 func (s *Service) Connected(ctx context.Context, n models.Node, id string) error {
 	var count int64
-	err := s.DB.Connection().WithContext(ctx).Model(&models.Device{}).Where("workspace_id=? AND id=? AND node_id=?", workspace.ID(ctx), id, n.ID).Count(&count).Error
+	err := s.DB.Connection().WithContext(ctx).Model(&models.Device{}).Where("namespace=? AND id=? AND node_id=?", workspace.ID(ctx), id, n.ID).Count(&count).Error
 	if err != nil {
 		return err
 	}

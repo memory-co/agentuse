@@ -58,7 +58,7 @@ func (s *Service) Begin(ctx context.Context, tx *gorm.DB, user sdk.User, in Inpu
 			return models.Operation{}, access.ErrAccess
 		}
 		var c models.Conversation
-		if err := tx.WithContext(ctx).Select("id", "mode", "parent_conversation_id").Where("workspace_id=? AND id=? AND user_id=?", workspace.ID(ctx), p.Claims.ConversationID, user.ID).Take(&c).Error; err != nil {
+		if err := tx.WithContext(ctx).Select("id", "mode", "parent_conversation_id").Where("namespace=? AND id=? AND user_id=?", workspace.ID(ctx), p.Claims.ConversationID, user.ID).Take(&c).Error; err != nil {
 			return models.Operation{}, err
 		}
 		op.ActorType, op.ActorID, op.RunID = "agent", p.Claims.AgentID, p.RunID

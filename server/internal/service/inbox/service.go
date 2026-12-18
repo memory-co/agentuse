@@ -37,13 +37,13 @@ type Delivery struct {
 }
 
 func resourceRows(db *gorm.DB, ws string, resource Ref) *gorm.DB {
-	return db.Where("workspace_id=? AND resource_type=? AND resource_id=?", ws, resource.Type, resource.ID)
+	return db.Where("namespace=? AND resource_type=? AND resource_id=?", ws, resource.Type, resource.ID)
 }
 
 // List reads only summary rows. The caller can hydrate the resource metadata in bulk.
 func (s *Service) List(ctx context.Context, user, kind string, limit int) ([]models.Inbox, error) {
 	var rows []models.Inbox
-	err := s.DB.WithContext(ctx).Where("workspace_id=? AND user_id=? AND resource_type=?", workspace.ID(ctx), user, kind).
+	err := s.DB.WithContext(ctx).Where("namespace=? AND user_id=? AND resource_type=?", workspace.ID(ctx), user, kind).
 		Order("last_activity_at DESC, resource_id DESC").Limit(limit).Find(&rows).Error
 	return rows, err
 }
@@ -66,13 +66,13 @@ func touch(tx *gorm.DB, ws string, resource Ref, users []string, now int64) erro
 	}
 	entries := make([]models.Inbox, len(users))
 	for i, user := range users {
-		entries[i] = models.Inbox{WorkspaceID: ws, UserID: user, ResourceType: resource.Type, ResourceID: resource.ID,
+		entries[i] = models.Inbox{Namespace: ws, UserID: user, ResourceType: resource.Type, ResourceID: resource.ID,
 			LastActivityAt: now, CreatedAt: now, UpdatedAt: now}
 	}
 	return tx.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "workspace_id"}, {Name: "user_id"}, {Name: "resource_type"}, {Name: "resource_id"}},
+		Columns: []clause.Column{{Name: "namespace"}, {Name: "user_id"}, {Name: "resource_type"}, {Name: "resource_id"}},
 		DoUpdates: clause.Assignments(map[string]any{
-			"last_activity_at": gorm.Expr("CASE WHEN inbox.last_activity_at < ? THEN ? ELSE inbox.last_activity_at END", now, now),
+			"last_activity_at": gorm.Expr("CASE WHEN v2_inbox.last_activity_at < ? THEN ? ELSE v2_inbox.last_activity_at END", now, now),
 			"updated_at":       now,
 		}),
 	}).CreateInBatches(&entries, 500).Error
@@ -97,16 +97,16 @@ func (s *Service) Deliver(ctx context.Context, tx *gorm.DB, d Delivery) error {
 	rows := make([]models.InboxNotification, len(users))
 	for i, user := range users {
 		rows[i] = models.InboxNotification{
-			WorkspaceID: ws, UserID: user, ResourceType: d.Resource.Type, ResourceID: d.Resource.ID,
+			Namespace: ws, UserID: user, ResourceType: d.Resource.Type, ResourceID: d.Resource.ID,
 			SourceType: d.Source.Type, SourceID: d.Source.ID, EventType: d.EventType, LatestSeq: d.Seq,
 			CreatedAt: now, UpdatedAt: now,
 		}
 	}
 	err := tx.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "workspace_id"}, {Name: "user_id"}, {Name: "resource_type"}, {Name: "resource_id"},
+		Columns: []clause.Column{{Name: "namespace"}, {Name: "user_id"}, {Name: "resource_type"}, {Name: "resource_id"},
 			{Name: "source_type"}, {Name: "source_id"}, {Name: "event_type"}},
 		DoUpdates: clause.Assignments(map[string]any{
-			"latest_seq": gorm.Expr("CASE WHEN inbox_notification.latest_seq < ? THEN ? ELSE inbox_notification.latest_seq END", d.Seq, d.Seq),
+			"latest_seq": gorm.Expr("CASE WHEN v2_inbox_notification.latest_seq < ? THEN ? ELSE v2_inbox_notification.latest_seq END", d.Seq, d.Seq),
 			"updated_at": now,
 		}),
 	}).CreateInBatches(&rows, 500).Error
@@ -135,7 +135,7 @@ func (s *Service) MarkRead(ctx context.Context, tx *gorm.DB, user string, resour
 // Reading never changes the entry's position in the activity list.
 func recount(tx, entries *gorm.DB, now int64) error {
 	count := tx.Model(&models.InboxNotification{}).Select("COUNT(*)").
-		Where("workspace_id=inbox.workspace_id AND user_id=inbox.user_id AND resource_type=inbox.resource_type AND resource_id=inbox.resource_id")
+		Where("namespace=v2_inbox.namespace AND user_id=v2_inbox.user_id AND resource_type=v2_inbox.resource_type AND resource_id=v2_inbox.resource_id")
 	decisions := count.Session(&gorm.Session{}).Where("event_type=?", DecisionEvent)
 	return entries.Model(&models.Inbox{}).Updates(map[string]any{"unread_count": gorm.Expr("(?)", count), "decision_count": gorm.Expr("(?)", decisions), "updated_at": now}).Error
 }

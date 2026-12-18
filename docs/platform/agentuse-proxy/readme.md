@@ -50,7 +50,7 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 ## 2. 端口与预览权限
 
 - 设备操作人员配置一个或多个具名端口，目标限定为 `127.0.0.1` 或 `::1` 上的指定 TCP 端口。本地地址由 Proxy 查表决定。
-- Server 按 `(workspace_id, device_id, managed, name)` 定位转发。设备所有者可打开和关闭预览。可按预览为指定成员或整个空间单独授权，并在数据请求时校验当前成员身份。设备和智能体已有的共享设置继续管理各自的权限。
+- Server 按 `(namespace, device_id, managed, name)` 定位转发。设备所有者可打开和关闭预览。可按预览为指定成员或整个空间单独授权，并在数据请求时校验当前成员身份。设备和智能体已有的共享设置继续管理各自的权限。
 - **主站路径模式（默认）**　留空 `proxy.preview_domain`，每个端口使用 `/proxy/<预览 ID>/`。反向代理应保留 Host 和路径，生产环境建议使用 HTTPS。Server 转发时去掉前缀，通过 `X-Forwarded-Prefix` 告知应用，并改写站内跳转和应用 Cookie。应用应使用相对资源路径或按前缀部署，代理不会改写 HTML 和 JavaScript 正文。
 - **独立域名模式**　配置 `proxy.preview_domain`、`--proxy-preview-domain` 或 `AGENTUSE_PROXY_PREVIEW_DOMAIN` 并重启 Server，每个端口获得独立地址，例如 `https://<预览 ID>.preview.example.net/`。主站需启用 HTTPS，预览域与主站使用不同的可注册域名，并配置通配 DNS 和 TLS。无效配置会导致启动失败。
 - 主站路径模式对预览页面启用浏览器沙箱，限制页面脚本访问 AgentUse 数据。应用依赖根路径资源、浏览器存储、同源 API 请求或浏览器 WebSocket 时，建议配置独立域名。两种模式均校验修改类请求和 WebSocket 升级的浏览器 Origin。

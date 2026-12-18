@@ -21,15 +21,15 @@ func TestMyDecisions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	create(&models.Workspace{ID: "other", Name: "Other", CreatedBy: owner.ID})
-	create(&models.WorkspaceMember{WorkspaceID: "other", UserID: owner.ID, Role: "admin"})
-	create(&models.WorkspaceMember{WorkspaceID: "other", UserID: admin.ID, Role: "user"})
+	create(&models.Namespace{ID: "other", Name: "Other", CreatedBy: owner.ID})
+	create(&models.NamespaceMember{Namespace: "other", UserID: owner.ID, Role: "admin"})
+	create(&models.NamespaceMember{Namespace: "other", UserID: admin.ID, Role: "user"})
 	for _, id := range []string{"default", "other", "hidden"} {
-		create(&models.Conversation{ID: id, WorkspaceID: id, UserID: owner.ID, CreatedBy: owner.ID, Title: "title"})
-		create(&models.Decision{WorkspaceID: id, ConversationID: id, RequestID: id, State: "pending", Payload: `{"kind":"permission"}`})
+		create(&models.Conversation{ID: id, Namespace: id, UserID: owner.ID, CreatedBy: owner.ID, Title: "title"})
+		create(&models.Decision{Namespace: id, ConversationID: id, RequestID: id, State: "pending", Payload: `{"kind":"permission"}`})
 	}
 	answer := models.Text(`"allow"`)
-	create(&models.Decision{WorkspaceID: "default", ConversationID: "default", RequestID: "answered", State: "replied", AnsweredBy: &owner.ID, Answer: &answer, Payload: "{}"})
+	create(&models.Decision{Namespace: "default", ConversationID: "default", RequestID: "answered", State: "replied", AnsweredBy: &owner.ID, Answer: &answer, Payload: "{}"})
 	check := func(tok, view string, total int64, n int) sdk.PersonalDecisions {
 		t.Helper()
 		var out sdk.PersonalDecisions
@@ -56,7 +56,7 @@ func TestDecisionViewAccountScope(t *testing.T) {
 	e := newEnv(t, Config{})
 	owner, token := e.user("owner", sdk.RoleUser)
 	_, other := e.user("admin", sdk.RoleAdmin)
-	for _, row := range []any{&models.Workspace{ID: "second", Name: "Second", CreatedBy: owner.ID}, &models.WorkspaceMember{WorkspaceID: "second", UserID: owner.ID, Role: "admin"}} {
+	for _, row := range []any{&models.Namespace{ID: "second", Name: "Second", CreatedBy: owner.ID}, &models.NamespaceMember{Namespace: "second", UserID: owner.ID, Role: "admin"}} {
 		if err := e.st.DB.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func TestDecisionViewAccountScope(t *testing.T) {
 		t.Fatalf("create %d %+v", res.StatusCode, saved)
 	}
 	var row models.View
-	if err := e.st.DB.Take(&row, "view_key=?", saved.Key).Error; err != nil || row.WorkspaceID != "" || row.Owner != owner.ID {
+	if err := e.st.DB.Take(&row, "view_key=?", saved.Key).Error; err != nil || row.Namespace != "" || row.Owner != owner.ID {
 		t.Fatalf("unexpected scope %+v %v", row, err)
 	}
 	input.Public = true

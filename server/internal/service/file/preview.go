@@ -65,8 +65,8 @@ type previewSource struct {
 
 func (s *Service) previewSource(ctx context.Context, db *gorm.DB, ref PreviewRef) (previewSource, error) {
 	var blob models.File
-	err := db.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
-		Where("f.workspace_id=? AND f.scope_kind=? AND f.scope_id=? AND f.id=?", ref.Scope.WorkspaceID, ref.Scope.Kind, ref.Scope.ID, ref.UseID).
+	err := db.WithContext(ctx).Table("v2_file_use f").Joins(database.FileUseBlobJoin).
+		Where("f.namespace=? AND f.scope_kind=? AND f.scope_id=? AND f.id=?", ref.Scope.WorkspaceID, ref.Scope.Kind, ref.Scope.ID, ref.UseID).
 		Select("storage_file.*").Take(&blob).Error
 	if err != nil {
 		return previewSource{}, database.RecordError(err)

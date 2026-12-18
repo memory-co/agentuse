@@ -10,31 +10,31 @@ import (
 )
 
 // Use a distinct ID so earlier databases cannot be mistaken for this baseline.
-const InitialMigration = "0001_resource_inbox"
+const InitialMigration = "0001_namespace"
 
-// createInitialSchema runs only on an empty database, under the migration lock.
+// createInitialSchema creates only v2 tables, under the migration lock.
 func createInitialSchema(db *gorm.DB) error {
 	schema := db.Session(&gorm.Session{NewDB: true})
 	if db.Dialector.Name() == "mysql" {
 		schema = schema.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 	}
-	if err := schema.Migrator().CreateTable(append(DataModels(), &models.TransactionLock{})...); err != nil {
+	if err := schema.Migrator().CreateTable(append(DataModels(), &models.ServerExport{}, &models.TransactionLock{})...); err != nil {
 		return err
 	}
 
 	for _, query := range []string{
-		"CREATE INDEX conversations_workspace_parent ON conversations (workspace_id,parent_conversation_id,created_at,id)",
-		"CREATE INDEX messages_workspace_conversation ON messages (workspace_id,conversation_id,seq)",
-		"CREATE INDEX issues_workspace_active ON issues (workspace_id,deleted_at,issue_id)",
-		"CREATE INDEX runs_workspace_conversation ON runs (workspace_id,conversation_id,created_at,id)",
-		"CREATE INDEX runs_workspace_updated ON runs (workspace_id,updated_at)",
-		"CREATE INDEX run_events_run_page ON run_events (conversation_id,run_id,id)",
+		"CREATE INDEX v2_conversations_namespace_parent ON v2_conversations (namespace,parent_conversation_id,created_at,id)",
+		"CREATE INDEX v2_messages_namespace_conversation ON v2_messages (namespace,conversation_id,seq)",
+		"CREATE INDEX v2_issues_namespace_active ON v2_issues (namespace,deleted_at,issue_id)",
+		"CREATE INDEX v2_runs_namespace_conversation ON v2_runs (namespace,conversation_id,created_at,id)",
+		"CREATE INDEX v2_runs_namespace_updated ON v2_runs (namespace,updated_at)",
+		"CREATE INDEX v2_run_events_run_page ON v2_run_events (conversation_id,run_id,id)",
 	} {
 		if err := db.Exec(query).Error; err != nil {
 			return err
 		}
 	}
-	if err := db.Create(&models.Workspace{ID: workspace.DefaultID, Name: "Default", CreatedAt: time.Now().Unix()}).Error; err != nil {
+	if err := db.Create(&models.Namespace{ID: workspace.DefaultID, Name: "Default", CreatedAt: time.Now().Unix()}).Error; err != nil {
 		return err
 	}
 	return db.Create(&models.TransactionLock{ID: 1}).Error
@@ -43,8 +43,8 @@ func createInitialSchema(db *gorm.DB) error {
 // DataModels is the application table allowlist shared by the baseline and
 // data export. Never enumerate unrelated tables in a shared database.
 func DataModels() []any {
-	return append([]any{
-		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{},
+	return []any{
+		&models.Namespace{}, &models.NamespaceMember{}, &models.User{},
 		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
 
@@ -63,5 +63,6 @@ func DataModels() []any {
 
 		&models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{},
 		&models.ItemRelation{}, &models.ItemFollower{}, &models.ItemTag{}, &models.ItemTagAssignment{},
-	}, nodeModels()...)
+		&models.Node{}, &models.NodeClosure{}, &models.Ingress{},
+	}
 }

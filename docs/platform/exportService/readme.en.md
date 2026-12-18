@@ -6,7 +6,7 @@ Instance administrators can create a ZIP under **Settings → Platform → Data 
 
 ```text
 manifest.json
-data/workspaces/000001.json
+data/namespaces/000001.json
 data/messages/000001.json
 data/messages/000002.json
 data/run_events/000001.json
@@ -15,7 +15,7 @@ data/file_use/000001.json
 files/default/<sha256>
 ```
 
-Start with `manifest.json`. The format is `agentuse.export.v1`. Each entry in `tables` uses the database table name and lists the row count in `rows` and ordered paths in `parts`. Each part is an independent UTF-8 JSON array of up to 10,000 rows. An empty table has one part containing `[]`. Join rows by keys. Part order does not guarantee chronological order.
+Start with `manifest.json`. The format is `agentuse.export.v1`. Each entry in `tables` uses the logical table name without the `v2_` prefix and lists the row count in `rows` and ordered paths in `parts`. Each part is an independent UTF-8 JSON array of up to 10,000 rows. An empty table has one part containing `[]`. Join rows by keys. Part order does not guarantee chronological order.
 
 This example reads messages one part at a time.
 
@@ -35,7 +35,7 @@ with ZipFile("export.zip") as archive:
 
 - Object keys match column names. Nulls, numbers, booleans and strings retain their types. JSON text remains a string and binary columns use Base64.
 - `run_events` combines live rows and historical events restored by the [run service](../runService/readme.en.md). Internal event ZIPs are omitted from attachments.
-- Both modes include `file` and `file_use`. When attachments are enabled, use `file_use.workspace_id` and the non-null `file_sha256` to locate `files/{workspace_id}/{sha256}`. Read names, paths, scopes and versions from `file_use`. Each workspace stores one copy per digest. This includes conversation files, assets, page source, custom harnesses and referenced historical versions.
+- Both modes include `file` and `file_use`. When attachments are enabled, use `file_use.namespace` and the non-null `file_sha256` to locate `files/{namespace}/{sha256}`. Read names, paths, scopes and versions from `file_use`. Each workspace stores one copy per digest. This includes conversation files, assets, page source, custom harnesses and referenced historical versions.
 - The [application table list](../../../server/internal/database/0001_baseline.go) and [file service](../fileService/readme.en.md) define the scope. External data sources, unrelated tables, locks, migration records, export jobs and prior ZIPs are excluded.
 - `excluded_settings` and `excluded_columns` document exclusions for `server.security`, login and API token hashes, device setup tokens and key hashes, and run token hashes. Restoring authentication requires separate arrangements. **ZIPs are unencrypted.** Messages, logs and asset files can contain secrets. Restrict access and delete exports after use.
 
@@ -60,3 +60,7 @@ All operations require an instance administrator. Workspace administration alone
 | `GET /api/exports/{id}` | Read status, phase, counts and checksum |
 | `GET /api/exports/{id}/download` | Stream `application/zip`, or `409` if unavailable |
 | `DELETE /api/exports/{id}` | Remove the finished job and ZIP, retaining original data. Returns `204` |
+
+## Database major upgrades
+
+The redacted format `agentuse.export.v1` records `database_major: 2` separately. Only the offline command `agentuse-server database export-v1` creates a migration archive with credentials. Stop all replicas, back up the database and file store, then use the v2 binary to export and run `agentuse-server database import-v2` before first startup. The target must use the same engine. Keep the original security key and blob paths. The ZIP contains secrets in plaintext. See the [migration guide](../../server/database.md#结构版本).

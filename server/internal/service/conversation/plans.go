@@ -24,10 +24,10 @@ func (s *Service) ListCoordinationPlans(ctx context.Context, u sdk.User, id stri
 		return nil, ErrConversationScope
 	}
 	plans := []sdk.CoordinationPlan{}
-	err = s.DB.WithContext(ctx).Table("conversation_agent_bindings b").
+	err = s.DB.WithContext(ctx).Table("v2_conversation_agent_bindings b").
 		Select("b.agent_id, v.name AS agent_name, b.coordination_plan AS markdown").
-		Joins("JOIN agent_versions v ON v.id=b.agent_version_id AND v.workspace_id=b.workspace_id AND v.agent_id=b.agent_id").
-		Where("b.workspace_id=? AND b.conversation_id=? AND b.executor=0 AND b.coordination_plan<>''", workspace.ID(ctx), id).
+		Joins("JOIN v2_agent_versions v ON v.id=b.agent_version_id AND v.namespace=b.namespace AND v.agent_id=b.agent_id").
+		Where("b.namespace=? AND b.conversation_id=? AND b.executor=0 AND b.coordination_plan<>''", workspace.ID(ctx), id).
 		Order("b.agent_id").Scan(&plans).Error
 	return plans, err
 }
@@ -60,7 +60,7 @@ func (s *Service) CoordinationPlan(ctx context.Context, source run.AgentSource, 
 	}
 	out.AgentID, out.AgentName = source.AgentID, version.Name
 	binding := tx.WithContext(ctx).Model(&models.ConversationAgentBinding{}).
-		Where("workspace_id=? AND conversation_id=? AND agent_id=? AND agent_version_id=? AND executor=0", workspace.ID(ctx), id, source.AgentID, version.ID)
+		Where("namespace=? AND conversation_id=? AND agent_id=? AND agent_version_id=? AND executor=0", workspace.ID(ctx), id, source.AgentID, version.ID)
 	if markdown == nil {
 		err = binding.Select("COALESCE(coordination_plan,'')").Row().Scan(&out.Markdown)
 		return out, err

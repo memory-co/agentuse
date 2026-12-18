@@ -50,7 +50,7 @@ func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64
 		return sdk.IssueUpdate{}, err
 	}
 	var record models.IssueUpdate
-	err = tx.Take(&record, "workspace_id=? AND update_id=?", item.WorkspaceID, id).Error
+	err = tx.Take(&record, "namespace=? AND update_id=?", item.Namespace, id).Error
 	if err == nil {
 		return s.replayComment(ctx, tx, user, item, conversation, record, request)
 	}
@@ -59,7 +59,7 @@ func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64
 	}
 
 	now := s.Now().Unix()
-	record = models.IssueUpdate{WorkspaceID: item.WorkspaceID, IssueID: itemID, UpdateID: id, Kind: commentKind,
+	record = models.IssueUpdate{Namespace: item.Namespace, IssueID: itemID, UpdateID: id, Kind: commentKind,
 		Summary: models.Text(request.Body), PublishedBy: user.ID, UpdatedBy: user.ID, PublishedAt: now, UpdatedAt: now}
 	if len(request.ToAgentIDs) != 0 {
 		if conversation.ID == "" {
@@ -74,7 +74,7 @@ func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64
 	if err := insertActivity(ctx, tx, &record); err != nil {
 		return sdk.IssueUpdate{}, err
 	}
-	if err := s.updateFollowers(tx.Where("workspace_id=? AND item_id=? AND user_id<>?", item.WorkspaceID, itemID, user.ID)); err != nil {
+	if err := s.updateFollowers(tx.Where("namespace=? AND item_id=? AND user_id<>?", item.Namespace, itemID, user.ID)); err != nil {
 		return sdk.IssueUpdate{}, err
 	}
 	out := []sdk.IssueUpdate{updateView(record)}
@@ -87,7 +87,7 @@ func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64
 	if record.ConversationMessageID != nil {
 		s.Conversations.MessageCommitted(ctx, conversation.ID)
 	}
-	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: item.WorkspaceID, Resource: "issues", IssueID: itemID})
+	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: item.Namespace, Resource: "issues", IssueID: itemID})
 	return out[0], nil
 }
 
@@ -98,7 +98,7 @@ func (s *Service) replayComment(ctx context.Context, tx *gorm.DB, user sdk.User,
 	var targets []string
 	if record.ConversationMessageID != nil {
 		var raw string
-		if err := tx.Model(&models.Message{}).Select("to_agent_ids").Where("workspace_id=? AND conversation_id=? AND id=?", item.WorkspaceID, conversation.ID, *record.ConversationMessageID).
+		if err := tx.Model(&models.Message{}).Select("to_agent_ids").Where("namespace=? AND conversation_id=? AND id=?", item.Namespace, conversation.ID, *record.ConversationMessageID).
 			Row().Scan(&raw); err != nil {
 			return sdk.IssueUpdate{}, err
 		}
@@ -141,7 +141,7 @@ func (s *Service) loadComments(ctx context.Context, tx *gorm.DB, conversation sd
 		return nil
 	}
 	names := []struct{ ID, Name string }{}
-	if err := tx.WithContext(ctx).Table("users").Select("id,name").Where("id IN ?", authors).Scan(&names).Error; err != nil {
+	if err := tx.WithContext(ctx).Table("v2_users").Select("id,name").Where("id IN ?", authors).Scan(&names).Error; err != nil {
 		return err
 	}
 	byAuthor := make(map[string]string, len(names))

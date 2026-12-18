@@ -1,10 +1,10 @@
 package models
 
 type AgentVersion struct {
-	WorkspaceID  string `gorm:"size:128;not null;default:default;index"`
+	Namespace    string `gorm:"size:128;not null;default:default;index"`
 	ID           string `gorm:"size:128;primaryKey"`
-	AgentID      string `gorm:"size:128;not null;uniqueIndex:agent_versions_agent,priority:1"`
-	Version      int64  `gorm:"not null;uniqueIndex:agent_versions_agent,priority:2;check:agent_versions_positive,version>0"`
+	AgentID      string `gorm:"size:128;not null;uniqueIndex:v2_agent_versions_agent,priority:1"`
+	Version      int64  `gorm:"not null;uniqueIndex:v2_agent_versions_agent,priority:2;check:v2_agent_versions_positive,version>0"`
 	Avatar       Text   `gorm:"not null;default:('')"`
 	Name         Text   `gorm:"not null"`
 	Description  Text   `gorm:"not null;default:('')"`

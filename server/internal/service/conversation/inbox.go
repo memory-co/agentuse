@@ -26,7 +26,7 @@ func inboxRef(id string) inbox.Ref {
 
 func (s *Service) DecisionAudience(ctx context.Context, tx *gorm.DB, id string) (string, []string, error) {
 	var c sdk.Conversation
-	if err := conversationQuery(ctx, tx).Where("conversations.id=?", id).Take(&c).Error; err != nil {
+	if err := conversationQuery(ctx, tx).Where("v2_conversations.id=?", id).Take(&c).Error; err != nil {
 		return "", nil, err
 	}
 	members, err := conversationMemberIDs(ctx, tx, c)
@@ -48,7 +48,7 @@ func (s *Service) Inbox(ctx context.Context, user sdk.User, limit int) ([]sdk.In
 	}
 	// Hydrate only this page of roots. Notification details are loaded on demand.
 	var conversations []sdk.Conversation
-	err = conversationQuery(ctx, s.DB).Where("conversations.id IN ?", ids).
+	err = conversationQuery(ctx, s.DB).Where("v2_conversations.id IN ?", ids).
 		Where(database.ConversationMembership, user.ID).Find(&conversations).Error
 	if err != nil {
 		return nil, err
@@ -141,10 +141,10 @@ func (s *Service) recordChildCompletion(ctx context.Context, tx *gorm.DB, id str
 		EndMessageSeq        int64
 	}
 	ws := workspace.ID(ctx)
-	err := tx.Table("conversation_rounds r").
-		Joins("JOIN conversations c ON c.workspace_id=r.workspace_id AND c.id=r.conversation_id").
+	err := tx.Table("v2_conversation_rounds r").
+		Joins("JOIN v2_conversations c ON c.namespace=r.namespace AND c.id=r.conversation_id").
 		Select("c.parent_conversation_id,r.end_message_seq").
-		Where("r.workspace_id=? AND r.conversation_id=? AND c.parent_conversation_id IS NOT NULL", ws, id).
+		Where("r.namespace=? AND r.conversation_id=? AND c.parent_conversation_id IS NOT NULL", ws, id).
 		Order("r.seq DESC").Limit(1).Scan(&round).Error
 	if err != nil || round.ParentConversationID == "" {
 		return err

@@ -45,9 +45,9 @@ type report struct {
 // Result summaries contain model and usage. Personal usage follows execution ownership.
 func (s *Service) reports(ctx context.Context, user sdk.User, since int64, personal bool, read func(report)) error {
 	query := s.DB.WithContext(ctx).Model(&models.Run{}).
-		Select("runs.harness,runs.agent_id,runs.status,runs.updated_at,c.user_id,c.created_by,"+database.RunResultSummary(s.DB)).
-		Joins("JOIN conversations c ON c.id=runs.conversation_id AND c.workspace_id=runs.workspace_id").
-		Where("runs.workspace_id=? AND runs.updated_at>=? AND runs.result IS NOT NULL", workspace.ID(ctx), since)
+		Select("v2_runs.harness,v2_runs.agent_id,v2_runs.status,v2_runs.updated_at,c.user_id,c.created_by,"+database.RunResultSummary(s.DB)).
+		Joins("JOIN v2_conversations c ON c.id=v2_runs.conversation_id AND c.namespace=v2_runs.namespace").
+		Where("v2_runs.namespace=? AND v2_runs.updated_at>=? AND v2_runs.result IS NOT NULL", workspace.ID(ctx), since)
 	if personal || !user.IsAdmin() {
 		query = query.Where("(c.user_id=? OR c.created_by=?)", user.ID, user.ID)
 	}
@@ -83,8 +83,8 @@ func (s *Service) Overview(ctx context.Context, user sdk.User) (sdk.ExploreOverv
 		Status string
 		Count  int64
 	}
-	err := s.DB.WithContext(ctx).Table("conversations").Select("status,COUNT(*) AS count").
-		Where("workspace_id=? AND parent_conversation_id IS NULL", workspace.ID(ctx)).
+	err := s.DB.WithContext(ctx).Table("v2_conversations").Select("status,COUNT(*) AS count").
+		Where("namespace=? AND parent_conversation_id IS NULL", workspace.ID(ctx)).
 		Where(database.ConversationMembership, user.ID).
 		Group("status").Scan(&counts).Error
 	if err != nil {

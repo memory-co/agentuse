@@ -45,12 +45,12 @@ A list condition uses `field: "tag"` and a tag ID. The server applies both item 
 
 | Table | Key fields | Responsibility |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `item_code`, `item_name`, `item_icon` | Workspace URL segment, display name, and navigation icon |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `workspace_id`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
-| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(workspace_id, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
-| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`, `(workspace_id, name_key)` | Workspace tag catalog and normalized names |
-| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(workspace_id, item_id, tag_id)` | Many-to-many item assignments |
-| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(workspace_id, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
+| [`namespaces`](../../../server/internal/database/models/namespaces.go) | `item_code`, `item_name`, `item_icon` | Workspace URL segment, display name, and navigation icon |
+| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `namespace`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
+| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(namespace, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
+| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`, `(namespace, name_key)` | Workspace tag catalog and normalized names |
+| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(namespace, item_id, tag_id)` | Many-to-many item assignments |
+| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(namespace, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
 | [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | Body revisions with authors and source messages |
 | [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)`, `kind`, `conversation_message_id` | Ordered progress updates and comments, with a message reference for agent mentions |
 | [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`, `position` | Source messages cited by updates and their ordering |

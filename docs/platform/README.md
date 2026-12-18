@@ -4,6 +4,10 @@
 
 These documents describe the platform’s design and invariants. Open them under **Settings → Platform → Design docs**.
 
+数据库 v2 的物理表名统一使用 `v2_` 前缀。下文各服务使用逻辑表名。[表名对照](../../server/internal/database/models/tables.go) · [跨版本迁移](../server/database.md#结构版本)
+
+The service documents use logical names. Database v2 prefixes each physical table with `v2_`.
+
 | 主题 | 简体中文 | English |
 | --- | --- | --- |
 | `cloudNativeControlPlane` | [云原生操作平面](cloudNativeControlPlane/readme.md) | [Cloud-native control plane](cloudNativeControlPlane/readme.en.md) |

@@ -51,6 +51,19 @@ type DB struct {
 func Open(path string) (*DB, error) { return OpenConfig(Config{Driver: "sqlite", DSN: path}) }
 
 func OpenConfig(config Config) (*DB, error) {
+	store, err := connect(config, false)
+	if err != nil {
+		return nil, err
+	}
+	if err = migrate(store.db); err != nil {
+		store.Close()
+		return nil, fmt.Errorf("database: migrate: %w", err)
+	}
+	return store, nil
+}
+
+// connect deliberately skips schema initialization for offline transfers.
+func connect(config Config, readOnly bool) (*DB, error) {
 	if config.Driver == "" {
 		config.Driver = "sqlite"
 	}
@@ -68,11 +81,18 @@ func OpenConfig(config Config) (*DB, error) {
 			if err != nil {
 				return nil, err
 			}
+			dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
+			readerDSN = dsn + "?mode=ro&_pragma=busy_timeout(5000)"
+			if readOnly {
+				// A legacy source must already exist. Do not create it, change
+				// its permissions or switch its journal mode during export.
+				dialector = gormlite.Open(readerDSN)
+				readerDSN = ""
+				break
+			}
 			if err := protectSQLiteFiles(absolute); err != nil {
 				return nil, fmt.Errorf("database: secure SQLite files: %w", err)
 			}
-			dsn = (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
-			readerDSN = dsn + "?mode=ro&_pragma=busy_timeout(5000)"
 		}
 		dsn += "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 		dialector = gormlite.Open(dsn)
@@ -125,10 +145,6 @@ func OpenConfig(config Config) (*DB, error) {
 		pool.SetMaxOpenConns(1)
 		pool.SetMaxIdleConns(1)
 		pool.SetConnMaxLifetime(0)
-	}
-	if err = migrate(db); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("database: migrate: %w", err)
 	}
 	return &DB{db: db, sqliteReaderDSN: readerDSN}, nil
 }

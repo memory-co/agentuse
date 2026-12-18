@@ -19,7 +19,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
-const archiveColumns = "id,workspace_id,conversation_id,agent_id,agent_version_id,device_id,session_id,event_archive_id"
+const archiveColumns = "id,namespace,conversation_id,agent_id,agent_version_id,device_id,session_id,event_archive_id"
 const pendingArchive = "event_archive_id IS NULL AND status IN ('completed','failed','cancelled')"
 
 // ArchiveWorker coalesces result notifications. Startup and periodic sweeps
@@ -50,7 +50,7 @@ func (s *Service) ArchivePending(ctx context.Context) error {
 	for {
 		var runs []models.Run
 		err := s.DB.WithContext(ctx).Select(archiveColumns).Where(pendingArchive).
-			Where("id>? AND EXISTS (SELECT 1 FROM run_events e WHERE e.conversation_id=runs.conversation_id AND e.run_id=runs.id)", after).
+			Where("id>? AND EXISTS (SELECT 1 FROM v2_run_events e WHERE e.conversation_id=v2_runs.conversation_id AND e.run_id=v2_runs.id)", after).
 			Order("id").Limit(32).Find(&runs).Error
 		if err != nil {
 			return err
@@ -60,7 +60,7 @@ func (s *Service) ArchivePending(ctx context.Context) error {
 		}
 		for _, r := range runs {
 			after = r.ID
-			if err := s.archiveRun(workspace.WithID(ctx, r.WorkspaceID), r); err != nil && first == nil {
+			if err := s.archiveRun(workspace.WithID(ctx, r.Namespace), r); err != nil && first == nil {
 				first = fmt.Errorf("run %s: %w", r.ID, err)
 			}
 			if err := ctx.Err(); err != nil {
@@ -97,7 +97,7 @@ func (s *Service) archiveRun(ctx context.Context, r models.Run) error {
 	// Only the winner links the immutable file. Deletion, a competing worker,
 	// or any change to the staged set must never publish a partial snapshot.
 	return s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		result := tx.Model(&models.Run{}).Where("workspace_id=? AND conversation_id=? AND id=?", r.WorkspaceID, r.ConversationID, r.ID).
+		result := tx.Model(&models.Run{}).Where("namespace=? AND conversation_id=? AND id=?", r.Namespace, r.ConversationID, r.ID).
 			Where(pendingArchive).Updates(map[string]any{"event_archive_id": use.ID, "event_min_seq": stats.minSeq, "event_max_seq": stats.maxSeq})
 		if result.Error != nil || result.RowsAffected == 0 {
 			return result.Error
@@ -105,7 +105,7 @@ func (s *Service) archiveRun(ctx context.Context, r models.Run) error {
 		if err := publish(tx); err != nil {
 			return err
 		}
-		deleted := tx.Where("workspace_id=? AND conversation_id=? AND run_id=?", r.WorkspaceID, r.ConversationID, r.ID).Delete(&models.RunEvent{})
+		deleted := tx.Where("namespace=? AND conversation_id=? AND run_id=?", r.Namespace, r.ConversationID, r.ID).Delete(&models.RunEvent{})
 		if deleted.Error != nil {
 			return deleted.Error
 		}
@@ -131,7 +131,7 @@ func (s *Service) archivedReceipt(ctx context.Context, tx *gorm.DB, device strin
 		if found.ID == 0 {
 			continue
 		}
-		if r.WorkspaceID != workspace.ID(ctx) || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || found.MessageID != envelope.MessageID || found.Payload != string(envelope.Event) {
+		if r.Namespace != workspace.ID(ctx) || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || found.MessageID != envelope.MessageID || found.Payload != string(envelope.Event) {
 			return false, errors.New("event sequence conflict")
 		}
 		return true, nil

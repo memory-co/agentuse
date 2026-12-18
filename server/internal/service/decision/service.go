@@ -44,7 +44,7 @@ func (s *Service) apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state s
 		if err != nil {
 			return err
 		}
-		d = models.Decision{Deferred: deferred, WorkspaceID: workspace.ID(ctx), RequestID: id, RootID: root, ConversationID: r.ConversationID, RunID: r.ID, AgentID: r.AgentID, SessionID: r.SessionID, DeviceID: r.DeviceID, Payload: models.Text(raw), State: "pending", CreatedAt: now, UpdatedAt: now}
+		d = models.Decision{Deferred: deferred, Namespace: workspace.ID(ctx), RequestID: id, RootID: root, ConversationID: r.ConversationID, RunID: r.ID, AgentID: r.AgentID, SessionID: r.SessionID, DeviceID: r.DeviceID, Payload: models.Text(raw), State: "pending", CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&d).Error; err != nil {
 			return err
 		}
@@ -54,7 +54,7 @@ func (s *Service) apply(ctx context.Context, tx *gorm.DB, r sdk.Run, id, state s
 	} else if err != nil {
 		return err
 	}
-	if d.Deferred != deferred || d.WorkspaceID != workspace.ID(ctx) || d.RunID != r.ID || d.DeviceID != r.DeviceID || d.ConversationID != r.ConversationID {
+	if d.Deferred != deferred || d.Namespace != workspace.ID(ctx) || d.RunID != r.ID || d.DeviceID != r.DeviceID || d.ConversationID != r.ConversationID {
 		return errors.New("request identity belongs to another run")
 	}
 	if state == "pending" || d.State == state {
@@ -119,7 +119,7 @@ func (s *Service) close(ctx context.Context, tx *gorm.DB, d models.Decision, sta
 // Finish covers adapters that end without sending an explicit expiration.
 func (s *Service) Finish(ctx context.Context, tx *gorm.DB, run, status string, now int64) error {
 	var rows []models.Decision
-	if err := tx.Where("workspace_id=? AND run_id=?", workspace.ID(ctx), run).Where("deferred=?", false).Where(open).Find(&rows).Error; err != nil {
+	if err := tx.Where("namespace=? AND run_id=?", workspace.ID(ctx), run).Where("deferred=?", false).Where(open).Find(&rows).Error; err != nil {
 		return err
 	}
 	state := "expired"
@@ -136,7 +136,7 @@ func (s *Service) Finish(ctx context.Context, tx *gorm.DB, run, status string, n
 
 func (s *Service) DeleteConversation(ctx context.Context, tx *gorm.DB, id string) error {
 	var rows []models.Decision
-	q := tx.Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), id).Session(&gorm.Session{})
+	q := tx.Where("namespace=? AND conversation_id=?", workspace.ID(ctx), id).Session(&gorm.Session{})
 	if err := q.Where(open).Find(&rows).Error; err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func (s *Service) DeleteConversation(ctx context.Context, tx *gorm.DB, id string
 // Claim and creation of the answer control share one writer transaction.
 func (s *Service) Claim(ctx context.Context, tx *gorm.DB, run, id, user string, answer json.RawMessage, now int64) error {
 	var d models.Decision
-	err := tx.Where("workspace_id=? AND run_id=? AND request_id=? AND state='pending' AND deferred=?", workspace.ID(ctx), run, id, false).Take(&d).Error
+	err := tx.Where("namespace=? AND run_id=? AND request_id=? AND state='pending' AND deferred=?", workspace.ID(ctx), run, id, false).Take(&d).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrClosed
 	}
@@ -166,7 +166,7 @@ func (s *Service) Claim(ctx context.Context, tx *gorm.DB, run, id, user string, 
 
 // Only a definitive failure of the current control releases the claim.
 func (s *Service) Reject(tx *gorm.DB, c models.RunControl, now int64) error {
-	return tx.Model(&models.Decision{}).Where("workspace_id=? AND run_id=? AND request_id=? AND state='submitting'", c.WorkspaceID, c.RunID, c.RequestID).
+	return tx.Model(&models.Decision{}).Where("namespace=? AND run_id=? AND request_id=? AND state='submitting'", c.Namespace, c.RunID, c.RequestID).
 		Updates(map[string]any{"state": "pending", "answer": nil, "answered_by": nil, "updated_at": now}).Error
 }
 

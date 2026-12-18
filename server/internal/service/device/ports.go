@@ -23,7 +23,7 @@ import (
 )
 
 func portQuery(ctx context.Context, db *gorm.DB, deviceID string) *gorm.DB {
-	return db.WithContext(ctx).Model(&models.DevicePort{}).Where("workspace_id = ? AND device_id = ?", workspace.ID(ctx), deviceID)
+	return db.WithContext(ctx).Model(&models.DevicePort{}).Where("namespace = ? AND device_id = ?", workspace.ID(ctx), deviceID)
 }
 
 func portView(row models.DevicePort, now int64) agentuse.DevicePort {
@@ -35,7 +35,7 @@ func portView(row models.DevicePort, now int64) agentuse.DevicePort {
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TTLMinutes: row.TTLMinutes, ExpiresAt: row.ExpiresAt, ConversationID: row.ConversationID,
 		ParentConversationID: row.ParentConversationID, AgentID: row.AgentID,
-		DevicePath: "/" + url.PathEscape(row.WorkspaceID) + "/devices?device_id=" + url.QueryEscape(row.DeviceID),
+		DevicePath: "/" + url.PathEscape(row.Namespace) + "/devices?device_id=" + url.QueryEscape(row.DeviceID),
 	}
 }
 
@@ -87,9 +87,9 @@ func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID st
 		models.DevicePort
 		Owner string
 	}
-	q := s.DB.WithContext(ctx).Table("device_ports dp").Select("dp.*, d.user_id AS owner").
-		Joins("JOIN devices d ON d.workspace_id=dp.workspace_id AND d.id=dp.device_id").
-		Where("dp.workspace_id=?", workspace.ID(ctx)).
+	q := s.DB.WithContext(ctx).Table("v2_device_ports dp").Select("dp.*, d.user_id AS owner").
+		Joins("JOIN v2_devices d ON d.namespace=dp.namespace AND d.id=dp.device_id").
+		Where("dp.namespace=?", workspace.ID(ctx)).
 		Where(clause.Or(
 			clause.Eq{Column: "d.user_id", Value: u.ID},
 			permission.Allowed(s.DB, permission.Port, "dp", "", u.ID, permission.Editor),
@@ -156,12 +156,12 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 	if err := deviceQuery(ctx, tx).Where("id=?", deviceID).Take(&record).Error; err != nil {
 		return out, database.RecordError(err)
 	}
-	device := agentuse.Device{ID: record.ID, WorkspaceID: record.WorkspaceID, UserID: record.UserID}
+	device := agentuse.Device{ID: record.ID, WorkspaceID: record.Namespace, UserID: record.UserID}
 	owner := device.UserID == u.ID
 	if !owner && (id == "" || req == nil || conversation != "" || req.Access != nil) {
 		return out, database.ErrNotFound
 	}
-	row := models.DevicePort{TTLMinutes: 60, WorkspaceID: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true}
+	row := models.DevicePort{TTLMinutes: 60, Namespace: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true}
 	q := portQuery(ctx, tx, deviceID)
 	if id != "" {
 		if err := q.Where("id=?", id).Take(&row).Error; err != nil {

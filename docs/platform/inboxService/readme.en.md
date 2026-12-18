@@ -6,7 +6,7 @@
 
 | [Model](../../../server/internal/database/models/inbox.go) | Primary key | Purpose |
 | --- | --- | --- |
-| `inbox` | `workspace_id, user_id, resource_type, resource_id` | One entry per recipient and resource, sorted by `last_activity_at`. The `unread_count` field counts pending rows. |
+| `inbox` | `namespace, user_id, resource_type, resource_id` | One entry per recipient and resource, sorted by `last_activity_at`. The `unread_count` field counts pending rows. |
 | `inbox_notification` | The same four columns plus `source_type, source_id, event_type` | One pending row per source and event type. It records `latest_seq` and is deleted on read. |
 
 Both tables identify a recipient by user ID and share the first four key columns. The resource identifies the list entry. The source identifies what to acknowledge. Two members receive independent notifications for the same event.

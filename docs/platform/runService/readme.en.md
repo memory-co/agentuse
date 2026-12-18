@@ -20,7 +20,7 @@ Events are deduplicated by `event_seq` within a device and native session. Recon
 | --- | --- | --- |
 | [`runs`](../../../server/internal/database/models/runs.go) | `id` is the Run ID. Links include `conversation_id`, `first_message_id`, and optional `result_message_id` | Native session, execution identity, state, and result |
 | [`run_inputs`](../../../server/internal/database/models/run_inputs.go) | `(run_id, input_id)`, with `message_id` pointing to the source message | Accepted-input relationship between Message and Run |
-| [`run_file_outputs`](../../../server/internal/database/models/run_file_outputs.go) | `file_use_id`, associated with `workspace_id` and `run_id` | Pins each output file version to the Run that produced it |
+| [`run_file_outputs`](../../../server/internal/database/models/run_file_outputs.go) | `file_use_id`, associated with `namespace` and `run_id` | Pins each output file version to the Run that produced it |
 | [`run_events`](../../../server/internal/database/models/run_events.go) | `id` and unique `(device_id, session_id, event_seq)` | Active, pending-archive and session-only events with raw payloads |
 | [`decisions`](../../../server/internal/database/models/decisions.go) | `request_id`, linked by `run_id` | Approvals, questions and answers managed by the [decision service](../decisionService/readme.en.md) |
 | [`run_controls`](../../../server/internal/database/models/run_controls.go) | `seq`, linked by `run_id` | Answers, cancellation, and other controls sent to the Client |

@@ -349,7 +349,7 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 ## 8. Migration and acceptance
 
-[Migration 0011](../../../server/internal/database/0011_nodes_ingresses.go) manages nodes, hierarchy and ingress. [Migration 0012](../../../server/internal/database/0012_node_details.go) consolidates the earlier draft and preserves device links, components, container states and ports. That draft had no runtime writers. Manually seeded identity, runtime, binding or event tables and ambiguous workspace mappings require review before upgrade.
+V2 preserves nodes, hierarchy and ingress in separate tables. First bring v1 to `0013_operations`. [Migration guide](../../server/database.md#结构版本)
 
 Verify node identity before linking existing enrollments. Keep the original harness records. Preserve historical device IDs, credential generations, conversations, Runs and agent versions. Reconcile duplicates after verification. Historical execution records keep their original identities with mappings to current nodes. Enrollment grants no implicit Docker, Podman or cloud management rights. Reauthorize old ports under the [ingress migration plan](../ingressService/readme.en.md).
 

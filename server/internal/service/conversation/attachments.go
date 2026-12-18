@@ -52,7 +52,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 		}
 		if authID == u.ID {
 			u.Role = role
-		} else if err := q.WithContext(ctx).Model(&models.WorkspaceMember{}).Select("role").Where("workspace_id=? AND user_id=?", workspace.ID(ctx), u.ID).Row().Scan(&u.Role); err != nil {
+		} else if err := q.WithContext(ctx).Model(&models.NamespaceMember{}).Select("role").Where("namespace=? AND user_id=?", workspace.ID(ctx), u.ID).Row().Scan(&u.Role); err != nil {
 			return agentuse.Conversation{}, ErrAttachmentUnauthorized
 		}
 	}
@@ -75,7 +75,7 @@ func (s *Service) attachmentConversation(ctx context.Context, q *gorm.DB, a Atta
 				return ss, database.ErrNotFound
 			}
 			var valid int64
-			err := q.WithContext(ctx).Table("conversations c").Joins("JOIN runs r ON r.conversation_id=c.id").
+			err := q.WithContext(ctx).Table("v2_conversations c").Joins("JOIN v2_runs r ON r.conversation_id=c.id").
 				Where("c.id=? AND c.user_id=? AND r.device_id=? AND r.agent_id=?", a.SourceConversationID, ss.UserID, a.DeviceID, a.SourceAgentID).
 				Where("((c.mode='collaborative' AND c.parent_conversation_id IS NULL AND c.id=?) OR c.parent_conversation_id=?)", ss.ParentConversationID, ss.ID).Count(&valid).Error
 			if err != nil {
@@ -160,14 +160,14 @@ func (s *Service) publishAttachmentsChanged(ctx context.Context, conversation st
 func (s *Service) NewAttachmentID() string { return identity.NewID("at_") }
 
 func attachments(ctx context.Context, db *gorm.DB, conversation string) *gorm.DB {
-	return db.WithContext(ctx).Table("file_use f").Joins(database.FileUseBlobJoin).
-		Joins("LEFT JOIN run_file_outputs o ON o.file_use_id=f.id AND o.workspace_id=f.workspace_id").
-		Joins("LEFT JOIN runs r ON r.id=o.run_id AND r.workspace_id=o.workspace_id AND r.conversation_id=f.scope_id").
-		Joins("LEFT JOIN devices d ON d.id=r.device_id AND d.workspace_id=r.workspace_id").
-		Where("f.workspace_id=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL", workspace.ID(ctx), conversation).
+	return db.WithContext(ctx).Table("v2_file_use f").Joins(database.FileUseBlobJoin).
+		Joins("LEFT JOIN v2_run_file_outputs o ON o.file_use_id=f.id AND o.namespace=f.namespace").
+		Joins("LEFT JOIN v2_runs r ON r.id=o.run_id AND r.namespace=o.namespace AND r.conversation_id=f.scope_id").
+		Joins("LEFT JOIN v2_devices d ON d.id=r.device_id AND d.namespace=r.namespace").
+		Where("f.namespace=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL", workspace.ID(ctx), conversation).
 		Select(`f.id,f.scope_id AS conversation_id,f.filename,f.content_type,storage_file.size_bytes,f.file_sha256 AS sha256,f.created_by,
  CASE WHEN r.id IS NULL THEN 'user' ELSE 'device' END AS source,d.id AS device_id,f.created_at,
- r.id AS created_by_run_id,r.agent_id AS created_by_agent_id,f.path AS relative_path,f.workspace_id,f.version`)
+ r.id AS created_by_run_id,r.agent_id AS created_by_agent_id,f.path AS relative_path,f.namespace AS workspace_id,f.version`)
 }
 
 func setDownloadPath(a *attachment.Attachment) {
@@ -297,7 +297,7 @@ func (s *Service) AttachmentRun(ctx context.Context, a AttachmentAccess, convers
 
 func (s *Service) attachmentRun(ctx context.Context, q *gorm.DB, a AttachmentAccess, conversation, run string, active bool) error {
 	var count int64
-	query := q.WithContext(ctx).Model(&models.Run{}).Where("workspace_id=? AND id=? AND conversation_id=?", workspace.ID(ctx), run, conversation)
+	query := q.WithContext(ctx).Model(&models.Run{}).Where("namespace=? AND id=? AND conversation_id=?", workspace.ID(ctx), run, conversation)
 	if a.DeviceID != "" {
 		query = query.Where("device_id=?", a.DeviceID)
 	}

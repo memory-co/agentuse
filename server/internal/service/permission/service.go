@@ -56,7 +56,7 @@ func (r Resource) Manage(u sdk.User) bool {
 
 func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id string) (Resource, error) {
 	r := Resource{Kind: kind, ID: id}
-	q := db.WithContext(ctx).Where(scopeColumn(kind)+"=?", workspace.ID(ctx))
+	q := db.WithContext(ctx).Where("namespace=?", workspace.ID(ctx))
 	if kind == Page {
 		q = q.Where("name=?", id)
 	} else {
@@ -76,7 +76,7 @@ func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id
 		if err := q.Model(&models.DevicePort{}).Select("device_id").Take(&r.DeviceID).Error; err != nil {
 			return r, database.RecordError(err)
 		}
-		q = db.WithContext(ctx).Model(&models.Device{}).Select("user_id").Where("workspace_id=? AND id=?", workspace.ID(ctx), r.DeviceID)
+		q = db.WithContext(ctx).Model(&models.Device{}).Select("user_id").Where("namespace=? AND id=?", workspace.ID(ctx), r.DeviceID)
 	case Asset:
 		// Conversation attachments inherit their conversation. The built-in
 		// metrics source is system-managed and may not be reassigned.
@@ -115,7 +115,7 @@ func (s *Service) ListMany(ctx context.Context, db *gorm.DB, kind string, ids []
 			result[id] = []sdk.AccessGrant{}
 		}
 		var rows []models.ResourcePermission
-		if err := db.WithContext(ctx).Where("workspace_id=? AND resource_type=? AND resource_id IN ?", workspace.ID(ctx), kind, ids[:n]).
+		if err := db.WithContext(ctx).Where("namespace=? AND resource_type=? AND resource_id IN ?", workspace.ID(ctx), kind, ids[:n]).
 			Order("resource_id,subject_type,subject_id").Find(&rows).Error; err != nil {
 			return nil, err
 		}
@@ -187,18 +187,18 @@ func (s *Service) Replace(ctx context.Context, tx *gorm.DB, u sdk.User, r Resour
 }
 
 func (s *Service) DeleteAccess(ctx context.Context, tx *gorm.DB, kind, id string) error {
-	return tx.Where("workspace_id=? AND resource_type=? AND resource_id=?", workspace.ID(ctx), kind, id).Delete(&models.ResourcePermission{}).Error
+	return tx.Where("namespace=? AND resource_type=? AND resource_id=?", workspace.ID(ctx), kind, id).Delete(&models.ResourcePermission{}).Error
 }
 
 // DeleteAccessIn removes grants before the caller deletes a collection of
 // child resources. The result tells the caller whether any grants were removed.
 func (s *Service) DeleteAccessIn(ctx context.Context, tx *gorm.DB, kind string, ids *gorm.DB) (bool, error) {
-	result := tx.Where("workspace_id=? AND resource_type=? AND resource_id IN (?)", workspace.ID(ctx), kind, ids).Delete(&models.ResourcePermission{})
+	result := tx.Where("namespace=? AND resource_type=? AND resource_id IN (?)", workspace.ID(ctx), kind, ids).Delete(&models.ResourcePermission{})
 	return result.RowsAffected > 0, result.Error
 }
 
 func (s *Service) RemoveMember(tx *gorm.DB, ns, user string) error {
-	return tx.Where("workspace_id=? AND subject_type=? AND subject_id=?", ns, Person, user).Delete(&models.ResourcePermission{}).Error
+	return tx.Where("namespace=? AND subject_type=? AND subject_id=?", ns, Person, user).Delete(&models.ResourcePermission{}).Error
 }
 
 // Publish invalidates both old and new readers after commit. An individual
@@ -259,14 +259,14 @@ func (s *Service) validatedRows(ctx context.Context, tx *gorm.DB, u sdk.User, r 
 			return nil, ErrInvalid
 		}
 		rows = append(rows, models.ResourcePermission{
-			WorkspaceID: ns, ResourceType: r.Kind, ResourceID: r.ID,
+			Namespace: ns, ResourceType: r.Kind, ResourceID: r.ID,
 			SubjectType: sub.Kind, SubjectID: id, Role: g.Role,
 			CreatedBy: u.ID, CreatedAt: now,
 		})
 	}
 	if len(members) > 0 {
 		var count int64
-		if err := tx.WithContext(ctx).Model(&models.WorkspaceMember{}).Where("workspace_id=? AND user_id IN ?", ns, members).Count(&count).Error; err != nil {
+		if err := tx.WithContext(ctx).Model(&models.NamespaceMember{}).Where("namespace=? AND user_id IN ?", ns, members).Count(&count).Error; err != nil {
 			return nil, err
 		}
 		if count != int64(len(members)) {

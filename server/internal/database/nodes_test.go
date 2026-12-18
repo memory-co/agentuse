@@ -7,63 +7,14 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
-func TestNodeUpgradePreservesDeviceRegistration(t *testing.T) {
-	cfg := backendConfig(t)
-	store, err := OpenConfig(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db := store.db
-	device := models.Device{ID: "registration", Name: "local", UserID: "owner", CredentialGeneration: 7}
-	cert := models.DeviceCertificate{Serial: "live", DeviceID: device.ID, Generation: 7, KeyHash: "fingerprint"}
-	for _, m := range []any{&device, &cert} {
-		if err := db.Create(m).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Simulate an existing installation and a partially applied DDL migration.
-	if err := db.Migrator().DropTable(nodeModels()[1:]...); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec("DELETE FROM schema_migrations WHERE id = ?", "0011_nodes_ingresses").Error; err != nil {
-		t.Fatal(err)
-	}
-	store.Close()
-	store, err = OpenConfig(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	db = store.db
-	for _, table := range []string{"nodes", "node_closure", "ingresses", "operations"} {
-		var count int64
-		if err := db.Table(table).Count(&count).Error; err != nil || count != 0 {
-			t.Fatalf("%s: %d rows, %v", table, count, err)
-		}
-	}
-	for _, name := range []string{"node_operations", "node_events", "node_ports", "node_identities", "node_runtimes", "ingress_bindings", "ingress_events", "node_providers", "node_workspaces", "node_containers", "node_components", "node_connections", "resource_owner_references", "node_certificates", "node_harnesses"} {
-		if db.Migrator().HasTable(name) {
-			t.Errorf("unexpected duplicate table %s", name)
-		}
-	}
-	var preserved models.DeviceCertificate
-	if err := db.First(&preserved, "serial = ?", cert.Serial).Error; err != nil || preserved != cert {
-		t.Fatal(preserved, err)
-	}
-	var enrollment models.Device
-	if err := db.First(&enrollment, "id = ?", device.ID).Error; err != nil || enrollment.CredentialGeneration != 7 {
-		t.Fatal(enrollment, err)
-	}
-}
-
-func TestNodeClosureAndWorkspaceScope(t *testing.T) {
+func TestNodeClosureAndNamespaceScope(t *testing.T) {
 	store, err := OpenConfig(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	db := store.db
-	for _, idx := range []string{"node_closure_down", "node_closure_up"} {
+	for _, idx := range []string{"v2_node_closure_down", "v2_node_closure_up"} {
 		if !db.Migrator().HasIndex(&models.NodeClosure{}, idx) {
 			t.Fatal("missing index", idx)
 		}
@@ -90,7 +41,7 @@ func TestNodeClosureAndWorkspaceScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []string
-	if err := db.Table("node_closure AS c").Joins("JOIN nodes AS n ON n.id=c.descendant_id").
+	if err := db.Table("v2_node_closure AS c").Joins("JOIN v2_nodes AS n ON n.id=c.descendant_id").
 		Where("c.ancestor_id=? AND c.depth>0 AND n.namespace=?", root, "dev").
 		Order("c.depth").Pluck("c.descendant_id", &ids).Error; err != nil || !slices.Equal(ids, []string{child, "test"}) {
 		t.Fatal(ids, err)

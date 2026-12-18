@@ -47,9 +47,9 @@ func assetScope(workspaceID, id string) file.Scope {
 }
 
 func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User, minimum string) *gorm.DB {
-	query := db.WithContext(ctx).Table("asset a").
-		Joins("LEFT JOIN conversations ON conversations.workspace_id=a.workspace_id AND conversations.id=a.conversation_id").
-		Where("a.workspace_id=? AND a.deleted_at IS NULL", workspace.ID(ctx))
+	query := db.WithContext(ctx).Table("v2_asset a").
+		Joins("LEFT JOIN v2_conversations ON v2_conversations.namespace=a.namespace AND v2_conversations.id=a.conversation_id").
+		Where("a.namespace=? AND a.deleted_at IS NULL", workspace.ID(ctx))
 	if !user.IsAdmin() {
 		access := permission.Allowed(db, permission.Asset, "a", "owner", user.ID, minimum)
 		if minimum != permission.Editor {
@@ -57,13 +57,13 @@ func (s *Service) readable(ctx context.Context, db *gorm.DB, user sdk.User, mini
 		}
 		query = query.Where(access)
 	}
-	return query.Where("(a.conversation_id='' OR conversations.id IS NOT NULL)")
+	return query.Where("(a.conversation_id='' OR v2_conversations.id IS NOT NULL)")
 }
 
 func (s *Service) withHead(ctx context.Context, db *gorm.DB, user sdk.User) *gorm.DB {
 	return s.readable(ctx, db, user, permission.Viewer).
 		Select("a.*, f.filename, f.version AS current_version").
-		Joins("JOIN file_use f ON f.workspace_id=a.workspace_id AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?",
+		Joins("JOIN v2_file_use f ON f.namespace=a.namespace AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?",
 			models.AssetScopeKind, models.AssetContentPath).
 		Where("f.file_sha256 IS NOT NULL").Where(file.CurrentVersion)
 }
@@ -160,7 +160,7 @@ func (s *Service) newAsset(ctx context.Context, user sdk.User, name, filename st
 		return models.Asset{}, fmt.Errorf("%w: 名称最多 191 个字符", ErrInvalid)
 	}
 	now := s.Now().Unix()
-	return models.Asset{ID: uuid.NewString(), WorkspaceID: workspace.ID(ctx), Kind: "file", Name: name, Owner: user.ID,
+	return models.Asset{ID: uuid.NewString(), Namespace: workspace.ID(ctx), Kind: "file", Name: name, Owner: user.ID,
 		CreatedAt: now, UpdatedAt: now}, nil
 }
 
@@ -169,7 +169,7 @@ func assetView(row models.Asset, use models.FileUse) sdk.Asset {
 	if row.Code != nil {
 		code = *row.Code
 	}
-	return sdk.Asset{Code: code, ID: row.ID, WorkspaceID: row.WorkspaceID, Kind: row.Kind, Name: row.Name, Description: string(row.Description),
+	return sdk.Asset{Code: code, ID: row.ID, WorkspaceID: row.Namespace, Kind: row.Kind, Name: row.Name, Description: string(row.Description),
 		Owner: row.Owner, ConversationID: row.ConversationID, AttachmentID: row.AttachmentID, Filename: use.Filename,
 		CurrentVersion: use.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
@@ -206,7 +206,7 @@ func (s *Service) Collect(ctx context.Context, user sdk.User, input sdk.CreateAs
 	}
 	item.ConversationID, item.AttachmentID = input.ConversationID, input.AttachmentID
 	use := newUse(user, item.CreatedAt)
-	if err := assetScope(item.WorkspaceID, item.ID).LinkUse(ctx, tx, &use, source); err != nil {
+	if err := assetScope(item.Namespace, item.ID).LinkUse(ctx, tx, &use, source); err != nil {
 		return sdk.Asset{}, err
 	}
 	if err := tx.Create(&item).Error; err != nil {
@@ -312,7 +312,7 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	}
 	use := newUse(user, item.UpdatedAt)
 	use.Filename, use.ContentType = filename, http.DetectContentType(head)
-	if err := s.Files.PutUse(ctx, tx, assetScope(item.WorkspaceID, item.ID), &use, staged, digest, size, &base); err != nil {
+	if err := s.Files.PutUse(ctx, tx, assetScope(item.Namespace, item.ID), &use, staged, digest, size, &base); err != nil {
 		return sdk.Asset{}, err
 	}
 	if id == "" {
@@ -330,7 +330,7 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 }
 
 func revisions(q *gorm.DB) *gorm.DB {
-	return q.Joins("JOIN file_use f ON f.workspace_id=a.workspace_id AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?", models.AssetScopeKind, models.AssetContentPath).
+	return q.Joins("JOIN v2_file_use f ON f.namespace=a.namespace AND f.scope_kind=? AND f.scope_id=a.id AND f.path=?", models.AssetScopeKind, models.AssetContentPath).
 		Joins(database.FileUseBlobJoin).Select("a.id AS asset_id,a.kind,a.code,a.name,f.id,f.version,f.filename,f.content_type,storage_file.size_bytes,storage_file.sha256,f.created_by,f.created_at")
 }
 
@@ -369,8 +369,8 @@ func (s *Service) Version(ctx context.Context, db *gorm.DB, user sdk.User, id st
 
 // AssignedVersion permits a retired revision only through a pinned agent binding.
 func (s *Service) AssignedVersion(ctx context.Context, agentVersion, id string, version int64) (sdk.AssetVersion, error) {
-	q := s.DB.WithContext(ctx).Table("asset a").Where("a.workspace_id=?", workspace.ID(ctx)).
-		Joins("JOIN agent_assets aa ON aa.workspace_id=a.workspace_id AND aa.asset_id=a.id AND aa.agent_version_id=? AND aa.asset_version=?", agentVersion, version)
+	q := s.DB.WithContext(ctx).Table("v2_asset a").Where("a.namespace=?", workspace.ID(ctx)).
+		Joins("JOIN v2_agent_assets aa ON aa.namespace=a.namespace AND aa.asset_id=a.id AND aa.agent_version_id=? AND aa.asset_version=?", agentVersion, version)
 	return revision(ctx, q, id, version)
 }
 
@@ -414,12 +414,12 @@ func (s *Service) Delete(ctx context.Context, user sdk.User, id string) error {
 func (s *Service) ReferencesAttachment(ctx context.Context, tx *gorm.DB, conversation, id string) (bool, error) {
 	var count int64
 	err := tx.WithContext(ctx).Model(&models.Asset{}).
-		Where("workspace_id=? AND conversation_id=? AND attachment_id=? AND deleted_at IS NULL", workspace.ID(ctx), conversation, id).
+		Where("namespace=? AND conversation_id=? AND attachment_id=? AND deleted_at IS NULL", workspace.ID(ctx), conversation, id).
 		Count(&count).Error
 	return count > 0, err
 }
 
 func (s *Service) RemoveConversationAssets(ctx context.Context, tx *gorm.DB, conversation string) error {
 	space := workspace.ID(ctx)
-	return tx.WithContext(ctx).Model(&models.Asset{}).Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", space, conversation).UpdateColumn("deleted_at", s.Now().Unix()).Error
+	return tx.WithContext(ctx).Model(&models.Asset{}).Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", space, conversation).UpdateColumn("deleted_at", s.Now().Unix()).Error
 }

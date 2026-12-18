@@ -43,11 +43,11 @@ type Service struct {
 
 // Published revisions are visible to readers. Only editors can see drafts.
 func readable(ctx context.Context, db *gorm.DB, u sdk.User) *gorm.DB {
-	q := db.WithContext(ctx).Model(&models.Page{}).Where("workspace_id=? AND deleted_at IS NULL", workspace.ID(ctx))
+	q := db.WithContext(ctx).Model(&models.Page{}).Where("namespace=? AND deleted_at IS NULL", workspace.ID(ctx))
 	if !u.IsAdmin() {
 		q = q.Where(clause.Or(
-			permission.Allowed(db, permission.Page, "pages", "owner", u.ID, permission.Editor),
-			clause.And(clause.Gt{Column: "published", Value: 0}, permission.Allowed(db, permission.Page, "pages", "owner", u.ID, permission.Viewer)),
+			permission.Allowed(db, permission.Page, "v2_pages", "owner", u.ID, permission.Editor),
+			clause.And(clause.Gt{Column: "published", Value: 0}, permission.Allowed(db, permission.Page, "v2_pages", "owner", u.ID, permission.Viewer)),
 		))
 	}
 	return q
@@ -58,7 +58,7 @@ func view(p models.Page, u sdk.User, grants []sdk.AccessGrant) sdk.Page {
 	if !u.IsAdmin() && info.AccessRole != permission.Owner && info.AccessRole != permission.Editor {
 		p.Version = p.Published
 	}
-	return sdk.Page{PagePath: "/" + url.PathEscape(p.WorkspaceID) + "/pages/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
+	return sdk.Page{PagePath: "/" + url.PathEscape(p.Namespace) + "/pages/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
 		Name: p.Name, Title: p.Title, Owner: p.Owner, AccessInfo: info, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
@@ -117,7 +117,7 @@ func (s *Service) list(ctx context.Context, u sdk.User, name string, filters sdk
 			for _, c := range group {
 				switch c.Field {
 				case "access":
-					terms = append(terms, permission.AccessFilter(s.DB, permission.Page, "pages", c.Value))
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Page, "v2_pages", c.Value))
 				case "owner":
 					terms = append(terms, clause.Eq{Column: c.Field, Value: c.Value})
 				case "status":
@@ -153,7 +153,7 @@ func (s *Service) list(ctx context.Context, u sdk.User, name string, filters sdk
 }
 
 func scope(p models.Page) file.Scope {
-	return file.Scope{WorkspaceID: p.WorkspaceID, Kind: "page", ID: p.ID}
+	return file.Scope{WorkspaceID: p.Namespace, Kind: "page", ID: p.ID}
 }
 
 func publish(tx *gorm.DB, p *models.Page, v int64) error {
@@ -224,7 +224,7 @@ func (s *Service) save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 	}
 	defer tx.Rollback()
 	now := s.Now().Unix()
-	p := models.Page{ID: uuid.NewString(), Name: in.Name, WorkspaceID: workspace.ID(ctx), CreatedAt: now, Owner: u.ID}
+	p := models.Page{ID: uuid.NewString(), Name: in.Name, Namespace: workspace.ID(ctx), CreatedAt: now, Owner: u.ID}
 	if run != nil {
 		p.ConversationID, p.RunID = run.ConversationID, run.RunID
 	}
@@ -242,7 +242,7 @@ func (s *Service) save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 		}
 	} else {
 		var count int64
-		if err = tx.Model(&models.Page{}).Where("workspace_id=? AND name=?", p.WorkspaceID, p.Name).Count(&count).Error; err != nil {
+		if err = tx.Model(&models.Page{}).Where("namespace=? AND name=?", p.Namespace, p.Name).Count(&count).Error; err != nil {
 			return sdk.Page{}, err
 		}
 		if count > 0 {
@@ -288,7 +288,7 @@ func (s *Service) save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 	if err = tx.Save(&p).Error; err != nil {
 		return sdk.Page{}, err
 	}
-	if err = meta.Save(tx, p.WorkspaceID, "pages", p.Name); err != nil {
+	if err = meta.Save(tx, p.Namespace, "pages", p.Name); err != nil {
 		return sdk.Page{}, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -379,7 +379,7 @@ func (s *Service) Source(ctx context.Context, u sdk.User, name string, v int64, 
 	if err := scope(p).Uses(ctx, s.DB).Take(&use, "version=? AND file_sha256 IS NOT NULL", v).Error; err != nil {
 		return out, err
 	}
-	stream, _, err := s.Files.OpenUse(ctx, s.DB, p.WorkspaceID, *use.FileSHA256)
+	stream, _, err := s.Files.OpenUse(ctx, s.DB, p.Namespace, *use.FileSHA256)
 	if err != nil {
 		return out, err
 	}

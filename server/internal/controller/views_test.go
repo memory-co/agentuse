@@ -160,7 +160,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		`[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}],` +
 		`[{"field":"follower","value":"` + member.ID + `"},{"field":"status","value":"open"}]]}`
 	existing := models.View{
-		WorkspaceID: "default", Kind: sdk.ViewKindIssue, Owner: member.ID,
+		Namespace: "default", Kind: sdk.ViewKindIssue, Owner: member.ID,
 		ViewKey: "236d6b0f-7daf-4232-9c53-a91bf3cf620d", Name: "Existing view",
 		Config: models.JSON(`{"status":"open","layout":"list","created_by":"` + admin.ID + `","follower":"` + member.ID + `","match_any_person":true}`),
 	}

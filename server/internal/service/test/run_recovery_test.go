@@ -90,7 +90,7 @@ func TestCompletedConversationDeletesExecutionRows(t *testing.T) {
 	}
 	for _, table := range []string{"run_inputs", "runs", "run_events", "decisions", "run_controls"} {
 		var n int64
-		if err = s.DB.WithContext(ctx).Table(table).Count(&n).Error; err != nil || n != 0 {
+		if err = s.DB.WithContext(ctx).Table("v2_" + table).Count(&n).Error; err != nil || n != 0 {
 			t.Fatalf("orphan %s: %d %v", table, n, err)
 		}
 	}

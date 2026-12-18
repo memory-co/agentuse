@@ -11,7 +11,7 @@ import (
 // LinkNode changes only the verified registration's placement. A node grant
 // must never grant control of another user's execution credentials.
 func (s *Service) LinkNode(ctx context.Context, tx *gorm.DB, owner, id, node string, attach bool) error {
-	q := tx.Model(&models.Device{}).Where("workspace_id=? AND id=? AND user_id=?", workspace.ID(ctx), id, owner)
+	q := tx.Model(&models.Device{}).Where("namespace=? AND id=? AND user_id=?", workspace.ID(ctx), id, owner)
 	var target *string
 	if attach {
 		q = q.Where("node_id IS NULL")
@@ -30,5 +30,5 @@ func (s *Service) LinkNode(ctx context.Context, tx *gorm.DB, owner, id, node str
 }
 
 func (s *Service) UnlinkNode(ctx context.Context, tx *gorm.DB, node string) error {
-	return tx.Model(&models.Device{}).Where("workspace_id=? AND node_id=?", workspace.ID(ctx), node).Update("node_id", nil).Error
+	return tx.Model(&models.Device{}).Where("namespace=? AND node_id=?", workspace.ID(ctx), node).Update("node_id", nil).Error
 }

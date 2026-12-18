@@ -127,7 +127,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				return fmt.Errorf("accepted Agent version conflict")
 			}
 			var previous models.RunInput
-			err = tx.Table("run_inputs i").Select("i.run_id,i.input_id").Joins("JOIN runs r ON r.id=i.run_id").
+			err = tx.Table("v2_run_inputs i").Select("i.run_id,i.input_id").Joins("JOIN v2_runs r ON r.id=i.run_id").
 				Where("i.message_id=? AND r.agent_id=?", prompt.MessageID, prompt.AgentID).Take(&previous).Error
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
@@ -139,7 +139,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				return fmt.Errorf("message was rejected before acceptance")
 			}
 			var reused int64
-			if err = tx.Table("run_inputs i").Joins("JOIN runs r ON r.id=i.run_id").
+			if err = tx.Table("v2_run_inputs i").Joins("JOIN v2_runs r ON r.id=i.run_id").
 				Where("r.device_id=? AND r.session_id=? AND i.input_id=?", device, envelope.SessionID, event.InputID).
 				Where("i.run_id<>? OR i.message_id<>?", event.RunID, prompt.MessageID).Count(&reused).Error; err != nil {
 				return err
@@ -151,7 +151,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if err != nil {
 				return err
 			}
-			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&models.Run{WorkspaceID: workspace.ID(ctx), AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: models.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "id"}}, DoNothing: true}).Create(&models.Run{Namespace: workspace.ID(ctx), AccessTokenHash: accessHash, AccessExpiresAt: accessExpiry, ID: event.RunID, ConversationID: envelope.ConversationID, FirstMessageID: prompt.MessageID, AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, SessionID: envelope.SessionID, Harness: envelope.Harness, HarnessRevision: models.Text(envelope.Revision), CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 				return err
 			}
 			r, err := s.LookupRun(ctx, tx, event.RunID)
@@ -161,7 +161,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			if r.DeviceID != device || r.SessionID != envelope.SessionID || r.ConversationID != envelope.ConversationID || r.AgentID != envelope.AgentID || r.AgentVersionID != envelope.AgentVersionID || (previous.RunID == "" && (r.Status == "completed" || r.Status == "failed" || r.Status == "cancelled")) {
 				return fmt.Errorf("accepted run ownership or lifecycle conflict")
 			}
-			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&models.RunInput{WorkspaceID: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
+			if err = tx.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "run_id"}, {Name: "input_id"}}, DoNothing: true}).Create(&models.RunInput{Namespace: workspace.ID(ctx), RunID: event.RunID, InputID: event.InputID, MessageID: prompt.MessageID, CreatedAt: now}).Error; err != nil {
 				return err
 			}
 			if err = s.Decisions.BindResume(ctx, tx, r, prompt.MessageID); err != nil {
@@ -186,7 +186,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 				if err := s.Decisions.Apply(ctx, tx, r, event.RequestID, event.State, envelope.Event, now); err != nil {
 					return err
 				}
-				status := gorm.Expr("CASE WHEN EXISTS(SELECT 1 FROM decisions WHERE run_id=? AND state IN ('pending','submitting')) THEN 'waiting' ELSE 'running' END", r.ID)
+				status := gorm.Expr("CASE WHEN EXISTS(SELECT 1 FROM v2_decisions WHERE run_id=? AND state IN ('pending','submitting')) THEN 'waiting' ELSE 'running' END", r.ID)
 				if err = tx.Model(&models.Run{}).Where("id=? AND status IN ('running','waiting')", r.ID).
 					Updates(map[string]any{"status": status, "updated_at": now}).Error; err != nil {
 					return err
@@ -257,7 +257,7 @@ func (s *Service) ApplyClientEvent(ctx context.Context, device string, envelope 
 			}
 		}
 		if err = tx.Create(&models.RunEvent{
-			WorkspaceID: workspace.ID(ctx), ConversationID: envelope.ConversationID, SessionID: envelope.SessionID, RunID: event.RunID,
+			Namespace: workspace.ID(ctx), ConversationID: envelope.ConversationID, SessionID: envelope.SessionID, RunID: event.RunID,
 			AgentID: envelope.AgentID, AgentVersionID: envelope.AgentVersionID, DeviceID: device, EventSeq: envelope.Seq,
 			MessageID: envelope.MessageID, Kind: event.Type, Payload: models.Text(envelope.Event), CreatedAt: now,
 		}).Error; err != nil {
@@ -300,7 +300,7 @@ func (s *Service) RunEvents(ctx context.Context, conversation string) ([]agentus
 // SnapshotEvents pins the live rows and immutable archive references together.
 // Call the returned reader after committing, outside the shared writer lock.
 func (s *Service) SnapshotEvents(ctx context.Context, tx *gorm.DB, conversation string, runIDs []string) (func() ([]agentuse.ConversationEvent, error), error) {
-	query := tx.WithContext(ctx).Select(archiveColumns).Where("workspace_id=? AND conversation_id=? AND event_archive_id IS NOT NULL", workspace.ID(ctx), conversation)
+	query := tx.WithContext(ctx).Select(archiveColumns).Where("namespace=? AND conversation_id=? AND event_archive_id IS NOT NULL", workspace.ID(ctx), conversation)
 	if runIDs != nil {
 		query = query.Where("id IN ?", runIDs)
 	}
@@ -335,7 +335,7 @@ func (s *Service) SnapshotEvents(ctx context.Context, tx *gorm.DB, conversation 
 
 func (s *Service) liveEvents(ctx context.Context, q *gorm.DB, conversation string, runIDs []string) ([]agentuse.ConversationEvent, error) {
 	// Stream full payloads to avoid materializing a second copy of the event history.
-	query := q.WithContext(ctx).Model(&models.RunEvent{}).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), conversation)
+	query := q.WithContext(ctx).Model(&models.RunEvent{}).Where("namespace=? AND conversation_id=?", workspace.ID(ctx), conversation)
 	if runIDs != nil {
 		query = query.Where("run_id IN ?", runIDs)
 	}

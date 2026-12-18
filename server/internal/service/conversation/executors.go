@@ -20,13 +20,13 @@ import (
 
 func readBinding(ctx context.Context, tx *gorm.DB, conversation, agent string) (models.ConversationAgentBinding, error) {
 	var binding models.ConversationAgentBinding
-	err := tx.WithContext(ctx).Omit("CoordinationPlan").Take(&binding, "workspace_id=? AND conversation_id=? AND agent_id=?", workspace.ID(ctx), conversation, agent).Error
+	err := tx.WithContext(ctx).Omit("CoordinationPlan").Take(&binding, "namespace=? AND conversation_id=? AND agent_id=?", workspace.ID(ctx), conversation, agent).Error
 	return binding, err
 }
 
 func saveBinding(ctx context.Context, tx *gorm.DB, conversation, agent, version string, number int, runtime sdk.AgentRuntime) (models.ConversationAgentBinding, error) {
 	binding := models.ConversationAgentBinding{
-		WorkspaceID: workspace.ID(ctx), ConversationID: conversation, AgentID: agent, AgentVersionID: version,
+		Namespace: workspace.ID(ctx), ConversationID: conversation, AgentID: agent, AgentVersionID: version,
 		Executor: number, DeviceID: runtime.DeviceID, Harness: runtime.Harness, Model: models.Text(runtime.Model),
 	}
 	written := tx.WithContext(ctx).Clauses(clause.OnConflict{
@@ -83,7 +83,7 @@ func (s *Service) executorAvailability(ctx context.Context, tx *gorm.DB, owner s
 		return "", false, err
 	}
 	var name, status string
-	err := tx.Model(&models.Device{}).Select("name,status").Where("workspace_id=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
+	err := tx.Model(&models.Device{}).Select("name,status").Where("namespace=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
 	return name, status == sdk.DeviceOnline, err
 }
 
@@ -161,13 +161,13 @@ func (s *Service) Executors(ctx context.Context, source runservice.AgentSource, 
 		Executor                          int
 		Completed, Failed, Seconds, Total int64
 	}
-	err = s.DB.WithContext(ctx).Table("conversation_agent_bindings b").
+	err = s.DB.WithContext(ctx).Table("v2_conversation_agent_bindings b").
 		Select(`b.executor, SUM(CASE WHEN r.status='completed' THEN 1 ELSE 0 END) AS completed,
  SUM(CASE WHEN r.status IN ('failed','cancelled') THEN 1 ELSE 0 END) AS failed,
  SUM(r.updated_at-r.created_at) AS seconds,COUNT(*) AS total`).
-		Joins("JOIN conversations c ON c.id=b.conversation_id AND c.workspace_id=b.workspace_id").
-		Joins("JOIN runs r ON r.conversation_id=b.conversation_id AND r.agent_id=b.agent_id AND r.agent_version_id=b.agent_version_id").
-		Where("c.parent_conversation_id=? AND b.workspace_id=? AND b.agent_id=? AND b.agent_version_id=?", conversation, workspace.ID(ctx), source.AgentID, version.ID).
+		Joins("JOIN v2_conversations c ON c.id=b.conversation_id AND c.namespace=b.namespace").
+		Joins("JOIN v2_runs r ON r.conversation_id=b.conversation_id AND r.agent_id=b.agent_id AND r.agent_version_id=b.agent_version_id").
+		Where("c.parent_conversation_id=? AND b.namespace=? AND b.agent_id=? AND b.agent_version_id=?", conversation, workspace.ID(ctx), source.AgentID, version.ID).
 		Where("r.status IN ('completed','failed','cancelled')").Group("b.executor").Scan(&stats).Error
 	if err != nil {
 		return nil, err

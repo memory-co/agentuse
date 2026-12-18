@@ -38,7 +38,7 @@ func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 		t.Fatal("preparation created run")
 	}
 	var stored string
-	s.DB.Raw("SELECT agent_targets FROM messages WHERE id=?", p.MessageID).Row().Scan(&stored)
+	s.DB.Raw("SELECT agent_targets FROM v2_messages WHERE id=?", p.MessageID).Row().Scan(&stored)
 	if strings.Contains(stored, p.Access.Token) || strings.Contains(stored, "at1.") {
 		t.Fatal("ticket leaked into dispatch")
 	}
@@ -104,7 +104,7 @@ func TestTerminalAndLateAcceptanceCannotReopenPreparation(t *testing.T) {
 	if _, err = s.RunService.AccessForRequest(ctx, p.Access.Token); err != nil {
 		t.Fatal(err)
 	}
-	restore := testdb.RejectWrite(t, s.DB, "messages", "INSERT", "NEW.author_role='agent'", "forced reply failure")
+	restore := testdb.RejectWrite(t, s.DB, "v2_messages", "INSERT", "NEW.author_role='agent'", "forced reply failure")
 	raw, _ := json.Marshal(map[string]any{"type": "result", "run_id": runID, "input_ids": []string{"one"}, "status": "completed", "output": "done"})
 	e := protocol.ClientEvent{ConversationID: p.ConversationID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID, SessionID: "native", Seq: 2, MessageID: p.MessageID, Event: raw}
 	if err = s.ConversationService.ReportClientEvent(ctx, d.ID, e); err == nil {
@@ -183,7 +183,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	id := uuid.NewString()
 	raw, _ := json.Marshal(acceptedEvent(id, "one", "work"))
 	event := protocol.ClientEvent{AccessToken: p.Access.Token, ConversationID: p.ConversationID, AgentID: p.AgentID, AgentVersionID: p.AgentVersionID, MessageID: p.MessageID, SessionID: "session", Seq: 1, Event: raw}
-	restore := testdb.RejectWrite(t, s.DB, "run_inputs", "INSERT", "NEW.input_id='one'", "reject accepted")
+	restore := testdb.RejectWrite(t, s.DB, "v2_run_inputs", "INSERT", "NEW.input_id='one'", "reject accepted")
 	if err = s.ConversationService.ReportClientEvent(ctx, d.ID, event); err == nil {
 		t.Fatal("accepted transaction unexpectedly committed")
 	}

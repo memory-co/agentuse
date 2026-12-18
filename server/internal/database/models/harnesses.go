@@ -2,15 +2,15 @@ package models
 
 type Harness struct {
 	ID                string `gorm:"size:36;primaryKey"`
-	WorkspaceID       string `gorm:"column:scope_id;size:128;not null;index:harness_workspace"`
-	Name              string `gorm:"size:63;not null;uniqueIndex:harness_name"`
+	Namespace         string `gorm:"size:128;not null;index:v2_harness_namespace"`
+	Name              string `gorm:"size:63;not null;uniqueIndex:v2_harness_name"`
 	SelectedVersionID string `gorm:"column:default_version_id;size:36;not null"`
 }
 
 type HarnessVersion struct {
 	ID        string `gorm:"size:36;primaryKey"`
-	HarnessID string `gorm:"size:36;not null;uniqueIndex:harness_release"`
-	Version   string `gorm:"size:100;not null;uniqueIndex:harness_release"`
+	HarnessID string `gorm:"size:36;not null;uniqueIndex:v2_harness_release"`
+	Version   string `gorm:"size:100;not null;uniqueIndex:v2_harness_release"`
 	FileUseID string `gorm:"size:128;not null"`
 	SHA256    string `gorm:"column:sha256;size:64;not null"`
 	Revision  string `gorm:"size:64;not null"`

@@ -34,15 +34,15 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 	if err = tx.Model(&models.Message{}).Select("seq").Where("id=? AND conversation_id=?", message, conversation).Row().Scan(&current); err != nil {
 		return out, err
 	}
-	err = tx.Table("run_inputs i").Joins("JOIN runs r ON r.id=i.run_id").Joins("JOIN messages m ON m.id=i.message_id").
+	err = tx.Table("v2_run_inputs i").Joins("JOIN v2_runs r ON r.id=i.run_id").Joins("JOIN v2_messages m ON m.id=i.message_id").
 		Where("r.conversation_id=? AND r.agent_id=? AND r.agent_version_id=? AND r.device_id=? AND r.session_id=?", conversation, agent, p.AgentVersionID, device, localSession).
 		Where("m.seq<?", current).Select("COALESCE(MAX(m.seq),0)").Scan(&after).Error
 	if err != nil {
 		return out, err
 	}
 	messages, err := readMessages(messageQuery(ctx, tx, conversation).Where("seq>? AND seq<?", after, current).
-		Where("messages.source<>?", "voice_task").
-		Where("NOT EXISTS(SELECT 1 FROM runs r WHERE r.result_message_id=messages.id AND r.device_id=? AND r.session_id=?)", device, localSession))
+		Where("v2_messages.source<>?", "voice_task").
+		Where("NOT EXISTS(SELECT 1 FROM v2_runs r WHERE r.result_message_id=v2_messages.id AND r.device_id=? AND r.session_id=?)", device, localSession))
 	if err != nil {
 		return out, err
 	}

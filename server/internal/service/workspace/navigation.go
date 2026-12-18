@@ -21,7 +21,7 @@ func readNavigation(data *models.JSON) ([]sdk.NavigationAlias, error) {
 }
 
 // The item code also identifies an API resource. Other aliases only affect web routes.
-func setNavigation(record *models.Workspace, changes *[]sdk.NavigationAlias) ([]sdk.NavigationAlias, error) {
+func setNavigation(record *models.Namespace, changes *[]sdk.NavigationAlias) ([]sdk.NavigationAlias, error) {
 	var entries []sdk.NavigationAlias
 	if changes == nil {
 		var err error
@@ -79,7 +79,7 @@ func (s *Service) MatchesWebCode(ctx context.Context, id, code string) bool {
 	if !scope.ValidItemCode(code) {
 		return false
 	}
-	var record models.Workspace
+	var record models.Namespace
 	if err := s.DB.WithContext(ctx).Select("item_code", "navigation").Take(&record, "id=?", id).Error; err != nil {
 		return false
 	}

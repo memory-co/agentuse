@@ -149,7 +149,7 @@ func TestNodeAgentAttribution(t *testing.T) {
 	host, err := s.Get(ctx, u, "worker")
 	check(err)
 	parent, manager := "root", "manager"
-	check(db.Connection().Create(&models.Conversation{ID: "child", WorkspaceID: "default", UserID: u.ID, Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}).Error)
+	check(db.Connection().Create(&models.Conversation{ID: "child", Namespace: "default", UserID: u.ID, Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}).Error)
 	check(db.Connection().Create(&models.Device{ID: "other", NodeID: &host.ID, UserID: u.ID}).Error)
 	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "other", Capability: "node-docker"}).Error)
 	ctx = access.WithCredential(ctx, "ticket")
@@ -174,7 +174,7 @@ func TestNodeAgentAttribution(t *testing.T) {
 		t.Fatal(op)
 	}
 	ticket.Claims.ConversationID = "unrelated"
-	check(db.Connection().Create(&models.Conversation{ID: "unrelated", WorkspaceID: "default", UserID: u.ID, Mode: "single"}).Error)
+	check(db.Connection().Create(&models.Conversation{ID: "unrelated", Namespace: "default", UserID: u.ID, Mode: "single"}).Error)
 	if _, err := s.Action(ctx, u, "new", n.ID, "stop", "stop-other", nil); !errors.Is(err, permission.ErrForbidden) {
 		t.Fatal("unrelated conversation", err)
 	}

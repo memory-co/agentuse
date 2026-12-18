@@ -21,13 +21,13 @@ func TestFileSnapshotAllowsConcurrentWrites(t *testing.T) {
 	defer cancel()
 	err = db.ReadSnapshot(ctx, func(tx *gorm.DB) error {
 		var before, after int64
-		if err := tx.Model(&models.Workspace{}).Count(&before).Error; err != nil {
+		if err := tx.Model(&models.Namespace{}).Count(&before).Error; err != nil {
 			return err
 		}
-		if err := db.Connection().WithContext(ctx).Create(&models.Workspace{ID: "new", Name: "New"}).Error; err != nil {
+		if err := db.Connection().WithContext(ctx).Create(&models.Namespace{ID: "new", Name: "New"}).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&models.Workspace{}).Count(&after).Error; err != nil {
+		if err := tx.Model(&models.Namespace{}).Count(&after).Error; err != nil {
 			return err
 		}
 		if before != 1 || after != before {

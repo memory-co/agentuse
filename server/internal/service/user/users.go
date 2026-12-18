@@ -93,7 +93,7 @@ func (s *Service) createUser(ctx context.Context, id, name, email, role string, 
 		}
 		return agentuse.User{}, "", err
 	}
-	if err := tx.Create(&models.WorkspaceMember{WorkspaceID: workspace.ID(ctx), UserID: u.ID, Role: role}).Error; err != nil {
+	if err := tx.Create(&models.NamespaceMember{Namespace: workspace.ID(ctx), UserID: u.ID, Role: role}).Error; err != nil {
 		return agentuse.User{}, "", err
 	}
 	if err := tx.Commit().Error; err != nil {

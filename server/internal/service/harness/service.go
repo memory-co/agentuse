@@ -70,14 +70,14 @@ func (s *Service) publish(ctx context.Context, scope, user string, raw []byte) (
 	row := models.Harness{}
 	err = tx.Take(&row, "name=?", name).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		row = models.Harness{ID: uuid.NewString(), WorkspaceID: scope, Name: name}
+		row = models.Harness{ID: uuid.NewString(), Namespace: scope, Name: name}
 		if err = tx.Create(&row).Error; err != nil {
 			return out, err
 		}
 	} else if err != nil {
 		return out, err
 	}
-	if row.WorkspaceID != scope {
+	if row.Namespace != scope {
 		return out, ErrNameUnavailable
 	}
 	var release models.HarnessVersion
@@ -123,7 +123,7 @@ func view(row models.HarnessVersion) agentuse.HarnessPackageVersion {
 
 func (s *Service) Catalog(ctx context.Context) ([]agentuse.HarnessPackage, error) {
 	var rows []models.Harness
-	if err := s.DB.WithContext(ctx).Where("scope_id=?", workspace.ID(ctx)).Order("name").Find(&rows).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Where("namespace=?", workspace.ID(ctx)).Order("name").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]agentuse.HarnessPackage, 0, len(rows))
@@ -147,9 +147,9 @@ func (s *Service) Selected(ctx context.Context) ([]agentuse.HarnessPackage, erro
 		Name string
 	}
 	scope := workspace.ID(ctx)
-	err := s.DB.WithContext(ctx).Table("harnesses h").Select("v.*,h.name").
-		Joins("JOIN harness_versions v ON v.harness_id=h.id AND v.id=h.default_version_id").
-		Where("h.scope_id=?", scope).Order("h.name").Scan(&rows).Error
+	err := s.DB.WithContext(ctx).Table("v2_harnesses h").Select("v.*,h.name").
+		Joins("JOIN v2_harness_versions v ON v.harness_id=h.id AND v.id=h.default_version_id").
+		Where("h.namespace=?", scope).Order("h.name").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func lookup(ctx context.Context, db *gorm.DB, version string) (models.Harness, m
 	if err := db.WithContext(ctx).Take(&release, "id=?", version).Error; err != nil {
 		return row, release, notFound(err)
 	}
-	err := db.WithContext(ctx).Take(&row, "id=? AND scope_id=?", release.HarnessID, workspace.ID(ctx)).Error
+	err := db.WithContext(ctx).Take(&row, "id=? AND namespace=?", release.HarnessID, workspace.ID(ctx)).Error
 	return row, release, notFound(err)
 }
 
@@ -203,11 +203,11 @@ func (s *Service) Open(ctx context.Context, version string) (agentuse.HarnessPac
 		return agentuse.HarnessPackageVersion{}, nil, errors.New("file storage unavailable")
 	}
 	var use models.FileUse
-	scope := file.Scope{WorkspaceID: row.WorkspaceID, Kind: "harness", ID: row.ID}
+	scope := file.Scope{WorkspaceID: row.Namespace, Kind: "harness", ID: row.ID}
 	if err = scope.Uses(ctx, s.DB).Take(&use, "id=? AND file_sha256=?", release.FileUseID, release.SHA256).Error; err != nil {
 		return agentuse.HarnessPackageVersion{}, nil, notFound(err)
 	}
-	reader, size, err := s.Files.OpenUse(ctx, s.DB, row.WorkspaceID, release.SHA256)
+	reader, size, err := s.Files.OpenUse(ctx, s.DB, row.Namespace, release.SHA256)
 	if err == nil && size != release.SizeBytes {
 		reader.Close()
 		return agentuse.HarnessPackageVersion{}, nil, fmt.Errorf("harness archive size changed")

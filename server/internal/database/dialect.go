@@ -30,7 +30,7 @@ func MessageTargets(db *gorm.DB, message, target string) TargetQuery {
 	default:
 		entries = "json_each(" + column + ") AS " + target
 	}
-	t := TargetQuery{message: message, From: "messages " + message + " CROSS JOIN " + entries, Key: key}
+	t := TargetQuery{message: message, From: "v2_messages " + message + " CROSS JOIN " + entries, Key: key}
 	t.Version, t.Device, t.Harness = jsonText(db, value, "agent_version_id"), jsonText(db, value, "device_id"), jsonText(db, value, "harness")
 	t.Model = "COALESCE(" + jsonText(db, value, "model") + ",'')"
 	t.Dispatch, t.Error = jsonText(db, value, "dispatch"), jsonText(db, value, "error")
@@ -38,7 +38,7 @@ func MessageTargets(db *gorm.DB, message, target string) TargetQuery {
 	t.Uncertain = "CASE WHEN " + jsonText(db, value, "error.uncertain") + " IN ('true','1') THEN 1 ELSE 0 END"
 	t.CreateItem = "COALESCE(" + jsonText(db, value, "create_item") + " IN ('true','1'),false)"
 	t.Dispatched = "COALESCE(" + t.DispatchType + "='object',false)"
-	accepted := "EXISTS(SELECT 1 FROM run_inputs i JOIN runs r ON r.id=i.run_id WHERE i.message_id=" + message + ".id AND r.agent_id=" + key + ")"
+	accepted := "EXISTS(SELECT 1 FROM v2_run_inputs i JOIN v2_runs r ON r.id=i.run_id WHERE i.message_id=" + message + ".id AND r.agent_id=" + key + ")"
 	t.Pending = "NOT " + accepted + " AND (" + t.ErrorType + " IS NULL OR " + t.Uncertain + "=1)"
 	return t
 }
@@ -90,7 +90,7 @@ func AgentHarnessMatch(db *gorm.DB) string {
 
 // AttachmentReferences selects message attachments by their immutable ID.
 func AttachmentReferences(db *gorm.DB, conversation, id string) *gorm.DB {
-	q := db.Table("messages m").Where("m.conversation_id=?", conversation)
+	q := db.Table("v2_messages m").Where("m.conversation_id=?", conversation)
 	switch db.Dialector.Name() {
 	case "postgres":
 		return q.Joins("CROSS JOIN jsonb_array_elements(m.attachments) f(value)").Where("f.value->>'id'=?", id)

@@ -1,6 +1,6 @@
 # Server 自升级
 
-首次切换到 `0001_resource_inbox` 时，请按[数据库配置与升级](database.md)部署空库和独立文件存储。页面和 CLI 的二进制自升级保留现有存储配置，适用于继续使用同一数据库基线的版本。
+页面和 CLI 的二进制自升级只适用于同一数据库大版本。v1 切换到 v2 请先停服，使用新版程序执行[离线迁移](database.md#结构版本)。
 
 升级记录、升级状态及发布信息 DTO 见 [sdk/golang/upgrades.go](../../sdk/golang/upgrades.go)。路由绑定和前端类型见 [DTO 源码索引](api.md#dto-源码索引)。
 

@@ -21,7 +21,7 @@ var ErrAccess = access.ErrAccess
 
 func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent string) (MessageTarget, error) {
 	var raw string
-	if err := q.WithContext(ctx).Model(&models.Message{}).Select("agent_targets").Where("id=? AND workspace_id=?", message, workspace.ID(ctx)).Row().Scan(&raw); err != nil {
+	if err := q.WithContext(ctx).Model(&models.Message{}).Select("agent_targets").Where("id=? AND namespace=?", message, workspace.ID(ctx)).Row().Scan(&raw); err != nil {
 		return MessageTarget{}, err
 	}
 	targets := map[string]MessageTarget{}
@@ -56,9 +56,9 @@ func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token stri
 	}
 	var generation int64
 	p := access.Principal{Claims: c, DeviceID: c.DeviceID}
-	if err = q.WithContext(ctx).Table("devices d").Select("d.credential_generation,d.user_id,conv.user_id").
-		Joins("JOIN conversations conv ON conv.workspace_id=d.workspace_id AND conv.id=?", c.ConversationID).
-		Where("d.id=? AND d.workspace_id=?", c.DeviceID, workspaceID).Row().Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
+	if err = q.WithContext(ctx).Table("v2_devices d").Select("d.credential_generation,d.user_id,conv.user_id").
+		Joins("JOIN v2_conversations conv ON conv.namespace=d.namespace AND conv.id=?", c.ConversationID).
+		Where("d.id=? AND d.namespace=?", c.DeviceID, workspaceID).Row().Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
 		return access.Principal{}, t, ErrAccess
 	}
 	return p, t, nil
@@ -77,7 +77,7 @@ func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token stri
 	}
 	c := p.Claims
 	var r models.Run
-	err = q.WithContext(ctx).Table("runs").Select("runs.*").Joins("JOIN run_inputs i ON i.run_id=runs.id").Where("i.message_id=? AND runs.agent_id=?", c.MessageID, c.AgentID).Take(&r).Error
+	err = q.WithContext(ctx).Table("v2_runs").Select("v2_runs.*").Joins("JOIN v2_run_inputs i ON i.run_id=v2_runs.id").Where("i.message_id=? AND v2_runs.agent_id=?", c.MessageID, c.AgentID).Take(&r).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		now := s.Now().Unix()
 		if now >= c.BindBefore || now >= c.AccessLimit || (t.Error != nil && !t.Error.Uncertain) {
@@ -90,7 +90,7 @@ func (s *Service) AccessForRequestIn(ctx context.Context, q *gorm.DB, token stri
 	if err != nil {
 		return p, err
 	}
-	if r.WorkspaceID != workspace.ID(ctx) || r.AccessTokenHash == nil || r.AccessExpiresAt == nil || !access.EqualHash(token, *r.AccessTokenHash) || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" || r.DeviceID != c.DeviceID || r.ConversationID != c.ConversationID || r.AgentVersionID != c.AgentVersionID {
+	if r.Namespace != workspace.ID(ctx) || r.AccessTokenHash == nil || r.AccessExpiresAt == nil || !access.EqualHash(token, *r.AccessTokenHash) || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" || r.DeviceID != c.DeviceID || r.ConversationID != c.ConversationID || r.AgentVersionID != c.AgentVersionID {
 		return p, ErrAccess
 	}
 	p.RunID = r.ID
@@ -109,7 +109,7 @@ func (s *Service) CheckItemCreation(ctx context.Context, tx *gorm.DB, source Age
 	t := database.MessageTargets(tx, "m", "t")
 	inputs := tx.Model(&models.RunInput{}).Select("message_id").Where("run_id=?", p.RunID)
 	var requested int
-	err = tx.Table(t.From).Select("1").Where("m.workspace_id=? AND m.conversation_id=? AND m.author_role=?", workspace.ID(ctx), source.ConversationID, "user").
+	err = tx.Table(t.From).Select("1").Where("m.namespace=? AND m.conversation_id=? AND m.author_role=?", workspace.ID(ctx), source.ConversationID, "user").
 		Where("m.id IN (?)", inputs).Where(t.ForAgent(source.AgentID)).Where(t.CreateItem).Limit(1).Scan(&requested).Error
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func (s *Service) RecoverAccess(ctx context.Context, device, runID string) (*pro
 	if err := s.DB.WithContext(ctx).Where("id=? AND device_id=?", runID, device).Take(&r).Error; err != nil {
 		return nil, ErrAccess
 	}
-	if r.WorkspaceID != workspace.ID(ctx) || r.AccessTokenHash == nil || r.AccessExpiresAt == nil || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" {
+	if r.Namespace != workspace.ID(ctx) || r.AccessTokenHash == nil || r.AccessExpiresAt == nil || s.Now().Unix() >= *r.AccessExpiresAt || r.Status != "running" && r.Status != "waiting" {
 		return nil, ErrAccess
 	}
 	t, err := s.accessTarget(ctx, s.DB, r.FirstMessageID, r.AgentID)

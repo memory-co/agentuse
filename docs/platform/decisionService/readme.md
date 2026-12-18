@@ -72,7 +72,7 @@ Client 的[执行提示词](../../../client/internal/service/run/context.go)要�
 
 [迁移 0004](../../../server/internal/database/migrations.go) 增加 `deferred`、`resume_message_id` 和 `resume_run_id`。原生请求保持原有行为。
 
-[迁移 0003](../../../server/internal/database/0003_decisions.go) 将 `0001_resource_inbox` 基线中的 `run_requests` 原表升级为 `decisions`，为未结束的请求补发提醒。旧记录缺失回答人时留空。
+[离线迁移](../../server/database.md#结构版本)保留已有问题、回答及待处理提醒。
 
 ### 我的决策
 

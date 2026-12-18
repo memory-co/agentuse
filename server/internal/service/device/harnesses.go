@@ -58,7 +58,7 @@ func (s *Service) setHarnessScope(ctx context.Context, tx *gorm.DB, u agentuse.U
 		return false, permission.ErrInvalid
 	}
 	var h models.DeviceHarness
-	if err := tx.Select("id", "user_id").Where("workspace_id=? AND device_id=? AND harness=? AND user_id=?",
+	if err := tx.Select("id", "user_id").Where("namespace=? AND device_id=? AND harness=? AND user_id=?",
 		workspace.ID(ctx), deviceID, name, u.ID).Take(&h).Error; err != nil {
 		return false, database.RecordError(err)
 	}
@@ -71,7 +71,7 @@ func (s *Service) setHarnessScope(ctx context.Context, tx *gorm.DB, u agentuse.U
 }
 
 func (s *Service) clearHarnesses(ctx context.Context, tx *gorm.DB, deviceID string) (bool, error) {
-	rows := tx.Model(&models.DeviceHarness{}).Where("workspace_id=? AND device_id=?", workspace.ID(ctx), deviceID)
+	rows := tx.Model(&models.DeviceHarness{}).Where("namespace=? AND device_id=?", workspace.ID(ctx), deviceID)
 	shared, err := s.Permissions.DeleteAccessIn(ctx, tx, permission.DeviceHarness, rows.Select("id"))
 	if err != nil {
 		return false, err

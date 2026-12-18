@@ -7,16 +7,16 @@
 ### 1. Initialization and membership
 
 - A fresh v4 database starts with a workspace named `Default` whose ID is `default`. An instance administrator can create another workspace and becomes its first administrator. The name and the ID used in links are fixed at creation.
-- An account joins workspaces through `workspace_members`. The `admin` and `user` roles are specific to each membership. Workspace administrators can add or remove members and update member roles. Each workspace needs at least one administrator after a removal or downgrade.
+- An account joins workspaces through `namespace_members`. The `admin` and `user` roles are specific to each membership. Workspace administrators can add or remove members and update member roles. Each workspace needs at least one administrator after a removal or downgrade.
 - The instance role governs workspace creation and instance-wide administration. For a workspace API request, the Server resolves membership and role before checking access to the requested resource.
 
 ### 2. Record ownership and connections
 
-Conversations, Issues, devices, Agents, assets, and execution records each belong to a `workspace_id`. Binding an Issue to a conversation or selecting a device for an Agent checks ownership within that workspace. An account has one instance-wide login identity. The `workspace_members` table records which workspaces the account joins and its role in each.
+Conversations, Issues, devices, Agents, assets, and execution records each belong to a `namespace`. Binding an Issue to a conversation or selecting a device for an Agent checks ownership within that workspace. An account has one instance-wide login identity. The `namespace_members` table records which workspaces the account joins and its role in each.
 
 The browser loads memberships from `GET /api/v1/namespaces`. Deep links use `/{namespace}/...`, while workspace API requests use `/apis/agentuse.net/v1/namespaces/{namespace}/...`. Switching workspaces from the avatar menu changes the browser query cache and WebSocket subscription. Notifications identify changed resources in that space. Reading a resource still requires its normal access checks.
 
-Use the workspace ID (for example, `default`) as `{namespace}`. The database keeps `workspace_id`. The web app reads a Namespace list and sends `Accept: application/vnd.agentuse.dto+json` when creating a workspace.
+Use the workspace ID (for example, `default`) as `{namespace}`. The database also uses `namespace`. The web app reads a Namespace list and sends `Accept: application/vnd.agentuse.dto+json` when creating a workspace.
 
 One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../deviceService/readme.en.md)
 
@@ -43,10 +43,10 @@ For example, the following settings make both `/default/hosts` and the default `
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`workspaces`](../../../server/internal/database/models/workspaces.go) | `id`, with `created_by` identifying the creator | Workspace identity, creation record, item definition and menu aliases in `navigation` |
-| [`workspace_members`](../../../server/internal/database/models/workspace_members.go) | `(workspace_id, user_id)` | Account membership and workspace role |
+| [`namespaces`](../../../server/internal/database/models/namespaces.go) | `id`, with `created_by` identifying the creator | Workspace identity, creation record, item definition and menu aliases in `navigation` |
+| [`namespace_members`](../../../server/internal/database/models/namespace_members.go) | `(namespace, user_id)` | Account membership and workspace role |
 
-`workspace_members.user_id` identifies the instance-wide account. The User service manages account identity and credentials. [User service](../userService/readme.en.md)
+`namespace_members.user_id` identifies the instance-wide account. The User service manages account identity and credentials. [User service](../userService/readme.en.md)
 
 ### 4. APIs
 

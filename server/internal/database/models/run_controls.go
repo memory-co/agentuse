@@ -1,9 +1,9 @@
 package models
 
 type RunControl struct {
-	WorkspaceID    string `gorm:"size:128;not null;default:default;index"`
+	Namespace      string `gorm:"size:128;not null;default:default;index"`
 	Seq            int64  `gorm:"primaryKey;autoIncrement"`
-	ID             string `gorm:"size:128;not null;uniqueIndex:run_controls_id"`
+	ID             string `gorm:"size:128;not null;uniqueIndex:v2_run_controls_id"`
 	ConversationID string `gorm:"size:128;not null"`
 	SessionID      string `gorm:"size:128;not null"`
 	RunID          string `gorm:"size:128;not null"`

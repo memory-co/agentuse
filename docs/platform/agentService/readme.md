@@ -50,13 +50,13 @@ Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `workspace_id`、`user_id` 和 `current_version_id` | 稳定身份、所有者、当前版本和软删除状态 |
+| [`agents`](../../../server/internal/database/models/agents.go) | 主键 `id`，关联 `namespace`、`user_id` 和 `current_version_id` | 稳定身份、所有者、当前版本和软删除状态 |
 | [`agent_versions`](../../../server/internal/database/models/agent_versions.go) | 主键 `id`，`(agent_id, version)` 唯一 | 不可变的配置快照，包含 `manager`、有序 `executors` 和指令 |
 | [`agent_assets`](../../../server/internal/database/models/agent_assets.go) | 主键 `(agent_version_id, asset_id)`，`(agent_version_id, position)` 唯一 | 固定资产版本号 `asset_version` 和加载顺序 |
 
 ### 5. 接口
 
-首次切换到此基线需使用空数据库。Server 和 Client 一起升级。
+离线导入保留已有绑定。Server 和 Client 一起升级。
 
 以下路径统一加前缀 `/apis/agentuse.net/v1/namespaces/{namespace}`。普通用户管理自己的智能体，工作区管理员可管理该工作区内的智能体。[Server API](../../server/api.md)
 

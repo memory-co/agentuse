@@ -2,12 +2,12 @@ package models
 
 // ServerUpgrade records an instance-level binary upgrade.
 type ServerUpgrade struct {
-	WorkspaceID     string `gorm:"size:128;not null;default:default;index"`
-	Seq             int64  `gorm:"primaryKey;autoIncrement;index:server_upgrades_instance,priority:2"`
-	ID              string `gorm:"size:128;not null;uniqueIndex:server_upgrades_id"`
-	InstanceKey     string `gorm:"size:64;not null;index:server_upgrades_instance,priority:1;uniqueIndex:server_upgrades_active,priority:1"`
+	Namespace       string `gorm:"size:128;not null;default:default;index"`
+	Seq             int64  `gorm:"primaryKey;autoIncrement;index:v2_server_upgrades_instance,priority:2"`
+	ID              string `gorm:"size:128;not null;uniqueIndex:v2_server_upgrades_id"`
+	InstanceKey     string `gorm:"size:64;not null;index:v2_server_upgrades_instance,priority:1;uniqueIndex:v2_server_upgrades_active,priority:1"`
 	OwnerPID        int    `gorm:"column:owner_pid;not null"`
-	ActiveMarker    *int16 `gorm:"uniqueIndex:server_upgrades_active,priority:2"`
+	ActiveMarker    *int16 `gorm:"uniqueIndex:v2_server_upgrades_active,priority:2"`
 	FromVersion     string `gorm:"size:128;not null"`
 	TargetVersion   string `gorm:"size:128;not null;default:('')"`
 	Status          string `gorm:"size:32;not null"`

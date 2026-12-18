@@ -1,10 +1,10 @@
 package models
 
 type ItemFollower struct {
-	WorkspaceID      string `gorm:"size:128;primaryKey;index:item_followers_inbox,priority:1"`
+	Namespace        string `gorm:"size:128;primaryKey;index:v2_item_followers_inbox,priority:1"`
 	ItemID           int64  `gorm:"primaryKey;autoIncrement:false"`
-	UserID           string `gorm:"size:128;primaryKey;index:item_followers_inbox,priority:2"`
-	Level            string `gorm:"size:16;not null;check:item_followers_level,level IN ('updates','conversation')"`
+	UserID           string `gorm:"size:128;primaryKey;index:v2_item_followers_inbox,priority:2"`
+	Level            string `gorm:"size:16;not null;check:v2_item_followers_level,level IN ('updates','conversation')"`
 	UpdatesAt        int64  `gorm:"not null;default:0"`
 	UpdatesSeq       int64  `gorm:"not null;default:0"`
 	UpdatesRead      int64  `gorm:"not null;default:0"`

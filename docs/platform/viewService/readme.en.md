@@ -27,7 +27,7 @@ Members can open and copy shared views. Only the owner can open a personal view,
 
 ### Database table
 
-All saved views live in [`views`](../../../server/internal/database/models/views.go). Its composite primary key is `(workspace_id, kind, owner, view_key)`, with the account ID stored in `owner`. The `name` and `public` columns hold the display name and sharing scope. The `config` column stores JSON.
+All saved views live in [`views`](../../../server/internal/database/models/views.go). Its composite primary key is `(namespace, kind, owner, view_key)`, with the account ID stored in `owner`. The `name` and `public` columns hold the display name and sharing scope. The `config` column stores JSON.
 
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |

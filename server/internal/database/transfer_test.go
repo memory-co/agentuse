@@ -1,0 +1,160 @@
+package database
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gorm.io/gorm"
+
+	"github.com/memory-co/agentuse/server/internal/database/models"
+)
+
+// Build a minimal legacy fixture without shipping the retired v1 migrator.
+func legacyFixture(t *testing.T, cfg Config) {
+	t.Helper()
+	s, err := OpenConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	db := s.db
+	hash := "test-hash"
+	for _, record := range []any{
+		&models.Namespace{ID: "other", Name: "Other"},
+		&models.NamespaceMember{Namespace: "other", UserID: "u", Role: "admin"},
+		&models.User{ID: "u", Name: "user", Email: "user@example.com", PasswordHash: &hash, TokenHash: "token"},
+		&models.Device{ID: "d", Namespace: "other", UserID: "u", KeyHash: &hash, CredentialGeneration: 2},
+		&models.Harness{ID: "h", Name: "team", Namespace: "other"},
+		&models.ConversationRound{Namespace: "other", ConversationID: "c", Seq: 1, StartMessageSeq: 1},
+		&models.Setting{Key: models.ServerSecuritySettingKey, Value: []byte{0, 1, 255, 0}},
+		&models.MetricSeries{ID: 77, Namespace: "other", Name: "cpu", Labels: "{}", Fingerprint: "s"},
+	} {
+		if err := db.Create(record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	do := func(sql string, args ...any) {
+		t.Helper()
+		if err := db.Exec(sql, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	do("CREATE TABLE schema_migrations (id varchar(255) PRIMARY KEY)")
+	for _, id := range legacyMigrations {
+		do("INSERT INTO schema_migrations(id) VALUES (?)", id)
+	}
+	tables, err := transferTables(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt := &gorm.Statement{DB: db}
+	for _, table := range tables {
+		var cols []string
+		for i, col := range table.columns {
+			cols = append(cols, stmt.Quote(col)+" AS "+stmt.Quote(table.oldColumns[i]))
+		}
+		do("CREATE TABLE " + stmt.Quote(table.source) + " AS SELECT " + strings.Join(cols, ",") + " FROM " + stmt.Quote(table.target))
+	}
+	for i := len(tables) - 1; i >= 0; i-- {
+		do("DROP TABLE " + stmt.Quote(tables[i].target))
+	}
+	do("DROP TABLE v2_store_locks")
+	do("DROP TABLE v2_schema_migrations")
+	do("CREATE INDEX users_name ON users(name)")
+}
+
+func corruptTransfer(t *testing.T, path string) string {
+	t.Helper()
+	input, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	target := path + ".bad"
+	out, err := os.Create(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(out)
+	for _, file := range input.File {
+		if file.Name != "server_exports.jsonl" {
+			if err := z.Copy(file); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		w, err := z.Create(file.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(w, "\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+func TestOfflineV1Transfer(t *testing.T) {
+	cfg := backendConfig(t)
+	legacyFixture(t, cfg)
+	ctx := context.Background()
+	if db, err := OpenConfig(cfg); err == nil {
+		db.Close()
+		t.Fatal("v1 silently initialized as v2")
+	} else if !strings.Contains(err.Error(), "export-v1") {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "transfer.zip")
+	if err := ExportV1(ctx, cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExportV1(ctx, cfg, path); !os.IsExist(err) {
+		t.Fatal("overwrote archive", err)
+	}
+	if err := ImportV2(ctx, cfg, corruptTransfer(t, path)); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatal("bad archive", err)
+	}
+	if db, err := OpenConfig(cfg); err == nil {
+		db.Close()
+		t.Fatal("started after incomplete import")
+	}
+	if err := ImportV2(ctx, cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := ImportV2(ctx, cfg, path); err == nil {
+		t.Fatal("overwrote v2")
+	}
+	s, err := OpenConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	db := s.db
+	var count int
+	if err := db.Raw(`SELECT count(*) FROM workspace_members old JOIN v2_namespace_members m ON m.namespace=old.workspace_id AND m.user_id=old.user_id
+ JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_devices d ON d.namespace=m.namespace
+ JOIN v2_users u ON u.id=m.user_id JOIN v2_conversation_rounds r ON r.namespace=m.namespace
+ WHERE m.namespace='other' AND d.key_hash='test-hash' AND d.credential_generation=2 AND d.setup_token IS NULL AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	var setting models.Setting
+	if err := db.Take(&setting, "setting_key=?", models.ServerSecuritySettingKey).Error; err != nil || !bytes.Equal(setting.Value, []byte{0, 1, 255, 0}) {
+		t.Fatal("server identity lost", err)
+	}
+	next := models.MetricSeries{Namespace: "other", Name: "memory", Fingerprint: "s2", Labels: "{}"}
+	if err := db.Create(&next).Error; err != nil || next.ID <= 77 {
+		t.Fatal("sequence", next.ID, err)
+	}
+}

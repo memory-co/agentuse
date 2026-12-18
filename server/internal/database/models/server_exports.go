@@ -11,7 +11,7 @@ type ServerExport struct {
 	RequestedBy        string `gorm:"size:128;not null"`
 	IncludeAttachments bool   `gorm:"not null"`
 	Status             string `gorm:"size:16;not null"`
-	ActiveMarker       *int16 `gorm:"uniqueIndex:server_exports_active"`
+	ActiveMarker       *int16 `gorm:"uniqueIndex:v2_server_exports_active"`
 	CreatedAt          int64  `gorm:"autoCreateTime:false;not null;index"`
 	CompletedAt        *int64
 	SizeBytes          int64  `gorm:"not null"`

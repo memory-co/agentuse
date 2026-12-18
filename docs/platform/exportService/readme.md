@@ -6,7 +6,7 @@
 
 ```text
 manifest.json
-data/workspaces/000001.json
+data/namespaces/000001.json
 data/messages/000001.json
 data/messages/000002.json
 data/run_events/000001.json
@@ -15,7 +15,7 @@ data/file_use/000001.json
 files/default/<sha256>
 ```
 
-先读 `manifest.json`。格式标识为 `agentuse.export.v1`，`tables` 按数据库表名索引，`rows` 是该表的总行数，`parts` 是按读取顺序排列的分片路径。每片都是独立的 UTF-8 JSON 数组，最多 10,000 行。空表也有一片，内容为 `[]`。用主键和外键关联记录，分片顺序不代表时间顺序。
+先读 `manifest.json`。格式标识为 `agentuse.export.v1`，`tables` 按去掉 `v2_` 前缀后的逻辑表名索引，`rows` 是该表的总行数，`parts` 是按读取顺序排列的分片路径。每片都是独立的 UTF-8 JSON 数组，最多 10,000 行。空表也有一片，内容为 `[]`。用主键和外键关联记录，分片顺序不代表时间顺序。
 
 例如在 ZIP 所在目录用 Python 逐片读取会话消息。
 
@@ -35,7 +35,7 @@ with ZipFile("export.zip") as archive:
 
 - 对象键使用数据库列名，保留空值、数值、布尔值和文本。JSON 文本字段保留原字符串，二进制列按 Base64 编码。
 - `run_events` 合并数据库中的事件和由 [执行服务](../runService/readme.md) 还原的历史事件。原始事件归档不会重复作为附件打包。
-- 两种模式都保留 `file`、`file_use` 索引。包含附件时，用 `file_use.workspace_id` 和非空的 `file_sha256` 定位 `files/{workspace_id}/{sha256}`。原名、路径、用途和版本见 `file_use`。同一工作区同一内容只写一次。文件范围包括会话附件、资产、页面源码、自定义运行框架及已引用的历史版本。
+- 两种模式都保留 `file`、`file_use` 索引。包含附件时，用 `file_use.namespace` 和非空的 `file_sha256` 定位 `files/{namespace}/{sha256}`。原名、路径、用途和版本见 `file_use`。同一工作区同一内容只写一次。文件范围包括会话附件、资产、页面源码、自定义运行框架及已引用的历史版本。
 - 范围限定于 [应用数据表](../../../server/internal/database/0001_baseline.go) 和 [文件服务](../fileService/readme.md) 管理的引用。外部数据库、Prometheus 等数据源的远端数据、其他应用的表、迁移和锁表、导出任务及旧 ZIP 均不打包。
 - 排除 `settings` 中的 `server.security`、用户密码和令牌哈希、设备注册令牌和密钥哈希、运行令牌哈希。清单在 `excluded_settings`、`excluded_columns` 中列出这些例外。导出用于数据查阅和迁移，无法直接恢复登录身份。**ZIP 未加密**，聊天、日志和资产文件可能包含业务秘密或连接凭据，请限制访问并在使用后删除。
 
@@ -60,3 +60,7 @@ with ZipFile("export.zip") as archive:
 | `GET /api/exports/{id}` | 查询阶段、计数、状态和校验值 |
 | `GET /api/exports/{id}/download` | 流式下载 `application/zip`，未完成时返回 `409` |
 | `DELETE /api/exports/{id}` | 删除已结束任务及其 ZIP，保留原始数据，成功返回 `204` |
+
+## 跨数据库大版本迁移
+
+普通包的 `agentuse.export.v1` 表示格式，`database_major: 2` 表示源库版本。网页导出保留脱敏规则。跨版本升级单独使用停服后的 `agentuse-server database export-v1` 和 `database import-v2`，凭据仅进入受保护的离线包。导入按表核对列、行数和摘要，新表与旧表隔离，附件仍使用原对象路径。详见[备份、导入与回退步骤](../../server/database.md#结构版本)。

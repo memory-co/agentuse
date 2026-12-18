@@ -22,7 +22,7 @@ import (
 // Never derive the actor or target agent from a replayed device frame.
 func (s *Service) RegisterVoiceCall(ctx context.Context, id string, actor agentuse.User, source agentuse.Run, generation int64) error {
 	return s.DB.WithContext(ctx).Create(&models.ConversationVoiceCall{
-		ID: id, WorkspaceID: workspace.ID(ctx), ConversationID: source.ConversationID, UserID: actor.ID,
+		ID: id, Namespace: workspace.ID(ctx), ConversationID: source.ConversationID, UserID: actor.ID,
 		DeviceID: source.DeviceID, Generation: generation, SourceRunID: source.ID, Messages: models.JSON("{}"),
 	}).Error
 }
@@ -30,7 +30,7 @@ func (s *Service) RegisterVoiceCall(ctx context.Context, id string, actor agentu
 // FinishVoiceCall is sent by the ordered event flusher after all accepted
 // inputs have durable receipts. Closing a browser cannot revoke them early.
 func (s *Service) FinishVoiceCall(ctx context.Context, id, device string, generation int64) error {
-	return s.DB.WithContext(ctx).Where("workspace_id=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Delete(&models.ConversationVoiceCall{}).Error
+	return s.DB.WithContext(ctx).Where("namespace=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Delete(&models.ConversationVoiceCall{}).Error
 }
 
 type voiceRoute struct {
@@ -43,7 +43,7 @@ type voiceRoute struct {
 func (s *Service) voiceRoute(ctx context.Context, tx *gorm.DB, id, device string, generation int64, session string) (voiceRoute, error) {
 	var route voiceRoute
 	call := &route.call
-	if err := tx.Where("workspace_id=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Take(call).Error; err != nil {
+	if err := tx.Where("namespace=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Take(call).Error; err != nil {
 		return route, database.RecordError(err)
 	}
 	var actor agentuse.User

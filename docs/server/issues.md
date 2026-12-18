@@ -36,6 +36,6 @@ context item publish --messages MESSAGE_ID,REVIEW_MESSAGE_ID --update UPDATE_ID 
 
 正文修改使用 `context item edit-body --base-version N -- "新的正文"`。如果读到的版本已过期，重新读取后再决定是否提交。发布或修改 Update 时可以引用当前协作会话里已经保存的消息。
 
-首次切换到 `0001_resource_inbox` 时使用空库。此前版本的问题、会话和关联需要重新创建。
+从 v1 升级时，按[离线迁移说明](database.md#结构版本)保留问题、会话和关联。
 
 [问题设计](../../designs/v3/server-issue.md)

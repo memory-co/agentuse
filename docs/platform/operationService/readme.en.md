@@ -38,4 +38,4 @@ The [operations model](../../../server/internal/database/models/operations.go) h
 3. `Finish` records `succeeded` or `failed` with the result or error. Terminal rows cannot be overwritten. Reconcile uncertain external outcomes first.
 4. `History` returns up to 100 recent rows by namespace, type and resource UID. Owners must authorize access and select public fields before publication.
 
-[Migration 0013](../../../server/internal/database/0013_operations.go) preserves original IDs and legacy node and ingress records. Missing attribution remains `unknown` and uncertain roles remain empty. Both `nodes` and `ingresses` use `namespace`. Device registration and authentication are unchanged.
+V2 retains operation IDs, attribution and conversation roles. Unknown actors stay `unknown`. [Migration guide](../../server/database.md#结构版本)

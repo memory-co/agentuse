@@ -26,7 +26,7 @@ func (s *Service) authorizeEventRead(ctx context.Context, u agentuse.User, conve
 		return err
 	}
 	var row models.Run
-	err := s.DB.WithContext(ctx).Select("id").Take(&row, "workspace_id=? AND conversation_id=? AND id=?", workspace.ID(ctx), conversation, runID).Error
+	err := s.DB.WithContext(ctx).Select("id").Take(&row, "namespace=? AND conversation_id=? AND id=?", workspace.ID(ctx), conversation, runID).Error
 	return database.RecordError(err)
 }
 
@@ -34,7 +34,7 @@ func (s *Service) authorizeEventRead(ctx context.Context, u agentuse.User, conve
 // a miss so a concurrent cutover can never produce a gap.
 func (s *Service) archivedRows(ctx context.Context, conversation, runID string, q archiveQuery) ([]models.RunEvent, error) {
 	var r models.Run
-	if err := s.DB.WithContext(ctx).Select(archiveColumns).Where("workspace_id=? AND conversation_id=? AND id=?", workspace.ID(ctx), conversation, runID).Take(&r).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Select(archiveColumns).Where("namespace=? AND conversation_id=? AND id=?", workspace.ID(ctx), conversation, runID).Take(&r).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	if r.EventArchiveID == nil {

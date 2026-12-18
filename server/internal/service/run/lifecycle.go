@@ -21,19 +21,19 @@ import (
 // A stream already running on this device can keep its installed revision
 // after the workspace switches the default for new sessions.
 func availableHarness(tx *gorm.DB, target database.TargetQuery) *gorm.DB {
-	previousRun := tx.Table("runs rr").Select("1").
-		Where("rr.workspace_id=m.workspace_id AND rr.device_id=h.device_id").
+	previousRun := tx.Table("v2_runs rr").Select("1").
+		Where("rr.namespace=m.namespace AND rr.device_id=h.device_id").
 		Where("rr.conversation_id=m.conversation_id").
 		Where("rr.agent_version_id=?", gorm.Expr(target.Version))
-	registered := tx.Table("harnesses hc").Select("1").Where("hc.name=h.harness")
-	compatible := tx.Table("harnesses hc").Select("1").
-		Joins("JOIN harness_versions rv ON rv.id=hc.default_version_id").
-		Where("hc.scope_id=m.workspace_id AND hc.name=h.harness").
+	registered := tx.Table("v2_harnesses hc").Select("1").Where("hc.name=h.harness")
+	compatible := tx.Table("v2_harnesses hc").Select("1").
+		Joins("JOIN v2_harness_versions rv ON rv.id=hc.default_version_id").
+		Where("hc.namespace=m.namespace AND hc.name=h.harness").
 		Where("(rv.revision=h.harness_revision OR EXISTS (?))", previousRun)
-	return tx.Table("device_harnesses h").Select("1").
+	return tx.Table("v2_device_harnesses h").Select("1").
 		Where("h.device_id=? AND h.harness=?", gorm.Expr(target.Device), gorm.Expr(target.Harness)).
-		Joins("JOIN agents a ON a.workspace_id=h.workspace_id AND a.id=?", gorm.Expr(target.Key)).
-		Where("h.workspace_id=m.workspace_id AND h.available=1").
+		Joins("JOIN v2_agents a ON a.namespace=h.namespace AND a.id=?", gorm.Expr(target.Key)).
+		Where("h.namespace=m.namespace AND h.available=1").
 		Where(permission.Allowed(tx, permission.DeviceHarness, "h", "user_id", clause.Column{Table: "a", Name: "user_id"}, permission.Use)).
 		Where("(NOT EXISTS (?) OR EXISTS (?))", registered, compatible)
 }
@@ -55,9 +55,9 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 		Where("?=?", gorm.Expr(wq.Version), gorm.Expr(tq.Version)).
 		Where(wq.Dispatched).Where(wq.Pending)
 	// A continuation must be the first input of a new run, never a steer.
-	busyResume := tx.Table("decisions d").Select("1").Joins("JOIN runs rr ON rr.workspace_id=d.workspace_id AND rr.device_id=d.device_id AND rr.session_id=d.session_id").
+	busyResume := tx.Table("v2_decisions d").Select("1").Joins("JOIN v2_runs rr ON rr.namespace=d.namespace AND rr.device_id=d.device_id AND rr.session_id=d.session_id").
 		Where("d.resume_message_id=m.id AND rr.status IN ('running','waiting')")
-	query := tx.Where("NOT EXISTS (?)", busyResume).Where("m.workspace_id=?", workspace.ID(ctx)).Where(tq.ForDevice(d.ID)).
+	query := tx.Where("NOT EXISTS (?)", busyResume).Where("m.namespace=?", workspace.ID(ctx)).Where(tq.ForDevice(d.ID)).
 		Where(tq.Pending).Not(tq.Dispatched).
 		Where("EXISTS (?)", availableHarness(tx, tq)).
 		Where("NOT EXISTS (?)", inFlight)
@@ -88,8 +88,8 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 	if out.ResumeSessionID != "" {
 		out.Context += "\n# Decision response\nContinue the previous task using the answers in the current message. Each question is followed by its JSON answer. These answers do not grant tool permissions.\n"
 	}
-	if err = tx.Table("device_harnesses h").Select("hc.id,h.harness_revision").
-		Joins("JOIN harnesses hc ON hc.name=h.harness AND hc.scope_id=?", workspace.ID(ctx)).
+	if err = tx.Table("v2_device_harnesses h").Select("hc.id,h.harness_revision").
+		Joins("JOIN v2_harnesses hc ON hc.name=h.harness AND hc.namespace=?", workspace.ID(ctx)).
 		Where("h.device_id=? AND h.harness=?", d.ID, p.Harness).Row().Scan(&out.HarnessID, &out.HarnessRevision); err != nil && err != sql.ErrNoRows {
 		return out, err
 	}
@@ -115,7 +115,7 @@ func (s *Service) PendingMessages(ctx context.Context, device string) ([]protoco
 		Dispatch protocol.ConversationMessage `gorm:"serializer:json"`
 	}
 	err := s.DB.WithContext(ctx).Table(tq.From).Select(tq.Dispatch+" AS dispatch").
-		Where("m.workspace_id=?", workspace.ID(ctx)).Where(tq.ForDevice(device)).Where(tq.Pending).Where(tq.Dispatched).
+		Where("m.namespace=?", workspace.ID(ctx)).Where(tq.ForDevice(device)).Where(tq.Pending).Where(tq.Dispatched).
 		Order("m.created_at,m.seq," + tq.Key).Find(&rows).Error
 	if err != nil {
 		return nil, err
@@ -148,7 +148,7 @@ func (s *Service) RejectMessage(ctx context.Context, device, id, status, reason 
 		}
 		conversation = p.ConversationID
 		var accepted int64
-		if err = tx.Table("run_inputs i").Joins("JOIN runs r ON r.id=i.run_id").Where("i.message_id=? AND r.agent_id=?", message, agent).Count(&accepted).Error; err != nil {
+		if err = tx.Table("v2_run_inputs i").Joins("JOIN v2_runs r ON r.id=i.run_id").Where("i.message_id=? AND r.agent_id=?", message, agent).Count(&accepted).Error; err != nil {
 			return err
 		}
 		if accepted > 0 {
@@ -223,9 +223,9 @@ func (s *Service) queueControl(ctx context.Context, r agentuse.Run, kind, reques
 				return err
 			}
 		}
-		result := tx.Exec(`INSERT INTO run_controls(workspace_id,id,conversation_id,session_id,run_id,device_id,kind,request_id,answer,created_at,updated_at)
+		result := tx.Exec(`INSERT INTO v2_run_controls(namespace,id,conversation_id,session_id,run_id,device_id,kind,request_id,answer,created_at,updated_at)
  SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
- SELECT 1 FROM run_controls WHERE run_id=? AND kind=? AND request_id=? AND state IN ('pending','unknown','delivered'))`,
+ SELECT 1 FROM v2_run_controls WHERE run_id=? AND kind=? AND request_id=? AND state IN ('pending','unknown','delivered'))`,
 			workspace.ID(ctx), out.ID, r.ConversationID, r.SessionID, r.ID, r.DeviceID, kind, request, payload, now, now, r.ID, kind, request)
 		if result.Error != nil {
 			return result.Error
@@ -245,7 +245,7 @@ func (s *Service) queueControl(ctx context.Context, r agentuse.Run, kind, reques
 func (s *Service) PendingControls(ctx context.Context, device string) ([]protocol.Message, error) {
 	var rows []models.RunControl
 	if err := s.DB.WithContext(ctx).Where("device_id=? AND state IN ('pending','unknown')", device).
-		Where("kind<>? OR EXISTS (SELECT 1 FROM decisions d WHERE d.request_id=run_controls.request_id AND d.run_id=run_controls.run_id AND d.state='submitting')", protocol.TypeAnswer).Order("created_at,id").Find(&rows).Error; err != nil {
+		Where("kind<>? OR EXISTS (SELECT 1 FROM v2_decisions d WHERE d.request_id=v2_run_controls.request_id AND d.run_id=v2_run_controls.run_id AND d.state='submitting')", protocol.TypeAnswer).Order("created_at,id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]protocol.Message, len(rows))

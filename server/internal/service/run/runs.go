@@ -18,7 +18,7 @@ import (
 )
 
 func runView(row models.Run, summary bool) (agentuse.Run, error) {
-	r := agentuse.Run{WorkspaceID: row.WorkspaceID, ID: row.ID, ConversationID: row.ConversationID,
+	r := agentuse.Run{WorkspaceID: row.Namespace, ID: row.ID, ConversationID: row.ConversationID,
 		FirstMessageID: row.FirstMessageID, AgentID: row.AgentID, AgentVersionID: row.AgentVersionID,
 		DeviceID: row.DeviceID, SessionID: row.SessionID, Harness: row.Harness, HarnessRevision: string(row.HarnessRevision),
 		Status: row.Status, ResultMessageID: row.ResultMessageID, Output: string(row.Output), Error: string(row.Error), CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
@@ -66,7 +66,7 @@ func (s *Service) runForControl(ctx context.Context, user agentuse.User, convers
 }
 
 func (s *Service) RunIn(ctx context.Context, q *gorm.DB, conversation, id string) (agentuse.Run, error) {
-	return readRun(q.WithContext(ctx).Where("workspace_id=? AND conversation_id=? AND id=?", workspace.ID(ctx), conversation, id))
+	return readRun(q.WithContext(ctx).Where("namespace=? AND conversation_id=? AND id=?", workspace.ID(ctx), conversation, id))
 }
 
 // ExecutionSource verifies Client identity against actual accepted execution facts.
@@ -77,13 +77,13 @@ func (s *Service) ExecutionSource(ctx context.Context, device, conversation, age
 	if uuid.Validate(run) != nil || conversation == "" || agent == "" || session == "" {
 		return out, ErrExecutionSource
 	}
-	r, err := readRun(s.DB.WithContext(ctx).Where("workspace_id=? AND id=? AND device_id=?", workspace.ID(ctx), run, device).
+	r, err := readRun(s.DB.WithContext(ctx).Where("namespace=? AND id=? AND device_id=?", workspace.ID(ctx), run, device).
 		Where("conversation_id=? AND agent_id=? AND session_id=?", conversation, agent, session))
 	if err != nil {
 		return out, err
 	}
 	var owner string
-	if err := s.DB.WithContext(ctx).Model(&models.Device{}).Select("user_id").Where("id=? AND workspace_id=?", device, workspace.ID(ctx)).Row().Scan(&owner); err != nil {
+	if err := s.DB.WithContext(ctx).Model(&models.Device{}).Select("user_id").Where("id=? AND namespace=?", device, workspace.ID(ctx)).Row().Scan(&owner); err != nil {
 		return out, err
 	}
 	return AgentSource{DeviceID: device, DeviceUserID: owner, ConversationID: r.ConversationID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, SessionID: r.SessionID, RunID: r.ID}, nil
@@ -102,10 +102,10 @@ func (s *Service) RunSummariesIn(ctx context.Context, q *gorm.DB, conversation s
 }
 
 func (s *Service) readRuns(ctx context.Context, q *gorm.DB, conversation string, summary bool) ([]agentuse.Run, error) {
-	query := q.WithContext(ctx).Where("workspace_id=? AND conversation_id=?", workspace.ID(ctx), conversation).Order("created_at,id")
+	query := q.WithContext(ctx).Where("namespace=? AND conversation_id=?", workspace.ID(ctx), conversation).Order("created_at,id")
 	if summary {
 		query = query.Select(`id,conversation_id,first_message_id,agent_id,agent_version_id,device_id,session_id,harness,harness_revision,
- status,result_message_id,created_at,updated_at,workspace_id,` + database.RunResultSummary(q) + " AS result")
+ status,result_message_id,created_at,updated_at,namespace,` + database.RunResultSummary(q) + " AS result")
 	} else {
 		query = query.Omit("AccessTokenHash", "AccessExpiresAt")
 	}
@@ -176,8 +176,8 @@ func (s *Service) InputsForRun(ctx context.Context, q *gorm.DB, conversation, ru
 }
 
 func (s *Service) readRunInputs(ctx context.Context, q *gorm.DB, conversation, runID string) ([]agentuse.RunInput, error) {
-	query := q.WithContext(ctx).Table("run_inputs i").Select("i.run_id,i.input_id,i.message_id,i.created_at").
-		Joins("JOIN runs r ON r.id=i.run_id").Joins("JOIN messages m ON m.id=i.message_id").Where("r.conversation_id=?", conversation)
+	query := q.WithContext(ctx).Table("v2_run_inputs i").Select("i.run_id,i.input_id,i.message_id,i.created_at").
+		Joins("JOIN v2_runs r ON r.id=i.run_id").Joins("JOIN v2_messages m ON m.id=i.message_id").Where("r.conversation_id=?", conversation)
 	if runID != "" {
 		query = query.Where("i.run_id=?", runID)
 	}
@@ -196,7 +196,7 @@ func (s *Service) DeleteConversationExecution(ctx context.Context, tx *gorm.DB, 
 	if err := file.ClearScopes(ctx, tx, workspace.ID(ctx), archiveScopeKind, ids); err != nil {
 		return err
 	}
-	if err := tx.Where("workspace_id=? AND run_id IN (?)", workspace.ID(ctx), ids).Delete(&models.RunFileOutput{}).Error; err != nil {
+	if err := tx.Where("namespace=? AND run_id IN (?)", workspace.ID(ctx), ids).Delete(&models.RunFileOutput{}).Error; err != nil {
 		return err
 	}
 	if err := tx.Delete(&models.ConversationVoiceCall{}, "conversation_id=?", id).Error; err != nil {
@@ -250,7 +250,7 @@ var ErrRunState = errors.New("会话状态不对")
 
 // NamespaceRuns is a summary projection. Output and raw events stay on subresources.
 func (s *Service) NamespaceRuns(ctx context.Context, id string) ([]agentuse.Run, error) {
-	q := s.DB.WithContext(ctx).Where("workspace_id=?", workspace.ID(ctx)).Omit("AccessTokenHash", "AccessExpiresAt", "Output", "Error", "Result")
+	q := s.DB.WithContext(ctx).Where("namespace=?", workspace.ID(ctx)).Omit("AccessTokenHash", "AccessExpiresAt", "Output", "Error", "Result")
 	if id != "" {
 		q = q.Where("id=?", id)
 	}

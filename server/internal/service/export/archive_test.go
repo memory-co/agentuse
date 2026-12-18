@@ -71,7 +71,7 @@ func TestTableCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	covered := map[string]bool{"store_locks": true, "schema_migrations": true, "server_exports": true}
+	covered := map[string]bool{"v2_store_locks": true, "v2_schema_migrations": true, "v2_server_exports": true}
 	for _, model := range database.DataModels() {
 		stmt := &gorm.Statement{DB: db.Connection()}
 		if err = stmt.Parse(model); err != nil {

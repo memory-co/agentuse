@@ -122,11 +122,11 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	}
 	if n.Management == "managed" && n.ParentNodeID != nil && st.DeviceID == "" {
 		var device models.Device
-		q := tx.Model(&models.Device{}).Joins("JOIN device_capabilities cap ON cap.device_id=devices.id AND cap.workspace_id=devices.workspace_id").Where("devices.workspace_id=? AND devices.node_id=? AND devices.user_id=? AND cap.capability=?", n.Namespace, *n.ParentNodeID, n.Owner, "node-"+n.Provider)
+		q := tx.Model(&models.Device{}).Joins("JOIN v2_device_capabilities cap ON cap.device_id=v2_devices.id AND cap.namespace=v2_devices.namespace").Where("v2_devices.namespace=? AND v2_devices.node_id=? AND v2_devices.user_id=? AND cap.capability=?", n.Namespace, *n.ParentNodeID, n.Owner, "node-"+n.Provider)
 		if pinned != "" {
-			q = q.Where("devices.id=?", pinned)
+			q = q.Where("v2_devices.id=?", pinned)
 		}
-		err := q.Order("devices.status = 'online' DESC, devices.id").Take(&device).Error
+		err := q.Order("v2_devices.status = 'online' DESC, v2_devices.id").Take(&device).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("host requires a linked device with this runtime explicitly enabled")
 		}
@@ -239,7 +239,7 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 			}
 		case "delete":
 			var children []models.Node
-			if err := tx.Joins("JOIN node_closure c ON c.descendant_id=nodes.id").Where("nodes.namespace=? AND c.ancestor_id=? AND c.depth>0", n.Namespace, n.ID).Order("c.depth DESC").Find(&children).Error; err != nil {
+			if err := tx.Joins("JOIN v2_node_closure c ON c.descendant_id=v2_nodes.id").Where("v2_nodes.namespace=? AND c.ancestor_id=? AND c.depth>0", n.Namespace, n.ID).Order("c.depth DESC").Find(&children).Error; err != nil {
 				return err
 			}
 			for i := range children {
@@ -370,7 +370,7 @@ func (s *Service) signal() {
 
 func (s *Service) reconcile(ctx context.Context) {
 	var list []models.Node
-	if err := s.DB.Connection().WithContext(ctx).Where("phase = ? OR (phase = ? AND NOT EXISTS (SELECT 1 FROM nodes AS child WHERE child.parent_node_id=nodes.id)) OR expires_at<=?", "Pending", "Deleting", s.Now().Unix()).Order("updated_at, id").Find(&list).Error; err != nil {
+	if err := s.DB.Connection().WithContext(ctx).Where("phase = ? OR (phase = ? AND NOT EXISTS (SELECT 1 FROM v2_nodes AS child WHERE child.parent_node_id=v2_nodes.id)) OR expires_at<=?", "Pending", "Deleting", s.Now().Unix()).Order("updated_at, id").Find(&list).Error; err != nil {
 		return
 	}
 	for _, n := range list {

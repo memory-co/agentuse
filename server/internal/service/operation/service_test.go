@@ -39,7 +39,7 @@ func TestOperationActorsAndLifecycle(t *testing.T) {
 	for _, c := range []models.Conversation{
 		{ID: "P", Mode: "collaborative"}, {ID: "C", Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}, {ID: "single", Mode: "single"},
 	} {
-		c.WorkspaceID, c.UserID = "demo", user.ID
+		c.Namespace, c.UserID = "demo", user.ID
 		if err := db.Create(&c).Error; err != nil {
 			t.Fatal(err)
 		}

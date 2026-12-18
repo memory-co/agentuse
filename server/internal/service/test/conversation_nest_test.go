@@ -139,7 +139,7 @@ func TestFinishedRoundsSurviveNotificationFailureAndHaveFixedSnapshots(t *testin
 	ctx := context.Background()
 	s := f.s
 	reportNative(t, s, f.d, f.parentInput, "parent-native", 2, map[string]any{"type": "result", "run_id": f.parentRun, "input_ids": []string{"plan-input"}, "status": "completed", "output": "Delegated"})
-	restore_block_round_notice := testdb.RejectWrite(t, s.DB, "messages", "INSERT", "NEW.author_role='child_conversation'", "parent unavailable")
+	restore_block_round_notice := testdb.RejectWrite(t, s.DB, "v2_messages", "INSERT", "NEW.author_role='child_conversation'", "parent unavailable")
 	f.result(t, f.executor.ID, "completed", "Round one result")
 	first, err := s.ConversationService.ReadRound(ctx, f.u, f.child.ID, 1)
 	if err != nil || first.Rounds[0].FinishedAt == nil || first.Rounds[0].ParentDelivery != "pending" || first.Runs[0].Status != "completed" {
@@ -402,7 +402,7 @@ func TestConversationModesAndExecutionSourcesStillConstrainCreation(t *testing.T
 func TestRoundBoundaryFailureRollsBackTheWholeSourceResult(t *testing.T) {
 	f := roundSetup(t, true)
 	ctx := context.Background()
-	restore_block_round_end := testdb.RejectWrite(t, f.s.DB, "conversation_rounds", "UPDATE", "NEW.finished_at IS NOT NULL", "source boundary unavailable")
+	restore_block_round_end := testdb.RejectWrite(t, f.s.DB, "v2_conversation_rounds", "UPDATE", "NEW.finished_at IS NOT NULL", "source boundary unavailable")
 	raw, _ := json.Marshal(map[string]any{"type": "result", "run_id": f.runs[f.executor.ID], "input_ids": []string{"initial"}, "status": "completed", "output": "durable result"})
 	envelope := reportEnvelope(f.inputs[f.executor.ID], "child-"+f.executor.ID, 2, raw)
 	if err := f.s.ConversationService.ReportClientEvent(ctx, f.d.ID, envelope); err == nil {

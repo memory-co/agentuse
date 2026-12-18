@@ -66,7 +66,7 @@ func TestConversationFileVersionsAndPinnedReferences(t *testing.T) {
 	if err := f.e.st.DB.Model(&models.FileUse{}).Where("file_sha256=?", metadata.SHA256).Count(&uses).Error; err != nil || uses != 2 {
 		t.Fatal("expected two path uses of the same content", uses, err)
 	}
-	if err := f.e.st.DB.Model(&models.File{}).Where("workspace_id=? AND sha256=?", metadata.WorkspaceID, metadata.SHA256).Count(&blobs).Error; err != nil || blobs != 1 {
+	if err := f.e.st.DB.Model(&models.File{}).Where("namespace=? AND sha256=?", metadata.WorkspaceID, metadata.SHA256).Count(&blobs).Error; err != nil || blobs != 1 {
 		t.Fatal("expected one stored object", blobs, err)
 	}
 	deleted := f.e.req(f.token, "DELETE", target+"?expected_version=2", nil, nil)
@@ -169,7 +169,7 @@ func TestWorkspaceFileStorageIsolation(t *testing.T) {
 		t.Fatal("expected an independent file row in each workspace", files, err)
 	}
 	for _, file := range files {
-		want := filepath.Join(root, "blobs", "workspaces", file.WorkspaceID, "sha256", file.SHA256[:2], file.SHA256)
+		want := filepath.Join(root, "blobs", "workspaces", file.Namespace, "sha256", file.SHA256[:2], file.SHA256)
 		if file.StorageBackend != "local" || string(file.StoragePath) != want || file.SizeBytes != int64(len("same bytes")) {
 			t.Fatalf("unexpected recorded file location or size: %+v", file)
 		}
@@ -186,10 +186,10 @@ func TestWorkspaceFileStorageIsolation(t *testing.T) {
 	}
 	for _, file := range files {
 		_, err := os.Stat(string(file.StoragePath))
-		if file.WorkspaceID == first.WorkspaceID && !errors.Is(err, os.ErrNotExist) {
+		if file.Namespace == first.WorkspaceID && !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("garbage collection left the unreferenced file", err)
 		}
-		if file.WorkspaceID == second.WorkspaceID && err != nil {
+		if file.Namespace == second.WorkspaceID && err != nil {
 			t.Fatal("garbage collection touched another workspace", err)
 		}
 	}

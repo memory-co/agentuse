@@ -22,7 +22,7 @@ import (
 func (s *Service) Tags(ctx context.Context) ([]sdk.ItemTag, error) {
 	tags := []sdk.ItemTag{}
 	err := s.DB.WithContext(ctx).Model(&models.ItemTag{}).Select("id,name").
-		Where("workspace_id=?", workspace.ID(ctx)).Order("name_key,id").Scan(&tags).Error
+		Where("namespace=?", workspace.ID(ctx)).Order("name_key,id").Scan(&tags).Error
 	return tags, err
 }
 
@@ -42,9 +42,9 @@ func (s *Service) fillTags(ctx context.Context, items []sdk.Issue) error {
 			ItemID int64
 			sdk.ItemTag
 		}
-		if err := s.DB.WithContext(ctx).Table("item_tag_assignments a").Select("a.item_id, t.id, t.name").
-			Joins("JOIN item_tags t ON t.workspace_id=a.workspace_id AND t.id=a.tag_id").
-			Where("a.workspace_id=? AND a.item_id IN ?", workspace.ID(ctx), batch).
+		if err := s.DB.WithContext(ctx).Table("v2_item_tag_assignments a").Select("a.item_id, t.id, t.name").
+			Joins("JOIN v2_item_tags t ON t.namespace=a.namespace AND t.id=a.tag_id").
+			Where("a.namespace=? AND a.item_id IN ?", workspace.ID(ctx), batch).
 			Order("t.name_key,t.id").Scan(&rows).Error; err != nil {
 			return err
 		}
@@ -76,17 +76,17 @@ func (s *Service) AddTag(ctx context.Context, user sdk.User, itemID int64, name 
 	if !canManageItem(user, item) {
 		return sdk.ItemTag{}, ErrItemOwner
 	}
-	candidate := models.ItemTag{ID: uuid.NewString(), WorkspaceID: item.WorkspaceID, Name: name, NameKey: strings.ToLower(name)}
+	candidate := models.ItemTag{ID: uuid.NewString(), Namespace: item.Namespace, Name: name, NameKey: strings.ToLower(name)}
 	if err := tx.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "workspace_id"}, {Name: "name_key"}}, DoNothing: true,
+		Columns: []clause.Column{{Name: "namespace"}, {Name: "name_key"}}, DoNothing: true,
 	}).Create(&candidate).Error; err != nil {
 		return sdk.ItemTag{}, err
 	}
 	var tag models.ItemTag
-	if err := tx.Take(&tag, "workspace_id=? AND name_key=?", item.WorkspaceID, candidate.NameKey).Error; err != nil {
+	if err := tx.Take(&tag, "namespace=? AND name_key=?", item.Namespace, candidate.NameKey).Error; err != nil {
 		return sdk.ItemTag{}, err
 	}
-	assignment := models.ItemTagAssignment{WorkspaceID: item.WorkspaceID, ItemID: itemID, TagID: tag.ID}
+	assignment := models.ItemTagAssignment{Namespace: item.Namespace, ItemID: itemID, TagID: tag.ID}
 	added := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&assignment)
 	if added.Error != nil {
 		return sdk.ItemTag{}, added.Error
@@ -95,7 +95,7 @@ func (s *Service) AddTag(ctx context.Context, user sdk.User, itemID int64, name 
 		return sdk.ItemTag{}, err
 	}
 	if added.RowsAffected > 0 {
-		s.publishTagChange(item.WorkspaceID)
+		s.publishTagChange(item.Namespace)
 	}
 	return sdk.ItemTag{ID: tag.ID, Name: tag.Name}, nil
 }
@@ -116,7 +116,7 @@ func (s *Service) RemoveTag(ctx context.Context, user sdk.User, itemID int64, ta
 	if !canManageItem(user, item) {
 		return ErrItemOwner
 	}
-	removed := tx.Delete(&models.ItemTagAssignment{}, "workspace_id=? AND item_id=? AND tag_id=?", item.WorkspaceID, itemID, tagID)
+	removed := tx.Delete(&models.ItemTagAssignment{}, "namespace=? AND item_id=? AND tag_id=?", item.Namespace, itemID, tagID)
 	if removed.Error != nil {
 		return removed.Error
 	}
@@ -124,7 +124,7 @@ func (s *Service) RemoveTag(ctx context.Context, user sdk.User, itemID int64, ta
 		return err
 	}
 	if removed.RowsAffected > 0 {
-		s.publishTagChange(item.WorkspaceID)
+		s.publishTagChange(item.Namespace)
 	}
 	return nil
 }

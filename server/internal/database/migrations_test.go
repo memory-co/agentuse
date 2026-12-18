@@ -71,7 +71,7 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	if err = db.db.Model(&models.User{}).Count(&records).Error; err != nil || records != 1 {
 		t.Fatal(records, err)
 	}
-	if err = db.db.Table("schema_migrations").Count(&versions).Error; err != nil || versions != int64(len(migrations())) {
+	if err = db.db.Table("v2_schema_migrations").Count(&versions).Error; err != nil || versions != int64(len(migrations())) {
 		t.Fatal(versions, err)
 	}
 }
@@ -86,10 +86,10 @@ func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) 
 		t.Fatal(err)
 	}
 	steps := append(migrations(), &gormigrate.Migration{ID: "0002_test_column", Migrate: func(tx *gorm.DB) error {
-		return tx.Exec("ALTER TABLE users ADD COLUMN migration_test_value INTEGER NOT NULL DEFAULT 0").Error
+		return tx.Exec("ALTER TABLE v2_users ADD COLUMN migration_test_value INTEGER NOT NULL DEFAULT 0").Error
 	}})
 	options := *gormigrate.DefaultOptions
-	options.TableName = "schema_migrations"
+	options.TableName = "v2_schema_migrations"
 	options.ValidateUnknownMigrations = true
 	for range 2 {
 		if err = gormigrate.New(db.db, &options, steps).Migrate(); err != nil {
@@ -123,7 +123,7 @@ func TestUserTableRequiresAnEmail(t *testing.T) {
 	if err := db.db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	if db.db.Migrator().HasColumn(&models.User{}, "workspace_id") {
+	if db.db.Migrator().HasColumn(&models.User{}, "namespace") {
 		t.Fatal("workspace membership must remain outside the user table")
 	}
 }
@@ -157,12 +157,12 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	if err = db.db.Create(&models.ConversationRound{ConversationID: "root", Seq: 2, StartMessageSeq: 2, CreatedAt: 2}).Error; err != nil {
 		t.Fatal("closed round blocked next round", err)
 	}
-	path := strings.Repeat("路径/", 500) + "file.txt"
+	path := strings.Repeat("路径/", 500) + "v2_file.txt"
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("x")))
-	if err := db.db.Create(&models.File{WorkspaceID: "default", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/blobs/" + digest)}).Error; err != nil {
+	if err := db.db.Create(&models.File{Namespace: "default", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/blobs/" + digest)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	attachment := models.FileUse{ID: "long-path", WorkspaceID: "default", ScopeKind: "conversation", ScopeID: "root", Path: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Version: 1, Filename: "file.txt", ContentType: "text/plain", FileSHA256: &digest, CreatedBy: "Alice", CreatedAt: 1}
+	attachment := models.FileUse{ID: "long-path", Namespace: "default", ScopeKind: "conversation", ScopeID: "root", Path: models.Text(path), PathHash: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Version: 1, Filename: "v2_file.txt", ContentType: "text/plain", FileSHA256: &digest, CreatedBy: "Alice", CreatedAt: 1}
 	if err = db.db.Create(&attachment).Error; err != nil {
 		t.Fatal("long Unicode path was truncated or rejected", err)
 	}
@@ -170,11 +170,11 @@ func TestBackendConstraintsPreserveNullsCaseAndRoundUniqueness(t *testing.T) {
 	if err = db.db.Create(&attachment).Error; !errors.Is(err, gorm.ErrDuplicatedKey) {
 		t.Fatal("duplicate canonical path accepted", err)
 	}
-	attachment.ID, attachment.WorkspaceID = "cross-workspace", "another"
+	attachment.ID, attachment.Namespace = "cross-workspace", "another"
 	if err = db.db.Create(&attachment).Error; err == nil {
 		t.Fatal("file use can reference another workspace's blob")
 	}
-	if err = db.db.Create(&models.File{WorkspaceID: "another", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/another/" + digest)}).Error; err != nil {
+	if err = db.db.Create(&models.File{Namespace: "another", SHA256: digest, SizeBytes: 1, StorageBackend: "local", StoragePath: models.Text("/tmp/another/" + digest)}).Error; err != nil {
 		t.Fatal("cannot store the same digest in a separate workspace", err)
 	}
 	if err = db.db.Create(&attachment).Error; err != nil {
@@ -295,89 +295,23 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reproduce a history containing only the previous baseline.
-	if err := db.db.Exec("DELETE FROM schema_migrations WHERE id<>?", InitialMigration).Error; err != nil {
+	if err := db.db.Exec("DELETE FROM v2_schema_migrations WHERE id<>?", InitialMigration).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, previous := range []string{"0001_initial", "0001_v4_run_file_outputs", "0001_baseline"} {
-		if err := db.db.Exec("UPDATE schema_migrations SET id=?", previous).Error; err != nil {
+		if err := db.db.Exec("UPDATE v2_schema_migrations SET id=?", previous).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := migrate(db.db); !errors.Is(err, gormigrate.ErrUnknownPastMigration) || !strings.Contains(err.Error(), "requires an empty database") {
 			t.Fatalf("unexpected result for %s: %v", previous, err)
 		}
 		var ids []string
-		if err := db.db.Table("schema_migrations").Pluck("id", &ids).Error; err != nil || len(ids) != 1 || ids[0] != previous {
+		if err := db.db.Table("v2_schema_migrations").Pluck("id", &ids).Error; err != nil || len(ids) != 1 || ids[0] != previous {
 			t.Fatal("migration history changed", ids, err)
 		}
 	}
 	var count int64
 	if err := db.db.Model(&models.User{}).Where("id=?", "old").Count(&count).Error; err != nil || count != 1 {
 		t.Fatal(count, err)
-	}
-}
-
-func TestDeviceHarnessProbeMigrations(t *testing.T) {
-	db, err := OpenConfig(backendConfig(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	q := db.db
-	if err := q.Create(&models.DeviceHarness{ID: "dh_one", DeviceID: "dev_one", Harness: "codex", UserID: "owner", Available: 1}).Error; err != nil {
-		t.Fatal(err)
-	}
-	for _, stmt := range []string{
-		"ALTER TABLE device_harnesses DROP COLUMN models",
-		"ALTER TABLE device_harnesses DROP COLUMN default_model",
-		"ALTER TABLE device_harnesses DROP COLUMN usage_updated_at",
-		"ALTER TABLE device_harnesses DROP COLUMN " + q.Statement.Quote("usage"),
-		"DELETE FROM schema_migrations WHERE id IN ('0005_device_harness_models', '0007_device_harness_usage')",
-	} {
-		if err := q.Exec(stmt).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := migrate(q); err != nil {
-		t.Fatal(err)
-	}
-	var row models.DeviceHarness
-	if err := q.Where("id=?", "dh_one").First(&row).Error; err != nil || row.Models != "[]" || row.DefaultModel != nil || row.Usage != nil || row.UsageUpdatedAt != 0 || row.Available != 1 {
-		t.Fatal(row, err)
-	}
-}
-
-func TestVoiceMessageMigration(t *testing.T) {
-	db, err := OpenConfig(backendConfig(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	q := db.db
-	msg := models.Message{ID: "before", ConversationID: "chat", AuthorRole: "user", Seq: 1, Content: "hello"}
-	if err = q.Create(&msg).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err = q.Migrator().DropIndex(&msg, "messages_voice_item"); err != nil {
-		t.Fatal(err)
-	}
-	for _, stmt := range []string{
-		"ALTER TABLE messages DROP COLUMN voice_call_id",
-		"ALTER TABLE messages DROP COLUMN voice_item_id",
-		"ALTER TABLE messages DROP COLUMN " + q.Statement.Quote("source"),
-		"DELETE FROM schema_migrations WHERE id='0008_voice_messages'",
-	} {
-		if err = q.Exec(stmt).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err = migrate(q); err != nil {
-		t.Fatal(err)
-	}
-	var old models.Message
-	if err = q.Take(&old, "id=?", "before").Error; err != nil || old.Source != "text" || old.Content != "hello" || old.VoiceCallID != nil || old.VoiceItemID != nil {
-		t.Fatal(old, err)
-	}
-	if !q.Migrator().HasIndex(&msg, "messages_voice_item") {
-		t.Fatal("missing voice identity index")
 	}
 }

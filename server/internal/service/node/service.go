@@ -48,7 +48,7 @@ func resource(n models.Node) permission.Resource {
 }
 
 func (s *Service) visible(ctx context.Context, tx *gorm.DB, u sdk.User) *gorm.DB {
-	return tx.WithContext(ctx).Model(&models.Node{}).Scopes(s.Permissions.Scope(ctx, u, permission.Node, "nodes", "owner", permission.Viewer))
+	return tx.WithContext(ctx).Model(&models.Node{}).Scopes(s.Permissions.Scope(ctx, u, permission.Node, "v2_nodes", "owner", permission.Viewer))
 }
 
 func (s *Service) get(ctx context.Context, tx *gorm.DB, u sdk.User, name string) (models.Node, error) {
@@ -72,7 +72,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 	}
 	q := s.visible(ctx, s.DB.Connection(), u)
 	if f.Name != "" {
-		q = q.Where("nodes.name=?", f.Name)
+		q = q.Where("v2_nodes.name=?", f.Name)
 	}
 	switch {
 	case f.Parent != "":
@@ -91,9 +91,9 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 			return nil, err
 		}
 		if f.AncestorsOf != "" {
-			q = q.Joins("JOIN node_closure c ON c.ancestor_id=nodes.id").Where("c.descendant_id=? AND c.depth>0", p.ID).Order("c.depth DESC")
+			q = q.Joins("JOIN v2_node_closure c ON c.ancestor_id=v2_nodes.id").Where("c.descendant_id=? AND c.depth>0", p.ID).Order("c.depth DESC")
 		} else {
-			q = q.Joins("JOIN node_closure c ON c.descendant_id=nodes.id").Where("c.ancestor_id=? AND c.depth>0", p.ID).Order("c.depth")
+			q = q.Joins("JOIN v2_node_closure c ON c.descendant_id=v2_nodes.id").Where("c.ancestor_id=? AND c.depth>0", p.ID).Order("c.depth")
 			if f.Depth > 0 {
 				q = q.Where("c.depth=?", f.Depth)
 			}
@@ -103,7 +103,7 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 		}
 	}
 	var nodes []models.Node
-	err := q.Order("nodes.name").Find(&nodes).Error
+	err := q.Order("v2_nodes.name").Find(&nodes).Error
 	return nodes, err
 }
 

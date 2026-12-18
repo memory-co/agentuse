@@ -25,7 +25,7 @@ func (s *Service) publishConversationChange(ctx context.Context, conversation ag
 	}
 	if conversation.IssueID == 0 && conversation.ParentConversationID != "" {
 		err := s.DB.WithContext(ctx).Model(&models.Issue{}).Select("issue_id").
-			Where("workspace_id=? AND conversation_id=? AND deleted_at IS NULL", conversation.WorkspaceID, conversation.ParentConversationID).Row().Scan(&conversation.IssueID)
+			Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", conversation.WorkspaceID, conversation.ParentConversationID).Row().Scan(&conversation.IssueID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) && s.Log != nil {
 			s.Log.Printf("conversation %s linked item: %v", conversation.ID, err)
 		}
@@ -53,7 +53,7 @@ func (s *Service) notifyConversation(ctx context.Context, id string, detailOnly 
 		return
 	}
 	var conversation agentuse.Conversation
-	if err := conversationQuery(ctx, s.DB).Where("conversations.id=?", id).Take(&conversation).Error; err == nil {
+	if err := conversationQuery(ctx, s.DB).Where("v2_conversations.id=?", id).Take(&conversation).Error; err == nil {
 		s.publishConversationChange(ctx, conversation, "conversations", detailOnly)
 	}
 }

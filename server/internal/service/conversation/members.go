@@ -24,9 +24,9 @@ func CanManage(user sdk.User, conversation sdk.Conversation) bool {
 }
 
 func activeMembers(ctx context.Context, db *gorm.DB, c sdk.Conversation) *gorm.DB {
-	return db.WithContext(ctx).Table("conversation_member cm").
-		Joins("JOIN workspace_members wm ON wm.workspace_id=cm.workspace_id AND wm.user_id=cm.user_id").
-		Where("cm.workspace_id=? AND cm.conversation_id=?", c.WorkspaceID, conversationRoot(c))
+	return db.WithContext(ctx).Table("v2_conversation_member cm").
+		Joins("JOIN v2_namespace_members wm ON wm.namespace=cm.namespace AND wm.user_id=cm.user_id").
+		Where("cm.namespace=? AND cm.conversation_id=?", c.WorkspaceID, conversationRoot(c))
 }
 
 func conversationMemberIDs(ctx context.Context, q *gorm.DB, conversation sdk.Conversation) ([]string, error) {
@@ -42,7 +42,7 @@ func (s *Service) ConversationMembers(ctx context.Context, user sdk.User, id str
 		if err != nil {
 			return err
 		}
-		return activeMembers(ctx, tx, conversation).Joins("JOIN users u ON u.id=cm.user_id").
+		return activeMembers(ctx, tx, conversation).Joins("JOIN v2_users u ON u.id=cm.user_id").
 			Select("cm.user_id,u.name,cm.role,cm.joined_at").
 			Order("CASE WHEN cm.role='owner' THEN 0 ELSE 1 END,u.name,cm.user_id").Scan(&members).Error
 	})
@@ -60,7 +60,7 @@ func (s *Service) MemberCandidates(ctx context.Context, user sdk.User, id string
 			return ErrConversationOwner
 		}
 		return database.WorkspaceUsers(ctx, tx).Select("u.id AS user_id,u.name").
-			Where("NOT EXISTS (SELECT 1 FROM conversation_member cm WHERE cm.workspace_id=m.workspace_id AND cm.conversation_id=? AND cm.user_id=u.id)", id).
+			Where("NOT EXISTS (SELECT 1 FROM v2_conversation_member cm WHERE cm.namespace=m.namespace AND cm.conversation_id=? AND cm.user_id=u.id)", id).
 			Order("u.name,u.id").Scan(&candidates).Error
 	})
 	return candidates, err
@@ -78,7 +78,7 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 		if user.ID != conversation.UserID || conversation.ParentConversationID != "" || memberID == conversation.UserID {
 			return ErrConversationOwner
 		}
-		where := "workspace_id=? AND conversation_id=? AND user_id=?"
+		where := "namespace=? AND conversation_id=? AND user_id=?"
 		args := []any{workspace.ID(ctx), id, memberID}
 		if !add {
 			result := tx.Where(where, args...).Delete(&models.ConversationMember{})
@@ -89,7 +89,7 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 			return s.InboxService.RemoveMember(ctx, tx, memberID, inboxRef(id))
 		}
 		var count int64
-		if err := tx.Model(&models.WorkspaceMember{}).Where("workspace_id=? AND user_id=?", conversation.WorkspaceID, memberID).Count(&count).Error; err != nil {
+		if err := tx.Model(&models.NamespaceMember{}).Where("namespace=? AND user_id=?", conversation.WorkspaceID, memberID).Count(&count).Error; err != nil {
 			return err
 		}
 		if count == 0 {
@@ -109,7 +109,7 @@ func (s *Service) SetMember(ctx context.Context, user sdk.User, id, memberID str
 
 func (s *Service) addMember(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, id, role string) error {
 	now := s.Now()
-	if err := tx.Create(&models.ConversationMember{WorkspaceID: conversation.WorkspaceID, ConversationID: conversation.ID,
+	if err := tx.Create(&models.ConversationMember{Namespace: conversation.WorkspaceID, ConversationID: conversation.ID,
 		UserID: id, Role: role, JoinedAt: now.Unix()}).Error; err != nil {
 		return err
 	}

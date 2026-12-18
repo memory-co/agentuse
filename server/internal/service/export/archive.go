@@ -13,6 +13,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -32,6 +33,7 @@ var excludedColumns = map[string][]string{
 }
 
 type manifest struct {
+	DatabaseMajor      int                   `json:"database_major"`
 	Format             string                `json:"format"`
 	CreatedAt          int64                 `json:"created_at"`
 	IncludeAttachments bool                  `json:"include_attachments"`
@@ -106,7 +108,7 @@ func writeTable(tx *gorm.DB, z *zip.Writer, m *manifest, model any, p *progress)
 	if err := stmt.Parse(model); err != nil {
 		return nil, err
 	}
-	name := stmt.Schema.Table
+	name := strings.TrimPrefix(stmt.Schema.Table, models.TablePrefix)
 	t := &tableWriter{progress: p, zip: z, name: name, info: &tableInfo{}}
 	m.Tables[name] = t.info
 	record := map[string]any{}
@@ -182,15 +184,15 @@ func (snap *snapshot) writeDatabase(tx *gorm.DB, z *zip.Writer, m *manifest, p *
 		p.advance(1, 0, 0)
 	}
 	enc := gob.NewEncoder(refs)
-	runs := tx.Select("id,workspace_id,conversation_id,agent_id,agent_version_id,device_id,session_id,event_archive_id").
+	runs := tx.Select("id,namespace,conversation_id,agent_id,agent_version_id,device_id,session_id,event_archive_id").
 		Where("event_archive_id IS NOT NULL")
 	if err := spoolRefs(runs, enc, func(*models.Run) { snap.archives++ }); err != nil {
 		return err
 	}
 	if m.IncludeAttachments {
 		uses := tx.Model(&models.FileUse{}).Select("1").
-			Where("file_use.workspace_id=file.workspace_id AND file_use.file_sha256=file.sha256").
-			Where("file_use.scope_kind <> ?", "run_events")
+			Where("v2_file_use.namespace=v2_file.namespace AND v2_file_use.file_sha256=v2_file.sha256").
+			Where("v2_file_use.scope_kind <> ?", "run_events")
 		if err := spoolRefs(tx.Where("EXISTS (?)", uses), enc, func(f *models.File) {
 			snap.files++
 			snap.fileBytes += f.SizeBytes
@@ -211,7 +213,8 @@ func (s *Service) archive(ctx context.Context, j *models.ServerExport, w io.Writ
 	defer os.Remove(refs.Name())
 	defer refs.Close()
 	m := manifest{
-		Format: "agentuse.export.v1", CreatedAt: j.CreatedAt, IncludeAttachments: j.IncludeAttachments,
+		DatabaseMajor: models.DatabaseMajor,
+		Format:        "agentuse.export.v1", CreatedAt: j.CreatedAt, IncludeAttachments: j.IncludeAttachments,
 		ExcludedColumns: excludedColumns, ExcludedSettings: []string{models.ServerSecuritySettingKey},
 		Tables: map[string]*tableInfo{},
 	}
@@ -239,9 +242,9 @@ func (s *Service) archive(ctx context.Context, j *models.ServerExport, w io.Writ
 		if err = dec.Decode(&r); err != nil {
 			return err
 		}
-		err = s.runs.WalkArchivedEvents(workspace.WithID(ctx, r.WorkspaceID), r, func(e models.RunEvent) error {
+		err = s.runs.WalkArchivedEvents(workspace.WithID(ctx, r.Namespace), r, func(e models.RunEvent) error {
 			return snap.events.add(map[string]any{
-				"workspace_id": e.WorkspaceID, "id": e.ID, "conversation_id": e.ConversationID,
+				"namespace": e.Namespace, "id": e.ID, "conversation_id": e.ConversationID,
 				"session_id": e.SessionID, "run_id": e.RunID, "agent_id": e.AgentID, "agent_version_id": e.AgentVersionID,
 				"device_id": e.DeviceID, "event_seq": e.EventSeq, "message_id": e.MessageID, "kind": e.Kind,
 				"payload": e.Payload, "created_at": e.CreatedAt,
@@ -292,7 +295,7 @@ func writeFile(ctx context.Context, files *file.Service, z *zip.Writer, blob mod
 		return err
 	}
 	defer src.Close()
-	dst, err := z.Create("files/" + blob.WorkspaceID + "/" + blob.SHA256)
+	dst, err := z.Create("files/" + blob.Namespace + "/" + blob.SHA256)
 	if err != nil {
 		return err
 	}

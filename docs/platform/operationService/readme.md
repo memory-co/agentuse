@@ -38,4 +38,4 @@
 3. `Finish` 将运行记录改成 `succeeded` 或 `failed`，保留结果或错误。终态不能再次覆盖。结果不明时，先核对外部状态。
 4. `History` 按 namespace、类型和资源 UID 查询最近记录，最多返回 100 条。对外展示前由调用方校验权限并筛选公开字段。
 
-[迁移 0013](../../../server/internal/database/0013_operations.go) 将原有节点和入口操作迁到 `operations`，保留旧 ID 和原始信息。旧记录缺乏身份凭据时用 `unknown`，无法确认的对话角色留空。`nodes` 和 `ingresses` 同步采用 `namespace` 列。原有 Device 登记及其鉴权机制不变。
+v2 保留原操作 ID、来源、协调者和执行者会话。历史来源不明时仍为 `unknown`。见[迁移说明](../../server/database.md#结构版本)。

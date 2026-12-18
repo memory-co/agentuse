@@ -85,7 +85,7 @@ func Allowed(db *gorm.DB, kind, alias, owner string, user any, minimum string) c
 
 func (s *Service) Scope(ctx context.Context, u sdk.User, kind, alias, owner, minimum string) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
-		db = db.Where(clause.Eq{Column: clause.Column{Table: alias, Name: scopeColumn(kind)}, Value: workspace.ID(ctx)})
+		db = db.Where(clause.Eq{Column: clause.Column{Table: alias, Name: "namespace"}, Value: workspace.ID(ctx)})
 		if u.IsAdmin() {
 			return db
 		}
@@ -98,8 +98,8 @@ func grantQuery(db *gorm.DB, kind, alias string) *gorm.DB {
 	if kind == Page {
 		key = "name"
 	}
-	return db.Session(&gorm.Session{NewDB: true}).Table("resource_permissions p").Select("1").
-		Where("p.resource_type=? AND p.workspace_id=? AND p.resource_id=?", kind, clause.Column{Table: alias, Name: scopeColumn(kind)}, clause.Column{Table: alias, Name: key})
+	return db.Session(&gorm.Session{NewDB: true}).Table("v2_resource_permissions p").Select("1").
+		Where("p.resource_type=? AND p.namespace=? AND p.resource_id=?", kind, clause.Column{Table: alias, Name: "namespace"}, clause.Column{Table: alias, Name: key})
 }
 
 // A grant to a single member counts as sharing. The namespace filter is
@@ -113,11 +113,4 @@ func AccessFilter(db *gorm.DB, kind, alias, value string) clause.Expression {
 		return shared
 	}
 	return clause.Not(shared)
-}
-
-func scopeColumn(kind string) string {
-	if kind == Node {
-		return "namespace"
-	}
-	return "workspace_id"
 }

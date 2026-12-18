@@ -160,7 +160,7 @@ agentuse-server start \
 
 `start` 在前台运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。长期部署可由 systemd、容器或其他进程管理器托管。
 
-Server 默认使用 SQLite，也支持 MySQL、PostgreSQL，均无需 CGO。启动时通过 gormigrate 执行未完成的结构迁移。当前基线为 `0001_resource_inbox`，首次部署使用空库和新的文件存储位置，再重新创建资源和注册设备。详见[数据库配置与升级](database.md)。
+Server 支持 SQLite、MySQL 和 PostgreSQL。v1 升级到 v2 时，先停服，再使用新版命令 `agentuse-server database export-v1 迁移包.zip` 和 `agentuse-server database import-v2 迁移包.zip`。请按[数据库配置与升级](database.md#结构版本)备份附件和密钥。
 
 数据库与会话文件、Skill 包需一起规划备份；文件后端位于 `--files-dir` 或配置的 OSS、S3 空间。仅备份 SQLite 不包含文件字节。
 

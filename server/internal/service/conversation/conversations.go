@@ -24,7 +24,7 @@ func (s *Service) insertMessage(ctx context.Context, tx *gorm.DB, conversationID
 		return sdk.Message{}, err
 	}
 	id := uuid.NewString()
-	err = tx.Create(&models.Message{WorkspaceID: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: models.Text(content), CreatedAt: now}).Error
+	err = tx.Create(&models.Message{Namespace: workspace.ID(ctx), ID: id, Seq: seq, ConversationID: conversationID, AuthorRole: role, Content: models.Text(content), CreatedAt: now}).Error
 	if err != nil {
 		return sdk.Message{}, err
 	}
@@ -37,7 +37,7 @@ func (s *Service) LookupConversation(ctx context.Context, q *gorm.DB, u sdk.User
 
 func (s *Service) lookupConversation(ctx context.Context, q *gorm.DB, u sdk.User, id string, requireMember bool) (sdk.Conversation, error) {
 	var row sdk.Conversation
-	query := conversationQuery(ctx, q).Where("conversations.id=?", id)
+	query := conversationQuery(ctx, q).Where("v2_conversations.id=?", id)
 	if requireMember && !u.IsAdmin() {
 		query = query.Where(database.ConversationMembership, u.ID)
 	}
@@ -66,7 +66,7 @@ func (s *Service) ListChildren(ctx context.Context, u sdk.User, parent string, l
 
 func listConversations(q *gorm.DB, limit int) ([]sdk.Conversation, error) {
 	var out []sdk.Conversation
-	err := q.Order("conversations.updated_at DESC, conversations.id DESC").Limit(limit).Find(&out).Error
+	err := q.Order("v2_conversations.updated_at DESC, v2_conversations.id DESC").Limit(limit).Find(&out).Error
 	return out, err
 }
 
@@ -144,7 +144,7 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 		if err = s.InboxService.RemoveResource(ctx, tx, inboxRef(root.ID)); err != nil {
 			return nil, err
 		}
-		if err = tx.Delete(&models.ConversationMember{}, "workspace_id=? AND conversation_id=?", root.WorkspaceID, root.ID).Error; err != nil {
+		if err = tx.Delete(&models.ConversationMember{}, "namespace=? AND conversation_id=?", root.WorkspaceID, root.ID).Error; err != nil {
 			return nil, err
 		}
 	} else if err = s.InboxService.RemoveSource(ctx, tx, inboxRef(root.ParentConversationID), inboxRef(root.ID)); err != nil {
@@ -154,7 +154,7 @@ func (s *Service) DeleteConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 		if err = s.deleteConversationContents(ctx, tx, v.ID); err != nil {
 			return nil, err
 		}
-		if err = tx.Delete(&models.Conversation{}, "id=? AND workspace_id=?", v.ID, v.WorkspaceID).Error; err != nil {
+		if err = tx.Delete(&models.Conversation{}, "id=? AND namespace=?", v.ID, v.WorkspaceID).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -243,7 +243,7 @@ func (s *Service) CreateConversationIn(ctx context.Context, tx *gorm.DB, u sdk.U
 	} else if parent != "" || executor != 0 {
 		return v, nil, ErrConversationScope
 	}
-	if err = tx.Create(&models.Conversation{WorkspaceID: workspace.ID(ctx), ID: v.ID, UserID: v.UserID, CreatedBy: v.CreatedBy,
+	if err = tx.Create(&models.Conversation{Namespace: workspace.ID(ctx), ID: v.ID, UserID: v.UserID, CreatedBy: v.CreatedBy,
 		ParentConversationID: optionalID(v.ParentConversationID), ParentAgentID: optionalID(v.ParentAgentID),
 		Mode: mode, Title: models.Text(title), Status: "idle", CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}).Error; err != nil {
 		return v, nil, err
@@ -462,7 +462,7 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 			return sdk.Reply{}, err
 		}
 		if source != nil && source.RunID != "" && ss.ParentConversationID == source.ConversationID {
-			delegation := models.ConversationRunDelegation{WorkspaceID: ss.WorkspaceID, ParentConversationID: source.ConversationID,
+			delegation := models.ConversationRunDelegation{Namespace: ss.WorkspaceID, ParentConversationID: source.ConversationID,
 				ParentRunID: source.RunID, ChildConversationID: ss.ID, ChildRoundSeq: out.Round.Seq}
 			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&delegation).Error; err != nil {
 				return sdk.Reply{}, err

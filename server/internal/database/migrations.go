@@ -9,93 +9,21 @@ import (
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
-
-	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // Add future migrations in order. A fresh installation starts at the current schema.
 func migrations() []*gormigrate.Migration {
-	return []*gormigrate.Migration{
-		{ID: InitialMigration, Migrate: createInitialSchema},
-		{ID: "0002_agent_avatar", Migrate: func(db *gorm.DB) error {
-			// Fresh installations already use the current model in the baseline.
-			if db.Migrator().HasColumn(&models.AgentVersion{}, "Avatar") {
-				return nil
-			}
-			return db.Migrator().AddColumn(&models.AgentVersion{}, "Avatar")
-		}},
-		{ID: "0003_decisions", Migrate: migrateDecisions},
-		{ID: "0004_decision_continuations", Migrate: func(db *gorm.DB) error {
-			m, d := db.Migrator(), &models.Decision{}
-			for _, col := range []string{"Deferred", "ResumeMessageID", "ResumeRunID"} {
-				if !m.HasColumn(d, col) {
-					if err := m.AddColumn(d, col); err != nil {
-						return err
-					}
-				}
-			}
-			if !m.HasIndex(d, "decisions_resume_message") {
-				return m.CreateIndex(d, "decisions_resume_message")
-			}
-			return nil
-		}},
-		{ID: "0005_device_harness_models", Migrate: addHarnessColumns("Models", "DefaultModel")},
-		{ID: "0006_conversation_voice_calls", Migrate: func(db *gorm.DB) error {
-			m := db.Migrator()
-			if m.HasTable(&models.ConversationVoiceCall{}) {
-				return nil
-			}
-			return m.CreateTable(&models.ConversationVoiceCall{})
-		}},
-		{ID: "0007_device_harness_usage", Migrate: addHarnessColumns("Usage", "UsageUpdatedAt")},
-		{ID: "0008_voice_messages", Migrate: func(db *gorm.DB) error {
-			m, msg := db.Migrator(), &models.Message{}
-			for _, col := range []string{"Source", "VoiceCallID", "VoiceItemID"} {
-				if !m.HasColumn(msg, col) {
-					if err := m.AddColumn(msg, col); err != nil {
-						return err
-					}
-				}
-			}
-			if !m.HasIndex(msg, "messages_voice_item") {
-				return m.CreateIndex(msg, "messages_voice_item")
-			}
-			return nil
-		}},
-		{ID: "0009_server_exports", Migrate: func(db *gorm.DB) error {
-			if db.Migrator().HasTable(&models.ServerExport{}) {
-				return nil
-			}
-			return db.Migrator().CreateTable(&models.ServerExport{})
-		}},
-		{ID: "0010_workspace_navigation", Migrate: func(db *gorm.DB) error {
-			m := db.Migrator()
-			if m.HasColumn(&models.Workspace{}, "Navigation") {
-				return nil
-			}
-			return m.AddColumn(&models.Workspace{}, "Navigation")
-		}},
-		{ID: "0011_nodes_ingresses", Migrate: migrateNodes},
-		{ID: "0012_node_details", Migrate: inlineNodeDetails},
-        {ID: "0013_operations", Migrate: migrateOperations},
-	}
+	return []*gormigrate.Migration{{ID: InitialMigration, Migrate: createInitialSchema}}
 }
 
-func addHarnessColumns(columns ...string) gormigrate.MigrateFunc {
-	return func(db *gorm.DB) error {
-		m, h := db.Migrator(), &models.DeviceHarness{}
-		for _, column := range columns {
-			if !m.HasColumn(h, column) {
-				if err := m.AddColumn(h, column); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-}
+const migrationTable = "v2_schema_migrations"
+const pendingImport = "pending_v1_import"
 
 func migrate(db *gorm.DB) error {
+	return withMigrationLock(db, runMigrations)
+}
+
+func withMigrationLock(db *gorm.DB, fn func(*gorm.DB) error) error {
 	// Pin a connection: session migration locks must be released on that same
 	// connection. MySQL DDL commits implicitly, so a transaction is not a lock.
 	return db.Connection(func(conn *gorm.DB) error {
@@ -122,37 +50,48 @@ func migrate(db *gorm.DB) error {
 			defer conn.Exec("SELECT RELEASE_LOCK(?)", name)
 
 		case "sqlite":
-			return conn.Transaction(runMigrations)
+			return conn.Transaction(fn)
 		}
 		if db.Dialector.Name() == "postgres" {
-			return conn.Session(&gorm.Session{NewDB: true}).Transaction(runMigrations)
+			return conn.Session(&gorm.Session{NewDB: true}).Transaction(fn)
 		}
-		return runMigrations(conn)
+		return fn(conn.Session(&gorm.Session{NewDB: true}))
 	})
 }
 
 func runMigrations(db *gorm.DB) error {
 	db = db.Session(&gorm.Session{NewDB: true})
 	var applied int64
-	if db.Migrator().HasTable("schema_migrations") {
-		if err := db.Table("schema_migrations").Count(&applied).Error; err != nil {
+	if db.Migrator().HasTable(migrationTable) {
+		if err := db.Table(migrationTable).Count(&applied).Error; err != nil {
 			return err
 		}
 	}
-	if applied == 0 {
+	if applied > 0 {
+		var pending int64
+		if err := db.Table(migrationTable).Where("id=?", pendingImport).Count(&pending).Error; err != nil {
+			return err
+		}
+		if pending > 0 {
+			return fmt.Errorf("incomplete v2 import: retry agentuse-server database import-v2 before starting")
+		}
+	} else {
+		if db.Migrator().HasTable("schema_migrations") || db.Migrator().HasTable("workspaces") {
+			return fmt.Errorf("database v1 detected: stop all servers and run agentuse-server database export-v1 and database import-v2 before starting v2")
+		}
 		tables, err := db.Migrator().GetTables()
 		if err != nil {
 			return err
 		}
 		for _, table := range tables {
-			if table == "schema_migrations" || (db.Dialector.Name() == "sqlite" && strings.HasPrefix(table, "sqlite_")) {
+			if table == migrationTable || (db.Dialector.Name() == "sqlite" && strings.HasPrefix(table, "sqlite_")) {
 				continue
 			}
-			return fmt.Errorf("unsupported database schema: reset the database before starting this version")
+			return fmt.Errorf("unsupported database schema: preserve the existing data and select an empty database for a new installation")
 		}
 	}
 	options := *gormigrate.DefaultOptions
-	options.TableName = "schema_migrations"
+	options.TableName = migrationTable
 	options.ValidateUnknownMigrations = true
 	// SQLite already runs inside its IMMEDIATE transaction. MySQL does not
 	// promise transactional DDL; each completed step is recorded explicitly.

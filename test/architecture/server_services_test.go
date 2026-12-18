@@ -59,7 +59,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"server_exports": "export", "server_upgrades": "upgrade", "asset": "asset", "views": "view",
 		"harnesses": "harness", "harness_versions": "harness", "workspace_harnesses": "harness",
 		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
-		"workspaces": "workspace", "settings": "setting",
+		"namespaces": "workspace", "settings": "setting",
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
@@ -76,7 +76,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "Decision": "decisions", "RunControl": "run_controls",
 		"Harness": "harnesses", "HarnessVersion": "harness_versions",
-		"ServerExport": "server_exports", "ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Workspace": "workspaces", "Setting": "settings",
+		"ServerExport": "server_exports", "ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Namespace": "namespaces", "Setting": "settings",
 		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
@@ -170,7 +170,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 								}
 								expr = selector.X
 							}
-							if domain, ok := owners[table]; ok && owner != domain {
+							if domain, ok := owners[strings.TrimPrefix(table, "v2_")]; ok && owner != domain {
 								t.Errorf("%s: %s.%s writes %s through GORM; delegate to %s", path, owner, fn.Name, table, domain)
 							}
 						}
@@ -189,7 +189,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 				}
 				for _, match := range writes.FindAllStringSubmatch(sql, -1) {
 					table := strings.ToLower(match[1])
-					if domain, ok := owners[table]; ok && owner != domain {
+					if domain, ok := owners[strings.TrimPrefix(table, "v2_")]; ok && owner != domain {
 						t.Errorf("%s: %s.%s writes %s; delegate to %s with the same transaction", path, owner, fn.Name, table, domain)
 					}
 				}

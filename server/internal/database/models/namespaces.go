@@ -1,6 +1,6 @@
 package models
 
-type Workspace struct {
+type Namespace struct {
 	ID         string `gorm:"size:128;primaryKey"`
 	Name       string `gorm:"size:191;not null"`
 	ItemCode   string `gorm:"size:32;not null;default:issue"`

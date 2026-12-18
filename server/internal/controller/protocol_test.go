@@ -247,9 +247,9 @@ func TestHarnessSelectionOnConnectAndExplicitSyncOnly(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	for _, row := range []any{
-		&models.Harness{ID: "custom", WorkspaceID: "default", Name: "team", SelectedVersionID: "v1"},
+		&models.Harness{ID: "custom", Namespace: "default", Name: "team", SelectedVersionID: "v1"},
 		&models.HarnessVersion{ID: "v1", HarnessID: "custom", Version: "1.0.0", Manifest: "{}"},
-		&models.Harness{ID: "other", WorkspaceID: "elsewhere", Name: "private", SelectedVersionID: "v2"},
+		&models.Harness{ID: "other", Namespace: "elsewhere", Name: "private", SelectedVersionID: "v2"},
 		&models.HarnessVersion{ID: "v2", HarnessID: "other", Version: "2.0.0", Manifest: "{}"},
 	} {
 		if err := f.e.st.DB.Create(row).Error; err != nil {

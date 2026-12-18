@@ -74,7 +74,7 @@ The configuration service stores the instance's device CA, transport identity, a
 
 On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
 
-Migration `0012_node_details` preserves registrations, certificates and credential generations on supported databases. A separate empty database requires fresh enrollments. You can import the original CA and signing keys at first startup and verify the logged `ServerID`. Device registrations, access grants and accounts must be created again. [Initialization and recovery](../../server/database.md#服务端安全身份)
+The import retains registrations, certificates and credential generations. Keep the original security key. [Migration guide](../../server/database.md#结构版本)
 
 ## 4. Database tables
 
@@ -82,7 +82,7 @@ These are the core v4 tables. Each table name links to its Go definition.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `workspace_id` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
+| [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `namespace` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
 | [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
 | [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
 | [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |

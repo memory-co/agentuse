@@ -4,21 +4,21 @@ package models
 // single node. ParentNodeID describes placement, CreatedByNodeID provenance.
 type Node struct {
 	ID              string  `gorm:"size:128;primaryKey"`
-	ParentNodeID    *string `gorm:"size:128;index;check:nodes_not_self,parent_node_id <> id"`
-	Namespace       string  `gorm:"size:128;not null;default:default;uniqueIndex:nodes_namespace_name;uniqueIndex:nodes_external_identity"`
-	Name            string  `gorm:"size:253;not null;default:'';uniqueIndex:nodes_namespace_name"`
+	ParentNodeID    *string `gorm:"size:128;index;check:v2_nodes_not_self,parent_node_id <> id"`
+	Namespace       string  `gorm:"size:128;not null;default:default;uniqueIndex:v2_nodes_namespace_name;uniqueIndex:v2_nodes_external_identity"`
+	Name            string  `gorm:"size:253;not null;default:'';uniqueIndex:v2_nodes_namespace_name"`
 	Owner           string  `gorm:"size:128;not null;default:''"`
 	Type            string  `gorm:"size:32;not null"`
 	Provider        string  `gorm:"size:32;not null"`
 	CloudProfileRef *string `gorm:"size:128"`
 	// IdentityHash covers provider, account/host, scope, kind and external
 	// ID. Multiple profiles discovering a node in this namespace share it.
-	IdentityHash     *string `gorm:"size:64;uniqueIndex:nodes_external_identity"`
+	IdentityHash     *string `gorm:"size:64;uniqueIndex:v2_nodes_external_identity"`
 	ExternalIdentity *JSON
-	Management       string `gorm:"size:16;not null;default:observed;check:nodes_management,management IN ('observed','managed')"`
+	Management       string `gorm:"size:16;not null;default:observed;check:v2_nodes_management,management IN ('observed','managed')"`
 	// Policy on this child's direct parent edge. No database ON DELETE CASCADE:
 	// the service must revoke ingress and confirm runtime cleanup first.
-	DeletionPolicy       string  `gorm:"size:16;not null;default:restrict;check:nodes_deletion_policy,deletion_policy = 'restrict' OR (deletion_policy = 'cascade' AND management = 'managed' AND parent_node_id IS NOT NULL)"`
+	DeletionPolicy       string  `gorm:"size:16;not null;default:restrict;check:v2_nodes_deletion_policy,deletion_policy = 'restrict' OR (deletion_policy = 'cascade' AND management = 'managed' AND parent_node_id IS NOT NULL)"`
 	CreatedByNodeID      *string `gorm:"size:128"`
 	CreatedByRunID       *string `gorm:"size:128"`
 	CreatedBy            string  `gorm:"size:128"`
@@ -57,9 +57,7 @@ type Node struct {
 // NodeClosure is derived from Node.ParentNodeID. A node has a depth-zero
 // path to itself. Check nodes.namespace on both ends.
 type NodeClosure struct {
-	AncestorID   string `gorm:"size:128;not null;primaryKey;index:node_closure_down,priority:1;index:node_closure_up,priority:3"`
-	DescendantID string `gorm:"size:128;not null;primaryKey;index:node_closure_down,priority:3;index:node_closure_up,priority:1"`
-	Depth        int    `gorm:"not null;index:node_closure_down,priority:2;index:node_closure_up,priority:2;check:node_closure_depth,(depth = 0 AND ancestor_id = descendant_id) OR (depth > 0 AND ancestor_id <> descendant_id)"`
+	AncestorID   string `gorm:"size:128;not null;primaryKey;index:v2_node_closure_down,priority:1;index:v2_node_closure_up,priority:3"`
+	DescendantID string `gorm:"size:128;not null;primaryKey;index:v2_node_closure_down,priority:3;index:v2_node_closure_up,priority:1"`
+	Depth        int    `gorm:"not null;index:v2_node_closure_down,priority:2;index:v2_node_closure_up,priority:2;check:v2_node_closure_depth,(depth = 0 AND ancestor_id = descendant_id) OR (depth > 0 AND ancestor_id <> descendant_id)"`
 }
-
-func (NodeClosure) TableName() string { return "node_closure" }

@@ -4,7 +4,7 @@ package models
 // transcripts never enter this table. A call can produce several inputs.
 type ConversationVoiceCall struct {
 	ID             string `gorm:"size:36;primaryKey"`
-	WorkspaceID    string `gorm:"size:128;not null"`
+	Namespace      string `gorm:"size:128;not null"`
 	ConversationID string `gorm:"size:128;not null;index"`
 	UserID         string `gorm:"size:128;not null"`
 	DeviceID       string `gorm:"size:128;not null"`

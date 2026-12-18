@@ -12,13 +12,13 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
-const conversationFields = "conversations.*,linked.issue_id,linked.status AS issue_status"
+const conversationFields = "v2_conversations.*,v2_conversations.namespace AS workspace_id,linked.issue_id,linked.status AS issue_status"
 
 // Workspace members can read every conversation. Participation is checked separately for writes.
 func conversationQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Conversation{}).Select(conversationFields).
-		Where("conversations.workspace_id=?", workspace.ID(ctx)).
-		Joins("LEFT JOIN issues linked ON linked.conversation_id=conversations.id AND linked.workspace_id=conversations.workspace_id AND linked.deleted_at IS NULL")
+		Where("v2_conversations.namespace=?", workspace.ID(ctx)).
+		Joins("LEFT JOIN v2_issues linked ON linked.conversation_id=v2_conversations.id AND linked.namespace=v2_conversations.namespace AND linked.deleted_at IS NULL")
 }
 
 func pendingMessageTargets(db *gorm.DB, conversation string) *gorm.DB {
@@ -40,9 +40,9 @@ type messageRow struct {
 
 func messageQuery(ctx context.Context, db *gorm.DB, conversation string) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Message{}).Where("conversation_id=?", conversation).
-		Select(`messages.*,CASE WHEN author_role='agent' THEN (SELECT name FROM agent_versions WHERE id=messages.author_agent_version_id)
- WHEN author_role='child_conversation' THEN (SELECT title FROM conversations WHERE id=messages.author_conversation_id)
- ELSE (SELECT name FROM users WHERE id=messages.author_user_id) END AS author_name`)
+		Select(`v2_messages.*,CASE WHEN author_role='agent' THEN (SELECT name FROM v2_agent_versions WHERE id=v2_messages.author_agent_version_id)
+ WHEN author_role='child_conversation' THEN (SELECT title FROM v2_conversations WHERE id=v2_messages.author_conversation_id)
+ ELSE (SELECT name FROM v2_users WHERE id=v2_messages.author_user_id) END AS author_name`)
 }
 
 func optionalID(id string) *string {
@@ -61,7 +61,7 @@ func valueOrZero[T any](p *T) T {
 }
 
 func (row messageRow) view() (sdk.Message, error) {
-	m := sdk.Message{Source: row.Source, VoiceCallID: valueOrZero(row.VoiceCallID), VoiceItemID: valueOrZero(row.VoiceItemID), WorkspaceID: row.WorkspaceID, ID: row.ID, ConversationID: row.ConversationID, Seq: row.Seq, AuthorRole: row.AuthorRole,
+	m := sdk.Message{Source: row.Source, VoiceCallID: valueOrZero(row.VoiceCallID), VoiceItemID: valueOrZero(row.VoiceItemID), WorkspaceID: row.Namespace, ID: row.ID, ConversationID: row.ConversationID, Seq: row.Seq, AuthorRole: row.AuthorRole,
 		AuthorName: row.AuthorName, AuthorAgentID: valueOrZero(row.AuthorAgentID), AuthorUserID: valueOrZero(row.AuthorUserID),
 		AuthorAgentVersionID: valueOrZero(row.AuthorAgentVersionID), AuthorConversationID: valueOrZero(row.AuthorConversationID),
 		AuthorRoundSeq: valueOrZero(row.AuthorRoundSeq), ReplyToMessageID: valueOrZero(row.ReplyToMessageID),
