@@ -24,13 +24,13 @@
 
 [平台设计](../platform/)说明视图和会话的职责、数据关系与规则。在应用内可从「设置 → 平台 → 设计文档」打开。
 
-[对话协作](conversations.md#模式与嵌套) 说明专注模式和并发模式、子会话及结果回传。
+[对话协作](conversations.md#模式与嵌套) 说明专注模式和发散模式、子会话及结果回传。
 
 文件交互采用两个方向：用户在 Server 上传输入供 AI 读取，AI 通过 `context attachment upload` 上传输出供用户在 Server 查看和下载。
 
 [Conversation 接口与命名](conversations.md) 说明统一的 `/apis/agentuse.net/v1/namespaces/{namespace}/conversations`、SDK 方法、响应字段以及 Client 唯一的 `session_id`。
 
-[对话文件与消息附件](conversation-files.md) 说明文件管理器弹层、user_input/ 路径和逐条消息的附件选择；并发模式右侧显示子会话列表。
+[对话文件与消息附件](conversation-files.md) 说明文件管理器弹层、user_input/ 路径和逐条消息的附件选择；发散模式右侧显示子会话列表。
 
 共享对话按 Client 实际 session 增量补齐历史。接口使用场景、accepted 边界与多 Agent 示例见 [Client 共享历史补齐](conversations.md#client-共享历史补齐)。
 

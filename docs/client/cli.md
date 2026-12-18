@@ -324,7 +324,7 @@ agentuse conversation cancel CONVERSATION_ID RUN_ID
 
 ## 对话协作
 
-Server 创建 conversation 时指定 `mode=single`（默认）或 `collaborative`。专注模式在当前会话中直接执行任务，并发模式负责拆分子会话、协调和汇总；子会话固定 single，最多两层。Agent 无需 Server 地址、令牌或父会话 ID，直接使用执行环境中的 `context`：
+Server 创建 conversation 时指定 `mode=single`（默认）或 `collaborative`。专注模式在当前会话中直接执行任务，发散模式负责拆分子会话、协调和汇总；子会话固定 single，最多两层。Agent 无需 Server 地址、令牌或父会话 ID，直接使用执行环境中的 `context`：
 
 ```bash
 context conversation plan get

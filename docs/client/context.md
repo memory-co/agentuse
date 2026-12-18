@@ -218,7 +218,7 @@ context port close "$PORT_ID"
 
 `--ttl` 單位爲分鐘，默認 60，可設爲 1 至 1440。返回值的 `id` 用於關閉，`device_path` 是交給用戶的設備詳情頁路徑。`online` 爲真時，用戶可以點「打開預覽」取得瀏覽器授權。Run 結束後，預覽仍可用至到期或主動關閉。服務本身需要保持運行。
 
-在並發模式中，父會話的協調者用 `context port list` 可看到自己建立的直接子會話開啓的預覽，可按 `id` 跨設備關閉。開啓只限執行所在設備，設備登記人須與會話所有者一致。不能指定其他用戶、設備或會話。從外部用 `agentuse context --path CONTEXT_JSON --run RUN_UUID port list` 調試時也使用該 Run 身份，記錄爲 AI 操作。人工配置請使用設備頁。
+在發散模式中，父會話的協調者用 `context port list` 可看到自己建立的直接子會話開啓的預覽，可按 `id` 跨設備關閉。開啓只限執行所在設備，設備登記人須與會話所有者一致。不能指定其他用戶、設備或會話。從外部用 `agentuse context --path CONTEXT_JSON --run RUN_UUID port list` 調試時也使用該 Run 身份，記錄爲 AI 操作。人工配置請使用設備頁。
 
 ## 資料頁面
 
