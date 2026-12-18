@@ -15,6 +15,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service/agent"
 	"github.com/memory-co/agentuse/server/internal/service/item"
+	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
@@ -38,7 +39,7 @@ func resourceError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, database.ErrNotFound), errors.Is(err, gorm.ErrRecordNotFound):
 		code = 404
-	case errors.Is(err, database.ErrResourceConflict), errors.Is(err, agent.ErrConflict), errors.Is(err, item.ErrConflict), errors.Is(err, gorm.ErrDuplicatedKey):
+	case errors.Is(err, operation.ErrConflict), errors.Is(err, operation.ErrState), errors.Is(err, database.ErrResourceConflict), errors.Is(err, agent.ErrConflict), errors.Is(err, item.ErrConflict), errors.Is(err, gorm.ErrDuplicatedKey):
 		code = 409
 	case errors.Is(err, item.ErrItemOwner), errors.Is(err, permission.ErrForbidden):
 		code = 403
@@ -135,6 +136,10 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 	d, known := kube.Lookup(plural)
 	if ns != "" {
 		r = r.WithContext(workspace.WithID(r.Context(), ns))
+		if plural == "cloudprofiles" {
+			s.auth(func(w http.ResponseWriter, r *http.Request) { s.nodeProfiles(w, r, name, action) })(w, r)
+			return
+		}
 		if plural == "metrics" && action == "" && (name == "query" || name == "query_range") {
 			s.auth(s.metricQuery)(w, r)
 			return
@@ -149,6 +154,17 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	typed := strings.Contains(r.Header.Get("Accept"), "application/vnd.agentuse.dto+json")
+	if ns != "" && plural == "nodes" && resourceCredential(r) {
+		s.agentNodeRequest(w, r, d, name, action)
+		return
+	}
+	if ns != "" && plural == "nodes" && action != "" {
+		s.auth(func(w http.ResponseWriter, r *http.Request) { s.nodeAction(w, r, name, action) })(w, r)
+		return
+	}
+	if plural == "nodes" {
+		typed = false
+	}
 	if ns != "" && (plural == "runs" && action != "" || plural == "devices" && (action == "status" || action == "harnesses")) {
 		s.auth(func(w http.ResponseWriter, r *http.Request) { s.cloudAction(w, r, d, name, action) })(w, r)
 		return

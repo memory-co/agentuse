@@ -126,6 +126,7 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	m := protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:" + uuid.NewString(), FreeSessions: cap(d.cfg.RunService.slots) - len(d.cfg.RunService.slots), Harnesses: d.harnesses, ManagedHarnesses: d.managedHarnesses, ActiveStreams: []protocol.StreamRef{}}
 	d.attachProbeUpdatesLocked(&m)
 	d.mu.Unlock()
+	m.NodeDrivers = nodeDrivers()
 	m.ClientVersion = version.Version
 	m.ClientUpgrade = d.cfg.RunService.Upgrade != nil
 	m.ManagedPorts = d.proxyPath != ""
@@ -361,6 +362,9 @@ func (d *endpointConnection) session(ctx context.Context) error {
 			}
 		case protocol.TypeAnswer, protocol.TypeCancel:
 			go d.control(d.cfg.RunService.localCtx, m.Type, *m.Control)
+		case protocol.TypeNode:
+			workers.Add(1)
+			go func() { defer workers.Done(); d.nodeCommand(runCtx, m) }()
 		case protocol.TypeDevicePorts:
 			if ports != nil {
 				// Only the most recent full snapshot matters. Never block event delivery on Proxy.

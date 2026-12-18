@@ -54,6 +54,23 @@ current-context: test
 		}
 		return strings.TrimSpace(string(out))
 	}
+	const nodeManifest = `apiVersion: agentuse.net/v1
+kind: Node
+metadata:
+  name: worker
+spec:
+  type: vm
+  provider: manual
+  ports:
+    - name: http
+      containerPort: 8080
+`
+	run(nodeManifest, "apply", "-f", "-")
+	run(strings.Replace(nodeManifest, "8080", "9090", 1), "apply", "-f", "-")
+	if got := run("", "get", "nodes.agentuse.net", "worker", "-o", "jsonpath={.spec.ports[0].containerPort}"); got != "9090" {
+		t.Fatal(got)
+	}
+	run("", "delete", "nodes.agentuse.net", "worker", "--wait=false")
 	const pageManifest = `apiVersion: agentuse.net/v1
 kind: Page
 metadata:

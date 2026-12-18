@@ -20,6 +20,8 @@ const (
 	TypeAccess                 = "access"
 	TypeCredential             = "credential"
 	TypeHeartbeat              = "heartbeat"
+	TypeNode                   = "node"
+	TypeNodeResult             = "node_result"
 	TypeDevicePorts            = "device_ports"
 	CapabilityDevicePorts      = "device-ports-v1"
 	MaxDevicePorts             = 32
@@ -57,7 +59,9 @@ type Harness struct {
 // Message is a flat WebSocket envelope. The pointers are typed in-memory views,
 // not additional wire envelopes or independent delivery identities.
 type Message struct {
-	Voice *Voice `json:"voice,omitempty"`
+	NodeDrivers []string        `json:"nodeDrivers,omitempty"`
+	NodePayload json.RawMessage `json:"nodePayload,omitempty"`
+	Voice       *Voice          `json:"voice,omitempty"`
 	// Send changed catalogs and every successful quota probe. Omission preserves the last report.
 	ModelUpdates     map[string]sdk.RuntimeModels `json:"model_updates,omitempty"`
 	UsageUpdates     map[string]sdk.HarnessUsage  `json:"usage_updates,omitempty"`
@@ -140,6 +144,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	case TypeVoice:
 		if m.Voice == nil || len(m.ID) > 128 || len(m.Voice.Audio) > VoiceBytes {
 			return fmt.Errorf("invalid voice frame")
+		}
+	case TypeNode, TypeNodeResult:
+		if !strings.HasPrefix(m.ID, "n:") || len(m.ID) > 64 || len(m.NodePayload) > 256<<10 || len(m.Error) > 1024 {
+			return fmt.Errorf("invalid node message")
 		}
 	case TypeCredential:
 		if m.Operation != "renew" {

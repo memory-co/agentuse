@@ -34,6 +34,7 @@ func (r Resource) Has(verb string) bool { return strings.Contains(" "+r.Verbs+" 
 var Resources = []Resource{
 	{"namespaces", "Namespace", "ns", "get list create update patch", []string{"DisplayName", "Role"}},
 	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Access", "Version"}},
+	{"nodes", "Node", "aun", "get list create update patch delete", []string{"Type", "Provider", "Phase"}},
 	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Access", "SN"}},
 	{"pages", "Page", "pg", "get list create update patch delete", []string{"Title", "Version", "Published"}},
 	{"assets", "Asset", "ast", "get list update patch delete", []string{"DisplayName", "Type", "Version"}},
@@ -48,6 +49,20 @@ var Resources = []Resource{
 // Discovery advertises a subresource separately from the parent resource.
 // Nested operations accepting another identifier remain documented in the application API.
 var subresources = []struct{ path, kind, verbs string }{
+	{"nodes/access", "Node", "get update"},
+	{"nodes/connections", "Node", "get create"},
+	{"nodes/ancestors", "Node", "get"},
+	{"nodes/status", "Node", "get"},
+	{"nodes/containers", "Node", "get"},
+	{"nodes/components", "Node", "get"},
+	{"nodes/events", "Node", "get"},
+	{"nodes/ports", "Node", "get"},
+	{"nodes/logs", "Node", "get"},
+	{"nodes/harnesses", "Node", "get"},
+	{"nodes/start", "Node", "create"},
+	{"nodes/stop", "Node", "create"},
+	{"nodes/restart", "Node", "create"},
+	{"nodes/renew", "Node", "create"},
 	{"pages/render", "PageRender", "create get"},
 	{"agents/access", "ResourceAccess", "get update"},
 	{"devices/access", "ResourceAccess", "get update"},

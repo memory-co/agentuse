@@ -59,6 +59,11 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		return nil
 	}
 	switch d.Plural {
+	case "nodes":
+		rows, err = s.nodeRows(r, d, name)
+		if err != nil {
+			return nil, err
+		}
 	case "namespaces":
 		ns = ""
 		spaces, err := s.service.WorkspaceService.List(ctx, u.ID)
@@ -283,7 +288,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			o.Managed = v.AccessRole == "owner"
 		}
 	}
-	if d.Plural == "agents" || d.Plural == "devices" || d.Plural == "assets" || d.Plural == "pages" || d.Plural == "deviceports" {
+	if d.Plural == "nodes" || d.Plural == "agents" || d.Plural == "devices" || d.Plural == "assets" || d.Plural == "pages" || d.Plural == "deviceports" {
 		ids := make([]string, 0, len(rows))
 		for i := range rows {
 			if rows[i].Managed {

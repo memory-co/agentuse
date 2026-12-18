@@ -13,6 +13,7 @@ import (
 
 	jsonpatch "github.com/evanphx/json-patch/v5"
 
+	rt "github.com/memory-co/agentuse/internal/noderuntime"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/controller/kube"
@@ -134,6 +135,14 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 				return
 			}
 			switch d.Plural {
+			case "nodes":
+				op, e := s.service.NodeService.Action(ctx, u, name, id, "delete", r.Header.Get("Idempotency-Key"), nil)
+				if e != nil {
+					resourceError(w, e)
+					return
+				}
+				writeJSON(w, 202, kube.Map{"kind": "Status", "apiVersion": "v1", "code": 202, "status": "Success", "details": kube.Map{"name": name, "uid": id}, "message": op})
+				return
 			case "agents":
 				err = s.service.AgentService.DeleteAgent(ctx, u, id)
 			case "devices":
@@ -169,6 +178,10 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 	o, err := mergeResource(r, current)
 	if err != nil {
 		resourceError(w, err)
+		return
+	}
+	if len(o.Meta.OwnerReferences) > 0 && (d.Kind != "Node" || !sameJSON(o.Meta.OwnerReferences, current.Meta.OwnerReferences)) {
+		kube.Error(w, 422, "ownerReferences are derived")
 		return
 	}
 	if o.Kind != d.Kind || o.APIVersion != d.Version() {
@@ -228,7 +241,7 @@ func sameJSON(a, b any) bool {
 // Access is part of the resource write but independent of configuration versions.
 // ACL-only changes must also work while the pinned device is unavailable.
 func (s *Server) saveWithAccess(r *http.Request, d kube.Resource, o, old kube.Object, meta *database.ResourceWrite) error {
-	if d.Plural != permission.Agent && d.Plural != permission.Device && d.Plural != permission.Asset && d.Plural != permission.Page && d.Plural != permission.Port {
+	if d.Plural != permission.Node && d.Plural != permission.Agent && d.Plural != permission.Device && d.Plural != permission.Asset && d.Plural != permission.Page && d.Plural != permission.Port {
 		return s.saveResource(r, o, old, meta)
 	}
 	raw, hasAccess := o.Spec["access"]
@@ -273,6 +286,12 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 	ctx, u := r.Context(), currentUser(r)
 	id := old.Meta.UID
 	switch o.Kind {
+	case "Node":
+		var spec rt.Spec
+		if err := decodeSpec(o.Spec, &spec); err != nil {
+			return err
+		}
+		return s.service.NodeService.Save(ctx, u, id, spec, meta, r.Header.Get("Idempotency-Key"))
 	case "Page":
 		var spec struct {
 			Title, Source string

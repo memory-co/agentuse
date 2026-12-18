@@ -1,0 +1,107 @@
+package node
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/memory-co/agentuse/internal/workspace"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
+)
+
+// Project current Device observations without duplicating credentials or
+// requiring a second write for every heartbeat.
+func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node) (map[string]map[string]any, error) {
+	out := map[string]map[string]any{}
+	var ids []string
+	for _, n := range nodes {
+		v := map[string]any{"phase": n.Phase, "generation": n.Generation, "observedGeneration": n.ObservedGeneration, "runtimeRevision": n.RuntimeRevision, "ports": n.Ports, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
+		if resource(n).Manage(u) {
+			ids = append(ids, n.ID)
+			v["operationID"] = state(n).OperationID
+			v["owner"] = n.Owner
+			if n.ExternalIdentity != nil {
+				v["externalIdentity"] = json.RawMessage(*n.ExternalIdentity)
+			}
+			if n.Management == "managed" {
+				v["bindings"] = state(n).Report.Ports
+				v["externalID"] = state(n).Report.ExternalID
+			}
+		}
+		for k, j := range map[string]*models.JSON{"components": n.Components, "containers": n.Containers, "conditions": n.Conditions} {
+			if j != nil {
+				var x []any
+				if err := json.Unmarshal([]byte(*j), &x); err != nil {
+					return nil, err
+				}
+				if x != nil {
+					v[k] = x
+				}
+			}
+		}
+		out[n.ID] = v
+	}
+	db := s.DB.Connection().WithContext(ctx)
+	ns := workspace.ID(ctx)
+	for len(ids) > 0 {
+		take := min(300, len(ids))
+		var devices []models.Device
+		if err := db.Select("id,node_id,status,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("workspace_id=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
+			return nil, err
+		}
+		ids = ids[take:]
+		refs := map[string]string{}
+		var dids []string
+		for _, d := range devices {
+			v := out[*d.NodeID]
+			dids = append(dids, d.ID)
+			refs[d.ID] = *d.NodeID
+			v["connections"] = append(v["connections"].([]any), map[string]any{"deviceID": d.ID, "connected": d.Status == sdk.DeviceOnline, "lastSeenAt": d.LastSeenAt})
+			v["components"] = append(v["components"].([]any), map[string]any{"kind": "client", "deviceID": d.ID, "version": d.ClientVersion, "running": d.Status == sdk.DeviceOnline, "source": "heartbeat"})
+			if d.Status == sdk.DeviceOnline && v["phase"] == "Unknown" {
+				v["phase"] = "Running"
+			}
+			v["hostname"], v["sn"], v["publicIPv4"], v["publicIPv6"] = d.Hostname, d.SN, d.PublicIPv4, d.PublicIPv6
+			if json.Valid([]byte(d.LocalIP)) {
+				v["localIP"] = json.RawMessage(d.LocalIP)
+			}
+			if d.Metrics != nil && json.Valid([]byte(*d.Metrics)) {
+				v["metrics"] = json.RawMessage(*d.Metrics)
+			}
+		}
+		if len(dids) == 0 {
+			continue
+		}
+		var caps []models.DeviceCapability
+		if err := db.Where("workspace_id=? AND device_id IN ?", ns, dids).Find(&caps).Error; err != nil {
+			return nil, err
+		}
+		for _, c := range caps {
+			if c.Capability == "node-docker" || c.Capability == "node-podman" {
+				out[refs[c.DeviceID]]["capabilities"].(map[string]bool)[c.Capability[5:]] = true
+			}
+		}
+		var hs []models.DeviceHarness
+		if err := db.Select("device_id,harness,available").Where("workspace_id=? AND device_id IN ?", ns, dids).Order("device_id,harness").Find(&hs).Error; err != nil {
+			return nil, err
+		}
+		for _, h := range hs {
+			v := out[refs[h.DeviceID]]
+			v["harnesses"] = append(v["harnesses"].([]any), map[string]any{"deviceID": h.DeviceID, "name": h.Harness, "available": h.Available != 0})
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) Connected(ctx context.Context, n models.Node, id string) error {
+	var count int64
+	err := s.DB.Connection().WithContext(ctx).Model(&models.Device{}).Where("workspace_id=? AND id=? AND node_id=?", workspace.ID(ctx), id, n.ID).Count(&count).Error
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return database.ErrNotFound
+	}
+	return nil
+}

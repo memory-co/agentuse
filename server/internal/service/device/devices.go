@@ -256,6 +256,13 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 		return err
 	}
 	*d = device
+	var bound int64
+	if err := tx.Model(&models.Device{}).Where("workspace_id=? AND id=? AND node_id IS NOT NULL", workspace.ID(ctx), d.ID).Count(&bound).Error; err != nil {
+		return err
+	}
+	if bound > 0 {
+		return fmt.Errorf("detach the device from its node before deleting it")
+	}
 	if err := s.clearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 # Cloud-native control plane
 
-> The proposed namespaced [Node](../nodeService/readme.en.md) and [Ingress](../ingressService/readme.en.md) resources use `nodes.agentuse.net` and `ingresses.agentuse.net`. They will derive read-only `metadata.ownerReferences` from business relationships, pinning each identity by `metadata.uid`. Node management mode and placement use `spec.management` and `spec.parentRef` respectively. The API below covers the current release.
+> [Node](../nodeService/readme.en.md) is a namespaced resource. Use `kubectl get nodes.agentuse.net -n default` to distinguish it from Kubernetes core Nodes. Placement uses `spec.parentRef`. Cascade ownership is projected as a read-only, UID-pinned `metadata.ownerReferences` entry. [Ingress](../ingressService/readme.en.md) remains a separate design.
 
 Point kubectl directly at AgentUse Server. The browser and CLI operate on the same records. This works without a Kubernetes cluster, CRDs, etcd or a separate gateway.
 

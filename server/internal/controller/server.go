@@ -104,6 +104,12 @@ func New(st *service.Service, cfg Config) *Server {
 	}
 	if transport, ok := s.cfg.ClientHandler.(*hub.Hub); ok {
 		transport.PortsEnabled = s.cfg.Proxy != nil
+		if st != nil && st.NodeService != nil {
+			st.NodeService.Driver = transport
+		}
+	}
+	if st != nil && st.NodeService != nil {
+		st.NodeService.Run()
 	}
 	s.routes()
 	return s

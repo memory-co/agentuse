@@ -114,3 +114,13 @@ export function saveDownload(blob: Blob, filename: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// Kubernetes-style resource operations may return either a resource, Status,
+// or an empty acknowledgement. Refetch the object after the write.
+export async function writeResource(path: string, method: 'POST' | 'DELETE', body?: unknown) {
+  const response = await fetch(workspaceAPIPath(path), {
+    method, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  await checkResponse(response, path);
+}

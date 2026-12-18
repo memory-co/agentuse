@@ -27,6 +27,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/inbox"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
+	"github.com/memory-co/agentuse/server/internal/service/node"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/page"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
@@ -38,6 +39,7 @@ import (
 )
 
 type Service struct {
+	NodeService         *node.Service
 	OperationService    *operation.Service
 	ExportService       *export.Service
 	PermissionService   *permission.Service
@@ -96,6 +98,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
+	s.NodeService = &node.Service{DB: db, Devices: s.DeviceService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
@@ -136,6 +139,7 @@ func Open(path string) (*Service, error) {
 	return New(db), nil
 }
 func (s *Service) Close() error {
+	s.NodeService.Close()
 	s.ExportService.Close()
 	s.AssetService.Engine.Close()
 	s.MetricService.Close()

@@ -36,6 +36,8 @@ type Hub struct {
 	authenticating chan struct{}
 }
 type deviceConn struct {
+	nodeRequests     sync.Map
+	nodeDrivers      []string
 	voiceCalls       sync.Map     // server-generated ID -> *VoiceCall
 	voiceHarnesses   atomic.Value // []protocol.Harness
 	disconnected     <-chan struct{}
@@ -160,6 +162,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.d.ClientVersion = first.ClientVersion
+	c.nodeDrivers = first.NodeDrivers
 	c.canUpgrade = first.ClientUpgrade
 	c.selectionPending.Store(first.ManagedHarnesses && h.service.HarnessService.Files != nil)
 	channel.Limit = securews.MaxMessage
@@ -216,6 +219,11 @@ func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot proto
 	caps := []string{protocol.ExecutionProtocol, "conversation-attachments-v1"}
 	if c.canUpgrade {
 		caps = append(caps, protocol.CapabilityClientUpgrade)
+	}
+	for _, driver := range snapshot.NodeDrivers {
+		if driver == "docker" || driver == "podman" {
+			caps = append(caps, "node-"+driver)
+		}
 	}
 	if snapshot.ManagedPorts {
 		caps = append(caps, protocol.CapabilityDevicePorts)
@@ -304,6 +312,11 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 			}
 		case m := <-incoming:
 			switch m.Type {
+			case protocol.TypeNodeResult:
+				if waiter, ok := c.nodeRequests.LoadAndDelete(m.ID); ok {
+					waiter.(chan protocol.Message) <- m
+				}
+				continue
 			case protocol.TypeVoice:
 				h.deliverVoice(ctx, c, m)
 				continue

@@ -20,6 +20,7 @@ import (
 )
 
 const (
+	Node          = "nodes"
 	Agent         = "agents"
 	Device        = "devices"
 	DeviceHarness = "deviceharnesses"
@@ -55,13 +56,15 @@ func (r Resource) Manage(u sdk.User) bool {
 
 func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id string) (Resource, error) {
 	r := Resource{Kind: kind, ID: id}
-	q := db.WithContext(ctx).Where("workspace_id=?", workspace.ID(ctx))
+	q := db.WithContext(ctx).Where(scopeColumn(kind)+"=?", workspace.ID(ctx))
 	if kind == Page {
 		q = q.Where("name=?", id)
 	} else {
 		q = q.Where("id=?", id)
 	}
 	switch kind {
+	case Node:
+		q = q.Model(&models.Node{}).Select("owner")
 	case Agent:
 		q = q.Model(&models.Agent{}).Select("user_id").Where("deleted_at IS NULL")
 	case Device:

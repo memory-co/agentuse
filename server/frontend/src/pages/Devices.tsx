@@ -1,3 +1,4 @@
+import { Nodes } from './Nodes';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUpCircle, LockKeyhole, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { CliIcon } from '@/components/CliIcon';
@@ -102,7 +103,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
         ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')],
       ]) },
     ]}
-    actions={<><SharedPorts names={people.names} /><Dialog open={adding} onOpenChange={open => {
+    actions={<><Nodes user={me.id} /><SharedPorts names={people.names} /><Dialog open={adding} onOpenChange={open => {
       if (add.isPending) return;
       if (open) {
         setName('');

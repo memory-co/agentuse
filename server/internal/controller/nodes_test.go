@@ -1,0 +1,155 @@
+package controller
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	rt "github.com/memory-co/agentuse/internal/noderuntime"
+	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/securews"
+	"os"
+	"testing"
+	"time"
+
+	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/controller/kube"
+)
+
+func TestNodeAPI(t *testing.T) {
+	f := attachmentEnv(t, 1<<20, 2<<20)
+	root := kube.Prefix + "/namespaces/default/nodes"
+	create := func(name, parent string) kube.Object {
+		t.Helper()
+		body := fmt.Sprintf(`{"apiVersion":"agentuse.net/v1","kind":"Node","metadata":{"name":"%s"},"spec":{"type":"vm","provider":"manual","parentRef":"%s"}}`, name, parent)
+		var result kube.Map
+		if code := f.e.req(f.token, "POST", root, body, &result).StatusCode; code != 201 {
+			t.Fatalf("create %d %v", code, result)
+		}
+		var n kube.Object
+		if f.e.req(f.token, "GET", root+"/"+name, nil, &n).StatusCode != 200 || n.Meta.UID == "" || n.Meta.Name != name {
+			t.Fatal(n)
+		}
+		return n
+	}
+	n := create("worker-01", "")
+	create("worker-02", "worker-01")
+	create("worker-03", "worker-02")
+	for query, want := range map[string]string{"?parentRef=worker-01": "worker-02", "?ancestorRef=worker-01&depth=2": "worker-03", "?ancestorRef=worker-01&maxDepth=1": "worker-02"} {
+		var result struct{ Items []kube.Object }
+		if f.e.req(f.token, "GET", root+query, nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Meta.Name != want {
+			t.Fatal(query, result)
+		}
+	}
+	path := root + "/worker-01"
+	var ancestors []kube.Map
+	if f.e.req(f.token, "GET", root+"/worker-03/ancestors", nil, &ancestors).StatusCode != 200 || len(ancestors) != 2 || ancestors[0]["uid"] != n.Meta.UID {
+		t.Fatal(ancestors)
+	}
+	if got := f.e.code(f.token, "DELETE", path, nil); got != 409 {
+		t.Fatal("restricted delete", got)
+	}
+	_, other := f.e.user("bob", sdk.RoleUser)
+	if f.e.code(other, "GET", path, nil) != 404 {
+		t.Fatal("private node exposed")
+	}
+	if code := f.e.code(f.token, "POST", path+"/connections", kube.Map{"deviceID": f.d.ID}); code != 204 {
+		t.Fatal("attach", code)
+	}
+	var connections []kube.Map
+	if f.e.req(f.token, "GET", path+"/connections", nil, &connections).StatusCode != 200 || len(connections) != 1 || connections[0]["deviceID"] != f.d.ID {
+		t.Fatal(connections)
+	}
+	var events []kube.Map
+	if f.e.req(f.token, "GET", path+"/events", nil, &events).StatusCode != 200 || len(events) != 2 || events[0]["actorType"] != "user" {
+		t.Fatal(events)
+	}
+	if code := f.e.code(f.token, "DELETE", path+"/connections/"+f.d.ID, nil); code != 204 {
+		t.Fatal("detach", code)
+	}
+	var patched kube.Map
+	if code := f.e.req(f.token, "PATCH", path, `{"spec":{"ports":[{"name":"web","containerPort":80}]}}`, &patched, "Content-Type", "application/merge-patch+json").StatusCode; code != 200 {
+		t.Fatal("patch", code, patched)
+	}
+	if got := f.e.code(f.token, "POST", path+"/start", nil); got < 400 {
+		t.Fatal("observed node started")
+	}
+}
+func TestNodeSync(t *testing.T) {
+	f := attachmentEnv(t, 1<<20, 2<<20)
+	root := kube.Prefix + "/namespaces/default/"
+	t.Setenv("AGENTUSE_NODE_CLOUD_PROFILES", fmt.Sprintf(`[{"owner":"%s","namespace":"default","provider":"aws","account":"a","region":"us-east-1","name":"test","credentialRef":"private"}]`, f.u.ID))
+	driver := t.TempDir() + "/driver"
+	if err := os.WriteFile(driver, []byte("#!/bin/sh\ncat >/dev/null\necho '[{\"id\":\"i-1\",\"scope\":\"us-east-1\",\"phase\":\"Running\"}]'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGENTUSE_NODE_CLOUD_DRIVER", driver)
+	for range 2 {
+		var reply kube.Map
+		if code := f.e.req(f.token, "POST", root+"cloudprofiles/test/sync", nil, &reply).StatusCode; code != 200 {
+			t.Fatal(code, reply)
+		}
+	}
+	var result struct{ Items []kube.Object }
+	if f.e.req(f.token, "GET", root+"nodes", nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Status["phase"] != "Running" {
+		t.Fatal(result)
+	}
+}
+
+func TestNodeTransport(t *testing.T) {
+	f := attachmentEnv(t, 1<<20, 2<<20)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	channel, _, err := securews.Authenticate(ctx, f.e.ts.URL, f.credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer channel.WS.CloseNow()
+	send := func(m protocol.Message) {
+		t.Helper()
+		if err := channel.Write(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() protocol.Message {
+		t.Helper()
+		var m protocol.Message
+		if err := channel.Read(ctx, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	send(protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:first", NodeDrivers: []string{"docker"}})
+	if ack := read(); ack.Status != protocol.AckOK {
+		t.Fatal(ack)
+	}
+	root := kube.Prefix + "/namespaces/default/nodes"
+	post := func(name string, spec kube.Map) {
+		t.Helper()
+		var result kube.Map
+		if code := f.e.req(f.token, "POST", root, kube.Map{"apiVersion": kube.Version, "kind": "Node", "metadata": kube.Map{"name": name}, "spec": spec}, &result).StatusCode; code != 201 {
+			t.Fatal(code, result)
+		}
+	}
+	post("host", kube.Map{"provider": "manual", "type": "physical"})
+	if got := f.e.code(f.token, "POST", root+"/host/connections", kube.Map{"deviceID": f.d.ID}); got != 204 {
+		t.Fatal(got)
+	}
+	post("child", kube.Map{"type": "container", "provider": "docker", "management": "managed", "parentRef": "host", "containers": []kube.Map{{"name": "app", "image": "busybox"}}})
+	m := read()
+	var cmd rt.Command
+	if m.Type != protocol.TypeNode || json.Unmarshal(m.NodePayload, &cmd) != nil || cmd.Action != "start" || cmd.Revision != 1 {
+		t.Fatal(m, cmd)
+	}
+	send(protocol.Message{Type: protocol.TypeNodeResult, ID: m.ID, NodePayload: json.RawMessage(`{"phase":"Running"}`)})
+	for ctx.Err() == nil {
+		var status kube.Map
+		if f.e.req(f.token, "GET", root+"/child/status", nil, &status).StatusCode != 200 {
+			t.Fatal(status)
+		}
+		if status["phase"] == "Running" {
+			return
+		}
+		time.Sleep(time.Millisecond * 20)
+	}
+	t.Fatal(ctx.Err())
+}

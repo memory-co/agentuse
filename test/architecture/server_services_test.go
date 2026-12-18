@@ -43,6 +43,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		}
 	}
 	owners := map[string]string{
+		"nodes": "node", "node_closure": "node",
 		"operations":           "operation",
 		"resource_permissions": "permission",
 		"pages":                "page", "page_assets": "page", "page_publications": "page", "metric_series": "metric", "metric_samples": "metric",
@@ -62,6 +63,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
+		"Node": "nodes", "NodeClosure": "node_closure",
 		"Operation":          "operations",
 		"ResourcePermission": "resource_permissions",
 		"Page":               "pages", "PageAsset": "page_assets", "PagePublication": "page_publications", "MetricSeries": "metric_series", "MetricSample": "metric_samples",
@@ -203,6 +205,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
+		"node":      {"permission": true, "operation": true, "setting": true},
 		"operation": {},
 		"export":    {"file": true}, "permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
 		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},

@@ -12,13 +12,14 @@ import (
 )
 
 type Metadata struct {
-	Name        string            `json:"name"`
-	Namespace   string            `json:"namespace,omitempty"`
-	UID         string            `json:"uid,omitempty"`
-	Created     string            `json:"creationTimestamp,omitempty"`
-	Version     string            `json:"resourceVersion,omitempty"`
-	Labels      map[string]string `json:"labels,omitempty"`
-	Annotations map[string]string `json:"annotations,omitempty"`
+	OwnerReferences []Map             `json:"ownerReferences,omitempty"`
+	Name            string            `json:"name"`
+	Namespace       string            `json:"namespace,omitempty"`
+	UID             string            `json:"uid,omitempty"`
+	Created         string            `json:"creationTimestamp,omitempty"`
+	Version         string            `json:"resourceVersion,omitempty"`
+	Labels          map[string]string `json:"labels,omitempty"`
+	Annotations     map[string]string `json:"annotations,omitempty"`
 }
 type Object struct {
 	APIVersion string   `json:"apiVersion"`

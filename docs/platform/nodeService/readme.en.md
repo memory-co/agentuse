@@ -4,7 +4,30 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-> **Implementation status**　[Go models](../../../server/internal/database/models/nodes.go) and the [database migration](../../../server/internal/database/0013_operations.go) are implemented. The Node API, scheduling, cloud sync and ingress integration below are proposed. The [device service](../deviceService/readme.en.md) and [device port proxy](../agentuse-proxy/readme.en.md) remain in use.
+The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [device service](../deviceService/readme.en.md) retains certificate verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+
+### Start with one host
+
+1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
+2. In Devices → Nodes create `worker-01` in observed mode. Link your enrolled device. For cloud VMs sync first and link the imported record to avoid a duplicate. The API is `POST /nodes/worker-01/connections` with `{"deviceID":"dev_…"}` using the original enrollment ID.
+3. Create a child and review its image and ports, or save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
+4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
+
+Server denies execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` only if you trust running agents to create temporary workloads on their own linked execution device. Tickets can POST a managed child or start, stop, restart and renew a workload created by the executing conversation or its coordinator on that device. They cannot manage grants, profiles, device links or delete nodes.
+
+### Cloud profiles
+
+Set `AGENTUSE_NODE_CLOUD_DRIVER` on Server to the absolute path of [provider.py](../../../deploy/node/provider.py). Preserve executable permissions. Install Python 3 and the required `aliyun`, `aws` or `gcloud` CLI, and preconfigure the CLI identity for the Server user. `node.cloudProfiles` holds a JSON array and falls back to `AGENTUSE_NODE_CLOUD_PROFILES` when absent. Use a user ID for `owner` and replace the sample values.
+
+```json
+[{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
+```
+
+`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. AWS and Alibaba Cloud use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use `type: service`, the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
+
+### Implementation scope
+
+The [Client](../../../client/internal/service/run/node_group.go) uses `registry.k8s.io/pause:3.10` for shared networking on Docker and Podman. It supports ordered init, sidecars, shared volumes, CPU and memory limits, probes at startup and engine restart policies. Requests are recorded only. Status projects the last operation and device heartbeat. Logs cover current local containers. Automatic identity merging, continuous health checks, resource reservations, previous and cloud logs, ingress integration and adoption below remain design goals. Existing device port previews retain their current routes.
 
 ## 1. From one ECS host to two routes
 
@@ -307,7 +330,7 @@ Check host opt-in, runtime version, architecture, registry access, size, port ca
 
 Managed destruction enters `Deleting` until runtime and ingress cleanup are confirmed. Retain external IDs and quota on failure. Retry with backoff and alert operators. Emergency revocation closes the control channel and flags offline containers for verification. The Client enforces local deadlines. Cloud unavailability does not confirm billing has stopped.
 
-## 7. Proposed API
+## 7. Node API
 
 Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/agentuse.net/v1/namespaces/{namespace}`.
 
@@ -318,11 +341,11 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 | Immediate children, components and connections | `GET /nodes?parentRef={name}`, `GET /nodes/{name}/components`, `GET/POST /nodes/{name}/connections` |
 | Descendants, exact depth or depth limit | `GET /nodes?ancestorRef={name}` with optional `depth=2` or `maxDepth=3` (mutually exclusive positive integers). Excludes self |
 | Ancestors | `GET /nodes/{name}/ancestors`, root to immediate host with inaccessible nodes filtered out |
-| Reset a connection | `POST /nodes/{name}/connections/{connection}/reset` |
+| Reset a connection | `POST /nodes/{name}/connections/{connection}/reset` · `DELETE /nodes/{name}/connections/{connection}` |
 | Status, history, logs, harnesses and ports | `GET /nodes/{name}/{status,events,logs,harnesses,ports}` |
-| Members and individual logs | `GET /nodes/{name}/containers` and `GET /nodes/{name}/logs?container=web&previous=true`. Require a name for multiple members. `previous` reads the preceding attempt of that member |
+| Members and individual logs | `GET /nodes/{name}/containers` and `GET /nodes/{name}/logs?container=web`. Require a name for multiple members. Current local logs are limited to 500 lines and 128 KiB |
 | Managed lifecycle | `POST /nodes/{name}/{start,stop,restart,renew}`. Async actions return `202` with an operation ID and support `Idempotency-Key` |
-| Sharing and ingress | `GET/PUT /nodes/{name}/access`, `GET /ingresses?nodeRef={name}` |
+| Sharing and ingress | `GET/PUT /nodes/{name}/access`, `GET /ingresses?nodeRef={name}` (planned) |
 
 ## 8. Migration and acceptance
 

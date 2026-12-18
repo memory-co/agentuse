@@ -4,7 +4,30 @@
 
 **Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
-> **实现进度**　[Go 模型](../../../server/internal/database/models/nodes.go)和[数据库迁移](../../../server/internal/database/0013_operations.go)已实现。下文的节点 API、调度、云同步和入口联动是设计方案。当前设备仍由[设备认证服务](../deviceService/readme.md)管理，预览仍走[设备端口代理](../agentuse-proxy/readme.md)。
+[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、设备关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[设备服务](../deviceService/readme.md)继续验证设备证书，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+
+### 先跑通一台主机
+
+1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
+2. 在「设备 → 节点」新建 `worker-01`，保留默认观察模式，绑定本人已登记的设备。也可以先同步云清单再绑定到导入的 VM，避免手工重复创建。API 绑定使用 `POST /nodes/worker-01/connections`，正文为 `{"deviceID":"dev_…"}`，填写原始登记 ID。
+3. 在该节点上新建子节点，检查镜像与端口后提交。也可以将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
+4. 临时节点默认运行 120 分钟。`POST /nodes/pr-17/renew` 可带 `{"ttlMinutes":30}`，从受理时重新计时。零表示永久，AI 必须使用有限期限。到期后停止并保留规格。断线期间 Server 保留回收请求，Client 进程仍在时也执行本地计时。Client 进程退出后需重新连接才能确认清理。
+
+Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体在本人绑定的执行设备上创建临时容器后，再设置 `AGENTUSE_NODE_AGENT_ACTIONS=1`。票据可用 POST 创建受管子节点，执行对话及其协调者在同一设备上可启停、重启或续期该节点。票据不能管理授权、云配置、设备绑定或删除节点。
+
+### 云配置
+
+Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](../../../deploy/node/provider.py) 的绝对路径。部署时保留执行权限，安装 Python 3 和所用的 `aliyun`、`aws` 或 `gcloud` 命令。使用 Server 运行账号预先配置 CLI 身份。`node.cloudProfiles` 存储 JSON 数组，未配置时读取 `AGENTUSE_NODE_CLOUD_PROFILES`。`owner` 取用户 ID。示例仅展示结构，替换为实际值后再同步。
+
+```json
+[{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
+```
+
+`POST /cloudprofiles/dev/sync` 只导入 VM，重复同步按账号、作用域和外部 ID 更新，不删除本次缺失项。另建云负载时指定 `cloudProfileRef`，省略 `parentRef`。AWS、阿里云使用 `type: container`，阿里云需要 `options.vSwitch` 和 `securityGroup`。GCP 使用 `type: service`，账号填项目 ID，凭据引用填 gcloud 账号，`options.serviceAccount` 指定服务身份，仅允许一个 TCP 端口。云端每个节点接受一个应用的名称、镜像和端口。部署可能计费。清理完成前不要删除或改指云配置。
+
+### 当前实现与规划的边界
+
+当前 [Client](../../../client/internal/service/run/node_group.go) 在 Docker 和 Podman 上均使用 `registry.k8s.io/pause:3.10` 共享网络，支持顺序初始化、常驻辅助容器、共享卷、CPU 与内存上限、启动阶段探测和引擎重启策略。`requests` 只记录。当前状态是最近一次操作和设备心跳的投影。日志只读取当前本地容器。下文的自动身份合并、持续存活探测、资源预留、历史日志、云端日志、入口联动和自动接管属于目标设计。现有端口预览保持原路径。
 
 ## 1. 从一台 ECS 到两个访问入口
 
@@ -309,9 +332,9 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 
 受管资源销毁时先标记 `Deleting`，运行资源和入口均确认回收后才移除活动记录。失败时保留外部 ID 与配额，退避重试并告警。紧急撤销立即断开控制通道，离线容器列入待核查清单，Client 本地执行期限。云端失联不代表已停止计费。
 
-## 7. 拟议 API
+## 7. 节点 API
 
-拟议 API 使用[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。
+节点 API 使用[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。
 
 | 操作 | 方法与路径 |
 | --- | --- |
@@ -320,11 +343,11 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 | 直接子节点、组件与连接 | `GET /nodes?parentRef={name}`、`GET /nodes/{name}/components`、`GET/POST /nodes/{name}/connections` |
 | 全部后代、指定层、深度上限 | `GET /nodes?ancestorRef={name}`，可选 `depth=2` 或 `maxDepth=3`（互斥，正整数）。不包含起点 |
 | 祖先路径 | `GET /nodes/{name}/ancestors`，从根到直接宿主，过滤不可见节点 |
-| 重置指定连接 | `POST /nodes/{name}/connections/{connection}/reset` |
+| 重置指定连接 | `POST /nodes/{name}/connections/{connection}/reset` · `DELETE /nodes/{name}/connections/{connection}` |
 | 状态、事件、日志、执行器和端口 | `GET /nodes/{name}/{status,events,logs,harnesses,ports}`，每次选择一个子资源 |
-| 容器与分容器日志 | `GET /nodes/{name}/containers`、`GET /nodes/{name}/logs?container=web&previous=true`。多成员须指定名称，`previous` 读取该成员上一次执行 |
+| 容器与分容器日志 | `GET /nodes/{name}/containers`、`GET /nodes/{name}/logs?container=web`。多成员须指定名称，当前只读取本地容器最近 500 行，最多 128 KiB |
 | 受管生命周期 | `POST /nodes/{name}/{start,stop,restart,renew}`。异步操作返回 `202` 与操作 ID，按 `Idempotency-Key` 去重 |
-| 共享与入口 | `GET/PUT /nodes/{name}/access`、`GET /ingresses?nodeRef={name}` |
+| 共享与入口 | `GET/PUT /nodes/{name}/access`、`GET /ingresses?nodeRef={name}` （规划） |
 
 ## 8. 迁移和验收
 
