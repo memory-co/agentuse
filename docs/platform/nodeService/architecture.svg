@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="466" viewBox="0 0 1040 466" role="img" aria-labelledby="title desc">
   <title id="title">One node per runtime environment</title>
-  <desc id="desc">Cloud discovery and verified Client enrollment identify the same ECS VM. It hosts a Docker node and a KVM node, each with their own children. Two separate ingress routes target the web port of devbox.</desc>
+  <desc id="desc">Cloud discovery and verified Client enrollment identify the same ECS VM. It hosts a Docker container group and a KVM node, each with their own children. Two separate ingress routes target the web port of devbox.</desc>
   <defs>
     <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#526987" d="M0 0L8 4L0 8Z"/></marker>
     <marker id="route" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#00796b" d="M0 0L8 4L0 8Z"/></marker>
@@ -38,8 +38,8 @@
   <text class="title blue" x="405" y="122">worker-01</text>
   <text x="405" y="151">Aliyun ECS · VM</text>
   <text x="405" y="179">Client · Online</text>
-  <text x="405" y="207">Docker + KVM</text>
-  <text class="title blue" x="689" y="85">devbox · Docker</text>
+  <text x="405" y="207">Docker · Podman · KVM</text>
+  <text class="title blue" x="689" y="85">devbox · Docker group</text>
   <text x="689" y="113">Server + Client</text>
   <text x="689" y="139">web → 80 / HTTP</text>
   <text class="title" x="689" y="219">build-vm · KVM</text>
@@ -47,7 +47,7 @@
   <text class="title" x="927" y="101">test-db</text>
   <text x="927" y="125">Docker</text>
   <text class="title" x="927" y="220">runner</text>
-  <text x="927" y="244">Docker</text>
+  <text x="927" y="244">Podman</text>
   <path class="arrow" d="M254 108H277V134H298"/>
   <path class="arrow" d="M254 217H277V190H298"/>
   <path class="arrow" d="M510 163H543V108H576"/>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="416" viewBox="0 0 1040 416" role="img" aria-labelledby="title desc">
   <title id="title">Two routes to one node port</title>
-  <desc id="desc">A 60 minute proxy route and a 30 minute public listener lead to the same local Docker binding. A second container node uses its own binding and has no ingress.</desc>
+  <desc id="desc">A 60 minute proxy route and a 30 minute public listener lead to the same local Docker group binding. A second container group uses its own binding and has no ingress.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#536886" d="M0 0L8 4L0 8Z"/></marker>
     <style>
@@ -36,12 +36,12 @@
   <text class="title" x="704" y="168">Loopback</text>
   <text x="704" y="198">127.0.0.1:49152</text>
   <text class="title" x="916" y="168">pr-17 / web</text>
-  <text x="916" y="198">Container :80</text>
+  <text x="916" y="198">Group :80</text>
   <text x="445" y="346" class="cap">NO INGRESS</text>
   <text class="title" x="704" y="334">Loopback</text>
   <text x="704" y="359">127.0.0.1:49153</text>
   <text class="title" x="916" y="334">pr-18 / web</text>
-  <text x="916" y="359">Container :80</text>
+  <text x="916" y="359">Group :80</text>
   <path class="arrow" d="M280 116H343"/>
   <path class="arrow" d="M280 242H343"/>
   <path class="arrow" d="M544 116H575V155H609"/>

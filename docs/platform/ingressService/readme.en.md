@@ -57,18 +57,20 @@ Initially support HTTP applications with WebSocket upgrades where available. Req
 
 `nodeRef` identifies the workload node and `portRef` its named application port. Bind to immutable node UID, port ID and runtime revision. In the example `pr-17` owns `web`, while its Docker host `worker-01` supplies the loopback mapping. The driver resolves the authorized Client connection on that host and records the listener node UID and connection ID separately. The workload needs no embedded Client. On a host running its own application the two node UIDs may coincide.
 
+Docker and Podman ingress targets a named group port. The `web` container declares `web:80/TCP`. The `health` sidecar only listens on `127.0.0.1:8081` within the group. Ingress accepts no `containerRef` or undeclared internal endpoint. Members share an IP and port space. The declaring member name supports diagnostics and auditing only. Use separate nodes when workloads require isolation.
+
 Nested deployments require a listener with a verified path to the declared endpoint. Never walk up the tree looking for a public address. Reject publication if the path or permission is missing. Resetting a connection revokes only its bindings. Recreating a node with the same name never transfers existing routes. A provider-managed route can operate without a Client.
 
 ### AgentUse proxy
 
 Reuse [agentuse-proxy](../agentuse-proxy/readme.en.md) preview URL modes, origin checks, one-use launch tickets, short-lived cookies and per-request permission checks. Strip platform credentials before forwarding. Allocate a new preview ID for every opening. Isolate connection pools by Ingress UID, activation revision and runtime revision.
 
-- On hosts reuse `/data`, TLS and yamux. A connection shares a managed tunnel among proxy routes. The Client verifies container identity and revision before hot-reloading the loopback allowlist. Only registered route IDs and revisions can be dialed. Reject caller-selected destinations.
+- On hosts reuse `/data`, TLS and yamux. A connection shares a managed tunnel among proxy routes. The Client verifies group sandbox identity and revision before hot-reloading the loopback allowlist. Only registered route IDs and revisions can be dialed. Reject caller-selected destinations.
 - For cloud workloads use validated private endpoints or IAM-protected services. ECI and Fargate require VPC routing and restricted security groups. Cloud Run requires a token scoped to the verified service audience. Fail closed if the upstream is unreachable.
 
 ### Direct host access
 
-The Client receives configuration over `/api/client/ws`. An independent local listener forwards traffic to Docker's loopback mapping. Traffic bypasses both the Server and `/data`. For example, `203.0.113.10:18080 → 127.0.0.1:49152 → pr-17:80`. Adding or removing a listener never changes Docker port publication or rebuilds the application.
+The Client receives configuration over `/api/client/ws`. An independent local listener forwards traffic to the Docker or Podman group loopback mapping. Traffic bypasses both the Server and `/data`. For example, `203.0.113.10:18080 → 127.0.0.1:49152 → pr-17:80`. Adding or removing a listener never changes group port publication or rebuilds the group.
 
 - Only allow interfaces and port ranges approved by the registrant. Omit `bindAddress` only when one eligible address exists. Never default to all interfaces. An observed egress IP does not prove inbound reachability. With NAT, verify the advertised address and mapping independently of the local binding. Never reconfigure routers, firewalls or cloud security groups automatically.
 - Specify `hostPort` or let the host allocate one. The Client coordinates registrations across workspaces on the same machine. Check network namespace, transport, address and port, including wildcard and dual-stack overlap. The OS bind is authoritative. Hold the socket before acknowledging success. Report `PortInUse` for an occupied fixed port without silently picking another port or identifying its owner.
@@ -84,7 +86,8 @@ Use the profile identity to create a route or grant invocation access. Persist p
 2. **Use.** The target and type are immutable. Create a parallel route to validate and switch. Report `phase`, `conditions`, `observedGeneration`, `runtimeRevision`, `address`, `expiresAt` and redacted errors. Phases include `Pending`, `Active`, `Closing`, `Closed`, `Expired`, `Failed` and `Unknown`. Clean up partial allocations on failure.
 3. **Expire.** Default to 60 minutes from acceptance, capped by node expiry. Only authorized humans may set `ttlMinutes: 0` to remove the additional deadline. Node renewal never extends routes automatically. AI must request a finite policy-bounded lifetime. Retain closed or expired configurations. Explicit `open` rechecks authorization and invalidates previous tickets.
 4. **Revoke.** On closure, deletion, loss of target permission or node termination, block new traffic, revoke tickets and routes, and close the affected listener and streams. Keep unconfirmed cleanup in `Closing` or `Unknown` and retry. Finish deletion after driver confirmation. Leave other routes intact.
-5. **Recover.** Bind a short control lease to the runtime revision on the host. Renew via existing heartbeats without extending business TTL. On disconnection close listeners and streams by the earlier deadline. Revoke immediately on container exit to avoid loopback reuse. Reconcile database deadlines and actual resources on Server restart. Direct and cloud revocation can lag during outages. Display pending confirmation.
+5. **Recover.** Bind a short control lease to the runtime revision on the host. Renew via existing heartbeats without extending business TTL. On disconnection close listeners and streams by the earlier deadline. Revoke immediately on group termination, sandbox loss or mapping change to avoid loopback reuse. Reconcile database deadlines and actual resources on Server restart. Direct and cloud revocation can lag during outages. Display pending confirmation.
+6. **Member recovery.** On app or native sidecar restart or loss of confirmed group readiness, local drivers suspend forwarding, drop existing streams and report `Pending`. Successful regular init completion never revokes a route. Resume only after readiness, reachability, authorization, lease and deadline checks. The node UID, port ID, revision, sandbox and mapping must be unchanged and the route still requested open. TTL keeps running throughout. Replacing the group requires explicit reopening.
 
 ## 4. Permissions and conversations
 
@@ -99,7 +102,7 @@ The Server derives `user`, `ai` or `system` from session, Run ticket or system j
 | Proposed table | Contents |
 | --- | --- |
 | `ingresses` | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
-| `ingress_bindings` | Ingress UID, activation and runtime revisions, listener node UID, connection ID, listener, advertised address, preview ID or cloud rule reference, control lease and cleanup status |
+| `ingress_bindings` | Ingress UID, activation and runtime revisions, local sandbox ID and mapping, listener node UID, connection ID, listener, advertised address, preview ID or cloud rule reference, control lease and cleanup status |
 | `ingress_events` | Immutable target and actor snapshots, action, operation ID, acceptance, outcome and failure reason. Retain after deletion. Exclude secrets, cookies and tickets |
 
 Reuse `resource_metadata` and the permission service. Send observable connection counts and provisioning latency to the [metrics service](../metricService/readme.en.md). Prefix all proposed routes with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI, kubectl and Runs share validation. Support ordinary apply without Watch.
