@@ -4,7 +4,7 @@ package models
 // Closing the route keeps its configuration. Deletion frees the name.
 type Ingress struct {
 	ID                 string `gorm:"size:128;primaryKey"`
-	WorkspaceID        string `gorm:"size:128;not null;uniqueIndex:ingress_name;index:ingress_target"`
+	Namespace          string `gorm:"size:128;not null;uniqueIndex:ingress_name;index:ingress_target"`
 	Name               string `gorm:"size:253;not null;uniqueIndex:ingress_name"`
 	Owner              string `gorm:"size:128;not null"`
 	NodeID             string `gorm:"size:128;not null;index:ingress_target"`

@@ -1,18 +1,18 @@
 package models
 
-// Node is one host or workload in a single workspace. A Docker/Podman group is a
+// Node is one host or workload in a single namespace. A Docker/Podman group is a
 // single node. ParentNodeID describes placement, CreatedByNodeID provenance.
 type Node struct {
 	ID              string  `gorm:"size:128;primaryKey"`
 	ParentNodeID    *string `gorm:"size:128;index;check:nodes_not_self,parent_node_id <> id"`
-	WorkspaceID     string  `gorm:"size:128;not null;default:default;uniqueIndex:nodes_workspace_name;uniqueIndex:nodes_external_identity"`
-	Name            string  `gorm:"size:253;not null;default:'';uniqueIndex:nodes_workspace_name"`
+	Namespace       string  `gorm:"size:128;not null;default:default;uniqueIndex:nodes_namespace_name;uniqueIndex:nodes_external_identity"`
+	Name            string  `gorm:"size:253;not null;default:'';uniqueIndex:nodes_namespace_name"`
 	Owner           string  `gorm:"size:128;not null;default:''"`
 	Type            string  `gorm:"size:32;not null"`
 	Provider        string  `gorm:"size:32;not null"`
 	CloudProfileRef *string `gorm:"size:128"`
 	// IdentityHash covers provider, account/host, scope, kind and external
-	// ID. Multiple profiles discovering a node in this workspace share it.
+	// ID. Multiple profiles discovering a node in this namespace share it.
 	IdentityHash     *string `gorm:"size:64;uniqueIndex:nodes_external_identity"`
 	ExternalIdentity *JSON
 	Management       string `gorm:"size:16;not null;default:observed;check:nodes_management,management IN ('observed','managed')"`
@@ -55,7 +55,7 @@ type Node struct {
 }
 
 // NodeClosure is derived from Node.ParentNodeID. A node has a depth-zero
-// path to itself. Check nodes.workspace_id on both ends.
+// path to itself. Check nodes.namespace on both ends.
 type NodeClosure struct {
 	AncestorID   string `gorm:"size:128;not null;primaryKey;index:node_closure_down,priority:1;index:node_closure_up,priority:3"`
 	DescendantID string `gorm:"size:128;not null;primaryKey;index:node_closure_down,priority:3;index:node_closure_up,priority:1"`

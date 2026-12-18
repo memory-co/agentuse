@@ -4,7 +4,7 @@
 
 **Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
-> **实现进度**　[Go 模型](../../../server/internal/database/models/nodes.go)和[数据库迁移](../../../server/internal/database/0012_node_details.go)已实现。下文的节点 API、调度、云同步和入口联动是设计方案。当前设备仍由[设备认证服务](../deviceService/readme.md)管理，预览仍走[设备端口代理](../agentuse-proxy/readme.md)。
+> **实现进度**　[Go 模型](../../../server/internal/database/models/nodes.go)和[数据库迁移](../../../server/internal/database/0013_operations.go)已实现。下文的节点 API、调度、云同步和入口联动是设计方案。当前设备仍由[设备认证服务](../deviceService/readme.md)管理，预览仍走[设备端口代理](../agentuse-proxy/readme.md)。
 
 ## 1. 从一台 ECS 到两个访问入口
 
@@ -34,7 +34,7 @@
 | [`nodes`](../../../server/internal/database/models/nodes.go) | 工作区、名称、所有者、父节点、驱动、外部身份、规格、运行状态、组件、容器和端口 |
 | [`node_closure`](../../../server/internal/database/models/nodes.go) | 祖先、后代及相对深度，支持整棵子树和反向路径查询 |
 | [`ingresses`](../../../server/internal/database/models/ingresses.go) | 每条访问路径一行，按节点和端口 ID 绑定，保存当前监听、租约和到期时间 |
-| [`node_operations`](../../../server/internal/database/models/node_operations.go) | 每次节点或入口操作一行，兼作异步任务与审计记录 |
+| [`operations`](../operationService/readme.md) | 操作服务按资源类型和 UID 记录动作、发起者、对话和结果 |
 
 独立查询后代、按期限回收入口、按会话追溯操作，都有对应的索引。组件、容器和端口随节点一起读写，保存在节点的 JSON 字段中。已有的设备、配置、权限、文件和指标服务继续复用。
 
@@ -42,7 +42,7 @@
 
 | 字段 | 写入时机与用途 |
 | --- | --- |
-| `workspace_id`、`name`、`owner` | 一个节点属于一个 namespace，名称在该空间内唯一。`nodes.id` 对应不可变的 `metadata.uid` |
+| `namespace`、`name`、`owner` | 一个节点属于一个 namespace，名称在该空间内唯一。`nodes.id` 对应不可变的 `metadata.uid` |
 | `type`、`provider`、`cloud_profile_ref` | 资源形态与管理驱动分开。云配置引用由配置服务解析，本地 Docker、Podman 留空 |
 | `external_identity`、`identity_hash` | 核验后存一份主身份，按工作区去重。未核验时散列为 NULL |
 | `spec`、`generation` | 用户期望的运行规格及其版本，包含镜像、初始化容器、应用和卷 |
@@ -54,15 +54,7 @@
 
 ### 一次操作，一条记录
 
-同一工作区内，每个幂等键只创建一次操作，重复请求须核对请求散列。首次受理固定动作、操作者、Run、操作会话、目标会话及父会话和脱敏目标快照。重试沿用操作 ID，原子更新状态、尝试次数和 `history`，仅追加状态变化。心跳只续租。删除资源后仍保留终态记录。查询 `events` 时按节点或入口读取操作历史，只返回可公开字段。
-
-| 动作 | 操作会话 | 目标会话 / 父会话 | 记录变化 |
-| --- | --- | --- | --- |
-| 执行者开启预览 | 子会话 C | C / P | 新增 `open`，保留目标端口、入口代次和执行者 Run |
-| 协调者关闭预览 | 父会话 P | C / P | 新增 `close`，保留协调者 Run，原开启记录不变 |
-| 关闭超时后重试 | 父会话 P | C / P | 沿用 `close`，增加尝试次数，按 `cleanup_target` 清理原代次 |
-
-系统到期回收另记 `expire`。操作记录能回答谁在何时对哪个目标做了什么。它与任务共用可更新的数据行，不能提供防篡改审计保证。
+节点操作以 `node` 和节点 UID 为目标。入口操作以 `ingress` 和入口 UID 为目标，原节点、端口及运行代次保留在请求快照中。子对话 C 开启、父对话 P 关闭分别记录两行，均可按协调者对话 P 查询。详见[操作服务](../operationService/readme.md)。
 
 ## 3. 发现节点与绑定 Client
 
@@ -79,7 +71,7 @@
 | --- | --- |
 | 云端先发现 | 从主机详情生成一次性登记命令，核验 Client 凭据与目标后绑定已有节点 |
 | Client 先登记 | 先登记本地节点。通过云端核验或管理员确认后补充外部身份。SN、指纹、主机名只供核对 |
-| 多个云配置并发发现 | 用 `(workspace_id, identity_hash)` 唯一约束去重，发生冲突时在事务中重读 |
+| 多个云配置并发发现 | 用 `(namespace, identity_hash)` 唯一约束去重，发生冲突时在事务中重读 |
 | 两个已有节点声称同一身份 | 暂停自动接管，人工核实后迁移关联，审计记录保留原 UID。重新校验入口和权限 |
 | 同一主机接入不同工作区 | 每个工作区独立创建 Node 和 Device。本机 Client 统一分配物理容量 |
 
@@ -151,7 +143,7 @@ worker-01  (Aliyun ECS · Client)
 SELECT n.id, n.name, n.phase, c.depth
 FROM node_closure c
 JOIN nodes n ON n.id = c.descendant_id
-WHERE c.ancestor_id = ? AND n.workspace_id = ? AND c.depth > 0
+WHERE c.ancestor_id = ? AND n.namespace = ? AND c.depth > 0
 ORDER BY c.depth, c.descendant_id;
 ```
 
@@ -336,7 +328,7 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 
 ## 8. 迁移和验收
 
-[迁移 0011](../../../server/internal/database/0011_nodes_ingresses.go) 为新库创建四张表。[迁移 0012](../../../server/internal/database/0012_node_details.go) 收拢早期草案的表，保留已关联的设备、组件、容器状态和端口。旧版尚无运行时写入逻辑。若手工写入了旧身份、运行代次、入口绑定或事件表，或节点有多个工作区，升级会停止，需先核对数据归属。
+[迁移 0011](../../../server/internal/database/0011_nodes_ingresses.go) 管理节点、层级和入口三张表。[迁移 0012](../../../server/internal/database/0012_node_details.go) 收拢早期草案的表，保留已关联的设备、组件、容器状态和端口。旧版尚无运行时写入逻辑。若手工写入了旧身份、运行代次、入口绑定或事件表，或节点有多个工作区，升级会停止，需先核对数据归属。
 
 后续接入时先核验已有登记对应的节点身份，再绑定设备，原有执行器记录继续使用，保留历史设备 ID、凭据代次、会话、Run 和智能体版本的可追溯关系。经核验后合并重复节点。历史执行记录保留当时的身份，界面通过映射定位节点。已存在的设备不会自动获得 Docker、Podman 或云资源控制权。旧端口按[入口迁移方案](../ingressService/readme.md)重新授权。
 

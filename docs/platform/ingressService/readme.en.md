@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-> **Proposal.** Migration 0012 creates the schema. Runtime work is pending. The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
+> **Proposal.** Migration 0013 creates the schema. Runtime work is pending. The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
 
 **Users choose the access paths for each node port.** Each Ingress targets one named port on one node in the same workspace. A port can have zero or more Ingress resources. Creating a node runs the application. Creating an Ingress offers the selected route. Users can choose direct node access, AgentUse proxy, both, or neither.
 
@@ -97,16 +97,16 @@ Follow [resource permissions](../permissionService/readme.en.md). Creation requi
 
 Proposed [Client context commands](../../client/context.md) include `context ingress create pr-17-preview --node pr-17 --port web --type agentuse-proxy --ttl-minutes 60`, `context ingress list` and `context ingress close pr-17-preview`. AI uses explicit Run grants. Host node access alone never grants public publication. A coordinator can inspect and close routes created by direct children it delegated, without inheriting rights to retarget, renew, expand visibility or delete nodes.
 
-The Server derives `user`, `ai` or `system` from session, Run ticket or system job. If child C creates a route on B and parent P closes it from A, preserve target C, parent P, acting conversation P, executing host A, target host B, actor and Run. Record creation, opening, preview ticket issuance, renewal, closure, grants, expiry, failure and deletion. Direct requests are invisible to the Server.
+The [operation service](../operationService/readme.en.md) distinguishes `user`, `agent` and `system`. When C opens and P closes a route, opening records coordinator P and executor C. Closing records only P. Preserve source C, listener, target node and port in ingress and request details. Direct traffic bypasses Server logging.
 
 ## 5. Storage and API
 
 | Table | Contents |
 | --- | --- |
 | [`ingresses`](../../../server/internal/database/models/ingresses.go) | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
-| [`node_operations`](../../../server/internal/database/models/node_operations.go) | Shared operation history by ingress ID. Preserve the actor, conversations, target snapshot and transitions. Exclude secrets, cookies and tickets |
+| [`operations`](../../../server/internal/database/models/operations.go) | History by `resource_type=ingress` and UID. Exclude keys, cookies and tickets |
 
-`ingresses.binding` stores the current sandbox, mapping, published address and cloud references. Separate columns hold the listener node, device, runtime revision, preview ID and lease. Keep `cleanup_target` on the cleanup operation until revocation is confirmed before reopening. See [node storage](../nodeService/readme.en.md).
+`ingresses.binding` stores the current sandbox, mapping, published address and cloud references. Separate columns hold the listener node, device, runtime revision, preview ID and lease. Keep `request.cleanupTarget` on the cleanup operation until revocation is confirmed before reopening. See [node storage](../nodeService/readme.en.md).
 
 Reuse `resource_metadata` and the permission service. Send observable connection counts and provisioning latency to the [metrics service](../metricService/readme.en.md). Prefix all proposed routes with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI, kubectl and Runs share validation. Support ordinary apply without Watch.
 

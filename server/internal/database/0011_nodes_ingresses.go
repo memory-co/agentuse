@@ -11,7 +11,6 @@ import (
 func nodeModels() []any {
 	return []any{
 		&models.Node{}, &models.NodeClosure{}, &models.Ingress{},
-		&models.NodeOperation{},
 	}
 }
 
@@ -46,7 +45,7 @@ func migrateNodes(db *gorm.DB) error {
 		}
 		for _, name := range stmt.Schema.DBNames {
 			// An interrupted old baseline may not have the 0012 columns yet.
-			if legacy && inlineColumns[stmt.Table][name] {
+			if (legacy && inlineColumns[stmt.Table][name]) || (name == "namespace" && names["workspace_id"]) {
 				continue
 			}
 			if !names[name] {

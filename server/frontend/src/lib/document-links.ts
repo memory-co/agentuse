@@ -15,6 +15,7 @@ const routes = new Map([
   ['platform/pageService/readme.md', '/settings/design/page'],
   ['platform/metricService/readme.md', '/settings/design/metric'],
   ['platform/deviceService/readme.md', '/settings/design/device'],
+  ['platform/operationService/readme.md', '/settings/design/operation'],
   ['platform/nodeService/readme.md', '/settings/design/node'],
   ['platform/ingressService/readme.md', '/settings/design/ingress'],
   ['platform/harnessService/readme.md', '/settings/design/harness'],

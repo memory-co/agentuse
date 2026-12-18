@@ -77,6 +77,7 @@ func migrations() []*gormigrate.Migration {
 		}},
 		{ID: "0011_nodes_ingresses", Migrate: migrateNodes},
 		{ID: "0012_node_details", Migrate: inlineNodeDetails},
+        {ID: "0013_operations", Migrate: migrateOperations},
 	}
 }
 

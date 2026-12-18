@@ -21,12 +21,10 @@ func TestInlineNodeDetailsUpgrade(t *testing.T) {
 	if err := m.DropIndex(&models.Node{}, "nodes_external_identity"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.DropIndex(&models.Node{}, "nodes_workspace_name"); err != nil {
+	if err := m.DropIndex(&models.Node{}, "nodes_namespace_name"); err != nil {
 		t.Fatal(err)
 	}
 	for _, stmt := range []string{
-		"ALTER TABLE node_operations DROP COLUMN actor_type",
-		"ALTER TABLE node_operations DROP COLUMN history",
 		"CREATE TABLE node_events (id bigint primary key, actor_conversation_id varchar(128))",
 		"CREATE TABLE ingress_events (id bigint primary key, actor_conversation_id varchar(128))",
 		"CREATE TABLE ingress_bindings (ingress_id varchar(128), activation_revision bigint)",
@@ -43,7 +41,7 @@ func TestInlineNodeDetailsUpgrade(t *testing.T) {
         last_sync_at bigint, created_at bigint,updated_at bigint)`,
 		"CREATE UNIQUE INDEX node_provider_name ON node_providers(workspace_id,name)",
 		"INSERT INTO node_providers (id,workspace_id,name,provider,credential_ref) VALUES ('p1','qa','demo','aliyun','ref')",
-		"ALTER TABLE nodes DROP COLUMN workspace_id",
+		"ALTER TABLE nodes DROP COLUMN namespace",
 		"ALTER TABLE nodes DROP COLUMN name",
 		"ALTER TABLE nodes DROP COLUMN owner",
 		"ALTER TABLE nodes ADD COLUMN management_workspace_id varchar(128)",
@@ -83,7 +81,7 @@ func TestInlineNodeDetailsUpgrade(t *testing.T) {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
-	if err := db.Omit("CloudProfileRef", "Components", "Containers", "Name", "Owner", "WorkspaceID").Create(&models.Node{ID: "host", Type: "vm", Provider: "aliyun", UpdatedAt: 10}).Error; err != nil {
+	if err := db.Omit("CloudProfileRef", "Components", "Containers", "Name", "Owner", "Namespace").Create(&models.Node{ID: "host", Type: "vm", Provider: "aliyun", UpdatedAt: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec("UPDATE nodes SET provider_id='p1'").Error; err != nil {
@@ -103,7 +101,7 @@ func TestInlineNodeDetailsUpgrade(t *testing.T) {
 	defer store.Close()
 	db = store.db
 	m = db.Migrator()
-	if m.HasTable("node_providers") || m.HasTable("node_workspaces") || m.HasColumn(&models.Node{}, "management_workspace_id") || !m.HasIndex(&models.Node{}, "nodes_workspace_name") || m.HasTable("node_containers") || m.HasTable("node_connections") || m.HasTable("node_components") || !m.HasIndex(&models.Device{}, "devices_node_workspace") {
+	if m.HasTable("node_providers") || m.HasTable("node_workspaces") || m.HasColumn(&models.Node{}, "management_workspace_id") || !m.HasIndex(&models.Node{}, "nodes_namespace_name") || m.HasTable("node_containers") || m.HasTable("node_connections") || m.HasTable("node_components") || !m.HasIndex(&models.Device{}, "devices_node_workspace") {
 		t.Fatal("legacy tables or missing device lookup index")
 	}
 	for _, table := range []string{"node_events", "ingress_events", "ingress_bindings", "node_runtimes", "node_identities", "node_ports"} {
@@ -111,11 +109,8 @@ func TestInlineNodeDetailsUpgrade(t *testing.T) {
 			t.Fatal("obsolete table", table)
 		}
 	}
-	if !m.HasColumn(&models.NodeOperation{}, "actor_type") || !m.HasColumn(&models.NodeOperation{}, "history") {
-		t.Fatal("missing audit columns")
-	}
 	var n models.Node
-	if err := db.First(&n, "id = ?", "host").Error; err != nil || n.Components == nil || n.UpdatedAt != 10 || n.WorkspaceID != "qa" || n.Owner != "owner" || n.Name != "worker" {
+	if err := db.First(&n, "id = ?", "host").Error; err != nil || n.Components == nil || n.UpdatedAt != 10 || n.Namespace != "qa" || n.Owner != "owner" || n.Name != "worker" {
 		t.Fatal(n, err)
 	}
 	if len(n.Ports) != 1 || n.Ports[0].ID != "p-web" || n.Ports[0].ContainerPort != 80 {

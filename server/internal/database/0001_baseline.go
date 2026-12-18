@@ -45,7 +45,7 @@ func createInitialSchema(db *gorm.DB) error {
 func DataModels() []any {
 	return append([]any{
 		&models.Workspace{}, &models.WorkspaceMember{}, &models.User{},
-		&models.Setting{}, &models.ServerUpgrade{},
+		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
 
 		&models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},

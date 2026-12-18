@@ -4,7 +4,7 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-> **Implementation status**　[Go models](../../../server/internal/database/models/nodes.go) and the [database migration](../../../server/internal/database/0012_node_details.go) are implemented. The Node API, scheduling, cloud sync and ingress integration below are proposed. The [device service](../deviceService/readme.en.md) and [device port proxy](../agentuse-proxy/readme.en.md) remain in use.
+> **Implementation status**　[Go models](../../../server/internal/database/models/nodes.go) and the [database migration](../../../server/internal/database/0013_operations.go) are implemented. The Node API, scheduling, cloud sync and ingress integration below are proposed. The [device service](../deviceService/readme.en.md) and [device port proxy](../agentuse-proxy/readme.en.md) remain in use.
 
 ## 1. From one ECS host to two routes
 
@@ -34,7 +34,7 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | [`nodes`](../../../server/internal/database/models/nodes.go) | Workspace, name, owner, parent, provider, external identity, specification, runtime, components, containers and ports |
 | [`node_closure`](../../../server/internal/database/models/nodes.go) | Ancestor, descendant and relative depth for subtree and reverse traversal |
 | [`ingresses`](../../../server/internal/database/models/ingresses.go) | One row per route, pinned to node and port IDs, including current listener, lease and expiry |
-| [`node_operations`](../../../server/internal/database/models/node_operations.go) | One row per node or ingress action, used for both execution and audit |
+| [`operations`](../operationService/readme.en.md) | The operation service records action, actor, conversations and outcome by resource type and UID |
 
 Indexes support subtree queries, expiry scans and tracing operations by conversation. Components, containers and ports are JSON fields read and written with the node. The existing device, settings, permission, file and metrics services remain shared.
 
@@ -42,7 +42,7 @@ Indexes support subtree queries, expiry scans and tracing operations by conversa
 
 | Fields | Purpose |
 | --- | --- |
-| `workspace_id`, `name`, `owner` | One namespace per node, unique names within it. `nodes.id` is the immutable `metadata.uid` |
+| `namespace`, `name`, `owner` | One namespace per node, unique names within it. `nodes.id` is the immutable `metadata.uid` |
 | `type`, `provider`, `cloud_profile_ref` | Resource kind, driver and optional settings reference. Omit the profile for local Docker and Podman |
 | `external_identity`, `identity_hash` | One verified primary identity, deduplicated per workspace. Keep the hash NULL until verification |
 | `spec`, `generation` | Desired configuration and version, including images, init containers, apps and volumes |
@@ -54,15 +54,7 @@ Use `nodes.id` for `resource_metadata`. [Resource permissions](../permissionServ
 
 ### One row per action
 
-A workspace idempotency key creates one operation. Verify the request hash on replay. Freeze action, actor, Run, caller conversation, target and parent conversations and a redacted target snapshot at acceptance. Retry the same operation ID and atomically update status, attempt count and `history`, appending only transitions. Heartbeats renew leases only. Retain terminal rows after resource deletion. The `events` endpoint reads operation history by node or ingress and exposes only public fields.
-
-| Action | Caller | Target / parent | Stored change |
-| --- | --- | --- | --- |
-| Executor opens preview | Child C | C / P | Insert `open` with the target port, activation revision and executor Run |
-| Coordinator closes preview | Parent P | C / P | Insert `close` with the coordinator Run. Keep the original `open` |
-| Retry after a timeout | Parent P | C / P | Update the same `close`, increment attempts and use `cleanup_target` for the old revision |
-
-System expiry gets its own `expire` operation. This mutable task history supports operational attribution. It does not guarantee tamper resistance.
+Node actions target `node` and its UID. Ingress actions target `ingress` and its UID with node, port and revision in the request snapshot. An open by C and close by P are separate rows, both associated with coordinator P. See [operation service](../operationService/readme.en.md).
 
 ## 3. Discovery and Client enrollment
 
@@ -79,7 +71,7 @@ Resolve verified external identity within the workspace. Cloud APIs report power
 | --- | --- |
 | Cloud first | Generate a one-time enrollment command from the VM detail. Verify credentials and target before linking |
 | Client first | Register locally. Add external identity after cloud verification or administrator confirmation. SN, fingerprint and hostname are hints only |
-| Concurrent cloud imports | Enforce unique `(workspace_id, identity_hash)` and reread transactionally after conflicts |
+| Concurrent cloud imports | Enforce unique `(namespace, identity_hash)` and reread transactionally after conflicts |
 | Two existing nodes claim the same identity | Suspend adoption, require review and reassign links. Preserve old UIDs in history. Recheck routes and grants |
 | Same host in multiple workspaces | Keep independent Nodes and Devices. The local Client allocates physical capacity across them |
 
@@ -151,7 +143,7 @@ Names stand in for internal IDs. `node_closure_down` indexes ancestor, depth and
 SELECT n.id, n.name, n.phase, c.depth
 FROM node_closure c
 JOIN nodes n ON n.id = c.descendant_id
-WHERE c.ancestor_id = ? AND n.workspace_id = ? AND c.depth > 0
+WHERE c.ancestor_id = ? AND n.namespace = ? AND c.depth > 0
 ORDER BY c.depth, c.descendant_id;
 ```
 
@@ -334,7 +326,7 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 ## 8. Migration and acceptance
 
-[Migration 0011](../../../server/internal/database/0011_nodes_ingresses.go) creates four tables on fresh installs. [Migration 0012](../../../server/internal/database/0012_node_details.go) consolidates the earlier draft and preserves device links, components, container states and ports. That draft had no runtime writers. Manually seeded identity, runtime, binding or event tables and ambiguous workspace mappings require review before upgrade.
+[Migration 0011](../../../server/internal/database/0011_nodes_ingresses.go) manages nodes, hierarchy and ingress. [Migration 0012](../../../server/internal/database/0012_node_details.go) consolidates the earlier draft and preserves device links, components, container states and ports. That draft had no runtime writers. Manually seeded identity, runtime, binding or event tables and ambiguous workspace mappings require review before upgrade.
 
 Verify node identity before linking existing enrollments. Keep the original harness records. Preserve historical device IDs, credential generations, conversations, Runs and agent versions. Reconcile duplicates after verification. Historical execution records keep their original identities with mappings to current nodes. Enrollment grants no implicit Docker, Podman or cloud management rights. Reauthorize old ports under the [ingress migration plan](../ingressService/readme.en.md).
 

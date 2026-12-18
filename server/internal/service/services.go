@@ -27,6 +27,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/inbox"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
+	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/page"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/run"
@@ -37,6 +38,7 @@ import (
 )
 
 type Service struct {
+	OperationService    *operation.Service
 	ExportService       *export.Service
 	PermissionService   *permission.Service
 	DecisionService     *decision.Service
@@ -93,6 +95,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService = &conversation.Service{InboxService: s.InboxService, Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
+	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.IssueLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService

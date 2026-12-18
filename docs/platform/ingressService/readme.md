@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-> **设计草案，迁移 0012 已建表，尚未接入运行逻辑。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
+> **设计草案，迁移 0013 已建表，尚未接入运行逻辑。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
 
 **用户为每个节点端口选择访问方式。** 一个 Ingress 只连接同一工作区内的一个具名节点端口。一个端口可绑定零到多个 Ingress。创建节点只运行应用，创建入口才提供选定的访问路径。用户可以只选节点直连、只选 AgentUse 代理、同时使用两者，或保持无入口。
 
@@ -97,16 +97,16 @@ Client 在现有 `/api/client/ws` 控制通道上接收配置，独立的本地�
 
 拟议 [Client 上下文命令](../../client/context.md) 为 `context ingress create pr-17-preview --node pr-17 --port web --type agentuse-proxy --ttl-minutes 60`、`context ingress list` 和 `context ingress close pr-17-preview`。AI 使用当前 Run 的明确授权，不能根据宿主节点权限自行切换到公网。父会话协调者可查看并关闭自己委派的直接子会话创建的入口，不能借此换目标、续期、扩大可见性或删除节点。
 
-Server 从登录身份、Run 票据或系统任务确定 `user`、`ai`、`system`。例如子会话 C 为节点 B 创建入口，父会话 P 在节点 A 上关闭。关闭记录同时保留目标会话 C、父会话 P、实际操作会话 P、操作节点 A、目标节点 B 和实际监听节点、操作者和 Run。记录创建、开启、预览签发、续期、关闭、授权变化、过期、失败和删除。平台代理可审计预览票据签发，直连请求不会自动出现在 Server 日志中。
+由[操作服务](../operationService/readme.md)区分 `user`、`agent`、`system`。子对话 C 打开、父对话 P 关闭时，开启记录的协调者为 P、执行者为 C，关闭记录只有协调者 P。原始来源 C、监听节点、目标节点及端口在入口和请求快照中保留。代理可记录预览票据签发，直连访问不经过 Server。
 
 ## 5. 存储和 API
 
 | 已建表 | 主要内容 |
 | --- | --- |
 | [`ingresses`](../../../server/internal/database/models/ingresses.go) | 工作区、UID、活动名称唯一、所有者、节点 UID、端口 ID、类型、驱动配置、期望状态、开启代次、TTL、截止时间和来源会话 |
-| [`node_operations`](../../../server/internal/database/models/node_operations.go) | 与节点共用操作记录，按入口 ID 查询。保留操作者、会话、目标快照和状态变化。排除密钥、Cookie 和票据 |
+| [`operations`](../../../server/internal/database/models/operations.go) | 以 `resource_type=ingress` 和入口 UID 查询历史。排除密钥、Cookie 和票据 |
 
-`ingresses.binding` 保存当前沙箱、映射、发布地址及云规则引用。监听节点、设备、运行代次、预览 ID 和租约直接存列。旧代次未清理时保留清理任务的 `cleanup_target`，确认撤销后才能重新开启。详见[节点存储](../nodeService/readme.md)。
+`ingresses.binding` 保存当前沙箱、映射、发布地址及云规则引用。监听节点、设备、运行代次、预览 ID 和租约直接存列。旧代次未清理时保留清理任务的 `request.cleanupTarget`，确认撤销后才能重新开启。详见[节点存储](../nodeService/readme.md)。
 
 元数据和共享分别复用 `resource_metadata` 及权限服务。通过[指标服务](../metricService/readme.md)记录可观测的连接量和开通耗时。以下拟议接口使用 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。网页、kubectl 和 Run 使用同一套校验，支持普通 apply，不支持 Watch。
 

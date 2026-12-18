@@ -43,6 +43,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		}
 	}
 	owners := map[string]string{
+		"operations":           "operation",
 		"resource_permissions": "permission",
 		"pages":                "page", "page_assets": "page", "page_publications": "page", "metric_series": "metric", "metric_samples": "metric",
 		"users":   "user",
@@ -61,6 +62,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
+		"Operation":          "operations",
 		"ResourcePermission": "resource_permissions",
 		"Page":               "pages", "PageAsset": "page_assets", "PagePublication": "page_publications", "MetricSeries": "metric_series", "MetricSample": "metric_samples",
 		"DeviceCertificate": "device_certificates", "User": "users", "Device": "devices", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
@@ -201,7 +203,8 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
-		"export": {"file": true}, "permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
+		"operation": {},
+		"export":    {"file": true}, "permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
 		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
 		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
 		"page": {"permission": true, "file": true, "asset": true}, "asset": {"permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"permission": true}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},

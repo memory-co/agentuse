@@ -47,17 +47,15 @@ type containerSnapshot struct {
 }
 
 var inlineColumns = map[string]map[string]bool{
-	"nodes":     {"components": true, "containers": true, "workspace_id": true, "name": true, "owner": true, "cloud_profile_ref": true, "ports": true, "runtime": true, "external_identity": true, "identity_hash": true},
+	"nodes":     {"components": true, "containers": true, "namespace": true, "name": true, "owner": true, "cloud_profile_ref": true, "ports": true, "runtime": true, "external_identity": true, "identity_hash": true},
 	"ingresses": {"preview_id": true, "binding": true, "device_id": true, "listener_node_id": true, "runtime_revision": true, "lease_until": true},
-	"node_operations": {
-		"cleanup_target": true, "snapshot": true, "history": true, "actor_type": true,
-		"user_id": true, "agent_id": true, "run_id": true, "actor_node_id": true,
-		"actor_conversation_id": true, "conversation_id": true, "parent_conversation_id": true,
-	},
-	"devices": {"node_id": true},
+	"devices":   {"node_id": true},
 }
 
 func inlineNodeDetails(db *gorm.DB) error {
+	if err := renameNodeNamespaces(db); err != nil {
+		return err
+	}
 	m := db.Migrator()
 	node := &models.Node{}
 	// SQLite HasColumn can match a suffix. Compare exact column names.
@@ -151,7 +149,7 @@ func inlineNodeDetails(db *gorm.DB) error {
 			Joins("LEFT JOIN devices d ON d.id = l.device_id").
 			Joins("LEFT JOIN node_components c ON c.id = l.component_id").
 			Joins("LEFT JOIN nodes n ON n.id = c.node_id").
-			Where("d.id IS NULL OR n.id IS NULL OR d.workspace_id <> n.workspace_id OR (d.node_id IS NOT NULL AND d.node_id <> c.node_id)").Count(&missing).Error; err != nil {
+			Where("d.id IS NULL OR n.id IS NULL OR d.workspace_id <> n.namespace OR (d.node_id IS NOT NULL AND d.node_id <> c.node_id)").Count(&missing).Error; err != nil {
 			return err
 		}
 		if missing > 0 {
@@ -165,7 +163,7 @@ func inlineNodeDetails(db *gorm.DB) error {
 		return err
 	}
 
-	for _, model := range []any{node, &models.Ingress{}, &models.NodeOperation{}} {
+	for _, model := range []any{node, &models.Ingress{}} {
 		stmt := &gorm.Statement{DB: db}
 		if err := stmt.Parse(model); err != nil {
 			return err
@@ -218,7 +216,7 @@ func copyNodeWorkspaces(tx *gorm.DB) error {
 		return fmt.Errorf("%d nodes need exactly one matching workspace before migration", conflicts)
 	}
 	return tx.Exec(`UPDATE nodes SET
-	 workspace_id = (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=nodes.id),
+	 namespace = (SELECT workspace_id FROM node_workspaces w WHERE w.node_id=nodes.id),
 	 name = (SELECT name FROM node_workspaces w WHERE w.node_id=nodes.id),
 	 owner = (SELECT owner FROM node_workspaces w WHERE w.node_id=nodes.id)`).Error
 }
