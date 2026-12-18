@@ -73,3 +73,15 @@ Client 的[执行提示词](../../../client/internal/service/run/context.go)要�
 [迁移 0004](../../../server/internal/database/migrations.go) 增加 `deferred`、`resume_message_id` 和 `resume_run_id`。原生请求保持原有行为。
 
 [迁移 0003](../../../server/internal/database/0003_decisions.go) 将 `0001_resource_inbox` 基线中的 `run_requests` 原表升级为 `decisions`，为未结束的请求补发提醒。旧记录缺失回答人时留空。
+
+### 我的决策
+
+从头像菜单进入「我的决策」，可以在一个页面处理多个工作区的请求。点击会话标题返回发起请求的会话。打开列表不会清除提醒。
+
+账号接口 `GET /api/me/decisions` 返回 `total` 和 `items`。列表使用从 1 开始的 `page`，每页 20 条。每条记录包含工作区 ID、工作区名称、会话标题和原始 `question`。
+
+- `view=pending` 为默认视图，包含本人拥有的会话和本人担任工作区管理员的会话中仍处于 pending 或 submitting 的请求。提交中的卡片不可重复操作。
+- `view=count` 仅统计上述请求，供头像和菜单显示。
+- `view=replied` 按回答时间倒序列出本人已回答的请求。
+
+三个视图都只查询当前仍加入的工作区。回答和取消沿用发起工作区的会话接口，由服务端重新校验权限。

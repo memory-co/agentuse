@@ -27,6 +27,7 @@ import { Pages } from '@/pages/Pages';
 import { Assets } from '@/pages/Assets';
 import { ConversationView } from '@/pages/Conversations';
 import { Devices } from '@/pages/Devices';
+import { MyDecisions } from '@/pages/MyDecisions';
 import { Explore } from '@/pages/Explore';
 import { Issues } from '@/pages/Issues';
 import { Login } from '@/pages/Login';
@@ -148,6 +149,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     case 'more': content = <MorePage />; break;
     case 'settings': content = <Settings section={settingsSection} designTopic={subpage} me={me} instanceAdmin={instanceAdmin} workspace={workspace} />; break;
     default:
+      if (/^explorer?\/decisions$/.test(path)) { content = <MyDecisions user={me.id} />; break; }
       content = <Explore active={current?.parent_conversation_id || conversationId} onCreated={onCreated}>
         {conversationId && <ConversationView key={conversationId} id={conversationId} selectedRound={round} selectedMessage={params.get('message') ?? undefined} header={<>
           {current?.parent_conversation_id && <Button variant="ghost" size="sm" nativeButton={false}

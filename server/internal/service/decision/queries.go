@@ -19,33 +19,83 @@ func (s *Service) Questions(ctx context.Context, q *gorm.DB, conversation, runID
 	if runID != "" {
 		query = query.Where("run_id=?", runID)
 	}
-	latest := q.WithContext(ctx).Table("run_controls c").Select("c.error").
-		Where("c.run_id=decisions.run_id AND c.request_id=decisions.request_id AND c.kind='answer' AND c.state='failed' AND decisions.state='pending'").Order("c.created_at DESC,c.seq DESC").Limit(1)
-	var rows []struct {
-		models.Decision
-		DeliveryError string
-	}
+	latest := latestError(ctx, q)
+	var rows []decisionRow
 	if err := query.Select("decisions.*,(?) AS delivery_error", latest).Order("created_at,request_id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]agentuse.Question, len(rows))
 	for i, row := range rows {
-		r := agentuse.Question{Deferred: row.Deferred, ResumeMessageID: row.ResumeMessageID, ResumeRunID: row.ResumeRunID, AgentID: row.AgentID, AnsweredAt: row.AnsweredAt, RequestID: row.RequestID, ConversationID: row.ConversationID, RunID: row.RunID, Payload: json.RawMessage(row.Payload), State: row.State, CreatedAt: row.CreatedAt, DeliveryError: row.DeliveryError}
-		if row.State == "replied" && row.Answer == nil {
-			// Old adapters only persisted the answer inside the request snapshot.
-			var snapshot struct{ Answer json.RawMessage }
-			if err := json.Unmarshal(r.Payload, &snapshot); err != nil {
-				return nil, err
-			}
-			r.Answer = snapshot.Answer
+		question, err := row.question()
+		if err != nil {
+			return nil, err
 		}
-		if row.Answer != nil {
-			r.Answer = json.RawMessage(*row.Answer)
-		}
-		if row.AnsweredBy != nil {
-			r.AnsweredBy = *row.AnsweredBy
-		}
-		out[i] = r
+		out[i] = question
 	}
 	return out, nil
+}
+
+type decisionRow struct {
+	models.Decision
+	DeliveryError string
+}
+
+func (row decisionRow) question() (agentuse.Question, error) {
+	r := agentuse.Question{Deferred: row.Deferred, ResumeMessageID: row.ResumeMessageID, ResumeRunID: row.ResumeRunID, AgentID: row.AgentID, AnsweredAt: row.AnsweredAt, RequestID: row.RequestID, ConversationID: row.ConversationID, RunID: row.RunID, Payload: json.RawMessage(row.Payload), State: row.State, CreatedAt: row.CreatedAt, DeliveryError: row.DeliveryError}
+	if row.State == "replied" && row.Answer == nil {
+		// Old adapters only persisted the answer inside the request snapshot.
+		var snapshot struct{ Answer json.RawMessage }
+		if err := json.Unmarshal(r.Payload, &snapshot); err != nil {
+			return agentuse.Question{}, err
+		}
+		r.Answer = snapshot.Answer
+	}
+	if row.Answer != nil {
+		r.Answer = json.RawMessage(*row.Answer)
+	}
+	if row.AnsweredBy != nil {
+		r.AnsweredBy = *row.AnsweredBy
+	}
+	return r, nil
+}
+
+// Personal uses the role in each workspace, independent of the active workspace.
+func (s *Service) Personal(ctx context.Context, db *gorm.DB, user, view string, page int) (agentuse.PersonalDecisions, error) {
+	result := agentuse.PersonalDecisions{Items: []agentuse.PersonalDecision{}}
+	query := db.WithContext(ctx).Model(&models.Decision{}).
+		Joins("JOIN workspace_members wm ON wm.workspace_id=decisions.workspace_id AND wm.user_id=?", user).
+		Joins("JOIN conversations c ON c.workspace_id=decisions.workspace_id AND c.id=decisions.conversation_id").
+		Joins("JOIN workspaces w ON w.id=decisions.workspace_id")
+	order := "decisions.created_at DESC, decisions.request_id"
+	if view == "replied" {
+		query = query.Where("decisions.state='replied' AND decisions.answered_by=?", user)
+		order = "decisions.answered_at DESC, decisions.request_id"
+	} else {
+		query = query.Where("decisions.state IN ('pending','submitting') AND (wm.role='admin' OR c.user_id=?)", user)
+	}
+	if err := query.Count(&result.Total).Error; err != nil || view == "count" || result.Total == 0 {
+		return result, err
+	}
+	var rows []struct {
+		DecisionRow   decisionRow `gorm:"embedded"`
+		WorkspaceName string
+		Title         string
+	}
+	const size = 20
+	if err := query.Select("decisions.*,w.name AS workspace_name,c.title AS title,(?) AS delivery_error", latestError(ctx, db)).Order(order).Limit(size).Offset((page - 1) * size).Find(&rows).Error; err != nil {
+		return result, err
+	}
+	for _, row := range rows {
+		q, err := row.DecisionRow.question()
+		if err != nil {
+			return result, err
+		}
+		result.Items = append(result.Items, agentuse.PersonalDecision{WorkspaceID: row.DecisionRow.WorkspaceID, WorkspaceName: row.WorkspaceName, Title: row.Title, Question: q})
+	}
+	return result, nil
+}
+
+func latestError(ctx context.Context, q *gorm.DB) *gorm.DB {
+	return q.WithContext(ctx).Table("run_controls c").Select("c.error").
+		Where("c.run_id=decisions.run_id AND c.request_id=decisions.request_id AND c.kind='answer' AND c.state='failed' AND decisions.state='pending'").Order("c.created_at DESC,c.seq DESC").Limit(1)
 }

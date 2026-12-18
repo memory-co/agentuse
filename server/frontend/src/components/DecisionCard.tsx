@@ -29,15 +29,15 @@ function questionItems(value: unknown) {
 
 type Selection = { labels: string[]; text: string };
 
-export function DecisionCard({ q, conversation, canManage, agentName }: {
-  q: Question; conversation: ConversationScope; canManage: boolean; agentName?: string;
+export function DecisionCard({ q, conversation, canManage, agentName, workspaceId }: {
+  q: Question; conversation: ConversationScope; canManage: boolean; agentName?: string; workspaceId?: string;
 }) {
   const t = useT();
   const group = useId();
   const child = conversation.id !== q.conversation_id;
   const target = child ? { ...conversation, id: q.conversation_id, parent_conversation_id: conversation.id } : conversation;
-  const cancel = useCancelRun(target, q.run_id);
-  const reply = useAnswerRunRequest(target, q.run_id, q.request_id);
+  const cancel = useCancelRun(target, q.run_id, workspaceId);
+  const reply = useAnswerRunRequest(target, q.run_id, q.request_id, workspaceId);
   const [choices, setChoices] = useState<Map<string, Selection>>(() => new Map());
   const selection = (id: string) => choices.get(id) ?? { labels: [], text: '' };
   const update = (id: string, next: Selection) => setChoices(previous => new Map(previous).set(id, next));

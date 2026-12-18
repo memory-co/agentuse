@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useInfiniteQuery, useQueryClient, useMutation, useQuery, type QueryFilters } from '@tanstack/react-query';
-import { api, apiData, saveDownload } from '@/api/client';
+import { api, workspaceApi, apiData, saveDownload } from '@/api/client';
 import { invalidateConversation, type ConversationScope } from '@/services/conversations';
 
 const runKey = (conversationId: string) => ['runs', conversationId] as const;
@@ -64,23 +64,24 @@ export function useRunEventPayload(conversationId: string, runId: string, eventI
 
 function invalidateRun(queryClient: QueryClient, conversation: ConversationScope, runId: string) {
   void queryClient.invalidateQueries({ queryKey: keys.detail(conversation.id, runId), exact: true });
+  void queryClient.invalidateQueries({ queryKey: ['my-decisions'] });
   invalidateConversation(queryClient, conversation);
 }
 
-export function useCancelRun(conversation: ConversationScope, runId: string) {
+export function useCancelRun(conversation: ConversationScope, runId: string, workspaceId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => apiData(api.POST('/api/conversations/{id}/runs/{run_id}/cancel', {
+    mutationFn: () => apiData(workspaceApi(workspaceId).POST('/api/conversations/{id}/runs/{run_id}/cancel', {
       params: { path: { id: conversation.id, run_id: runId } },
     })),
     onSuccess: () => invalidateRun(queryClient, conversation, runId),
   });
 }
 
-export function useAnswerRunRequest(conversation: ConversationScope, runId: string, requestId: string) {
+export function useAnswerRunRequest(conversation: ConversationScope, runId: string, requestId: string, workspaceId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (answer: unknown) => apiData(api.POST('/api/conversations/{id}/runs/{run_id}/requests/{request_id}/reply', {
+    mutationFn: (answer: unknown) => apiData(workspaceApi(workspaceId).POST('/api/conversations/{id}/runs/{run_id}/requests/{request_id}/reply', {
       params: { path: { id: conversation.id, run_id: runId, request_id: requestId } }, body: { answer },
     })),
     onSuccess: () => invalidateRun(queryClient, conversation, runId),
