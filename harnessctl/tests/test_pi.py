@@ -96,6 +96,7 @@ class PiTests(unittest.TestCase):
             binary.chmod(0o700)
             event = directory/'events.jsonl'
             env = dict(os.environ, PATH=str(directory)+os.pathsep+os.environ['PATH'])
+            env.pop("HARNESSCTL_DEFER_QUESTIONS", None)  # Exercise in-run replies.
             cleanup.callback(test_real_resources.RealResourceTests.stop, event)
 
             def call(verb, *args):

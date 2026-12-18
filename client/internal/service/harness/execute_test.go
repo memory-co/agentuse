@@ -116,6 +116,7 @@ func TestHarnessctlSteerCompletionAndBusinessRunMapping(t *testing.T) {
 	}
 }
 func TestHarnessctlQuestionsPermissionsAndCancellation(t *testing.T) {
+	t.Setenv("HARNESSCTL_DEFER_QUESTIONS", "0") // Exercise in-run replies regardless of the parent session.
 	for _, name := range []string{"codex", "claude"} {
 		for _, prompt := range []string{"ask", "question"} {
 			t.Run(name+"/"+prompt, func(t *testing.T) {
