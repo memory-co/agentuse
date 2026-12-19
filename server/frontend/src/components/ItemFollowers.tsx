@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Loading } from '@/components/Shared';
 import { useT } from '@/lib/i18n';
-import { useItemFollowers, useSetItemFollower, type ItemFollowLevel } from '@/services/issues';
+import { useItemFollowers, useSetItemFollower, type ItemFollowLevel } from '@/services/items';
 import { useCurrentUser } from '@/services/session';
 
 const selectClass = 'min-w-0 max-w-full rounded-md border bg-card px-2 py-1.5';

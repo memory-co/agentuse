@@ -8,7 +8,7 @@ import { useLocale, useT } from '@/lib/i18n';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView, type ViewDetail } from '@/components/SavedViewPage';
 import { cn, fmtTime } from '@/lib/utils';
-import { navigate, pageHref, workspaceHref } from '@/lib/workspace';
+import { activeCategory, navigate, pageHref, workspaceHref } from '@/lib/workspace';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Confirm, ErrorState, Loading } from '@/components/Shared';
@@ -81,16 +81,16 @@ export function Pages({ name, me, viewKey }: PageProps) {
   const zh = useLocale() === 'zh';
   const t = useT();
   const people = useFilterPeople(me);
-  const { filters, unresolved } = state;
+  const { filters, unresolved, category } = state;
   const { pane, create } = usePagePane(name, me, people.names, href);
   const list = useQuery({
-    queryKey: ['pages', 'list', filters],
+    queryKey: ['pages', 'list', filters, category],
     enabled: !unresolved,
     queryFn: ({ signal }) =>
       apiData(
         api.GET('/api/pages', {
           signal,
-          params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } },
+          params: { query: { category, filters: filters.length ? JSON.stringify(filters) : undefined } },
         }),
       ),
     select: (pages) => pages.map((page) => ({ ...page, id: page.name })),
@@ -152,7 +152,7 @@ export function Pages({ name, me, viewKey }: PageProps) {
           value: (page) =>
             page.conversation_id ? <PageOrigin page={page} /> : <span className="text-muted-foreground">—</span>,
         },
-        { key: 'updated_at', label: t('issue.updatedAt'), value: (page) => fmtTime(page.updated_at) },
+        { key: 'updated_at', label: t('item.updatedAt'), value: (page) => fmtTime(page.updated_at) },
       ]}
       actions={
         <>
@@ -211,6 +211,7 @@ function usePagePane(name: string | undefined, me: DTO['User'], names: Map<strin
   if (!name && !adding) return { create };
   const resizeLabel = maximized ? (zh ? '还原' : 'Restore') : (zh ? '最大化' : 'Maximize');
   const pane: ViewDetail = {
+    resource: item && { id: item.name, category: item.category, editable: manage },
     detailLabel: item?.title || name || (zh ? '新建页面' : 'New page'),
     onClose: close,
     maximized,
@@ -428,7 +429,7 @@ function Editor({ item, head, owner, names, manage, onSaved }: { owner: string; 
         );
       return item
         ? apiData(api.PUT('/api/pages/{name}/source', { params, body }))
-        : apiData(api.POST('/api/pages', { body }));
+        : apiData(api.POST('/api/pages', { body: { ...body, category: activeCategory('page') } }));
     },
     onSuccess: async (p) => {
       await qc.invalidateQueries({ queryKey: ['pages'] });

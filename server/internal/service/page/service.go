@@ -24,6 +24,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 var (
@@ -58,7 +59,7 @@ func view(p models.Page, u sdk.User, grants []sdk.AccessGrant) sdk.Page {
 	if !u.IsAdmin() && info.AccessRole != permission.Owner && info.AccessRole != permission.Editor {
 		p.Version = p.Published
 	}
-	return sdk.Page{PagePath: "/" + url.PathEscape(p.Namespace) + "/pages/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
+	return sdk.Page{Category: p.Category, PagePath: "/" + url.PathEscape(p.Namespace) + "/pages/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
 		Name: p.Name, Title: p.Title, Owner: p.Owner, AccessInfo: info, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
@@ -100,7 +101,7 @@ func (s *Service) list(ctx context.Context, u sdk.User, name string, filters sdk
 	if !filters.Valid() {
 		return nil, ErrInvalid
 	}
-	q := readable(ctx, s.DB, u)
+	q := readable(ctx, s.DB, u).Scopes(router.Filter(ctx, "page", "v2_pages"))
 	if run != nil {
 		if run.ConversationID == "" || run.RunID == "" {
 			return nil, ErrDenied
@@ -242,6 +243,10 @@ func (s *Service) save(ctx context.Context, u sdk.User, in sdk.PageInput, meta *
 		}
 	} else {
 		var count int64
+		if err = router.ValidateCategory(tx, p.Namespace, "page", in.Category); err != nil {
+			return sdk.Page{}, err
+		}
+		p.Category = in.Category
 		if err = tx.Model(&models.Page{}).Where("namespace=? AND name=?", p.Namespace, p.Name).Count(&count).Error; err != nil {
 			return sdk.Page{}, err
 		}
@@ -394,4 +399,14 @@ func (s *Service) Source(ctx context.Context, u sdk.User, name string, v int64, 
 	out.Source, out.Version, out.Assets = string(data), v, []sdk.AssetRef{}
 	err = s.DB.WithContext(ctx).Model(&models.PageAsset{}).Where("page_id=? AND version=?", p.ID, v).Order("asset_id").Scan(&out.Assets).Error
 	return out, err
+}
+
+// SetCategory updates the resource itself without publishing a content revision.
+func (s *Service) SetCategory(ctx context.Context, u sdk.User, id string, category string) error {
+	return router.Move(ctx, s.DB, "page", category, func(q *gorm.DB) *gorm.DB {
+		if !u.IsAdmin() {
+			q = q.Where("owner=?", u.ID)
+		}
+		return q.Where("name=?", id)
+	})
 }

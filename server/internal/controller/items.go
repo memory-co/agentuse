@@ -12,7 +12,7 @@ import (
 	itemservice "github.com/memory-co/agentuse/server/internal/service/item"
 )
 
-func issueID(raw string) (int64, error) {
+func itemID(raw string) (int64, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id < 10000000 || id > 99999999 || strconv.FormatInt(id, 10) != raw {
 		return 0, database.ErrNotFound
@@ -20,7 +20,7 @@ func issueID(raw string) (int64, error) {
 	return id, nil
 }
 
-func issueCursor(r *http.Request, key string) (int64, error) {
+func itemCursor(r *http.Request, key string) (int64, error) {
 	raw, ok := r.URL.Query()[key]
 	if !ok {
 		return 0, nil
@@ -34,8 +34,8 @@ func issueCursor(r *http.Request, key string) (int64, error) {
 	return 0, fmt.Errorf("%s must be a nonnegative integer", key)
 }
 
-func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
-	before, err := issueCursor(r, "before")
+func (s *Server) handleItemList(w http.ResponseWriter, r *http.Request) {
+	before, err := itemCursor(r, "before")
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -43,7 +43,7 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	for key := range q {
 		switch key {
-		case "before", "scope", "status", "created_by", "follower", "match_any_person", "filters", "search", "unbound":
+		case "category", "before", "scope", "status", "created_by", "follower", "match_any_person", "filters", "search", "unbound":
 		default:
 			writeErr(w, http.StatusBadRequest, "unknown query parameter: "+key)
 			return
@@ -51,7 +51,7 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	}
 	filter := itemservice.ListFilter{
 		Scope: q.Get("scope"), Status: q.Get("status"), Search: strings.TrimSpace(q.Get("search")),
-		IssuePeopleFilter: sdk.IssuePeopleFilter{
+		ItemPeopleFilter: sdk.ItemPeopleFilter{
 			CreatedBy: q.Get("created_by"), Follower: q.Get("follower"),
 		},
 	}
@@ -64,7 +64,7 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	}
 	if raw := q.Get("filters"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &filter.Filters); err != nil || filter.Filters == nil || !filter.Filters.Valid() {
-			writeErr(w, http.StatusBadRequest, "invalid issue filter groups")
+			writeErr(w, http.StatusBadRequest, "invalid item filter groups")
 			return
 		}
 	}
@@ -77,7 +77,7 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	}
 	if (filter.Scope != "" && filter.Scope != "all" && filter.Scope != "mine" && filter.Scope != "participating") ||
 		(filter.Status != "" && filter.Status != "all" && filter.Status != "open" && filter.Status != "closed") {
-		writeErr(w, 400, "invalid issue filter")
+		writeErr(w, 400, "invalid item filter")
 		return
 	}
 	out, err := s.service.ItemService.List(r.Context(), currentUser(r), before, filter)
@@ -88,8 +88,8 @@ func (s *Server) handleIssueList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
-	var req sdk.CreateIssueRequest
+func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
+	var req sdk.CreateItemRequest
 	if err := readMessageJSON(r, &req); err != nil {
 		s.serviceErr(w, err)
 		return
@@ -102,8 +102,8 @@ func (s *Server) handleCreateIssue(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, out)
 }
 
-func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
-	id, err := issueID(r.PathValue("issue_id"))
+func (s *Server) handleItem(w http.ResponseWriter, r *http.Request) {
+	id, err := itemID(r.PathValue("item_id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -112,16 +112,16 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 	var out any
 	pattern := strings.Replace(r.Pattern, " /api/workspaces/{workspace_id}/", " /api/", 1)
 	switch pattern {
-	case "GET /api/issues/{issue_id}":
+	case "GET /api/items/{item_id}":
 		out, err = s.service.ItemService.Get(ctx, u, source, id)
-	case "PUT /api/issues/{issue_id}/conversation":
-		var input sdk.BindIssueConversation
+	case "PUT /api/items/{item_id}/conversation":
+		var input sdk.BindItemConversation
 		if err = readJSON(r, &input); err == nil {
 			out, err = s.service.ItemService.Bind(ctx, u, id, input)
 		}
-	case "POST /api/issues/{issue_id}/close", "POST /api/issues/{issue_id}/reopen":
-		out, err = s.service.ItemService.SetClosed(ctx, u, id, pattern == "POST /api/issues/{issue_id}/close")
-	case "DELETE /api/issues/{issue_id}":
+	case "POST /api/items/{item_id}/close", "POST /api/items/{item_id}/reopen":
+		out, err = s.service.ItemService.SetClosed(ctx, u, id, pattern == "POST /api/items/{item_id}/close")
+	case "DELETE /api/items/{item_id}":
 		recursive := r.URL.Query().Get("recursive")
 		if recursive != "" && recursive != "false" && recursive != "true" {
 			writeErr(w, 400, "recursive must be true or false")
@@ -133,17 +133,17 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
-	case "PATCH /api/issues/{issue_id}/body":
-		var req sdk.IssueBodyRequest
+	case "PATCH /api/items/{item_id}/body":
+		var req sdk.ItemBodyRequest
 		if err = readMessageJSON(r, &req); err == nil {
 			out, err = s.service.ItemService.EditBody(ctx, u, source, id, req)
 		}
-	case "GET /api/issues/{issue_id}/versions":
+	case "GET /api/items/{item_id}/versions":
 		var before int64
-		if before, err = issueCursor(r, "before"); err == nil {
+		if before, err = itemCursor(r, "before"); err == nil {
 			out, err = s.service.ItemService.ListVersions(ctx, u, source, id, before)
 		}
-	case "GET /api/issues/{issue_id}/versions/{version}":
+	case "GET /api/items/{item_id}/versions/{version}":
 		var version int64
 		version, err = strconv.ParseInt(r.PathValue("version"), 10, 64)
 		if err != nil || version <= 0 {
@@ -151,17 +151,17 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out, err = s.service.ItemService.GetVersion(ctx, u, source, id, version)
-	case "GET /api/issues/{issue_id}/messages":
+	case "GET /api/items/{item_id}/messages":
 		out, err = s.service.ItemService.Messages(ctx, u, source, id)
-	case "GET /api/issues/{issue_id}/updates":
+	case "GET /api/items/{item_id}/updates":
 		var before int64
-		if before, err = issueCursor(r, "before"); err == nil {
+		if before, err = itemCursor(r, "before"); err == nil {
 			out, err = s.service.ItemService.ListUpdates(ctx, u, source, id, before)
 		}
-	case "GET /api/issues/{issue_id}/updates/{update_id}":
+	case "GET /api/items/{item_id}/updates/{update_id}":
 		out, err = s.service.ItemService.GetUpdate(ctx, u, source, id, r.PathValue("update_id"))
-	case "POST /api/issues/{issue_id}/updates", "PATCH /api/issues/{issue_id}/updates/{update_id}":
-		var req sdk.IssueUpdateRequest
+	case "POST /api/items/{item_id}/updates", "PATCH /api/items/{item_id}/updates/{update_id}":
+		var req sdk.ItemUpdateRequest
 		if err = readMessageJSON(r, &req); err == nil {
 			out, err = s.service.ItemService.SaveUpdate(ctx, u, source, id, r.PathValue("update_id"), req)
 		}
@@ -174,13 +174,13 @@ func (s *Server) handleIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := http.StatusOK
-	if pattern == "POST /api/issues/{issue_id}/updates" {
+	if pattern == "POST /api/items/{item_id}/updates" {
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, out)
 }
 
-func (s *Server) handleConversationIssue(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleConversationItem(w http.ResponseWriter, r *http.Request) {
 	out, err := s.service.ItemService.ForConversation(r.Context(), currentUser(r), currentSource(r), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
@@ -190,7 +190,7 @@ func (s *Server) handleConversationIssue(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleItemRelations(w http.ResponseWriter, r *http.Request) {
-	id, err := issueID(r.PathValue("issue_id"))
+	id, err := itemID(r.PathValue("item_id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -204,7 +204,7 @@ func (s *Server) handleItemRelations(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, out)
 		return
 	}
-	relatedID, err := issueID(r.PathValue("related_id"))
+	relatedID, err := itemID(r.PathValue("related_id"))
 	if err == nil {
 		err = s.service.ItemService.ChangeRelation(r.Context(), currentUser(r), id, relatedID, r.Method == http.MethodPut)
 	}

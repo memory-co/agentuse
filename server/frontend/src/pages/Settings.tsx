@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { FileArchive, RotateCcw, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { FileArchive, RotateCcw, Plus, Trash2, Pencil, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
-import { ErrorState } from '@/components/Shared';
+import { Confirm, ErrorState } from '@/components/Shared';
 import { DocumentArticle, DocumentTopicLinks } from '@/components/DocumentTopics';
 import { LoadingScope } from '@/components/PaneLoading';
 import { WorkspaceSidebar } from '@/components/MobilePageMenu';
@@ -14,12 +14,12 @@ import { Harnesses } from '@/pages/Harnesses';
 import { AddMember, Users } from '@/pages/Users';
 import { Exports } from '@/pages/Exports';
 import { Upgrades } from '@/pages/Upgrades';
-import { useUpdateItemDefinition, type Workspace } from '@/services/workspaces';
+import { useSaveRoute, useDeleteCategory, type Workspace } from '@/services/workspaces';
 import type { User } from '@/lib/types';
-import { defaultItemCode, defaultItemName, webSegment, workspaceHref } from '@/lib/workspace';
+import { moduleMenus, webSegment, workspaceHref, type Route } from '@/lib/workspace';
 import { t as defaultLabel, locales, setLocale, useLocale, useT } from '@/lib/i18n';
-import { destinations, type NavigationEntry } from '@/lib/navigation';
-import { defaultItemIcon } from '@/lib/item-icons';
+import { destinations } from '@/lib/navigation';
+import { navigationItemIcon } from '@/lib/item-icons';
 
 export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'exports' | 'design';
 
@@ -82,7 +82,7 @@ function SettingsHeader({ title, icon: Icon, leading, action }: {
 function PlatformDesignDocs({ topicID }: { topicID?: string }) {
   const t = useT();
   const topics = platformDocs[useLocale()];
-  const id = topicID === 'issue' ? 'item' : topicID === 'instance' ? 'node' : topicID;
+  const id = topicID === 'item' ? 'item' : topicID === 'instance' ? 'node' : topicID;
   const active = topics.find(topic => topic.id === id) ?? topics[0];
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
@@ -166,92 +166,109 @@ function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdi
   </div>;
 }
 
-type MenuID = NavigationEntry['id'];
-type MenuFields = { name: string; code: string; icon: string };
-const emptyMenu = { name: '', code: '', icon: '' };
-
-function menuFields(workspace: Workspace, id: MenuID): MenuFields {
-  if (id === 'issues') return {
-    name: workspace.item_name === defaultItemName ? '' : workspace.item_name,
-    code: workspace.item_code === defaultItemCode ? '' : workspace.item_code,
-    icon: workspace.item_icon === defaultItemIcon ? '' : workspace.item_icon,
-  };
-  const entry = workspace.navigation?.find(alias => alias.id === id);
-  return { name: entry?.name ?? '', code: entry?.code ?? '', icon: entry?.icon ?? '' };
-}
-
 function MenuAliasesForm({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
-  const update = useUpdateItemDefinition(workspace.workspace_id);
-  const [draft, setDraft] = useState<Partial<Record<MenuID, MenuFields>>>({});
-  const editable = canEdit && !update.isPending;
-  const rows = destinations.map(entry => {
-    const current = menuFields(workspace, entry.id);
-    const fields = draft[entry.id] ?? current;
-    const code = fields.code === webSegment(entry.id) ? '' : fields.code;
-    const name = fields.name.trim();
-    const changed = code !== current.code || name !== current.name || fields.icon !== current.icon;
-    return { ...entry, fields, changed, alias: { name, code, icon: fields.icon } };
-  });
-  const changed = rows.some(row => row.changed);
-  const invalid = rows.filter(({ id, alias: { code } }) => code && (
-    !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(code) ||
-    rows.some(other => other.id !== id && (other.alias.code === code || webSegment(other.id) === code))
-  ));
-
-  return <form className="grid min-w-0 gap-3" onSubmit={event => {
-    event.preventDefault();
-    if (!editable || !changed || invalid.length) return;
-    const item = rows.find(row => row.id === 'issues')!.alias;
-    update.mutate({
-      item_name: item.name || defaultItemName, item_code: item.code || defaultItemCode,
-      item_icon: item.icon || defaultItemIcon,
-      navigation: rows.flatMap(({ id, alias }) => id !== 'issues' && (alias.name || alias.code || alias.icon)
-        ? [{ id, ...alias }] : []),
-    }, { onSuccess: () => setDraft({}) });
-  }}>
+  const [adding, setAdding] = useState<string>();
+  const routes = workspace.routes ?? [];
+  return <section className="grid min-w-0 gap-3">
     <div className="space-y-1">
       <h2>{t('workspace.menuAliases')}</h2>
       <p className="text-muted-foreground">{t('workspace.menuHint')}</p>
     </div>
     <div className={settingsCard}>
-      <div aria-hidden="true" className="hidden items-center gap-3 px-4 py-2.5 text-muted-foreground @lg:grid @lg:grid-cols-[6rem_4rem_1fr_1fr_2rem]">
-        <span /><span>{t('workspace.menuIcon')}</span><span>{t('workspace.menuName')}</span><span>{t('workspace.menuCode')}</span>
-      </div>
-      {rows.map(row => {
-        const { id, fields } = row;
-        const label = defaultLabel(row.label);
-        const reset = label + ' · ' + t('workspace.menuReset');
-        const set = (patch: Partial<MenuFields>) => setDraft({ ...draft, [id]: { ...fields, ...patch } });
-        return <div key={id} className="grid grid-cols-[minmax(0,1fr)_4rem_auto] items-center gap-2 px-4 py-3 @lg:grid-cols-[6rem_4rem_minmax(0,1fr)_minmax(0,1fr)_2rem] @lg:gap-3">
-          <label htmlFor={`nav-${id}-name`}>{label}</label>
-          <ItemIconPicker id={`nav-${id}-icon`} value={fields.icon} fallback={row.icon}
-            label={label + ' · ' + t('workspace.menuIcon')} disabled={!editable} onChange={icon => set({ icon })} />
-          <label className="col-span-full row-start-2 flex min-w-0 items-center @lg:col-auto @lg:row-auto">
-            <span className="w-20 shrink-0 text-muted-foreground @lg:hidden">{t('workspace.menuName')}</span>
-            <Input id={`nav-${id}-name`} aria-label={label + ' · ' + t('workspace.menuName')}
-              placeholder={label} maxLength={40} readOnly={!editable}
-              value={fields.name} onChange={event => set({ name: event.target.value })} />
-          </label>
-          <label className="col-span-full row-start-3 flex min-w-0 items-center @lg:col-auto @lg:row-auto">
-            <span className="w-20 shrink-0 text-muted-foreground @lg:hidden">{t('workspace.menuCode')}</span>
-            <Input id={`nav-${id}-code`} className="font-mono"
-              aria-label={label + ' · ' + t('workspace.menuCode')} placeholder={webSegment(id)} maxLength={32}
-              aria-invalid={invalid.includes(row)} title={`/${workspace.workspace_id}/${fields.code || webSegment(id)}`}
-              autoCapitalize="none" spellCheck={false} readOnly={!editable}
-              value={fields.code} onChange={event => set({ code: event.target.value })} />
-          </label>
-          {canEdit && <Button type="button" size="icon" variant="ghost" className="size-8 text-muted-foreground"
-            aria-label={reset} title={reset} disabled={!editable || !(fields.name || fields.code || fields.icon)}
-            onClick={() => set(emptyMenu)}><RotateCcw /></Button>}
-        </div>;
+      {routes.filter(r => !r.category).map(root => {
+        const entry = destinations.find(item => item.id === moduleMenus[root.module])!;
+        const label = defaultLabel(entry.label);
+        const children = routes.filter(r => r.module === root.module && r.category);
+        const shared = { canEdit, namespace: workspace.workspace_id, label, fallback: entry.icon, root };
+        return <section key={root.module} className="grid min-w-0 gap-2 px-4 py-3">
+          <RouteRow {...shared} route={root} add={canEdit && root.supports_category &&
+            <Button type="button" variant="ghost" size="sm" aria-label={label + ' · ' + t('router.add')}
+              disabled={adding === root.module} onClick={() => setAdding(root.module)}>
+              <Plus />{t('router.add')}
+            </Button>} />
+          {children.map(route => <RouteRow {...shared} key={route.category} route={route} />)}
+          {adding === root.module && <RouteRow {...shared} route={{ ...root, category: '', name: '', icon: '', path: '' }}
+            existing={children} onFinish={() => setAdding(undefined)} />}
+        </section>;
       })}
     </div>
-    {!!invalid.length && <p role="alert" className="text-destructive">{t('workspace.menuInvalid')}</p>}
-    {update.isError && <ErrorState error={update.error} />}
-    {canEdit && <div className="flex items-center justify-end gap-3">
-      {update.isSuccess && !changed && <p role="status" className="text-muted-foreground">{t('workspace.menuSaved')}</p>}
-      <Button size="sm" type="submit" disabled={!editable || !changed || !!invalid.length}>{t('common.save')}</Button>
+  </section>;
+}
+
+function RouteRow({ namespace, root, route, canEdit, label, fallback, add, existing, onFinish }: {
+  namespace: string; root: Route; route: Route; canEdit: boolean; label: string;
+  fallback: LucideIcon; add?: ReactNode; existing?: Route[]; onFinish?: () => void;
+}) {
+  const t = useT();
+  const save = useSaveRoute(namespace);
+  const remove = useDeleteCategory(namespace);
+  const [draft, setDraft] = useState<Route | undefined>(existing ? route : undefined);
+  const category = !!route.category || !!existing;
+  const title = route.name || (category ? t('router.add') : label);
+  const base = webSegment(moduleMenus[root.module]);
+  const Fallback = category && root.icon ? navigationItemIcon(root.icon) : fallback;
+  const Icon = route.icon ? navigationItemIcon(route.icon) : Fallback;
+  const pending = save.isPending || remove.isPending;
+  const close = () => { setDraft(undefined); onFinish?.(); };
+  const id = 'route-' + route.module + '-' + (route.category ?? '');
+  const duplicate = existing?.some(r => r.category === draft?.category);
+  return <div className={category ? 'ml-4 min-w-0 border-l pl-3' : 'min-w-0'}>
+    {draft ? <form className="grid gap-3 rounded-lg bg-muted/40 p-3" onSubmit={event => {
+      event.preventDefault();
+      if (pending || duplicate) return;
+      save.mutate({ module: root.module, category: draft.category, name: draft.name?.trim(),
+        path: draft.path?.trim(), icon: draft.icon }, { onSuccess: close });
+    }}>
+      <div className="flex items-center justify-between gap-2">
+        <h3>{title}</h3>
+        <Button type="button" variant="ghost" size="sm" disabled={pending}
+          onClick={() => setDraft(category ? { ...draft, icon: '' } : { ...draft, icon: '', path: '', name: '' })}>
+          <RotateCcw />{t(category ? 'router.inherit' : 'workspace.menuReset')}
+        </Button>
+      </div>
+      <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-end gap-3 @xl:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid gap-1.5">
+          <span>{t('workspace.menuIcon')}</span>
+          <ItemIconPicker id={id + '-icon'} value={draft.icon ?? ''} fallback={Fallback}
+            label={title + ' · ' + t('workspace.menuIcon')} disabled={pending} onChange={icon => setDraft({ ...draft, icon })} />
+        </div>
+        <label className="grid gap-1.5">{t('workspace.menuName')}
+          <Input maxLength={40} required={category} placeholder={category ? t('router.name') : label} disabled={pending}
+            value={draft.name ?? ''} onChange={event => setDraft({ ...draft, name: event.target.value })} />
+        </label>
+        <label className="col-span-full grid gap-1.5 @xl:col-auto">{t('workspace.menuCode')}
+          <Input className="font-mono" autoCapitalize="none" spellCheck={false} placeholder={category ? t('router.optional') : base}
+            maxLength={32} disabled={pending} pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*" title={t('workspace.menuInvalid')}
+            value={draft.path ?? ''} onChange={event => setDraft({ ...draft, path: event.target.value })} />
+        </label>
+      </div>
+      {category && <label className="grid gap-1.5">{t('router.key')}
+        <Input className="font-mono" required autoCapitalize="none" spellCheck={false} maxLength={32}
+          pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*" readOnly={!existing} disabled={pending} placeholder="bug"
+          value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })} />
+        {duplicate && <span className="text-destructive">{t('router.duplicate')}</span>}
+        <span className="text-muted-foreground">{t('router.keyHint')}</span>
+      </label>}
+      {save.isError && <ErrorState error={save.error} />}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={close}>{t('common.cancel')}</Button>
+        <Button type="submit" size="sm" disabled={pending || duplicate || (category && !draft.name?.trim())}>{t('common.save')}</Button>
+      </div>
+    </form> : <div className="flex min-h-10 items-center gap-2">
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="break-words">{title} {category && <span className="text-muted-foreground">· {route.category}</span>}</div>
+        <div className="break-all text-muted-foreground">{route.path ? '/' + namespace + '/' + route.path : t('router.noPath')}</div>
+      </div>
+      {add}
+      {canEdit && <Button type="button" size="icon-sm" variant="ghost" aria-label={title + ' · ' + t('common.edit')}
+        disabled={pending} onClick={() => { save.reset(); setDraft(route); }}><Pencil /></Button>}
+      {canEdit && route.category && <Confirm title={t('router.delete', { name: title })} action={t('common.delete')}
+        onConfirm={() => remove.mutate({ module: route.module, category: route.category! })}>
+        <Button type="button" variant="ghost" size="icon-sm" disabled={pending} aria-label={title + ' · ' + t('common.delete')}><Trash2 /></Button>
+      </Confirm>}
     </div>}
-  </form>;
+    {remove.isError && <ErrorState error={remove.error} />}
+  </div>;
 }

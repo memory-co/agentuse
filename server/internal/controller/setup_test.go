@@ -149,7 +149,7 @@ func TestDevicePrivateKeyIssuanceOverHTTP(t *testing.T) {
 			post(resetPath, "", http.StatusUnauthorized)
 			reset := decodeKey(post(resetPath, token, http.StatusOK))
 			if reset.ID != created.ID || reset.SetupToken == created.SetupToken {
-				t.Fatal("reset did not issue a new key for the same device")
+				t.Fatal("reset did not item a new key for the same device")
 			}
 		})
 	}

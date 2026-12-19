@@ -35,7 +35,7 @@ type commentProgress struct {
 	reviewUnavailable bool
 }
 
-func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.IssueUpdate, origins []string, positions map[string]int) error {
+func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.ItemUpdate, origins []string, positions map[string]int) error {
 	targets := database.MessageTargets(s.DB, "m", "t")
 	var routes []struct {
 		CommentRoute             `gorm:"embedded"`
@@ -142,7 +142,7 @@ func (s *Service) loadCommentReplies(ctx context.Context, tx *gorm.DB, conversat
 				reply.Status = "running"
 			}
 			reply.MessageID, reply.Body, reply.Error, reply.CreatedAt = "", "", "", 0
-		case conversation.IssueStatus == "closed" && (reply.Status == "pending" || state.reviewUnavailable):
+		case conversation.ItemStatus == "closed" && (reply.Status == "pending" || state.reviewUnavailable):
 			reply.Status = "cancelled"
 			reply.MessageID, reply.Body, reply.Error, reply.CreatedAt = "", "", "", 0
 		case state.reviewUnavailable:
@@ -188,7 +188,7 @@ func (s *Service) IsCommentDelivery(ctx context.Context, tx *gorm.DB, conversati
 			JOIN v2_runs r ON r.id=d.parent_run_id AND r.agent_id=?
 			JOIN v2_run_inputs i ON i.run_id=r.id
 		)
-		SELECT COUNT(*) FROM ancestors a JOIN v2_issue_updates u ON u.conversation_message_id=a.message_id`,
+		SELECT COUNT(*) FROM ancestors a JOIN v2_item_updates u ON u.conversation_message_id=a.message_id`,
 		conversation, conversation, message, workspace.ID(ctx), conversation, agent).Scan(&count).Error
 	return count > 0, err
 }

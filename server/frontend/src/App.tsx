@@ -13,9 +13,9 @@ import { PageHelp } from '@/components/PageHelp';
 import { useBrowserNotifications } from '@/hooks/use-browser-notifications';
 import { featureHelp } from '@/help/content';
 import { WorkspaceLabelsContext, useLocale, useT } from '@/lib/i18n';
-import { destinations, NavigationContext, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
+import { destinations, useMenuLinks, NavigationContext, useNavigationSurface, type NavigationEntry } from '@/lib/navigation';
 import { createQueryClient } from '@/lib/query';
-import { canonicalWorkspaceHref, currentWorkspaceID, defaultItemCode, defaultItemName, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
+import { canonicalWorkspaceHref, currentRoute, categoryHref, currentWorkspaceID, defaultItemCode, defaultItemName, helpBackHref, helpRoute, lastWorkspace, navigate, rememberWorkspace, useAppPath, useWorkspaceID, workspaceHref, workspaceRoute } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
 import type { User } from '@/lib/types';
 import { useWorkspaces, type Workspace } from '@/services/workspaces';
@@ -29,7 +29,7 @@ import { ConversationView } from '@/pages/Conversations';
 import { Devices } from '@/pages/Devices';
 import { MyDecisions } from '@/pages/MyDecisions';
 import { Explore } from '@/pages/Explore';
-import { Issues } from '@/pages/Issues';
+import { Items } from '@/pages/Items';
 import { Login } from '@/pages/Login';
 import { Models } from '@/pages/Models';
 import { Settings, type SettingsSection } from '@/pages/Settings';
@@ -111,7 +111,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const url = useAppPath();
   const canonicalURL = canonicalWorkspaceHref(url);
   useEffect(() => {
-    if (canonicalURL !== url) navigate(canonicalURL, { replace: true });
+    if (canonicalURL !== url) navigate(canonicalURL + location.hash, { replace: true });
   }, [canonicalURL, url]);
   const help = helpRoute(url.split('?')[0]);
   const backHref = help ? helpBackHref(help.section) : undefined;
@@ -124,7 +124,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const section: Destination = head === 'settings' || legacySettings[head] ? 'settings'
     : head === 'more' ? 'more' : root ?? 'explore';
   const settingsSection = section === 'settings' ? legacySettings[head] ?? tail : undefined;
-  const issueId = section === 'issues' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
+  const itemId = section === 'items' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
   const viewKey = params.get('view_key') ?? '';
   const encoded = /^(?:explorer?\/)?conversations\/([^/]+)$/.exec(path)?.[1];
   let conversationId: string | undefined;
@@ -139,8 +139,8 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
 
   let content: ReactNode;
   switch (section) {
-    case 'issues': content = <Issues key={viewKey} viewKey={viewKey} me={me} id={issueId}
-      initialView={params.get('view') === 'conversation' ? 'conversation' : 'issue'} update={params.get('update') ?? undefined} />; break;
+    case 'items': content = <Items key={viewKey} viewKey={viewKey} me={me} id={itemId}
+      initialView={params.get('view') === 'conversation' ? 'conversation' : 'item'} update={params.get('update') ?? undefined} />; break;
     case 'agents': content = <Agents key={viewKey} viewKey={viewKey} me={me} id={params.get('agent_id') ?? ''} />; break;
     case 'devices': content = <Devices viewKey={viewKey} me={me} id={params.get('device_id') ?? ''} />; break;
     case 'models': content = <Models />; break;
@@ -162,6 +162,16 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
         </>} />}
       </Explore>;
   }
+  const activeRoute = currentRoute();
+  const categories = params.getAll('category');
+  // A stale category link must not silently open the entire module.
+  if (!help && activeRoute?.supports_category && categories.length &&
+      (categories.length !== 1 || categories[0] !== activeRoute.category)) {
+    content = <div className="grid content-start justify-items-start gap-3 p-4">
+      <p role="alert">{t('router.unavailable')}</p>
+      <a className="ui-link" href={workspaceHref('/' + section)}>{t('router.all')}</a>
+    </div>;
+  }
   const sectionLabel = help?.section === 'harnesses' ? 'nav.harnesses' : destinations.find(item => item.id === section)?.label ?? 'nav.explore';
   const account = <ProfileMenu me={me} workspace={workspace} workspaces={workspaces} canCreate={instanceAdmin}
     settingsActive={section === 'settings'} />;
@@ -174,7 +184,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
       </header> : <DesktopNavigation section={section} account={account} />}
       <main id="main-content" tabIndex={-1} className={cn('workspace-frame relative', mobile && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))]')}>
         {/* Keep drafts and view state available when returning from Help. */}
-        <div className={help ? 'hidden' : 'contents'}><LoadingScope>{content}</LoadingScope></div>
+        <div key={activeRoute?.category ?? ''} className={help ? 'hidden' : 'contents'}><LoadingScope>{content}</LoadingScope></div>
         {help && backHref && <PageHelp page={t(sectionLabel)} backHref={backHref} section={help.section} topicID={help.topic} topics={featureHelp[help.section][locale]} />}
       </main>
       {mobile && <MobileNavigation section={section} />}
@@ -185,11 +195,16 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
 function DesktopNavigation({ section, account }: { section: Destination; account: ReactNode }) {
   const t = useT();
   const { entries } = useNavigationView('desktop');
+  const links = useMenuLinks(entries);
+  const current = currentRoute();
+  const selected = current?.path ? current.category : undefined;
   return <nav aria-label={t('nav.main')} className="flex w-16 shrink-0 flex-col items-center gap-1 px-1 py-3 text-nav">
     <div className="flex w-full min-w-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto">
-      {entries.map(({ id, icon: Icon, label }) => <a key={id} href={workspaceHref('/' + id)} title={t(label)} aria-current={section === id ? 'page' : undefined}
+      {links.map(({ id, key, route, icon: Icon, label }) => <a key={key}
+        href={route ? categoryHref(route.module, route.category!) : workspaceHref('/' + id)}
+        title={route?.name || t(label)} aria-current={section === id && selected === route?.category ? 'page' : undefined}
         className="relative grid w-full shrink-0 place-items-center gap-1 rounded-md px-0.5 py-1.5 text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-nav-active aria-[current=page]:text-foreground">
-        <Icon className="size-[17px]" strokeWidth={1.75} /><span className="max-w-full truncate">{t(label)}</span>
+        <Icon className="size-[17px]" strokeWidth={1.75} /><span className="max-w-full truncate">{route?.name || t(label)}</span>
         {id === 'explore' && <InboxIndicator />}
       </a>)}
     </div>

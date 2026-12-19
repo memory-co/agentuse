@@ -14,6 +14,7 @@ type NavigationAlias struct {
 }
 
 type Workspace struct {
+	Routes     []Route           `json:"routes,omitempty"`
 	Navigation []NavigationAlias `json:"navigation,omitempty"`
 	ID         string            `json:"workspace_id"`
 	Name       string            `json:"name"`

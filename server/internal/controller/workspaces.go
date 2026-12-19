@@ -53,11 +53,11 @@ func (s *Server) handleUpdateItemDefinition(w http.ResponseWriter, r *http.Reque
 		s.serviceErr(w, err)
 		return
 	}
-	s.service.BrowserChanges.Publish(notification.Change{WorkspaceID: item.ID, Resource: "workspaces", ID: item.ID})
+	s.service.BrowserChanges.PublishWorkspace(notification.Change{WorkspaceID: item.ID, Resource: "workspaces", ID: item.ID})
 	writeJSON(w, 200, item)
 }
 
-// Aliases reuse the registered issue handlers and their workspace authorization.
+// Aliases reuse the registered item handlers and their workspace authorization.
 func (s *Server) handleWorkspaceItemAlias(w http.ResponseWriter, r *http.Request) {
 	id, code := r.PathValue("workspace_id"), r.PathValue("item_code")
 	if !s.matchesItemCode(r, id, code) {
@@ -66,7 +66,7 @@ func (s *Server) handleWorkspaceItemAlias(w http.ResponseWriter, r *http.Request
 	}
 	prefix := "/api/workspaces/" + id + "/"
 	next := r.Clone(r.Context())
-	next.URL.Path = prefix + "issues" + strings.TrimPrefix(r.URL.Path, prefix+code)
+	next.URL.Path = prefix + "items" + strings.TrimPrefix(r.URL.Path, prefix+code)
 	next.URL.RawPath = ""
 	s.mux.ServeHTTP(w, next)
 }
@@ -75,8 +75,8 @@ func (s *Server) matchesItemCode(r *http.Request, id, code string) bool {
 	if s.service == nil || !workspace.ValidItemCode(code) {
 		return false
 	}
-	current, err := s.service.WorkspaceService.ItemCode(r.Context(), id)
-	return err == nil && current == code
+	entry, ok := s.service.RouterService.Resolve(r.Context(), id, code)
+	return ok && entry.Module == "item" && entry.Category == "" && entry.Path == code
 }
 
 func (s *Server) handleWorkspaceMember(w http.ResponseWriter, r *http.Request) {

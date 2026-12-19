@@ -184,7 +184,7 @@ func (s *Service) notifyFinishedRound(ctx context.Context, childID string, seq i
 			return err
 		}
 		recipients := []string{child.ParentAgentID}
-		if parent.IssueStatus == "closed" {
+		if parent.ItemStatus == "closed" {
 			recipients = []string{}
 		}
 		targets, _ := json.Marshal(recipients)

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { useT } from '@/lib/i18n';
-import { useChangeItemTag, useItemTags, type ItemTag } from '@/services/issues';
+import { useChangeItemTag, useItemTags, type ItemTag } from '@/services/items';
 
 const chipClass = 'h-auto min-h-5 max-w-full gap-1 whitespace-normal text-left font-normal [overflow-wrap:anywhere]';
 const nameKey = (name: string) => name.normalize('NFC').toLowerCase();

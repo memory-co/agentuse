@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
@@ -41,6 +42,13 @@ func (s *Server) resourceID(ctx context.Context, plural, name string) (string, e
 }
 func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]kube.Object, error) {
 	ctx, u := r.Context(), currentUser(r)
+	if name == "" && r.Method == "GET" {
+		var err error
+		ctx, err = listContext(r, strings.TrimSuffix(d.Plural, "s"))
+		if err != nil {
+			return nil, err
+		}
+	}
 	ns := workspace.ID(ctx)
 	rows := []kube.Object{}
 	add := func(id string, created int64, spec kube.Map, status any, cells ...any) *kube.Object {
@@ -74,7 +82,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			if name != "" && name != v.ID {
 				continue
 			}
-			add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "itemName": v.ItemName, "itemCode": v.ItemCode, "itemIcon": v.ItemIcon, "navigation": v.Navigation}, kube.Map{"role": v.Role, "phase": "Active"}, v.Name, v.Role).Managed = v.Role == sdk.RoleAdmin
+			add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "itemName": v.ItemName, "itemCode": v.ItemCode, "itemIcon": v.ItemIcon, "navigation": v.Navigation}, kube.Map{"role": v.Role, "phase": "Active", "routes": v.Routes}, v.Name, v.Role).Managed = v.Role == sdk.RoleAdmin
 		}
 	case "agents":
 		var list []sdk.Agent
@@ -116,7 +124,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			return runtimeSpec{device, v.Harness, v.Model}
 		}
 		for _, v := range list {
-			spec := kube.Map{"displayName": v.Name, "description": v.Description}
+			spec := kube.Map{"category": v.Category, "displayName": v.Name, "description": v.Description}
 			if v.Avatar != "" {
 				spec["avatar"] = v.Avatar
 			}
@@ -151,7 +159,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			for _, h := range v.Harnesses {
 				scopes[h.Harness] = h.Scope
 			}
-			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "harnesses": scopes}, v, v.Name, v.Hostname, v.Status, v.AccessRole, v.SN)
+			o := add(v.ID, v.CreatedAt, kube.Map{"category": v.Category, "displayName": v.Name, "harnesses": scopes}, v, v.Name, v.Hostname, v.Status, v.AccessRole, v.SN)
 			o.Meta.Name = kube.DeviceName(v.ID)
 			o.Managed = u.IsAdmin() || v.UserID == u.ID
 			o.Editable = v.AccessRole == "editor"
@@ -167,7 +175,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			return nil, e
 		}
 		for _, p := range list {
-			spec := kube.Map{"title": p.Title, "publish": p.Version == p.Published}
+			spec := kube.Map{"category": p.Category, "title": p.Title, "publish": p.Version == p.Published}
 			manage := p.Owner == u.ID || u.IsAdmin()
 			if manage || p.AccessRole == "editor" {
 				src, e := s.service.PageService.Source(ctx, u, p.Name, p.Version, true)
@@ -198,7 +206,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			}
 		}
 		for _, v := range list {
-			o := add(v.ID, v.CreatedAt, kube.Map{"displayName": v.Name, "description": v.Description, "type": v.Kind}, v, v.Name, v.Kind, v.CurrentVersion)
+			o := add(v.ID, v.CreatedAt, kube.Map{"category": v.Category, "displayName": v.Name, "description": v.Description, "type": v.Kind}, v, v.Name, v.Kind, v.CurrentVersion)
 			o.Managed = v.ConversationID == "" && v.Code != "agentuse" && (u.IsAdmin() || v.Owner == u.ID)
 			delete(o.Status, "name")
 			delete(o.Status, "description")
@@ -226,9 +234,9 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			add(v.ID, v.CreatedAt, kube.Map{"title": v.Title, "mode": v.Mode}, v, v.Title, v.Mode, v.Status)
 		}
 	case "items":
-		var list []sdk.IssueDetail
+		var list []sdk.ItemDetail
 		if id != "" {
-			num, e := issueID(id)
+			num, e := itemID(id)
 			if e != nil {
 				return nil, e
 			}
@@ -236,7 +244,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			if e != nil {
 				return nil, e
 			}
-			list = []sdk.IssueDetail{detail}
+			list = []sdk.ItemDetail{detail}
 		} else {
 			list, err = s.service.ItemService.CurrentItems(ctx)
 			if err != nil {
@@ -244,8 +252,8 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			}
 		}
 		for _, v := range list {
-			a := v.Issue
-			o := add(strconv.FormatInt(a.ID, 10), a.CreatedAt, kube.Map{"title": a.Title, "body": v.Body.Body, "conversation": a.ConversationID}, a, a.Title, a.Status, a.Version)
+			a := v.Item
+			o := add(strconv.FormatInt(a.ID, 10), a.CreatedAt, kube.Map{"category": a.Category, "title": a.Title, "body": v.Body.Body, "conversation": a.ConversationID}, a, a.Title, a.Status, a.Version)
 			o.Managed = a.Owner == u.ID || u.IsAdmin()
 		}
 	case "runs":

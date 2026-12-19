@@ -38,7 +38,7 @@ export function Models() {
     shared={[{ id: 'all', label: t('v4.all'), matches: () => true }, { id: 'failed', label: t('v4.failed'), matches: item => !!item.report?.failures },
       { id: 'unreported', label: t('v4.unreported'), matches: item => !item.report }]}
     columns={[
-      { key: 'status', label: t('issue.status'), compact: true, value: state },
+      { key: 'status', label: t('item.status'), compact: true, value: state },
       { key: 'harness', label: t('v4.harness'), value: item => item.harness },
       { key: 'runs', label: t('v4.runs'), value: item => number(item.report?.runs) },
     ]}

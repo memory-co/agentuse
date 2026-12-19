@@ -14,7 +14,7 @@ import (
 )
 
 func (s *Service) RecordConversationActivity(ctx context.Context, tx *gorm.DB, message sdk.Message) error {
-	item := tx.Model(&models.Issue{}).Select("issue_id").Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", message.WorkspaceID, message.ConversationID)
+	item := tx.Model(&models.Item{}).Select("item_id").Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", message.WorkspaceID, message.ConversationID)
 	return tx.WithContext(ctx).Model(&models.ItemFollower{}).Where("namespace=? AND item_id=(?)", message.WorkspaceID, item).
 		Where("level='conversation' AND user_id<>?", message.AuthorUserID).
 		Where("EXISTS (SELECT 1 FROM v2_namespace_members wm WHERE wm.namespace=v2_item_followers.namespace AND wm.user_id=v2_item_followers.user_id)").
@@ -32,7 +32,7 @@ func (s *Service) updateFollowers(q *gorm.DB) error {
 func (s *Service) Inbox(ctx context.Context, user sdk.User) ([]sdk.ItemInboxEntry, error) {
 	out := []sdk.ItemInboxEntry{}
 	base := s.DB.WithContext(ctx).Table("v2_item_followers f").
-		Joins("JOIN v2_issues i ON i.namespace=f.namespace AND i.issue_id=f.item_id").
+		Joins("JOIN v2_items i ON i.namespace=f.namespace AND i.item_id=f.item_id").
 		Joins("JOIN v2_namespace_members wm ON wm.namespace=f.namespace AND wm.user_id=f.user_id").
 		Where("f.namespace=? AND f.user_id=? AND i.deleted_at IS NULL", workspace.ID(ctx), user.ID).
 		Session(&gorm.Session{})

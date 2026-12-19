@@ -181,10 +181,10 @@ func (s *Service) proxyContext(w http.ResponseWriter, r *http.Request) {
 }
 
 func itemContextRequest(method, path string) bool {
-	if path == "/api/issues" {
+	if path == "/api/items" {
 		return method == http.MethodPost
 	}
-	tail, ok := strings.CutPrefix(path, "/api/issues/")
+	tail, ok := strings.CutPrefix(path, "/api/items/")
 	if !ok {
 		return false
 	}

@@ -27,11 +27,13 @@
 
 ### 数据库表
 
-所有已保存视图都存入 [`views`](../../../server/internal/database/models/views.go)。联合主键为 `(namespace, kind, owner, view_key)`，`owner` 是账号 ID。`name` 和 `public` 保存显示名称和共享范围，`config` 保存 JSON 配置。
+所有已保存视图都存入 [`v2_views`](../../../server/internal/database/models/views.go)。联合主键为 `(namespace, kind, owner, view_key)`，`owner` 是账号 ID。`name` 和 `public` 保存显示名称和共享范围，`config` 保存 JSON 配置。
+
+`category` 字段为空表示主模块视图，有值时对应已注册的[分类](../routerService/readme.md)。保存时在请求体中传入分类标识，查询时传同名查询参数。清空筛选不会改变分类。
 
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |
-| `issue` | 每个保存视图的 UUID | `layout`（列表或看板）和 `filters`（条件组） |
+| `item` | 每个保存视图的 UUID | `layout`（列表或看板）和 `filters`（条件组） |
 | `agent` | 每个保存视图的 UUID | `filters`（条件组） |
 | `device` | 每个保存视图的 UUID | `filters`（条件组） |
 | `asset` | 每个保存视图的 UUID | `filters`（条件组） |
@@ -51,7 +53,7 @@
 
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 
-- **问题**填写 `kind: "issue"`、名称、共享范围和筛选配置，Server 分配 UUID。读取时能看到自己的视图和工作区公共视图。
+- **问题**填写 `kind: "item"`、名称、共享范围和筛选配置，Server 分配 UUID。读取时能看到自己的视图和工作区公共视图。
 - 更新已有视图时提交 `{"filters":[...]}`。Server 替换筛选条件并返回同一视图，名称、共享范围和布局沿用原配置。传 `{"filters":[]}` 可清空条件。
 - `filters` 中的每个非空数组是一组条件。组内全部满足，组间满足任一组即可。条件使用 `field` 和 `value`。`created_by` 和 `follower` 保存账号 ID，`status` 支持 `open`、`closed`，`tag` 保存工作区标签 ID。省略 `filters` 或传空数组时显示所有可读条目。公共视图使用保存的账号 ID，条目读取权限取决于查看者。
 - **智能体**使用 `kind: "agent"`。在 `config.filters` 中按 `user_id`（创建人账号 ID）、`access`（`private`、`shared`、`namespace`）和 `harness`（执行器名称）组合条件。传空数组可查看全部可读智能体。执行器条件只匹配查看者有权读取的运行配置。[智能体服务](../agentService/readme.md)

@@ -13,27 +13,27 @@ import (
 )
 
 type listRow struct {
-	models.Issue
+	models.Item
 	Execution string
 }
 
-func (row listRow) view() sdk.Issue {
-	item := view(row.Issue)
+func (row listRow) view() sdk.Item {
+	item := view(row.Item)
 	item.Execution = row.Execution
 	return item
 }
 
 const hasItemFollow = `EXISTS (SELECT 1 FROM v2_item_followers f
-	WHERE f.namespace=i.namespace AND f.item_id=i.issue_id AND f.user_id=?)`
+	WHERE f.namespace=i.namespace AND f.item_id=i.item_id AND f.user_id=?)`
 
 func (s *Service) visibleItems(ctx context.Context, db *gorm.DB) *gorm.DB {
-	return db.WithContext(ctx).Table("v2_issues i").
+	return db.WithContext(ctx).Table("v2_items i").
 		Where("i.namespace=? AND i.deleted_at IS NULL", workspace.ID(ctx)).
 		Select(`i.*, COALESCE((SELECT c.status FROM v2_conversations c
 			WHERE c.id=i.conversation_id AND c.namespace=i.namespace),'') AS execution`)
 }
 
-func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.Issue, error) {
+func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.Item, error) {
 	if _, _, err := s.lookup(ctx, s.DB, user, nil, id); err != nil {
 		return nil, err
 	}
@@ -41,11 +41,11 @@ func (s *Service) Related(ctx context.Context, user sdk.User, id int64) ([]sdk.I
 		Select("CASE WHEN item_id=? THEN related_item_id ELSE item_id END", id).
 		Where("namespace=? AND deleted_at IS NULL AND (item_id=? OR related_item_id=?)", workspace.ID(ctx), id, id)
 	var rows []listRow
-	if err := s.visibleItems(ctx, s.DB).Where("i.issue_id IN (?)", other).
-		Order("i.issue_id DESC").Scan(&rows).Error; err != nil {
+	if err := s.visibleItems(ctx, s.DB).Where("i.item_id IN (?)", other).
+		Order("i.item_id DESC").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
-	items := make([]sdk.Issue, 0, len(rows))
+	items := make([]sdk.Item, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, row.view())
 	}
@@ -61,7 +61,7 @@ func (s *Service) ChangeRelation(ctx context.Context, user sdk.User, id, related
 		return err
 	}
 	defer tx.Rollback()
-	records := make([]models.Issue, 0, 2)
+	records := make([]models.Item, 0, 2)
 	for _, itemID := range []int64{id, relatedID} {
 		record, _, err := s.lookup(ctx, tx, user, nil, itemID)
 		if err != nil {

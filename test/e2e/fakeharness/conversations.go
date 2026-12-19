@@ -64,9 +64,9 @@ func contextItemProof(revise bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var messages []agentuse.IssueUpdateSource
+	var messages []agentuse.ItemUpdateSource
 	if json.Unmarshal(data, &messages) != nil || len(messages) == 0 {
-		return "", fmt.Errorf("missing issue source messages")
+		return "", fmt.Errorf("missing item source messages")
 	}
 	source := messages[0].MessageID
 	if revise {
@@ -74,7 +74,7 @@ func contextItemProof(revise bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		var body agentuse.IssueVersion
+		var body agentuse.ItemVersion
 		if json.Unmarshal(prior, &body) != nil || body.Version != 1 {
 			return "", fmt.Errorf("missing initial body snapshot")
 		}
@@ -82,7 +82,7 @@ func contextItemProof(revise bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		var page agentuse.IssueUpdatePage
+		var page agentuse.ItemUpdatePage
 		if json.Unmarshal(data, &page) != nil || len(page.Items) != 1 {
 			return "", fmt.Errorf("missing initial Update")
 		}

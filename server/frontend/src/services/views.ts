@@ -1,3 +1,4 @@
+import { activeCategory } from '@/lib/workspace';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiData } from '@/api/client';
 import type { components } from '@/api/schema';
@@ -7,17 +8,17 @@ type DTO = components['schemas'];
 export type ListKind = Exclude<DTO['View']['kind'], 'navigation'>;
 export type ViewFilters = DTO['UpdateViewFilters']['filters'];
 export type FilterCondition = ViewFilters[number][number];
-export type ListConfig = { layout: DTO['IssueViewConfig']['layout']; filters: ViewFilters };
+export type ListConfig = { layout: DTO['ItemViewConfig']['layout']; filters: ViewFilters };
 type ViewSettings = Pick<DTO['View'], 'name' | 'public'>;
 export type SavedView = ListConfig & ViewSettings & { id: string; owner: string };
 
-function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string) {
-  return apiData(api.GET('/api/views', { params: { query: { kind, key } }, signal }));
+function listViews(kind: DTO['View']['kind'], signal: AbortSignal, key?: string, category?: string) {
+  return apiData(api.GET('/api/views', { params: { query: { kind, key, category } }, signal }));
 }
 
 function savedView(kind: ListKind, view: DTO['View']): SavedView {
   const { config, key, owner, name, public: shared } = view;
-  if (kind !== view.kind || 'items' in config || (kind === 'issue') !== ('layout' in config)) {
+  if (kind !== view.kind || 'items' in config || (kind === 'item') !== ('layout' in config)) {
     throw new Error('Invalid saved view');
   }
   return {
@@ -26,26 +27,27 @@ function savedView(kind: ListKind, view: DTO['View']): SavedView {
   };
 }
 
-const listKey = (kind: ListKind) => ['views', kind] as const;
+const listKey = (kind: ListKind) => ['views', kind, activeCategory(kind)] as const;
 
 export function useSavedViews(kind: ListKind) {
   return useQuery({
     queryKey: listKey(kind),
-    queryFn: async ({ signal }) => (await listViews(kind, signal)).map(view => savedView(kind, view)),
+    queryFn: async ({ signal, queryKey }) => (await listViews(kind, signal, undefined, queryKey[2])).map(view => savedView(kind, view)),
   });
 }
 
 export function useSaveView(kind: ListKind) {
   const queryClient = useQueryClient();
+  const queryKey = listKey(kind);
   return useMutation({
     mutationFn: async ({ config, ...settings }: ViewSettings & { config: ListConfig }) => {
-      const body: DTO['SaveView'] = { kind, ...settings, config: {
-        ...(kind === 'issue' && { layout: config.layout }),
+      const body: DTO['SaveView'] = { kind, category: queryKey[2], ...settings, config: {
+        ...(kind === 'item' && { layout: config.layout }),
         filters: config.filters,
       } as Exclude<DTO['SaveView']['config'], DTO['NavigationViewConfig']> };
       return savedView(kind, await apiData(api.POST('/api/views', { body })));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: listKey(kind) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 }
 

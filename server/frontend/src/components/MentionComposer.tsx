@@ -145,7 +145,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     <div className="flex items-center justify-end gap-2">
       {children && <div className="mr-auto">{children}</div>}
       {onFiles && <><Button type="button" variant="ghost" size="icon" className="size-8" disabled={busy || files.length >= 64} aria-label={t('attachment.upload')} title={t('attachment.uploadHint')} onClick={() => fileInput.current?.click()}><Paperclip className="size-4" /></Button><input ref={fileInput} type="file" multiple className="hidden" disabled={busy} aria-label={t('attachment.upload')} onChange={event => { const next=Array.from(event.target.files ?? []); event.target.value=''; onFiles(next); }} /></>}
-      <Button type="submit" size="icon" className="size-8 rounded-full" disabled={!canSend} aria-label={t(comment ? 'issue.postComment' : 'conversation.send')}><ArrowUp /></Button>
+      <Button type="submit" size="icon" className="size-8 rounded-full" disabled={!canSend} aria-label={t(comment ? 'item.postComment' : 'conversation.send')}><ArrowUp /></Button>
     </div>
   </form>;
 }

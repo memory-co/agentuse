@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { workspaceHref } from '@/lib/workspace';
+import { useMenuLinks } from '@/lib/navigation';
+import { categoryHref, workspaceHref } from '@/lib/workspace';
 import { useNavigationView } from '@/services/views';
 import { InboxIndicator } from '@/components/InboxIndicator';
 
@@ -37,7 +38,7 @@ export function MorePage() {
   const { entries, available, view, save, canEdit } = useNavigationView('mobile');
   const pinned = entries.map(item => item.id);
   const term = search.trim().toLocaleLowerCase();
-  const visible = available.filter(({ id, label }) => t(label).toLocaleLowerCase().includes(term) || id.includes(term));
+  const visible = useMenuLinks(available).filter(({ id, label, route }) => (route?.name || t(label)).toLocaleLowerCase().includes(term) || id.includes(term));
 
   return <section className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col">
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
@@ -48,19 +49,19 @@ export function MorePage() {
         </Button>
       </header>
       <div className="grid grid-cols-2 gap-3">
-        {visible.map(({ id, icon: Icon, label }) => {
+        {visible.map(({ id, key, route, icon: Icon, label }) => {
           const fixed = pinned.includes(id);
           const pinLabel = t(fixed ? 'navigation.unpin' : 'navigation.pin', { name: t(label) });
-          return <div key={id} className="relative min-w-0 rounded-2xl border bg-card shadow-xs">
-            <a href={workspaceHref('/' + id)} className="flex min-h-26 flex-col justify-between gap-2 rounded-2xl px-3.5 py-3.5 pr-11 hover:bg-accent/70 focus-visible:outline-ring">
-              <span className="break-words">{t(label)}</span>
+          return <div key={key} className="relative min-w-0 rounded-2xl border bg-card shadow-xs">
+            <a href={route ? categoryHref(route.module, route.category!) : workspaceHref('/' + id)} className="flex min-h-26 flex-col justify-between gap-2 rounded-2xl px-3.5 py-3.5 pr-11 hover:bg-accent/70 focus-visible:outline-ring">
+              <span className="break-words">{route?.name || t(label)}</span>
               <span className="grid size-9 place-items-center rounded-xl bg-muted text-foreground"><Icon className="size-5" strokeWidth={1.75} /></span>
             </a>
-            <Button variant="ghost" size="icon" className={cn('absolute top-1 right-1 size-10 rounded-full text-muted-foreground', fixed && 'text-foreground')}
+            {!route && <Button variant="ghost" size="icon" className={cn('absolute top-1 right-1 size-10 rounded-full text-muted-foreground', fixed && 'text-foreground')}
               aria-label={pinLabel} title={pinLabel} disabled={!canEdit}
               onClick={() => save.mutate(fixed ? pinned.filter(item => item !== id) : [...pinned, id])}>
               {fixed ? <PinOff /> : <Pin />}
-            </Button>
+            </Button>}
           </div>;
         })}
       </div>

@@ -1,4 +1,4 @@
-import { History, Network, Server, MonitorSmartphone, FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, Settings2, Terminal, UserRound } from 'lucide-react';
+import { Route, History, Network, Server, MonitorSmartphone, FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, Settings2, Terminal, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
@@ -6,6 +6,8 @@ import cloudZh from '../../../../docs/platform/cloudNativeControlPlane/readme.md
 import cloudEn from '../../../../docs/platform/cloudNativeControlPlane/readme.en.md?raw';
 import permissionZh from '../../../../docs/platform/permissionService/readme.md?raw';
 import permissionEn from '../../../../docs/platform/permissionService/readme.en.md?raw';
+import routerZh from '../../../../docs/platform/routerService/readme.md?raw';
+import routerEn from '../../../../docs/platform/routerService/readme.en.md?raw';
 import viewZh from '../../../../docs/platform/viewService/readme.md?raw';
 import viewEn from '../../../../docs/platform/viewService/readme.en.md?raw';
 import decisionZh from '../../../../docs/platform/decisionService/readme.md?raw';
@@ -71,6 +73,7 @@ export const platformDocs = {
   zh: [
     { id: 'control-plane', icon: Cloud, title: '云原生操作平面', body: cloudZh, source: 'platform/cloudNativeControlPlane/readme.md' },
     { id: 'permission', icon: ShieldCheck, title: '资源权限', body: permissionZh, source: 'platform/permissionService/readme.md' },
+    { id: 'router', icon: Route, title: '路由与分类', body: routerZh, source: 'platform/routerService/readme.md' },
     { id: 'view', icon: LayoutGrid, title: '视图服务', body: viewZh, source: 'platform/viewService/readme.md' },
     { id: 'conversation', icon: MessagesSquare, title: '会话服务', body: conversationZh, source: 'platform/conversationService/readme.md',
       images: new Map([['./topology.svg', topologyZh], ['./nesting.svg', nestingZh]]) },
@@ -105,6 +108,7 @@ export const platformDocs = {
   en: [
     { id: 'control-plane', icon: Cloud, title: 'Cloud-native control plane', body: cloudEn, source: 'platform/cloudNativeControlPlane/readme.en.md' },
     { id: 'permission', icon: ShieldCheck, title: 'Resource permissions', body: permissionEn, source: 'platform/permissionService/readme.en.md' },
+    { id: 'router', icon: Route, title: 'Routes and categories', body: routerEn, source: 'platform/routerService/readme.en.md' },
     { id: 'view', icon: LayoutGrid, title: 'View service', body: viewEn, source: 'platform/viewService/readme.en.md' },
     { id: 'conversation', icon: MessagesSquare, title: 'Conversation service', body: conversationEn, source: 'platform/conversationService/readme.en.md',
       images: new Map([['./topology.en.svg', topologyEn], ['./nesting.en.svg', nestingEn]]) },

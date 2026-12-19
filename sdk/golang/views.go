@@ -9,7 +9,7 @@ import (
 
 const (
 	ViewKindDecision   = "decision"
-	ViewKindIssue      = "issue"
+	ViewKindItem       = "item"
 	ViewKindAgent      = "agent"
 	ViewKindDevice     = "device"
 	ViewKindAsset      = "asset"
@@ -18,20 +18,22 @@ const (
 )
 
 type View struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,decision,navigation"`
-	Key    string          `json:"key"`
-	Owner  string          `json:"owner"`
-	Name   string          `json:"name"`
-	Public bool            `json:"public"`
-	Config json.RawMessage `json:"config"`
+	Category string          `json:"category,omitempty" maxLength:"32"`
+	Kind     string          `json:"kind" enum:"item,agent,asset,device,page,decision,navigation"`
+	Key      string          `json:"key"`
+	Owner    string          `json:"owner"`
+	Name     string          `json:"name"`
+	Public   bool            `json:"public"`
+	Config   json.RawMessage `json:"config"`
 }
 
 type SaveView struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,decision,navigation"`
-	Key    string          `json:"key,omitempty"`
-	Name   string          `json:"name,omitempty"`
-	Public bool            `json:"public,omitempty"`
-	Config json.RawMessage `json:"config"`
+	Category string          `json:"category,omitempty" maxLength:"32"`
+	Kind     string          `json:"kind" enum:"item,agent,asset,device,page,decision,navigation"`
+	Key      string          `json:"key,omitempty"`
+	Name     string          `json:"name,omitempty"`
+	Public   bool            `json:"public,omitempty"`
+	Config   json.RawMessage `json:"config"`
 }
 
 // The stored view kind determines which filter fields are valid on update.
@@ -198,24 +200,24 @@ func (groups AgentFilterGroups) Valid() bool {
 	return true
 }
 
-type IssueViewConfig struct {
-	Layout  string            `json:"layout" enum:"list,board"`
-	Filters IssueFilterGroups `json:"filters,omitempty" nullable:"false"`
+type ItemViewConfig struct {
+	Layout  string           `json:"layout" enum:"list,board"`
+	Filters ItemFilterGroups `json:"filters,omitempty" nullable:"false"`
 	// Older clients may still submit these flat filters.
 	Scope  string `json:"scope,omitempty" enum:"all,mine,participating"`
 	Status string `json:"status,omitempty" enum:"all,open,closed"`
-	IssuePeopleFilter
+	ItemPeopleFilter
 }
 
-type IssueFilterCondition struct {
+type ItemFilterCondition struct {
 	Field string `json:"field" enum:"created_by,follower,status,tag"`
 	Value string `json:"value"`
 }
 
-// IssueFilterGroups match any group whose conditions all match.
-type IssueFilterGroups [][]IssueFilterCondition
+// ItemFilterGroups match any group whose conditions all match.
+type ItemFilterGroups [][]ItemFilterCondition
 
-func (groups IssueFilterGroups) Valid() bool {
+func (groups ItemFilterGroups) Valid() bool {
 	for _, group := range groups {
 		if len(group) == 0 {
 			return false
@@ -242,7 +244,7 @@ func (groups IssueFilterGroups) Valid() bool {
 	return true
 }
 
-type IssuePeopleFilter struct {
+type ItemPeopleFilter struct {
 	CreatedBy      string `json:"created_by,omitempty" maxLength:"128"`
 	Follower       string `json:"follower,omitempty" maxLength:"128"`
 	MatchAnyPerson bool   `json:"match_any_person,omitempty"`

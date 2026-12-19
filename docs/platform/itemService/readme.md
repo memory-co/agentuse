@@ -4,9 +4,9 @@
 
 ### 工作区定义与 URL
 
-工作区管理员在 **设置 → 工作区 → 常规** 中保存 `item_code`、`item_name` 和 `item_icon`。默认是 `issue`、「问题」和清单图标（`list-checks`）。图标用于桌面与手机的条目导航，可在图标网格里分类浏览或搜索本版 Lucide 图标库。显示名称用于导航、列表和会话中的切换按钮。代码是实际路径段，例如设置为 `requirement` 后，列表地址为 `/{namespace}/requirement`，详情为 `/{namespace}/requirement/{issue_id}`。修改定义保留所有条目编号和内容。
+空间管理员在 **设置 → 常规 → 路由与分类** 中修改显示名称、图标和网页路径。默认网页路径为 `issue`。改为 `ticket` 后，详情地址为 `/{namespace}/ticket/{item_id}`，历史链接仍然可用。详见[路由与分类](../routerService/readme.md)。
 
-代码以小写字母开头，可包含小写字母、数字和连字符，最多 32 个字符，避开系统保留路径。已有 `/issues` 网页链接会转到当前代码。SDK 和 kubectl 可使用固定资源名 `items`，例如 `GET /apis/agentuse.net/v1/namespaces/default/items`。
+SDK 和 kubectl 使用固定资源名 `items`。创建可指定已注册的 `category`。通过 `GET /items?category=bug` 查询分类，不传参数时返回所有可读条目。
 
 ### 会话、关联与删除
 
@@ -22,7 +22,7 @@
 
 ### 创建人和关注人
 
-创建时将发起账号写入 `issues.owner`，API 的 `created_by` 始终取该值。创建人或工作区管理员可添加和移除关注人，每位关注人可以修改自己的通知范围或取消关注。能查看条目的成员可以自行关注。新增关注从后续活动开始。
+创建时将发起账号写入 `v2_items.owner`，API 的 `created_by` 始终取该值。创建人或工作区管理员可添加和移除关注人，每位关注人可以修改自己的通知范围或取消关注。能查看条目的成员可以自行关注。新增关注从后续活动开始。
 
 - `updates` 接收新增评论以及进展发布或编辑的提醒。
 - `conversation` 同时接收关联会话的新消息提醒，包括智能体回复。自己发出的内容沿用收件箱规则。
@@ -45,36 +45,34 @@
 
 | 表 | 关键字段 | 职责 |
 | --- | --- | --- |
-| [`namespaces`](../../../server/internal/database/models/namespaces.go) | `item_code`、`item_name`、`item_icon` | 工作区的路径代码、显示名称和导航图标 |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`、`namespace`、`owner`、`conversation_id`、`deleted_at` | 条目身份、创建人、会话绑定、状态和删除标记 |
-| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(namespace, item_id, user_id)`、`level` | 每人一条关注记录，保存通知范围及各类活动的未读进度 |
-| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`、`(namespace, name_key)` | 工作区标签目录与规范化名称 |
-| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(namespace, item_id, tag_id)` | 条目和标签的多对多关联 |
-| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(namespace, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
-| [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | 正文版本与作者、来源消息 |
-| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`、`(issue_id, seq)`、`kind`、`conversation_message_id` | 有序进展和评论，带智能体的评论引用会话消息 |
-| [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`、`position` | 进展引用的原消息与顺序 |
+| [`v2_routers`](../../../server/internal/database/models/routers.go) | `namespace`, `module`, `category` | 网页路由和分类注册信息 |
+| [`v2_items`](../../../server/internal/database/models/items.go) | `item_id`、`category`、`namespace`、`owner`、`conversation_id`、`deleted_at` | 条目身份、创建人、会话绑定、状态和删除标记 |
+| [`v2_item_followers`](../../../server/internal/database/models/item_followers.go) | `(namespace, item_id, user_id)`、`level` | 每人一条关注记录，保存通知范围及各类活动的未读进度 |
+| [`v2_item_tags`](../../../server/internal/database/models/item_tags.go) | `id`、`(namespace, name_key)` | 工作区标签目录与规范化名称 |
+| [`v2_item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(namespace, item_id, tag_id)` | 条目和标签的多对多关联 |
+| [`v2_item_relations`](../../../server/internal/database/models/item_relations.go) | `(namespace, item_id, related_item_id)` | 两个编号按升序存储，形成唯一的双向关联 |
+| [`v2_item_versions`](../../../server/internal/database/models/item_versions.go) | `(item_id, version)` | 正文版本与作者、来源消息 |
+| [`v2_item_updates`](../../../server/internal/database/models/item_updates.go) | `update_id`、`(item_id, seq)`、`kind`、`conversation_message_id` | 有序进展和评论，带智能体的评论引用会话消息 |
+| [`v2_item_update_messages`](../../../server/internal/database/models/item_update_messages.go) | `(update_id, message_id)`、`position` | 进展引用的原消息与顺序 |
 
 在右侧属性中点击版本号，可以分页查看历史正文和作者。窄屏上先展开条目属性。预览旧版不影响当前正文和编辑草稿。正文修改基于当前版本号。活动根协作 Run 可发布进展并引用已保存的会话消息。
 
 ### 接口
 
-通过 `PUT /api/v1/namespaces/{namespace}/item-definition` 设置 `item_code` 和 `item_name`，可带 `item_icon` 更新图标。
-
-以下路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。下表以 `/{item_code}` 表示实际条目路径。
+以下路径以 `/apis/agentuse.net/v1/namespaces/{namespace}` 为前缀。
 
 下表使用业务格式，请在请求中加入 `Accept: application/vnd.agentuse.dto+json`。使用 kubectl 时，资源名称和字段见[云原生操作平面](../cloudNativeControlPlane/readme.md)。
 
 | 场景 | 方法与路径 |
 | --- | --- |
-| 创建、列表和详情 | `POST /{item_code}`、`GET /{item_code}`、`GET /{item_code}/{issue_id}` |
-| 查询和修改关注 | `GET /{item_code}/{issue_id}/followers`、`PUT` 或 `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
-| 读取和标记关注动态 | `GET /{item_code}/inbox`、`PUT /{item_code}/{issue_id}/inbox/read`，提交 `kind` 和 `activity_seq` |
-| 标签目录与标记 | `GET /{item_code}/tags`、`PUT /{item_code}/{issue_id}/tags`（提交 `name`）、`DELETE /{item_code}/{issue_id}/tags/{tag_id}` |
-| 查询和修改关联 | `GET /{item_code}/{issue_id}/relations`、`PUT` 或 `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
-| 绑定会话与反查 | `PUT /{item_code}/{issue_id}/conversation`、`GET /conversations/{id}/issue` |
-| 发表评论 | `POST /{item_code}/{issue_id}/comments`，提交 `body`，可带 `id` 和 `to_agent_ids` |
-| 正文、消息和动态 | 在 `/{item_code}/{issue_id}` 下使用 `/body`、`/versions`、`/messages` 和 `/updates` |
-| 关闭、重开和软删除 | `POST /{item_code}/{issue_id}/close`、`POST /{item_code}/{issue_id}/reopen`、`DELETE /{item_code}/{issue_id}` |
+| 创建、列表和详情 | `POST /items`、`GET /items`、`GET /items/{item_id}` |
+| 查询和修改关注 | `GET /items/{item_id}/followers`、`PUT` 或 `DELETE /items/{item_id}/followers/{user_id}` |
+| 读取和标记关注动态 | `GET /items/inbox`、`PUT /items/{item_id}/inbox/read`，提交 `kind` 和 `activity_seq` |
+| 标签目录与标记 | `GET /items/tags`、`PUT /items/{item_id}/tags`（提交 `name`）、`DELETE /items/{item_id}/tags/{tag_id}` |
+| 查询和修改关联 | `GET /items/{item_id}/relations`、`PUT` 或 `DELETE /items/{item_id}/relations/{related_id}` |
+| 绑定会话与反查 | `PUT /items/{item_id}/conversation`、`GET /conversations/{id}/item` |
+| 发表评论 | `POST /items/{item_id}/comments`，提交 `body`，可带 `id` 和 `to_agent_ids` |
+| 正文、消息和动态 | 在 `/items/{item_id}` 下使用 `/body`、`/versions`、`/messages` 和 `/updates` |
+| 关闭、重开和软删除 | `POST /items/{item_id}/close`、`POST /items/{item_id}/reopen`、`DELETE /items/{item_id}` |
 
 [条目使用说明](../../server/issues/use/readme.md) · [工作空间服务](../workspaceService/readme.md) · [API 文档](../../server/api.md)

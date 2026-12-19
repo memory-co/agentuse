@@ -88,7 +88,7 @@ func runContextItem(ctx context.Context, path, run string, args []string) error 
 		if err != nil {
 			return err
 		}
-		item, err := client.CreateIssue(ctx, sdk.CreateIssueRequest{ConversationID: c.ConversationID, Title: title, Body: text})
+		item, err := client.CreateItem(ctx, sdk.CreateItemRequest{ConversationID: c.ConversationID, Title: title, Body: text})
 		if err != nil {
 			return err
 		}
@@ -98,7 +98,7 @@ func runContextItem(ctx context.Context, path, run string, args []string) error 
 	if err != nil {
 		return err
 	}
-	id := detail.Issue.ID
+	id := detail.Item.ID
 	if id == 0 {
 		return fmt.Errorf("当前协作会话没有关联条目")
 	}
@@ -114,18 +114,18 @@ func runContextItem(ctx context.Context, path, run string, args []string) error 
 		if version == 0 {
 			out = detail
 		} else {
-			out, err = client.GetIssueVersion(ctx, id, version)
+			out, err = client.GetItemVersion(ctx, id, version)
 		}
 	case "versions":
-		out, err = client.ListIssueVersions(ctx, id, before)
+		out, err = client.ListItemVersions(ctx, id, before)
 	case "updates":
-		out, err = client.ListIssueUpdates(ctx, id, before)
+		out, err = client.ListItemUpdates(ctx, id, before)
 	case "messages":
-		out, err = client.ListIssueMessages(ctx, id)
+		out, err = client.ListItemMessages(ctx, id)
 	case "edit-body":
-		out, err = client.EditIssueBody(ctx, id, sdk.IssueBodyRequest{BaseVersion: base, Body: text, MessageIDs: messageIDs})
+		out, err = client.EditItemBody(ctx, id, sdk.ItemBodyRequest{BaseVersion: base, Body: text, MessageIDs: messageIDs})
 	case "publish":
-		out, err = client.PublishIssueUpdate(ctx, id, updateID, sdk.IssueUpdateRequest{Summary: text, MessageIDs: messageIDs})
+		out, err = client.PublishItemUpdate(ctx, id, updateID, sdk.ItemUpdateRequest{Summary: text, MessageIDs: messageIDs})
 	}
 	if err != nil {
 		return err

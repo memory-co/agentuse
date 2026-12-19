@@ -1,3 +1,4 @@
+import { activeCategory } from '@/lib/workspace';
 import type { Grant } from './permissions';
 import type { QueryClient } from '@tanstack/react-query';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
@@ -13,12 +14,12 @@ const refresh = (queryClient: QueryClient) => queryClient.invalidateQueries(devi
 export const canUpgradeDevice = (device: Device) => device.status === 'online' && device.capabilities.includes('client-upgrade-v1');
 export const isDeviceUpgrading = (device: Device) => device.client_upgrade?.status === 'downloading' || device.client_upgrade?.status === 'restarting';
 
-export function useDevices(watchStatus = false, filters: ViewFilters = [], enabled = true) {
+export function useDevices(watchStatus = false, filters: ViewFilters = [], enabled = true, category?: string) {
   return useQuery({
-    queryKey: filters.length ? [...listKey, 'list', filters] : listKey,
+    queryKey: filters.length || category ? [...listKey, 'list', filters, category] : listKey,
     queryFn: async ({ signal }) => {
       const devices = await apiData(api.GET('/api/devices', {
-        params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } }, signal,
+        params: { query: { category, filters: filters.length ? JSON.stringify(filters) : undefined } }, signal,
       }));
       return devices.map(deviceInfo);
     },
@@ -82,7 +83,7 @@ export function useCreateDevice(receiveCommand: ReceiveSetupCommand) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ name, access }: { name: string; access: Grant[] }) => {
-      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), access } }));
+      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), access, category: activeCategory('device') } }));
       await publishDeviceSetup(queryClient, device, receiveCommand);
     },
     onSuccess: () => { void refresh(queryClient); },

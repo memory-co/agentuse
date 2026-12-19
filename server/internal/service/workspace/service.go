@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -17,6 +16,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 type Service struct {
@@ -51,13 +51,17 @@ func (s *Service) List(ctx context.Context, user string) ([]sdk.Workspace, error
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	routes, err := router.ListIn(s.DB.WithContext(ctx), ids...)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]sdk.Workspace, 0, len(rows))
 	for _, row := range rows {
-		nav, err := readNavigation(row.Navigation)
-		if err != nil {
-			return nil, err
-		}
-		item := workspaceView(row.Namespace, nav)
+		item := workspaceView(row.Namespace, routes[row.ID])
 		item.Role = row.Role
 		items = append(items, item)
 	}
@@ -75,6 +79,7 @@ func validName(name string) (string, error) {
 func (s *Service) Create(ctx context.Context, creator, name string) (sdk.Workspace, error) {
 	return s.CreateNamed(ctx, creator, uuid.NewString(), name, sdk.UpdateItemDefinitionRequest{}, nil)
 }
+
 func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, definition sdk.UpdateItemDefinitionRequest, meta *database.ResourceWrite) (sdk.Workspace, error) {
 	name, err := validName(name)
 	if err != nil {
@@ -89,15 +94,7 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 	if definition.ItemIcon == "" {
 		definition.ItemIcon = scope.DefaultItemIcon
 	}
-	if err := validateDefinition(&definition); err != nil {
-		return sdk.Workspace{}, err
-	}
-	record := models.Namespace{ID: id, Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix(),
-		ItemCode: definition.ItemCode, ItemName: definition.ItemName, ItemIcon: definition.ItemIcon}
-	nav, err := setNavigation(&record, definition.Navigation)
-	if err != nil {
-		return sdk.Workspace{}, err
-	}
+	record := models.Namespace{ID: id, Name: name, CreatedBy: creator, CreatedAt: s.Now().Unix()}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return sdk.Workspace{}, err
@@ -107,6 +104,10 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 		return sdk.Workspace{}, err
 	}
 	if err := tx.Create(&models.NamespaceMember{Namespace: record.ID, UserID: creator, Role: sdk.RoleAdmin}).Error; err != nil {
+		return sdk.Workspace{}, err
+	}
+	nav, err := applyMenu(tx, id, definition, s.Now().Unix())
+	if err != nil {
 		return sdk.Workspace{}, err
 	}
 	if s.SeedAssets != nil {
@@ -120,44 +121,11 @@ func (s *Service) CreateNamed(ctx context.Context, creator, id, name string, def
 	return workspaceView(record, nav), tx.Commit().Error
 }
 
-func workspaceView(record models.Namespace, nav []sdk.NavigationAlias) sdk.Workspace {
-	return sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin,
-		ItemCode: record.ItemCode, ItemName: record.ItemName, ItemIcon: record.ItemIcon, Navigation: nav}
-}
-
-func (s *Service) ItemCode(ctx context.Context, workspaceID string) (string, error) {
-	var record models.Namespace
-	err := s.DB.WithContext(ctx).Select("item_code").Take(&record, "id=?", workspaceID).Error
-	return record.ItemCode, err
-}
-
 func (s *Service) UpdateItemDefinition(ctx context.Context, actor string, req sdk.UpdateItemDefinitionRequest) (sdk.Workspace, error) {
 	return s.UpdateNamespace(ctx, actor, req, nil)
 }
 
-func validMenuName(name string) bool {
-	return utf8.ValidString(name) && utf8.RuneCountInString(name) <= scope.MaxItemNameLength &&
-		strings.IndexFunc(name, unicode.IsControl) < 0
-}
-
-func validateDefinition(req *sdk.UpdateItemDefinitionRequest) error {
-	if !scope.ValidItemCode(req.ItemCode) {
-		return errors.New("条目代码须以小写字母开头，最多 32 个字符，可包含数字和连字符，且不能与系统路径冲突")
-	}
-	req.ItemName = strings.TrimSpace(req.ItemName)
-	if req.ItemName == "" || !validMenuName(req.ItemName) {
-		return errors.New("条目名称须包含 1–40 个可显示字符")
-	}
-	if req.ItemIcon != "" && !scope.ValidItemIcon(req.ItemIcon) {
-		return errors.New("条目图标无效")
-	}
-	return nil
-}
-
 func (s *Service) UpdateNamespace(ctx context.Context, actor string, req sdk.UpdateItemDefinitionRequest, meta *database.ResourceWrite) (sdk.Workspace, error) {
-	if err := validateDefinition(&req); err != nil {
-		return sdk.Workspace{}, err
-	}
 	id := scope.ID(ctx)
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -175,15 +143,8 @@ func (s *Service) UpdateNamespace(ctx context.Context, actor string, req sdk.Upd
 	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&record, "id=?", id).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
-	record.ItemCode, record.ItemName = req.ItemCode, req.ItemName
-	if req.ItemIcon != "" {
-		record.ItemIcon = req.ItemIcon
-	}
-	nav, err := setNavigation(&record, req.Navigation)
+	nav, err := applyMenu(tx, id, req, s.Now().Unix())
 	if err != nil {
-		return sdk.Workspace{}, err
-	}
-	if err := tx.Model(&record).Select("item_code", "item_name", "item_icon", "navigation").Updates(&record).Error; err != nil {
 		return sdk.Workspace{}, err
 	}
 	if err := meta.Save(tx, "", "namespaces", record.ID); err != nil {

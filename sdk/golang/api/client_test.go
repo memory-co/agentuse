@@ -52,7 +52,7 @@ func TestGeneratedRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := c.ListIssues(ctx, api.ListIssuesParams{MatchAnyPerson: api.Ptr(false)})
+	page, err := c.ListItems(ctx, api.ListItemsParams{MatchAnyPerson: api.Ptr(false)})
 	if err != nil || len(page.Items) != 1 || page.Items[0].Title != "test" {
 		t.Fatalf("wrong page: %v, %v", page, err)
 	}
@@ -74,11 +74,11 @@ func TestSDKServer(t *testing.T) {
 	defer cancel()
 	client := agentuse.New(os.Getenv("SDK_TEST_URL"), os.Getenv("SDK_TEST_TOKEN")).WithNamespace(os.Getenv("SDK_TEST_NAMESPACE"))
 	c := client.API("")
-	views, err := c.ListViews(ctx, api.ListViewsParams{Kind: "issue"})
+	views, err := c.ListViews(ctx, api.ListViewsParams{Kind: "item"})
 	if err != nil || len(views) != 1 || views[0].Name != "Python" {
 		t.Fatalf("unexpected views: %v, %v", views, err)
 	}
-	items, err := c.ListIssues(ctx, api.ListIssuesParams{})
+	items, err := c.ListItems(ctx, api.ListItemsParams{})
 	if err != nil || len(items.Items) != 1 || items.Items[0].Title != "Test SDK" {
 		t.Fatalf("unexpected items: %v, %v", items, err)
 	}

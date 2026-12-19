@@ -33,12 +33,13 @@ const templates = {
 export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: string }) {
   const t = useT();
   const state = useListView('asset', viewKey);
-  const assets = useAssets(state.filters, !state.unresolved);
+  const assets = useAssets(state.filters, !state.unresolved, state.category);
   const detail = useAsset(state.unresolved ? '' : id, assets.data?.find(asset => asset.id === id));
   const people = useFilterPeople(me);
   const [adding, setAdding] = useState(false);
   return <>
-    <SavedResourcePage state={state} userID={me.id} list={assets} detail={detail} error={people.error}
+    <SavedResourcePage state={state} userID={me.id} list={assets} detail={detail}
+      canCategorize={asset => asset.code !== 'agentuse' && (asset.owner === me.id || me.role === 'admin')} error={people.error}
       selected={id} href={id => assetHref({ id, viewKey })} name={item => item.name}
       fields={[
         { value: 'kind', label: t('v4.assetType'), choices: new Map(kinds.map(kind => [kind, t(`asset.${kind}`)])) },

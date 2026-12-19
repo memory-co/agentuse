@@ -16,6 +16,7 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -41,7 +42,7 @@ func (s *Service) List(ctx context.Context, owner, kind, key string) ([]sdk.View
 			return nil, ErrInvalid
 		}
 	}
-	query := s.DB.WithContext(ctx).Where("namespace=? AND kind=?", viewWorkspace(ctx, kind), kind)
+	query := s.DB.WithContext(ctx).Where("namespace=? AND kind=? AND category=?", viewWorkspace(ctx, kind), kind, router.Category(ctx, kind))
 	if spec.shareable {
 		query = query.Where("(owner=? OR public=?)", owner, true)
 	} else {
@@ -100,10 +101,24 @@ func (s *Service) Save(ctx context.Context, owner string, input sdk.SaveView) (s
 		return sdk.View{}, false, err
 	}
 	row := models.View{
-		Namespace: viewWorkspace(ctx, input.Kind), Kind: input.Kind, Owner: owner, ViewKey: key,
+		Category: input.Category, Namespace: viewWorkspace(ctx, input.Kind), Kind: input.Kind, Owner: owner, ViewKey: key,
 		Name: name, Public: input.Public, Config: models.JSON(config),
 	}
 	query := s.DB.WithContext(ctx)
+	if input.Category != "" {
+		tx, err := database.Begin(ctx, s.DB)
+		if err != nil {
+			return sdk.View{}, false, err
+		}
+		defer tx.Rollback()
+		if err := router.ValidateCategory(tx, row.Namespace, row.Kind, row.Category); err != nil {
+			return sdk.View{}, false, err
+		}
+		if err := tx.Create(&row).Error; err != nil {
+			return sdk.View{}, false, err
+		}
+		return savedView(row, config), true, tx.Commit().Error
+	}
 	if !generatedKey {
 		query = query.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "namespace"}, {Name: "kind"}, {Name: "owner"}, {Name: "view_key"}},
@@ -187,5 +202,5 @@ func PersonalKind(kind string) bool {
 }
 
 func savedView(row models.View, config json.RawMessage) sdk.View {
-	return sdk.View{Kind: row.Kind, Key: row.ViewKey, Owner: row.Owner, Name: row.Name, Public: row.Public, Config: config}
+	return sdk.View{Category: row.Category, Kind: row.Kind, Key: row.ViewKey, Owner: row.Owner, Name: row.Name, Public: row.Public, Config: config}
 }

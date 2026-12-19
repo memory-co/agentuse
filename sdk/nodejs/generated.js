@@ -12,19 +12,19 @@ export class API {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/members/{user_id}", { path: {"id": required(options, "id"), "user_id": required(options, "user_id")} });
   }
   addItemTag(options = {}) {
-    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/tags", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/tags", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
   }
   answerRunRequest(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/requests/{request_id}/reply", { path: {"id": required(options, "id"), "run_id": required(options, "run_id"), "request_id": required(options, "request_id")}, body: required(options, "body") });
   }
-  bindIssueConversation(options = {}) {
-    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/conversation", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
+  bindItemConversation(options = {}) {
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/conversation", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
   }
   cancelRun(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/cancel", { path: {"id": required(options, "id"), "run_id": required(options, "run_id")} });
   }
-  closeIssue(options = {}) {
-    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/close", { path: {"issue_id": required(options, "issue_id")} });
+  closeItem(options = {}) {
+    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/close", { path: {"item_id": required(options, "item_id")} });
   }
   closeRunPort(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/ports/{port_id}/close", { path: {"id": required(options, "id"), "port_id": required(options, "port_id")} });
@@ -44,11 +44,11 @@ export class API {
   createDevicePort(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
-  createIssue(options = {}) {
+  createItem(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", { body: required(options, "body") });
   }
   createItemComment(options = {}) {
-    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/comments", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
+    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/comments", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
   }
   createPage(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", { body: required(options, "body") });
@@ -71,6 +71,9 @@ export class API {
   deleteAttachment(options = {}) {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/attachments/{attachment_id}", { path: {"id": required(options, "id"), "attachment_id": required(options, "attachment_id")} });
   }
+  deleteCategory(options = {}) {
+    return this._call("DELETE", "/api/v1/namespaces/{workspace_id}/routers/{module}/{category}", { path: {"workspace_id": required(options, "workspace_id"), "module": required(options, "module"), "category": required(options, "category")} });
+  }
   deleteConversation(options = {}) {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}", { path: {"id": required(options, "id")}, query: {"recursive": options.recursive} });
   }
@@ -83,8 +86,8 @@ export class API {
   deleteDevicePort(options = {}) {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports/{port_id}", { path: {"id": required(options, "id"), "port_id": required(options, "port_id")} });
   }
-  deleteIssue(options = {}) {
-    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}", { path: {"issue_id": required(options, "issue_id")}, query: {"recursive": options.recursive} });
+  deleteItem(options = {}) {
+    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}", { path: {"item_id": required(options, "item_id")}, query: {"recursive": options.recursive} });
   }
   deletePage(options = {}) {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}", { path: {"name": required(options, "name")} });
@@ -116,11 +119,11 @@ export class API {
   downloadServerExport(options = {}) {
     return this._call("GET", "/api/exports/{id}/download", { path: {"id": required(options, "id")}, stream: true });
   }
-  editIssueBody(options = {}) {
-    return this._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/body", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
+  editItemBody(options = {}) {
+    return this._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/body", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
   }
-  editIssueUpdate(options = {}) {
-    return this._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates/{update_id}", { path: {"issue_id": required(options, "issue_id"), "update_id": required(options, "update_id")}, body: required(options, "body") });
+  editItemUpdate(options = {}) {
+    return this._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates/{update_id}", { path: {"item_id": required(options, "item_id"), "update_id": required(options, "update_id")}, body: required(options, "body") });
   }
   emailLogin(options = {}) {
     return this._call("POST", "/api/login/email", { body: required(options, "body") });
@@ -152,8 +155,8 @@ export class API {
   getConversation(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}", { path: {"id": required(options, "id")}, query: {"round": options.round, "view": options.view} });
   }
-  getConversationIssue(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/issue", { path: {"id": required(options, "id")} });
+  getConversationItem(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/item", { path: {"id": required(options, "id")} });
   }
   getCoordinationPlan(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/plan", { path: {"id": required(options, "id")} });
@@ -173,14 +176,14 @@ export class API {
   getExploreOverview() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/explore/overview", {  });
   }
-  getIssue(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}", { path: {"issue_id": required(options, "issue_id")} });
+  getItem(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}", { path: {"item_id": required(options, "item_id")} });
   }
-  getIssueUpdate(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates/{update_id}", { path: {"issue_id": required(options, "issue_id"), "update_id": required(options, "update_id")} });
+  getItemUpdate(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates/{update_id}", { path: {"item_id": required(options, "item_id"), "update_id": required(options, "update_id")} });
   }
-  getIssueVersion(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions/{version}", { path: {"issue_id": required(options, "issue_id"), "version": required(options, "version")} });
+  getItemVersion(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/versions/{version}", { path: {"item_id": required(options, "item_id"), "version": required(options, "version")} });
   }
   getMessageContext(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/messages/{message_id}/agents/{agent_id}/context", { path: {"id": required(options, "id"), "message_id": required(options, "message_id"), "agent_id": required(options, "agent_id")}, query: {"session_id": options.session_id} });
@@ -206,7 +209,7 @@ export class API {
   inviteUser(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/users/invitations", { body: required(options, "body") });
   }
-  issueFilterPeople() {
+  itemFilterPeople() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/filter-people", {  });
   }
   latestClientRelease() {
@@ -216,19 +219,19 @@ export class API {
     return this._call("GET", "/api/upgrades/latest", {  });
   }
   linkItem(options = {}) {
-    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations/{related_id}", { path: {"issue_id": required(options, "issue_id"), "related_id": required(options, "related_id")} });
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations/{related_id}", { path: {"item_id": required(options, "item_id"), "related_id": required(options, "related_id")} });
   }
   listAgentVersions(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/versions", { path: {"id": required(options, "id")} });
   }
   listAgents(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents", { query: {"filters": options.filters} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents", { query: {"filters": options.filters, "category": options.category} });
   }
   listAssetVersions(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/versions", { path: {"id": required(options, "id")} });
   }
   listAssets(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets", { query: {"filters": options.filters} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets", { query: {"filters": options.filters, "category": options.category} });
   }
   listAttachments(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/attachments", { path: {"id": required(options, "id")}, query: {"limit": options.limit, "cursor": options.cursor, "run_id": options.run_id} });
@@ -255,7 +258,7 @@ export class API {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports", { path: {"id": required(options, "id")} });
   }
   listDevices(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices", { query: {"filters": options.filters} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices", { query: {"filters": options.filters, "category": options.category} });
   }
   listHarnessPackages() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/harnesses/catalog", {  });
@@ -266,29 +269,29 @@ export class API {
   listInbox() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/inbox", {  });
   }
-  listIssueSourceMessages(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/messages", { path: {"issue_id": required(options, "issue_id")} });
-  }
-  listIssueUpdates(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates", { path: {"issue_id": required(options, "issue_id")}, query: {"before": options.before} });
-  }
-  listIssueVersions(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions", { path: {"issue_id": required(options, "issue_id")}, query: {"before": options.before} });
-  }
-  listIssues(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", { query: {"before": options.before, "scope": options.scope, "status": options.status, "search": options.search, "unbound": options.unbound, "filters": options.filters, "created_by": options.created_by, "follower": options.follower, "match_any_person": options.match_any_person} });
-  }
   listItemFollowers(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers", { path: {"issue_id": required(options, "issue_id")} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers", { path: {"item_id": required(options, "item_id")} });
   }
   listItemInbox() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/inbox", {  });
   }
   listItemRelations(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations", { path: {"issue_id": required(options, "issue_id")} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations", { path: {"item_id": required(options, "item_id")} });
+  }
+  listItemSourceMessages(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/messages", { path: {"item_id": required(options, "item_id")} });
   }
   listItemTags() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/tags", {  });
+  }
+  listItemUpdates(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates", { path: {"item_id": required(options, "item_id")}, query: {"before": options.before} });
+  }
+  listItemVersions(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/versions", { path: {"item_id": required(options, "item_id")}, query: {"before": options.before} });
+  }
+  listItems(options = {}) {
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", { query: {"before": options.before, "scope": options.scope, "status": options.status, "search": options.search, "unbound": options.unbound, "filters": options.filters, "created_by": options.created_by, "follower": options.follower, "match_any_person": options.match_any_person, "category": options.category} });
   }
   listModelUsage() {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/models", {  });
@@ -300,7 +303,10 @@ export class API {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports", {  });
   }
   listPages(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", { query: {"filters": options.filters} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", { query: {"filters": options.filters, "category": options.category} });
+  }
+  listRoutes(options = {}) {
+    return this._call("GET", "/api/v1/namespaces/{workspace_id}/routers", { path: {"workspace_id": required(options, "workspace_id")} });
   }
   listRunEvents(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/events", { path: {"id": required(options, "id"), "run_id": required(options, "run_id")}, query: {"cursor": options.cursor, "limit": options.limit, "view": options.view} });
@@ -324,7 +330,7 @@ export class API {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/users", {  });
   }
   listViews(options = {}) {
-    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", { query: {"kind": required(options, "kind"), "key": options.key} });
+    return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", { query: {"kind": required(options, "kind"), "key": options.key, "category": options.category} });
   }
   listWorkspaces() {
     return this._call("GET", "/api/v1/namespaces", {  });
@@ -377,8 +383,8 @@ export class API {
   publishHarnessPackage(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/harnesses/catalog", { form: {"file": required(options, "file")} });
   }
-  publishIssueUpdate(options = {}) {
-    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
+  publishItemUpdate(options = {}) {
+    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
   }
   publishPage(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}/publish", { path: {"name": required(options, "name")}, body: required(options, "body") });
@@ -387,7 +393,7 @@ export class API {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/query", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
   readItemInbox(options = {}) {
-    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/inbox/read", { path: {"issue_id": required(options, "issue_id")}, body: required(options, "body") });
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/inbox/read", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
   }
   recentAgentRuns(options = {}) {
     return this._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/runs", { path: {"id": required(options, "id")} });
@@ -399,10 +405,10 @@ export class API {
     return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{workspace_id}/devices/proxy/previews/{id}", { path: {"workspace_id": required(options, "workspace_id"), "id": required(options, "id")} });
   }
   removeItemFollower(options = {}) {
-    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers/{user_id}", { path: {"issue_id": required(options, "issue_id"), "user_id": required(options, "user_id")} });
+    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers/{user_id}", { path: {"item_id": required(options, "item_id"), "user_id": required(options, "user_id")} });
   }
   removeItemTag(options = {}) {
-    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/tags/{tag_id}", { path: {"issue_id": required(options, "issue_id"), "tag_id": required(options, "tag_id")} });
+    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/tags/{tag_id}", { path: {"item_id": required(options, "item_id"), "tag_id": required(options, "tag_id")} });
   }
   removeWorkspaceMember(options = {}) {
     return this._call("DELETE", "/api/v1/namespaces/{workspace_id}/members/{id}", { path: {"workspace_id": required(options, "workspace_id"), "id": required(options, "id")} });
@@ -419,8 +425,8 @@ export class API {
   reopenConversation(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/reopen", { path: {"id": required(options, "id")} });
   }
-  reopenIssue(options = {}) {
-    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/reopen", { path: {"issue_id": required(options, "issue_id")} });
+  reopenItem(options = {}) {
+    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/reopen", { path: {"item_id": required(options, "item_id")} });
   }
   resetDeviceSetup(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/reset", { path: {"id": required(options, "id")} });
@@ -449,8 +455,14 @@ export class API {
   setAgentAccess(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/access", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
+  setAgentCategory(options = {}) {
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/category", { path: {"id": required(options, "id")}, body: required(options, "body") });
+  }
   setAssetAccess(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/access", { path: {"id": required(options, "id")}, body: required(options, "body") });
+  }
+  setAssetCategory(options = {}) {
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/category", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
   setCoordinationPlan(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/plan", { path: {"id": required(options, "id")}, body: required(options, "body") });
@@ -458,17 +470,26 @@ export class API {
   setDeviceAccess(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/access", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
+  setDeviceCategory(options = {}) {
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/category", { path: {"id": required(options, "id")}, body: required(options, "body") });
+  }
   setDeviceHarnessScope(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}", { path: {"id": required(options, "id"), "harness": required(options, "harness")}, body: required(options, "body") });
   }
   setDeviceportAccess(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports/{id}/access", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
+  setItemCategory(options = {}) {
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/category", { path: {"item_id": required(options, "item_id")}, body: required(options, "body") });
+  }
   setItemFollower(options = {}) {
-    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers/{user_id}", { path: {"issue_id": required(options, "issue_id"), "user_id": required(options, "user_id")}, body: required(options, "body") });
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers/{user_id}", { path: {"item_id": required(options, "item_id"), "user_id": required(options, "user_id")}, body: required(options, "body") });
   }
   setPageAccess(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{id}/access", { path: {"id": required(options, "id")}, body: required(options, "body") });
+  }
+  setPageCategory(options = {}) {
+    return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}/category", { path: {"name": required(options, "name")}, body: required(options, "body") });
   }
   setWorkspaceMember(options = {}) {
     return this._call("PUT", "/api/v1/namespaces/{workspace_id}/members/{id}", { path: {"workspace_id": required(options, "workspace_id"), "id": required(options, "id")}, body: required(options, "body") });
@@ -480,13 +501,16 @@ export class API {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/test", { path: {"id": required(options, "id")}, body: required(options, "body") });
   }
   unlinkItem(options = {}) {
-    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations/{related_id}", { path: {"issue_id": required(options, "issue_id"), "related_id": required(options, "related_id")} });
+    return this._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations/{related_id}", { path: {"item_id": required(options, "item_id"), "related_id": required(options, "related_id")} });
   }
   updateDevicePort(options = {}) {
     return this._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports/{port_id}", { path: {"id": required(options, "id"), "port_id": required(options, "port_id")}, body: required(options, "body") });
   }
   updateItemDefinition(options = {}) {
     return this._call("PUT", "/api/v1/namespaces/{workspace_id}/item-definition", { path: {"workspace_id": required(options, "workspace_id")}, body: required(options, "body") });
+  }
+  updateRoutes(options = {}) {
+    return this._call("PUT", "/api/v1/namespaces/{workspace_id}/routers", { path: {"workspace_id": required(options, "workspace_id")}, body: required(options, "body") });
   }
   updateViewFilters(options = {}) {
     return this._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}", { path: {"key": required(options, "key")}, body: required(options, "body") });
@@ -495,7 +519,7 @@ export class API {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/upgrade", { path: {"id": required(options, "id")} });
   }
   uploadAsset(options = {}) {
-    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/upload", { form: {"access": options.access, "code": options.code, "description": options.description, "file": required(options, "file"), "kind": options.kind, "name": options.name} });
+    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/upload", { form: {"access": options.access, "category": options.category, "code": options.code, "description": options.description, "file": required(options, "file"), "kind": options.kind, "name": options.name} });
   }
   uploadAttachment(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/attachments", { path: {"id": required(options, "id")}, form: {"file": required(options, "file"), "filename": options.filename, "path": options.path} });

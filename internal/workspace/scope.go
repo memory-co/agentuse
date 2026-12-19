@@ -45,7 +45,7 @@ func APIPath(id, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.SplitN(rest, "?", 2)[0], "/")
 	switch resource {
-	case "agents", "assets", "pages", "attachments", "browser", "conversations", "devices", "deviceports", "explore", "files", "harnesses", "issues", "models", "runs", "users", "views":
+	case "agents", "assets", "pages", "attachments", "browser", "conversations", "devices", "deviceports", "explore", "files", "harnesses", "items", "models", "runs", "users", "views":
 		return "/api/workspaces/" + url.PathEscape(id) + "/" + rest
 	}
 	return path
@@ -64,11 +64,8 @@ func ResourcePath(id, path string) string {
 	}
 	if scoped, ok := strings.CutPrefix(path, "/api/workspaces/"); ok {
 		namespace, resource, found := strings.Cut(scoped, "/")
-		if !found || strings.HasPrefix(resource, "members/") || resource == "item-definition" {
+		if !found || strings.HasPrefix(resource, "members/") || strings.HasPrefix(resource, "routers/") || resource == "routers" || resource == "item-definition" {
 			return "/api/v1/namespaces/" + scoped
-		}
-		if resource == "issues" || strings.HasPrefix(resource, "issues/") || strings.HasPrefix(resource, "issues?") {
-			resource = "items" + strings.TrimPrefix(resource, "issues")
 		}
 		return "/apis/agentuse.net/v1/namespaces/" + namespace + "/" + resource
 	}
@@ -81,9 +78,7 @@ func ResourcePath(id, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.SplitN(rest, "?", 2)[0], "/")
 	switch resource {
-	case "agents", "assets", "pages", "browser", "conversations", "devices", "deviceports", "explore", "harnesses", "models", "users", "views":
-	case "issues":
-		rest = "items" + strings.TrimPrefix(rest, "issues")
+	case "agents", "assets", "pages", "browser", "conversations", "devices", "deviceports", "explore", "harnesses", "models", "users", "views", "items":
 	default:
 		return path
 	}

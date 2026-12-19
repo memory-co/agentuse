@@ -24,6 +24,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 var (
@@ -72,7 +73,7 @@ func (s *Service) List(ctx context.Context, user sdk.User, filters sdk.AssetFilt
 	if !filters.Valid() {
 		return nil, ErrInvalid
 	}
-	query := s.withHead(ctx, s.DB, user)
+	query := s.withHead(ctx, s.DB, user).Scopes(router.Filter(ctx, "asset", "a"))
 	if len(filters) > 0 {
 		groups := make([]clause.Expression, 0, len(filters))
 		for _, group := range filters {
@@ -169,7 +170,7 @@ func assetView(row models.Asset, use models.FileUse) sdk.Asset {
 	if row.Code != nil {
 		code = *row.Code
 	}
-	return sdk.Asset{Code: code, ID: row.ID, WorkspaceID: row.Namespace, Kind: row.Kind, Name: row.Name, Description: string(row.Description),
+	return sdk.Asset{Category: row.Category, Code: code, ID: row.ID, WorkspaceID: row.Namespace, Kind: row.Kind, Name: row.Name, Description: string(row.Description),
 		Owner: row.Owner, ConversationID: row.ConversationID, AttachmentID: row.AttachmentID, Filename: use.Filename,
 		CurrentVersion: use.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
@@ -204,6 +205,10 @@ func (s *Service) Collect(ctx context.Context, user sdk.User, input sdk.CreateAs
 	if err != nil {
 		return sdk.Asset{}, err
 	}
+	if err = router.ValidateCategory(tx, item.Namespace, "asset", input.Category); err != nil {
+		return sdk.Asset{}, err
+	}
+	item.Category = input.Category
 	item.ConversationID, item.AttachmentID = input.ConversationID, input.AttachmentID
 	use := newUse(user, item.CreatedAt)
 	if err := assetScope(item.Namespace, item.ID).LinkUse(ctx, tx, &use, source); err != nil {
@@ -285,7 +290,11 @@ func (s *Service) Upload(ctx context.Context, user sdk.User, id string, base int
 	defer tx.Rollback()
 	var item models.Asset
 	if id == "" {
+		if err = router.ValidateCategory(tx, workspace.ID(ctx), "asset", input.Category); err != nil {
+			return sdk.Asset{}, err
+		}
 		item, err = s.newAsset(ctx, user, input.Name, filename)
+		item.Category = input.Category
 		item.Kind, item.Description = input.Kind, models.Text(input.Description)
 		if item.Kind == "timeseries" || item.Kind == "database" {
 			code := strings.TrimSpace(input.Code)
@@ -422,4 +431,14 @@ func (s *Service) ReferencesAttachment(ctx context.Context, tx *gorm.DB, convers
 func (s *Service) RemoveConversationAssets(ctx context.Context, tx *gorm.DB, conversation string) error {
 	space := workspace.ID(ctx)
 	return tx.WithContext(ctx).Model(&models.Asset{}).Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", space, conversation).UpdateColumn("deleted_at", s.Now().Unix()).Error
+}
+
+// SetCategory updates the resource itself without publishing a content revision.
+func (s *Service) SetCategory(ctx context.Context, u sdk.User, id string, category string) error {
+	return router.Move(ctx, s.DB, "asset", category, func(q *gorm.DB) *gorm.DB {
+		if !u.IsAdmin() {
+			q = q.Where("owner=?", u.ID)
+		}
+		return q.Where("id=? AND (code IS NULL OR code<>?)", id, BuiltinCode)
+	})
 }

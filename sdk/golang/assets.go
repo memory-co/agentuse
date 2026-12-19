@@ -1,6 +1,7 @@
 package agentuse
 
 type Asset struct {
+	Category    string `json:"category,omitempty" maxLength:"32"`
 	AccessInfo  `gorm:"-"`
 	Code        string `json:"code,omitempty"`
 	ID          string `json:"id"`
@@ -19,6 +20,7 @@ type Asset struct {
 }
 
 type CreateAsset struct {
+	Category       string `json:"category,omitempty" maxLength:"32"`
 	Kind           string `json:"kind" enum:"file"`
 	Name           string `json:"name,omitempty"`
 	ConversationID string `json:"conversation_id,omitempty"`
@@ -42,6 +44,7 @@ type AssetVersion struct {
 }
 
 type AssetUpload struct {
+	Category    string `json:"category,omitempty" maxLength:"32"`
 	Access      []AccessGrant
 	Code        string
 	Kind        string

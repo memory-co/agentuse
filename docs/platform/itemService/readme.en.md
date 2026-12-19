@@ -4,9 +4,9 @@ An item records work to deliver, including its objective, acceptance criteria, a
 
 ### Workspace definition and URL
 
-Workspace administrators set `item_code`, `item_name`, and `item_icon` in **Settings → Workspace → General**. Defaults are `issue`, 「问题」 displayed as Issue in English, and the checklist icon (`list-checks`). The icon appears in desktop and mobile item navigation. The picker can browse or search the full Lucide catalog shipped with this version. The name appears in navigation, the list, and the conversation view switch. The code is the actual URL segment. For `requirement`, the list is `/{namespace}/requirement` and a record is `/{namespace}/requirement/{issue_id}`. Updating the definition preserves item IDs and content.
+Namespace administrators can change the name, path and icon in **Settings → General → Routes and categories**. The default web path is `issue`. Renaming it to `ticket` changes the detail URL to `/{namespace}/ticket/{item_id}` and preserves old links. See [Routes and categories](../routerService/readme.en.md).
 
-Codes start with a lowercase letter and can contain lowercase letters, digits, and hyphens up to 32 characters. System route names are reserved. Old `/issues` web links resolve to the configured route. SDKs and kubectl can use the stable resource name `items`, for example `GET /apis/agentuse.net/v1/namespaces/default/items`.
+SDKs and kubectl use `items`. Create with a registered `category` or query `GET /items?category=bug`. The module list includes every readable category when the parameter is omitted.
 
 ### Conversations, relations, and deletion
 
@@ -22,7 +22,7 @@ Item IDs are random eight-digit numbers. The primary key prevents collisions, an
 
 ### Creator and followers
 
-Creation records the initiating account in `issues.owner`. The API returns that account as `created_by`. The creator or a workspace administrator can add and remove followers. Anyone who can read the item may follow it, and each follower can choose their own level or unfollow. New follows receive activity from that point forward.
+Creation records the initiating account in `v2_items.owner`. The API returns that account as `created_by`. The creator or a workspace administrator can add and remove followers. Anyone who can read the item may follow it, and each follower can choose their own level or unfollow. New follows receive activity from that point forward.
 
 - `updates` alerts the follower when a comment is posted or a progress update is published or edited.
 - `conversation` also alerts the follower when a new message is saved in the linked conversation, including agent replies. Alerts follow the inbox rules for the sender’s own activity.
@@ -45,36 +45,34 @@ A list condition uses `field: "tag"` and a tag ID. The server applies both item 
 
 | Table | Key fields | Responsibility |
 | --- | --- | --- |
-| [`namespaces`](../../../server/internal/database/models/namespaces.go) | `item_code`, `item_name`, `item_icon` | Workspace URL segment, display name, and navigation icon |
-| [`issues`](../../../server/internal/database/models/issues.go) | `issue_id`, `namespace`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
-| [`item_followers`](../../../server/internal/database/models/item_followers.go) | `(namespace, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
-| [`item_tags`](../../../server/internal/database/models/item_tags.go) | `id`, `(namespace, name_key)` | Workspace tag catalog and normalized names |
-| [`item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(namespace, item_id, tag_id)` | Many-to-many item assignments |
-| [`item_relations`](../../../server/internal/database/models/item_relations.go) | `(namespace, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
-| [`issue_versions`](../../../server/internal/database/models/issue_versions.go) | `(issue_id, version)` | Body revisions with authors and source messages |
-| [`issue_updates`](../../../server/internal/database/models/issue_updates.go) | `update_id`, `(issue_id, seq)`, `kind`, `conversation_message_id` | Ordered progress updates and comments, with a message reference for agent mentions |
-| [`issue_update_messages`](../../../server/internal/database/models/issue_update_messages.go) | `(update_id, message_id)`, `position` | Source messages cited by updates and their ordering |
+| [`v2_routers`](../../../server/internal/database/models/routers.go) | `namespace`, `module`, `category` | Web routes and category registry |
+| [`v2_items`](../../../server/internal/database/models/items.go) | `item_id`, `category`, `namespace`, `owner`, `conversation_id`, `deleted_at` | Identity, creator, conversation binding, status, and deletion marker |
+| [`v2_item_followers`](../../../server/internal/database/models/item_followers.go) | `(namespace, item_id, user_id)`, `level` | One row per follower with their notification level and read cursors |
+| [`v2_item_tags`](../../../server/internal/database/models/item_tags.go) | `id`, `(namespace, name_key)` | Workspace tag catalog and normalized names |
+| [`v2_item_tag_assignments`](../../../server/internal/database/models/item_tags.go) | `(namespace, item_id, tag_id)` | Many-to-many item assignments |
+| [`v2_item_relations`](../../../server/internal/database/models/item_relations.go) | `(namespace, item_id, related_item_id)` | Sorted ID pair identifying one bidirectional relation |
+| [`v2_item_versions`](../../../server/internal/database/models/item_versions.go) | `(item_id, version)` | Body revisions with authors and source messages |
+| [`v2_item_updates`](../../../server/internal/database/models/item_updates.go) | `update_id`, `(item_id, seq)`, `kind`, `conversation_message_id` | Ordered progress updates and comments, with a message reference for agent mentions |
+| [`v2_item_update_messages`](../../../server/internal/database/models/item_update_messages.go) | `(update_id, message_id)`, `position` | Source messages cited by updates and their ordering |
 
 Select the version number in the right properties pane to browse earlier revisions and their authors. On narrow screens, expand the item properties first. Previewing a revision leaves the current body and any draft untouched. Body edits use the current version number. An active root collaborative Run can publish updates that cite saved conversation messages.
 
 ### API
 
-Set `item_code` and `item_name` with `PUT /api/v1/namespaces/{namespace}/item-definition`. Include `item_icon` to change the icon.
-
-Use the prefix `/apis/agentuse.net/v1/namespaces/{namespace}`. Replace `{item_code}` with the item code configured for this workspace.
+Use the prefix `/apis/agentuse.net/v1/namespaces/{namespace}`.
 
 For the business API in this table, send `Accept: application/vnd.agentuse.dto+json`. For kubectl resource names and fields, see the [cloud-native control plane](../cloudNativeControlPlane/readme.en.md).
 
 | Task | Method and path |
 | --- | --- |
-| Create, list, or read | `POST /{item_code}`, `GET /{item_code}`, `GET /{item_code}/{issue_id}` |
-| Read or change followers | `GET /{item_code}/{issue_id}/followers`, `PUT` or `DELETE /{item_code}/{issue_id}/followers/{user_id}` |
-| List or mark followed activity as read | `GET /{item_code}/inbox`, `PUT /{item_code}/{issue_id}/inbox/read` with `kind` and `activity_seq` |
-| List and apply tags | `GET /{item_code}/tags`, `PUT /{item_code}/{issue_id}/tags` with `name`, `DELETE /{item_code}/{issue_id}/tags/{tag_id}` |
-| Read or change relations | `GET /{item_code}/{issue_id}/relations`, `PUT` or `DELETE /{item_code}/{issue_id}/relations/{related_id}` |
-| Bind or find a conversation | `PUT /{item_code}/{issue_id}/conversation`, `GET /conversations/{id}/issue` |
-| Post a comment | `POST /{item_code}/{issue_id}/comments` with `body` and optional `id` and `to_agent_ids` |
-| Body, messages, and activity | `/body`, `/versions`, `/messages`, and `/updates` under `/{item_code}/{issue_id}` |
-| Close, reopen, or soft-delete | `POST /{item_code}/{issue_id}/close`, `POST /{item_code}/{issue_id}/reopen`, `DELETE /{item_code}/{issue_id}` |
+| Create, list, or read | `POST /items`, `GET /items`, `GET /items/{item_id}` |
+| Read or change followers | `GET /items/{item_id}/followers`, `PUT` or `DELETE /items/{item_id}/followers/{user_id}` |
+| List or mark followed activity as read | `GET /items/inbox`, `PUT /items/{item_id}/inbox/read` with `kind` and `activity_seq` |
+| List and apply tags | `GET /items/tags`, `PUT /items/{item_id}/tags` with `name`, `DELETE /items/{item_id}/tags/{tag_id}` |
+| Read or change relations | `GET /items/{item_id}/relations`, `PUT` or `DELETE /items/{item_id}/relations/{related_id}` |
+| Bind or find a conversation | `PUT /items/{item_id}/conversation`, `GET /conversations/{id}/item` |
+| Post a comment | `POST /items/{item_id}/comments` with `body` and optional `id` and `to_agent_ids` |
+| Body, messages, and activity | `/body`, `/versions`, `/messages`, and `/updates` under `/items/{item_id}` |
+| Close, reopen, or soft-delete | `POST /items/{item_id}/close`, `POST /items/{item_id}/reopen`, `DELETE /items/{item_id}` |
 
 [Using items](../../server/issues/use/readme.en.md) · [Workspace service](../workspaceService/readme.en.md) · [API reference](../../server/api.md)

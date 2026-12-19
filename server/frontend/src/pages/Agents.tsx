@@ -331,7 +331,7 @@ function agentHarnesses(agent: Agent) {
 export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: string }) {
   const t = useT();
   const state = useListView('agent', viewKey);
-  const agents = useAgents(state.filters, !state.unresolved);
+  const agents = useAgents(state.filters, !state.unresolved, state.category);
   const rows = agents.data ?? [];
   const detail = useAgent(state.unresolved ? '' : id, rows.find(agent => agent.id === id));
   const agent = detail.data;
@@ -357,6 +357,7 @@ export function Agents({ me, id, viewKey }: { me: User; id: string; viewKey: str
       ]}
       actions={<Button size="sm" onClick={() => setCreating(true)}><Plus />{t('agents.newTitle')}</Button>}
       results={agents.isSuccess && <span className="tabular-nums">{t('v4.results', { count: rows.length })}</span>}
+      resource={agent && { id: agent.id, category: agent.category, editable: canManage }}
       detailLabel={agent?.name || id} onClose={exit}
       detail={id ? detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />
         : agent && <div className="@container min-h-0 flex-1 overflow-auto p-4 sm:p-6">

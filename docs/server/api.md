@@ -29,7 +29,8 @@ Server 和 Client 分别用 Huma 生成各自的接口文档。启动并登录�
 | 每条接口使用的请求体、响应体、参数及状态码 | [openapi.go](../../server/internal/controller/openapi.go) |
 | 登录、设备创建、重命名会话、回复 run 等 HTTP 请求体 | [api_types.go](../../server/internal/controller/api_types.go) |
 | 会话、消息、用户、设备和 Agent 请求及响应 | [sdk/golang/types.go](../../sdk/golang/types.go) |
-| 问题、正文版本、Update 及原消息引用 | [sdk/golang/issues.go](../../sdk/golang/issues.go) |
+| 问题、正文版本、Update 及原消息引用 | [sdk/golang/items.go](../../sdk/golang/items.go) |
+| 模块路由、图标和分类 | [路由与分类](../platform/routerService/readme.md) |
 | 条目、智能体、设备和资产视图、筛选条件、导航配置 | [views.go](../../sdk/golang/views.go) |
 | Run 明细、事件分页、Token 用量 | [runs.go](../../sdk/golang/runs.go)、[usage.go](../../sdk/golang/usage.go) |
 | 附件和分页、资产和 Agent 版本、Server 升级 | [attachments.go](../../sdk/golang/attachments.go)、[assets.go](../../sdk/golang/assets.go)、[resources.go](../../sdk/golang/resources.go)、[upgrades.go](../../sdk/golang/upgrades.go) |

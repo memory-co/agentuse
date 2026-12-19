@@ -16,7 +16,7 @@ func (s *Server) handleItemTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleItemTagAssignment(w http.ResponseWriter, r *http.Request) {
-	id, err := issueID(r.PathValue("issue_id"))
+	id, err := itemID(r.PathValue("item_id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return

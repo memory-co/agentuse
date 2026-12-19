@@ -16,12 +16,13 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 func (s *Server) writeAsset(w http.ResponseWriter, status int, result any, err error) {
 	var tooLarge *http.MaxBytesError
 	switch {
-	case errors.Is(err, permission.ErrInvalid), errors.Is(err, asset.ErrInvalid):
+	case errors.Is(err, router.ErrCategory), errors.Is(err, permission.ErrInvalid), errors.Is(err, asset.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, gorm.ErrDuplicatedKey):
 		writeErr(w, 409, "数据源标识已存在")
@@ -105,7 +106,7 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	for key, values := range r.MultipartForm.Value {
-		allowed := key == "code" || key == "name" || key == "kind" || key == "description" || key == "access"
+		allowed := key == "category" || key == "code" || key == "name" || key == "kind" || key == "description" || key == "access"
 		if id != "" {
 			allowed = key == "base_version"
 		}
@@ -137,7 +138,7 @@ func (s *Server) handleAssetUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer src.Close()
-	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Access: access, Code: r.PostFormValue("code"), Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
+	result, err := s.service.AssetService.Upload(r.Context(), currentUser(r), id, base, sdk.AssetUpload{Category: r.PostFormValue("category"), Access: access, Code: r.PostFormValue("code"), Name: r.PostFormValue("name"), Kind: r.PostFormValue("kind"), Description: r.PostFormValue("description"), Filename: files[0].Filename}, src, s.cfg.AttachmentMaxBytes)
 	s.writeAsset(w, 201, result, err)
 }
 

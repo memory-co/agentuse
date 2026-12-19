@@ -6,6 +6,7 @@ const (
 )
 
 type Asset struct {
+	Category       string  `gorm:"size:32;not null;default:''"`
 	Code           *string `gorm:"size:128;uniqueIndex:v2_asset_code,priority:2"`
 	ID             string  `gorm:"size:128;primaryKey"`
 	Namespace      string  `gorm:"size:128;not null;index:v2_asset_namespace;uniqueIndex:v2_asset_code,priority:1;index:v2_asset_source,priority:1"`

@@ -1,3 +1,4 @@
+import { ResourceCategory, type CategoryResource } from '@/components/ResourceCategory';
 import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { Copy, Ellipsis, Trash2 } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
@@ -12,12 +13,12 @@ import { FilterChips, ViewFilterBar, type FilterField } from '@/components/ViewF
 import { useDeleteView, useSavedViews, useSaveView, useUpdateViewFilters, type ListConfig, type ListKind, type ViewFilters, type SavedView } from '@/services/views';
 import { cn } from '@/lib/utils';
 import { t as defaultLabel, useT } from '@/lib/i18n';
-import { agentHref, assetHref, deviceHref, issueHref, navigate, pageHref, workspaceHref } from '@/lib/workspace';
+import { activeCategory, agentHref, assetHref, deviceHref, itemHref, navigate, pageHref, workspaceHref } from '@/lib/workspace';
 
 const pages = {
   decision: { section: undefined, title: 'decision.mine', all: 'decision.all',
     href: ({ viewKey }: { viewKey: string }) => workspaceHref('/explorer/decisions' + (viewKey ? '?view_key=' + encodeURIComponent(viewKey) : '')) },
-  issue: { section: 'issues', title: 'nav.rail.issues', all: 'v4.allItems', href: issueHref },
+  item: { section: 'items', title: 'nav.rail.items', all: 'v4.allItems', href: itemHref },
   agent: { section: 'agents', title: 'nav.rail.agents', all: 'v4.allAgents', href: agentHref },
   page: { section: undefined, title: 'nav.pages', all: 'v4.allPages', href: pageHref },
   asset: { section: 'assets', title: 'nav.assets', all: 'v4.allAssets', href: assetHref },
@@ -166,13 +167,13 @@ export function useListView(kind: ListKind, viewKey: string) {
 
   return {
     kind, viewKey, saved, views, view, unresolved, layout, setLayout, filters, filtersChanged, applyFilters,
-    selectView, overwrite, updateFilters, root: href(''),
+    selectView, overwrite, updateFilters, category: activeCategory(kind), root: href(''),
   };
 }
 
-export type ViewDetail = Omit<ComponentProps<typeof SplitContent>, 'list' | 'helpSection'>;
+export type ViewDetail = Omit<ComponentProps<typeof SplitContent>, 'list' | 'helpSection'> & { resource?: CategoryResource };
 
-export function SavedViewPage({ state, userID, fields, actions, results, children, ...detail }: ViewDetail & {
+export function SavedViewPage({ state, userID, fields, actions, results, children, resource, ...detail }: ViewDetail & {
   state: ReturnType<typeof useListView>;
   userID: string;
   fields: [FilterField, ...FilterField[]];
@@ -186,6 +187,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
   const { section, title: titleKey, all: allKey } = pages[kind];
   const title = t(titleKey);
   const all = title === defaultLabel(titleKey) ? t(allKey) : t('workspace.viewAll', { name: title });
+  const mismatch = !!state.category && resource && state.category !== resource.category;
   const canSave = !view || view.owner === userID;
   const [draft, setDraft] = useState<ViewDraft>();
   const [deleting, setDeleting] = useState<SavedView>();
@@ -218,7 +220,12 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
 
   return <div className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row">
     {(unresolved || !detail.maximized) && <PageViews current={viewKey} onSelect={selectView} personal={labels(false)} shared={kind === 'decision' ? undefined : labels(true)} />}
-    <SplitContent helpSection={section} {...(!unresolved && detail)}
+    <SplitContent helpSection={section} {...(!unresolved && (mismatch
+      ? { detailLabel: title, onClose: detail.onClose, detail: <p className="p-4 text-muted-foreground">{t('router.mismatch')}</p> }
+      : { ...detail, detailActions: <>
+        {resource && <ResourceCategory kind={kind} scope={state.category} resource={resource} onMoved={detail.onClose} />}
+        {detail.detailActions}
+      </> }))}
       list={unresolved ? saved.isPending ? <Loading variant="list" /> : <div className="grid justify-items-start gap-3 p-4">
         {saved.isError ? <ErrorState error={saved.error} /> : <p role="alert">{t('v4.viewUnavailable')}</p>}
         <a href={root} className="ui-link">{all}</a>
@@ -228,6 +235,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
             <a className="text-muted-foreground ui-link" title={all} href={root}>{title}</a>
             <span className="text-muted-foreground"> / </span>{view.name}
           </> : title}</h1>
+          <ResourceCategory kind={kind} scope={state.category} />
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {section && <HelpLink section={section} />}{actions}
           </div>
@@ -242,7 +250,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
               }
             }}>{t('v4.savedView')}</Button>}
           results={results}>
-          {kind === 'issue' && <div className="flex rounded-lg border p-0.5">
+          {kind === 'item' && <div className="flex rounded-lg border p-0.5">
             <Button size="xs" variant={layout === 'list' ? 'secondary' : 'ghost'} aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>{t('v4.tabList')}</Button>
             <Button size="xs" variant={layout === 'board' ? 'secondary' : 'ghost'} aria-pressed={layout === 'board'} onClick={() => setLayout('board')}>{t('v4.board')}</Button>
           </div>}

@@ -16,9 +16,9 @@ export function useConversationActions(id: string, conversation?: Conversation) 
   const resolve = useSetConversationResolved(id);
   const remove = useDeleteConversation();
   const settled = conversation?.status === 'idle' || conversation?.status === 'resolved';
-  const closed = (conversation?.issue_id ? conversation.issue_status === 'closed' : conversation?.status === 'resolved');
-  const statusLabel = closed ? t(conversation?.issue_id ? 'issue.reopen' : 'conversation.reopen')
-    : t(conversation?.issue_id ? 'issue.close' : 'conversation.resolve');
+  const closed = (conversation?.item_id ? conversation.item_status === 'closed' : conversation?.status === 'resolved');
+  const statusLabel = closed ? t(conversation?.item_id ? 'item.reopen' : 'conversation.reopen')
+    : t(conversation?.item_id ? 'item.close' : 'conversation.resolve');
   const deleteText = t(conversation?.mode === 'collaborative' ? 'nest.deleteTree' : 'conversation.deleteText');
   return { closed, settled, statusLabel, deleteText, resolve, remove };
 }

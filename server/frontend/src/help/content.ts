@@ -5,8 +5,8 @@ import { harnessHelpTopics, helpTopics, type HelpSection } from '@/lib/workspace
 import { exploreHelp } from './explore';
 import assetUseZh from '../../../../docs/server/assets/use/readme.md?raw';
 import assetUseEn from '../../../../docs/server/assets/use/readme.en.md?raw';
-import issueUseZh from '../../../../docs/server/issues/use/readme.md?raw';
-import issueUseEn from '../../../../docs/server/issues/use/readme.en.md?raw';
+import itemUseZh from '../../../../docs/server/issues/use/readme.md?raw';
+import itemUseEn from '../../../../docs/server/issues/use/readme.en.md?raw';
 import deviceSchemaZh from '../../../../docs/server/devices/schema/readme.md?raw';
 import deviceSchemaEn from '../../../../docs/server/devices/schema/readme.en.md?raw';
 import harnessUseZh from '../../../../docs/server/harnessctl/use/readme.md?raw';
@@ -51,15 +51,15 @@ export const featureHelp = {
       { id: harnessHelpTopics[1], icon: Plug, title: 'Integrate Claude Code', body: harnessClaudeEn, source: 'server/harnessctl/claude-code/readme.en.md' },
     ],
   },
-  issues: {
+  items: {
     zh: topics('zh', [
-      ['跟踪目标、进展和对话', issueUseZh, 'server/issues/use/readme.md'],
+      ['跟踪目标、进展和对话', itemUseZh, 'server/issues/use/readme.md'],
       ['创建条目并关联会话', `## 接入条目 API
 
 ${businessApi.zh}
 
-- 用 \`POST /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}\` 创建条目，路径使用工作区的条目代码。
-- 用 \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}/{issue_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
+- 用 \`POST /apis/agentuse.net/v1/namespaces/{namespace}/items\` 创建条目，路径使用工作区的条目代码。
+- 用 \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/conversation\` 绑定会话。传 \`conversation_id\` 选择已有会话，也可以用 \`create_conversation\` 创建并绑定。
 
 ${apiDocs.zh}`],
       ['条目、正文版本、更新和关联', `## 条目的组成
@@ -76,13 +76,13 @@ ${apiDocs.zh}`],
 用户发送的信息先成为会话消息。协调智能体发布更新并关联原消息后，这条更新才会出现在条目中。`],
     ]),
     en: topics('en', [
-      ['Track objectives, progress, and conversations', issueUseEn, 'server/issues/use/readme.en.md'],
+      ['Track objectives, progress, and conversations', itemUseEn, 'server/issues/use/readme.en.md'],
       ['Create items and bind conversations', `## Use the item API
 
 ${businessApi.en}
 
-- Create an item with \`POST /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}\` using the workspace item code.
-- Bind it with \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/{item_code}/{issue_id}/conversation\`. Supply a \`conversation_id\` or set \`create_conversation\` to create and bind a new one.
+- Create an item with \`POST /apis/agentuse.net/v1/namespaces/{namespace}/items\` using the workspace item code.
+- Bind it with \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/conversation\`. Supply a \`conversation_id\` or set \`create_conversation\` to create and bind a new one.
 
 ${apiDocs.en}`],
       ['Items, body versions, Updates, and relations', `## What an item contains

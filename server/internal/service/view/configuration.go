@@ -14,11 +14,11 @@ type viewKind struct {
 	normalize func(key, owner string, raw json.RawMessage) (json.RawMessage, error)
 }
 
-var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
+var desktopItems = []string{"explore", "items", "agents", "devices", "models", "assets", "pages"}
 
 var kinds = map[string]viewKind{
 	sdk.ViewKindDecision: {normalize: listConfig[sdk.DecisionFilterGroups]},
-	sdk.ViewKindIssue:    {shareable: true, normalize: issueConfig},
+	sdk.ViewKindItem:     {shareable: true, normalize: itemConfig},
 	sdk.ViewKindAgent:    {shareable: true, normalize: listConfig[sdk.AgentFilterGroups]},
 	sdk.ViewKindDevice:   {shareable: true, normalize: listConfig[sdk.DeviceFilterGroups]},
 	sdk.ViewKindPage:     {shareable: true, normalize: listConfig[sdk.PageFilterGroups]},
@@ -43,8 +43,8 @@ func listConfig[G interface{ Valid() bool }](_, _ string, raw json.RawMessage) (
 	return json.Marshal(config)
 }
 
-func issueConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) {
-	input, err := decodeIssueConfig(raw)
+func itemConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) {
+	input, err := decodeItemConfig(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -53,23 +53,23 @@ func issueConfig(_, owner string, raw json.RawMessage) (json.RawMessage, error) 
 		if input.Scope != "" && input.Scope != "all" && input.Scope != "mine" && input.Scope != "participating" {
 			return nil, ErrInvalid
 		}
-		filters = expandIssueFilters(owner, input)
+		filters = expandItemFilters(owner, input)
 	}
 	if !filters.Valid() {
 		return nil, ErrInvalid
 	}
-	return json.Marshal(sdk.IssueViewConfig{Layout: input.Layout, Filters: filters})
+	return json.Marshal(sdk.ItemViewConfig{Layout: input.Layout, Filters: filters})
 }
 
-func decodeIssueConfig(raw json.RawMessage) (sdk.IssueViewConfig, error) {
-	var config sdk.IssueViewConfig
+func decodeItemConfig(raw json.RawMessage) (sdk.ItemViewConfig, error) {
+	var config sdk.ItemViewConfig
 	if err := decodeConfig(raw, &config); err != nil || (config.Layout != "list" && config.Layout != "board") {
-		return sdk.IssueViewConfig{}, ErrInvalid
+		return sdk.ItemViewConfig{}, ErrInvalid
 	}
 	return config, nil
 }
 
-func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilterGroups {
+func expandItemFilters(owner string, input sdk.ItemViewConfig) sdk.ItemFilterGroups {
 	if (input.Scope == "mine" || input.Scope == "participating") && input.CreatedBy == "" {
 		input.CreatedBy = owner
 	}
@@ -79,8 +79,8 @@ func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilter
 		}
 		input.MatchAnyPerson = true
 	}
-	var people, common []sdk.IssueFilterCondition
-	for _, condition := range []sdk.IssueFilterCondition{
+	var people, common []sdk.ItemFilterCondition
+	for _, condition := range []sdk.ItemFilterCondition{
 		{Field: "created_by", Value: input.CreatedBy},
 		{Field: "follower", Value: input.Follower},
 	} {
@@ -89,19 +89,19 @@ func expandIssueFilters(owner string, input sdk.IssueViewConfig) sdk.IssueFilter
 		}
 	}
 	if input.Status != "" && input.Status != "all" {
-		common = append(common, sdk.IssueFilterCondition{Field: "status", Value: input.Status})
+		common = append(common, sdk.ItemFilterCondition{Field: "status", Value: input.Status})
 	}
 	if input.MatchAnyPerson && len(people) > 1 {
-		groups := make(sdk.IssueFilterGroups, 0, len(people))
+		groups := make(sdk.ItemFilterGroups, 0, len(people))
 		for _, person := range people {
-			groups = append(groups, append([]sdk.IssueFilterCondition{person}, common...))
+			groups = append(groups, append([]sdk.ItemFilterCondition{person}, common...))
 		}
 		return groups
 	}
 	if len(people)+len(common) == 0 {
 		return nil
 	}
-	return sdk.IssueFilterGroups{append(people, common...)}
+	return sdk.ItemFilterGroups{append(people, common...)}
 }
 
 func navigationConfig(key, _ string, raw json.RawMessage) (json.RawMessage, error) {

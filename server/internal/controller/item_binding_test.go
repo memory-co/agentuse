@@ -13,31 +13,31 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-func TestIssueBindingSearch(t *testing.T) {
+func TestItemBindingSearch(t *testing.T) {
 	f := attachmentEnv(t, 4096, 16384)
 	ctx := context.Background()
 	client := sdk.New(f.e.ts.URL, f.token)
-	create := func(title, conversation string) sdk.Issue {
+	create := func(title, conversation string) sdk.Item {
 		t.Helper()
-		out, err := client.CreateIssue(ctx, sdk.CreateIssueRequest{Title: title, ConversationID: conversation})
+		out, err := client.CreateItem(ctx, sdk.CreateItemRequest{Title: title, ConversationID: conversation})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out.Issue
+		return out.Item
 	}
 	a := create("Fix 50%_移动端", "")
 	b := create("Fix 500 移动端", f.conversation.ID)
 	archived := create("Fix 50%_移动端", "")
-	if got := f.e.code(f.token, "DELETE", fmt.Sprintf("/api/issues/%d", archived.ID), nil); got != 204 {
+	if got := f.e.code(f.token, "DELETE", fmt.Sprintf("/api/items/%d", archived.ID), nil); got != 204 {
 		t.Fatal(got)
 	}
 	for i := 0; i < 21; i++ {
 		create(fmt.Sprintf("Other %d", i), "")
 	}
-	list := func(text string, cursor int64) sdk.IssuePage {
+	list := func(text string, cursor int64) sdk.ItemPage {
 		t.Helper()
-		var page sdk.IssuePage
-		path := fmt.Sprintf("/api/issues?unbound=true&created_by=%s&search=%s&before=%d", f.u.ID, url.QueryEscape(text), cursor)
+		var page sdk.ItemPage
+		path := fmt.Sprintf("/api/items?unbound=true&created_by=%s&search=%s&before=%d", f.u.ID, url.QueryEscape(text), cursor)
 		if got := f.e.req(f.token, "GET", path, nil, &page).StatusCode; got != 200 {
 			t.Fatal(got)
 		}
@@ -60,12 +60,12 @@ func TestIssueBindingSearch(t *testing.T) {
 	if len(first.Items) != 20 || first.NextCursor == 0 || len(list("", first.NextCursor).Items) != 2 {
 		t.Fatal("pagination", first)
 	}
-	if got := f.e.code(f.token, "GET", "/api/issues?unbound=nope", nil); got != 400 {
+	if got := f.e.code(f.token, "GET", "/api/items?unbound=nope", nil); got != 400 {
 		t.Fatal(got)
 	}
 }
 
-func TestIssueCreationFromRun(t *testing.T) {
+func TestItemCreationFromRun(t *testing.T) {
 	for _, tc := range []struct {
 		mode    string
 		request bool
@@ -94,8 +94,8 @@ func TestIssueCreationFromRun(t *testing.T) {
 				t.Fatal("unexpected delivery", p.Context, err)
 			}
 			agent := sdk.New(f.e.ts.URL, p.Access.Token)
-			create := sdk.CreateIssueRequest{ConversationID: id, Title: "Review result", Body: "Confirmed requirements and remaining work."}
-			if _, err = agent.CreateIssue(ctx, create); !sdk.IsStatus(err, 403) {
+			create := sdk.CreateItemRequest{ConversationID: id, Title: "Review result", Body: "Confirmed requirements and remaining work."}
+			if _, err = agent.CreateItem(ctx, create); !sdk.IsStatus(err, 403) {
 				t.Fatal("preparation allowed", err)
 			}
 			runID := uuid.NewString()
@@ -111,7 +111,7 @@ func TestIssueCreationFromRun(t *testing.T) {
 			report(1, map[string]any{"type": "accepted", "run_id": runID, "input_id": "item-input", "text": p.Content})
 			agent.Source = &sdk.ConversationSource{ConversationID: id, AgentID: p.AgentID, SessionID: "test-item", RunID: runID}
 			if !tc.request {
-				if _, err = agent.CreateIssue(ctx, create); !sdk.IsStatus(err, 403) {
+				if _, err = agent.CreateItem(ctx, create); !sdk.IsStatus(err, 403) {
 					t.Fatal("unrequested creation", err)
 				}
 				return
@@ -122,26 +122,26 @@ func TestIssueCreationFromRun(t *testing.T) {
 			for _, other := range []string{"", f.conversation.ID} {
 				wrong := create
 				wrong.ConversationID = other
-				if _, err = agent.CreateIssue(ctx, wrong); !sdk.IsStatus(err, 403) {
+				if _, err = agent.CreateItem(ctx, wrong); !sdk.IsStatus(err, 403) {
 					t.Fatal("outside conversation", other, err)
 				}
 			}
-			item, err := agent.CreateIssue(ctx, create)
-			if err != nil || item.Issue.ConversationID != id || item.Issue.Owner != f.u.ID || item.Body.AuthorAgentID != p.AgentID || item.Body.Body != create.Body {
+			item, err := agent.CreateItem(ctx, create)
+			if err != nil || item.Item.ConversationID != id || item.Item.Owner != f.u.ID || item.Body.AuthorAgentID != p.AgentID || item.Body.Body != create.Body {
 				t.Fatal(item, err)
 			}
-			if _, err = agent.CreateIssue(ctx, create); !sdk.IsStatus(err, 409) {
+			if _, err = agent.CreateItem(ctx, create); !sdk.IsStatus(err, 409) {
 				t.Fatal("duplicate creation", err)
 			}
 			if _, err = human.SendMessage(ctx, "", id, request); !sdk.IsStatus(err, 409) {
 				t.Fatal("already linked", err)
 			}
 			report(2, map[string]any{"type": "result", "run_id": runID, "input_ids": []string{"item-input"}, "status": "completed", "output": "Linked"})
-			if _, err = agent.CreateIssue(ctx, create); !sdk.IsStatus(err, 403) {
+			if _, err = agent.CreateItem(ctx, create); !sdk.IsStatus(err, 403) {
 				t.Fatal("completed run", err)
 			}
-			got, err := human.GetConversationIssue(ctx, id)
-			if err != nil || got.Issue.ID != item.Issue.ID || got.Issue.Title != create.Title {
+			got, err := human.GetConversationItem(ctx, id)
+			if err != nil || got.Item.ID != item.Item.ID || got.Item.Title != create.Title {
 				t.Fatal(got, err)
 			}
 		})

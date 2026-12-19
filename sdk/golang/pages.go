@@ -1,6 +1,7 @@
 package agentuse
 
 type Page struct {
+	Category       string `json:"category,omitempty" maxLength:"32"`
 	AccessInfo     `gorm:"-"`
 	PagePath       string `json:"page_path"`
 	ConversationID string `json:"conversation_id,omitempty"`
@@ -15,9 +16,10 @@ type Page struct {
 }
 
 type PageInput struct {
-	Access []AccessGrant `json:"access,omitzero" nullable:"false"`
-	Name   string        `json:"name"`
-	Title  string        `json:"title"`
+	Category string        `json:"category,omitempty" maxLength:"32"`
+	Access   []AccessGrant `json:"access,omitzero" nullable:"false"`
+	Name     string        `json:"name"`
+	Title    string        `json:"title"`
 
 	Source      string     `json:"source"`
 	Assets      []AssetRef `json:"assets,omitempty"`

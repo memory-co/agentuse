@@ -54,9 +54,7 @@ func (s *Server) domainRequest(w http.ResponseWriter, r *http.Request, ns, plura
 	if ns != "" {
 		prefix += "/" + url.PathEscape(ns)
 	}
-	if plural == "items" {
-		prefix += "/issues"
-	} else if plural != "" {
+	if plural != "" {
 		prefix += "/" + url.PathEscape(plural)
 	}
 	if name != "" {
@@ -121,7 +119,7 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	if core {
 		if action != "" {
-			if action != "item-definition" && !strings.HasPrefix(action, "members/") {
+			if action != "routers" && !strings.HasPrefix(action, "routers/") && action != "item-definition" && !strings.HasPrefix(action, "members/") {
 				kube.Error(w, 404, "unknown namespace subresource")
 				return
 			}

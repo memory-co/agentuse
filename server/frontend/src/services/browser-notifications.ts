@@ -3,18 +3,18 @@ import { agentChangeQueries } from '@/services/agents';
 import { attachmentListQuery } from '@/services/attachments';
 import { conversationChangeQueries, coordinationPlansKey, inboxQuery } from '@/services/conversations';
 import { harnessCatalogQuery } from '@/services/harnesses';
-import { itemInboxQuery, itemTagChangeQueries } from '@/services/issues';
+import { itemInboxQuery, itemTagChangeQueries } from '@/services/items';
 import { deviceChangeQuery } from '@/services/devices';
 import { runChangeQueries } from '@/services/runs';
 import { upgradeChangeQuery } from '@/services/upgrades';
 import { userChangeQuery } from '@/services/users';
 
-type Change = { resource: string; id?: string; parent_conversation_id?: string; issue_id?: number; detail_only?: boolean };
+type Change = { resource: string; id?: string; parent_conversation_id?: string; item_id?: number; detail_only?: boolean };
 
 export type BrowserNotice = { type: string; changes?: Change[] };
 
 function queriesForChange(change: Change): QueryFilters[] {
-  const { resource, id, issue_id: issueId, parent_conversation_id: parent, detail_only: detailOnly } = change;
+  const { resource, id, item_id: itemId, parent_conversation_id: parent, detail_only: detailOnly } = change;
   switch (resource) {
     case 'inbox': return [inboxQuery];
     case 'item_tags': return itemTagChangeQueries;
@@ -25,12 +25,12 @@ function queriesForChange(change: Change): QueryFilters[] {
       if (detailOnly) return runs;
       return [
         ...conversationChangeQueries(id, parent), ...runs, { queryKey: ['explore-overview'] }, { queryKey: ['models'] },
-        ...(issueId ? [{ queryKey: ['issues'] }, itemInboxQuery] : []),
+        ...(itemId ? [{ queryKey: ['items'] }, itemInboxQuery] : []),
       ];
     }
     case 'coordination_plans': return id ? [{ queryKey: coordinationPlansKey(id) }] : [];
     case 'attachments': return id ? [attachmentListQuery(id), { queryKey: ['assets'] }] : [];
-    case 'issues': return [{ queryKey: ['issues'] }, itemInboxQuery];
+    case 'items': return [{ queryKey: ['items'] }, itemInboxQuery];
     case 'agents': return agentChangeQueries(id);
     case 'assets': return [{ queryKey: ['assets'] }];
     case 'harness_catalog': return [harnessCatalogQuery];

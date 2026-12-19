@@ -31,6 +31,7 @@ class AddItemTagRequest(TypedDict):
 class _AgentOptional(TypedDict, total=False):
     access_role: Literal["owner", "editor", "user", "viewer"]
     avatar: str
+    category: str
     executors: Optional[List[AgentRuntime]]
     manager: AgentRuntime
     namespace_role: Literal["editor", "user", "viewer"]
@@ -109,6 +110,7 @@ class ApiErrorBody(TypedDict):
 class _AssetOptional(TypedDict, total=False):
     access_role: Literal["owner", "editor", "user", "viewer"]
     attachment_id: str
+    category: str
     code: str
     conversation_id: str
     namespace_role: Literal["editor", "user", "viewer"]
@@ -185,7 +187,7 @@ class AttachmentPage(TypedDict):
     next_cursor: Optional[str]
 
 
-class BindIssueConversation(TypedDict, total=False):
+class BindItemConversation(TypedDict, total=False):
     conversation_id: str
     create_conversation: bool
 
@@ -217,8 +219,8 @@ class CompleteMessage(_CompleteMessageOptional):
 
 
 class _ConversationOptional(TypedDict, total=False):
-    issue_id: int
-    issue_status: Literal["open", "closed"]
+    item_id: int
+    item_status: Literal["open", "closed"]
     parent_agent_id: str
     parent_conversation_id: str
     workspace_id: str
@@ -312,6 +314,7 @@ class CoordinationPlan(TypedDict):
 class _CreateAgentRequestOptional(TypedDict, total=False):
     access: List[AccessGrant]
     avatar: str
+    category: str
     id: str
 
 class CreateAgentRequest(_CreateAgentRequestOptional):
@@ -325,6 +328,7 @@ class CreateAgentRequest(_CreateAgentRequestOptional):
 
 class _CreateAssetOptional(TypedDict, total=False):
     attachment_id: str
+    category: str
     conversation_id: str
     name: str
 
@@ -354,15 +358,8 @@ class CreateConversationResponse(_CreateConversationResponseOptional):
 
 class CreateDeviceRequest(TypedDict, total=False):
     access: List[AccessGrant]
+    category: str
     name: str
-
-
-class _CreateIssueRequestOptional(TypedDict, total=False):
-    body: str
-    conversation_id: str
-
-class CreateIssueRequest(_CreateIssueRequestOptional):
-    title: str
 
 
 class _CreateItemCommentRequestOptional(TypedDict, total=False):
@@ -371,6 +368,15 @@ class _CreateItemCommentRequestOptional(TypedDict, total=False):
 
 class CreateItemCommentRequest(_CreateItemCommentRequestOptional):
     body: str
+
+
+class _CreateItemRequestOptional(TypedDict, total=False):
+    body: str
+    category: str
+    conversation_id: str
+
+class CreateItemRequest(_CreateItemRequestOptional):
+    title: str
 
 
 class CreateServerExportRequest(TypedDict):
@@ -428,6 +434,7 @@ class DecisionViewConfig(TypedDict):
 
 class _DeviceOptional(TypedDict, total=False):
     access_role: Literal["owner", "editor", "user", "viewer"]
+    category: str
     client_upgrade: ClientUpgrade
     client_version: str
     metrics: DeviceMetrics
@@ -657,16 +664,17 @@ class InviteUserBody(_InviteUserBodyOptional):
     email: str
 
 
-class _IssueOptional(TypedDict, total=False):
+class _ItemOptional(TypedDict, total=False):
+    category: str
     conversation_id: str
     execution: Literal["idle", "pending", "running", "waiting", "resolved"]
     owner: str
     workspace_id: str
 
-class Issue(_IssueOptional):
+class Item(_ItemOptional):
     created_at: int
     created_by: str
-    issue_id: int
+    item_id: int
     status: Literal["open", "closed"]
     tags: List[ItemTag]
     title: str
@@ -674,107 +682,12 @@ class Issue(_IssueOptional):
     version: int
 
 
-class _IssueBodyRequestOptional(TypedDict, total=False):
+class _ItemBodyRequestOptional(TypedDict, total=False):
     message_ids: Optional[List[str]]
 
-class IssueBodyRequest(_IssueBodyRequestOptional):
+class ItemBodyRequest(_ItemBodyRequestOptional):
     base_version: int
     body: str
-
-
-class IssueDetail(TypedDict):
-    body: IssueVersion
-    issue: Issue
-
-
-class IssueFilterCondition(TypedDict):
-    field: Literal["created_by", "follower", "status", "tag"]
-    value: str
-
-
-class _IssuePageOptional(TypedDict, total=False):
-    next_cursor: int
-
-class IssuePage(_IssuePageOptional):
-    items: List[Issue]
-
-
-class _IssueUpdateOptional(TypedDict, total=False):
-    author_name: str
-    conversation_message_id: str
-    replies: Optional[List[ItemCommentReply]]
-    workspace_id: str
-
-class IssueUpdate(_IssueUpdateOptional):
-    kind: Literal["update", "comment"]
-    published_at: int
-    published_by: str
-    seq: int
-    sources: List[IssueUpdateSource]
-    summary: str
-    update_id: str
-    updated_at: int
-    updated_by: str
-
-
-class _IssueUpdatePageOptional(TypedDict, total=False):
-    next_cursor: int
-
-class IssueUpdatePage(_IssueUpdatePageOptional):
-    items: List[IssueUpdate]
-
-
-class IssueUpdateRequest(TypedDict):
-    message_ids: Optional[List[str]]
-    summary: str
-
-
-class _IssueUpdateSourceOptional(TypedDict, total=False):
-    author_name: str
-    preview: str
-
-class IssueUpdateSource(_IssueUpdateSourceOptional):
-    message_id: str
-
-
-class _IssueVersionOptional(TypedDict, total=False):
-    author_agent_id: str
-    author_user_id: str
-    workspace_id: str
-
-class IssueVersion(_IssueVersionOptional):
-    body: str
-    created_at: int
-    message_ids: List[str]
-    version: int
-
-
-class _IssueVersionPageOptional(TypedDict, total=False):
-    next_cursor: int
-
-class IssueVersionPage(_IssueVersionPageOptional):
-    items: List[IssueVersionSummary]
-
-
-class _IssueVersionSummaryOptional(TypedDict, total=False):
-    author_agent_id: str
-    author_user_id: str
-
-class IssueVersionSummary(_IssueVersionSummaryOptional):
-    created_at: int
-    version: int
-
-
-class _IssueViewConfigOptional(TypedDict, total=False):
-    created_by: str
-    filters: List[List[IssueFilterCondition]]
-    follower: str
-    match_any_person: bool
-    scope: Literal["all", "mine", "participating"]
-    status: Literal["all", "open", "closed"]
-
-class IssueViewConfig(_IssueViewConfigOptional):
-    layout: Literal["list", "board"]
 
 
 class _ItemCommentReplyOptional(TypedDict, total=False):
@@ -787,6 +700,16 @@ class ItemCommentReply(_ItemCommentReplyOptional):
     agent_id: str
     agent_name: str
     status: Literal["pending", "running", "waiting", "completed", "failed", "cancelled"]
+
+
+class ItemDetail(TypedDict):
+    body: ItemVersion
+    item: Item
+
+
+class ItemFilterCondition(TypedDict):
+    field: Literal["created_by", "follower", "status", "tag"]
+    value: str
 
 
 class ItemFollower(TypedDict):
@@ -814,6 +737,13 @@ class ItemInboxEntry(_ItemInboxEntryOptional):
     unread: bool
 
 
+class _ItemPageOptional(TypedDict, total=False):
+    next_cursor: int
+
+class ItemPage(_ItemPageOptional):
+    items: List[Item]
+
+
 class ItemPerson(TypedDict):
     name: str
     user_id: str
@@ -822,6 +752,84 @@ class ItemPerson(TypedDict):
 class ItemTag(TypedDict):
     id: str
     name: str
+
+
+class _ItemUpdateOptional(TypedDict, total=False):
+    author_name: str
+    conversation_message_id: str
+    replies: Optional[List[ItemCommentReply]]
+    workspace_id: str
+
+class ItemUpdate(_ItemUpdateOptional):
+    kind: Literal["update", "comment"]
+    published_at: int
+    published_by: str
+    seq: int
+    sources: List[ItemUpdateSource]
+    summary: str
+    update_id: str
+    updated_at: int
+    updated_by: str
+
+
+class _ItemUpdatePageOptional(TypedDict, total=False):
+    next_cursor: int
+
+class ItemUpdatePage(_ItemUpdatePageOptional):
+    items: List[ItemUpdate]
+
+
+class ItemUpdateRequest(TypedDict):
+    message_ids: Optional[List[str]]
+    summary: str
+
+
+class _ItemUpdateSourceOptional(TypedDict, total=False):
+    author_name: str
+    preview: str
+
+class ItemUpdateSource(_ItemUpdateSourceOptional):
+    message_id: str
+
+
+class _ItemVersionOptional(TypedDict, total=False):
+    author_agent_id: str
+    author_user_id: str
+    workspace_id: str
+
+class ItemVersion(_ItemVersionOptional):
+    body: str
+    created_at: int
+    message_ids: List[str]
+    version: int
+
+
+class _ItemVersionPageOptional(TypedDict, total=False):
+    next_cursor: int
+
+class ItemVersionPage(_ItemVersionPageOptional):
+    items: List[ItemVersionSummary]
+
+
+class _ItemVersionSummaryOptional(TypedDict, total=False):
+    author_agent_id: str
+    author_user_id: str
+
+class ItemVersionSummary(_ItemVersionSummaryOptional):
+    created_at: int
+    version: int
+
+
+class _ItemViewConfigOptional(TypedDict, total=False):
+    created_by: str
+    filters: List[List[ItemFilterCondition]]
+    follower: str
+    match_any_person: bool
+    scope: Literal["all", "mine", "participating"]
+    status: Literal["all", "open", "closed"]
+
+class ItemViewConfig(_ItemViewConfigOptional):
+    layout: Literal["list", "board"]
 
 
 class _MessageOptional(TypedDict, total=False):
@@ -906,6 +914,7 @@ class OpenRunPortRequest(_OpenRunPortRequestOptional):
 
 class _PageOptional(TypedDict, total=False):
     access_role: Literal["owner", "editor", "user", "viewer"]
+    category: str
     conversation_id: str
     namespace_role: Literal["editor", "user", "viewer"]
     run_id: str
@@ -930,6 +939,7 @@ class PageFilterCondition(TypedDict):
 class _PageInputOptional(TypedDict, total=False):
     access: List[AccessGrant]
     assets: Optional[List[AssetRef]]
+    category: str
 
 class PageInput(_PageInputOptional):
     base_version: int
@@ -1077,6 +1087,28 @@ class ResourceAccess(TypedDict):
     access: List[AccessGrant]
 
 
+class _RouteOptional(TypedDict, total=False):
+    aliases: Optional[List[str]]
+    category: str
+    icon: str
+    name: str
+    path: str
+
+class Route(_RouteOptional):
+    module: Literal["explorer", "item", "agent", "device", "model", "asset", "page"]
+    supports_category: bool
+
+
+class _RouteDefinitionOptional(TypedDict, total=False):
+    category: str
+    icon: str
+    name: str
+    path: str
+
+class RouteDefinition(_RouteDefinitionOptional):
+    module: Literal["explorer", "item", "agent", "device", "model", "asset", "page"]
+
+
 class _RunOptional(TypedDict, total=False):
     error: str
     output: str
@@ -1170,13 +1202,14 @@ class SavePreview(TypedDict):
 
 
 class _SaveViewOptional(TypedDict, total=False):
+    category: str
     key: str
     name: str
     public: bool
 
 class SaveView(_SaveViewOptional):
-    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
-    kind: Literal["issue", "agent", "asset", "device", "page", "decision", "navigation"]
+    config: Union[ItemViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
+    kind: Literal["item", "agent", "asset", "device", "page", "decision", "navigation"]
 
 
 class SelectHarnessVersionRequest(TypedDict):
@@ -1237,6 +1270,10 @@ class ServerUpgradeState(TypedDict):
     upgrades: List[ServerUpgrade]
 
 
+class SetCategory(TypedDict):
+    category: str
+
+
 class SetCoordinationPlanRequest(TypedDict):
     markdown: str
 
@@ -1266,8 +1303,12 @@ class UpdateItemDefinitionRequest(_UpdateItemDefinitionRequestOptional):
     item_name: str
 
 
+class UpdateRoutes(TypedDict):
+    routes: List[RouteDefinition]
+
+
 class UpdateViewFilters(TypedDict):
-    filters: Union[List[List[IssueFilterCondition]], List[List[AgentFilterCondition]], List[List[AssetFilterCondition]], List[List[PageFilterCondition]], List[List[DeviceFilterCondition]], List[List[DecisionFilterCondition]]]
+    filters: Union[List[List[ItemFilterCondition]], List[List[AgentFilterCondition]], List[List[AssetFilterCondition]], List[List[PageFilterCondition]], List[List[DeviceFilterCondition]], List[List[DecisionFilterCondition]]]
 
 
 class User(TypedDict):
@@ -1289,10 +1330,13 @@ class UserToken(TypedDict):
     user: User
 
 
-class View(TypedDict):
-    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
+class _ViewOptional(TypedDict, total=False):
+    category: str
+
+class View(_ViewOptional):
+    config: Union[ItemViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
     key: str
-    kind: Literal["issue", "agent", "asset", "device", "page", "decision", "navigation"]
+    kind: Literal["item", "agent", "asset", "device", "page", "decision", "navigation"]
     name: str
     owner: str
     public: bool
@@ -1300,6 +1344,7 @@ class View(TypedDict):
 
 class _WorkspaceOptional(TypedDict, total=False):
     navigation: Optional[List[NavigationAlias]]
+    routes: Optional[List[Route]]
 
 class Workspace(_WorkspaceOptional):
     created_at: int
@@ -1337,25 +1382,25 @@ class API:
         "添加会话成员"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/members/{user_id}", path={"id": id, "user_id": user_id})
 
-    def add_item_tag(self, *, issue_id: str, body: AddItemTagRequest) -> ItemTag:
+    def add_item_tag(self, *, item_id: str, body: AddItemTagRequest) -> ItemTag:
         "按名称复用或创建标签并添加到条目"
-        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/tags", path={"issue_id": issue_id}, body=body)
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/tags", path={"item_id": item_id}, body=body)
 
     def answer_run_request(self, *, id: str, run_id: str, request_id: str, body: AnswerRunBody) -> AnswerRunResponse:
         "回答执行中的交互请求"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/requests/{request_id}/reply", path={"id": id, "run_id": run_id, "request_id": request_id}, body=body)
 
-    def bind_issue_conversation(self, *, issue_id: str, body: BindIssueConversation) -> IssueDetail:
+    def bind_item_conversation(self, *, item_id: str, body: BindItemConversation) -> ItemDetail:
         "Bind a conversation and item once"
-        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/conversation", path={"issue_id": issue_id}, body=body)
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/conversation", path={"item_id": item_id}, body=body)
 
     def cancel_run(self, *, id: str, run_id: str) -> Run:
         "发送取消请求，等待 Client 上报结果"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/cancel", path={"id": id, "run_id": run_id})
 
-    def close_issue(self, *, issue_id: str) -> IssueDetail:
+    def close_item(self, *, item_id: str) -> ItemDetail:
         "关闭条目"
-        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/close", path={"issue_id": issue_id})
+        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/close", path={"item_id": item_id})
 
     def close_run_port(self, *, id: str, port_id: str) -> DevicePort:
         "关闭执行会话的临时端口"
@@ -1381,13 +1426,13 @@ class API:
         "添加设备本机 HTTP 端口"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports", path={"id": id}, body=body)
 
-    def create_issue(self, *, body: CreateIssueRequest) -> IssueDetail:
+    def create_item(self, *, body: CreateItemRequest) -> ItemDetail:
         "创建条目。获用户指定的运行仅可创建并绑定当前会话"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", body=body)
 
-    def create_item_comment(self, *, issue_id: str, body: CreateItemCommentRequest) -> IssueUpdate:
+    def create_item_comment(self, *, item_id: str, body: CreateItemCommentRequest) -> ItemUpdate:
         "发布条目评论并可在绑定对话中调用智能体"
-        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/comments", path={"issue_id": issue_id}, body=body)
+        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/comments", path={"item_id": item_id}, body=body)
 
     def create_page(self, *, body: PageInput) -> Page:
         "创建页面"
@@ -1417,6 +1462,10 @@ class API:
         "删除附件"
         return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/attachments/{attachment_id}", path={"id": id, "attachment_id": attachment_id})
 
+    def delete_category(self, *, workspace_id: str, module: str, category: str) -> None:
+        "删除空分类"
+        return self._call("DELETE", "/api/v1/namespaces/{workspace_id}/routers/{module}/{category}", path={"workspace_id": workspace_id, "module": module, "category": category})
+
     def delete_conversation(self, *, recursive: Optional[bool] = None, id: str) -> None:
         "删除无活跃执行的会话"
         return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}", path={"id": id}, query={"recursive": recursive})
@@ -1433,9 +1482,9 @@ class API:
         "移除设备端口"
         return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports/{port_id}", path={"id": id, "port_id": port_id})
 
-    def delete_issue(self, *, recursive: Optional[bool] = None, issue_id: str) -> None:
+    def delete_item(self, *, recursive: Optional[bool] = None, item_id: str) -> None:
         "归档条目，清理绑定会话"
-        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}", path={"issue_id": issue_id}, query={"recursive": recursive})
+        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}", path={"item_id": item_id}, query={"recursive": recursive})
 
     def delete_page(self, *, name: str) -> None:
         "删除页面"
@@ -1477,13 +1526,13 @@ class API:
         "下载导出 ZIP"
         return self._call("GET", "/api/exports/{id}/download", path={"id": id}, stream=True)
 
-    def edit_issue_body(self, *, issue_id: str, body: IssueBodyRequest) -> IssueVersion:
+    def edit_item_body(self, *, item_id: str, body: ItemBodyRequest) -> ItemVersion:
         "基于当前正文版本修改正文"
-        return self._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/body", path={"issue_id": issue_id}, body=body)
+        return self._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/body", path={"item_id": item_id}, body=body)
 
-    def edit_issue_update(self, *, issue_id: str, update_id: str, body: IssueUpdateRequest) -> IssueUpdate:
+    def edit_item_update(self, *, item_id: str, update_id: str, body: ItemUpdateRequest) -> ItemUpdate:
         "修改原条目更新"
-        return self._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates/{update_id}", path={"issue_id": issue_id, "update_id": update_id}, body=body)
+        return self._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates/{update_id}", path={"item_id": item_id, "update_id": update_id}, body=body)
 
     def email_login(self, *, body: EmailLoginBody) -> EmailLoginResult:
         "使用邮箱和密码登录，或完成首次改密"
@@ -1525,9 +1574,9 @@ class API:
         "读取会话快照"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}", path={"id": id}, query={"round": round, "view": view})
 
-    def get_conversation_issue(self, *, id: str) -> IssueDetail:
+    def get_conversation_item(self, *, id: str) -> ItemDetail:
         "读取会话绑定的问题"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/issue", path={"id": id})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/item", path={"id": id})
 
     def get_coordination_plan(self, *, id: str) -> CoordinationPlan:
         "当前协调者读取自己的计划"
@@ -1553,17 +1602,17 @@ class API:
         "Personal conversation and token activity"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/explore/overview")
 
-    def get_issue(self, *, issue_id: str) -> IssueDetail:
+    def get_item(self, *, item_id: str) -> ItemDetail:
         "读取条目及当前正文"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}", path={"issue_id": issue_id})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}", path={"item_id": item_id})
 
-    def get_issue_update(self, *, issue_id: str, update_id: str) -> IssueUpdate:
+    def get_item_update(self, *, item_id: str, update_id: str) -> ItemUpdate:
         "读取指定条目动态"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates/{update_id}", path={"issue_id": issue_id, "update_id": update_id})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates/{update_id}", path={"item_id": item_id, "update_id": update_id})
 
-    def get_issue_version(self, *, issue_id: str, version: str) -> IssueVersion:
+    def get_item_version(self, *, item_id: str, version: str) -> ItemVersion:
         "读取指定条目正文版本"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions/{version}", path={"issue_id": issue_id, "version": version})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/versions/{version}", path={"item_id": item_id, "version": version})
 
     def get_message_context(self, *, id: str, message_id: str, agent_id: str, session_id: Optional[str] = None) -> MessageContext:
         "为本地 session 补齐尚未提供的共享消息"
@@ -1597,7 +1646,7 @@ class API:
         "按邮箱创建工作区成员并返回一次性密码"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/users/invitations", body=body)
 
-    def issue_filter_people(self) -> List[ItemPerson]:
+    def item_filter_people(self) -> List[ItemPerson]:
         "列出当前工作区成员的 ID 和显示名称"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/filter-people")
 
@@ -1609,25 +1658,25 @@ class API:
         "查询 GitHub 最新正式版本"
         return self._call("GET", "/api/upgrades/latest")
 
-    def link_item(self, *, issue_id: str, related_id: str) -> None:
+    def link_item(self, *, item_id: str, related_id: str) -> None:
         "关联两个条目"
-        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations/{related_id}", path={"issue_id": issue_id, "related_id": related_id})
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations/{related_id}", path={"item_id": item_id, "related_id": related_id})
 
     def list_agent_versions(self, *, id: str) -> List[AgentVersion]:
         "列出 Agent 配置版本"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/versions", path={"id": id})
 
-    def list_agents(self, *, filters: Optional[str] = None) -> List[Agent]:
+    def list_agents(self, *, filters: Optional[str] = None, category: Optional[str] = None) -> List[Agent]:
         "列出可见的 Agent"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents", query={"filters": filters})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents", query={"filters": filters, "category": category})
 
     def list_asset_versions(self, *, id: str) -> List[AssetVersion]:
         "列出固定资产版本"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/versions", path={"id": id})
 
-    def list_assets(self, *, filters: Optional[str] = None) -> List[Asset]:
+    def list_assets(self, *, filters: Optional[str] = None, category: Optional[str] = None) -> List[Asset]:
         "列出当前工作区可见的资产"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets", query={"filters": filters})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets", query={"filters": filters, "category": category})
 
     def list_attachments(self, *, limit: Optional[int] = None, cursor: Optional[str] = None, run_id: Optional[str] = None, id: str) -> AttachmentPage:
         "分页读取会话附件"
@@ -1661,9 +1710,9 @@ class API:
         "列出设备端口与隧道状态"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports", path={"id": id})
 
-    def list_devices(self, *, filters: Optional[str] = None) -> List[Device]:
+    def list_devices(self, *, filters: Optional[str] = None, category: Optional[str] = None) -> List[Device]:
         "列出设备"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices", query={"filters": filters})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices", query={"filters": filters, "category": category})
 
     def list_harness_packages(self) -> List[HarnessPackage]:
         "查看运行框架与版本历史"
@@ -1677,37 +1726,37 @@ class API:
         "按最近活动列出我的会话与未读状态"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/inbox")
 
-    def list_issue_source_messages(self, *, issue_id: str) -> List[IssueUpdateSource]:
-        "读取最近会话消息 ID 和简短预览"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/messages", path={"issue_id": issue_id})
-
-    def list_issue_updates(self, *, before: Optional[int] = None, issue_id: str) -> IssueUpdatePage:
-        "分页读取条目动态"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates", path={"issue_id": issue_id}, query={"before": before})
-
-    def list_issue_versions(self, *, before: Optional[int] = None, issue_id: str) -> IssueVersionPage:
-        "分页读取条目正文历史"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions", path={"issue_id": issue_id}, query={"before": before})
-
-    def list_issues(self, *, before: Optional[int] = None, scope: Optional[str] = None, status: Optional[str] = None, search: Optional[str] = None, unbound: Optional[bool] = None, filters: Optional[str] = None, created_by: Optional[str] = None, follower: Optional[str] = None, match_any_person: Optional[bool] = None) -> IssuePage:
-        "分页读取条目"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", query={"before": before, "scope": scope, "status": status, "search": search, "unbound": unbound, "filters": filters, "created_by": created_by, "follower": follower, "match_any_person": match_any_person})
-
-    def list_item_followers(self, *, issue_id: str) -> ItemFollowers:
+    def list_item_followers(self, *, item_id: str) -> ItemFollowers:
         "读取条目的创建人和关注人"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers", path={"issue_id": issue_id})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers", path={"item_id": item_id})
 
     def list_item_inbox(self) -> List[ItemInboxEntry]:
         "读取我关注的条目动态"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/inbox")
 
-    def list_item_relations(self, *, issue_id: str) -> List[Issue]:
+    def list_item_relations(self, *, item_id: str) -> List[Item]:
         "列出可见的关联条目"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations", path={"issue_id": issue_id})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations", path={"item_id": item_id})
+
+    def list_item_source_messages(self, *, item_id: str) -> List[ItemUpdateSource]:
+        "读取最近会话消息 ID 和简短预览"
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/messages", path={"item_id": item_id})
 
     def list_item_tags(self) -> List[ItemTag]:
         "列出当前工作区可复用的条目标签"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/tags")
+
+    def list_item_updates(self, *, before: Optional[int] = None, item_id: str) -> ItemUpdatePage:
+        "分页读取条目动态"
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates", path={"item_id": item_id}, query={"before": before})
+
+    def list_item_versions(self, *, before: Optional[int] = None, item_id: str) -> ItemVersionPage:
+        "分页读取条目正文历史"
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/versions", path={"item_id": item_id}, query={"before": before})
+
+    def list_items(self, *, before: Optional[int] = None, scope: Optional[str] = None, status: Optional[str] = None, search: Optional[str] = None, unbound: Optional[bool] = None, filters: Optional[str] = None, created_by: Optional[str] = None, follower: Optional[str] = None, match_any_person: Optional[bool] = None, category: Optional[str] = None) -> ItemPage:
+        "分页读取条目"
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", query={"before": before, "scope": scope, "status": status, "search": search, "unbound": unbound, "filters": filters, "created_by": created_by, "follower": follower, "match_any_person": match_any_person, "category": category})
 
     def list_model_usage(self) -> List[ModelUsage]:
         "Observed model usage in the current workspace"
@@ -1721,9 +1770,13 @@ class API:
         "列出本人拥有或获授权的端口"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports")
 
-    def list_pages(self, *, filters: Optional[str] = None) -> List[Page]:
+    def list_pages(self, *, filters: Optional[str] = None, category: Optional[str] = None) -> List[Page]:
         "列出页面"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", query={"filters": filters})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", query={"filters": filters, "category": category})
+
+    def list_routes(self, *, workspace_id: str) -> List[Route]:
+        "列出模块和分类路由"
+        return self._call("GET", "/api/v1/namespaces/{workspace_id}/routers", path={"workspace_id": workspace_id})
 
     def list_run_events(self, *, cursor: Optional[str] = None, limit: Optional[int] = None, view: Optional[Literal["process"]] = None, id: str, run_id: str) -> RunEventPage:
         "按游标分页读取某次运行的事件"
@@ -1753,9 +1806,9 @@ class API:
         "列出用户"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/users")
 
-    def list_views(self, *, kind: Literal["issue", "agent", "asset", "page", "device", "decision", "navigation"], key: Optional[str] = None) -> List[View]:
+    def list_views(self, *, kind: Literal["item", "agent", "asset", "page", "device", "decision", "navigation"], key: Optional[str] = None, category: Optional[str] = None) -> List[View]:
         "按类型读取工作区视图"
-        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", query={"kind": kind, "key": key})
+        return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", query={"kind": kind, "key": key, "category": category})
 
     def list_workspaces(self) -> List[Workspace]:
         "列出账号加入的工作区"
@@ -1825,9 +1878,9 @@ class API:
         "上传工作区运行框架 ZIP"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/harnesses/catalog", form={"file": file})
 
-    def publish_issue_update(self, *, issue_id: str, body: IssueUpdateRequest) -> IssueUpdate:
+    def publish_item_update(self, *, item_id: str, body: ItemUpdateRequest) -> ItemUpdate:
         "发布条目更新并引用原消息"
-        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates", path={"issue_id": issue_id}, body=body)
+        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates", path={"item_id": item_id}, body=body)
 
     def publish_page(self, *, name: str, body: PageRevision) -> Page:
         "发布或回退到指定版本"
@@ -1837,9 +1890,9 @@ class API:
         "查询固定版本的数据资产"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/query", path={"id": id}, body=body)
 
-    def read_item_inbox(self, *, issue_id: str, body: ReadItemInboxRequest) -> None:
+    def read_item_inbox(self, *, item_id: str, body: ReadItemInboxRequest) -> None:
         "标记已查看的条目动态"
-        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/inbox/read", path={"issue_id": issue_id}, body=body)
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/inbox/read", path={"item_id": item_id}, body=body)
 
     def recent_agent_runs(self, *, id: str) -> List[AgentRun]:
         "按开始时间倒序列出智能体最近 10 次运行"
@@ -1853,13 +1906,13 @@ class API:
         "关闭设备预览"
         return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{workspace_id}/devices/proxy/previews/{id}", path={"workspace_id": workspace_id, "id": id})
 
-    def remove_item_follower(self, *, issue_id: str, user_id: str) -> None:
+    def remove_item_follower(self, *, item_id: str, user_id: str) -> None:
         "取消条目关注"
-        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers/{user_id}", path={"issue_id": issue_id, "user_id": user_id})
+        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers/{user_id}", path={"item_id": item_id, "user_id": user_id})
 
-    def remove_item_tag(self, *, issue_id: str, tag_id: str) -> None:
+    def remove_item_tag(self, *, item_id: str, tag_id: str) -> None:
         "从条目移除标签"
-        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/tags/{tag_id}", path={"issue_id": issue_id, "tag_id": tag_id})
+        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/tags/{tag_id}", path={"item_id": item_id, "tag_id": tag_id})
 
     def remove_workspace_member(self, *, workspace_id: str, id: str) -> None:
         "移除成员"
@@ -1881,9 +1934,9 @@ class API:
         "重新打开会话"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/reopen", path={"id": id})
 
-    def reopen_issue(self, *, issue_id: str) -> IssueDetail:
+    def reopen_item(self, *, item_id: str) -> ItemDetail:
         "重开条目"
-        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/reopen", path={"issue_id": issue_id})
+        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/reopen", path={"item_id": item_id})
 
     def reset_device_setup(self, *, id: str) -> Device:
         "撤销旧设备凭据并返回新私钥"
@@ -1921,9 +1974,17 @@ class API:
         "替换资源的共享授权，空数组取消共享"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/access", path={"id": id}, body=body)
 
+    def set_agent_category(self, *, id: str, body: SetCategory) -> None:
+        "设置分类，空字符串表示移出分类"
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/category", path={"id": id}, body=body)
+
     def set_asset_access(self, *, id: str, body: ResourceAccess) -> None:
         "替换资源的共享授权，空数组取消共享"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/access", path={"id": id}, body=body)
+
+    def set_asset_category(self, *, id: str, body: SetCategory) -> None:
+        "设置分类，空字符串表示移出分类"
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/category", path={"id": id}, body=body)
 
     def set_coordination_plan(self, *, id: str, body: SetCoordinationPlanRequest) -> None:
         "当前协调者替换自己的 Markdown 计划，最多 64 KiB"
@@ -1933,6 +1994,10 @@ class API:
         "替换资源的共享授权，空数组取消共享"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/access", path={"id": id}, body=body)
 
+    def set_device_category(self, *, id: str, body: SetCategory) -> None:
+        "设置分类，空字符串表示移出分类"
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/category", path={"id": id}, body=body)
+
     def set_device_harness_scope(self, *, id: str, harness: str, body: HarnessScopeBody) -> Device:
         "设置设备执行器的使用范围"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}", path={"id": id, "harness": harness}, body=body)
@@ -1941,13 +2006,21 @@ class API:
         "替换资源的共享授权，空数组取消共享"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports/{id}/access", path={"id": id}, body=body)
 
-    def set_item_follower(self, *, issue_id: str, user_id: str, body: SetItemFollowerRequest) -> None:
+    def set_item_category(self, *, item_id: str, body: SetCategory) -> None:
+        "设置分类，空字符串表示移出分类"
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/category", path={"item_id": item_id}, body=body)
+
+    def set_item_follower(self, *, item_id: str, user_id: str, body: SetItemFollowerRequest) -> None:
         "添加关注人或更新通知范围"
-        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers/{user_id}", path={"issue_id": issue_id, "user_id": user_id}, body=body)
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers/{user_id}", path={"item_id": item_id, "user_id": user_id}, body=body)
 
     def set_page_access(self, *, id: str, body: ResourceAccess) -> None:
         "替换资源的共享授权，空数组取消共享"
         return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{id}/access", path={"id": id}, body=body)
+
+    def set_page_category(self, *, name: str, body: SetCategory) -> None:
+        "设置分类，空字符串表示移出分类"
+        return self._call("PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}/category", path={"name": name}, body=body)
 
     def set_workspace_member(self, *, workspace_id: str, id: str, body: WorkspaceMemberRequest) -> None:
         "添加成员或修改角色"
@@ -1961,9 +2034,9 @@ class API:
         "测试数据源连接"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/test", path={"id": id}, body=body)
 
-    def unlink_item(self, *, issue_id: str, related_id: str) -> None:
+    def unlink_item(self, *, item_id: str, related_id: str) -> None:
         "解除两个条目的关联"
-        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations/{related_id}", path={"issue_id": issue_id, "related_id": related_id})
+        return self._call("DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations/{related_id}", path={"item_id": item_id, "related_id": related_id})
 
     def update_device_port(self, *, id: str, port_id: str, body: DevicePortRequest) -> DevicePort:
         "修改设备端口配置"
@@ -1973,6 +2046,10 @@ class API:
         "修改工作区条目定义与导航菜单的名称、路径和图标"
         return self._call("PUT", "/api/v1/namespaces/{workspace_id}/item-definition", path={"workspace_id": workspace_id}, body=body)
 
+    def update_routes(self, *, workspace_id: str, body: UpdateRoutes) -> List[Route]:
+        "按模块和分类保存路由"
+        return self._call("PUT", "/api/v1/namespaces/{workspace_id}/routers", path={"workspace_id": workspace_id}, body=body)
+
     def update_view_filters(self, *, key: str, body: UpdateViewFilters) -> View:
         "更新本人保存的问题、智能体、设备、资产或页面视图的筛选条件"
         return self._call("PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}", path={"key": key}, body=body)
@@ -1981,9 +2058,9 @@ class API:
         "请求在线设备升级 Client"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/upgrade", path={"id": id})
 
-    def upload_asset(self, *, access: Optional[str] = None, code: Optional[str] = None, description: Optional[str] = None, file: Upload, kind: Optional[Literal["file", "skill", "database", "timeseries", "repository"]] = None, name: Optional[str] = None) -> Asset:
+    def upload_asset(self, *, access: Optional[str] = None, category: Optional[str] = None, code: Optional[str] = None, description: Optional[str] = None, file: Upload, kind: Optional[Literal["file", "skill", "database", "timeseries", "repository"]] = None, name: Optional[str] = None) -> Asset:
         "上传文件并创建资产"
-        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/upload", form={"access": access, "code": code, "description": description, "file": file, "kind": kind, "name": name})
+        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/upload", form={"access": access, "category": category, "code": code, "description": description, "file": file, "kind": kind, "name": name})
 
     def upload_attachment(self, *, id: str, file: Upload, filename: Optional[str] = None, path: Optional[str] = None) -> Attachment:
         "上传会话附件"

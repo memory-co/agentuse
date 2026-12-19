@@ -49,7 +49,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
 }) {
   const t = useT();
   const state = useListView('device', viewKey);
-  const devices = useDevices(true, state.filters, !state.unresolved);
+  const devices = useDevices(true, state.filters, !state.unresolved, state.category);
   const detail = useDevice(state.unresolved ? '' : id, devices.data?.find(d => d.id === id));
   const people = useFilterPeople(me);
   const latest = useClientRelease(!!detail.data && canManageDevice(me, detail.data) && canUpgradeDevice(detail.data));
@@ -83,7 +83,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
   });
   const label = (device: Device) => device.status in TONE ? t(`devices.status.${device.status}`) : device.status;
   const createdCommand = createdId ? setupCommands[createdId] : undefined;
-  return <SavedResourcePage state={state} userID={me.id} list={devices} detail={detail} selected={id}
+  return <SavedResourcePage state={state} userID={me.id} list={devices} detail={detail} canCategorize={device => canManageDevice(me, device)} selected={id}
     href={id => deviceHref({ id, viewKey })} name={device => device.name || t('devices.unnamed')}
     renderName={(device, name) => <>
       <span className="block max-w-[58vw] truncate md:max-w-48 min-[90rem]:max-w-36 2xl:max-w-40" title={name}>{name}</span>
@@ -97,7 +97,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
     </>}
     error={people.error} empty={<Empty>{t('devices.empty')}</Empty>}
     fields={[
-      { value: 'status', label: t('issue.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
+      { value: 'status', label: t('item.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
       { value: 'user_id', label: t('v4.owner'), choices: people.names },
       { value: 'access', label: t('access.scope'), choices: new Map([
         ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')],
@@ -134,7 +134,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
       </DialogContent>
     </Dialog></>}
     columns={[
-      { key: 'status', label: t('issue.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
+      { key: 'status', label: t('item.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
       { key: 'hostname', wide: true, label: t('devices.hostname'), value: device =>
         <span className="block max-w-28 truncate 2xl:max-w-36" title={device.hostname}>{device.hostname || '—'}</span> },
       { key: 'local_ip', wide: true, label: t('devices.localIP'), value: device =>

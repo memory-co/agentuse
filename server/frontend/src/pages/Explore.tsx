@@ -8,7 +8,7 @@ import { LoadingScope } from '@/components/PaneLoading';
 import { ErrorState, Loading } from '@/components/Shared';
 import { NewConversation, statusLabel } from '@/pages/Conversations';
 import { useExploreOverview } from '@/services/catalog';
-import { useItemInbox, useReadItemInbox } from '@/services/issues';
+import { useItemInbox, useReadItemInbox } from '@/services/items';
 import { useInbox } from '@/services/conversations';
 import { workspaceHref } from '@/lib/workspace';
 import { cn } from '@/lib/utils';
@@ -59,7 +59,7 @@ export function Explore({ children, active, onCreated }: {
           <ul className="space-y-0.5">
             {itemInbox.data.map(item => <li key={item.item_id + ":" + item.kind}>
               <a className="flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent"
-                href={workspaceHref(item.conversation_id ? '/explore/conversations/' + encodeURIComponent(item.conversation_id) : '/issues/' + item.item_id)}
+                href={workspaceHref(item.conversation_id ? '/explore/conversations/' + encodeURIComponent(item.conversation_id) : '/items/' + item.item_id)}
                 onClick={() => { if (item.unread) readItem.mutate({ id: item.item_id, seq: item.activity_seq, kind: item.kind }); close?.(); }}>
                 <div className="min-w-0 flex-1">
                   <div className="truncate">{item.title}</div>

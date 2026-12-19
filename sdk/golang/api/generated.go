@@ -27,6 +27,7 @@ type Agent struct {
 	AccessRole       *string        `json:"access_role,omitzero"`
 	Assets           []AssetRef     `json:"assets"`
 	Avatar           *string        `json:"avatar,omitzero"`
+	Category         *string        `json:"category,omitzero"`
 	CreatedAt        int64          `json:"created_at"`
 	CurrentVersionID string         `json:"current_version_id"`
 	Description      string         `json:"description"`
@@ -98,6 +99,7 @@ type ApiErrorBody struct {
 type Asset struct {
 	AccessRole     *string `json:"access_role,omitzero"`
 	AttachmentID   *string `json:"attachment_id,omitzero"`
+	Category       *string `json:"category,omitzero"`
 	Code           *string `json:"code,omitzero"`
 	ConversationID *string `json:"conversation_id,omitzero"`
 	CreatedAt      int64   `json:"created_at"`
@@ -168,7 +170,7 @@ type AttachmentPage struct {
 	NextCursor  *string      `json:"next_cursor"`
 }
 
-type BindIssueConversation struct {
+type BindItemConversation struct {
 	ConversationID     *string `json:"conversation_id,omitzero"`
 	CreateConversation *bool   `json:"create_conversation,omitzero"`
 }
@@ -199,8 +201,8 @@ type Conversation struct {
 	CreatedAt            int64   `json:"created_at"`
 	CreatedBy            string  `json:"created_by"`
 	ID                   string  `json:"id"`
-	IssueID              *int64  `json:"issue_id,omitzero"`
-	IssueStatus          *string `json:"issue_status,omitzero"`
+	ItemID               *int64  `json:"item_id,omitzero"`
+	ItemStatus           *string `json:"item_status,omitzero"`
 	Mode                 string  `json:"mode"`
 	ParentAgentID        *string `json:"parent_agent_id,omitzero"`
 	ParentConversationID *string `json:"parent_conversation_id,omitzero"`
@@ -282,6 +284,7 @@ type CreateAgentRequest struct {
 	Access       []AccessGrant  `json:"access,omitzero"`
 	Assets       []AssetRef     `json:"assets"`
 	Avatar       *string        `json:"avatar,omitzero"`
+	Category     *string        `json:"category,omitzero"`
 	Description  string         `json:"description"`
 	Executors    []AgentRuntime `json:"executors"`
 	ID           *string        `json:"id,omitzero"`
@@ -292,6 +295,7 @@ type CreateAgentRequest struct {
 
 type CreateAsset struct {
 	AttachmentID   *string `json:"attachment_id,omitzero"`
+	Category       *string `json:"category,omitzero"`
 	ConversationID *string `json:"conversation_id,omitzero"`
 	Kind           string  `json:"kind"`
 	Name           *string `json:"name,omitzero"`
@@ -316,20 +320,22 @@ type CreateConversationResponse struct {
 }
 
 type CreateDeviceRequest struct {
-	Access []AccessGrant `json:"access,omitzero"`
-	Name   *string       `json:"name,omitzero"`
-}
-
-type CreateIssueRequest struct {
-	Body           *string `json:"body,omitzero"`
-	ConversationID *string `json:"conversation_id,omitzero"`
-	Title          string  `json:"title"`
+	Access   []AccessGrant `json:"access,omitzero"`
+	Category *string       `json:"category,omitzero"`
+	Name     *string       `json:"name,omitzero"`
 }
 
 type CreateItemCommentRequest struct {
 	Body       string   `json:"body"`
 	ID         *string  `json:"id,omitzero"`
 	ToAgentIDs []string `json:"to_agent_ids,omitzero"`
+}
+
+type CreateItemRequest struct {
+	Body           *string `json:"body,omitzero"`
+	Category       *string `json:"category,omitzero"`
+	ConversationID *string `json:"conversation_id,omitzero"`
+	Title          string  `json:"title"`
 }
 
 type CreateServerExportRequest struct {
@@ -388,6 +394,7 @@ type DecisionViewConfig struct {
 type Device struct {
 	AccessRole     *string         `json:"access_role,omitzero"`
 	Capabilities   []string        `json:"capabilities"`
+	Category       *string         `json:"category,omitzero"`
 	ClientUpgrade  *ClientUpgrade  `json:"client_upgrade,omitzero"`
 	ClientVersion  *string         `json:"client_version,omitzero"`
 	CreatedAt      int64           `json:"created_at"`
@@ -592,12 +599,13 @@ type InviteUserBody struct {
 	Role  *string `json:"role,omitzero"`
 }
 
-type Issue struct {
+type Item struct {
+	Category       *string   `json:"category,omitzero"`
 	ConversationID *string   `json:"conversation_id,omitzero"`
 	CreatedAt      int64     `json:"created_at"`
 	CreatedBy      string    `json:"created_by"`
 	Execution      *string   `json:"execution,omitzero"`
-	IssueID        int64     `json:"issue_id"`
+	ItemID         int64     `json:"item_id"`
 	Owner          *string   `json:"owner,omitzero"`
 	Status         string    `json:"status"`
 	Tags           []ItemTag `json:"tags"`
@@ -607,89 +615,10 @@ type Issue struct {
 	WorkspaceID    *string   `json:"workspace_id,omitzero"`
 }
 
-type IssueBodyRequest struct {
+type ItemBodyRequest struct {
 	BaseVersion int64    `json:"base_version"`
 	Body        string   `json:"body"`
 	MessageIDs  []string `json:"message_ids,omitzero"`
-}
-
-type IssueDetail struct {
-	Body  IssueVersion `json:"body"`
-	Issue Issue        `json:"issue"`
-}
-
-type IssueFilterCondition struct {
-	Field string `json:"field"`
-	Value string `json:"value"`
-}
-
-type IssuePage struct {
-	Items      []Issue `json:"items"`
-	NextCursor *int64  `json:"next_cursor,omitzero"`
-}
-
-type IssueUpdate struct {
-	AuthorName            *string             `json:"author_name,omitzero"`
-	ConversationMessageID *string             `json:"conversation_message_id,omitzero"`
-	Kind                  string              `json:"kind"`
-	PublishedAt           int64               `json:"published_at"`
-	PublishedBy           string              `json:"published_by"`
-	Replies               []ItemCommentReply  `json:"replies,omitzero"`
-	Seq                   int64               `json:"seq"`
-	Sources               []IssueUpdateSource `json:"sources"`
-	Summary               string              `json:"summary"`
-	UpdateID              string              `json:"update_id"`
-	UpdatedAt             int64               `json:"updated_at"`
-	UpdatedBy             string              `json:"updated_by"`
-	WorkspaceID           *string             `json:"workspace_id,omitzero"`
-}
-
-type IssueUpdatePage struct {
-	Items      []IssueUpdate `json:"items"`
-	NextCursor *int64        `json:"next_cursor,omitzero"`
-}
-
-type IssueUpdateRequest struct {
-	MessageIDs []string `json:"message_ids"`
-	Summary    string   `json:"summary"`
-}
-
-type IssueUpdateSource struct {
-	AuthorName *string `json:"author_name,omitzero"`
-	MessageID  string  `json:"message_id"`
-	Preview    *string `json:"preview,omitzero"`
-}
-
-type IssueVersion struct {
-	AuthorAgentID *string  `json:"author_agent_id,omitzero"`
-	AuthorUserID  *string  `json:"author_user_id,omitzero"`
-	Body          string   `json:"body"`
-	CreatedAt     int64    `json:"created_at"`
-	MessageIDs    []string `json:"message_ids"`
-	Version       int64    `json:"version"`
-	WorkspaceID   *string  `json:"workspace_id,omitzero"`
-}
-
-type IssueVersionPage struct {
-	Items      []IssueVersionSummary `json:"items"`
-	NextCursor *int64                `json:"next_cursor,omitzero"`
-}
-
-type IssueVersionSummary struct {
-	AuthorAgentID *string `json:"author_agent_id,omitzero"`
-	AuthorUserID  *string `json:"author_user_id,omitzero"`
-	CreatedAt     int64   `json:"created_at"`
-	Version       int64   `json:"version"`
-}
-
-type IssueViewConfig struct {
-	CreatedBy      *string                  `json:"created_by,omitzero"`
-	Filters        [][]IssueFilterCondition `json:"filters,omitzero"`
-	Follower       *string                  `json:"follower,omitzero"`
-	Layout         string                   `json:"layout"`
-	MatchAnyPerson *bool                    `json:"match_any_person,omitzero"`
-	Scope          *string                  `json:"scope,omitzero"`
-	Status         *string                  `json:"status,omitzero"`
 }
 
 type ItemCommentReply struct {
@@ -700,6 +629,16 @@ type ItemCommentReply struct {
 	Error     *string `json:"error,omitzero"`
 	MessageID *string `json:"message_id,omitzero"`
 	Status    string  `json:"status"`
+}
+
+type ItemDetail struct {
+	Body ItemVersion `json:"body"`
+	Item Item        `json:"item"`
+}
+
+type ItemFilterCondition struct {
+	Field string `json:"field"`
+	Value string `json:"value"`
 }
 
 type ItemFollower struct {
@@ -725,6 +664,11 @@ type ItemInboxEntry struct {
 	Unread         bool    `json:"unread"`
 }
 
+type ItemPage struct {
+	Items      []Item `json:"items"`
+	NextCursor *int64 `json:"next_cursor,omitzero"`
+}
+
 type ItemPerson struct {
 	Name   string `json:"name"`
 	UserID string `json:"user_id"`
@@ -733,6 +677,70 @@ type ItemPerson struct {
 type ItemTag struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+type ItemUpdate struct {
+	AuthorName            *string            `json:"author_name,omitzero"`
+	ConversationMessageID *string            `json:"conversation_message_id,omitzero"`
+	Kind                  string             `json:"kind"`
+	PublishedAt           int64              `json:"published_at"`
+	PublishedBy           string             `json:"published_by"`
+	Replies               []ItemCommentReply `json:"replies,omitzero"`
+	Seq                   int64              `json:"seq"`
+	Sources               []ItemUpdateSource `json:"sources"`
+	Summary               string             `json:"summary"`
+	UpdateID              string             `json:"update_id"`
+	UpdatedAt             int64              `json:"updated_at"`
+	UpdatedBy             string             `json:"updated_by"`
+	WorkspaceID           *string            `json:"workspace_id,omitzero"`
+}
+
+type ItemUpdatePage struct {
+	Items      []ItemUpdate `json:"items"`
+	NextCursor *int64       `json:"next_cursor,omitzero"`
+}
+
+type ItemUpdateRequest struct {
+	MessageIDs []string `json:"message_ids"`
+	Summary    string   `json:"summary"`
+}
+
+type ItemUpdateSource struct {
+	AuthorName *string `json:"author_name,omitzero"`
+	MessageID  string  `json:"message_id"`
+	Preview    *string `json:"preview,omitzero"`
+}
+
+type ItemVersion struct {
+	AuthorAgentID *string  `json:"author_agent_id,omitzero"`
+	AuthorUserID  *string  `json:"author_user_id,omitzero"`
+	Body          string   `json:"body"`
+	CreatedAt     int64    `json:"created_at"`
+	MessageIDs    []string `json:"message_ids"`
+	Version       int64    `json:"version"`
+	WorkspaceID   *string  `json:"workspace_id,omitzero"`
+}
+
+type ItemVersionPage struct {
+	Items      []ItemVersionSummary `json:"items"`
+	NextCursor *int64               `json:"next_cursor,omitzero"`
+}
+
+type ItemVersionSummary struct {
+	AuthorAgentID *string `json:"author_agent_id,omitzero"`
+	AuthorUserID  *string `json:"author_user_id,omitzero"`
+	CreatedAt     int64   `json:"created_at"`
+	Version       int64   `json:"version"`
+}
+
+type ItemViewConfig struct {
+	CreatedBy      *string                 `json:"created_by,omitzero"`
+	Filters        [][]ItemFilterCondition `json:"filters,omitzero"`
+	Follower       *string                 `json:"follower,omitzero"`
+	Layout         string                  `json:"layout"`
+	MatchAnyPerson *bool                   `json:"match_any_person,omitzero"`
+	Scope          *string                 `json:"scope,omitzero"`
+	Status         *string                 `json:"status,omitzero"`
 }
 
 type Message struct {
@@ -807,6 +815,7 @@ type OpenRunPortRequest struct {
 
 type Page struct {
 	AccessRole     *string `json:"access_role,omitzero"`
+	Category       *string `json:"category,omitzero"`
 	ConversationID *string `json:"conversation_id,omitzero"`
 	CreatedAt      int64   `json:"created_at"`
 	Name           string  `json:"name"`
@@ -830,6 +839,7 @@ type PageInput struct {
 	Access      []AccessGrant `json:"access,omitzero"`
 	Assets      []AssetRef    `json:"assets,omitzero"`
 	BaseVersion int64         `json:"base_version"`
+	Category    *string       `json:"category,omitzero"`
 	Name        string        `json:"name"`
 	Publish     bool          `json:"publish"`
 	Source      string        `json:"source"`
@@ -970,6 +980,24 @@ type ResourceAccess struct {
 	Access []AccessGrant `json:"access"`
 }
 
+type Route struct {
+	Aliases          []string `json:"aliases,omitzero"`
+	Category         *string  `json:"category,omitzero"`
+	Icon             *string  `json:"icon,omitzero"`
+	Module           string   `json:"module"`
+	Name             *string  `json:"name,omitzero"`
+	Path             *string  `json:"path,omitzero"`
+	SupportsCategory bool     `json:"supports_category"`
+}
+
+type RouteDefinition struct {
+	Category *string `json:"category,omitzero"`
+	Icon     *string `json:"icon,omitzero"`
+	Module   string  `json:"module"`
+	Name     *string `json:"name,omitzero"`
+	Path     *string `json:"path,omitzero"`
+}
+
 type Run struct {
 	AgentID         string    `json:"agent_id"`
 	AgentVersionID  string    `json:"agent_version_id"`
@@ -1055,7 +1083,8 @@ type SavePreview struct {
 }
 
 type SaveView struct {
-	// IssueViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
+	Category *string `json:"category,omitzero"`
+	// ItemViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
 	Config any     `json:"config"`
 	Key    *string `json:"key,omitzero"`
 	Kind   string  `json:"kind"`
@@ -1119,6 +1148,10 @@ type ServerUpgradeState struct {
 	Upgrades       []ServerUpgrade `json:"upgrades"`
 }
 
+type SetCategory struct {
+	Category string `json:"category"`
+}
+
 type SetCoordinationPlanRequest struct {
 	Markdown string `json:"markdown"`
 }
@@ -1146,8 +1179,12 @@ type UpdateItemDefinitionRequest struct {
 	Navigation []NavigationAlias `json:"navigation,omitzero"`
 }
 
+type UpdateRoutes struct {
+	Routes []RouteDefinition `json:"routes"`
+}
+
 type UpdateViewFilters struct {
-	// [][]IssueFilterCondition or [][]AgentFilterCondition or [][]AssetFilterCondition or [][]PageFilterCondition or [][]DeviceFilterCondition or [][]DecisionFilterCondition
+	// [][]ItemFilterCondition or [][]AgentFilterCondition or [][]AssetFilterCondition or [][]PageFilterCondition or [][]DeviceFilterCondition or [][]DecisionFilterCondition
 	Filters any `json:"filters"`
 }
 
@@ -1171,7 +1208,8 @@ type UserToken struct {
 }
 
 type View struct {
-	// IssueViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
+	Category *string `json:"category,omitzero"`
+	// ItemViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
 	Config any    `json:"config"`
 	Key    string `json:"key"`
 	Kind   string `json:"kind"`
@@ -1188,6 +1226,7 @@ type Workspace struct {
 	Name        string            `json:"name"`
 	Navigation  []NavigationAlias `json:"navigation,omitzero"`
 	Role        string            `json:"role"`
+	Routes      []Route           `json:"routes,omitzero"`
 	WorkspaceID string            `json:"workspace_id"`
 }
 
@@ -1218,13 +1257,13 @@ func (c *Client) AddConversationMember(ctx context.Context, p AddConversationMem
 }
 
 type AddItemTagParams struct {
-	IssueID string
-	Body    AddItemTagRequest
+	ItemID string
+	Body   AddItemTagRequest
 }
 
 // AddItemTag 按名称复用或创建标签并添加到条目
 func (c *Client) AddItemTag(ctx context.Context, p AddItemTagParams) (ItemTag, error) {
-	return decode[ItemTag](ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/tags", request{path: map[string]string{"issue_id": p.IssueID}, body: p.Body})
+	return decode[ItemTag](ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/tags", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
 }
 
 type AnswerRunRequestParams struct {
@@ -1239,14 +1278,14 @@ func (c *Client) AnswerRunRequest(ctx context.Context, p AnswerRunRequestParams)
 	return decode[AnswerRunResponse](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/requests/{request_id}/reply", request{path: map[string]string{"id": p.ID, "run_id": p.RunID, "request_id": p.RequestID}, body: p.Body})
 }
 
-type BindIssueConversationParams struct {
-	IssueID string
-	Body    BindIssueConversation
+type BindItemConversationParams struct {
+	ItemID string
+	Body   BindItemConversation
 }
 
-// BindIssueConversation Bind a conversation and item once
-func (c *Client) BindIssueConversation(ctx context.Context, p BindIssueConversationParams) (IssueDetail, error) {
-	return decode[IssueDetail](ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/conversation", request{path: map[string]string{"issue_id": p.IssueID}, body: p.Body})
+// BindItemConversation Bind a conversation and item once
+func (c *Client) BindItemConversation(ctx context.Context, p BindItemConversationParams) (ItemDetail, error) {
+	return decode[ItemDetail](ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/conversation", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
 }
 
 type CancelRunParams struct {
@@ -1259,13 +1298,13 @@ func (c *Client) CancelRun(ctx context.Context, p CancelRunParams) (Run, error) 
 	return decode[Run](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/runs/{run_id}/cancel", request{path: map[string]string{"id": p.ID, "run_id": p.RunID}})
 }
 
-type CloseIssueParams struct {
-	IssueID string
+type CloseItemParams struct {
+	ItemID string
 }
 
-// CloseIssue 关闭条目
-func (c *Client) CloseIssue(ctx context.Context, p CloseIssueParams) (IssueDetail, error) {
-	return decode[IssueDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/close", request{path: map[string]string{"issue_id": p.IssueID}})
+// CloseItem 关闭条目
+func (c *Client) CloseItem(ctx context.Context, p CloseItemParams) (ItemDetail, error) {
+	return decode[ItemDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/close", request{path: map[string]string{"item_id": p.ItemID}})
 }
 
 type CloseRunPortParams struct {
@@ -1324,23 +1363,23 @@ func (c *Client) CreateDevicePort(ctx context.Context, p CreateDevicePortParams)
 	return decode[DevicePort](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports", request{path: map[string]string{"id": p.ID}, body: p.Body})
 }
 
-type CreateIssueParams struct {
-	Body CreateIssueRequest
+type CreateItemParams struct {
+	Body CreateItemRequest
 }
 
-// CreateIssue 创建条目。获用户指定的运行仅可创建并绑定当前会话
-func (c *Client) CreateIssue(ctx context.Context, p CreateIssueParams) (IssueDetail, error) {
-	return decode[IssueDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{body: p.Body})
+// CreateItem 创建条目。获用户指定的运行仅可创建并绑定当前会话
+func (c *Client) CreateItem(ctx context.Context, p CreateItemParams) (ItemDetail, error) {
+	return decode[ItemDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{body: p.Body})
 }
 
 type CreateItemCommentParams struct {
-	IssueID string
-	Body    CreateItemCommentRequest
+	ItemID string
+	Body   CreateItemCommentRequest
 }
 
 // CreateItemComment 发布条目评论并可在绑定对话中调用智能体
-func (c *Client) CreateItemComment(ctx context.Context, p CreateItemCommentParams) (IssueUpdate, error) {
-	return decode[IssueUpdate](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/comments", request{path: map[string]string{"issue_id": p.IssueID}, body: p.Body})
+func (c *Client) CreateItemComment(ctx context.Context, p CreateItemCommentParams) (ItemUpdate, error) {
+	return decode[ItemUpdate](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/comments", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
 }
 
 type CreatePageParams struct {
@@ -1407,6 +1446,17 @@ func (c *Client) DeleteAttachment(ctx context.Context, p DeleteAttachmentParams)
 	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/attachments/{attachment_id}", request{path: map[string]string{"id": p.ID, "attachment_id": p.AttachmentID}})
 }
 
+type DeleteCategoryParams struct {
+	WorkspaceID string
+	Module      string
+	Category    string
+}
+
+// DeleteCategory 删除空分类
+func (c *Client) DeleteCategory(ctx context.Context, p DeleteCategoryParams) error {
+	return noContent(ctx, c, "DELETE", "/api/v1/namespaces/{workspace_id}/routers/{module}/{category}", request{path: map[string]string{"workspace_id": p.WorkspaceID, "module": p.Module, "category": p.Category}})
+}
+
 type DeleteConversationParams struct {
 	Recursive *bool
 	ID        string
@@ -1447,14 +1497,14 @@ func (c *Client) DeleteDevicePort(ctx context.Context, p DeleteDevicePortParams)
 	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/ports/{port_id}", request{path: map[string]string{"id": p.ID, "port_id": p.PortID}})
 }
 
-type DeleteIssueParams struct {
+type DeleteItemParams struct {
 	Recursive *bool
-	IssueID   string
+	ItemID    string
 }
 
-// DeleteIssue 归档条目，清理绑定会话
-func (c *Client) DeleteIssue(ctx context.Context, p DeleteIssueParams) error {
-	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}", request{path: map[string]string{"issue_id": p.IssueID}, query: values{"recursive": optional(p.Recursive)}})
+// DeleteItem 归档条目，清理绑定会话
+func (c *Client) DeleteItem(ctx context.Context, p DeleteItemParams) error {
+	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}", request{path: map[string]string{"item_id": p.ItemID}, query: values{"recursive": optional(p.Recursive)}})
 }
 
 type DeletePageParams struct {
@@ -1553,25 +1603,25 @@ func (c *Client) DownloadServerExport(ctx context.Context, p DownloadServerExpor
 	return stream(ctx, c, "GET", "/api/exports/{id}/download", request{path: map[string]string{"id": p.ID}})
 }
 
-type EditIssueBodyParams struct {
-	IssueID string
-	Body    IssueBodyRequest
+type EditItemBodyParams struct {
+	ItemID string
+	Body   ItemBodyRequest
 }
 
-// EditIssueBody 基于当前正文版本修改正文
-func (c *Client) EditIssueBody(ctx context.Context, p EditIssueBodyParams) (IssueVersion, error) {
-	return decode[IssueVersion](ctx, c, "PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/body", request{path: map[string]string{"issue_id": p.IssueID}, body: p.Body})
+// EditItemBody 基于当前正文版本修改正文
+func (c *Client) EditItemBody(ctx context.Context, p EditItemBodyParams) (ItemVersion, error) {
+	return decode[ItemVersion](ctx, c, "PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/body", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
 }
 
-type EditIssueUpdateParams struct {
-	IssueID  string
+type EditItemUpdateParams struct {
+	ItemID   string
 	UpdateID string
-	Body     IssueUpdateRequest
+	Body     ItemUpdateRequest
 }
 
-// EditIssueUpdate 修改原条目更新
-func (c *Client) EditIssueUpdate(ctx context.Context, p EditIssueUpdateParams) (IssueUpdate, error) {
-	return decode[IssueUpdate](ctx, c, "PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates/{update_id}", request{path: map[string]string{"issue_id": p.IssueID, "update_id": p.UpdateID}, body: p.Body})
+// EditItemUpdate 修改原条目更新
+func (c *Client) EditItemUpdate(ctx context.Context, p EditItemUpdateParams) (ItemUpdate, error) {
+	return decode[ItemUpdate](ctx, c, "PATCH", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates/{update_id}", request{path: map[string]string{"item_id": p.ItemID, "update_id": p.UpdateID}, body: p.Body})
 }
 
 type EmailLoginParams struct {
@@ -1665,13 +1715,13 @@ func (c *Client) GetConversation(ctx context.Context, p GetConversationParams) (
 	return decode[ConversationDetail](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}", request{path: map[string]string{"id": p.ID}, query: values{"round": optional(p.Round), "view": optional(p.View)}})
 }
 
-type GetConversationIssueParams struct {
+type GetConversationItemParams struct {
 	ID string
 }
 
-// GetConversationIssue 读取会话绑定的问题
-func (c *Client) GetConversationIssue(ctx context.Context, p GetConversationIssueParams) (IssueDetail, error) {
-	return decode[IssueDetail](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/issue", request{path: map[string]string{"id": p.ID}})
+// GetConversationItem 读取会话绑定的问题
+func (c *Client) GetConversationItem(ctx context.Context, p GetConversationItemParams) (ItemDetail, error) {
+	return decode[ItemDetail](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/item", request{path: map[string]string{"id": p.ID}})
 }
 
 type GetCoordinationPlanParams struct {
@@ -1720,33 +1770,33 @@ func (c *Client) GetExploreOverview(ctx context.Context) (ExploreOverview, error
 	return decode[ExploreOverview](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/explore/overview", request{})
 }
 
-type GetIssueParams struct {
-	IssueID string
+type GetItemParams struct {
+	ItemID string
 }
 
-// GetIssue 读取条目及当前正文
-func (c *Client) GetIssue(ctx context.Context, p GetIssueParams) (IssueDetail, error) {
-	return decode[IssueDetail](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}", request{path: map[string]string{"issue_id": p.IssueID}})
+// GetItem 读取条目及当前正文
+func (c *Client) GetItem(ctx context.Context, p GetItemParams) (ItemDetail, error) {
+	return decode[ItemDetail](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}", request{path: map[string]string{"item_id": p.ItemID}})
 }
 
-type GetIssueUpdateParams struct {
-	IssueID  string
+type GetItemUpdateParams struct {
+	ItemID   string
 	UpdateID string
 }
 
-// GetIssueUpdate 读取指定条目动态
-func (c *Client) GetIssueUpdate(ctx context.Context, p GetIssueUpdateParams) (IssueUpdate, error) {
-	return decode[IssueUpdate](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates/{update_id}", request{path: map[string]string{"issue_id": p.IssueID, "update_id": p.UpdateID}})
+// GetItemUpdate 读取指定条目动态
+func (c *Client) GetItemUpdate(ctx context.Context, p GetItemUpdateParams) (ItemUpdate, error) {
+	return decode[ItemUpdate](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates/{update_id}", request{path: map[string]string{"item_id": p.ItemID, "update_id": p.UpdateID}})
 }
 
-type GetIssueVersionParams struct {
-	IssueID string
+type GetItemVersionParams struct {
+	ItemID  string
 	Version string
 }
 
-// GetIssueVersion 读取指定条目正文版本
-func (c *Client) GetIssueVersion(ctx context.Context, p GetIssueVersionParams) (IssueVersion, error) {
-	return decode[IssueVersion](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions/{version}", request{path: map[string]string{"issue_id": p.IssueID, "version": p.Version}})
+// GetItemVersion 读取指定条目正文版本
+func (c *Client) GetItemVersion(ctx context.Context, p GetItemVersionParams) (ItemVersion, error) {
+	return decode[ItemVersion](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/versions/{version}", request{path: map[string]string{"item_id": p.ItemID, "version": p.Version}})
 }
 
 type GetMessageContextParams struct {
@@ -1827,8 +1877,8 @@ func (c *Client) InviteUser(ctx context.Context, p InviteUserParams) (UserInvita
 	return decode[UserInvitation](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/users/invitations", request{body: p.Body})
 }
 
-// IssueFilterPeople 列出当前工作区成员的 ID 和显示名称
-func (c *Client) IssueFilterPeople(ctx context.Context) ([]ItemPerson, error) {
+// ItemFilterPeople 列出当前工作区成员的 ID 和显示名称
+func (c *Client) ItemFilterPeople(ctx context.Context) ([]ItemPerson, error) {
 	return decode[[]ItemPerson](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/filter-people", request{})
 }
 
@@ -1843,13 +1893,13 @@ func (c *Client) LatestServerRelease(ctx context.Context) (ServerRelease, error)
 }
 
 type LinkItemParams struct {
-	IssueID   string
+	ItemID    string
 	RelatedID string
 }
 
 // LinkItem 关联两个条目
 func (c *Client) LinkItem(ctx context.Context, p LinkItemParams) error {
-	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations/{related_id}", request{path: map[string]string{"issue_id": p.IssueID, "related_id": p.RelatedID}})
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations/{related_id}", request{path: map[string]string{"item_id": p.ItemID, "related_id": p.RelatedID}})
 }
 
 type ListAgentVersionsParams struct {
@@ -1862,12 +1912,13 @@ func (c *Client) ListAgentVersions(ctx context.Context, p ListAgentVersionsParam
 }
 
 type ListAgentsParams struct {
-	Filters *string
+	Filters  *string
+	Category *string
 }
 
 // ListAgents 列出可见的 Agent
 func (c *Client) ListAgents(ctx context.Context, p ListAgentsParams) ([]Agent, error) {
-	return decode[[]Agent](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents", request{query: values{"filters": optional(p.Filters)}})
+	return decode[[]Agent](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/agents", request{query: values{"filters": optional(p.Filters), "category": optional(p.Category)}})
 }
 
 type ListAssetVersionsParams struct {
@@ -1880,12 +1931,13 @@ func (c *Client) ListAssetVersions(ctx context.Context, p ListAssetVersionsParam
 }
 
 type ListAssetsParams struct {
-	Filters *string
+	Filters  *string
+	Category *string
 }
 
 // ListAssets 列出当前工作区可见的资产
 func (c *Client) ListAssets(ctx context.Context, p ListAssetsParams) ([]Asset, error) {
-	return decode[[]Asset](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets", request{query: values{"filters": optional(p.Filters)}})
+	return decode[[]Asset](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/assets", request{query: values{"filters": optional(p.Filters), "category": optional(p.Category)}})
 }
 
 type ListAttachmentsParams struct {
@@ -1964,12 +2016,13 @@ func (c *Client) ListDevicePorts(ctx context.Context, p ListDevicePortsParams) (
 }
 
 type ListDevicesParams struct {
-	Filters *string
+	Filters  *string
+	Category *string
 }
 
 // ListDevices 列出设备
 func (c *Client) ListDevices(ctx context.Context, p ListDevicesParams) ([]Device, error) {
-	return decode[[]Device](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices", request{query: values{"filters": optional(p.Filters)}})
+	return decode[[]Device](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/devices", request{query: values{"filters": optional(p.Filters), "category": optional(p.Category)}})
 }
 
 // ListHarnessPackages 查看运行框架与版本历史
@@ -1987,36 +2040,64 @@ func (c *Client) ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	return decode[[]InboxEntry](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/inbox", request{})
 }
 
-type ListIssueSourceMessagesParams struct {
-	IssueID string
+type ListItemFollowersParams struct {
+	ItemID string
 }
 
-// ListIssueSourceMessages 读取最近会话消息 ID 和简短预览
-func (c *Client) ListIssueSourceMessages(ctx context.Context, p ListIssueSourceMessagesParams) ([]IssueUpdateSource, error) {
-	return decode[[]IssueUpdateSource](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/messages", request{path: map[string]string{"issue_id": p.IssueID}})
+// ListItemFollowers 读取条目的创建人和关注人
+func (c *Client) ListItemFollowers(ctx context.Context, p ListItemFollowersParams) (ItemFollowers, error) {
+	return decode[ItemFollowers](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers", request{path: map[string]string{"item_id": p.ItemID}})
 }
 
-type ListIssueUpdatesParams struct {
-	Before  *int64
-	IssueID string
+// ListItemInbox 读取我关注的条目动态
+func (c *Client) ListItemInbox(ctx context.Context) ([]ItemInboxEntry, error) {
+	return decode[[]ItemInboxEntry](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/inbox", request{})
 }
 
-// ListIssueUpdates 分页读取条目动态
-func (c *Client) ListIssueUpdates(ctx context.Context, p ListIssueUpdatesParams) (IssueUpdatePage, error) {
-	return decode[IssueUpdatePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates", request{path: map[string]string{"issue_id": p.IssueID}, query: values{"before": optional(p.Before)}})
+type ListItemRelationsParams struct {
+	ItemID string
 }
 
-type ListIssueVersionsParams struct {
-	Before  *int64
-	IssueID string
+// ListItemRelations 列出可见的关联条目
+func (c *Client) ListItemRelations(ctx context.Context, p ListItemRelationsParams) ([]Item, error) {
+	return decode[[]Item](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations", request{path: map[string]string{"item_id": p.ItemID}})
 }
 
-// ListIssueVersions 分页读取条目正文历史
-func (c *Client) ListIssueVersions(ctx context.Context, p ListIssueVersionsParams) (IssueVersionPage, error) {
-	return decode[IssueVersionPage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/versions", request{path: map[string]string{"issue_id": p.IssueID}, query: values{"before": optional(p.Before)}})
+type ListItemSourceMessagesParams struct {
+	ItemID string
 }
 
-type ListIssuesParams struct {
+// ListItemSourceMessages 读取最近会话消息 ID 和简短预览
+func (c *Client) ListItemSourceMessages(ctx context.Context, p ListItemSourceMessagesParams) ([]ItemUpdateSource, error) {
+	return decode[[]ItemUpdateSource](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/messages", request{path: map[string]string{"item_id": p.ItemID}})
+}
+
+// ListItemTags 列出当前工作区可复用的条目标签
+func (c *Client) ListItemTags(ctx context.Context) ([]ItemTag, error) {
+	return decode[[]ItemTag](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/tags", request{})
+}
+
+type ListItemUpdatesParams struct {
+	Before *int64
+	ItemID string
+}
+
+// ListItemUpdates 分页读取条目动态
+func (c *Client) ListItemUpdates(ctx context.Context, p ListItemUpdatesParams) (ItemUpdatePage, error) {
+	return decode[ItemUpdatePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates", request{path: map[string]string{"item_id": p.ItemID}, query: values{"before": optional(p.Before)}})
+}
+
+type ListItemVersionsParams struct {
+	Before *int64
+	ItemID string
+}
+
+// ListItemVersions 分页读取条目正文历史
+func (c *Client) ListItemVersions(ctx context.Context, p ListItemVersionsParams) (ItemVersionPage, error) {
+	return decode[ItemVersionPage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/versions", request{path: map[string]string{"item_id": p.ItemID}, query: values{"before": optional(p.Before)}})
+}
+
+type ListItemsParams struct {
 	Before         *int64
 	Scope          *string
 	Status         *string
@@ -2026,39 +2107,12 @@ type ListIssuesParams struct {
 	CreatedBy      *string
 	Follower       *string
 	MatchAnyPerson *bool
+	Category       *string
 }
 
-// ListIssues 分页读取条目
-func (c *Client) ListIssues(ctx context.Context, p ListIssuesParams) (IssuePage, error) {
-	return decode[IssuePage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{query: values{"before": optional(p.Before), "scope": optional(p.Scope), "status": optional(p.Status), "search": optional(p.Search), "unbound": optional(p.Unbound), "filters": optional(p.Filters), "created_by": optional(p.CreatedBy), "follower": optional(p.Follower), "match_any_person": optional(p.MatchAnyPerson)}})
-}
-
-type ListItemFollowersParams struct {
-	IssueID string
-}
-
-// ListItemFollowers 读取条目的创建人和关注人
-func (c *Client) ListItemFollowers(ctx context.Context, p ListItemFollowersParams) (ItemFollowers, error) {
-	return decode[ItemFollowers](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers", request{path: map[string]string{"issue_id": p.IssueID}})
-}
-
-// ListItemInbox 读取我关注的条目动态
-func (c *Client) ListItemInbox(ctx context.Context) ([]ItemInboxEntry, error) {
-	return decode[[]ItemInboxEntry](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/inbox", request{})
-}
-
-type ListItemRelationsParams struct {
-	IssueID string
-}
-
-// ListItemRelations 列出可见的关联条目
-func (c *Client) ListItemRelations(ctx context.Context, p ListItemRelationsParams) ([]Issue, error) {
-	return decode[[]Issue](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations", request{path: map[string]string{"issue_id": p.IssueID}})
-}
-
-// ListItemTags 列出当前工作区可复用的条目标签
-func (c *Client) ListItemTags(ctx context.Context) ([]ItemTag, error) {
-	return decode[[]ItemTag](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items/tags", request{})
+// ListItems 分页读取条目
+func (c *Client) ListItems(ctx context.Context, p ListItemsParams) (ItemPage, error) {
+	return decode[ItemPage](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/items", request{query: values{"before": optional(p.Before), "scope": optional(p.Scope), "status": optional(p.Status), "search": optional(p.Search), "unbound": optional(p.Unbound), "filters": optional(p.Filters), "created_by": optional(p.CreatedBy), "follower": optional(p.Follower), "match_any_person": optional(p.MatchAnyPerson), "category": optional(p.Category)}})
 }
 
 // ListModelUsage Observed model usage in the current workspace
@@ -2083,12 +2137,22 @@ func (c *Client) ListNamespaceDevicePorts(ctx context.Context) (DevicePorts, err
 }
 
 type ListPagesParams struct {
-	Filters *string
+	Filters  *string
+	Category *string
 }
 
 // ListPages 列出页面
 func (c *Client) ListPages(ctx context.Context, p ListPagesParams) ([]Page, error) {
-	return decode[[]Page](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", request{query: values{"filters": optional(p.Filters)}})
+	return decode[[]Page](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/pages", request{query: values{"filters": optional(p.Filters), "category": optional(p.Category)}})
+}
+
+type ListRoutesParams struct {
+	WorkspaceID string
+}
+
+// ListRoutes 列出模块和分类路由
+func (c *Client) ListRoutes(ctx context.Context, p ListRoutesParams) ([]Route, error) {
+	return decode[[]Route](ctx, c, "GET", "/api/v1/namespaces/{workspace_id}/routers", request{path: map[string]string{"workspace_id": p.WorkspaceID}})
 }
 
 type ListRunEventsParams struct {
@@ -2148,13 +2212,14 @@ func (c *Client) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 type ListViewsParams struct {
-	Kind string
-	Key  *string
+	Kind     string
+	Key      *string
+	Category *string
 }
 
 // ListViews 按类型读取工作区视图
 func (c *Client) ListViews(ctx context.Context, p ListViewsParams) ([]View, error) {
-	return decode[[]View](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", request{query: values{"kind": p.Kind, "key": optional(p.Key)}})
+	return decode[[]View](ctx, c, "GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", request{query: values{"kind": p.Kind, "key": optional(p.Key), "category": optional(p.Category)}})
 }
 
 // ListWorkspaces 列出账号加入的工作区
@@ -2328,14 +2393,14 @@ func (c *Client) PublishHarnessPackage(ctx context.Context, p PublishHarnessPack
 	return decode[HarnessPackageVersion](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/harnesses/catalog", request{file: &p.File})
 }
 
-type PublishIssueUpdateParams struct {
-	IssueID string
-	Body    IssueUpdateRequest
+type PublishItemUpdateParams struct {
+	ItemID string
+	Body   ItemUpdateRequest
 }
 
-// PublishIssueUpdate 发布条目更新并引用原消息
-func (c *Client) PublishIssueUpdate(ctx context.Context, p PublishIssueUpdateParams) (IssueUpdate, error) {
-	return decode[IssueUpdate](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/updates", request{path: map[string]string{"issue_id": p.IssueID}, body: p.Body})
+// PublishItemUpdate 发布条目更新并引用原消息
+func (c *Client) PublishItemUpdate(ctx context.Context, p PublishItemUpdateParams) (ItemUpdate, error) {
+	return decode[ItemUpdate](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/updates", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
 }
 
 type PublishPageParams struct {
@@ -2359,13 +2424,13 @@ func (c *Client) QueryAsset(ctx context.Context, p QueryAssetParams) ([]DataFram
 }
 
 type ReadItemInboxParams struct {
-	IssueID string
-	Body    ReadItemInboxRequest
+	ItemID string
+	Body   ReadItemInboxRequest
 }
 
 // ReadItemInbox 标记已查看的条目动态
 func (c *Client) ReadItemInbox(ctx context.Context, p ReadItemInboxParams) error {
-	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/inbox/read", request{path: map[string]string{"issue_id": p.IssueID}, body: p.Body})
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/inbox/read", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
 }
 
 type RecentAgentRunsParams struct {
@@ -2398,23 +2463,23 @@ func (c *Client) RemoveDevicePreview(ctx context.Context, p RemoveDevicePreviewP
 }
 
 type RemoveItemFollowerParams struct {
-	IssueID string
-	UserID  string
+	ItemID string
+	UserID string
 }
 
 // RemoveItemFollower 取消条目关注
 func (c *Client) RemoveItemFollower(ctx context.Context, p RemoveItemFollowerParams) error {
-	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers/{user_id}", request{path: map[string]string{"issue_id": p.IssueID, "user_id": p.UserID}})
+	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers/{user_id}", request{path: map[string]string{"item_id": p.ItemID, "user_id": p.UserID}})
 }
 
 type RemoveItemTagParams struct {
-	IssueID string
-	TagID   string
+	ItemID string
+	TagID  string
 }
 
 // RemoveItemTag 从条目移除标签
 func (c *Client) RemoveItemTag(ctx context.Context, p RemoveItemTagParams) error {
-	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/tags/{tag_id}", request{path: map[string]string{"issue_id": p.IssueID, "tag_id": p.TagID}})
+	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/tags/{tag_id}", request{path: map[string]string{"item_id": p.ItemID, "tag_id": p.TagID}})
 }
 
 type RemoveWorkspaceMemberParams struct {
@@ -2470,13 +2535,13 @@ func (c *Client) ReopenConversation(ctx context.Context, p ReopenConversationPar
 	return decode[Conversation](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/reopen", request{path: map[string]string{"id": p.ID}})
 }
 
-type ReopenIssueParams struct {
-	IssueID string
+type ReopenItemParams struct {
+	ItemID string
 }
 
-// ReopenIssue 重开条目
-func (c *Client) ReopenIssue(ctx context.Context, p ReopenIssueParams) (IssueDetail, error) {
-	return decode[IssueDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/reopen", request{path: map[string]string{"issue_id": p.IssueID}})
+// ReopenItem 重开条目
+func (c *Client) ReopenItem(ctx context.Context, p ReopenItemParams) (ItemDetail, error) {
+	return decode[ItemDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/reopen", request{path: map[string]string{"item_id": p.ItemID}})
 }
 
 type ResetDeviceSetupParams struct {
@@ -2566,6 +2631,16 @@ func (c *Client) SetAgentAccess(ctx context.Context, p SetAgentAccessParams) err
 	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/access", request{path: map[string]string{"id": p.ID}, body: p.Body})
 }
 
+type SetAgentCategoryParams struct {
+	ID   string
+	Body SetCategory
+}
+
+// SetAgentCategory 设置分类，空字符串表示移出分类
+func (c *Client) SetAgentCategory(ctx context.Context, p SetAgentCategoryParams) error {
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/agents/{id}/category", request{path: map[string]string{"id": p.ID}, body: p.Body})
+}
+
 type SetAssetAccessParams struct {
 	ID   string
 	Body ResourceAccess
@@ -2574,6 +2649,16 @@ type SetAssetAccessParams struct {
 // SetAssetAccess 替换资源的共享授权，空数组取消共享
 func (c *Client) SetAssetAccess(ctx context.Context, p SetAssetAccessParams) error {
 	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/access", request{path: map[string]string{"id": p.ID}, body: p.Body})
+}
+
+type SetAssetCategoryParams struct {
+	ID   string
+	Body SetCategory
+}
+
+// SetAssetCategory 设置分类，空字符串表示移出分类
+func (c *Client) SetAssetCategory(ctx context.Context, p SetAssetCategoryParams) error {
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/{id}/category", request{path: map[string]string{"id": p.ID}, body: p.Body})
 }
 
 type SetCoordinationPlanParams struct {
@@ -2594,6 +2679,16 @@ type SetDeviceAccessParams struct {
 // SetDeviceAccess 替换资源的共享授权，空数组取消共享
 func (c *Client) SetDeviceAccess(ctx context.Context, p SetDeviceAccessParams) error {
 	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/access", request{path: map[string]string{"id": p.ID}, body: p.Body})
+}
+
+type SetDeviceCategoryParams struct {
+	ID   string
+	Body SetCategory
+}
+
+// SetDeviceCategory 设置分类，空字符串表示移出分类
+func (c *Client) SetDeviceCategory(ctx context.Context, p SetDeviceCategoryParams) error {
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/category", request{path: map[string]string{"id": p.ID}, body: p.Body})
 }
 
 type SetDeviceHarnessScopeParams struct {
@@ -2617,15 +2712,25 @@ func (c *Client) SetDeviceportAccess(ctx context.Context, p SetDeviceportAccessP
 	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/deviceports/{id}/access", request{path: map[string]string{"id": p.ID}, body: p.Body})
 }
 
+type SetItemCategoryParams struct {
+	ItemID string
+	Body   SetCategory
+}
+
+// SetItemCategory 设置分类，空字符串表示移出分类
+func (c *Client) SetItemCategory(ctx context.Context, p SetItemCategoryParams) error {
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/category", request{path: map[string]string{"item_id": p.ItemID}, body: p.Body})
+}
+
 type SetItemFollowerParams struct {
-	IssueID string
-	UserID  string
-	Body    SetItemFollowerRequest
+	ItemID string
+	UserID string
+	Body   SetItemFollowerRequest
 }
 
 // SetItemFollower 添加关注人或更新通知范围
 func (c *Client) SetItemFollower(ctx context.Context, p SetItemFollowerParams) error {
-	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/followers/{user_id}", request{path: map[string]string{"issue_id": p.IssueID, "user_id": p.UserID}, body: p.Body})
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/followers/{user_id}", request{path: map[string]string{"item_id": p.ItemID, "user_id": p.UserID}, body: p.Body})
 }
 
 type SetPageAccessParams struct {
@@ -2636,6 +2741,16 @@ type SetPageAccessParams struct {
 // SetPageAccess 替换资源的共享授权，空数组取消共享
 func (c *Client) SetPageAccess(ctx context.Context, p SetPageAccessParams) error {
 	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{id}/access", request{path: map[string]string{"id": p.ID}, body: p.Body})
+}
+
+type SetPageCategoryParams struct {
+	Name string
+	Body SetCategory
+}
+
+// SetPageCategory 设置分类，空字符串表示移出分类
+func (c *Client) SetPageCategory(ctx context.Context, p SetPageCategoryParams) error {
+	return noContent(ctx, c, "PUT", "/apis/agentuse.net/v1/namespaces/{namespace}/pages/{name}/category", request{path: map[string]string{"name": p.Name}, body: p.Body})
 }
 
 type SetWorkspaceMemberParams struct {
@@ -2665,13 +2780,13 @@ func (c *Client) TestAsset(ctx context.Context, p TestAssetParams) ([]DataFrame,
 }
 
 type UnlinkItemParams struct {
-	IssueID   string
+	ItemID    string
 	RelatedID string
 }
 
 // UnlinkItem 解除两个条目的关联
 func (c *Client) UnlinkItem(ctx context.Context, p UnlinkItemParams) error {
-	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{issue_id}/relations/{related_id}", request{path: map[string]string{"issue_id": p.IssueID, "related_id": p.RelatedID}})
+	return noContent(ctx, c, "DELETE", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/relations/{related_id}", request{path: map[string]string{"item_id": p.ItemID, "related_id": p.RelatedID}})
 }
 
 type UpdateDevicePortParams struct {
@@ -2695,6 +2810,16 @@ func (c *Client) UpdateItemDefinition(ctx context.Context, p UpdateItemDefinitio
 	return decode[Workspace](ctx, c, "PUT", "/api/v1/namespaces/{workspace_id}/item-definition", request{path: map[string]string{"workspace_id": p.WorkspaceID}, body: p.Body})
 }
 
+type UpdateRoutesParams struct {
+	WorkspaceID string
+	Body        UpdateRoutes
+}
+
+// UpdateRoutes 按模块和分类保存路由
+func (c *Client) UpdateRoutes(ctx context.Context, p UpdateRoutesParams) ([]Route, error) {
+	return decode[[]Route](ctx, c, "PUT", "/api/v1/namespaces/{workspace_id}/routers", request{path: map[string]string{"workspace_id": p.WorkspaceID}, body: p.Body})
+}
+
 type UpdateViewFiltersParams struct {
 	Key  string
 	Body UpdateViewFilters
@@ -2716,6 +2841,7 @@ func (c *Client) UpgradeDevice(ctx context.Context, p UpgradeDeviceParams) (Clie
 
 type UploadAssetParams struct {
 	Access      *string
+	Category    *string
 	Code        *string
 	Description *string
 	File        Upload
@@ -2725,7 +2851,7 @@ type UploadAssetParams struct {
 
 // UploadAsset 上传文件并创建资产
 func (c *Client) UploadAsset(ctx context.Context, p UploadAssetParams) (Asset, error) {
-	return decode[Asset](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/upload", request{file: &p.File, form: values{"access": optional(p.Access), "code": optional(p.Code), "description": optional(p.Description), "kind": optional(p.Kind), "name": optional(p.Name)}})
+	return decode[Asset](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/assets/upload", request{file: &p.File, form: values{"access": optional(p.Access), "category": optional(p.Category), "code": optional(p.Code), "description": optional(p.Description), "kind": optional(p.Kind), "name": optional(p.Name)}})
 }
 
 type UploadAttachmentParams struct {

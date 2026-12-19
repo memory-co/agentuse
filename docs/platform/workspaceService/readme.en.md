@@ -20,30 +20,15 @@ Use the workspace ID (for example, `default`) as `{namespace}`. The database als
 
 One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../deviceService/readme.en.md)
 
-### Menu aliases
+### Routes and categories
 
-Under **Settings → General → Menu aliases**, workspace administrators can change the name, icon and web path for Explore, Issue, Agents, Devices, Models, Assets and Pages. Blank fields use defaults. Members share these settings. Personal menu order and mobile pins use stable IDs.
-
-[Items](../itemService/readme.en.md) keep `item_name`, `item_icon` and `item_code`. The item code also selects the item API path. For the other six entries, use `navigation` with IDs `explore`, `agents`, `devices`, `models`, `assets` and `pages`. Omit the array to preserve existing aliases, send the full array to replace them, or send `[]` to reset all six. Namespace `spec.navigation` uses the same format.
-
-For example, the following settings make both `/default/hosts` and the default `/default/devices` open Devices. API and kubectl clients continue to use `devices`. Replacing a custom path removes the previous custom path. Names allow up to 40 characters. Paths allow up to 32 lowercase letters, digits and separating hyphens, must start with a letter and cannot conflict with system paths or other menus.
-
-```json
-{
-  "item_name": "Ticket",
-  "item_code": "ticket",
-  "navigation": [
-    {"id": "devices", "name": "Hosts", "icon": "monitor", "code": "hosts"},
-    {"id": "agents", "name": "Assistants"}
-  ]
-}
-```
+Namespace administrators use **Settings → General → Routes and categories**. [routerService](../routerService/readme.en.md) stores web paths, previous aliases, names, icons and optional category links. Namespace lists include the resolved routes in `status.routes`. The item definition and navigation fields are projections of the module settings.
 
 ### 3. Database tables
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`namespaces`](../../../server/internal/database/models/namespaces.go) | `id`, with `created_by` identifying the creator | Workspace identity, creation record, item definition and menu aliases in `navigation` |
+| [`v2_namespaces`](../../../server/internal/database/models/namespaces.go) | `id`, `created_by` | Namespace identity and creation record |
 | [`namespace_members`](../../../server/internal/database/models/namespace_members.go) | `(namespace, user_id)` | Account membership and workspace role |
 
 `namespace_members.user_id` identifies the instance-wide account. The User service manages account identity and credentials. [User service](../userService/readme.en.md)
@@ -57,5 +42,6 @@ For example, the following settings make both `/default/hosts` and the default `
 | Add an existing account or change its role | `PUT /api/v1/namespaces/{namespace}/members/{id}` |
 | Remove a member | `DELETE /api/v1/namespaces/{namespace}/members/{id}` |
 | Configure the item definition and menu aliases | `PUT /api/v1/namespaces/{namespace}/item-definition` |
+| List and save routes and categories | `GET` / `PUT /api/v1/namespaces/{namespace}/routers` |
 
 Membership management requires the target workspace's administrator role. [Server API](../../server/api.md) · [Conversation service](../conversationService/readme.en.md) · [View service](../viewService/readme.en.md)

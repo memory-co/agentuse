@@ -155,7 +155,7 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 			case "assets":
 				err = s.service.AssetService.Delete(ctx, u, id)
 			case "items":
-				n, _ := issueID(id)
+				n, _ := itemID(id)
 				err = s.service.ItemService.Delete(ctx, u, n, false)
 			case "conversations":
 				err = s.service.ConversationService.DeleteConversation(ctx, u, id)
@@ -241,6 +241,11 @@ func sameJSON(a, b any) bool {
 // Access is part of the resource write but independent of configuration versions.
 // ACL-only changes must also work while the pinned device is unavailable.
 func (s *Server) saveWithAccess(r *http.Request, d kube.Resource, o, old kube.Object, meta *database.ResourceWrite) error {
+	if old.Meta.UID != "" {
+		if category, ok := o.Spec["category"]; ok && category != old.Spec["category"] {
+			return errors.New("use the category subresource to change category")
+		}
+	}
 	if d.Plural != permission.Node && d.Plural != permission.Agent && d.Plural != permission.Device && d.Plural != permission.Asset && d.Plural != permission.Page && d.Plural != permission.Port {
 		return s.saveResource(r, o, old, meta)
 	}
@@ -294,15 +299,15 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		return s.service.NodeService.Save(ctx, u, id, spec, meta, r.Header.Get("Idempotency-Key"))
 	case "Page":
 		var spec struct {
-			Title, Source string
-			Publish       bool
-			Assets        []sdk.AssetRef
+			Category, Title, Source string
+			Publish                 bool
+			Assets                  []sdk.AssetRef
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
 		}
 		base, _ := old.Status["version"].(float64)
-		_, err := s.service.PageService.Save(ctx, u, sdk.PageInput{Name: o.Meta.Name, Title: spec.Title, Source: spec.Source, Access: meta.Access, Publish: spec.Publish, Assets: spec.Assets, BaseVersion: int64(base)}, meta)
+		_, err := s.service.PageService.Save(ctx, u, sdk.PageInput{Category: spec.Category, Name: o.Meta.Name, Title: spec.Title, Source: spec.Source, Access: meta.Access, Publish: spec.Publish, Assets: spec.Assets, BaseVersion: int64(base)}, meta)
 		return err
 	case "Namespace":
 		var spec struct {
@@ -323,17 +328,17 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			if _, err := s.service.WorkspaceService.UpdateNamespace(workspace.WithID(ctx, id), u.ID, definition, meta); err != nil {
 				return err
 			}
-			s.service.BrowserChanges.Publish(notification.Change{WorkspaceID: id, Resource: "workspaces", ID: id})
+			s.service.BrowserChanges.PublishWorkspace(notification.Change{WorkspaceID: id, Resource: "workspaces", ID: id})
 			return nil
 		}
 		_, err := s.service.WorkspaceService.CreateNamed(ctx, u.ID, o.Meta.Name, spec.DisplayName, definition, meta)
 		return err
 	case "Agent":
 		var spec struct {
-			DisplayName, Avatar, Description, Instructions string
-			Manager                                        runtimeSpec
-			Executors                                      []runtimeSpec
-			Assets                                         []assetPin
+			Category, DisplayName, Avatar, Description, Instructions string
+			Manager                                                  runtimeSpec
+			Executors                                                []runtimeSpec
+			Assets                                                   []assetPin
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
@@ -365,15 +370,15 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			config.Assets = append(config.Assets, sdk.AssetRef{AssetID: asset, AssetVersion: v.Version})
 		}
 		if id == "" {
-			_, err = s.service.AgentService.CreateConfiguredAgentResource(ctx, u.ID, sdk.CreateAgentRequest{ID: o.Meta.Name, AgentConfig: config, Access: meta.Access}, meta)
+			_, err = s.service.AgentService.CreateConfiguredAgentResource(ctx, u.ID, sdk.CreateAgentRequest{Category: spec.Category, ID: o.Meta.Name, AgentConfig: config, Access: meta.Access}, meta)
 		} else {
 			_, err = s.service.AgentService.PublishAgentVersionResource(ctx, u, id, old.Status["currentVersionId"].(string), config, meta)
 		}
 		return err
 	case "Device":
 		var spec struct {
-			DisplayName string
-			Harnesses   map[string]string
+			Category, DisplayName string
+			Harnesses             map[string]string
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
@@ -388,7 +393,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			if len(spec.Harnesses) > 0 {
 				return errors.New("set harness access after device registration")
 			}
-			_, err := s.service.DeviceService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Name: spec.DisplayName, Access: meta.Access}, meta)
+			_, err := s.service.DeviceService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Category: spec.Category, Name: spec.DisplayName, Access: meta.Access}, meta)
 			return err
 		}
 		prev, _ := old.Spec["harnesses"].(map[string]string)
@@ -402,22 +407,22 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		}
 		return s.service.DeviceService.UpdateDeviceResource(ctx, u, id, spec.DisplayName, spec.Harnesses, meta)
 	case "Item":
-		var spec struct{ Title, Body, Conversation string }
+		var spec struct{ Category, Title, Body, Conversation string }
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
 		}
 		if id == "" {
-			_, err := s.service.ItemService.CreateResource(ctx, u, nil, sdk.CreateIssueRequest{Title: spec.Title, Body: spec.Body, ConversationID: spec.Conversation}, meta)
+			_, err := s.service.ItemService.CreateResource(ctx, u, nil, sdk.CreateItemRequest{Category: spec.Category, Title: spec.Title, Body: spec.Body, ConversationID: spec.Conversation}, meta)
 			return err
 		}
 		if spec.Conversation != old.Spec["conversation"] {
 			return errors.New("use the conversation subresource for binding")
 		}
-		n, err := issueID(id)
+		n, err := itemID(id)
 		if err != nil {
 			return err
 		}
-		_, err = s.service.ItemService.EditResource(ctx, u, nil, n, sdk.IssueBodyRequest{BaseVersion: int64(old.Status["version"].(float64)), Body: spec.Body}, spec.Title, meta)
+		_, err = s.service.ItemService.EditResource(ctx, u, nil, n, sdk.ItemBodyRequest{BaseVersion: int64(old.Status["version"].(float64)), Body: spec.Body}, spec.Title, meta)
 		return err
 	}
 	return fmt.Errorf("unsupported kind %s", o.Kind)

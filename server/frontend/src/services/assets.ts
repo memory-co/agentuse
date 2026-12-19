@@ -1,3 +1,4 @@
+import { activeCategory } from '@/lib/workspace';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiData, multipartBody } from '@/api/client';
 import type { ViewFilters } from '@/services/views';
@@ -9,11 +10,11 @@ export type AssetVersion = DTO['AssetVersion'];
 
 const assetKey = ['assets'] as const;
 
-export function useAssets(filters: ViewFilters = [], enabled = true) {
+export function useAssets(filters: ViewFilters = [], enabled = true, category?: string) {
   return useQuery({
-    queryKey: filters.length ? [...assetKey, 'list', filters] : assetKey,
+    queryKey: filters.length || category ? [...assetKey, 'list', filters, category] : assetKey,
     queryFn: ({ signal }) => apiData(api.GET('/api/assets', {
-      signal, params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } },
+      signal, params: { query: { category, filters: filters.length ? JSON.stringify(filters) : undefined } },
     })),
     enabled,
   });
@@ -37,7 +38,7 @@ export function useAssetVersions(id: string, enabled = true) {
 export function useAddAsset() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: DTO['CreateAsset']) => apiData(api.POST('/api/assets', { body })),
+    mutationFn: (body: DTO['CreateAsset']) => apiData(api.POST('/api/assets', { body: { ...body, category: activeCategory('asset') } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
   });
 }
@@ -46,7 +47,7 @@ export function useUploadAsset() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ access, ...body }: Pick<Asset, 'name' | 'kind' | 'description' | 'code'> & { file: File; access: DTO['AccessGrant'][] }) =>
-      apiData(api.POST('/api/assets/upload', { body: { ...body, access: JSON.stringify(access) }, bodySerializer: multipartBody })),
+      apiData(api.POST('/api/assets/upload', { body: { ...body, category: activeCategory('asset'), access: JSON.stringify(access) }, bodySerializer: multipartBody })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: assetKey }),
   });
 }

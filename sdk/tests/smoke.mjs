@@ -22,9 +22,9 @@ const {
 assert.equal((await client.waitConversation(null, id, { timeout: 2000 })).messages[0].content, "test");
 assert.ok((await api.listInbox()).some((entry) => entry.conversation.id === id));
 await api.markInboxRead({ id, body: { message_seq: message.seq } });
-const view = (await api.listViews({ kind: "issue" }))[0];
+const view = (await api.listViews({ kind: "item" }))[0];
 assert.deepEqual(view.config.filters, [[{ field: "status", value: "open" }]]);
-assert.equal((await api.listIssues({ filters: JSON.stringify(view.config.filters) })).items[0].title, "Test SDK");
+assert.equal((await api.listItems({ filters: JSON.stringify(view.config.filters) })).items[0].title, "Test SDK");
 
 const note = await client.uploadAttachment(null, id, "note.txt", new Blob(["abcdef"]));
 const input = { id, attachment_id: note.id };

@@ -10,7 +10,7 @@ import (
 )
 
 // Use a distinct ID so earlier databases cannot be mistaken for this baseline.
-const InitialMigration = "0001_namespace"
+const InitialMigration = "0001_namespace_routes"
 
 // createInitialSchema creates only v2 tables, under the migration lock.
 func createInitialSchema(db *gorm.DB) error {
@@ -23,9 +23,16 @@ func createInitialSchema(db *gorm.DB) error {
 	}
 
 	for _, query := range []string{
+		"CREATE INDEX v2_items_category ON v2_items (namespace,category)",
+		"CREATE INDEX v2_agents_category ON v2_agents (namespace,category)",
+		"CREATE INDEX v2_devices_category ON v2_devices (namespace,category)",
+		"CREATE INDEX v2_asset_category ON v2_asset (namespace,category)",
+		"CREATE INDEX v2_pages_category ON v2_pages (namespace,category)",
+		"CREATE INDEX v2_views_category ON v2_views (namespace,category)",
+
 		"CREATE INDEX v2_conversations_namespace_parent ON v2_conversations (namespace,parent_conversation_id,created_at,id)",
 		"CREATE INDEX v2_messages_namespace_conversation ON v2_messages (namespace,conversation_id,seq)",
-		"CREATE INDEX v2_issues_namespace_active ON v2_issues (namespace,deleted_at,issue_id)",
+		"CREATE INDEX v2_items_namespace_active ON v2_items (namespace,deleted_at,item_id)",
 		"CREATE INDEX v2_runs_namespace_conversation ON v2_runs (namespace,conversation_id,created_at,id)",
 		"CREATE INDEX v2_runs_namespace_updated ON v2_runs (namespace,updated_at)",
 		"CREATE INDEX v2_run_events_run_page ON v2_run_events (conversation_id,run_id,id)",
@@ -44,7 +51,7 @@ func createInitialSchema(db *gorm.DB) error {
 // data export. Never enumerate unrelated tables in a shared database.
 func DataModels() []any {
 	return []any{
-		&models.Namespace{}, &models.NamespaceMember{}, &models.User{},
+		&models.Namespace{}, &models.Router{}, &models.NamespaceMember{}, &models.User{},
 		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
 
@@ -61,7 +68,7 @@ func DataModels() []any {
 		&models.Page{}, &models.PageAsset{}, &models.PagePublication{},
 		&models.MetricSeries{}, &models.MetricSample{},
 
-		&models.Issue{}, &models.IssueVersion{}, &models.IssueUpdate{}, &models.IssueUpdateMessage{},
+		&models.Item{}, &models.ItemVersion{}, &models.ItemUpdate{}, &models.ItemUpdateMessage{},
 		&models.ItemRelation{}, &models.ItemFollower{}, &models.ItemTag{}, &models.ItemTagAssignment{},
 		&models.Node{}, &models.NodeClosure{}, &models.Ingress{},
 	}

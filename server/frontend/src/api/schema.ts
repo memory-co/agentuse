@@ -57,6 +57,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["set-agent-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{id}/runs": {
         parameters: {
             query?: never;
@@ -162,6 +179,23 @@ export interface paths {
         get: operations["get-asset-access"];
         /** 替换资源的共享授权，空数组取消共享 */
         put: operations["set-asset-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["set-asset-category"];
         post?: never;
         delete?: never;
         options?: never;
@@ -674,7 +708,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/conversations/{id}/issue": {
+    "/api/conversations/{id}/item": {
         parameters: {
             query?: never;
             header?: never;
@@ -685,7 +719,7 @@ export interface paths {
          * 读取会话绑定的问题
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["get-conversation-issue"];
+        get: operations["get-conversation-item"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1139,6 +1173,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices/{id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["set-device-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/devices/{id}/harnesses/{harness}": {
         parameters: {
             query?: never;
@@ -1437,7 +1488,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues": {
+    "/api/items": {
         parameters: {
             query?: never;
             header?: never;
@@ -1445,20 +1496,20 @@ export interface paths {
             cookie?: never;
         };
         /** 分页读取条目 */
-        get: operations["list-issues"];
+        get: operations["list-items"];
         put?: never;
         /**
          * 创建条目。获用户指定的运行仅可创建并绑定当前会话
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        post: operations["create-issue"];
+        post: operations["create-item"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}": {
+    "/api/items/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1469,17 +1520,17 @@ export interface paths {
          * 读取条目及当前正文
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["get-issue"];
+        get: operations["get-item"];
         put?: never;
         post?: never;
         /** 归档条目，清理绑定会话 */
-        delete: operations["delete-issue"];
+        delete: operations["delete-item"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/body": {
+    "/api/items/{item_id}/body": {
         parameters: {
             query?: never;
             header?: never;
@@ -1496,10 +1547,27 @@ export interface paths {
          * 基于当前正文版本修改正文
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        patch: operations["edit-issue-body"];
+        patch: operations["edit-item-body"];
         trace?: never;
     };
-    "/api/issues/{issue_id}/close": {
+    "/api/items/{item_id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["set-item-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -1509,14 +1577,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** 关闭条目 */
-        post: operations["close-issue"];
+        post: operations["close-item"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/comments": {
+    "/api/items/{item_id}/comments": {
         parameters: {
             query?: never;
             header?: never;
@@ -1533,7 +1601,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/conversation": {
+    "/api/items/{item_id}/conversation": {
         parameters: {
             query?: never;
             header?: never;
@@ -1542,7 +1610,7 @@ export interface paths {
         };
         get?: never;
         /** Bind a conversation and item once */
-        put: operations["bind-issue-conversation"];
+        put: operations["bind-item-conversation"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1550,7 +1618,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/followers": {
+    "/api/items/{item_id}/followers": {
         parameters: {
             query?: never;
             header?: never;
@@ -1567,7 +1635,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/followers/{user_id}": {
+    "/api/items/{item_id}/followers/{user_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1585,7 +1653,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/inbox/read": {
+    "/api/items/{item_id}/inbox/read": {
         parameters: {
             query?: never;
             header?: never;
@@ -1602,7 +1670,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/messages": {
+    "/api/items/{item_id}/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -1613,7 +1681,7 @@ export interface paths {
          * 读取最近会话消息 ID 和简短预览
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["list-issue-source-messages"];
+        get: operations["list-item-source-messages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1622,7 +1690,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/relations": {
+    "/api/items/{item_id}/relations": {
         parameters: {
             query?: never;
             header?: never;
@@ -1639,7 +1707,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/relations/{related_id}": {
+    "/api/items/{item_id}/relations/{related_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1657,7 +1725,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/reopen": {
+    "/api/items/{item_id}/reopen": {
         parameters: {
             query?: never;
             header?: never;
@@ -1667,14 +1735,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** 重开条目 */
-        post: operations["reopen-issue"];
+        post: operations["reopen-item"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/tags": {
+    "/api/items/{item_id}/tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -1691,7 +1759,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/tags/{tag_id}": {
+    "/api/items/{item_id}/tags/{tag_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1708,7 +1776,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/updates": {
+    "/api/items/{item_id}/updates": {
         parameters: {
             query?: never;
             header?: never;
@@ -1719,20 +1787,20 @@ export interface paths {
          * 分页读取条目动态
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["list-issue-updates"];
+        get: operations["list-item-updates"];
         put?: never;
         /**
          * 发布条目更新并引用原消息
          * @description 仅绑定会话的协调 Agent 可调用。
          */
-        post: operations["publish-issue-update"];
+        post: operations["publish-item-update"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/updates/{update_id}": {
+    "/api/items/{item_id}/updates/{update_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1743,7 +1811,7 @@ export interface paths {
          * 读取指定条目动态
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["get-issue-update"];
+        get: operations["get-item-update"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1753,10 +1821,10 @@ export interface paths {
          * 修改原条目更新
          * @description 仅绑定会话的协调 Agent 可调用。
          */
-        patch: operations["edit-issue-update"];
+        patch: operations["edit-item-update"];
         trace?: never;
     };
-    "/api/issues/{issue_id}/versions": {
+    "/api/items/{item_id}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -1767,7 +1835,7 @@ export interface paths {
          * 分页读取条目正文历史
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["list-issue-versions"];
+        get: operations["list-item-versions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1776,7 +1844,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/{issue_id}/versions/{version}": {
+    "/api/items/{item_id}/versions/{version}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1787,7 +1855,7 @@ export interface paths {
          * 读取指定条目正文版本
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["get-issue-version"];
+        get: operations["get-item-version"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1796,7 +1864,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/filter-people": {
+    "/api/items/filter-people": {
         parameters: {
             query?: never;
             header?: never;
@@ -1804,7 +1872,7 @@ export interface paths {
             cookie?: never;
         };
         /** 列出当前工作区成员的 ID 和显示名称 */
-        get: operations["issue-filter-people"];
+        get: operations["item-filter-people"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1813,7 +1881,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/inbox": {
+    "/api/items/inbox": {
         parameters: {
             query?: never;
             header?: never;
@@ -1830,7 +1898,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/issues/tags": {
+    "/api/items/tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -1990,6 +2058,23 @@ export interface paths {
         post?: never;
         /** 删除页面 */
         delete: operations["delete-page"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pages/{name}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["set-page-category"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2349,6 +2434,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/agents/{id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["workspace-set-agent-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/agents/{id}/runs": {
         parameters: {
             query?: never;
@@ -2454,6 +2556,23 @@ export interface paths {
         get: operations["workspace-get-asset-access"];
         /** 替换资源的共享授权，空数组取消共享 */
         put: operations["workspace-set-asset-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/assets/{id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["workspace-set-asset-category"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2912,7 +3031,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/conversations/{id}/issue": {
+    "/api/workspaces/{workspace_id}/conversations/{id}/item": {
         parameters: {
             query?: never;
             header?: never;
@@ -2923,7 +3042,7 @@ export interface paths {
          * 读取会话绑定的问题
          * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。
          */
-        get: operations["workspace-get-conversation-issue"];
+        get: operations["workspace-get-conversation-item"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3377,6 +3496,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/devices/{id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["workspace-set-device-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/devices/{id}/harnesses/{harness}": {
         parameters: {
             query?: never;
@@ -3675,7 +3811,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues": {
+    "/api/workspaces/{workspace_id}/item-definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改工作区条目定义与导航菜单的名称、路径和图标 */
+        put: operations["update-item-definition"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/items": {
         parameters: {
             query?: never;
             header?: never;
@@ -3684,22 +3837,22 @@ export interface paths {
         };
         /**
          * 分页读取条目
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-list-issues"];
+        get: operations["workspace-list-items"];
         put?: never;
         /**
          * 创建条目。获用户指定的运行仅可创建并绑定当前会话
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        post: operations["workspace-create-issue"];
+        post: operations["workspace-create-item"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}": {
+    "/api/workspaces/{workspace_id}/items/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3708,22 +3861,22 @@ export interface paths {
         };
         /**
          * 读取条目及当前正文
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-get-issue"];
+        get: operations["workspace-get-item"];
         put?: never;
         post?: never;
         /**
          * 归档条目，清理绑定会话
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        delete: operations["workspace-delete-issue"];
+        delete: operations["workspace-delete-item"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/body": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/body": {
         parameters: {
             query?: never;
             header?: never;
@@ -3738,12 +3891,32 @@ export interface paths {
         head?: never;
         /**
          * 基于当前正文版本修改正文
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        patch: operations["workspace-edit-issue-body"];
+        patch: operations["workspace-edit-item-body"];
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/close": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 设置分类，空字符串表示移出分类
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
+         */
+        put: operations["workspace-set-item-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/items/{item_id}/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -3754,16 +3927,16 @@ export interface paths {
         put?: never;
         /**
          * 关闭条目
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        post: operations["workspace-close-issue"];
+        post: operations["workspace-close-item"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/comments": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/comments": {
         parameters: {
             query?: never;
             header?: never;
@@ -3774,7 +3947,7 @@ export interface paths {
         put?: never;
         /**
          * 发布条目评论并可在绑定对话中调用智能体
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         post: operations["workspace-create-item-comment"];
         delete?: never;
@@ -3783,7 +3956,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/conversation": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/conversation": {
         parameters: {
             query?: never;
             header?: never;
@@ -3793,9 +3966,9 @@ export interface paths {
         get?: never;
         /**
          * Bind a conversation and item once
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        put: operations["workspace-bind-issue-conversation"];
+        put: operations["workspace-bind-item-conversation"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3803,7 +3976,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/followers": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/followers": {
         parameters: {
             query?: never;
             header?: never;
@@ -3812,7 +3985,7 @@ export interface paths {
         };
         /**
          * 读取条目的创建人和关注人
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         get: operations["workspace-list-item-followers"];
         put?: never;
@@ -3823,7 +3996,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/followers/{user_id}": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/followers/{user_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3833,13 +4006,13 @@ export interface paths {
         get?: never;
         /**
          * 添加关注人或更新通知范围
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         put: operations["workspace-set-item-follower"];
         post?: never;
         /**
          * 取消条目关注
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         delete: operations["workspace-remove-item-follower"];
         options?: never;
@@ -3847,7 +4020,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/inbox/read": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/inbox/read": {
         parameters: {
             query?: never;
             header?: never;
@@ -3857,7 +4030,7 @@ export interface paths {
         get?: never;
         /**
          * 标记已查看的条目动态
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         put: operations["workspace-read-item-inbox"];
         post?: never;
@@ -3867,7 +4040,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/messages": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -3876,9 +4049,9 @@ export interface paths {
         };
         /**
          * 读取最近会话消息 ID 和简短预览
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-list-issue-source-messages"];
+        get: operations["workspace-list-item-source-messages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3887,7 +4060,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/relations": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/relations": {
         parameters: {
             query?: never;
             header?: never;
@@ -3896,7 +4069,7 @@ export interface paths {
         };
         /**
          * 列出可见的关联条目
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         get: operations["workspace-list-item-relations"];
         put?: never;
@@ -3907,7 +4080,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/relations/{related_id}": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/relations/{related_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3917,13 +4090,13 @@ export interface paths {
         get?: never;
         /**
          * 关联两个条目
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         put: operations["workspace-link-item"];
         post?: never;
         /**
          * 解除两个条目的关联
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         delete: operations["workspace-unlink-item"];
         options?: never;
@@ -3931,7 +4104,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/reopen": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/reopen": {
         parameters: {
             query?: never;
             header?: never;
@@ -3942,16 +4115,16 @@ export interface paths {
         put?: never;
         /**
          * 重开条目
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        post: operations["workspace-reopen-issue"];
+        post: operations["workspace-reopen-item"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/tags": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -3961,7 +4134,7 @@ export interface paths {
         get?: never;
         /**
          * 按名称复用或创建标签并添加到条目
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         put: operations["workspace-add-item-tag"];
         post?: never;
@@ -3971,7 +4144,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/tags/{tag_id}": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/tags/{tag_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3983,7 +4156,7 @@ export interface paths {
         post?: never;
         /**
          * 从条目移除标签
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         delete: operations["workspace-remove-item-tag"];
         options?: never;
@@ -3991,7 +4164,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/updates": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/updates": {
         parameters: {
             query?: never;
             header?: never;
@@ -4000,22 +4173,22 @@ export interface paths {
         };
         /**
          * 分页读取条目动态
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-list-issue-updates"];
+        get: operations["workspace-list-item-updates"];
         put?: never;
         /**
          * 发布条目更新并引用原消息
-         * @description 仅绑定会话的协调 Agent 可调用。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 仅绑定会话的协调 Agent 可调用。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        post: operations["workspace-publish-issue-update"];
+        post: operations["workspace-publish-item-update"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/updates/{update_id}": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/updates/{update_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4024,9 +4197,9 @@ export interface paths {
         };
         /**
          * 读取指定条目动态
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-get-issue-update"];
+        get: operations["workspace-get-item-update"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4034,12 +4207,12 @@ export interface paths {
         head?: never;
         /**
          * 修改原条目更新
-         * @description 仅绑定会话的协调 Agent 可调用。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 仅绑定会话的协调 Agent 可调用。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        patch: operations["workspace-edit-issue-update"];
+        patch: operations["workspace-edit-item-update"];
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/versions": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/versions": {
         parameters: {
             query?: never;
             header?: never;
@@ -4048,9 +4221,9 @@ export interface paths {
         };
         /**
          * 分页读取条目正文历史
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-list-issue-versions"];
+        get: operations["workspace-list-item-versions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4059,7 +4232,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/{issue_id}/versions/{version}": {
+    "/api/workspaces/{workspace_id}/items/{item_id}/versions/{version}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4068,9 +4241,9 @@ export interface paths {
         };
         /**
          * 读取指定条目正文版本
-         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 设备协作请求须携带已验证执行来源，仅顶层可创建直接子对话；parent_agent_id 由来源确定。 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-get-issue-version"];
+        get: operations["workspace-get-item-version"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4079,7 +4252,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/filter-people": {
+    "/api/workspaces/{workspace_id}/items/filter-people": {
         parameters: {
             query?: never;
             header?: never;
@@ -4088,9 +4261,9 @@ export interface paths {
         };
         /**
          * 列出当前工作区成员的 ID 和显示名称
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
-        get: operations["workspace-issue-filter-people"];
+        get: operations["workspace-item-filter-people"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4099,7 +4272,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/inbox": {
+    "/api/workspaces/{workspace_id}/items/inbox": {
         parameters: {
             query?: never;
             header?: never;
@@ -4108,7 +4281,7 @@ export interface paths {
         };
         /**
          * 读取我关注的条目动态
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         get: operations["workspace-list-item-inbox"];
         put?: never;
@@ -4119,7 +4292,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspaces/{workspace_id}/issues/tags": {
+    "/api/workspaces/{workspace_id}/items/tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -4128,27 +4301,10 @@ export interface paths {
         };
         /**
          * 列出当前工作区可复用的条目标签
-         * @description 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。
+         * @description 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。
          */
         get: operations["workspace-list-item-tags"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/workspaces/{workspace_id}/item-definition": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** 修改工作区条目定义与导航菜单的名称、路径和图标 */
-        put: operations["update-item-definition"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4251,6 +4407,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/pages/{name}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置分类，空字符串表示移出分类 */
+        put: operations["workspace-set-page-category"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/pages/{name}/publish": {
         parameters: {
             query?: never;
@@ -4338,6 +4511,41 @@ export interface paths {
          */
         post: operations["workspace-render-jsx"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/routers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出模块和分类路由 */
+        get: operations["list-routes"];
+        /** 按模块和分类保存路由 */
+        put: operations["update-routes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/routers/{module}/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除空分类 */
+        delete: operations["delete-category"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4506,6 +4714,7 @@ export interface components {
             assets: components["schemas"]["AssetRef"][] | null;
             /** @description One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB. */
             avatar?: string;
+            category?: string;
             /** Format: int64 */
             created_at: number;
             current_version_id: string;
@@ -4584,6 +4793,7 @@ export interface components {
             /** @enum {string} */
             access_role?: "owner" | "editor" | "user" | "viewer";
             attachment_id?: string;
+            category?: string;
             code?: string;
             conversation_id?: string;
             /** Format: int64 */
@@ -4661,7 +4871,7 @@ export interface components {
             attachments: components["schemas"]["Attachment"][];
             next_cursor: string | null;
         };
-        BindIssueConversation: {
+        BindItemConversation: {
             conversation_id?: string;
             create_conversation?: boolean;
         };
@@ -4694,9 +4904,9 @@ export interface components {
             created_by: string;
             id: string;
             /** Format: int64 */
-            issue_id?: number;
+            item_id?: number;
             /** @enum {string} */
-            issue_status?: "open" | "closed";
+            item_status?: "open" | "closed";
             /** @enum {string} */
             mode: "single" | "collaborative";
             parent_agent_id?: string;
@@ -4792,6 +5002,7 @@ export interface components {
             assets: components["schemas"]["AssetRef"][] | null;
             /** @description One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB. */
             avatar?: string;
+            category?: string;
             description: string;
             executors: components["schemas"]["AgentRuntime"][] | null;
             id?: string;
@@ -4801,6 +5012,7 @@ export interface components {
         };
         CreateAsset: {
             attachment_id?: string;
+            category?: string;
             conversation_id?: string;
             /** @enum {string} */
             kind: "file";
@@ -4836,6 +5048,7 @@ export interface components {
         };
         CreateDeviceRequest: {
             access?: components["schemas"]["AccessGrant"][];
+            category?: string;
             /** @description 设备名称，省略时注册后使用主机名 */
             name?: string;
         };
@@ -4845,16 +5058,17 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
-        CreateIssueRequest: {
-            body?: string;
-            conversation_id?: string;
-            title: string;
-        };
         CreateItemCommentRequest: {
             body: string;
             /** Format: uuid */
             id?: string;
             to_agent_ids?: string[] | null;
+        };
+        CreateItemRequest: {
+            body?: string;
+            category?: string;
+            conversation_id?: string;
+            title: string;
         };
         CreateServerExportRequest: {
             include_attachments: boolean;
@@ -4909,6 +5123,7 @@ export interface components {
             /** @enum {string} */
             access_role?: "owner" | "editor" | "user" | "viewer";
             capabilities: string[] | null;
+            category?: string;
             client_upgrade?: components["schemas"]["ClientUpgrade"];
             client_version?: string;
             /** Format: int64 */
@@ -5154,7 +5369,8 @@ export interface components {
             /** @enum {string} */
             role?: "admin" | "user";
         };
-        Issue: {
+        Item: {
+            category?: string;
             conversation_id?: string;
             /** Format: int64 */
             created_at: number;
@@ -5162,7 +5378,7 @@ export interface components {
             /** @enum {string} */
             execution?: "idle" | "pending" | "running" | "waiting" | "resolved";
             /** Format: int64 */
-            issue_id: number;
+            item_id: number;
             owner?: string;
             /** @enum {string} */
             status: "open" | "closed";
@@ -5174,94 +5390,11 @@ export interface components {
             version: number;
             workspace_id?: string;
         };
-        IssueBodyRequest: {
+        ItemBodyRequest: {
             /** Format: int64 */
             base_version: number;
             body: string;
             message_ids?: string[] | null;
-        };
-        IssueDetail: {
-            body: components["schemas"]["IssueVersion"];
-            issue: components["schemas"]["Issue"];
-        };
-        IssueFilterCondition: {
-            /** @enum {string} */
-            field: "created_by" | "follower" | "status" | "tag";
-            value: string;
-        };
-        IssuePage: {
-            items: components["schemas"]["Issue"][];
-            /** Format: int64 */
-            next_cursor?: number;
-        };
-        IssueUpdate: {
-            author_name?: string;
-            conversation_message_id?: string;
-            /** @enum {string} */
-            kind: "update" | "comment";
-            /** Format: int64 */
-            published_at: number;
-            published_by: string;
-            replies?: components["schemas"]["ItemCommentReply"][] | null;
-            /** Format: int64 */
-            seq: number;
-            sources: components["schemas"]["IssueUpdateSource"][];
-            summary: string;
-            update_id: string;
-            /** Format: int64 */
-            updated_at: number;
-            updated_by: string;
-            workspace_id?: string;
-        };
-        IssueUpdatePage: {
-            items: components["schemas"]["IssueUpdate"][];
-            /** Format: int64 */
-            next_cursor?: number;
-        };
-        IssueUpdateRequest: {
-            message_ids: string[] | null;
-            summary: string;
-        };
-        IssueUpdateSource: {
-            author_name?: string;
-            message_id: string;
-            preview?: string;
-        };
-        IssueVersion: {
-            author_agent_id?: string;
-            author_user_id?: string;
-            body: string;
-            /** Format: int64 */
-            created_at: number;
-            message_ids: string[];
-            /** Format: int64 */
-            version: number;
-            workspace_id?: string;
-        };
-        IssueVersionPage: {
-            items: components["schemas"]["IssueVersionSummary"][];
-            /** Format: int64 */
-            next_cursor?: number;
-        };
-        IssueVersionSummary: {
-            author_agent_id?: string;
-            author_user_id?: string;
-            /** Format: int64 */
-            created_at: number;
-            /** Format: int64 */
-            version: number;
-        };
-        IssueViewConfig: {
-            created_by?: string;
-            filters?: components["schemas"]["IssueFilterCondition"][][];
-            follower?: string;
-            /** @enum {string} */
-            layout: "list" | "board";
-            match_any_person?: boolean;
-            /** @enum {string} */
-            scope?: "all" | "mine" | "participating";
-            /** @enum {string} */
-            status?: "all" | "open" | "closed";
         };
         ItemCommentReply: {
             agent_id: string;
@@ -5273,6 +5406,15 @@ export interface components {
             message_id?: string;
             /** @enum {string} */
             status: "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled";
+        };
+        ItemDetail: {
+            body: components["schemas"]["ItemVersion"];
+            item: components["schemas"]["Item"];
+        };
+        ItemFilterCondition: {
+            /** @enum {string} */
+            field: "created_by" | "follower" | "status" | "tag";
+            value: string;
         };
         ItemFollower: {
             /** @enum {string} */
@@ -5299,6 +5441,11 @@ export interface components {
             title: string;
             unread: boolean;
         };
+        ItemPage: {
+            items: components["schemas"]["Item"][];
+            /** Format: int64 */
+            next_cursor?: number;
+        };
         ItemPerson: {
             name: string;
             user_id: string;
@@ -5306,6 +5453,75 @@ export interface components {
         ItemTag: {
             id: string;
             name: string;
+        };
+        ItemUpdate: {
+            author_name?: string;
+            conversation_message_id?: string;
+            /** @enum {string} */
+            kind: "update" | "comment";
+            /** Format: int64 */
+            published_at: number;
+            published_by: string;
+            replies?: components["schemas"]["ItemCommentReply"][] | null;
+            /** Format: int64 */
+            seq: number;
+            sources: components["schemas"]["ItemUpdateSource"][];
+            summary: string;
+            update_id: string;
+            /** Format: int64 */
+            updated_at: number;
+            updated_by: string;
+            workspace_id?: string;
+        };
+        ItemUpdatePage: {
+            items: components["schemas"]["ItemUpdate"][];
+            /** Format: int64 */
+            next_cursor?: number;
+        };
+        ItemUpdateRequest: {
+            message_ids: string[] | null;
+            summary: string;
+        };
+        ItemUpdateSource: {
+            author_name?: string;
+            message_id: string;
+            preview?: string;
+        };
+        ItemVersion: {
+            author_agent_id?: string;
+            author_user_id?: string;
+            body: string;
+            /** Format: int64 */
+            created_at: number;
+            message_ids: string[];
+            /** Format: int64 */
+            version: number;
+            workspace_id?: string;
+        };
+        ItemVersionPage: {
+            items: components["schemas"]["ItemVersionSummary"][];
+            /** Format: int64 */
+            next_cursor?: number;
+        };
+        ItemVersionSummary: {
+            author_agent_id?: string;
+            author_user_id?: string;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            version: number;
+        };
+        ItemViewConfig: {
+            created_by?: string;
+            filters?: components["schemas"]["ItemFilterCondition"][][];
+            follower?: string;
+            /** @enum {string} */
+            layout: "list" | "board";
+            match_any_person?: boolean;
+            /** @enum {string} */
+            scope?: "all" | "mine" | "participating";
+            /** @enum {string} */
+            status?: "all" | "open" | "closed";
         };
         Message: {
             agent_errors?: {
@@ -5391,6 +5607,7 @@ export interface components {
         Page: {
             /** @enum {string} */
             access_role?: "owner" | "editor" | "user" | "viewer";
+            category?: string;
             conversation_id?: string;
             /** Format: int64 */
             created_at: number;
@@ -5419,6 +5636,7 @@ export interface components {
             assets?: components["schemas"]["AssetRef"][] | null;
             /** Format: int64 */
             base_version: number;
+            category?: string;
             name: string;
             publish: boolean;
             source: string;
@@ -5573,6 +5791,24 @@ export interface components {
         ResourceAccess: {
             access: components["schemas"]["AccessGrant"][];
         };
+        Route: {
+            aliases?: string[] | null;
+            category?: string;
+            icon?: string;
+            /** @enum {string} */
+            module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+            name?: string;
+            path?: string;
+            supports_category: boolean;
+        };
+        RouteDefinition: {
+            category?: string;
+            icon?: string;
+            /** @enum {string} */
+            module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+            name?: string;
+            path?: string;
+        };
         Run: {
             agent_id: string;
             agent_version_id: string;
@@ -5673,10 +5909,11 @@ export interface components {
             name: string;
         };
         SaveView: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            category?: string;
+            config: components["schemas"]["ItemViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key?: string;
             /** @enum {string} */
-            kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+            kind: "item" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
             name?: string;
             public?: boolean;
         };
@@ -5745,6 +5982,9 @@ export interface components {
             supported: boolean;
             upgrades: components["schemas"]["ServerUpgrade"][];
         };
+        SetCategory: {
+            category: string;
+        };
         SetCoordinationPlanRequest: {
             markdown: string;
         };
@@ -5773,8 +6013,11 @@ export interface components {
             item_name: string;
             navigation?: components["schemas"]["NavigationAlias"][];
         };
+        UpdateRoutes: {
+            routes: components["schemas"]["RouteDefinition"][];
+        };
         UpdateViewFilters: {
-            filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][] | components["schemas"]["DecisionFilterCondition"][][];
+            filters: components["schemas"]["ItemFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][] | components["schemas"]["DecisionFilterCondition"][][];
         };
         User: {
             /** Format: int64 */
@@ -5796,10 +6039,11 @@ export interface components {
             user: components["schemas"]["User"];
         };
         View: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            category?: string;
+            config: components["schemas"]["ItemViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key: string;
             /** @enum {string} */
-            kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+            kind: "item" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
             name: string;
             owner: string;
             public: boolean;
@@ -5814,6 +6058,7 @@ export interface components {
             navigation?: components["schemas"]["NavigationAlias"][] | null;
             /** @enum {string} */
             role: "admin" | "user";
+            routes?: components["schemas"]["Route"][] | null;
             workspace_id: string;
         };
         WorkspaceMemberRequest: {
@@ -5845,6 +6090,8 @@ export interface operations {
     "list-agents": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 智能体条件组的 JSON 数组，支持 user_id、access（private、shared、namespace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
                 filters?: string;
             };
@@ -6327,6 +6574,87 @@ export interface operations {
             };
         };
     };
+    "set-agent-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "recent-agent-runs": {
         parameters: {
             query?: never;
@@ -6668,6 +6996,8 @@ export interface operations {
     "list-assets": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 资产筛选条件组的 JSON 数组，支持 kind、owner、access（private、shared、namespace、conversation）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
@@ -7076,6 +7406,87 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "set-asset-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
             };
         };
         responses: {
@@ -8137,6 +8548,7 @@ export interface operations {
                 "multipart/form-data": {
                     /** @description 共享授权数组的 JSON 字符串，仅在创建时提供 */
                     access?: string;
+                    category?: string;
                     code?: string;
                     description?: string;
                     /** Format: binary */
@@ -10263,7 +10675,7 @@ export interface operations {
             };
         };
     };
-    "get-conversation-issue": {
+    "get-conversation-item": {
         parameters: {
             query?: never;
             header?: {
@@ -10291,7 +10703,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -12446,6 +12858,8 @@ export interface operations {
     "list-devices": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 设备筛选条件组的 JSON 数组，支持 status、user_id 和 access（private、shared、namespace）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
@@ -12854,6 +13268,87 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "set-device-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
             };
         };
         responses: {
@@ -14590,11 +15085,13 @@ export interface operations {
             };
         };
     };
-    "list-issues": {
+    "list-items": {
         parameters: {
             query?: {
                 /** @description 上一页的 next_cursor */
                 before?: number;
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 创建人的账号 ID */
                 created_by?: string;
                 /** @description 条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可 */
@@ -14627,7 +15124,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssuePage"];
+                    "application/json": components["schemas"]["ItemPage"];
                 };
             };
             /** @description Bad Request */
@@ -14686,7 +15183,7 @@ export interface operations {
             };
         };
     };
-    "create-issue": {
+    "create-item": {
         parameters: {
             query?: never;
             header?: {
@@ -14706,7 +15203,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateIssueRequest"];
+                "application/json": components["schemas"]["CreateItemRequest"];
             };
         };
         responses: {
@@ -14716,7 +15213,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -14775,7 +15272,7 @@ export interface operations {
             };
         };
     };
-    "get-issue": {
+    "get-item": {
         parameters: {
             query?: never;
             header?: {
@@ -14791,7 +15288,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -14803,7 +15300,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -14862,7 +15359,7 @@ export interface operations {
             };
         };
     };
-    "delete-issue": {
+    "delete-item": {
         parameters: {
             query?: {
                 /** @description 删除会话及执行子会话 */
@@ -14873,7 +15370,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -14942,7 +15439,7 @@ export interface operations {
             };
         };
     };
-    "edit-issue-body": {
+    "edit-item-body": {
         parameters: {
             query?: never;
             header?: {
@@ -14958,13 +15455,13 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueBodyRequest"];
+                "application/json": components["schemas"]["ItemBodyRequest"];
             };
         };
         responses: {
@@ -14974,7 +15471,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueVersion"];
+                    "application/json": components["schemas"]["ItemVersion"];
                 };
             };
             /** @description Bad Request */
@@ -15033,7 +15530,7 @@ export interface operations {
             };
         };
     };
-    "close-issue": {
+    "set-item-category": {
         parameters: {
             query?: never;
             header?: {
@@ -15041,7 +15538,88 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "close-item": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15053,7 +15631,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -15120,7 +15698,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15136,7 +15714,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -15195,7 +15773,7 @@ export interface operations {
             };
         };
     };
-    "bind-issue-conversation": {
+    "bind-item-conversation": {
         parameters: {
             query?: never;
             header?: {
@@ -15203,13 +15781,13 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BindIssueConversation"];
+                "application/json": components["schemas"]["BindItemConversation"];
             };
         };
         responses: {
@@ -15219,7 +15797,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -15286,7 +15864,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15365,7 +15943,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 user_id: string;
             };
             cookie?: never;
@@ -15447,7 +16025,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 user_id: string;
             };
             cookie?: never;
@@ -15525,7 +16103,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15598,7 +16176,7 @@ export interface operations {
             };
         };
     };
-    "list-issue-source-messages": {
+    "list-item-source-messages": {
         parameters: {
             query?: never;
             header?: {
@@ -15614,7 +16192,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15626,7 +16204,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdateSource"][];
+                    "application/json": components["schemas"]["ItemUpdateSource"][];
                 };
             };
             /** @description Bad Request */
@@ -15693,7 +16271,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15705,7 +16283,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Issue"][];
+                    "application/json": components["schemas"]["Item"][];
                 };
             };
             /** @description Bad Request */
@@ -15772,7 +16350,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 related_id: string;
             };
             cookie?: never;
@@ -15850,7 +16428,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 related_id: string;
             };
             cookie?: never;
@@ -15920,7 +16498,7 @@ export interface operations {
             };
         };
     };
-    "reopen-issue": {
+    "reopen-item": {
         parameters: {
             query?: never;
             header?: {
@@ -15928,7 +16506,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -15940,7 +16518,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -16007,7 +16585,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -16090,7 +16668,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 tag_id: string;
             };
             cookie?: never;
@@ -16160,7 +16738,7 @@ export interface operations {
             };
         };
     };
-    "list-issue-updates": {
+    "list-item-updates": {
         parameters: {
             query?: {
                 /** @description 上一页的 next_cursor */
@@ -16179,7 +16757,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -16191,7 +16769,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdatePage"];
+                    "application/json": components["schemas"]["ItemUpdatePage"];
                 };
             };
             /** @description Bad Request */
@@ -16250,7 +16828,7 @@ export interface operations {
             };
         };
     };
-    "publish-issue-update": {
+    "publish-item-update": {
         parameters: {
             query?: never;
             header?: {
@@ -16264,13 +16842,13 @@ export interface operations {
                 "X-Agentuse-Session"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueUpdateRequest"];
+                "application/json": components["schemas"]["ItemUpdateRequest"];
             };
         };
         responses: {
@@ -16280,7 +16858,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -16339,7 +16917,7 @@ export interface operations {
             };
         };
     };
-    "get-issue-update": {
+    "get-item-update": {
         parameters: {
             query?: never;
             header?: {
@@ -16355,7 +16933,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 update_id: string;
             };
             cookie?: never;
@@ -16368,7 +16946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -16427,7 +17005,7 @@ export interface operations {
             };
         };
     };
-    "edit-issue-update": {
+    "edit-item-update": {
         parameters: {
             query?: never;
             header?: {
@@ -16441,14 +17019,14 @@ export interface operations {
                 "X-Agentuse-Session"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 update_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueUpdateRequest"];
+                "application/json": components["schemas"]["ItemUpdateRequest"];
             };
         };
         responses: {
@@ -16458,7 +17036,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -16517,7 +17095,7 @@ export interface operations {
             };
         };
     };
-    "list-issue-versions": {
+    "list-item-versions": {
         parameters: {
             query?: {
                 /** @description 上一页的 next_cursor */
@@ -16536,7 +17114,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
             };
             cookie?: never;
         };
@@ -16548,7 +17126,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueVersionPage"];
+                    "application/json": components["schemas"]["ItemVersionPage"];
                 };
             };
             /** @description Bad Request */
@@ -16607,7 +17185,7 @@ export interface operations {
             };
         };
     };
-    "get-issue-version": {
+    "get-item-version": {
         parameters: {
             query?: never;
             header?: {
@@ -16623,7 +17201,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 version: string;
             };
             cookie?: never;
@@ -16636,7 +17214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueVersion"];
+                    "application/json": components["schemas"]["ItemVersion"];
                 };
             };
             /** @description Bad Request */
@@ -16695,7 +17273,7 @@ export interface operations {
             };
         };
     };
-    "issue-filter-people": {
+    "item-filter-people": {
         parameters: {
             query?: never;
             header?: {
@@ -17335,6 +17913,8 @@ export interface operations {
     "list-pages": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 按创建人 owner、共享范围 access、发布状态 status 分组筛选，组内全部满足，组间满足任一组 */
                 filters?: string;
             };
@@ -17761,6 +18341,87 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "set-page-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -19079,10 +19740,12 @@ export interface operations {
     "list-views": {
         parameters: {
             query: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
+                kind: "item" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
             };
             header?: {
                 /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
@@ -19569,6 +20232,8 @@ export interface operations {
     "workspace-list-agents": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 智能体条件组的 JSON 数组，支持 user_id、access（private、shared、namespace）和 harness。组内全部满足，组间满足任一组即可。执行器只在调用者有权读取配置时匹配 */
                 filters?: string;
             };
@@ -20059,6 +20724,88 @@ export interface operations {
             };
         };
     };
+    "workspace-set-agent-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "workspace-recent-agent-runs": {
         parameters: {
             query?: never;
@@ -20404,6 +21151,8 @@ export interface operations {
     "workspace-list-assets": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 资产筛选条件组的 JSON 数组，支持 kind、owner、access（private、shared、namespace、conversation）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
@@ -20820,6 +21569,88 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-set-asset-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
             };
         };
         responses: {
@@ -21893,6 +22724,7 @@ export interface operations {
                 "multipart/form-data": {
                     /** @description 共享授权数组的 JSON 字符串，仅在创建时提供 */
                     access?: string;
+                    category?: string;
                     code?: string;
                     description?: string;
                     /** Format: binary */
@@ -23828,7 +24660,7 @@ export interface operations {
             };
         };
     };
-    "workspace-get-conversation-issue": {
+    "workspace-get-conversation-item": {
         parameters: {
             query?: never;
             header?: {
@@ -23857,7 +24689,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -26039,6 +26871,8 @@ export interface operations {
     "workspace-list-devices": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 设备筛选条件组的 JSON 数组，支持 status、user_id 和 access（private、shared、namespace）。组内全部满足，组间满足任一组。 */
                 filters?: string;
             };
@@ -26455,6 +27289,88 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ResourceAccess"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-set-device-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
             };
         };
         responses: {
@@ -28134,11 +29050,96 @@ export interface operations {
             };
         };
     };
-    "workspace-list-issues": {
+    "update-item-definition": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateItemDefinitionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-list-items": {
         parameters: {
             query?: {
                 /** @description 上一页的 next_cursor */
                 before?: number;
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 创建人的账号 ID */
                 created_by?: string;
                 /** @description 条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可 */
@@ -28173,7 +29174,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssuePage"];
+                    "application/json": components["schemas"]["ItemPage"];
                 };
             };
             /** @description Bad Request */
@@ -28232,7 +29233,7 @@ export interface operations {
             };
         };
     };
-    "workspace-create-issue": {
+    "workspace-create-item": {
         parameters: {
             query?: never;
             header?: {
@@ -28254,7 +29255,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateIssueRequest"];
+                "application/json": components["schemas"]["CreateItemRequest"];
             };
         };
         responses: {
@@ -28264,7 +29265,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -28323,7 +29324,7 @@ export interface operations {
             };
         };
     };
-    "workspace-get-issue": {
+    "workspace-get-item": {
         parameters: {
             query?: never;
             header?: {
@@ -28339,7 +29340,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -28352,7 +29353,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -28411,7 +29412,7 @@ export interface operations {
             };
         };
     };
-    "workspace-delete-issue": {
+    "workspace-delete-item": {
         parameters: {
             query?: {
                 /** @description 删除会话及执行子会话 */
@@ -28422,7 +29423,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -28492,7 +29493,7 @@ export interface operations {
             };
         };
     };
-    "workspace-edit-issue-body": {
+    "workspace-edit-item-body": {
         parameters: {
             query?: never;
             header?: {
@@ -28508,14 +29509,14 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueBodyRequest"];
+                "application/json": components["schemas"]["ItemBodyRequest"];
             };
         };
         responses: {
@@ -28525,7 +29526,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueVersion"];
+                    "application/json": components["schemas"]["ItemVersion"];
                 };
             };
             /** @description Bad Request */
@@ -28584,7 +29585,7 @@ export interface operations {
             };
         };
     };
-    "workspace-close-issue": {
+    "workspace-set-item-category": {
         parameters: {
             query?: never;
             header?: {
@@ -28592,7 +29593,89 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-close-item": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -28605,7 +29688,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -28672,7 +29755,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -28689,7 +29772,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -28748,7 +29831,7 @@ export interface operations {
             };
         };
     };
-    "workspace-bind-issue-conversation": {
+    "workspace-bind-item-conversation": {
         parameters: {
             query?: never;
             header?: {
@@ -28756,14 +29839,14 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BindIssueConversation"];
+                "application/json": components["schemas"]["BindItemConversation"];
             };
         };
         responses: {
@@ -28773,7 +29856,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -28840,7 +29923,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -28920,7 +30003,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 user_id: string;
                 workspace_id: string;
             };
@@ -29003,7 +30086,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 user_id: string;
                 workspace_id: string;
             };
@@ -29082,7 +30165,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -29156,7 +30239,7 @@ export interface operations {
             };
         };
     };
-    "workspace-list-issue-source-messages": {
+    "workspace-list-item-source-messages": {
         parameters: {
             query?: never;
             header?: {
@@ -29172,7 +30255,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -29185,7 +30268,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdateSource"][];
+                    "application/json": components["schemas"]["ItemUpdateSource"][];
                 };
             };
             /** @description Bad Request */
@@ -29252,7 +30335,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -29265,7 +30348,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Issue"][];
+                    "application/json": components["schemas"]["Item"][];
                 };
             };
             /** @description Bad Request */
@@ -29332,7 +30415,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 related_id: string;
                 workspace_id: string;
             };
@@ -29411,7 +30494,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 related_id: string;
                 workspace_id: string;
             };
@@ -29482,7 +30565,7 @@ export interface operations {
             };
         };
     };
-    "workspace-reopen-issue": {
+    "workspace-reopen-item": {
         parameters: {
             query?: never;
             header?: {
@@ -29490,7 +30573,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -29503,7 +30586,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueDetail"];
+                    "application/json": components["schemas"]["ItemDetail"];
                 };
             };
             /** @description Bad Request */
@@ -29570,7 +30653,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -29654,7 +30737,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 tag_id: string;
                 workspace_id: string;
             };
@@ -29725,7 +30808,7 @@ export interface operations {
             };
         };
     };
-    "workspace-list-issue-updates": {
+    "workspace-list-item-updates": {
         parameters: {
             query?: {
                 /** @description 上一页的 next_cursor */
@@ -29744,7 +30827,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -29757,7 +30840,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdatePage"];
+                    "application/json": components["schemas"]["ItemUpdatePage"];
                 };
             };
             /** @description Bad Request */
@@ -29816,7 +30899,7 @@ export interface operations {
             };
         };
     };
-    "workspace-publish-issue-update": {
+    "workspace-publish-item-update": {
         parameters: {
             query?: never;
             header?: {
@@ -29830,14 +30913,14 @@ export interface operations {
                 "X-Agentuse-Session"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueUpdateRequest"];
+                "application/json": components["schemas"]["ItemUpdateRequest"];
             };
         };
         responses: {
@@ -29847,7 +30930,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -29906,7 +30989,7 @@ export interface operations {
             };
         };
     };
-    "workspace-get-issue-update": {
+    "workspace-get-item-update": {
         parameters: {
             query?: never;
             header?: {
@@ -29922,7 +31005,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 update_id: string;
                 workspace_id: string;
             };
@@ -29936,7 +31019,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -29995,7 +31078,7 @@ export interface operations {
             };
         };
     };
-    "workspace-edit-issue-update": {
+    "workspace-edit-item-update": {
         parameters: {
             query?: never;
             header?: {
@@ -30009,7 +31092,7 @@ export interface operations {
                 "X-Agentuse-Session"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 update_id: string;
                 workspace_id: string;
             };
@@ -30017,7 +31100,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssueUpdateRequest"];
+                "application/json": components["schemas"]["ItemUpdateRequest"];
             };
         };
         responses: {
@@ -30027,7 +31110,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueUpdate"];
+                    "application/json": components["schemas"]["ItemUpdate"];
                 };
             };
             /** @description Bad Request */
@@ -30086,7 +31169,7 @@ export interface operations {
             };
         };
     };
-    "workspace-list-issue-versions": {
+    "workspace-list-item-versions": {
         parameters: {
             query?: {
                 /** @description 上一页的 next_cursor */
@@ -30105,7 +31188,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 workspace_id: string;
             };
             cookie?: never;
@@ -30118,7 +31201,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueVersionPage"];
+                    "application/json": components["schemas"]["ItemVersionPage"];
                 };
             };
             /** @description Bad Request */
@@ -30177,7 +31260,7 @@ export interface operations {
             };
         };
     };
-    "workspace-get-issue-version": {
+    "workspace-get-item-version": {
         parameters: {
             query?: never;
             header?: {
@@ -30193,7 +31276,7 @@ export interface operations {
                 "X-Agentuse-User"?: string;
             };
             path: {
-                issue_id: string;
+                item_id: string;
                 version: string;
                 workspace_id: string;
             };
@@ -30207,7 +31290,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IssueVersion"];
+                    "application/json": components["schemas"]["ItemVersion"];
                 };
             };
             /** @description Bad Request */
@@ -30266,7 +31349,7 @@ export interface operations {
             };
         };
     };
-    "workspace-issue-filter-people": {
+    "workspace-item-filter-people": {
         parameters: {
             query?: never;
             header?: {
@@ -30445,89 +31528,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemTag"][];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    "update-item-definition": {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
-                "X-Agentuse-User"?: string;
-            };
-            path: {
-                workspace_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateItemDefinitionRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Workspace"];
                 };
             };
             /** @description Bad Request */
@@ -30828,6 +31828,8 @@ export interface operations {
     "workspace-list-pages": {
         parameters: {
             query?: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 按创建人 owner、共享范围 access、发布状态 status 分组筛选，组内全部满足，组间满足任一组 */
                 filters?: string;
             };
@@ -31262,6 +32264,88 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-set-page-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategory"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -31856,6 +32940,247 @@ export interface operations {
             };
         };
     };
+    "list-routes": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Route"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "update-routes": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRoutes"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Route"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-category": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。 */
+                "X-Agentuse-User"?: string;
+            };
+            path: {
+                category: string;
+                module: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     "workspace-list-users": {
         parameters: {
             query?: never;
@@ -32272,10 +33597,12 @@ export interface operations {
     "workspace-list-views": {
         parameters: {
             query: {
+                /** @description 注册的分类标识 */
+                category?: string;
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
+                kind: "item" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
             };
             header?: {
                 /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */

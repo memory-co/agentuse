@@ -21,15 +21,15 @@ func TestItemTagsAndWorkspaceFilters(t *testing.T) {
 
 	create := func(client *sdk.Client, title string) int64 {
 		t.Helper()
-		data, err := client.CreateIssue(ctx, sdk.CreateIssueRequest{Title: title})
-		if err != nil || data.Issue.Tags == nil || len(data.Issue.Tags) != 0 {
+		data, err := client.CreateItem(ctx, sdk.CreateItemRequest{Title: title})
+		if err != nil || data.Item.Tags == nil || len(data.Item.Tags) != 0 {
 			t.Fatal(data, err)
 		}
-		return data.Issue.ID
+		return data.Item.ID
 	}
 	first := create(admin, "First")
 	second := create(admin, "Second")
-	const path = "/api/workspaces/default/issue"
+	const path = "/api/workspaces/default/items"
 	tag, err := admin.AddItemTag(ctx, first, "  Frontend  ")
 	if err != nil || tag.Name != "Frontend" || !sdk.ValidItemTagID(tag.ID) {
 		t.Fatal(tag, err)
@@ -44,8 +44,8 @@ func TestItemTagsAndWorkspaceFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	detail, err := admin.GetIssue(ctx, first)
-	if err != nil || len(detail.Issue.Tags) != 2 || detail.Issue.Tags[0] != tag || detail.Issue.Tags[1] != priority {
+	detail, err := admin.GetItem(ctx, first)
+	if err != nil || len(detail.Item.Tags) != 2 || detail.Item.Tags[0] != tag || detail.Item.Tags[1] != priority {
 		t.Fatal(detail, err)
 	}
 	var tags []sdk.ItemTag
@@ -53,13 +53,13 @@ func TestItemTagsAndWorkspaceFilters(t *testing.T) {
 		t.Fatal(code, tags)
 	}
 
-	filter := func(client *sdk.Client, condition sdk.IssueFilterGroups, want ...int64) {
+	filter := func(client *sdk.Client, condition sdk.ItemFilterGroups, want ...int64) {
 		t.Helper()
 		raw, err := json.Marshal(condition)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var page sdk.IssuePage
+		var page sdk.ItemPage
 		if err = client.Request(ctx, "", "GET", path+"?filters="+url.QueryEscape(string(raw)), nil, &page); err != nil {
 			t.Fatal(err)
 		}
@@ -76,18 +76,18 @@ func TestItemTagsAndWorkspaceFilters(t *testing.T) {
 			}
 		}
 	}
-	hasTag := sdk.IssueFilterCondition{Field: "tag", Value: tag.ID}
-	hasPriority := sdk.IssueFilterCondition{Field: "tag", Value: priority.ID}
-	filter(admin, sdk.IssueFilterGroups{{hasTag}}, first, second)
-	filter(admin, sdk.IssueFilterGroups{{hasTag, hasPriority}}, first)
-	filter(admin, sdk.IssueFilterGroups{{hasTag, {Field: "status", Value: "closed"}}, {hasPriority}}, first)
-	filter(reader, sdk.IssueFilterGroups{{hasTag}}, first, second)
+	hasTag := sdk.ItemFilterCondition{Field: "tag", Value: tag.ID}
+	hasPriority := sdk.ItemFilterCondition{Field: "tag", Value: priority.ID}
+	filter(admin, sdk.ItemFilterGroups{{hasTag}}, first, second)
+	filter(admin, sdk.ItemFilterGroups{{hasTag, hasPriority}}, first)
+	filter(admin, sdk.ItemFilterGroups{{hasTag, {Field: "status", Value: "closed"}}, {hasPriority}}, first)
+	filter(reader, sdk.ItemFilterGroups{{hasTag}}, first, second)
 
 	// Workspace readers can see assignments. Following does not grant edits.
 	if err := admin.Request(ctx, "", "PUT", fmt.Sprintf("%s/%d/followers/%s", path, first, follower.ID), sdk.SetItemFollowerRequest{Level: sdk.ItemFollowUpdates}, nil); err != nil {
 		t.Fatal(err)
 	}
-	filter(reader, sdk.IssueFilterGroups{{hasTag}}, first, second)
+	filter(reader, sdk.ItemFilterGroups{{hasTag}}, first, second)
 	if _, err := reader.AddItemTag(ctx, first, "read only"); !sdk.IsStatus(err, http.StatusForbidden) {
 		t.Fatal(err)
 	}
@@ -112,11 +112,11 @@ func TestItemTagsAndWorkspaceFilters(t *testing.T) {
 	if err != nil || len(catalog) != 1 || catalog[0] != otherTag {
 		t.Fatal(catalog, err)
 	}
-	filter(admin, sdk.IssueFilterGroups{{{Field: "tag", Value: otherTag.ID}}})
+	filter(admin, sdk.ItemFilterGroups{{{Field: "tag", Value: otherTag.ID}}})
 	if err := admin.RemoveItemTag(ctx, first, tag.ID); err != nil {
 		t.Fatal(err)
 	}
-	filter(admin, sdk.IssueFilterGroups{{hasTag}}, second)
+	filter(admin, sdk.ItemFilterGroups{{hasTag}}, second)
 	catalog, err = admin.ListItemTags(ctx)
 	if err != nil || len(catalog) != 2 {
 		t.Fatal(catalog, err)

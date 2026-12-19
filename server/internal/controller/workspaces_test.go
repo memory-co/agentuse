@@ -71,15 +71,15 @@ func TestWorkspaceIsolation(t *testing.T) {
 		t.Fatal("non-default notification reached a default connection")
 	}
 
-	var issue agentuse.IssueDetail
-	if err = scoped.Request(ctx, "", "POST", "/api/issues", agentuse.CreateIssueRequest{Title: "Scoped issue"}, &issue); err != nil {
+	var item agentuse.ItemDetail
+	if err = scoped.Request(ctx, "", "POST", "/api/items", agentuse.CreateItemRequest{Title: "Scoped item"}, &item); err != nil {
 		t.Fatal(err)
 	}
-	issuePath := "/api/issues/" + strconv.FormatInt(issue.Issue.ID, 10)
-	if err = scoped.Request(ctx, "", "GET", issuePath, nil, &issue); err != nil || issue.Issue.WorkspaceID != team.ID {
-		t.Fatal(issue, err)
+	itemPath := "/api/items/" + strconv.FormatInt(item.Item.ID, 10)
+	if err = scoped.Request(ctx, "", "GET", itemPath, nil, &item); err != nil || item.Item.WorkspaceID != team.ID {
+		t.Fatal(item, err)
 	}
-	if err = sdk.Request(ctx, "", "GET", issuePath, nil, nil); !agentuse.IsStatus(err, 404) {
+	if err = sdk.Request(ctx, "", "GET", itemPath, nil, nil); !agentuse.IsStatus(err, 404) {
 		t.Fatal(err)
 	}
 
@@ -244,7 +244,7 @@ func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
 	if status := e.code(memberToken, "PUT", root+"/item-definition", req); status != 403 {
 		t.Fatal(status)
 	}
-	for _, bad := range []string{"assets", "members", "settings", "issues", "item-definition", "bad/path", "BadCode", "bad-"} {
+	for _, bad := range []string{"assets", "members", "settings", "items", "item-definition", "bad/path", "BadCode", "bad-"} {
 		if status := e.code(token, "PUT", root+"/item-definition", agentuse.UpdateItemDefinitionRequest{ItemCode: bad, ItemName: req.ItemName}); status != 400 {
 			t.Fatal(bad, status)
 		}
@@ -267,12 +267,12 @@ func TestWorkspaceItemDefinitionAndRoutes(t *testing.T) {
 		list[1].ItemCode != req.ItemCode || list[1].ItemIcon != req.ItemIcon {
 		t.Fatal(err, list)
 	}
-	var created agentuse.IssueDetail
-	if status := e.req(token, "POST", root+"/requirement", agentuse.CreateIssueRequest{Title: "Product design"}, &created).StatusCode; status != 201 {
+	var created agentuse.ItemDetail
+	if status := e.req(token, "POST", root+"/requirement", agentuse.CreateItemRequest{Title: "Product design"}, &created).StatusCode; status != 201 {
 		t.Fatal(status)
 	}
-	id := strconv.FormatInt(created.Issue.ID, 10)
-	for _, prefix := range []string{root + "/requirement", root + "/issues"} {
+	id := strconv.FormatInt(created.Item.ID, 10)
+	for _, prefix := range []string{root + "/requirement", root + "/items"} {
 		if status := e.code(token, "GET", prefix+"/"+id, nil); status != 200 {
 			t.Fatal(prefix, status)
 		}
@@ -311,7 +311,7 @@ func TestWorkspaceNavigationAliases(t *testing.T) {
 		t.Fatal(status)
 	}
 	for _, bad := range [][]agentuse.NavigationAlias{
-		{{ID: "settings"}}, {{ID: "issues"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
+		{{ID: "settings"}}, {{ID: "items"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
 		{{ID: "assets", Code: "issue"}}, {{ID: "assets", Code: "ticket"}}, {{ID: "assets", Code: "a/b"}},
 		{{ID: "agents", Icon: "not-an-icon"}}, {{ID: "agents", Name: "bad\nname"}},
 		{{ID: "models"}, {ID: "models"}}, {{ID: "pages", Code: "a"}, {ID: "assets", Code: "a"}},
@@ -347,14 +347,14 @@ func TestWorkspaceNavigationAliases(t *testing.T) {
 			t.Fatal(path)
 		}
 	}
-	if matches("/another/team") || matches("/default/ticket") || matches("/default/missing") {
+	if matches("/another/team") || !matches("/default/ticket") || matches("/default/missing") {
 		t.Fatal("unexpected route")
 	}
 	if status := e.code(admin, "GET", "/api/workspaces/default/team", nil); status != 404 {
 		t.Fatal("web alias leaked into API", status)
 	}
 	req.Navigation = &[]agentuse.NavigationAlias{}
-	if status := e.code(admin, "PUT", endpoint, req); status != 200 || matches("/default/team") || !matches("/default/task") {
+	if status := e.code(admin, "PUT", endpoint, req); status != 200 || !matches("/default/team") || !matches("/default/task") {
 		t.Fatal("reset", status)
 	}
 }

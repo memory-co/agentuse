@@ -12,6 +12,7 @@ The service documents use logical names. Database v2 prefixes each physical tabl
 | --- | --- | --- |
 | `cloudNativeControlPlane` | [云原生操作平面](cloudNativeControlPlane/readme.md) | [Cloud-native control plane](cloudNativeControlPlane/readme.en.md) |
 | `permissionService` | [资源权限](permissionService/readme.md) | [Resource permissions](permissionService/readme.en.md) |
+| `routerService` | [路由与分类](routerService/readme.md) | [Routes and categories](routerService/readme.en.md) |
 | `viewService` | [视图服务](viewService/readme.md) | [View service](viewService/readme.en.md) |
 | `conversationService` | [会话服务](conversationService/readme.md) | [Conversation service](conversationService/readme.en.md) |
 | `decisionService` | [决策服务](decisionService/readme.md) | [Decision service](decisionService/readme.en.md) |

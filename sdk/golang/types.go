@@ -42,6 +42,7 @@ type Harness struct {
 }
 
 type Agent struct {
+	Category         string `json:"category,omitempty" maxLength:"32"`
 	Avatar           string `json:"avatar,omitempty" doc:"One emoji or a JPEG thumbnail data URL, at most 128x128 pixels and 12 KiB."`
 	AccessInfo       `gorm:"-"`
 	WorkspaceID      string         `json:"workspace_id,omitempty"`
@@ -61,15 +62,17 @@ type Agent struct {
 }
 
 type CreateAgentRequest struct {
-	Access []AccessGrant `json:"access,omitempty" nullable:"false"`
-	ID     string        `json:"id,omitempty"`
+	Category string        `json:"category,omitempty" maxLength:"32"`
+	Access   []AccessGrant `json:"access,omitempty" nullable:"false"`
+	ID       string        `json:"id,omitempty"`
 
 	AgentConfig
 }
 
 type CreateDeviceRequest struct {
-	Access []AccessGrant `json:"access,omitempty" nullable:"false"`
-	Name   string        `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
+	Category string        `json:"category,omitempty" maxLength:"32"`
+	Access   []AccessGrant `json:"access,omitempty" nullable:"false"`
+	Name     string        `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
 }
 
 // DeviceMetrics is the latest Client sample. Missing measurements are unavailable.
@@ -98,6 +101,7 @@ type DeviceBytes struct {
 }
 
 type Device struct {
+	Category      string `json:"category,omitempty" maxLength:"32"`
 	AccessInfo    `gorm:"-"`
 	Metrics       *DeviceMetrics `json:"metrics,omitempty"`
 	SN            string         `json:"sn" doc:"Optional hardware serial number reported by the client."`
@@ -206,8 +210,8 @@ type Conversation struct {
 	ParentAgentID        string `json:"parent_agent_id,omitempty"`
 	Title                string `json:"title"`
 	Status               string `json:"status" enum:"idle,pending,running,waiting,resolved"`
-	IssueID              int64  `json:"issue_id,omitempty"`
-	IssueStatus          string `json:"issue_status,omitempty" enum:"open,closed"`
+	ItemID               int64  `json:"item_id,omitempty"`
+	ItemStatus           string `json:"item_status,omitempty" enum:"open,closed"`
 	CreatedAt            int64  `json:"created_at"`
 	UpdatedAt            int64  `json:"updated_at"`
 }

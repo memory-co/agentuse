@@ -27,7 +27,7 @@ func (s *Service) Tags(ctx context.Context) ([]sdk.ItemTag, error) {
 }
 
 // fillTags loads a page of authorized items in one query, keeping the list's pagination intact.
-func (s *Service) fillTags(ctx context.Context, items []sdk.Issue) error {
+func (s *Service) fillTags(ctx context.Context, items []sdk.Item) error {
 	if len(items) == 0 {
 		return nil
 	}

@@ -36,13 +36,13 @@ here in one step. Pass the title and body as literal arguments. Report the
 returned item number. If creation fails, explain the error instead of claiming
 success. Do not rebind or overwrite an existing item.
 `
-		if ss.IssueID != 0 {
-			instructions = fmt.Sprintf("This conversation is already linked to item #%d. Report this to the user without making any changes.", ss.IssueID)
+		if ss.ItemID != 0 {
+			instructions = fmt.Sprintf("This conversation is already linked to item #%d. Report this to the user without making any changes.", ss.ItemID)
 		}
-	} else if ss.IssueID != 0 {
+	} else if ss.ItemID != 0 {
 		isComment := false
-		if s.IssueLifecycle != nil {
-			isComment, err = s.IssueLifecycle.IsCommentDelivery(ctx, tx, ss.ID, p.MessageID, p.AgentID)
+		if s.ItemLifecycle != nil {
+			isComment, err = s.ItemLifecycle.IsCommentDelivery(ctx, tx, ss.ID, p.MessageID, p.AgentID)
 			if err != nil {
 				return out, err
 			}
@@ -53,13 +53,13 @@ Read the current goal and acceptance criteria with context item read before coor
 Use context item versions and read --version N to review confirmed earlier scope.
 Change the item body only when the user has confirmed a change to the goal, scope,
 constraints or acceptance criteria. Keep intermediate progress in this conversation.
-`, ss.IssueID)
+`, ss.ItemID)
 		if isComment {
 			instructions += `
 The user asked through an item comment. The completed conversation reply will
 appear automatically below that comment. Give the user the final answer in your
 conversation reply after any delegated work is reviewed. Do not publish a
-separate issue update to repeat the same answer.
+separate item update to repeat the same answer.
 `
 		} else {
 			instructions += `

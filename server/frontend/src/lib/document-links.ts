@@ -4,6 +4,7 @@ const docs = new URL('https://github.com/memory-co/agentuse/blob/main/docs/');
 const routes = new Map([
   ['platform/cloudNativeControlPlane/readme.md', '/settings/design/control-plane'],
   ['platform/permissionService/readme.md', '/settings/design/permission'],
+  ['platform/routerService/readme.md', '/settings/design/router'],
   ['platform/viewService/readme.md', '/settings/design/view'],
   ['platform/conversationService/readme.md', '/settings/design/conversation'],
   ['platform/decisionService/readme.md', '/settings/design/decision'],
@@ -29,7 +30,7 @@ const routes = new Map([
   ['server/harnessctl/use/readme.md', '/settings/harnesses/help/use'],
   ['server/harnessctl/claude-code/readme.md', '/settings/harnesses/help/claude-code'],
   ['server/assets/use/readme.md', '/assets/help/use'],
-  ['server/issues/use/readme.md', '/issues/help/use'],
+  ['server/issues/use/readme.md', '/items/help/use'],
   ['server/explorer/use/readme.md', '/explorer/help/use'],
   ['server/explorer/api/readme.md', '/explorer/help/api'],
   ['server/explorer/schema/readme.md', '/explorer/help/schema'],

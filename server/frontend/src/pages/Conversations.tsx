@@ -1,7 +1,7 @@
 import { VoiceCall } from '@/components/VoiceCall';
 import { helpRoute, navigate, useAppPath, workspaceHref } from '@/lib/workspace';
-import { CompactIssueProperties, IssuePanel, IssuePropertiesPane, IssueViewSwitch, type IssueConversationView } from '@/components/IssuePanel';
-import { ConversationIssueBinding } from '@/components/IssueBinding';
+import { CompactItemProperties, ItemPanel, ItemPropertiesPane, ItemViewSwitch, type ItemConversationView } from '@/components/ItemPanel';
+import { ConversationItemBinding } from '@/components/ItemBinding';
 import { useConversationActions } from '@/components/ConversationTitle';
 import { ConversationMembers } from '@/components/ConversationMembers';
 import { UnreadDot } from '@/components/InboxIndicator';
@@ -33,7 +33,7 @@ import {
   useConversationMembers, useMarkInboxRead, useUnreadChildren,
   type ConversationScope,
 } from '@/services/conversations';
-import { useIssue, type IssueDetail } from '@/services/issues';
+import { useItem, type ItemDetail } from '@/services/items';
 import { useCancelRun, useRunDetails } from '@/services/runs';
 import { useCurrentUser } from '@/services/session';
 import type { Message, Conversation, ConversationStatus, ConversationRound, Run, Attachment } from '@/lib/types';
@@ -90,8 +90,8 @@ export function NewConversation({ onCreated }: { onCreated: (id: string) => void
 }
 
 /** Conversation messages, nested conversations and files. */
-export function ConversationView({ id, header, selectedRound, selectedMessage, issueDetail, selectedUpdate, view, onDeleted }: {
-  id: string; header?: ReactNode; selectedRound?: number; selectedMessage?: string; issueDetail?: IssueDetail; selectedUpdate?: string; view?: IssueConversationView; onDeleted?: () => void;
+export function ConversationView({ id, header, selectedRound, selectedMessage, itemDetail, selectedUpdate, view, onDeleted }: {
+  id: string; header?: ReactNode; selectedRound?: number; selectedMessage?: string; itemDetail?: ItemDetail; selectedUpdate?: string; view?: ItemConversationView; onDeleted?: () => void;
 }) {
   const t = useT();
   const currentUser = useCurrentUser().data;
@@ -102,9 +102,9 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [conversationView, setConversationView] = useState<IssueConversationView>('conversation');
+  const [conversationView, setConversationView] = useState<ItemConversationView>('conversation');
   const activeView = view ?? conversationView;
-  const issueView = activeView === 'issue';
+  const itemView = activeView === 'item';
   const sidebarOverlay = useIsMobile(1024);
   const sidebarId = useId();
   const sidebarTrigger = useRef<HTMLButtonElement>(null);
@@ -134,20 +134,20 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const isMember = members.data?.some(member => member.user_id === sender);
   const canWriteConversation = canManage || isMember;
   const isHelp = !!helpRoute(useAppPath().split('?')[0]);
-  const showChildNotices = !!header && !!isMember && !isHelp && !issueView && conversation?.mode === 'collaborative';
+  const showChildNotices = !!header && !!isMember && !isHelp && !itemView && conversation?.mode === 'collaborative';
   const childNotices = useUnreadChildren(id, showChildNotices);
   const unreadChildren = showChildNotices ? childNotices.data ?? [] : [];
   const isChild = !!conversation?.parent_conversation_id;
-  const readingInbox = q.isSuccess && isMember && !issueView && !isHelp && !selectedMessage
+  const readingInbox = q.isSuccess && isMember && !itemView && !isHelp && !selectedMessage
     && (isChild || selectedRound === undefined);
   // A round link only displays that round. Never acknowledge a newer result.
   const readSeq = isChild
     ? q.data?.rounds.reduce((seq, round) => round.end_message_seq ?? seq, 0)
     : q.data?.messages.slice(-1)[0]?.seq;
   useMarkInboxRead(readingInbox ? id : undefined, readSeq ?? 0);
-  const issueId = q.data?.conversation.issue_id;
-  const linkedIssue = useIssue(issueView && !issueDetail ? issueId ?? 0 : 0);
-  const detail = issueDetail ?? linkedIssue.data;
+  const itemId = q.data?.conversation.item_id;
+  const linkedItem = useItem(itemView && !itemDetail ? itemId ?? 0 : 0);
+  const detail = itemDetail ?? linkedItem.data;
   const reply = useMutation({
     mutationFn: async ({ conversation, prompt, targets, users }: {
       conversation: ConversationScope; prompt: string; targets: string[]; users: string[];
@@ -169,36 +169,36 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const paneHeader = (action?: ReactNode) => header &&
     <header className="workspace-pane-header flex-nowrap">
       <div className="flex min-w-0 items-center gap-2">
-        <IssueViewSwitch view={activeView} onChange={setConversationView} />
+        <ItemViewSwitch view={activeView} onChange={setConversationView} />
         {header}
       </div>
       {action}
     </header>;
   useEffect(() => {
-    if (!issueView && selectedMessage) {
+    if (!itemView && selectedMessage) {
       document.getElementById(`message-${selectedMessage}`)?.scrollIntoView({ block: 'center' });
-    } else if (!issueView && selectedRound === undefined) {
+    } else if (!itemView && selectedRound === undefined) {
       if (lastScrollConversation.current === id && latestIsSpeech && !followLatest.current) return;
       lastScrollConversation.current = id;
       followLatest.current = true;
       bottom.current?.scrollIntoView({ block: 'end' });
     }
-  }, [count, id, issueView, latestIsSpeech, selectedMessage, selectedRound]);
+  }, [count, id, itemView, latestIsSpeech, selectedMessage, selectedRound]);
   useEffect(() => {
     const scroll = messageScroll.current;
     const content = bottom.current?.parentElement;
-    if (!scroll || !content || !hasActiveRun || issueView || selectedMessage || selectedRound !== undefined) return;
+    if (!scroll || !content || !hasActiveRun || itemView || selectedMessage || selectedRound !== undefined) return;
     const observer = new ResizeObserver(() => {
       if (followLatest.current) scroll.scrollTop = scroll.scrollHeight;
     });
     observer.observe(content);
     return () => observer.disconnect();
-  }, [hasActiveRun, id, issueView, selectedMessage, selectedRound]);
+  }, [hasActiveRun, id, itemView, selectedMessage, selectedRound]);
   useEffect(() => {
     if (sidebarOpen && !sidebarOverlay) sidebarPane.current?.focus({ preventScroll: true });
   }, [sidebarOpen, sidebarOverlay]);
   if (isInvalidConversationRound(selectedRound)) return <>{paneHeader()}<ErrorState error={t('nest.invalidRound')} /></>;
-  if (q.isPending) return <>{paneHeader()}<Loading variant={issueView ? 'detail' : 'conversation'} /></>;
+  if (q.isPending) return <>{paneHeader()}<Loading variant={itemView ? 'detail' : 'conversation'} /></>;
   if (q.isError) return <>{paneHeader()}<div className="px-6 py-6"><ErrorState error={q.error} /></div></>;
   const { conversation: x, messages } = q.data;
   const voiceRun = q.data.runs.filter(run => run.status === 'completed').sort((a,b) => b.created_at - a.created_at)[0];
@@ -221,45 +221,45 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   const initialTargets = lastSent?.to_agent_ids ?? (x.parent_agent_id ? [x.parent_agent_id] : undefined);
   const availableAgents = (agents.data ?? []).filter(agent => x.user_id === sender ? canUse(agent) : agent.user_id === x.user_id || canUseInNamespace(agent)).filter(agent => !x.parent_agent_id || agent.id === x.parent_agent_id);
   const meta = t(`nest.${x.mode}`);
-  const canChangeIssueStatus = canManage && selectedRound === undefined;
-  const statusAction = canChangeIssueStatus && detail && (settled || closed) && (
+  const canChangeItemStatus = canManage && selectedRound === undefined;
+  const statusAction = canChangeItemStatus && detail && (settled || closed) && (
     <Button variant="ghost" size="sm" className="gap-1.5 px-2" disabled={resolve.isPending} onClick={() => resolve.mutate(!closed)}>
       {closed ? <RotateCcw /> : <CircleCheck />}{actionLabel}
     </Button>
   );
-  const issueProperties = issueView && detail && {
-    issue: detail.issue,
-    canManageTags: currentUser?.role === 'admin' || sender === detail.issue.created_by,
+  const itemProperties = itemView && detail && {
+    item: detail.item,
+    canManageTags: currentUser?.role === 'admin' || sender === detail.item.created_by,
     mode: meta,
-    onSetClosed: canChangeIssueStatus ? resolve.mutate : undefined,
+    onSetClosed: canChangeItemStatus ? resolve.mutate : undefined,
     statusPending: resolve.isPending,
     canClose: settled || closed,
     executionStatus: !settled && <StatusBadge tone={STATUS_TONE[x.status]}>{statusLabel(x.status)}</StatusBadge>,
   };
-  const hasSidebar = !!header && (!issueView || !!issueProperties);
+  const hasSidebar = !!header && (!itemView || !!itemProperties);
   const dockedSidebar = hasSidebar && !sidebarOverlay;
-  const columnWidth = issueView ? cn(
+  const columnWidth = itemView ? cn(
     'max-w-5xl',
-    !header && issueProperties && 'lg:max-w-none',
+    !header && itemProperties && 'lg:max-w-none',
     dockedSidebar && sidebarOpen && 'max-w-none',
   ) : 'max-w-none';
-  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.issue_id || issueDetail) && "border-b",
-    x.issue_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
-    {!x.issue_id && <p className="text-muted-foreground">{meta}</p>}
+  const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.item_id || itemDetail) && "border-b",
+    x.item_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
+    {!x.item_id && <p className="text-muted-foreground">{meta}</p>}
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-      {issueDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
-        <FolderOpen /><span className={x.issue_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
+      {itemDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
+        <FolderOpen /><span className={x.item_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
       </Button>}
-      {!issueView && statusAction}
-      {!header && !issueView && <ConversationMembers id={rootID} owner={x.user_id === sender} showLabel />}
-      {canManage && issueDetail && selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={deleteText} action={t('common.delete')} onConfirm={() => remove.mutate(x, { onSuccess: onDeleted })}>
+      {!itemView && statusAction}
+      {!header && !itemView && <ConversationMembers id={rootID} owner={x.user_id === sender} showLabel />}
+      {canManage && itemDetail && selectedRound === undefined && settled && <Confirm title={t('conversation.deleteTitle')} description={deleteText} action={t('common.delete')} onConfirm={() => remove.mutate(x, { onSuccess: onDeleted })}>
         <Button variant="ghost" size="icon" className="size-8 text-destructive" aria-label={t('conversation.delete')}><Trash2 /></Button>
       </Confirm>}
     </div>
   </div>;
-  const sidebarLabel = t(issueView ? 'issue.properties' : 'conversation.resources');
-  const issueSidebar = issueProperties && <IssuePropertiesPane {...issueProperties} />;
-  const sidebarContent = issueView ? issueSidebar : <ConversationResources conversation={x} open={sidebarOpen} unreadChildren={unreadChildren}
+  const sidebarLabel = t(itemView ? 'item.properties' : 'conversation.resources');
+  const itemSidebar = itemProperties && <ItemPropertiesPane {...itemProperties} />;
+  const sidebarContent = itemView ? itemSidebar : <ConversationResources conversation={x} open={sidebarOpen} unreadChildren={unreadChildren}
     onOpenChild={closeSidebar} onOpenFiles={(file, trigger) => {
       if (sidebarOverlay) setSidebarOpen(false);
       openFiles(file, sidebarOverlay ? sidebarTrigger.current : trigger);
@@ -282,33 +282,33 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   </Sheet> : sidebarButton;
   return <>
    {paneHeader(<div className="ml-auto flex shrink-0 items-center gap-1">
-     {!issueView && <ConversationMembers id={rootID} owner={x.user_id === sender} />}
+     {!itemView && <ConversationMembers id={rootID} owner={x.user_id === sender} />}
      {hasSidebar && sidebarAction}
    </div>)}
    <div className="flex min-h-0 flex-1 overflow-hidden">
    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-    {issueDetail && toolbar}
-    {issueView && !detail ? issueId
-      ? linkedIssue.isError ? <div className="p-4"><ErrorState error={linkedIssue.error} /></div> : <Loading variant="detail" />
-      : canManage ? <ConversationIssueBinding conversation={x} agents={availableAgents} hasMessages={messages.length > 0}
+    {itemDetail && toolbar}
+    {itemView && !detail ? itemId
+      ? linkedItem.isError ? <div className="p-4"><ErrorState error={linkedItem.error} /></div> : <Loading variant="detail" />
+      : canManage ? <ConversationItemBinding conversation={x} agents={availableAgents} hasMessages={messages.length > 0}
           preferredAgent={initialTargets?.[0] ?? recentMessages.find(message => message.author_agent_id)?.author_agent_id}
           onRequested={() => {
             setConversationView('conversation');
             if (selectedRound !== undefined || selectedMessage) navigate(workspaceHref('/explorer/conversations/' + encodeURIComponent(id)));
-          }} /> : <p className="p-5 text-muted-foreground">{t('v4.unboundIssue')}</p>
+          }} /> : <p className="p-5 text-muted-foreground">{t('v4.unboundItem')}</p>
     : (
     <div ref={messageScroll} className="conversation-scroll min-h-0 flex-1 overflow-y-auto" onScroll={({ currentTarget }) => {
       followLatest.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 48;
     }}>
       <div className={cn("conversation-column grid grid-cols-1 py-5 sm:py-6", header ? "gap-6 sm:gap-8" : "gap-5", columnWidth)}>
-        {!issueDetail && !x.issue_id && toolbar}
+        {!itemDetail && !x.item_id && toolbar}
 
-        {!issueView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="ui-link" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
+        {!itemView && selectedRound !== undefined && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3"><span>{t('nest.round', {n:selectedRound})} · {t(q.data.rounds[0]?.finished_at !== undefined ? 'nest.roundEnded' : 'nest.roundActive')}</span><a className="ui-link" href={workspaceHref(`/conversations/${id}`)}>{t('nest.fullConversation')}</a></div>}
         {(remove.isError || resolve.isError) && <ErrorState error={remove.error || resolve.error} />}
 
-        {issueView && detail ? <IssuePanel detail={detail} selectedUpdate={selectedUpdate} readOnly={!canManage}>
-          {!header && issueProperties && <CompactIssueProperties {...issueProperties} />}
-        </IssuePanel> : messages.map(message => {
+        {itemView && detail ? <ItemPanel detail={detail} selectedUpdate={selectedUpdate} readOnly={!canManage}>
+          {!header && itemProperties && <CompactItemProperties {...itemProperties} />}
+        </ItemPanel> : messages.map(message => {
           const runs = runsByMessage.get(message.id) ?? [];
           // A handoff is the native task input, available in Run details.
           // Its spoken counterpart has its own independent transcript.
@@ -338,23 +338,23 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
             {runs.filter(run => !resultRuns.includes(run)).map(run => runDetails(run, false))}
           </div>;
         })}
-        {!issueView && q.data.pending_decisions?.map(decision => <DecisionCard key={decision.request_id}
+        {!itemView && q.data.pending_decisions?.map(decision => <DecisionCard key={decision.request_id}
           q={decision} conversation={x} canManage={canManage} agentName={agentNames.get(decision.agent_id ?? '')} />)}
         <div ref={bottom} />
       </div>
     </div>)}
-    {!issueView && selectedRound === undefined && canWriteConversation && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", columnWidth)}>
+    {!itemView && selectedRound === undefined && canWriteConversation && <div ref={composer} className={cn("conversation-column pb-4 pt-2 sm:pb-6", columnWidth)}>
       {reply.isError && <div className="pb-2"><ErrorState error={reply.error} /></div>}
-      {voiceRun && sender === x.user_id && x.issue_status !== "closed" && <VoiceCall key={voiceRun.session_id} conversation={x.id} run={voiceRun.id} device={voiceRun.device_id} idle={x.status === "idle"} name={agentNames.get(voiceRun.agent_id) || voiceRun.agent_id} />}
-      <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.issue_status === 'closed'}`}
-        allowAgents={canManage && x.issue_status !== 'closed'} initialTargets={initialTargets} agents={availableAgents} users={members.data}
-        placeholder={t(!canManage || x.issue_status === 'closed' ? 'issue.notePlaceholder' : 'conversation.replyPlaceholder')}
+      {voiceRun && sender === x.user_id && x.item_status !== "closed" && <VoiceCall key={voiceRun.session_id} conversation={x.id} run={voiceRun.id} device={voiceRun.device_id} idle={x.status === "idle"} name={agentNames.get(voiceRun.agent_id) || voiceRun.agent_id} />}
+      <MentionComposer files={fileDraft.files} onFiles={fileDraft.addFiles} onRemoveFile={fileDraft.remove} key={`${id}:${sender}:${x.item_status === 'closed'}`}
+        allowAgents={canManage && x.item_status !== 'closed'} initialTargets={initialTargets} agents={availableAgents} users={members.data}
+        placeholder={t(!canManage || x.item_status === 'closed' ? 'item.notePlaceholder' : 'conversation.replyPlaceholder')}
         busy={reply.isPending} onSend={(prompt, targets, users) => reply.mutateAsync({ conversation: x, prompt, targets, users })} />
 
     </div>}
    </div>
-   {!header && issueSidebar && <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-l bg-panel/70 lg:flex xl:w-72 2xl:w-80" aria-label={sidebarLabel}>
-     {issueSidebar}
+   {!header && itemSidebar && <aside className="hidden min-h-0 w-64 shrink-0 flex-col border-l bg-panel/70 lg:flex xl:w-72 2xl:w-80" aria-label={sidebarLabel}>
+     {itemSidebar}
    </aside>}
    {dockedSidebar && <aside id={sidebarId} aria-label={sidebarLabel} aria-hidden={!sidebarOpen}
      ref={pane => { if (pane) pane.inert = !sidebarOpen; }}

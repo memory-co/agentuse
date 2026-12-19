@@ -20,7 +20,7 @@ func (s *Server) voiceRoute(ctx context.Context, actor sdk.User, f protocol.Voic
 		return nil, sdk.Run{}
 	}
 	conv, err := s.service.ConversationService.GetConversation(ctx, actor, f.ConversationID)
-	if err != nil || conv.UserID != actor.ID || conv.Status != "idle" || conv.IssueStatus == "closed" {
+	if err != nil || conv.UserID != actor.ID || conv.Status != "idle" || conv.ItemStatus == "closed" {
 		return nil, sdk.Run{}
 	}
 	run, err := s.service.RunService.GetRun(ctx, actor, conv.ID, f.RunID)

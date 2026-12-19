@@ -41,12 +41,12 @@ def python_test(client):
     assert client.wait_message_runs(None, cid, conv["message"]["id"], timeout=2)["messages"]
     assert any(entry["conversation"]["id"] == cid for entry in api.list_inbox())
     api.mark_inbox_read(id=cid, body={"message_seq": conv["message"]["seq"]})
-    item = api.create_issue(body={"title": "Test SDK"})
-    assert api.get_issue(issue_id=str(item["issue"]["issue_id"])) == item
+    item = api.create_item(body={"title": "Test SDK"})
+    assert api.get_item(item_id=str(item["item"]["item_id"])) == item
     view = api.save_view(
-        body={"kind": "issue", "name": "Python", "config": {"layout": "list", "filters": []}}
+        body={"kind": "item", "name": "Python", "config": {"layout": "list", "filters": []}}
     )
-    assert api.list_views(kind="issue", key=view["key"])[0]["name"] == "Python"
+    assert api.list_views(kind="item", key=view["key"])[0]["name"] == "Python"
     filters = [[{"field": "status", "value": "open"}]]
     assert api.update_view_filters(key=view["key"], body={"filters": filters})["config"]["filters"] == filters
 

@@ -10,7 +10,7 @@ import (
 )
 
 // The metadata writer lock serializes allocation with insertion. Tombstones
-// remain in issues and reserve their primary keys without a second table.
+// remain in items and reserve their primary keys without a second table.
 func allocateNumber(tx *gorm.DB) (int64, error) {
 	for range 64 {
 		choice, err := rand.Int(rand.Reader, big.NewInt(90000000))
@@ -18,8 +18,8 @@ func allocateNumber(tx *gorm.DB) (int64, error) {
 			return 0, err
 		}
 		id := choice.Int64() + 10000000
-		var row models.Issue
-		err = tx.Select("issue_id").Take(&row, "issue_id=?", id).Error
+		var row models.Item
+		err = tx.Select("item_id").Take(&row, "item_id=?", id).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return id, nil
 		}

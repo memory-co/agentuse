@@ -29,6 +29,14 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("unexpected unversioned table %s", table)
 		}
 	}
+	for _, model := range []any{&models.Item{}, &models.Agent{}, &models.Device{}, &models.Asset{}, &models.Page{}, &models.View{}} {
+		if !m.HasColumn(model, "category") {
+			t.Fatalf("missing category column for %T", model)
+		}
+	}
+	if !m.HasTable("v2_items") || !m.HasTable("v2_routers") || m.HasColumn(&models.Namespace{}, "navigation") || m.HasColumn(&models.Namespace{}, "item_code") {
+		t.Fatal("unexpected namespace schema")
+	}
 	for _, model := range DataModels() {
 		stmt := &gorm.Statement{DB: db.db}
 		if err := stmt.Parse(model); err != nil {
@@ -47,7 +55,7 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("missing table %s", table)
 		}
 	}
-	for _, table := range []string{"server_security", "asset_references", "browser_sessions", "workspace_harnesses", "issue_numbers"} {
+	for _, table := range []string{"server_security", "asset_references", "browser_sessions", "workspace_harnesses", "item_numbers"} {
 		if m.HasTable(table) {
 			t.Errorf("unexpected obsolete table %s", table)
 		}
@@ -99,7 +107,7 @@ func TestInitialDefaults(t *testing.T) {
 	}
 	defer db.Close()
 	var ws models.Namespace
-	if err = db.db.Take(&ws, "id=?", "default").Error; err != nil || ws.Name != "Default" || ws.ItemCode != "issue" || ws.ItemIcon != "list-checks" {
+	if err = db.db.Take(&ws, "id=?", "default").Error; err != nil || ws.Name != "Default" {
 		t.Fatal(ws, err)
 	}
 	if err = db.db.Take(&models.TransactionLock{}, "id=?", 1).Error; err != nil {

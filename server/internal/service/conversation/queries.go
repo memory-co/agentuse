@@ -12,13 +12,13 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
-const conversationFields = "v2_conversations.*,v2_conversations.namespace AS workspace_id,linked.issue_id,linked.status AS issue_status"
+const conversationFields = "v2_conversations.*,v2_conversations.namespace AS workspace_id,linked.item_id,linked.status AS item_status"
 
 // Workspace members can read every conversation. Participation is checked separately for writes.
 func conversationQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Conversation{}).Select(conversationFields).
 		Where("v2_conversations.namespace=?", workspace.ID(ctx)).
-		Joins("LEFT JOIN v2_issues linked ON linked.conversation_id=v2_conversations.id AND linked.namespace=v2_conversations.namespace AND linked.deleted_at IS NULL")
+		Joins("LEFT JOIN v2_items linked ON linked.conversation_id=v2_conversations.id AND linked.namespace=v2_conversations.namespace AND linked.deleted_at IS NULL")
 }
 
 func pendingMessageTargets(db *gorm.DB, conversation string) *gorm.DB {

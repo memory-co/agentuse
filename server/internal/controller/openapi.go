@@ -85,7 +85,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
-	listConfigs := []*huma.Schema{schema(agentuse.IssueViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.PageViewConfig{}), schema(agentuse.DeviceViewConfig{}), schema(agentuse.DecisionViewConfig{})}
+	listConfigs := []*huma.Schema{schema(agentuse.ItemViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.PageViewConfig{}), schema(agentuse.DeviceViewConfig{}), schema(agentuse.DecisionViewConfig{})}
 	var filterTypes []*huma.Schema
 	for _, config := range listConfigs {
 		filters := api.OpenAPI().Components.Schemas.SchemaFromRef(config.Ref).Properties["filters"]
@@ -153,6 +153,13 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 			if _, ok := credentials["bearerAuth"]; ok && tag != "export" && tag != "view" && tag != "proxy" && !strings.HasPrefix(path, "/api/devices/{id}/harnesses/") && !strings.HasPrefix(path, "/api/devices/{id}/ports") && !strings.HasPrefix(path, "/api/deviceports") {
 				op.Parameters = append(op.Parameters, &huma.Param{Name: actAsHeader, In: "header", Description: "仅管理员用户令牌可代为此用户执行；目标必须是已有成员。设备不支持代为用户。", Schema: &huma.Schema{Type: "string"}})
 				break
+			}
+		}
+		if method == "GET" {
+			switch path {
+			case "/api/items", "/api/agents", "/api/devices", "/api/assets", "/api/pages", "/api/views":
+				op.Parameters = append(op.Parameters, &huma.Param{Name: "category", In: "query", Description: "注册的分类标识", Schema: &huma.Schema{Type: "string"}})
+				handler = categoryScope(tag, handler)
 			}
 		}
 		if access.wrap != nil {
@@ -338,7 +345,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 		query("filters", "资产筛选条件组的 JSON 数组，支持 kind、owner、access（private、shared、namespace、conversation）。组内全部满足，组间满足任一组。"))
 	bind("POST", "/api/assets", "collect-asset", "从会话收录固定附件版本", "asset", user, agentuse.CreateAsset{}, agentuse.Asset{}, 201, s.handleAssets)
 	uploadAsset := bind("POST", "/api/assets/upload", "upload-asset", "上传文件并创建资产", "asset", user, nil, agentuse.Asset{}, 201, s.handleAssetUpload)
-	multipart(uploadAsset, map[string]*huma.Schema{"file": binary,
+	multipart(uploadAsset, map[string]*huma.Schema{"file": binary, "category": {Type: "string"},
 		"code":        {Type: "string"},
 		"kind":        {Type: "string", Enum: []any{"file", "skill", "database", "timeseries", "repository"}},
 		"access":      {Type: "string", Description: "共享授权数组的 JSON 字符串，仅在创建时提供"},
@@ -354,7 +361,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/assets/{id}/versions/{version}", "get-asset-version", "读取固定资产版本", "asset", resource, nil, agentuse.AssetVersion{}, 200, s.handleAssetVersion)
 	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", resource, nil, nil, 200, s.handleAssetContent)
 	binaryResponse(assetContent, "*/*")
-	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindIssue, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindPage, agentuse.ViewKindDevice, agentuse.ViewKindDecision, agentuse.ViewKindNavigation}})
+	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindItem, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindPage, agentuse.ViewKindDevice, agentuse.ViewKindDecision, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
 	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
@@ -387,44 +394,44 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("DELETE", "/api/devices/{id}", "delete-device", "删除设备并断开连接", "device", user, nil, nil, 204, s.handleDeleteDevice)
 	bind("POST", "/api/devices/{id}/reset", "reset-device-setup", "撤销旧设备凭据并返回新私钥", "device", user, nil, deviceView{}, 200, s.handleResetDevice)
 	bind("PUT", "/api/devices/{id}/harnesses/{harness}", "set-device-harness-scope", "设置设备执行器的使用范围", "device", user, harnessScopeBody{}, deviceView{}, 200, s.handleSetHarnessScope)
-	issuePageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
-	bind("GET", "/api/issues", "list-issues", "分页读取条目", "item", user, nil, agentuse.IssuePage{}, 200, s.handleIssueList,
-		issuePageCursor, query("scope", "all, mine, participating（本人创建或关注）"), query("status", "all, open, closed"),
+	itemPageCursor := &huma.Param{Name: "before", In: "query", Description: "上一页的 next_cursor", Schema: &huma.Schema{Type: "integer"}}
+	bind("GET", "/api/items", "list-items", "分页读取条目", "item", user, nil, agentuse.ItemPage{}, 200, s.handleItemList,
+		itemPageCursor, query("scope", "all, mine, participating（本人创建或关注）"), query("status", "all, open, closed"),
 		query("search", "按标题或编号搜索条目，可在编号前加 #"), query("unbound", "仅列出未绑定会话的条目", &huma.Schema{Type: "boolean"}),
 		query("filters", "条目条件组的 JSON 数组，支持 created_by、follower、status 和 tag。组内全部满足，组间满足任一组即可"),
 		query("created_by", "创建人的账号 ID"), query("follower", "关注人的账号 ID"),
 		query("match_any_person", "任一人员条件匹配即可，缺省时要求全部匹配", &huma.Schema{Type: "boolean"}))
-	bind("GET", "/api/issues/tags", "list-item-tags", "列出当前工作区可复用的条目标签", "item", user, nil, []agentuse.ItemTag{}, 200, s.handleItemTags)
-	bind("PUT", "/api/issues/{issue_id}/tags", "add-item-tag", "按名称复用或创建标签并添加到条目", "item", user, agentuse.AddItemTagRequest{}, agentuse.ItemTag{}, 200, s.handleItemTagAssignment)
-	bind("DELETE", "/api/issues/{issue_id}/tags/{tag_id}", "remove-item-tag", "从条目移除标签", "item", user, nil, nil, 204, s.handleItemTagAssignment)
-	bind("GET", "/api/issues/filter-people", "issue-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleFilterPeople)
-	bind("POST", "/api/issues", "create-issue", "创建条目。获用户指定的运行仅可创建并绑定当前会话", "item", conversation, agentuse.CreateIssueRequest{}, agentuse.IssueDetail{}, 201, s.handleCreateIssue)
-	bind("GET", "/api/issues/{issue_id}", "get-issue", "读取条目及当前正文", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("DELETE", "/api/issues/{issue_id}", "delete-issue", "归档条目，清理绑定会话", "item", user, nil, nil, 204, s.handleIssue, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
-	bind("PUT", "/api/issues/{issue_id}/conversation", "bind-issue-conversation", "Bind a conversation and item once", "item", user, agentuse.BindIssueConversation{}, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("POST", "/api/issues/{issue_id}/close", "close-issue", "关闭条目", "item", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("POST", "/api/issues/{issue_id}/reopen", "reopen-issue", "重开条目", "item", user, nil, agentuse.IssueDetail{}, 200, s.handleIssue)
-	bind("PATCH", "/api/issues/{issue_id}/body", "edit-issue-body", "基于当前正文版本修改正文", "item", conversation, agentuse.IssueBodyRequest{}, agentuse.IssueVersion{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/versions", "list-issue-versions", "分页读取条目正文历史", "item", conversation, nil, agentuse.IssueVersionPage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/versions/{version}", "get-issue-version", "读取指定条目正文版本", "item", conversation, nil, agentuse.IssueVersion{}, 200, s.handleIssue)
-	bind("GET", "/api/conversations/{id}/issue", "get-conversation-issue", "读取会话绑定的问题", "item", conversation, nil, agentuse.IssueDetail{}, 200, s.handleConversationIssue)
-	bind("GET", "/api/issues/{issue_id}/relations", "list-item-relations", "列出可见的关联条目", "item", user, nil, []agentuse.Issue{}, 200, s.handleItemRelations)
-	bind("PUT", "/api/issues/{issue_id}/relations/{related_id}", "link-item", "关联两个条目", "item", user, nil, nil, 204, s.handleItemRelations)
-	bind("DELETE", "/api/issues/{issue_id}/relations/{related_id}", "unlink-item", "解除两个条目的关联", "item", user, nil, nil, 204, s.handleItemRelations)
+	bind("GET", "/api/items/tags", "list-item-tags", "列出当前工作区可复用的条目标签", "item", user, nil, []agentuse.ItemTag{}, 200, s.handleItemTags)
+	bind("PUT", "/api/items/{item_id}/tags", "add-item-tag", "按名称复用或创建标签并添加到条目", "item", user, agentuse.AddItemTagRequest{}, agentuse.ItemTag{}, 200, s.handleItemTagAssignment)
+	bind("DELETE", "/api/items/{item_id}/tags/{tag_id}", "remove-item-tag", "从条目移除标签", "item", user, nil, nil, 204, s.handleItemTagAssignment)
+	bind("GET", "/api/items/filter-people", "item-filter-people", "列出当前工作区成员的 ID 和显示名称", "item", user, nil, []agentuse.ItemPerson{}, 200, s.handleFilterPeople)
+	bind("POST", "/api/items", "create-item", "创建条目。获用户指定的运行仅可创建并绑定当前会话", "item", conversation, agentuse.CreateItemRequest{}, agentuse.ItemDetail{}, 201, s.handleCreateItem)
+	bind("GET", "/api/items/{item_id}", "get-item", "读取条目及当前正文", "item", conversation, nil, agentuse.ItemDetail{}, 200, s.handleItem)
+	bind("DELETE", "/api/items/{item_id}", "delete-item", "归档条目，清理绑定会话", "item", user, nil, nil, 204, s.handleItem, query("recursive", "删除会话及执行子会话", &huma.Schema{Type: "boolean"}))
+	bind("PUT", "/api/items/{item_id}/conversation", "bind-item-conversation", "Bind a conversation and item once", "item", user, agentuse.BindItemConversation{}, agentuse.ItemDetail{}, 200, s.handleItem)
+	bind("POST", "/api/items/{item_id}/close", "close-item", "关闭条目", "item", user, nil, agentuse.ItemDetail{}, 200, s.handleItem)
+	bind("POST", "/api/items/{item_id}/reopen", "reopen-item", "重开条目", "item", user, nil, agentuse.ItemDetail{}, 200, s.handleItem)
+	bind("PATCH", "/api/items/{item_id}/body", "edit-item-body", "基于当前正文版本修改正文", "item", conversation, agentuse.ItemBodyRequest{}, agentuse.ItemVersion{}, 200, s.handleItem)
+	bind("GET", "/api/items/{item_id}/versions", "list-item-versions", "分页读取条目正文历史", "item", conversation, nil, agentuse.ItemVersionPage{}, 200, s.handleItem, itemPageCursor)
+	bind("GET", "/api/items/{item_id}/versions/{version}", "get-item-version", "读取指定条目正文版本", "item", conversation, nil, agentuse.ItemVersion{}, 200, s.handleItem)
+	bind("GET", "/api/conversations/{id}/item", "get-conversation-item", "读取会话绑定的问题", "item", conversation, nil, agentuse.ItemDetail{}, 200, s.handleConversationItem)
+	bind("GET", "/api/items/{item_id}/relations", "list-item-relations", "列出可见的关联条目", "item", user, nil, []agentuse.Item{}, 200, s.handleItemRelations)
+	bind("PUT", "/api/items/{item_id}/relations/{related_id}", "link-item", "关联两个条目", "item", user, nil, nil, 204, s.handleItemRelations)
+	bind("DELETE", "/api/items/{item_id}/relations/{related_id}", "unlink-item", "解除两个条目的关联", "item", user, nil, nil, 204, s.handleItemRelations)
 
-	bind("GET", "/api/issues/{issue_id}/followers", "list-item-followers", "读取条目的创建人和关注人", "item", user, nil, agentuse.ItemFollowers{}, 200, s.handleItemFollowers)
-	bind("PUT", "/api/issues/{issue_id}/followers/{user_id}", "set-item-follower", "添加关注人或更新通知范围", "item", user, agentuse.SetItemFollowerRequest{}, nil, 204, s.handleItemFollowers)
-	bind("DELETE", "/api/issues/{issue_id}/followers/{user_id}", "remove-item-follower", "取消条目关注", "item", user, nil, nil, 204, s.handleItemFollowers)
-	bind("GET", "/api/issues/inbox", "list-item-inbox", "读取我关注的条目动态", "item", user, nil, []agentuse.ItemInboxEntry{}, 200, s.handleItemInbox)
-	bind("PUT", "/api/issues/{issue_id}/inbox/read", "read-item-inbox", "标记已查看的条目动态", "item", user, agentuse.ReadItemInboxRequest{}, nil, 204, s.handleReadItemInbox)
+	bind("GET", "/api/items/{item_id}/followers", "list-item-followers", "读取条目的创建人和关注人", "item", user, nil, agentuse.ItemFollowers{}, 200, s.handleItemFollowers)
+	bind("PUT", "/api/items/{item_id}/followers/{user_id}", "set-item-follower", "添加关注人或更新通知范围", "item", user, agentuse.SetItemFollowerRequest{}, nil, 204, s.handleItemFollowers)
+	bind("DELETE", "/api/items/{item_id}/followers/{user_id}", "remove-item-follower", "取消条目关注", "item", user, nil, nil, 204, s.handleItemFollowers)
+	bind("GET", "/api/items/inbox", "list-item-inbox", "读取我关注的条目动态", "item", user, nil, []agentuse.ItemInboxEntry{}, 200, s.handleItemInbox)
+	bind("PUT", "/api/items/{item_id}/inbox/read", "read-item-inbox", "标记已查看的条目动态", "item", user, agentuse.ReadItemInboxRequest{}, nil, 204, s.handleReadItemInbox)
 
-	bind("POST", "/api/issues/{issue_id}/comments", "create-item-comment", "发布条目评论并可在绑定对话中调用智能体", "item", user, agentuse.CreateItemCommentRequest{}, agentuse.IssueUpdate{}, 201, s.handleItemComment)
-	bind("GET", "/api/issues/{issue_id}/messages", "list-issue-source-messages", "读取最近会话消息 ID 和简短预览", "item", conversation, nil, []agentuse.IssueUpdateSource{}, 200, s.handleIssue)
-	bind("GET", "/api/issues/{issue_id}/updates", "list-issue-updates", "分页读取条目动态", "item", conversation, nil, agentuse.IssueUpdatePage{}, 200, s.handleIssue, issuePageCursor)
-	bind("GET", "/api/issues/{issue_id}/updates/{update_id}", "get-issue-update", "读取指定条目动态", "item", conversation, nil, agentuse.IssueUpdate{}, 200, s.handleIssue)
-	issueCoordinator := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅绑定会话的协调 Agent 可调用。"}
-	bind("POST", "/api/issues/{issue_id}/updates", "publish-issue-update", "发布条目更新并引用原消息", "item", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 201, s.handleIssue)
-	bind("PATCH", "/api/issues/{issue_id}/updates/{update_id}", "edit-issue-update", "修改原条目更新", "item", issueCoordinator, agentuse.IssueUpdateRequest{}, agentuse.IssueUpdate{}, 200, s.handleIssue)
+	bind("POST", "/api/items/{item_id}/comments", "create-item-comment", "发布条目评论并可在绑定对话中调用智能体", "item", user, agentuse.CreateItemCommentRequest{}, agentuse.ItemUpdate{}, 201, s.handleItemComment)
+	bind("GET", "/api/items/{item_id}/messages", "list-item-source-messages", "读取最近会话消息 ID 和简短预览", "item", conversation, nil, []agentuse.ItemUpdateSource{}, 200, s.handleItem)
+	bind("GET", "/api/items/{item_id}/updates", "list-item-updates", "分页读取条目动态", "item", conversation, nil, agentuse.ItemUpdatePage{}, 200, s.handleItem, itemPageCursor)
+	bind("GET", "/api/items/{item_id}/updates/{update_id}", "get-item-update", "读取指定条目动态", "item", conversation, nil, agentuse.ItemUpdate{}, 200, s.handleItem)
+	itemCoordinator := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅绑定会话的协调 Agent 可调用。"}
+	bind("POST", "/api/items/{item_id}/updates", "publish-item-update", "发布条目更新并引用原消息", "item", itemCoordinator, agentuse.ItemUpdateRequest{}, agentuse.ItemUpdate{}, 201, s.handleItem)
+	bind("PATCH", "/api/items/{item_id}/updates/{update_id}", "edit-item-update", "修改原条目更新", "item", itemCoordinator, agentuse.ItemUpdateRequest{}, agentuse.ItemUpdate{}, 200, s.handleItem)
 
 	bind("GET", "/api/conversations", "list-conversations", "列出顶层对话或指定父对话的直接子对话", "conversation", conversation, nil, []agentuse.Conversation{}, 200, s.handleListConversations, query("parent_conversation_id", "父对话 ID；由 Agent 创建子对话，返回的 parent_agent_id 固定记录发起者"))
 	bind("POST", "/api/conversations", "create-conversation", "创建会话，可同时发送首条消息", "conversation", conversation, agentuse.CreateConversationRequest{}, agentuse.CreateConversationResponse{}, 201, s.handleCreateConversation)
@@ -486,13 +493,16 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("DELETE", proxyDashboard+"/previews/{id}", "remove-device-preview", "关闭设备预览", "proxy", proxyAccess, nil, nil, 204, s.handleRemovePreview)
 	launch := bind("POST", proxyDashboard+"/previews/{id}/open", "open-device-preview", "生成一次性预览启动页", "proxy", proxyAccess, nil, nil, 200, s.handleOpenPreview)
 	launch.Responses["200"].Content = map[string]*huma.MediaType{"text/html": {Schema: &huma.Schema{Type: "string"}}}
+	for _, m := range []struct{ module, param string }{{"item", "item_id"}, {"agent", "id"}, {"device", "id"}, {"asset", "id"}, {"page", "name"}} {
+		bind("PUT", "/api/"+m.module+"s/{"+m.param+"}/category", "set-"+m.module+"-category", "设置分类，空字符串表示移出分类", m.module, user, agentuse.SetCategory{}, nil, 204, s.handleSetCategory(m.module, m.param))
+	}
 	for _, item := range scopedOperations {
 		op := *item.operation
 		op.Path = "/api/workspaces/{workspace_id}" + strings.TrimPrefix(op.Path, "/api")
 		item.operation.Extensions = map[string]any{"x-agentuse-resource-path": workspace.ResourcePath("", strings.Replace(op.Path, "{workspace_id}", "{namespace}", 1))}
 		op.OperationID = "workspace-" + op.OperationID
-		if strings.HasPrefix(item.path, "/api/issues") {
-			op.Description += " 工作区 URL 可用其 item_code 代替 issues，例如 /api/workspaces/default/requirement。"
+		if strings.HasPrefix(item.path, "/api/items") {
+			op.Description += " 工作区 URL 可用其 item_code 代替 items，例如 /api/workspaces/default/requirement。"
 		}
 		op.Parameters = append(append([]*huma.Param{}, op.Parameters...), &huma.Param{Name: "workspace_id", In: "path", Required: true, Schema: &huma.Schema{Type: "string"}})
 		api.OpenAPI().AddOperation(&op)
@@ -506,6 +516,9 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	bind("GET", "/api/workspaces", "list-workspaces", "列出账号加入的工作区", "workspace", user, nil, []agentuse.Workspace{}, 200, s.handleListWorkspaces)
 	bind("POST", "/api/workspaces", "create-workspace", "创建工作区", "workspace", admin, agentuse.CreateWorkspaceRequest{}, agentuse.Workspace{}, 201, s.handleCreateWorkspace)
+	bind("GET", "/api/workspaces/{workspace_id}/routers", "list-routes", "列出模块和分类路由", "router", apiAccess{security: config.Security}, nil, []agentuse.Route{}, 200, workspaceRoute(s.auth(s.handleRoutes)))
+	bind("PUT", "/api/workspaces/{workspace_id}/routers", "update-routes", "按模块和分类保存路由", "router", apiAccess{security: config.Security}, agentuse.UpdateRoutes{}, []agentuse.Route{}, 200, workspaceRoute(s.admin(s.handleRoutes)))
+	bind("DELETE", "/api/workspaces/{workspace_id}/routers/{module}/{category}", "delete-category", "删除空分类", "router", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleRoutes)))
 	bind("PUT", "/api/workspaces/{workspace_id}/item-definition", "update-item-definition", "修改工作区条目定义与导航菜单的名称、路径和图标", "workspace", apiAccess{security: config.Security}, agentuse.UpdateItemDefinitionRequest{}, agentuse.Workspace{}, 200, workspaceRoute(s.admin(s.handleUpdateItemDefinition)))
 	bind("PUT", "/api/workspaces/{workspace_id}/members/{id}", "set-workspace-member", "添加成员或修改角色", "workspace", apiAccess{security: config.Security}, agentuse.WorkspaceMemberRequest{}, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))
 	bind("DELETE", "/api/workspaces/{workspace_id}/members/{id}", "remove-workspace-member", "移除成员", "workspace", apiAccess{security: config.Security}, nil, nil, 204, workspaceRoute(s.admin(s.handleWorkspaceMember)))

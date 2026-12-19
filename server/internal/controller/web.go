@@ -12,7 +12,7 @@ var static = http.FileServerFS(frontend.FS())
 
 // Keep the SPA fallback on workspace routes so missing bundles and other
 // resources still return a normal 404.
-var workspaceWebRoute = regexp.MustCompile(`^/([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(/?$|/(explorer?|conversations|issues?|agents|devices|models|assets|pages|more|settings|users|harnesses|upgrades)(/|$))`)
+var workspaceWebRoute = regexp.MustCompile(`^/([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(/?$|/(explorer?|conversations|items?|issues?|agents|devices|models|assets|pages|more|settings|users|harnesses|upgrades)(/|$))`)
 var workspaceWebPrefix = regexp.MustCompile(`^/([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)/`)
 
 func (s *Server) isWorkspaceWebRoute(r *http.Request) bool {
@@ -24,7 +24,11 @@ func (s *Server) isWorkspaceWebRoute(r *http.Request) bool {
 		return false
 	}
 	code, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, prefix), "/")
-	return s.service != nil && s.service.WorkspaceService.MatchesWebCode(r.Context(), strings.Trim(prefix, "/"), code)
+	if s.service == nil {
+		return false
+	}
+	_, ok := s.service.RouterService.Resolve(r.Context(), strings.Trim(prefix, "/"), code)
+	return ok
 }
 
 // handleWeb 托管 frontend/dist 里的网页。没构建前端时给一句提示,API 不受影响。

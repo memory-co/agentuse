@@ -51,13 +51,13 @@ func (c *ExecutionContext) PlanClient(ctx context.Context) (*sdk.Client, sdk.Coo
 	return client, plan, err
 }
 
-func (c *ExecutionContext) ItemClient(ctx context.Context) (*sdk.Client, sdk.IssueDetail, error) {
+func (c *ExecutionContext) ItemClient(ctx context.Context) (*sdk.Client, sdk.ItemDetail, error) {
 	client, err := c.executionSourceClient()
 	if err != nil {
-		return nil, sdk.IssueDetail{}, err
+		return nil, sdk.ItemDetail{}, err
 	}
-	detail, err := waitForExecutionRead(ctx, func() (sdk.IssueDetail, error) {
-		return client.GetConversationIssue(ctx, c.ConversationID)
+	detail, err := waitForExecutionRead(ctx, func() (sdk.ItemDetail, error) {
+		return client.GetConversationItem(ctx, c.ConversationID)
 	})
 	return client, detail, err
 }

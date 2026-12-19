@@ -27,11 +27,13 @@ Members can open and copy shared views. Only the owner can open a personal view,
 
 ### Database table
 
-All saved views live in [`views`](../../../server/internal/database/models/views.go). Its composite primary key is `(namespace, kind, owner, view_key)`, with the account ID stored in `owner`. The `name` and `public` columns hold the display name and sharing scope. The `config` column stores JSON.
+All saved views live in [`v2_views`](../../../server/internal/database/models/views.go). Its composite primary key is `(namespace, kind, owner, view_key)`, with the account ID stored in `owner`. The `name` and `public` columns hold the display name and sharing scope. The `config` column stores JSON.
+
+The `category` column scopes named views to a registered [category](../routerService/readme.en.md) or the full module when empty. Send the key on creation and as a query parameter when listing views. Clearing the filters keeps this scope.
 
 | `kind` | `view_key` | `config` |
 | --- | --- | --- |
-| `issue` | UUID of the saved view | `layout` (list or board) and `filters` (condition groups) |
+| `item` | UUID of the saved view | `layout` (list or board) and `filters` (condition groups) |
 | `agent` | UUID of the saved view | `filters` (condition groups) |
 | `device` | UUID of the saved view | `filters` (condition groups) |
 | `asset` | UUID of the saved view | `filters` (condition groups) |
@@ -51,7 +53,7 @@ Both navigation views belong to the signed-in account and are available across d
 
 Reads return an array of views. Each record contains `kind`, `key`, `owner`, `name`, `public`, and `config`. A save returns the saved record.
 
-- **Issues** use `kind: "issue"` with a name, sharing scope, and filter configuration. The Server assigns a UUID. Members can read their own views and workspace-shared views.
+- **Issues** use `kind: "item"` with a name, sharing scope, and filter configuration. The Server assigns a UUID. Members can read their own views and workspace-shared views.
 - To update a saved view, send `{"filters":[...]}`. The Server replaces its filters and returns the same view with its saved name, visibility, and layout. Send `{"filters":[]}` to clear the conditions.
 - Each nonempty array in `filters` is one group. An issue must match every condition in at least one group. A condition holds a `field` and `value`. `created_by` and `follower` store account IDs, `status` accepts `open` or `closed`, and `tag` stores a workspace tag ID. Omit `filters` or pass an empty array to show all accessible issues. Shared views use the saved account IDs and each viewer's item access.
 - **Agents** use `kind: "agent"` with `config.filters` on `user_id` (creator account ID), `access` (`private`, `shared`, `namespace`), and `harness` (harness name). An empty array matches all accessible Agents. Harness filters only match configurations the viewer can read. [Agent service](../agentService/readme.en.md)

@@ -26,11 +26,11 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := admin.CreateIssue(ctx, sdk.CreateIssueRequest{Title: "Workspace activity"})
+	item, err := admin.CreateItem(ctx, sdk.CreateItemRequest{Title: "Workspace activity"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := item.Issue.ID
+	id := item.Item.ID
 	plain, err := reader.CreateItemComment(ctx, id, sdk.CreateItemCommentRequest{Body: "An ordinary comment"})
 	if err != nil || plain.Kind != "comment" || plain.Summary != "An ordinary comment" || plain.AuthorName != member.Name || plain.ConversationMessageID != "" {
 		t.Fatal(plain, err)
@@ -39,14 +39,14 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 	if _, err := reader.CreateItemComment(ctx, id, req); !sdk.IsStatus(err, http.StatusBadRequest) {
 		t.Fatal("agent call without a bound conversation", err)
 	}
-	if _, err := reader.EditIssueBody(ctx, id, sdk.IssueBodyRequest{BaseVersion: 1, Body: "unauthorized"}); !sdk.IsStatus(err, http.StatusForbidden) {
+	if _, err := reader.EditItemBody(ctx, id, sdk.ItemBodyRequest{BaseVersion: 1, Body: "unauthorized"}); !sdk.IsStatus(err, http.StatusForbidden) {
 		t.Fatal("ordinary comment access changed administrative writes", err)
 	}
-	bound, err := admin.BindIssue(ctx, id, sdk.BindIssueConversation{CreateConversation: true})
+	bound, err := admin.BindItem(ctx, id, sdk.BindItemConversation{CreateConversation: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent := bound.Issue.ConversationID
+	parent := bound.Item.ConversationID
 	comment, err := reader.CreateItemComment(ctx, id, req)
 	if err != nil || comment.Summary != req.Body || comment.ConversationMessageID == "" || len(comment.Replies) != 1 || comment.Replies[0].Status != "pending" {
 		t.Fatal(comment, err)
@@ -71,7 +71,7 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admin.WithWorkspace(other.ID).ListIssueUpdates(ctx, id, 0); !sdk.IsStatus(err, http.StatusNotFound) {
+	if _, err := admin.WithWorkspace(other.ID).ListItemUpdates(ctx, id, 0); !sdk.IsStatus(err, http.StatusNotFound) {
 		t.Fatal("cross-workspace activity read", err)
 	}
 	if _, err := admin.WithWorkspace(other.ID).GetConversation(ctx, "", parent); !sdk.IsStatus(err, http.StatusNotFound) {
@@ -118,7 +118,7 @@ func TestItemCommentsAndCollaborativeReply(t *testing.T) {
 	}
 	reply := func() sdk.ItemCommentReply {
 		t.Helper()
-		activity, err := reader.ListIssueUpdates(ctx, id, 0)
+		activity, err := reader.ListItemUpdates(ctx, id, 0)
 		if err != nil || len(activity.Items) != 2 || len(activity.Items[0].Replies) != 1 {
 			t.Fatal(activity, err)
 		}

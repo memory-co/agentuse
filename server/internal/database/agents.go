@@ -21,7 +21,7 @@ type AgentSnapshot struct {
 
 func (row AgentSnapshot) View() sdk.Agent {
 	return sdk.Agent{
-		WorkspaceID: row.Namespace, ID: row.ID, UserID: row.UserID,
+		Category: row.Category, WorkspaceID: row.Namespace, ID: row.ID, UserID: row.UserID,
 		CurrentVersionID: row.CurrentVersionID, Version: row.Version, Name: row.Name, Avatar: row.Avatar, Description: row.Description,
 		Manager: &row.Manager, Executors: row.Executors, Instructions: row.Instructions, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

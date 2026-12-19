@@ -21,6 +21,7 @@ export interface Agent {
   access_role?: "owner" | "editor" | "user" | "viewer";
   assets: Array<AssetRef> | null;
   avatar?: string;
+  category?: string;
   created_at: number;
   current_version_id: string;
   description: string;
@@ -92,6 +93,7 @@ export interface ApiErrorBody {
 export interface Asset {
   access_role?: "owner" | "editor" | "user" | "viewer";
   attachment_id?: string;
+  category?: string;
   code?: string;
   conversation_id?: string;
   created_at: number;
@@ -162,7 +164,7 @@ export interface AttachmentPage {
   next_cursor: string | null;
 }
 
-export interface BindIssueConversation {
+export interface BindItemConversation {
   conversation_id?: string;
   create_conversation?: boolean;
 }
@@ -193,8 +195,8 @@ export interface Conversation {
   created_at: number;
   created_by: string;
   id: string;
-  issue_id?: number;
-  issue_status?: "open" | "closed";
+  item_id?: number;
+  item_status?: "open" | "closed";
   mode: "single" | "collaborative";
   parent_agent_id?: string;
   parent_conversation_id?: string;
@@ -276,6 +278,7 @@ export interface CreateAgentRequest {
   access?: Array<AccessGrant>;
   assets: Array<AssetRef> | null;
   avatar?: string;
+  category?: string;
   description: string;
   executors: Array<AgentRuntime> | null;
   id?: string;
@@ -286,6 +289,7 @@ export interface CreateAgentRequest {
 
 export interface CreateAsset {
   attachment_id?: string;
+  category?: string;
   conversation_id?: string;
   kind: "file";
   name?: string;
@@ -311,19 +315,21 @@ export interface CreateConversationResponse {
 
 export interface CreateDeviceRequest {
   access?: Array<AccessGrant>;
+  category?: string;
   name?: string;
-}
-
-export interface CreateIssueRequest {
-  body?: string;
-  conversation_id?: string;
-  title: string;
 }
 
 export interface CreateItemCommentRequest {
   body: string;
   id?: string;
   to_agent_ids?: Array<string> | null;
+}
+
+export interface CreateItemRequest {
+  body?: string;
+  category?: string;
+  conversation_id?: string;
+  title: string;
 }
 
 export interface CreateServerExportRequest {
@@ -382,6 +388,7 @@ export interface DecisionViewConfig {
 export interface Device {
   access_role?: "owner" | "editor" | "user" | "viewer";
   capabilities: Array<string> | null;
+  category?: string;
   client_upgrade?: ClientUpgrade;
   client_version?: string;
   created_at: number;
@@ -586,12 +593,13 @@ export interface InviteUserBody {
   role?: "admin" | "user";
 }
 
-export interface Issue {
+export interface Item {
+  category?: string;
   conversation_id?: string;
   created_at: number;
   created_by: string;
   execution?: "idle" | "pending" | "running" | "waiting" | "resolved";
-  issue_id: number;
+  item_id: number;
   owner?: string;
   status: "open" | "closed";
   tags: Array<ItemTag>;
@@ -601,89 +609,10 @@ export interface Issue {
   workspace_id?: string;
 }
 
-export interface IssueBodyRequest {
+export interface ItemBodyRequest {
   base_version: number;
   body: string;
   message_ids?: Array<string> | null;
-}
-
-export interface IssueDetail {
-  body: IssueVersion;
-  issue: Issue;
-}
-
-export interface IssueFilterCondition {
-  field: "created_by" | "follower" | "status" | "tag";
-  value: string;
-}
-
-export interface IssuePage {
-  items: Array<Issue>;
-  next_cursor?: number;
-}
-
-export interface IssueUpdate {
-  author_name?: string;
-  conversation_message_id?: string;
-  kind: "update" | "comment";
-  published_at: number;
-  published_by: string;
-  replies?: Array<ItemCommentReply> | null;
-  seq: number;
-  sources: Array<IssueUpdateSource>;
-  summary: string;
-  update_id: string;
-  updated_at: number;
-  updated_by: string;
-  workspace_id?: string;
-}
-
-export interface IssueUpdatePage {
-  items: Array<IssueUpdate>;
-  next_cursor?: number;
-}
-
-export interface IssueUpdateRequest {
-  message_ids: Array<string> | null;
-  summary: string;
-}
-
-export interface IssueUpdateSource {
-  author_name?: string;
-  message_id: string;
-  preview?: string;
-}
-
-export interface IssueVersion {
-  author_agent_id?: string;
-  author_user_id?: string;
-  body: string;
-  created_at: number;
-  message_ids: Array<string>;
-  version: number;
-  workspace_id?: string;
-}
-
-export interface IssueVersionPage {
-  items: Array<IssueVersionSummary>;
-  next_cursor?: number;
-}
-
-export interface IssueVersionSummary {
-  author_agent_id?: string;
-  author_user_id?: string;
-  created_at: number;
-  version: number;
-}
-
-export interface IssueViewConfig {
-  created_by?: string;
-  filters?: Array<Array<IssueFilterCondition>>;
-  follower?: string;
-  layout: "list" | "board";
-  match_any_person?: boolean;
-  scope?: "all" | "mine" | "participating";
-  status?: "all" | "open" | "closed";
 }
 
 export interface ItemCommentReply {
@@ -694,6 +623,16 @@ export interface ItemCommentReply {
   error?: string;
   message_id?: string;
   status: "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled";
+}
+
+export interface ItemDetail {
+  body: ItemVersion;
+  item: Item;
+}
+
+export interface ItemFilterCondition {
+  field: "created_by" | "follower" | "status" | "tag";
+  value: string;
 }
 
 export interface ItemFollower {
@@ -719,6 +658,11 @@ export interface ItemInboxEntry {
   unread: boolean;
 }
 
+export interface ItemPage {
+  items: Array<Item>;
+  next_cursor?: number;
+}
+
 export interface ItemPerson {
   name: string;
   user_id: string;
@@ -727,6 +671,70 @@ export interface ItemPerson {
 export interface ItemTag {
   id: string;
   name: string;
+}
+
+export interface ItemUpdate {
+  author_name?: string;
+  conversation_message_id?: string;
+  kind: "update" | "comment";
+  published_at: number;
+  published_by: string;
+  replies?: Array<ItemCommentReply> | null;
+  seq: number;
+  sources: Array<ItemUpdateSource>;
+  summary: string;
+  update_id: string;
+  updated_at: number;
+  updated_by: string;
+  workspace_id?: string;
+}
+
+export interface ItemUpdatePage {
+  items: Array<ItemUpdate>;
+  next_cursor?: number;
+}
+
+export interface ItemUpdateRequest {
+  message_ids: Array<string> | null;
+  summary: string;
+}
+
+export interface ItemUpdateSource {
+  author_name?: string;
+  message_id: string;
+  preview?: string;
+}
+
+export interface ItemVersion {
+  author_agent_id?: string;
+  author_user_id?: string;
+  body: string;
+  created_at: number;
+  message_ids: Array<string>;
+  version: number;
+  workspace_id?: string;
+}
+
+export interface ItemVersionPage {
+  items: Array<ItemVersionSummary>;
+  next_cursor?: number;
+}
+
+export interface ItemVersionSummary {
+  author_agent_id?: string;
+  author_user_id?: string;
+  created_at: number;
+  version: number;
+}
+
+export interface ItemViewConfig {
+  created_by?: string;
+  filters?: Array<Array<ItemFilterCondition>>;
+  follower?: string;
+  layout: "list" | "board";
+  match_any_person?: boolean;
+  scope?: "all" | "mine" | "participating";
+  status?: "all" | "open" | "closed";
 }
 
 export interface Message {
@@ -801,6 +809,7 @@ export interface OpenRunPortRequest {
 
 export interface Page {
   access_role?: "owner" | "editor" | "user" | "viewer";
+  category?: string;
   conversation_id?: string;
   created_at: number;
   name: string;
@@ -824,6 +833,7 @@ export interface PageInput {
   access?: Array<AccessGrant>;
   assets?: Array<AssetRef> | null;
   base_version: number;
+  category?: string;
   name: string;
   publish: boolean;
   source: string;
@@ -964,6 +974,24 @@ export interface ResourceAccess {
   access: Array<AccessGrant>;
 }
 
+export interface Route {
+  aliases?: Array<string> | null;
+  category?: string;
+  icon?: string;
+  module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+  name?: string;
+  path?: string;
+  supports_category: boolean;
+}
+
+export interface RouteDefinition {
+  category?: string;
+  icon?: string;
+  module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+  name?: string;
+  path?: string;
+}
+
 export interface Run {
   agent_id: string;
   agent_version_id: string;
@@ -1049,9 +1077,10 @@ export interface SavePreview {
 }
 
 export interface SaveView {
-  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
+  category?: string;
+  config: ItemViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
   key?: string;
-  kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+  kind: "item" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
   name?: string;
   public?: boolean;
 }
@@ -1112,6 +1141,10 @@ export interface ServerUpgradeState {
   upgrades: Array<ServerUpgrade>;
 }
 
+export interface SetCategory {
+  category: string;
+}
+
 export interface SetCoordinationPlanRequest {
   markdown: string;
 }
@@ -1139,8 +1172,12 @@ export interface UpdateItemDefinitionRequest {
   navigation?: Array<NavigationAlias>;
 }
 
+export interface UpdateRoutes {
+  routes: Array<RouteDefinition>;
+}
+
 export interface UpdateViewFilters {
-  filters: Array<Array<IssueFilterCondition>> | Array<Array<AgentFilterCondition>> | Array<Array<AssetFilterCondition>> | Array<Array<PageFilterCondition>> | Array<Array<DeviceFilterCondition>> | Array<Array<DecisionFilterCondition>>;
+  filters: Array<Array<ItemFilterCondition>> | Array<Array<AgentFilterCondition>> | Array<Array<AssetFilterCondition>> | Array<Array<PageFilterCondition>> | Array<Array<DeviceFilterCondition>> | Array<Array<DecisionFilterCondition>>;
 }
 
 export interface User {
@@ -1163,9 +1200,10 @@ export interface UserToken {
 }
 
 export interface View {
-  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
+  category?: string;
+  config: ItemViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
   key: string;
-  kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+  kind: "item" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
   name: string;
   owner: string;
   public: boolean;
@@ -1179,6 +1217,7 @@ export interface Workspace {
   name: string;
   navigation?: Array<NavigationAlias> | null;
   role: "admin" | "user";
+  routes?: Array<Route> | null;
   workspace_id: string;
 }
 
@@ -1203,15 +1242,15 @@ export declare class API {
   /** 添加会话成员 */
   addConversationMember(options: { id: string; user_id: string }): Promise<void>;
   /** 按名称复用或创建标签并添加到条目 */
-  addItemTag(options: { issue_id: string; body: AddItemTagRequest }): Promise<ItemTag>;
+  addItemTag(options: { item_id: string; body: AddItemTagRequest }): Promise<ItemTag>;
   /** 回答执行中的交互请求 */
   answerRunRequest(options: { id: string; run_id: string; request_id: string; body: AnswerRunBody }): Promise<AnswerRunResponse>;
   /** Bind a conversation and item once */
-  bindIssueConversation(options: { issue_id: string; body: BindIssueConversation }): Promise<IssueDetail>;
+  bindItemConversation(options: { item_id: string; body: BindItemConversation }): Promise<ItemDetail>;
   /** 发送取消请求，等待 Client 上报结果 */
   cancelRun(options: { id: string; run_id: string }): Promise<Run>;
   /** 关闭条目 */
-  closeIssue(options: { issue_id: string }): Promise<IssueDetail>;
+  closeItem(options: { item_id: string }): Promise<ItemDetail>;
   /** 关闭执行会话的临时端口 */
   closeRunPort(options: { id: string; port_id: string }): Promise<DevicePort>;
   /** 从会话收录固定附件版本 */
@@ -1225,9 +1264,9 @@ export declare class API {
   /** 添加设备本机 HTTP 端口 */
   createDevicePort(options: { id: string; body: DevicePortRequest }): Promise<DevicePort>;
   /** 创建条目。获用户指定的运行仅可创建并绑定当前会话 */
-  createIssue(options: { body: CreateIssueRequest }): Promise<IssueDetail>;
+  createItem(options: { body: CreateItemRequest }): Promise<ItemDetail>;
   /** 发布条目评论并可在绑定对话中调用智能体 */
-  createItemComment(options: { issue_id: string; body: CreateItemCommentRequest }): Promise<IssueUpdate>;
+  createItemComment(options: { item_id: string; body: CreateItemCommentRequest }): Promise<ItemUpdate>;
   /** 创建页面 */
   createPage(options: { body: PageInput }): Promise<Page>;
   /** 异步导出全部工作区数据 */
@@ -1242,6 +1281,8 @@ export declare class API {
   deleteAsset(options: { id: string }): Promise<void>;
   /** 删除附件 */
   deleteAttachment(options: { id: string; attachment_id: string }): Promise<void>;
+  /** 删除空分类 */
+  deleteCategory(options: { workspace_id: string; module: string; category: string }): Promise<void>;
   /** 删除无活跃执行的会话 */
   deleteConversation(options: { recursive?: boolean; id: string }): Promise<void>;
   /** 隐藏会话文件路径并保留历史版本 */
@@ -1251,7 +1292,7 @@ export declare class API {
   /** 移除设备端口 */
   deleteDevicePort(options: { id: string; port_id: string }): Promise<void>;
   /** 归档条目，清理绑定会话 */
-  deleteIssue(options: { recursive?: boolean; issue_id: string }): Promise<void>;
+  deleteItem(options: { recursive?: boolean; item_id: string }): Promise<void>;
   /** 删除页面 */
   deletePage(options: { name: string }): Promise<void>;
   /** 删除导出包和记录 */
@@ -1273,9 +1314,9 @@ export declare class API {
   /** 下载导出 ZIP */
   downloadServerExport(options: { id: string }): Promise<Response>;
   /** 基于当前正文版本修改正文 */
-  editIssueBody(options: { issue_id: string; body: IssueBodyRequest }): Promise<IssueVersion>;
+  editItemBody(options: { item_id: string; body: ItemBodyRequest }): Promise<ItemVersion>;
   /** 修改原条目更新 */
-  editIssueUpdate(options: { issue_id: string; update_id: string; body: IssueUpdateRequest }): Promise<IssueUpdate>;
+  editItemUpdate(options: { item_id: string; update_id: string; body: ItemUpdateRequest }): Promise<ItemUpdate>;
   /** 使用邮箱和密码登录，或完成首次改密 */
   emailLogin(options: { body: EmailLoginBody }): Promise<EmailLoginResult>;
   /** 列出筛选可用的工作区成员 ID 和显示名称 */
@@ -1297,7 +1338,7 @@ export declare class API {
   /** 读取会话快照 */
   getConversation(options: { round?: number; view?: "summary"; id: string }): Promise<ConversationDetail>;
   /** 读取会话绑定的问题 */
-  getConversationIssue(options: { id: string }): Promise<IssueDetail>;
+  getConversationItem(options: { id: string }): Promise<ItemDetail>;
   /** 当前协调者读取自己的计划 */
   getCoordinationPlan(options: { id: string }): Promise<CoordinationPlan>;
   /** 读取当前用户 */
@@ -1311,11 +1352,11 @@ export declare class API {
   /** Personal conversation and token activity */
   getExploreOverview(): Promise<ExploreOverview>;
   /** 读取条目及当前正文 */
-  getIssue(options: { issue_id: string }): Promise<IssueDetail>;
+  getItem(options: { item_id: string }): Promise<ItemDetail>;
   /** 读取指定条目动态 */
-  getIssueUpdate(options: { issue_id: string; update_id: string }): Promise<IssueUpdate>;
+  getItemUpdate(options: { item_id: string; update_id: string }): Promise<ItemUpdate>;
   /** 读取指定条目正文版本 */
-  getIssueVersion(options: { issue_id: string; version: string }): Promise<IssueVersion>;
+  getItemVersion(options: { item_id: string; version: string }): Promise<ItemVersion>;
   /** 为本地 session 补齐尚未提供的共享消息 */
   getMessageContext(options: { id: string; message_id: string; agent_id: string; session_id?: string }): Promise<MessageContext>;
   /** 读取 JSX */
@@ -1333,21 +1374,21 @@ export declare class API {
   /** 按邮箱创建工作区成员并返回一次性密码 */
   inviteUser(options: { body: InviteUserBody }): Promise<UserInvitation>;
   /** 列出当前工作区成员的 ID 和显示名称 */
-  issueFilterPeople(): Promise<Array<ItemPerson>>;
+  itemFilterPeople(): Promise<Array<ItemPerson>>;
   /** 查询最新 Client 正式版本 */
   latestClientRelease(): Promise<ClientRelease>;
   /** 查询 GitHub 最新正式版本 */
   latestServerRelease(): Promise<ServerRelease>;
   /** 关联两个条目 */
-  linkItem(options: { issue_id: string; related_id: string }): Promise<void>;
+  linkItem(options: { item_id: string; related_id: string }): Promise<void>;
   /** 列出 Agent 配置版本 */
   listAgentVersions(options: { id: string }): Promise<Array<AgentVersion>>;
   /** 列出可见的 Agent */
-  listAgents(options?: { filters?: string }): Promise<Array<Agent>>;
+  listAgents(options?: { filters?: string; category?: string }): Promise<Array<Agent>>;
   /** 列出固定资产版本 */
   listAssetVersions(options: { id: string }): Promise<Array<AssetVersion>>;
   /** 列出当前工作区可见的资产 */
-  listAssets(options?: { filters?: string }): Promise<Array<Asset>>;
+  listAssets(options?: { filters?: string; category?: string }): Promise<Array<Asset>>;
   /** 分页读取会话附件 */
   listAttachments(options: { limit?: number; cursor?: string; run_id?: string; id: string }): Promise<AttachmentPage>;
   /** 列出当前管理者的执行者与运行记录 */
@@ -1365,29 +1406,29 @@ export declare class API {
   /** 列出设备端口与隧道状态 */
   listDevicePorts(options: { id: string }): Promise<DevicePorts>;
   /** 列出设备 */
-  listDevices(options?: { filters?: string }): Promise<Array<Device>>;
+  listDevices(options?: { filters?: string; category?: string }): Promise<Array<Device>>;
   /** 查看运行框架与版本历史 */
   listHarnessPackages(): Promise<Array<HarnessPackage>>;
   /** 列出设备上报的 harness */
   listHarnesses(): Promise<Array<Harness>>;
   /** 按最近活动列出我的会话与未读状态 */
   listInbox(): Promise<Array<InboxEntry>>;
-  /** 读取最近会话消息 ID 和简短预览 */
-  listIssueSourceMessages(options: { issue_id: string }): Promise<Array<IssueUpdateSource>>;
-  /** 分页读取条目动态 */
-  listIssueUpdates(options: { before?: number; issue_id: string }): Promise<IssueUpdatePage>;
-  /** 分页读取条目正文历史 */
-  listIssueVersions(options: { before?: number; issue_id: string }): Promise<IssueVersionPage>;
-  /** 分页读取条目 */
-  listIssues(options?: { before?: number; scope?: string; status?: string; search?: string; unbound?: boolean; filters?: string; created_by?: string; follower?: string; match_any_person?: boolean }): Promise<IssuePage>;
   /** 读取条目的创建人和关注人 */
-  listItemFollowers(options: { issue_id: string }): Promise<ItemFollowers>;
+  listItemFollowers(options: { item_id: string }): Promise<ItemFollowers>;
   /** 读取我关注的条目动态 */
   listItemInbox(): Promise<Array<ItemInboxEntry>>;
   /** 列出可见的关联条目 */
-  listItemRelations(options: { issue_id: string }): Promise<Array<Issue>>;
+  listItemRelations(options: { item_id: string }): Promise<Array<Item>>;
+  /** 读取最近会话消息 ID 和简短预览 */
+  listItemSourceMessages(options: { item_id: string }): Promise<Array<ItemUpdateSource>>;
   /** 列出当前工作区可复用的条目标签 */
   listItemTags(): Promise<Array<ItemTag>>;
+  /** 分页读取条目动态 */
+  listItemUpdates(options: { before?: number; item_id: string }): Promise<ItemUpdatePage>;
+  /** 分页读取条目正文历史 */
+  listItemVersions(options: { before?: number; item_id: string }): Promise<ItemVersionPage>;
+  /** 分页读取条目 */
+  listItems(options?: { before?: number; scope?: string; status?: string; search?: string; unbound?: boolean; filters?: string; created_by?: string; follower?: string; match_any_person?: boolean; category?: string }): Promise<ItemPage>;
   /** Observed model usage in the current workspace */
   listModelUsage(): Promise<Array<ModelUsage>>;
   /** 跨工作区查询我的决策 */
@@ -1395,7 +1436,9 @@ export declare class API {
   /** 列出本人拥有或获授权的端口 */
   listNamespaceDevicePorts(): Promise<DevicePorts>;
   /** 列出页面 */
-  listPages(options?: { filters?: string }): Promise<Array<Page>>;
+  listPages(options?: { filters?: string; category?: string }): Promise<Array<Page>>;
+  /** 列出模块和分类路由 */
+  listRoutes(options: { workspace_id: string }): Promise<Array<Route>>;
   /** 按游标分页读取某次运行的事件 */
   listRunEvents(options: { cursor?: string; limit?: number; view?: "process"; id: string; run_id: string }): Promise<RunEventPage>;
   /** 列出执行会话可管理的临时端口 */
@@ -1411,7 +1454,7 @@ export declare class API {
   /** 列出用户 */
   listUsers(): Promise<Array<User>>;
   /** 按类型读取工作区视图 */
-  listViews(options: { kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation"; key?: string }): Promise<Array<View>>;
+  listViews(options: { kind: "item" | "agent" | "asset" | "page" | "device" | "decision" | "navigation"; key?: string; category?: string }): Promise<Array<View>>;
   /** 列出账号加入的工作区 */
   listWorkspaces(): Promise<Array<Workspace>>;
   /** 清除登录 cookie */
@@ -1447,13 +1490,13 @@ export declare class API {
   /** 上传工作区运行框架 ZIP */
   publishHarnessPackage(options: { file: Upload }): Promise<HarnessPackageVersion>;
   /** 发布条目更新并引用原消息 */
-  publishIssueUpdate(options: { issue_id: string; body: IssueUpdateRequest }): Promise<IssueUpdate>;
+  publishItemUpdate(options: { item_id: string; body: ItemUpdateRequest }): Promise<ItemUpdate>;
   /** 发布或回退到指定版本 */
   publishPage(options: { name: string; body: PageRevision }): Promise<Page>;
   /** 查询固定版本的数据资产 */
   queryAsset(options: { id: string; body: DataQuery }): Promise<Array<DataFrame>>;
   /** 标记已查看的条目动态 */
-  readItemInbox(options: { issue_id: string; body: ReadItemInboxRequest }): Promise<void>;
+  readItemInbox(options: { item_id: string; body: ReadItemInboxRequest }): Promise<void>;
   /** 按开始时间倒序列出智能体最近 10 次运行 */
   recentAgentRuns(options: { id: string }): Promise<Array<AgentRun>>;
   /** 移除会话成员 */
@@ -1461,9 +1504,9 @@ export declare class API {
   /** 关闭设备预览 */
   removeDevicePreview(options: { workspace_id: string; id: string }): Promise<void>;
   /** 取消条目关注 */
-  removeItemFollower(options: { issue_id: string; user_id: string }): Promise<void>;
+  removeItemFollower(options: { item_id: string; user_id: string }): Promise<void>;
   /** 从条目移除标签 */
-  removeItemTag(options: { issue_id: string; tag_id: string }): Promise<void>;
+  removeItemTag(options: { item_id: string; tag_id: string }): Promise<void>;
   /** 移除成员 */
   removeWorkspaceMember(options: { workspace_id: string; id: string }): Promise<void>;
   /** 重命名会话 */
@@ -1475,7 +1518,7 @@ export declare class API {
   /** 重新打开会话 */
   reopenConversation(options: { id: string }): Promise<Conversation>;
   /** 重开条目 */
-  reopenIssue(options: { issue_id: string }): Promise<IssueDetail>;
+  reopenItem(options: { item_id: string }): Promise<ItemDetail>;
   /** 撤销旧设备凭据并返回新私钥 */
   resetDeviceSetup(options: { id: string }): Promise<Device>;
   /** 重置用户 API 令牌 */
@@ -1494,20 +1537,30 @@ export declare class API {
   sendMessage(options: { id: string; body: MessageRequest }): Promise<Reply>;
   /** 替换资源的共享授权，空数组取消共享 */
   setAgentAccess(options: { id: string; body: ResourceAccess }): Promise<void>;
+  /** 设置分类，空字符串表示移出分类 */
+  setAgentCategory(options: { id: string; body: SetCategory }): Promise<void>;
   /** 替换资源的共享授权，空数组取消共享 */
   setAssetAccess(options: { id: string; body: ResourceAccess }): Promise<void>;
+  /** 设置分类，空字符串表示移出分类 */
+  setAssetCategory(options: { id: string; body: SetCategory }): Promise<void>;
   /** 当前协调者替换自己的 Markdown 计划，最多 64 KiB */
   setCoordinationPlan(options: { id: string; body: SetCoordinationPlanRequest }): Promise<void>;
   /** 替换资源的共享授权，空数组取消共享 */
   setDeviceAccess(options: { id: string; body: ResourceAccess }): Promise<void>;
+  /** 设置分类，空字符串表示移出分类 */
+  setDeviceCategory(options: { id: string; body: SetCategory }): Promise<void>;
   /** 设置设备执行器的使用范围 */
   setDeviceHarnessScope(options: { id: string; harness: string; body: HarnessScopeBody }): Promise<Device>;
   /** 替换资源的共享授权，空数组取消共享 */
   setDeviceportAccess(options: { id: string; body: ResourceAccess }): Promise<void>;
+  /** 设置分类，空字符串表示移出分类 */
+  setItemCategory(options: { item_id: string; body: SetCategory }): Promise<void>;
   /** 添加关注人或更新通知范围 */
-  setItemFollower(options: { issue_id: string; user_id: string; body: SetItemFollowerRequest }): Promise<void>;
+  setItemFollower(options: { item_id: string; user_id: string; body: SetItemFollowerRequest }): Promise<void>;
   /** 替换资源的共享授权，空数组取消共享 */
   setPageAccess(options: { id: string; body: ResourceAccess }): Promise<void>;
+  /** 设置分类，空字符串表示移出分类 */
+  setPageCategory(options: { name: string; body: SetCategory }): Promise<void>;
   /** 添加成员或修改角色 */
   setWorkspaceMember(options: { workspace_id: string; id: string; body: WorkspaceMemberRequest }): Promise<void>;
   /** 异步下载、校验、替换并重启 Server */
@@ -1515,17 +1568,19 @@ export declare class API {
   /** 测试数据源连接 */
   testAsset(options: { id: string; body: DataQuery }): Promise<Array<DataFrame>>;
   /** 解除两个条目的关联 */
-  unlinkItem(options: { issue_id: string; related_id: string }): Promise<void>;
+  unlinkItem(options: { item_id: string; related_id: string }): Promise<void>;
   /** 修改设备端口配置 */
   updateDevicePort(options: { id: string; port_id: string; body: DevicePortRequest }): Promise<DevicePort>;
   /** 修改工作区条目定义与导航菜单的名称、路径和图标 */
   updateItemDefinition(options: { workspace_id: string; body: UpdateItemDefinitionRequest }): Promise<Workspace>;
+  /** 按模块和分类保存路由 */
+  updateRoutes(options: { workspace_id: string; body: UpdateRoutes }): Promise<Array<Route>>;
   /** 更新本人保存的问题、智能体、设备、资产或页面视图的筛选条件 */
   updateViewFilters(options: { key: string; body: UpdateViewFilters }): Promise<View>;
   /** 请求在线设备升级 Client */
   upgradeDevice(options: { id: string }): Promise<ClientUpgrade>;
   /** 上传文件并创建资产 */
-  uploadAsset(options: { access?: string; code?: string; description?: string; file: Upload; kind?: "file" | "skill" | "database" | "timeseries" | "repository"; name?: string }): Promise<Asset>;
+  uploadAsset(options: { access?: string; category?: string; code?: string; description?: string; file: Upload; kind?: "file" | "skill" | "database" | "timeseries" | "repository"; name?: string }): Promise<Asset>;
   /** 上传会话附件 */
   uploadAttachment(options: { id: string; file: Upload; filename?: string; path?: string }): Promise<Attachment>;
   /** 在指定会话路径追加文件版本 */

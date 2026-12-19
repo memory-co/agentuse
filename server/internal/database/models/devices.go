@@ -1,6 +1,7 @@
 package models
 
 type Device struct {
+	Category string `gorm:"size:32;not null;default:''"`
 	// Unverified registrations have no node. A node can have many registrations.
 	NodeID               *string `gorm:"size:128;index:v2_devices_node_namespace,priority:1"`
 	Metrics              *JSON

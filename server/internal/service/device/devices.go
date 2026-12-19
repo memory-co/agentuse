@@ -18,6 +18,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 // CreateDevice provisions a device key and returns its private body for import.
@@ -28,13 +29,14 @@ func (s *Service) CreateDevice(ctx context.Context, userID, name string) (agentu
 func (s *Service) CreateConfiguredDevice(ctx context.Context, userID string, req agentuse.CreateDeviceRequest) (agentuse.Device, error) {
 	return s.CreateDeviceResource(ctx, userID, req, nil)
 }
+
 func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req agentuse.CreateDeviceRequest, meta *database.ResourceWrite) (agentuse.Device, error) {
 	grants := req.Access
 	token, keyHash, err := securews.GenerateDeviceKey()
 	if err != nil {
 		return agentuse.Device{}, err
 	}
-	d := agentuse.Device{
+	d := agentuse.Device{Category: req.Category,
 		WorkspaceID: workspace.ID(ctx),
 		ID:          identity.NewID("dev_"),
 		UserID:      userID,
@@ -50,7 +52,10 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	err = tx.Create(&models.Device{Namespace: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
+	if err = router.ValidateCategory(tx, d.WorkspaceID, "device", req.Category); err != nil {
+		return agentuse.Device{}, err
+	}
+	err = tx.Create(&models.Device{Category: req.Category, Namespace: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
 		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt}).Error
 	if err == nil && len(grants) > 0 {
 		err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: userID}, deviceResource(d), grants)
@@ -118,7 +123,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Device{}).Where("namespace=?", workspace.ID(ctx)).
-		Select("id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
+		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
 }
 
 func deviceView(row models.Device) (agentuse.Device, error) {
@@ -133,7 +138,7 @@ func deviceView(row models.Device) (agentuse.Device, error) {
 		return agentuse.Device{}, err
 	}
 	return agentuse.Device{
-		Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
+		Category: row.Category, Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.Namespace, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion,
 		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
@@ -189,7 +194,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	q := s.visibleQuery(ctx, u)
+	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "device", "v2_devices"))
 	if id != "" {
 		q = q.Where("id=?", id)
 	}
@@ -519,4 +524,14 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	s.publishRuntimeChange(agentuse.Device{ID: id, UserID: row.UserID, WorkspaceID: row.Namespace}, previous)
 	s.Notifier.KickUser(row.UserID)
 	return nil
+}
+
+// SetCategory updates the resource itself without publishing a content revision.
+func (s *Service) SetCategory(ctx context.Context, u agentuse.User, id string, category string) error {
+	return router.Move(ctx, s.DB, "device", category, func(q *gorm.DB) *gorm.DB {
+		if !u.IsAdmin() {
+			q = q.Where("user_id=?", u.ID)
+		}
+		return q.Where("id=?", id)
+	})
 }

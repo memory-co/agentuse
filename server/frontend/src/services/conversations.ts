@@ -18,7 +18,7 @@ const keys = {
 
 export const inboxQuery = { queryKey: ['conversation-inbox'] as const };
 export type ConversationPerson = components['schemas']['ConversationPerson'];
-export type ConversationScope = Pick<Conversation, 'id' | 'parent_conversation_id' | 'issue_id'>;
+export type ConversationScope = Pick<Conversation, 'id' | 'parent_conversation_id' | 'item_id'>;
 
 export function isInvalidConversationRound(round?: number) {
   return round !== undefined && (!Number.isSafeInteger(round) || round <= 0);
@@ -146,8 +146,8 @@ export function conversationChangeQueries(id?: string, parent?: string): QueryFi
 }
 
 export function invalidateConversation(queryClient: QueryClient, conversation: ConversationScope) {
-  if (conversation.issue_id) {
-    void queryClient.invalidateQueries({ queryKey: ['issues'] });
+  if (conversation.item_id) {
+    void queryClient.invalidateQueries({ queryKey: ['items'] });
   }
   for (const filter of conversationChangeQueries(conversation.id, conversation.parent_conversation_id)) {
     void queryClient.invalidateQueries(filter);

@@ -161,8 +161,14 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 		} else if err != nil {
 			return err
 		}
-		if len(cells) != len(cols) || rows >= e.Rows {
+		if len(cells) != len(t.oldColumns) || rows >= e.Rows {
 			return errors.New("unexpected row shape or count")
+		}
+		if t.source == "workspaces" {
+			if err := importRoutes(tx, cells); err != nil {
+				return err
+			}
+			cells = slices.Concat(cells[:2], cells[6:])
 		}
 		for i, cell := range cells {
 			if err := json.Unmarshal(cell, dest[i]); err != nil {
@@ -172,6 +178,35 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 			args[i] = nil
 			if !v.IsNil() {
 				args[i] = v.Elem().Interface()
+			}
+		}
+		if t.source == "views" {
+			kind := args[slices.Index(t.columns, "kind")]
+			switch kind {
+			case "issue":
+				args[slices.Index(t.columns, "kind")] = "item"
+			case "navigation":
+				idx := slices.Index(t.columns, "config")
+				var cfg struct {
+					Items []string `json:"items"`
+				}
+				raw, ok := args[idx].(models.JSON)
+				if !ok {
+					return errors.New("missing navigation config")
+				}
+				if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+					return err
+				}
+				for i, item := range cfg.Items {
+					if item == "issues" {
+						cfg.Items[i] = "items"
+					}
+				}
+				data, err := json.Marshal(cfg)
+				if err != nil {
+					return err
+				}
+				args[idx] = string(data)
 			}
 		}
 		if _, err := insert.ExecContext(ctx, args...); err != nil {
@@ -194,6 +229,43 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 				}
 				return tx.Exec("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name=?", e.LastID, t.target).Error
 			}
+		}
+	}
+	return nil
+}
+
+// The offline v1 archive stores web aliases on the workspace itself.
+func importRoutes(tx *gorm.DB, cells []json.RawMessage) error {
+	var id, code, name, icon, nav string
+	var created int64
+	for i, v := range map[int]any{0: &id, 2: &code, 3: &name, 4: &icon, 5: &nav, 7: &created} {
+		if err := json.Unmarshal(cells[i], v); err != nil {
+			return err
+		}
+	}
+	add := func(module, code, name, icon string) error {
+		return tx.Create(&models.Router{Namespace: id, Module: module, Name: name, Icon: icon, Path: &code, Aliases: "[]", CreatedAt: created, UpdatedAt: created}).Error
+	}
+	if err := add("item", code, name, icon); err != nil {
+		return err
+	}
+	if nav == "" {
+		return nil
+	}
+	var menu []struct{ ID, Code, Name, Icon string }
+	if err := json.Unmarshal([]byte(nav), &menu); err != nil {
+		return err
+	}
+	for _, entry := range menu {
+		module, base := strings.TrimSuffix(entry.ID, "s"), entry.ID
+		if entry.ID == "explore" {
+			module, base = "explorer", "explorer"
+		}
+		if entry.Code == "" {
+			entry.Code = base
+		}
+		if err := add(module, entry.Code, entry.Name, entry.Icon); err != nil {
+			return err
 		}
 	}
 	return nil

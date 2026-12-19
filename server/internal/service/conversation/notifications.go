@@ -12,7 +12,7 @@ import (
 
 func conversationChange(conversation agentuse.Conversation, resource string, detailOnly bool) notification.Change {
 	return notification.Change{WorkspaceID: conversation.WorkspaceID, Resource: resource, ID: conversation.ID,
-		ParentConversationID: conversation.ParentConversationID, IssueID: conversation.IssueID, DetailOnly: detailOnly}
+		ParentConversationID: conversation.ParentConversationID, ItemID: conversation.ItemID, DetailOnly: detailOnly}
 }
 
 func (s *Service) PublishConversationChange(ctx context.Context, conversation agentuse.Conversation, resource string) {
@@ -23,14 +23,14 @@ func (s *Service) publishConversationChange(ctx context.Context, conversation ag
 	if !s.Changes.HasSubscribers() {
 		return
 	}
-	if conversation.IssueID == 0 && conversation.ParentConversationID != "" {
-		err := s.DB.WithContext(ctx).Model(&models.Issue{}).Select("issue_id").
-			Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", conversation.WorkspaceID, conversation.ParentConversationID).Row().Scan(&conversation.IssueID)
+	if conversation.ItemID == 0 && conversation.ParentConversationID != "" {
+		err := s.DB.WithContext(ctx).Model(&models.Item{}).Select("item_id").
+			Where("namespace=? AND conversation_id=? AND deleted_at IS NULL", conversation.WorkspaceID, conversation.ParentConversationID).Row().Scan(&conversation.ItemID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) && s.Log != nil {
 			s.Log.Printf("conversation %s linked item: %v", conversation.ID, err)
 		}
 	}
-	if conversation.IssueID != 0 {
+	if conversation.ItemID != 0 {
 		s.Changes.PublishWorkspace(conversationChange(conversation, resource, detailOnly))
 		return
 	}

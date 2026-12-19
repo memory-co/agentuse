@@ -53,6 +53,12 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 		t := transferTable{target: stmt.Schema.Table}
 		t.source = strings.TrimPrefix(t.target, models.TablePrefix)
 		switch t.source {
+		case "routers":
+			continue
+		case "items":
+			t.source = "issues"
+		case "item_versions", "item_updates", "item_update_messages":
+			t.source = "issue" + strings.TrimPrefix(t.source, "item")
 		case "namespaces":
 			t.source = "workspaces"
 		case "namespace_members":
@@ -60,7 +66,7 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 		}
 		for _, col := range stmt.Schema.DBNames {
 			field := stmt.Schema.FieldsByDBName[col]
-			if !field.Creatable {
+			if !field.Creatable || col == "category" {
 				continue
 			} // The database computes generated columns.
 			t.columns = append(t.columns, col)
@@ -82,7 +88,13 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 					col = "workspace_id"
 				}
 			}
+			if col == "item_id" && (t.source == "issues" || t.source == "issue_versions" || t.source == "issue_updates") {
+				col = "issue_id"
+			}
 			t.oldColumns = append(t.oldColumns, col)
+		}
+		if t.source == "workspaces" {
+			t.oldColumns = []string{"id", "name", "item_code", "item_name", "item_icon", "navigation", "created_by", "created_at"}
 		}
 		tables = append(tables, t)
 	}
@@ -216,6 +228,9 @@ func (t transferTable) export(tx *gorm.DB, z *zip.Writer) (transferEntry, error)
 	}
 	h := sha256.New()
 	enc := json.NewEncoder(io.MultiWriter(w, h))
+	if t.source == "workspaces" {
+		t.types = slices.Insert(t.types, 2, reflect.TypeOf(""), reflect.TypeOf(""), reflect.TypeOf(""), reflect.TypeOf(models.JSON("")))
+	}
 	row := t.destinations()
 	for rows.Next() {
 		if err := rows.Scan(row...); err != nil {

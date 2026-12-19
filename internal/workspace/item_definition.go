@@ -40,3 +40,6 @@ func ValidItemIcon(icon string) bool {
 	_, found := slices.BinarySearch(itemIconNames, icon)
 	return found
 }
+
+// A category is a stable identifier, independent of any web path.
+func ValidCategory(id string) bool { return len(id) <= 32 && itemCodePattern.MatchString(id) }

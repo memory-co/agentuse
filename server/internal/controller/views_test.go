@@ -14,7 +14,7 @@ import (
 func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	e := newEnv(t, Config{})
 	migrator := e.st.DB.Migrator()
-	if !migrator.HasTable(&models.View{}) || migrator.HasTable("issue_views") || migrator.HasTable("navigation_views") {
+	if !migrator.HasTable(&models.View{}) || migrator.HasTable("item_views") || migrator.HasTable("navigation_views") {
 		t.Fatal("expected only the unified views table")
 	}
 	admin, adminToken := e.user("nav-admin", sdk.RoleAdmin)
@@ -22,9 +22,9 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	const path = "/api/workspaces/default/views"
 	mobile := path + "?kind=navigation&key=mobile"
 	desktop := path + "?kind=navigation&key=desktop"
-	issuePath := path + "?kind=issue"
+	itemPath := path + "?kind=item"
 	defaultMobile := []string{"explore", "agents"}
-	defaultDesktop := []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
+	defaultDesktop := []string{"explore", "items", "agents", "devices", "models", "assets", "pages"}
 
 	assertNavigation := func(got sdk.View, surface string, want []string) {
 		t.Helper()
@@ -60,7 +60,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	listNavigation(adminToken, mobile, "mobile", defaultMobile)
 	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	pinned := []string{"agents", "explore", "assets"}
-	reordered := []string{"agents", "explore", "issues", "devices", "models", "assets", "pages"}
+	reordered := []string{"agents", "explore", "items", "devices", "models", "assets", "pages"}
 	saveNavigation("mobile", pinned)
 	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	saveNavigation("desktop", reordered)
@@ -72,35 +72,35 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	}
 
 	var initial []sdk.View
-	if status := e.req(adminToken, "GET", issuePath, nil, &initial).StatusCode; status != http.StatusOK || len(initial) != 0 {
+	if status := e.req(adminToken, "GET", itemPath, nil, &initial).StatusCode; status != http.StatusOK || len(initial) != 0 {
 		t.Fatalf("new account must start with no item views: %d %+v", status, initial)
 	}
-	const issueConfig = `{"scope":"mine","status":"open","layout":"board"}`
+	const itemConfig = `{"scope":"mine","status":"open","layout":"board"}`
 	normalized := `{"layout":"board","filters":[[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}]]}`
-	saveIssue := func(name string, shared bool) sdk.View {
+	saveItem := func(name string, shared bool) sdk.View {
 		t.Helper()
-		input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: name, Public: shared, Config: json.RawMessage(issueConfig)}
+		input := sdk.SaveView{Kind: sdk.ViewKindItem, Name: name, Public: shared, Config: json.RawMessage(itemConfig)}
 		var got sdk.View
 		if status := e.req(adminToken, "POST", path, input, &got).StatusCode; status != http.StatusCreated ||
-			got.Kind != sdk.ViewKindIssue || got.Key == "" || got.Owner != admin.ID ||
+			got.Kind != sdk.ViewKindItem || got.Key == "" || got.Owner != admin.ID ||
 			got.Name != name || got.Public != shared || string(got.Config) != normalized {
-			t.Fatalf("POST issue view = %d %+v", status, got)
+			t.Fatalf("POST item view = %d %+v", status, got)
 		}
 		return got
 	}
-	personal := saveIssue("Mobile", false)
-	shared := saveIssue("Desktop", true)
-	assertIssues := func(token, endpoint string, want []sdk.View) {
+	personal := saveItem("Mobile", false)
+	shared := saveItem("Desktop", true)
+	assertItems := func(token, endpoint string, want []sdk.View) {
 		t.Helper()
 		var got []sdk.View
 		if status := e.req(token, "GET", endpoint, nil, &got).StatusCode; status != http.StatusOK || !reflect.DeepEqual(got, want) {
 			t.Fatalf("GET %s = %d %+v, want 200 %+v", endpoint, status, got, want)
 		}
 	}
-	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
-	assertIssues(memberToken, issuePath, []sdk.View{shared})
-	assertIssues(memberToken, issuePath+"&key="+personal.Key, []sdk.View{})
-	assertIssues(memberToken, issuePath+"&key="+shared.Key, []sdk.View{shared})
+	assertItems(adminToken, itemPath, []sdk.View{shared, personal})
+	assertItems(memberToken, itemPath, []sdk.View{shared})
+	assertItems(memberToken, itemPath+"&key="+personal.Key, []sdk.View{})
+	assertItems(memberToken, itemPath+"&key="+shared.Key, []sdk.View{shared})
 
 	ctx := context.Background()
 	api := sdk.New(e.ts.URL, adminToken)
@@ -113,7 +113,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		t.Fatalf("another workspace's mobile view = %+v, err = %v", teamMobile, err)
 	}
 	assertNavigation(teamMobile[0], "mobile", defaultMobile)
-	assertIssues(adminToken, "/api/workspaces/"+team.ID+"/views?kind=issue", []sdk.View{})
+	assertItems(adminToken, "/api/workspaces/"+team.ID+"/views?kind=item", []sdk.View{})
 
 	for _, input := range []string{
 		`{"kind":"navigation","key":"mobile","config":{}}`,
@@ -122,15 +122,15 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		`{"kind":"navigation","key":"desktop","config":{"items":["explore"]}}`,
 		`{"kind":"navigation","key":"tablet","config":{"items":["explore"]}}`,
 		`{"kind":"navigation","key":"mobile","public":true,"config":{"items":[]}}`,
-		`{"kind":"issue","name":"View","config":{"items":[]}}`,
-		`{"kind":"issue","name":"View","config":{"status":"all","layout":"list","follower":"$me"}}`,
-		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[]]}}`,
-		`{"kind":"issue","name":"View","config":{"layout":"list","conversation_member":"` + admin.ID + `"}}`,
-		`{"kind":"issue","name":"View","config":{"layout":"list","execution":"waiting"}}`,
-		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"execution","value":"waiting"}]]}}`,
-		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"conversation_member","value":"` + admin.ID + `"}]]}}`,
-		`{"kind":"issue","name":"View","config":{"layout":"list","filters":[[{"field":"follower","value":"$me"}]]}}`,
-		`{"kind":"issue","key":"mobile","name":"View","config":` + issueConfig + `}`,
+		`{"kind":"item","name":"View","config":{"items":[]}}`,
+		`{"kind":"item","name":"View","config":{"status":"all","layout":"list","follower":"$me"}}`,
+		`{"kind":"item","name":"View","config":{"layout":"list","filters":[[]]}}`,
+		`{"kind":"item","name":"View","config":{"layout":"list","conversation_member":"` + admin.ID + `"}}`,
+		`{"kind":"item","name":"View","config":{"layout":"list","execution":"waiting"}}`,
+		`{"kind":"item","name":"View","config":{"layout":"list","filters":[[{"field":"execution","value":"waiting"}]]}}`,
+		`{"kind":"item","name":"View","config":{"layout":"list","filters":[[{"field":"conversation_member","value":"` + admin.ID + `"}]]}}`,
+		`{"kind":"item","name":"View","config":{"layout":"list","filters":[[{"field":"follower","value":"$me"}]]}}`,
+		`{"kind":"item","key":"mobile","name":"View","config":` + itemConfig + `}`,
 		`{"kind":"unknown","config":{}}`,
 	} {
 		if got := e.code(adminToken, "POST", path, input); got != http.StatusBadRequest {
@@ -154,20 +154,20 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	saveNavigation("mobile", []string{})
 	listNavigation(adminToken, mobile, "mobile", []string{})
 	listNavigation(adminToken, desktop, "desktop", reordered)
-	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
+	assertItems(adminToken, itemPath, []sdk.View{shared, personal})
 
 	existingConfig := `{"layout":"list","filters":[` +
 		`[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}],` +
 		`[{"field":"follower","value":"` + member.ID + `"},{"field":"status","value":"open"}]]}`
 	existing := models.View{
-		Namespace: "default", Kind: sdk.ViewKindIssue, Owner: member.ID,
+		Namespace: "default", Kind: sdk.ViewKindItem, Owner: member.ID,
 		ViewKey: "236d6b0f-7daf-4232-9c53-a91bf3cf620d", Name: "Existing view",
 		Config: models.JSON(`{"status":"open","layout":"list","created_by":"` + admin.ID + `","follower":"` + member.ID + `","match_any_person":true}`),
 	}
 	if err := e.st.DB.Create(&existing).Error; err != nil {
 		t.Fatal(err)
 	}
-	assertIssues(memberToken, issuePath+"&key="+existing.ViewKey, []sdk.View{{
+	assertItems(memberToken, itemPath+"&key="+existing.ViewKey, []sdk.View{{
 		Kind: existing.Kind, Key: existing.ViewKey, Owner: existing.Owner, Name: existing.Name, Config: json.RawMessage(existingConfig),
 	}})
 
@@ -182,17 +182,17 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 			t.Errorf("DELETE %s = %d, want 404", attempt.path, status)
 		}
 	}
-	assertIssues(adminToken, issuePath, []sdk.View{shared, personal})
+	assertItems(adminToken, itemPath, []sdk.View{shared, personal})
 	for _, view := range []sdk.View{personal, shared} {
 		if status := e.code(adminToken, "DELETE", path+"/"+view.Key, nil); status != http.StatusNoContent {
-			t.Errorf("DELETE owned issue view = %d, want 204", status)
+			t.Errorf("DELETE owned item view = %d, want 204", status)
 		}
 	}
-	assertIssues(adminToken, issuePath, []sdk.View{})
-	assertIssues(memberToken, issuePath+"&key="+shared.Key, []sdk.View{})
+	assertItems(adminToken, itemPath, []sdk.View{})
+	assertItems(memberToken, itemPath+"&key="+shared.Key, []sdk.View{})
 	listNavigation(adminToken, desktop, "desktop", reordered)
 
-	input := sdk.SaveView{Kind: sdk.ViewKindIssue, Name: "Grouped filters", Public: true,
+	input := sdk.SaveView{Kind: sdk.ViewKindItem, Name: "Grouped filters", Public: true,
 		Config: json.RawMessage(`{"layout":"board","filters":[` +
 			`[{"field":"created_by","value":"` + admin.ID + `"},{"field":"status","value":"open"}],` +
 			`[{"field":"follower","value":"` + member.ID + `"},{"field":"status","value":"closed"}]]}`)}
@@ -201,8 +201,8 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 		string(created.Config) != string(input.Config) {
 		t.Fatalf("Save explicit filters: %d %+v", got, created)
 	}
-	assertIssues(adminToken, issuePath, []sdk.View{created})
-	assertIssues(memberToken, issuePath+"&key="+created.Key, []sdk.View{created})
+	assertItems(adminToken, itemPath, []sdk.View{created})
+	assertItems(memberToken, itemPath+"&key="+created.Key, []sdk.View{created})
 
 	const filters = `[[{"field":"status","value":"closed"}]]`
 	replace := `{"filters":` + filters + `}`
@@ -227,25 +227,25 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 			t.Errorf("PATCH %s = %d, want 400", invalid, status)
 		}
 	}
-	assertIssues(adminToken, issuePath, []sdk.View{created})
+	assertItems(adminToken, itemPath, []sdk.View{created})
 
 	want := created
 	want.Config = json.RawMessage(`{"layout":"board","filters":` + filters + `}`)
 	for range 2 {
 		var updated sdk.View
 		if status := e.req(adminToken, http.MethodPatch, endpoint, replace, &updated).StatusCode; status != http.StatusOK || !reflect.DeepEqual(updated, want) {
-			t.Fatalf("PATCH issue filters = %d %+v, want %+v", status, updated, want)
+			t.Fatalf("PATCH item filters = %d %+v, want %+v", status, updated, want)
 		}
 	}
-	assertIssues(adminToken, issuePath, []sdk.View{want})
-	assertIssues(memberToken, issuePath+"&key="+created.Key, []sdk.View{want})
+	assertItems(adminToken, itemPath, []sdk.View{want})
+	assertItems(memberToken, itemPath+"&key="+created.Key, []sdk.View{want})
 
 	var cleared sdk.View
 	if status := e.req(memberToken, http.MethodPatch, path+"/"+existing.ViewKey, `{"filters":[]}`, &cleared).StatusCode; status != http.StatusOK ||
 		string(cleared.Config) != `{"layout":"list"}` {
 		t.Fatalf("clear filters on legacy view = %d %+v", status, cleared)
 	}
-	assertIssues(memberToken, issuePath+"&key="+existing.ViewKey, []sdk.View{cleared})
+	assertItems(memberToken, itemPath+"&key="+existing.ViewKey, []sdk.View{cleared})
 }
 
 func TestAgentViews(t *testing.T) {
@@ -275,7 +275,7 @@ func TestAgentViews(t *testing.T) {
 	private, shared := save("Mine", false), save("Team", true)
 	assertViews(token, "agent", private, shared)
 	assertViews(other, "agent", shared)
-	assertViews(token, "issue")
+	assertViews(token, "item")
 	endpoint := path + "/" + shared.Key
 	if e.code(other, "PATCH", endpoint, `{"filters":[]}`) != 404 || e.code(other, "DELETE", endpoint, nil) != 404 {
 		t.Fatal("member could edit another user's shared view")

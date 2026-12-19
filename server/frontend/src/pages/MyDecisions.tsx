@@ -38,7 +38,7 @@ export function MyDecisions({ user, viewKey, workspaces }: { user: string; viewK
     state.applyFilters(filters);
   } }} userID={user} actions={null}
     fields={[
-      { value: 'status', label: t('issue.status'), choices: new Map([
+      { value: 'status', label: t('item.status'), choices: new Map([
         ['pending', t('decision.pending')], ['replied', t('decision.replied')],
       ]) },
       { value: 'workspace_id', label: t('workspace.title'), choices: new Map(workspaces.map(w => [w.workspace_id, w.name])) },
@@ -61,7 +61,7 @@ export function MyDecisions({ user, viewKey, workspaces }: { user: string; viewK
       <Table className="workspace-table">
         <TableHeader><TableRow>
           <TableHead>{t('decision.subject')}</TableHead>
-          <TableHead>{t('issue.status')}</TableHead>
+          <TableHead>{t('item.status')}</TableHead>
           {!active && <TableHead className="hidden md:table-cell">{t('decision.time')}</TableHead>}
         </TableRow></TableHeader>
         <TableBody>{rows.map(({ workspace_name, title, question: q }) =>

@@ -24,7 +24,7 @@
 | 收件箱 | `list_inbox` | `listInbox` | `ListInbox` |
 | 未读子会话 | `list_unread_children` | `listUnreadChildren` | `ListUnreadChildren` |
 | 确认已读 | `mark_inbox_read` | `markInboxRead` | `MarkInboxRead` |
-| 条目 | `list_issues` | `listIssues` | `ListIssues` |
+| 条目 | `list_items` | `listItems` | `ListItems` |
 | 更新视图条件 | `update_view_filters` | `updateViewFilters` | `UpdateViewFilters` |
 | 页面 | `list_pages` | `listPages` | `ListPages` |
 | 设备端口 | `list_device_ports` | `listDevicePorts` | `ListDevicePorts` |

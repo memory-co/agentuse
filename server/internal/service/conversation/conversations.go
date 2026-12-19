@@ -79,8 +79,8 @@ func (s *Service) DeleteTree(ctx context.Context, u sdk.User, id string) error {
 }
 
 func (s *Service) deleteConversation(ctx context.Context, u sdk.User, id string, recursive bool) error {
-	if s.IssueLifecycle != nil {
-		return s.IssueLifecycle.DeleteConversation(ctx, u, id, recursive)
+	if s.ItemLifecycle != nil {
+		return s.ItemLifecycle.DeleteConversation(ctx, u, id, recursive)
 	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -385,14 +385,14 @@ func (s *Service) sendMessageTx(ctx context.Context, tx *gorm.DB, u sdk.User, ss
 	if len(toAgentIDs) > 0 && source == nil && !itemComment && !CanManage(u, ss) {
 		return sdk.Reply{}, ErrConversationOwner
 	}
-	if len(toAgentIDs) > 0 && ss.IssueStatus == "closed" {
+	if len(toAgentIDs) > 0 && ss.ItemStatus == "closed" {
 		return sdk.Reply{}, fmt.Errorf("%w: 请先重开条目再派发工作", ErrConversationState)
 	}
 	if req.CreateItem {
 		if source != nil || itemComment || len(toAgentIDs) != 1 {
 			return sdk.Reply{}, fmt.Errorf("创建条目需要用户指定一个智能体")
 		}
-		if ss.IssueID != 0 {
+		if ss.ItemID != 0 {
 			return sdk.Reply{}, fmt.Errorf("%w: 会话已绑定条目", ErrConversationState)
 		}
 	}

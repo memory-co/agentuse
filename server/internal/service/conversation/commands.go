@@ -34,7 +34,7 @@ func (s *Service) SendUserMessage(ctx context.Context, u agentuse.User, conversa
 
 // SendItemCommentIn keeps the comment's message in the item's transaction.
 func (s *Service) SendItemCommentIn(ctx context.Context, tx *gorm.DB, user agentuse.User, conversation agentuse.Conversation, body string, agents []string) (agentuse.Reply, error) {
-	if conversation.IssueID == 0 || conversation.ParentConversationID != "" {
+	if conversation.ItemID == 0 || conversation.ParentConversationID != "" {
 		return agentuse.Reply{}, ErrConversationScope
 	}
 	return s.sendMessageTx(ctx, tx, user, conversation, agentuse.MessageRequest{Prompt: body, ToAgentIDs: agents}, nil, messageOrigin{itemComment: true})

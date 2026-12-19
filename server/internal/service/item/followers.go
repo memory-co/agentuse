@@ -14,7 +14,7 @@ import (
 
 var ErrItemOwner = errors.New("only the item creator or a workspace administrator can manage the item")
 
-func canManageItem(user sdk.User, item models.Issue) bool {
+func canManageItem(user sdk.User, item models.Item) bool {
 	return user.IsAdmin() || item.Owner == user.ID
 }
 
@@ -87,7 +87,7 @@ func (s *Service) SetFollower(ctx context.Context, user sdk.User, id int64, foll
 		return err
 	}
 	s.notify(ctx, item)
-	s.Changes.PublishUser(notification.Change{WorkspaceID: item.Namespace, Resource: "issues", IssueID: id}, followerID)
+	s.Changes.PublishUser(notification.Change{WorkspaceID: item.Namespace, Resource: "items", ItemID: id}, followerID)
 	s.Changes.PublishUser(notification.Change{WorkspaceID: item.Namespace, Resource: "item_inbox"}, followerID)
 	return nil
 }

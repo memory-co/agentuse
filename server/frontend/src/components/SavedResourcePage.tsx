@@ -16,13 +16,13 @@ function columnVisibility<T>(column: Column<T>) {
 }
 
 type DetailProps<T> = {
-  detail: UseQueryResult<T>; selected: string; pane?: never;
+  canCategorize: (row: T) => boolean; detail: UseQueryResult<T>; selected: string; pane?: never;
   renderDetail: (row: T, close: () => void) => ReactNode;
-} | { detail?: never; selected?: string; renderDetail?: never; pane?: ViewDetail };
+} | { canCategorize?: never; detail?: never; selected?: string; renderDetail?: never; pane?: ViewDetail };
 
 // The selected record can outlive its membership in the filtered list.
-export function SavedResourcePage<T extends { id: string }>({
-  list, detail, selected, href, name, renderName, columns, renderDetail, pane, error, empty, ...page
+export function SavedResourcePage<T extends { id: string; category?: string }>({
+  list, detail, selected, href, name, renderName, columns, renderDetail, canCategorize, pane, error, empty, ...page
 }: PageProps & DetailProps<T> & {
   list: UseQueryResult<T[]>;
   href: (id?: string) => string; name: (row: T) => string; columns: Column<T>[];
@@ -33,6 +33,7 @@ export function SavedResourcePage<T extends { id: string }>({
   const rows = list.data ?? [];
   const close = () => navigate(href());
   const panel = selected && detail ? {
+    resource: detail.data && { id: selected, category: detail.data.category, editable: canCategorize(detail.data) },
     detailLabel: detail.data ? name(detail.data) : selected,
     onClose: close,
     detail: detail.isPending ? <Loading variant="detail" /> : detail.isError ? <ErrorState error={detail.error} />

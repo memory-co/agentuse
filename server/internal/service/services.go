@@ -31,6 +31,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/page"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
 	"github.com/memory-co/agentuse/server/internal/service/user"
@@ -39,6 +40,7 @@ import (
 )
 
 type Service struct {
+	RouterService       *router.Service
 	NodeService         *node.Service
 	OperationService    *operation.Service
 	ExportService       *export.Service
@@ -89,6 +91,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.HarnessService = &harness.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.Catalog = &catalog.Service{DB: s.DB, Now: now}
 	s.ViewService = &view.Service{DB: s.DB}
+	s.RouterService = &router.Service{DB: s.DB, Now: now}
 	s.WorkspaceService = &workspace.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
 	s.DeviceService = &device.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
@@ -100,7 +103,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
 	s.NodeService = &node.Service{DB: db, Devices: s.DeviceService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
-	s.ConversationService.IssueLifecycle = s.ItemService
+	s.ConversationService.ItemLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
 	s.AssetService = &asset.Service{Permissions: s.PermissionService, Engine: asset.NewQueryEngine(), DB: s.DB, Now: now, Conversations: s.ConversationService}
 	s.PageService = &page.Service{Permissions: s.PermissionService, DB: s.DB, Assets: s.AssetService, Now: now}
@@ -131,6 +134,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.AssetService.Engine.Devices = s.DeviceService
 	return s, nil
 }
+
 func Open(path string) (*Service, error) {
 	db, err := database.Open(path)
 	if err != nil {
@@ -138,6 +142,7 @@ func Open(path string) (*Service, error) {
 	}
 	return New(db), nil
 }
+
 func (s *Service) Close() error {
 	s.NodeService.Close()
 	s.ExportService.Close()
@@ -154,6 +159,7 @@ func (s *Service) ConfigureUpgrade(config upgrade.Config) error {
 	s.UpgradeService = upgrade.New(s.DB, config)
 	return s.UpgradeService.Recover(context.Background())
 }
+
 func (s *Service) SetNotifier(n notification.Client) {
 	if n != nil {
 		s.notifier = n
@@ -162,6 +168,7 @@ func (s *Service) SetNotifier(n notification.Client) {
 		s.RunService.Notifier = n
 	}
 }
+
 func (s *Service) ConfigureFiles(files *file.Service) error {
 	s.Files, s.ConversationService.Files = files, files
 	s.AssetService.Files = files
@@ -175,6 +182,7 @@ func (s *Service) ConfigureFiles(files *file.Service) error {
 	s.WorkspaceService.SeedAssets = s.AssetService.Seed
 	return s.AssetService.Initialize(context.Background())
 }
+
 func (s *Service) Run(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)

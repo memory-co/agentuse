@@ -19,19 +19,19 @@ func TestCoordinatorCreatesItemAndRevisesUpdate(t *testing.T) {
 	if _, err := c.UpdateItemDefinition(ctx, "default", sdk.UpdateItemDefinitionRequest{ItemName: "需求", ItemCode: "requirement"}); err != nil {
 		t.Fatal(err)
 	}
-	user := "issue-owner"
-	owner, err := c.CreateUser(ctx, sdk.CreateUserRequest{ID: user, Name: "Issue owner", Email: "issue-owner@example.test"})
+	user := "item-owner"
+	owner, err := c.CreateUser(ctx, sdk.CreateUserRequest{ID: user, Name: "Item owner", Email: "item-owner@example.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ownerClient := sdk.New(srv.URL, owner.Token)
 	device := runDaemonForMulti(t, c, user, t.TempDir(), e2eutil.Binary(t, "agentuse"), e2eutil.Binary(t, "fakeharness"), true)
-	agent, err := c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "issue-coordinator", AgentConfig: sdk.AgentConfig{Name: "Coordinator", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
+	agent, err := c.CreateAgent(ctx, user, sdk.CreateAgentRequest{ID: "item-coordinator", AgentConfig: sdk.AgentConfig{Name: "Coordinator", Manager: sdk.AgentRuntime{DeviceID: device.ID, Harness: "claude"}, Executors: []sdk.AgentRuntime{{DeviceID: device.ID, Harness: "claude"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	root, err := c.CreateConversation(ctx, user, sdk.CreateConversationRequest{Mode: "collaborative", Prompt: "Review mobile scrolling"})
-	if err != nil || root.Conversation.IssueID != 0 {
+	if err != nil || root.Conversation.ItemID != 0 {
 		t.Fatal(root, err)
 	}
 	wait := func(message, output string) {
@@ -52,17 +52,17 @@ func TestCoordinatorCreatesItemAndRevisesUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(create.Message.ID, "Item linked")
-	item, err := ownerClient.GetConversationIssue(ctx, root.Conversation.ID)
-	if err != nil || item.Issue.Owner != user || item.Issue.Title != "Mobile scrolling" || item.Body.AuthorAgentID != agent.ID || item.Body.Body != "Verify the mobile scroll position." {
+	item, err := ownerClient.GetConversationItem(ctx, root.Conversation.ID)
+	if err != nil || item.Item.Owner != user || item.Item.Title != "Mobile scrolling" || item.Body.AuthorAgentID != agent.ID || item.Body.Body != "Verify the mobile scroll position." {
 		t.Fatal(item, err)
 	}
-	id := item.Issue.ID
+	id := item.Item.ID
 	publish, err := c.SendMessage(ctx, user, root.Conversation.ID, sdk.MessageRequest{Prompt: "item:publish", ToAgentIDs: []string{agent.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wait(publish.Message.ID, "Item Update published")
-	first, err := c.ListIssueUpdates(ctx, id, 0)
+	first, err := c.ListItemUpdates(ctx, id, 0)
 	if err != nil || len(first.Items) != 1 || first.Items[0].Summary != "Initial verification" {
 		t.Fatal(first, err)
 	}
@@ -71,12 +71,12 @@ func TestCoordinatorCreatesItemAndRevisesUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(request.Message.ID, "Item Update revised")
-	updated, err := c.ListIssueUpdates(ctx, id, 0)
+	updated, err := c.ListItemUpdates(ctx, id, 0)
 	if err != nil || len(updated.Items) != 1 || updated.Items[0].ID != first.Items[0].ID ||
 		updated.Items[0].Summary != "Updated verification" || len(updated.Items[0].Sources) != 1 || updated.Items[0].Sources[0].MessageID != request.Message.ID {
 		t.Fatal(updated, err)
 	}
-	detail, err := c.GetIssue(ctx, id)
+	detail, err := c.GetItem(ctx, id)
 	if err != nil || detail.Body.Version != 2 || detail.Body.Body != "Confirmed acceptance" {
 		t.Fatal(detail, err)
 	}

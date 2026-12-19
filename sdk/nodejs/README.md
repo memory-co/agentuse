@@ -44,7 +44,7 @@ console.log(r.run_inputs); // accepted 前 runs 和 run_inputs 都为空
 const client = new Client({ baseUrl: "http://agentuse.internal:8080", token: process.env.AGENTUSE_TOKEN, namespace: "default" });
 const api = client.api();
 const inbox = await api.listInbox();
-const views = await api.listViews({ kind: "issue" });
+const views = await api.listViews({ kind: "item" });
 await api.markInboxRead({ id: conversationId, body: { message_seq: lastSeenSeq } });
 const part = await api.previewAttachmentPdf({
   id: conversationId, attachment_id: attachmentId, range: "bytes=0-4095",

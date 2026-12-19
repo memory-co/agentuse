@@ -8,13 +8,14 @@ import (
 	"github.com/google/uuid"
 )
 
-type Issue struct {
+type Item struct {
+	Category       string    `json:"category,omitempty" maxLength:"32"`
 	Tags           []ItemTag `json:"tags" nullable:"false"`
 	Owner          string    `json:"owner,omitempty"`
 	CreatedBy      string    `json:"created_by"`
 	Execution      string    `json:"execution,omitempty" enum:"idle,pending,running,waiting,resolved"`
 	WorkspaceID    string    `json:"workspace_id,omitempty"`
-	ID             int64     `json:"issue_id"`
+	ID             int64     `json:"item_id"`
 	ConversationID string    `json:"conversation_id,omitempty"`
 	Title          string    `json:"title"`
 	Status         string    `json:"status" enum:"open,closed"`
@@ -23,14 +24,14 @@ type Issue struct {
 	UpdatedAt      int64     `json:"updated_at"`
 }
 
-type IssuePage struct {
-	Items      []Issue `json:"items" nullable:"false"`
-	NextCursor int64   `json:"next_cursor,omitempty"`
+type ItemPage struct {
+	Items      []Item `json:"items" nullable:"false"`
+	NextCursor int64  `json:"next_cursor,omitempty"`
 }
 
-type IssueDetail struct {
-	Issue Issue        `json:"issue"`
-	Body  IssueVersion `json:"body"`
+type ItemDetail struct {
+	Item Item        `json:"item"`
+	Body ItemVersion `json:"body"`
 }
 
 type ItemTag struct {
@@ -48,17 +49,17 @@ func ValidItemTagID(value string) bool {
 }
 
 func (c *Client) ListItemTags(ctx context.Context) (out []ItemTag, err error) {
-	err = c.do(ctx, "", "GET", "/api/issues/tags", nil, &out)
+	err = c.do(ctx, "", "GET", "/api/items/tags", nil, &out)
 	return
 }
 
 func (c *Client) AddItemTag(ctx context.Context, itemID int64, name string) (out ItemTag, err error) {
-	err = c.do(ctx, "", "PUT", fmt.Sprintf("/api/issues/%d/tags", itemID), AddItemTagRequest{Name: name}, &out)
+	err = c.do(ctx, "", "PUT", fmt.Sprintf("/api/items/%d/tags", itemID), AddItemTagRequest{Name: name}, &out)
 	return
 }
 
 func (c *Client) RemoveItemTag(ctx context.Context, itemID int64, tagID string) error {
-	return c.do(ctx, "", "DELETE", fmt.Sprintf("/api/issues/%d/tags/%s", itemID, url.PathEscape(tagID)), nil, nil)
+	return c.do(ctx, "", "DELETE", fmt.Sprintf("/api/items/%d/tags/%s", itemID, url.PathEscape(tagID)), nil, nil)
 }
 
 type ItemPerson struct {
@@ -104,7 +105,7 @@ type ReadItemInboxRequest struct {
 	ActivitySeq int64           `json:"activity_seq"`
 }
 
-type IssueVersion struct {
+type ItemVersion struct {
 	WorkspaceID   string   `json:"workspace_id,omitempty"`
 	Version       int64    `json:"version"`
 	Body          string   `json:"body"`
@@ -114,41 +115,42 @@ type IssueVersion struct {
 	MessageIDs    []string `json:"message_ids" nullable:"false"`
 }
 
-type IssueVersionSummary struct {
+type ItemVersionSummary struct {
 	Version       int64  `json:"version"`
 	AuthorUserID  string `json:"author_user_id,omitempty"`
 	AuthorAgentID string `json:"author_agent_id,omitempty"`
 	CreatedAt     int64  `json:"created_at"`
 }
 
-type IssueVersionPage struct {
-	Items      []IssueVersionSummary `json:"items" nullable:"false"`
-	NextCursor int64                 `json:"next_cursor,omitempty"`
+type ItemVersionPage struct {
+	Items      []ItemVersionSummary `json:"items" nullable:"false"`
+	NextCursor int64                `json:"next_cursor,omitempty"`
 }
 
-type BindIssueConversation struct {
+type BindItemConversation struct {
 	ConversationID     string `json:"conversation_id,omitempty"`
 	CreateConversation bool   `json:"create_conversation,omitempty"`
 }
 
-type CreateIssueRequest struct {
+type CreateItemRequest struct {
+	Category       string `json:"category,omitempty" maxLength:"32"`
 	ConversationID string `json:"conversation_id,omitempty"`
 	Title          string `json:"title"`
 	Body           string `json:"body,omitempty"`
 }
 
-type IssueBodyRequest struct {
+type ItemBodyRequest struct {
 	BaseVersion int64    `json:"base_version"`
 	Body        string   `json:"body"`
 	MessageIDs  []string `json:"message_ids,omitempty"`
 }
 
-type IssueUpdateRequest struct {
+type ItemUpdateRequest struct {
 	Summary    string   `json:"summary"`
 	MessageIDs []string `json:"message_ids"`
 }
 
-type IssueUpdateSource struct {
+type ItemUpdateSource struct {
 	MessageID  string `json:"message_id"`
 	AuthorName string `json:"author_name,omitempty"`
 	Preview    string `json:"preview,omitempty"`
@@ -170,69 +172,69 @@ type ItemCommentReply struct {
 	CreatedAt int64  `json:"created_at,omitempty"`
 }
 
-type IssueUpdate struct {
-	Kind                  string              `json:"kind" enum:"update,comment"`
-	AuthorName            string              `json:"author_name,omitempty"`
-	ConversationMessageID string              `json:"conversation_message_id,omitempty"`
-	Replies               []ItemCommentReply  `json:"replies,omitempty"`
-	WorkspaceID           string              `json:"workspace_id,omitempty"`
-	ID                    string              `json:"update_id"`
-	Seq                   int64               `json:"seq"`
-	Summary               string              `json:"summary"`
-	PublishedBy           string              `json:"published_by"`
-	UpdatedBy             string              `json:"updated_by"`
-	PublishedAt           int64               `json:"published_at"`
-	UpdatedAt             int64               `json:"updated_at"`
-	Sources               []IssueUpdateSource `json:"sources" nullable:"false"`
+type ItemUpdate struct {
+	Kind                  string             `json:"kind" enum:"update,comment"`
+	AuthorName            string             `json:"author_name,omitempty"`
+	ConversationMessageID string             `json:"conversation_message_id,omitempty"`
+	Replies               []ItemCommentReply `json:"replies,omitempty"`
+	WorkspaceID           string             `json:"workspace_id,omitempty"`
+	ID                    string             `json:"update_id"`
+	Seq                   int64              `json:"seq"`
+	Summary               string             `json:"summary"`
+	PublishedBy           string             `json:"published_by"`
+	UpdatedBy             string             `json:"updated_by"`
+	PublishedAt           int64              `json:"published_at"`
+	UpdatedAt             int64              `json:"updated_at"`
+	Sources               []ItemUpdateSource `json:"sources" nullable:"false"`
 }
 
-type IssueUpdatePage struct {
-	Items      []IssueUpdate `json:"items" nullable:"false"`
-	NextCursor int64         `json:"next_cursor,omitempty"`
+type ItemUpdatePage struct {
+	Items      []ItemUpdate `json:"items" nullable:"false"`
+	NextCursor int64        `json:"next_cursor,omitempty"`
 }
 
-func (c *Client) CreateIssue(ctx context.Context, request CreateIssueRequest) (out IssueDetail, err error) {
-	err = c.do(ctx, "", "POST", "/api/issues", request, &out)
+func (c *Client) CreateItem(ctx context.Context, request CreateItemRequest) (out ItemDetail, err error) {
+	err = c.do(ctx, "", "POST", "/api/items", request, &out)
 	return
 }
 
-func (c *Client) BindIssue(ctx context.Context, id int64, request BindIssueConversation) (out IssueDetail, err error) {
-	err = c.do(ctx, "", "PUT", fmt.Sprintf("/api/issues/%d/conversation", id), request, &out)
+func (c *Client) BindItem(ctx context.Context, id int64, request BindItemConversation) (out ItemDetail, err error) {
+	err = c.do(ctx, "", "PUT", fmt.Sprintf("/api/items/%d/conversation", id), request, &out)
 	return
 }
 
-func (c *Client) GetIssue(ctx context.Context, id int64) (out IssueDetail, err error) {
-	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d", id), nil, &out)
+func (c *Client) GetItem(ctx context.Context, id int64) (out ItemDetail, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/items/%d", id), nil, &out)
 	return
 }
 
-func (c *Client) GetIssueVersion(ctx context.Context, id, version int64) (out IssueVersion, err error) {
-	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/versions/%d", id, version), nil, &out)
+func (c *Client) GetItemVersion(ctx context.Context, id, version int64) (out ItemVersion, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/items/%d/versions/%d", id, version), nil, &out)
 	return
 }
 
-func (c *Client) ListIssueVersions(ctx context.Context, id, before int64) (out IssueVersionPage, err error) {
-	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/versions?before=%d", id, before), nil, &out)
+func (c *Client) ListItemVersions(ctx context.Context, id, before int64) (out ItemVersionPage, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/items/%d/versions?before=%d", id, before), nil, &out)
 	return
 }
 
-func (c *Client) EditIssueBody(ctx context.Context, id int64, input IssueBodyRequest) (out IssueVersion, err error) {
-	err = c.do(ctx, "", "PATCH", fmt.Sprintf("/api/issues/%d/body", id), input, &out)
+func (c *Client) EditItemBody(ctx context.Context, id int64, input ItemBodyRequest) (out ItemVersion, err error) {
+	err = c.do(ctx, "", "PATCH", fmt.Sprintf("/api/items/%d/body", id), input, &out)
 	return
 }
 
-func (c *Client) CreateItemComment(ctx context.Context, itemID int64, request CreateItemCommentRequest) (out IssueUpdate, err error) {
-	err = c.do(ctx, "", "POST", fmt.Sprintf("/api/issues/%d/comments", itemID), request, &out)
+func (c *Client) CreateItemComment(ctx context.Context, itemID int64, request CreateItemCommentRequest) (out ItemUpdate, err error) {
+	err = c.do(ctx, "", "POST", fmt.Sprintf("/api/items/%d/comments", itemID), request, &out)
 	return
 }
 
-func (c *Client) ListIssueUpdates(ctx context.Context, id, before int64) (out IssueUpdatePage, err error) {
-	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/updates?before=%d", id, before), nil, &out)
+func (c *Client) ListItemUpdates(ctx context.Context, id, before int64) (out ItemUpdatePage, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/items/%d/updates?before=%d", id, before), nil, &out)
 	return
 }
 
-func (c *Client) PublishIssueUpdate(ctx context.Context, id int64, updateID string, input IssueUpdateRequest) (out IssueUpdate, err error) {
-	path := fmt.Sprintf("/api/issues/%d/updates", id)
+func (c *Client) PublishItemUpdate(ctx context.Context, id int64, updateID string, input ItemUpdateRequest) (out ItemUpdate, err error) {
+	path := fmt.Sprintf("/api/items/%d/updates", id)
 	method := "POST"
 	if updateID != "" {
 		path += "/" + url.PathEscape(updateID)
@@ -242,12 +244,12 @@ func (c *Client) PublishIssueUpdate(ctx context.Context, id int64, updateID stri
 	return
 }
 
-func (c *Client) GetConversationIssue(ctx context.Context, id string) (out IssueDetail, err error) {
-	err = c.do(ctx, "", "GET", "/api/conversations/"+url.PathEscape(id)+"/issue", nil, &out)
+func (c *Client) GetConversationItem(ctx context.Context, id string) (out ItemDetail, err error) {
+	err = c.do(ctx, "", "GET", "/api/conversations/"+url.PathEscape(id)+"/item", nil, &out)
 	return
 }
 
-func (c *Client) ListIssueMessages(ctx context.Context, id int64) (out []IssueUpdateSource, err error) {
-	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/issues/%d/messages", id), nil, &out)
+func (c *Client) ListItemMessages(ctx context.Context, id int64) (out []ItemUpdateSource, err error) {
+	err = c.do(ctx, "", "GET", fmt.Sprintf("/api/items/%d/messages", id), nil, &out)
 	return
 }

@@ -1,6 +1,7 @@
 package models
 
 type Page struct {
+	Category       string `gorm:"size:32;not null;default:''"`
 	ConversationID string `gorm:"size:128;not null;default:'';index"`
 	RunID          string `gorm:"size:128;not null;default:''"`
 	ID             string `gorm:"size:128;primaryKey"`

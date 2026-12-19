@@ -49,7 +49,7 @@ if err == nil {
 httpAPI := c.WithNamespace("default").API("")
 inbox, err := httpAPI.ListInbox(ctx)
 if err != nil { return err }
-views, err := httpAPI.ListViews(ctx, api.ListViewsParams{Kind: "issue"})
+views, err := httpAPI.ListViews(ctx, api.ListViewsParams{Kind: "item"})
 if err != nil { return err }
 fmt.Println(len(inbox), len(views))
 

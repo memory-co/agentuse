@@ -1,99 +1,85 @@
 package workspace
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
-	"strings"
 
-	scope "github.com/memory-co/agentuse/internal/workspace"
+	"gorm.io/gorm"
+
+	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
-func readNavigation(data *models.JSON) ([]sdk.NavigationAlias, error) {
-	if data == nil {
-		return nil, nil
+// Namespace clients can still edit the root menu, but all data lives in routerService.
+func applyMenu(tx *gorm.DB, id string, req sdk.UpdateItemDefinitionRequest, now int64) ([]sdk.Route, error) {
+	if req.ItemCode == "items" || !workspace.ValidItemCode(req.ItemCode) || req.ItemName == "" {
+		return nil, errors.New("条目代码或名称无效")
 	}
-	var entries []sdk.NavigationAlias
-	err := json.Unmarshal([]byte(*data), &entries)
-	return entries, err
-}
-
-// The item code also identifies an API resource. Other aliases only affect web routes.
-func setNavigation(record *models.Namespace, changes *[]sdk.NavigationAlias) ([]sdk.NavigationAlias, error) {
-	var entries []sdk.NavigationAlias
-	if changes == nil {
-		var err error
-		entries, err = readNavigation(record.Navigation)
+	if req.ItemIcon == "" {
+		all, err := router.ListIn(tx, id)
 		if err != nil {
 			return nil, err
 		}
-	} else {
-		entries = *changes
+		for _, route := range all[id] {
+			if route.Module == "item" && route.Category == "" {
+				req.ItemIcon = route.Icon
+			}
+		}
 	}
-
-	seen := map[string]bool{}
-	used := map[string]bool{scope.DefaultItemCode: true, record.ItemCode: true}
-	var nav []sdk.NavigationAlias
-	for _, entry := range entries {
-		switch entry.ID {
-		case "explore", "agents", "devices", "models", "assets", "pages":
-		default:
+	inputs := []sdk.RouteDefinition{{Module: "item", Name: req.ItemName, Path: req.ItemCode, Icon: req.ItemIcon}}
+	if req.Navigation != nil {
+		entries := map[string]sdk.NavigationAlias{}
+		for _, a := range *req.Navigation {
+			if _, ok := entries[a.ID]; ok {
+				return nil, errors.New("导航菜单重复")
+			}
+			entries[a.ID] = a
+		}
+		for _, m := range router.MenuModules() {
+			if m.Module == "item" {
+				continue
+			}
+			a := entries[m.ID]
+			delete(entries, m.ID)
+			inputs = append(inputs, sdk.RouteDefinition{Module: m.Module, Name: a.Name, Icon: a.Icon, Path: a.Code})
+		}
+		if len(entries) > 0 {
 			return nil, errors.New("未知的导航菜单")
 		}
-		if seen[entry.ID] {
-			return nil, errors.New("导航菜单重复")
-		}
-		seen[entry.ID] = true
-		entry.Name = strings.TrimSpace(entry.Name)
-		if !validMenuName(entry.Name) {
-			return nil, errors.New("菜单名称最多 40 个可显示字符")
-		}
-		if entry.Icon != "" && !scope.ValidItemIcon(entry.Icon) {
-			return nil, errors.New("菜单图标无效")
-		}
-		if entry.Code != "" {
-			if !scope.ValidItemCode(entry.Code) || used[entry.Code] {
-				return nil, errors.New("菜单路径无效或与已有路径冲突")
-			}
-			used[entry.Code] = true
-		}
-		if entry.Name != "" || entry.Code != "" || entry.Icon != "" {
-			nav = append(nav, entry)
-		}
 	}
-	record.Navigation = nil
-	if len(nav) > 0 {
-		data, err := json.Marshal(nav)
-		if err != nil {
-			return nil, err
-		}
-		value := models.JSON(data)
-		record.Navigation = &value
-	}
-	return nav, nil
+	return router.ApplyIn(tx, id, inputs, now)
 }
 
-func (s *Service) MatchesWebCode(ctx context.Context, id, code string) bool {
-	if !scope.ValidItemCode(code) {
-		return false
-	}
-	var record models.Namespace
-	if err := s.DB.WithContext(ctx).Select("item_code", "navigation").Take(&record, "id=?", id).Error; err != nil {
-		return false
-	}
-	if record.ItemCode == code {
-		return true
-	}
-	entries, err := readNavigation(record.Navigation)
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if entry.Code == code {
-			return true
+func workspaceView(record models.Namespace, routes []sdk.Route) sdk.Workspace {
+	out := sdk.Workspace{ID: record.ID, Name: record.Name, CreatedAt: record.CreatedAt, Role: sdk.RoleAdmin, Routes: routes,
+		ItemCode: workspace.DefaultItemCode, ItemName: workspace.DefaultItemName, ItemIcon: workspace.DefaultItemIcon}
+	for _, r := range routes {
+		if r.Category != "" {
+			continue
+		}
+		if r.Module == "item" {
+			out.ItemCode = r.Path
+			if r.Name != "" {
+				out.ItemName = r.Name
+			}
+			if r.Icon != "" {
+				out.ItemIcon = r.Icon
+			}
+			continue
+		}
+		for _, m := range router.MenuModules() {
+			if r.Module != m.Module {
+				continue
+			}
+			code := r.Path
+			if code == m.DefaultPath {
+				code = ""
+			}
+			if r.Name != "" || code != "" || r.Icon != "" {
+				out.Navigation = append(out.Navigation, sdk.NavigationAlias{ID: m.ID, Code: code, Name: r.Name, Icon: r.Icon})
+			}
 		}
 	}
-	return false
+	return out
 }

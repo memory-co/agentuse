@@ -31,7 +31,7 @@ type Service struct {
 	Log            *log.Logger
 	Changes        *notification.Broker
 	Notifier       interface{ KickAll() }
-	IssueLifecycle issueLifecycle
+	ItemLifecycle  itemLifecycle
 	RunService     runService
 	UserService    interface {
 		BrowserWorkspacePrincipal(context.Context, *gorm.DB, string) (string, string, error)
@@ -68,7 +68,7 @@ type runService interface {
 	RunIn(ctx context.Context, q *gorm.DB, conversation, id string) (agentuse.Run, error)
 }
 
-type issueLifecycle interface {
+type itemLifecycle interface {
 	IsCommentDelivery(context.Context, *gorm.DB, string, string, string) (bool, error)
 	RecordConversationActivity(context.Context, *gorm.DB, agentuse.Message) error
 	DeleteConversation(context.Context, agentuse.User, string, bool) error

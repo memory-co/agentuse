@@ -6,10 +6,10 @@ export const defaultWorkspace = 'default';
 export const defaultItemCode = 'issue';
 export const defaultItemName = '问题';
 const lastWorkspaceKey = 'agentuse.workspace';
-const businessResource = /^\/api\/(nodes|cloudprofiles|agents|assets|pages|browser|conversations|devices|deviceports|explore|harnesses|issues|metrics|models|users|views)(?=[/?]|$)/;
+const businessResource = /^\/api\/(nodes|cloudprofiles|agents|assets|pages|browser|conversations|devices|deviceports|explore|harnesses|items|metrics|models|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?=\/|$)/;
-const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|pages|more|settings|users|harnesses|upgrades)(?:\/|$)/;
-const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets', 'harnesses'] as const;
+const workspacePage = /^(?:explorer?|conversations|items|agents|devices|models|assets|pages|more|settings|users|harnesses|upgrades)(?:\/|$)/;
+const helpSections = ['explorer', 'items', 'agents', 'devices', 'models', 'assets', 'harnesses'] as const;
 export type HelpSection = typeof helpSections[number];
 export const helpTopics = ['use', 'api', 'schema', 'faq'] as const;
 export const harnessHelpTopics = ['use', 'claude-code'] as const;
@@ -21,12 +21,40 @@ function workspaceByID(id: string) {
     ?.find(workspace => workspace.workspace_id === id);
 }
 
-function itemCode(id: string) {
-  return workspaceByID(id)?.item_code || defaultItemCode;
+export type Route = components['schemas']['Route'];
+export const moduleMenus = {
+  explorer: 'explore', item: 'items', agent: 'agents', device: 'devices',
+  model: 'models', asset: 'assets', page: 'pages',
+} as const;
+
+function resolveRoute(id: string, segment: string) {
+  return workspaceByID(id)?.routes?.find(route => route.path === segment || route.aliases?.includes(segment));
+}
+
+export function currentRoute() {
+  const segment = location.pathname.split('/')[2];
+  if (!segment) return;
+  const id = currentWorkspaceID();
+  const route = resolveRoute(id, segment);
+  if (!route || route.category) return route;
+  const key = new URLSearchParams(location.search).get('category');
+  return key && workspaceByID(id)?.routes?.find(r => r.module === route.module && r.category === key) || route;
+}
+
+export function activeCategory(kind: string) {
+  const route = currentRoute();
+  return route?.module === kind ? route.category : undefined;
+}
+
+export function categoryHref(kind: string, category: string) {
+  const entry = workspaceByID(currentWorkspaceID())?.routes?.find(r => r.module === kind && r.category === category);
+  const base = workspaceHref('/' + kind + 's');
+  if (!entry) return base;
+  return entry.path ? '/' + currentWorkspaceID() + '/' + entry.path : base + '?category=' + entry.category;
 }
 
 export function webSegment(id: string) {
-  return id === 'explore' ? 'explorer' : id === 'issues' ? defaultItemCode : id;
+  return id === 'explore' ? 'explorer' : id === 'items' ? defaultItemCode : id;
 }
 
 function helpBase(section: HelpSection) {
@@ -34,7 +62,7 @@ function helpBase(section: HelpSection) {
 }
 
 export function helpHref(section: HelpSection, topic: HelpTopicID = 'use') {
-  return workspaceHref(`/${helpBase(section)}/help/${topic}`);
+  return scopedHref(`/${helpBase(section)}/help/${topic}`);
 }
 
 export function helpRoute(path: string) {
@@ -76,40 +104,45 @@ export function workspaceRoute(path: string) {
   const id = workspacePrefix.exec(path)?.[1] ?? currentWorkspaceID();
   const route = path.replace(workspacePrefix, '').replace(/^\//, '');
   const segment = route.split(/[/?]/, 1)[0];
-  if (segment === itemCode(id) || segment === defaultItemCode) return 'issues' + route.slice(segment.length);
-  const alias = segment && workspaceByID(id)?.navigation?.find(entry => entry.code === segment);
-  return alias ? webSegment(alias.id) + route.slice(segment.length) : route;
+  const match = segment && resolveRoute(id, segment);
+  if (!match) return route;
+  const head = match.module === 'explorer' ? 'explorer' : moduleMenus[match.module];
+  return head + route.slice(segment.length);
 }
 
 export function workspaceAPIPath(path: string, id = currentWorkspaceID()) {
   if (/^\/api\/workspaces(?=[/?]|$)/.test(path)) return path.replace('/api/workspaces', '/api/v1/namespaces');
   if (!businessResource.test(path)) return path;
-  const resource = itemPath(path.slice(4), id).replace(/^\/devices\/dev_/, '/devices/dev-');
+  const resource = path.slice(4).replace(/^\/devices\/dev_/, '/devices/dev-');
   return `/apis/agentuse.net/v1/namespaces/${encodeURIComponent(id)}${resource}`;
-}
-
-function itemPath(path: string, id: string) {
-  return path.replace(/^\/issues(?=\/|\?|$)/, '/' + itemCode(id));
 }
 
 export function workspaceHref(route: string, id = currentWorkspaceID()) {
   const path = route.replace(/^\/([^/?#]+)/, (_, segment: string) => {
-    if (segment === 'issues') return '/' + itemCode(id);
     const key = segment === 'explorer' ? 'explore' : segment;
-    const alias = workspaceByID(id)?.navigation?.find(entry => entry.id === key);
-    return '/' + (alias?.code || webSegment(key));
+    const root = workspaceByID(id)?.routes?.find(r => !r.category && moduleMenus[r.module] === key);
+    return '/' + (root?.path || webSegment(key));
   });
   return '/' + id + path;
 }
 
+// Only list/detail links keep the active category. The main menu always opens the full module.
+function scopedHref(route: string) {
+  const current = currentRoute();
+  const head = route.split(/[/?]/)[1];
+  if (!current?.category || moduleMenus[current.module] !== head) return workspaceHref(route);
+  if (current.path) return '/' + currentWorkspaceID() + '/' + current.path + route.slice(head.length + 1);
+  return workspaceHref(route) + (route.includes('?') ? '&' : '?') + 'category=' + current.category;
+}
+
 // Keep the list view when following item links. The detail tab uses its own "view" parameter.
-export function issueHref({ id, update, viewKey = new URLSearchParams(location.search).get('view_key') ?? '' }: {
+export function itemHref({ id, update, viewKey = new URLSearchParams(location.search).get('view_key') ?? '' }: {
   id?: number; update?: string; viewKey?: string;
 } = {}) {
   const query = new URLSearchParams();
   if (viewKey) query.set('view_key', viewKey);
   if (update) query.set('update', update);
-  return workspaceHref('/issues' + (id ? '/' + id : '') + (query.size ? '?' + query : ''));
+  return scopedHref('/items' + (id ? '/' + id : '') + (query.size ? '?' + query : ''));
 }
 
 type ListLocation = { id?: string; viewKey: string };
@@ -118,13 +151,13 @@ function listHref(kind: 'agent' | 'asset' | 'device', { id, viewKey }: ListLocat
   const query = new URLSearchParams();
   if (viewKey) query.set('view_key', viewKey);
   if (id) query.set(kind + '_id', id);
-  return workspaceHref('/' + kind + 's' + (query.size ? '?' + query : ''));
+  return scopedHref('/' + kind + 's' + (query.size ? '?' + query : ''));
 }
 
 export function pageHref({ id, viewKey }: ListLocation) {
   const query = new URLSearchParams();
   if (viewKey) query.set('view_key', viewKey);
-  return workspaceHref('/pages' + (id ? '/' + encodeURIComponent(id) : '') + (query.size ? '?' + query : ''));
+  return scopedHref('/pages' + (id ? '/' + encodeURIComponent(id) : '') + (query.size ? '?' + query : ''));
 }
 
 export const agentHref = (location: ListLocation) => listHref('agent', location);
@@ -132,10 +165,17 @@ export const assetHref = (location: ListLocation) => listHref('asset', location)
 export const deviceHref = (location: ListLocation) => listHref('device', location);
 
 export function canonicalWorkspaceHref(path: string) {
-  const id = workspacePrefix.exec(path)?.[1];
-  const route = workspaceRoute(path);
-  if (id && /^(?:issues|explorer?|agents|assets|devices|models|pages)(?=\/|\?|$)/.test(route)) return workspaceHref('/' + route, id);
-  return path;
+  const [, id, segment] = path.split(/[/?]/);
+  if (!id || !segment) return path;
+  const route = resolveRoute(id, segment);
+  if (!route || route.path === segment) return path;
+  const tail = path.slice(id.length + segment.length + 2);
+  if (route.path) return '/' + id + '/' + route.path + tail;
+  const root = workspaceHref('/' + moduleMenus[route.module] + tail, id);
+  const [pathname, query] = root.split('?');
+  const params = new URLSearchParams(query);
+  params.set('category', route.category!);
+  return pathname + '?' + params;
 }
 
 export function helpBackHref(section: HelpSection) {
@@ -157,7 +197,7 @@ export const useWorkspaceID = () => useSyncExternalStore(subscribeNavigation, cu
 
 export function navigate(href: string, { replace = false, helpReturnTo }: { replace?: boolean; helpReturnTo?: string } = {}) {
   const target = new URL(href, location.origin);
-  const targetPath = target.pathname + target.search;
+  const targetPath = target.pathname + target.search + target.hash;
   if (targetPath === appPath() && !location.hash && !helpReturnTo) return;
   const state = helpRoute(target.pathname)
     ? { helpReturnTo: helpReturnTo ?? (helpRoute(location.pathname) ? previousWorkspacePage(target.pathname) : appPath()) }
@@ -182,7 +222,7 @@ function normalizeURL() {
   }
   if (isWorkspacePath(location.pathname)) {
     const query = new URLSearchParams(location.search);
-    const path = location.pathname.replace(/^(\/[^/]+)\/explore(?=\/|$)/, '$1/explorer')
+    const path = location.pathname
       .replace(/^(\/[^/]+)\/(?:settings\/devices|harnesses)\/?$/, '$1/settings/harnesses');
     if (query.get('help') === '1') {
       query.delete('help');

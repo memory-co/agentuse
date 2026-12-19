@@ -1,6 +1,7 @@
 package models
 
 type Agent struct {
+	Category         string `gorm:"size:32;not null;default:''"`
 	Namespace        string `gorm:"size:128;not null;default:default;index"`
 	ID               string `gorm:"size:128;primaryKey"`
 	UserID           string `gorm:"size:128;not null;index:v2_agents_user,priority:1"`

@@ -127,8 +127,8 @@ func (s *Service) recordInboxMessage(ctx context.Context, tx *gorm.DB, conversat
 			return err
 		}
 	}
-	if s.IssueLifecycle != nil {
-		return s.IssueLifecycle.RecordConversationActivity(ctx, tx, message)
+	if s.ItemLifecycle != nil {
+		return s.ItemLifecycle.RecordConversationActivity(ctx, tx, message)
 	}
 	return nil
 }

@@ -1,3 +1,4 @@
+import { activeCategory } from '@/lib/workspace';
 import type { Grant } from './permissions';
 import type { components } from '@/api/schema';
 import type { QueryClient } from '@tanstack/react-query';
@@ -18,11 +19,11 @@ function invalidateAgent(queryClient: QueryClient, id: string) {
   for (const filter of agentChangeQueries(id)) void queryClient.invalidateQueries(filter);
 }
 
-export function useAgents(filters: ViewFilters = [], enabled = true) {
+export function useAgents(filters: ViewFilters = [], enabled = true, category?: string) {
   return useQuery({
-    queryKey: filters.length ? [...listKey, filters] : listKey,
+    queryKey: filters.length || category ? [...listKey, filters, category] : listKey,
     queryFn: ({ signal }) => apiData(api.GET('/api/agents', {
-      params: { query: { filters: filters.length ? JSON.stringify(filters) : undefined } }, signal,
+      params: { query: { category, filters: filters.length ? JSON.stringify(filters) : undefined } }, signal,
     })),
     enabled,
     staleTime: 30_000,
@@ -80,7 +81,7 @@ export function useSaveAgent() {
           params: { path: { id: editing.id } }, body: { ...body, base_version_id: editing.current_version_id },
         }));
       }
-      return apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), access } }));
+      return apiData(api.POST('/api/agents', { body: { ...body, id: id.trim(), access, category: activeCategory('agent') } }));
     },
     onSuccess: saved => {
       if ('agent_id' in saved) {

@@ -21,10 +21,10 @@ const commentKind = "comment"
 
 var ErrCommentConflict = errors.New("该评论 ID 已用于另一条评论")
 
-func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64, request sdk.CreateItemCommentRequest) (sdk.IssueUpdate, error) {
+func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64, request sdk.CreateItemCommentRequest) (sdk.ItemUpdate, error) {
 	request.Body = strings.TrimSpace(request.Body)
 	if request.Body == "" || len(request.Body) > 256<<10 || !utf8.ValidString(request.Body) {
-		return sdk.IssueUpdate{}, errors.New("评论需要最多 256 KiB 的 UTF-8 正文")
+		return sdk.ItemUpdate{}, errors.New("评论需要最多 256 KiB 的 UTF-8 正文")
 	}
 	targets := make([]string, 0, len(request.ToAgentIDs))
 	for _, target := range request.ToAgentIDs {
@@ -38,92 +38,92 @@ func (s *Service) CreateComment(ctx context.Context, user sdk.User, itemID int64
 	if id == "" {
 		id = uuid.NewString()
 	} else if uuid.Validate(id) != nil {
-		return sdk.IssueUpdate{}, errors.New("invalid comment id")
+		return sdk.ItemUpdate{}, errors.New("invalid comment id")
 	}
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
 	defer tx.Rollback()
 	item, conversation, err := s.lookup(ctx, tx, user, nil, itemID)
 	if err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
-	var record models.IssueUpdate
+	var record models.ItemUpdate
 	err = tx.Take(&record, "namespace=? AND update_id=?", item.Namespace, id).Error
 	if err == nil {
 		return s.replayComment(ctx, tx, user, item, conversation, record, request)
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
 
 	now := s.Now().Unix()
-	record = models.IssueUpdate{Namespace: item.Namespace, IssueID: itemID, UpdateID: id, Kind: commentKind,
+	record = models.ItemUpdate{Namespace: item.Namespace, ItemID: itemID, UpdateID: id, Kind: commentKind,
 		Summary: models.Text(request.Body), PublishedBy: user.ID, UpdatedBy: user.ID, PublishedAt: now, UpdatedAt: now}
 	if len(request.ToAgentIDs) != 0 {
 		if conversation.ID == "" {
-			return sdk.IssueUpdate{}, errors.New("请先绑定对话再提及智能体")
+			return sdk.ItemUpdate{}, errors.New("请先绑定对话再提及智能体")
 		}
 		reply, err := s.Conversations.SendItemCommentIn(ctx, tx, user, conversation, request.Body, request.ToAgentIDs)
 		if err != nil {
-			return sdk.IssueUpdate{}, err
+			return sdk.ItemUpdate{}, err
 		}
 		record.ConversationMessageID = &reply.Message.ID
 	}
 	if err := insertActivity(ctx, tx, &record); err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
 	if err := s.updateFollowers(tx.Where("namespace=? AND item_id=? AND user_id<>?", item.Namespace, itemID, user.ID)); err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
-	out := []sdk.IssueUpdate{updateView(record)}
+	out := []sdk.ItemUpdate{updateView(record)}
 	if err := s.loadComments(ctx, tx, conversation, out); err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
 	if err := tx.Commit().Error; err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
 	if record.ConversationMessageID != nil {
 		s.Conversations.MessageCommitted(ctx, conversation.ID)
 	}
-	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: item.Namespace, Resource: "issues", IssueID: itemID})
+	s.Changes.PublishWorkspace(notification.Change{WorkspaceID: item.Namespace, Resource: "items", ItemID: itemID})
 	return out[0], nil
 }
 
-func (s *Service) replayComment(ctx context.Context, tx *gorm.DB, user sdk.User, item models.Issue, conversation sdk.Conversation, record models.IssueUpdate, request sdk.CreateItemCommentRequest) (sdk.IssueUpdate, error) {
-	if record.Kind != commentKind || record.IssueID != item.IssueID || record.PublishedBy != user.ID {
-		return sdk.IssueUpdate{}, ErrCommentConflict
+func (s *Service) replayComment(ctx context.Context, tx *gorm.DB, user sdk.User, item models.Item, conversation sdk.Conversation, record models.ItemUpdate, request sdk.CreateItemCommentRequest) (sdk.ItemUpdate, error) {
+	if record.Kind != commentKind || record.ItemID != item.ItemID || record.PublishedBy != user.ID {
+		return sdk.ItemUpdate{}, ErrCommentConflict
 	}
 	var targets []string
 	if record.ConversationMessageID != nil {
 		var raw string
 		if err := tx.Model(&models.Message{}).Select("to_agent_ids").Where("namespace=? AND conversation_id=? AND id=?", item.Namespace, conversation.ID, *record.ConversationMessageID).
 			Row().Scan(&raw); err != nil {
-			return sdk.IssueUpdate{}, err
+			return sdk.ItemUpdate{}, err
 		}
 		if err := json.Unmarshal([]byte(raw), &targets); err != nil {
-			return sdk.IssueUpdate{}, err
+			return sdk.ItemUpdate{}, err
 		}
 	}
 	if string(record.Summary) != request.Body || !slices.Equal(targets, request.ToAgentIDs) {
-		return sdk.IssueUpdate{}, ErrCommentConflict
+		return sdk.ItemUpdate{}, ErrCommentConflict
 	}
-	out := []sdk.IssueUpdate{updateView(record)}
+	out := []sdk.ItemUpdate{updateView(record)}
 	if err := s.loadComments(ctx, tx, conversation, out); err != nil {
-		return sdk.IssueUpdate{}, err
+		return sdk.ItemUpdate{}, err
 	}
 	return out[0], tx.Commit().Error
 }
 
-func (s *Service) loadActivity(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.IssueUpdate) error {
+func (s *Service) loadActivity(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.ItemUpdate) error {
 	if err := loadSources(ctx, tx, conversation.ID, items); err != nil {
 		return err
 	}
 	return s.loadComments(ctx, tx, conversation, items)
 }
 
-func (s *Service) loadComments(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.IssueUpdate) error {
+func (s *Service) loadComments(ctx context.Context, tx *gorm.DB, conversation sdk.Conversation, items []sdk.ItemUpdate) error {
 	authors := []string{}
 	origins := []string{}
 	positions := map[string]int{}

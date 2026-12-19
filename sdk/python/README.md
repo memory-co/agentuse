@@ -44,7 +44,7 @@ print(r["run_inputs"])  # accepted 前 runs 和 run_inputs 都为空
 client = Client("http://agentuse.internal:8080", token=os.environ["AGENTUSE_TOKEN"], namespace="default")
 api = client.api()
 inbox = api.list_inbox()
-views = api.list_views(kind="issue")
+views = api.list_views(kind="item")
 api.mark_inbox_read(id=conversation_id, body={"message_seq": last_seen_seq})
 with api.preview_attachment_pdf(id=conversation_id, attachment_id=attachment_id, range="bytes=0-4095") as part:
     data = part.read()

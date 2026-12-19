@@ -58,8 +58,8 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"run_inputs": "run", "run_file_outputs": "run", "runs": "run", "run_events": "run", "decisions": "decision", "run_controls": "run",
 		"server_exports": "export", "server_upgrades": "upgrade", "asset": "asset", "views": "view",
 		"harnesses": "harness", "harness_versions": "harness", "workspace_harnesses": "harness",
-		"issues": "item", "item_relations": "item", "item_followers": "item", "issue_versions": "item", "issue_updates": "item", "issue_update_messages": "item",
-		"namespaces": "workspace", "settings": "setting",
+		"items": "item", "item_relations": "item", "item_followers": "item", "item_versions": "item", "item_updates": "item", "item_update_messages": "item",
+		"routers": "router", "namespaces": "workspace", "settings": "setting",
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
@@ -76,8 +76,8 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"File": "file", "FileUse": "file_use",
 		"Run": "runs", "RunFileOutput": "run_file_outputs", "RunInput": "run_inputs", "RunEvent": "run_events", "Decision": "decisions", "RunControl": "run_controls",
 		"Harness": "harnesses", "HarnessVersion": "harness_versions",
-		"ServerExport": "server_exports", "ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Namespace": "namespaces", "Setting": "settings",
-		"Issue": "issues", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "IssueVersion": "issue_versions", "IssueUpdate": "issue_updates", "IssueUpdateMessage": "issue_update_messages",
+		"ServerExport": "server_exports", "ServerUpgrade": "server_upgrades", "Asset": "asset", "View": "views", "Router": "routers", "Namespace": "namespaces", "Setting": "settings",
+		"Item": "items", "ItemRelation": "item_relations", "ItemFollower": "item_followers", "ItemVersion": "item_versions", "ItemUpdate": "item_updates", "ItemUpdateMessage": "item_update_messages",
 	}
 	serviceRoot := filepath.Join(root, "service")
 	paths := []string{}
@@ -206,11 +206,11 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
 		"node":      {"permission": true, "operation": true, "setting": true},
-		"operation": {},
-		"export":    {"file": true}, "permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
+		"operation": {}, "router": {},
+		"export": {"file": true}, "permission": {}, "user": {}, "device": {"router": true, "permission": true}, "agent": {"router": true, "asset": true, "permission": true},
 		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
-		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
-		"page": {"permission": true, "file": true, "asset": true}, "asset": {"permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"permission": true}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
+		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"router": true, "conversation": true, "run": true},
+		"page": {"router": true, "permission": true, "file": true, "asset": true}, "asset": {"router": true, "permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"router": true, "permission": true}, "catalog": {}, "view": {"router": true}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -268,7 +268,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 // dependency container would recreate the removed core layer under another name.
 func TestServerServicesUseDirectModelsAndExplicitDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal")
-	business := map[string]bool{"decision": true, "inbox": true, "page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
+	business := map[string]bool{"router": true, "decision": true, "inbox": true, "page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
 	for _, directory := range []string{"service", "database"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

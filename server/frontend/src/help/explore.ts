@@ -66,7 +66,7 @@ export const exploreHelp = {
       id: 'schema',
       icon: Braces,
       title: 'Data structure',
-      summary: 'See how conversations, messages, runs, and Issues fit together',
+      summary: 'See how conversations, messages, runs, and Items fit together',
       body: schemaEn,
       source: 'server/explorer/schema/readme.en.md',
     },
