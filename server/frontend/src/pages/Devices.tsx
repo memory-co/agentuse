@@ -203,7 +203,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
         </div>
         <div>
           <dt className="mb-1 text-muted-foreground">{t('devices.sn')}</dt>
-          <dd className="break-all font-mono">{d.sn || '—'}</dd>
+          <dd>{d.sn ? <span className="break-all font-mono">{d.sn}</span> : <span className="break-words text-muted-foreground">{t('devices.snMissing')}</span>}</dd>
         </div>
         <div>
           <dt className="mb-1 text-muted-foreground">{t('devices.localIP')}</dt>

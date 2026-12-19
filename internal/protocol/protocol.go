@@ -85,6 +85,7 @@ type Message struct {
 	ActiveStreams    []StreamRef                  `json:"active,omitempty"`
 	Harnesses        []Harness                    `json:"harnesses,omitempty"`
 	SN               string                       `json:"sn,omitempty"`
+	Containerized    bool                         `json:"containerized,omitempty"`
 	Hostname         string                       `json:"hostname,omitempty"`
 	LocalIP          []string                     `json:"local_ip,omitempty"`
 	PublicIPv4       string                       `json:"public_ipv4,omitempty"`

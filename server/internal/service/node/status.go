@@ -21,6 +21,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			ids = append(ids, n.ID)
 			v["operationID"] = state(n).OperationID
 			v["owner"] = n.Owner
+			v["sn"] = n.SN
 			if n.ExternalIdentity != nil {
 				v["externalIdentity"] = json.RawMessage(*n.ExternalIdentity)
 			}
@@ -62,7 +63,10 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			if d.Status == sdk.DeviceOnline && v["phase"] == "Unknown" {
 				v["phase"] = "Running"
 			}
-			v["hostname"], v["sn"], v["publicIPv4"], v["publicIPv6"] = d.Hostname, d.SN, d.PublicIPv4, d.PublicIPv6
+			if d.SN != "" {
+				v["sn"] = d.SN
+			}
+			v["hostname"], v["publicIPv4"], v["publicIPv6"] = d.Hostname, d.PublicIPv4, d.PublicIPv6
 			if json.Valid([]byte(d.LocalIP)) {
 				v["localIP"] = json.RawMessage(d.LocalIP)
 			}

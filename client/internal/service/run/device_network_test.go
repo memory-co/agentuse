@@ -135,7 +135,7 @@ func TestDeviceNetworkOnceAcrossEndpoints(t *testing.T) {
 
 func TestSerialFallbackAndHeartbeat(t *testing.T) {
 	for _, dmi := range []string{"", "To be filled by O.E.M."} {
-		serial := linuxSerial(func(path string) ([]byte, error) {
+		serial, _ := linuxSerial(func(path string) ([]byte, error) {
 			if strings.HasSuffix(path, "product_serial") {
 				if dmi == "" {
 					return nil, os.ErrPermission
@@ -154,7 +154,52 @@ func TestSerialFallbackAndHeartbeat(t *testing.T) {
 			t.Fatal("serial missing from heartbeat")
 		}
 	}
-	if linuxSerial(func(string) ([]byte, error) { return nil, os.ErrPermission }) != "" {
-		t.Fatal("inaccessible serial should be empty")
+	sn, reason := linuxSerial(func(path string) ([]byte, error) {
+		if strings.HasSuffix(path, "product_serial") {
+			return nil, os.ErrPermission
+		}
+		return nil, os.ErrNotExist
+	})
+	if sn != "" || !strings.Contains(reason, "permission denied") {
+		t.Fatal("missing permission diagnostic", reason)
+	}
+	sn, reason = linuxSerial(func(path string) ([]byte, error) {
+		if strings.HasPrefix(path, "/proc/") {
+			return []byte("ARM-fallback"), nil
+		}
+		return nil, os.ErrNotExist
+	})
+	if sn != "ARM-fallback" || reason != "" {
+		t.Fatal("missing proc device tree fallback", reason)
+	}
+}
+
+func TestSerialFallbackConfiguration(t *testing.T) {
+	if deviceSerial("native", "configured") != "native" || deviceSerial("", " configured\n") != "configured" || deviceSerial("", "System Serial Number") != "" {
+		t.Fatal("configured fallback must respect native serial and reject placeholders")
+	}
+}
+
+func TestContainerSerialIsolation(t *testing.T) {
+	for _, marker := range []string{"/.dockerenv", "/run/.containerenv", "/run/systemd/container", "/var/run/secrets/kubernetes.io/serviceaccount"} {
+		if !linuxContainer(func(path string) bool { return path == marker }, nil) {
+			t.Fatal("missed container marker", marker)
+		}
+	}
+	for _, cg := range []string{"0::/docker/123", "0::/kubepods.slice/pod", "0::/user.slice/libpod-123.scope", "0::/system.slice/cri-containerd-123.scope", "0::/system.slice/agentuse.service"} {
+		got := linuxContainer(func(string) bool { return false }, func(string) ([]byte, error) { return []byte(cg), nil })
+		if got == strings.Contains(cg, "agentuse.service") {
+			t.Fatal(cg, got)
+		}
+	}
+	t.Setenv("AGENTUSE_CONTAINER", "1")
+	t.Setenv("AGENTUSE_DEVICE_SN", "shared-host")
+	s := &Service{localCtx: t.Context()}
+	s.startDeviceNetwork(&http.Client{Transport: ipTransport(func(*http.Request) (*http.Response, error) { return nil, os.ErrNotExist })})
+	s.localWG.Wait()
+	conn := endpointConnection{cfg: Config{RunService: s}}
+	m := conn.heartbeat()
+	if !m.Containerized || m.SN != "" {
+		t.Fatal("container exposed host serial")
 	}
 }

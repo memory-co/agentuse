@@ -47,6 +47,8 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 数据库大版本独立于 Server 发布版本、`/apis/agentuse.net/v1` 和 ZIP 格式版本。旧版无前缀的表归入 v1。v2 使用独立的[物理表名](../../server/internal/database/models/tables.go)、索引、约束和 `v2_schema_migrations`，初始迁移为 `0001_namespace`。同一大版本内，启动时仍在迁移锁下执行 [gormigrate 迁移](../../server/internal/database/migrations.go)。全新部署直接使用空库。
 
+`0002_node_types` 将 `v2_nodes` 的 `physical`、`vm` 归为 `machine`，将 `service` 归为 `container`，同步更新规格、外部身份和去重摘要。节点 UID、名称和设备绑定保持不变。已有 v2 在启动时执行，v1 导入时只处理写入 v2 的副本。
+
 | v1 | v2 | 数据含义 |
 | --- | --- | --- |
 | `workspaces.id` | `v2_namespaces.id` | 保留原标识，作为 API 的 namespace |
@@ -81,7 +83,7 @@ SELECT (SELECT COUNT(*) FROM workspace_members) AS old_members,
 SELECT namespace, COUNT(*) FROM v2_devices GROUP BY namespace;
 ```
 
-5. 确认迁移记录包含 `0001_namespace`，启动一个 v2 副本，检查 ServerID、账号登录、空间成员、设备重连、附件下载和历史事件读取。通过后再启动其余副本。
+5. 确认迁移记录包含 `0001_namespace` 和 `0002_node_types`，启动一个 v2 副本，检查 ServerID、账号登录、空间成员、设备重连、附件下载和历史事件读取。通过后再启动其余副本。
 
 ### 失败与回退
 

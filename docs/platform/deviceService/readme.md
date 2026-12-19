@@ -39,9 +39,38 @@ spec:
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
-**设备序列号（SN）** 由 Client 启动时在后台尝试读取一次。Linux 优先读取 DMI 的 `product_serial`，不可用时尝试设备树的 `serial-number`。macOS 读取 `IOPlatformSerialNumber`，Windows 查询 `Win32_BIOS.SerialNumber`。采集使用 Client 当前权限，读取失败、权限不足、厂商占位值或无效值均留空。首次心跳时尚未完成的结果随后续心跳上报，不阻塞连接。
+### 设备序列号（SN）如何确定
 
-Server 保存最近一次上报的 `devices.sn`，设备详情和[云原生操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 沿用设备可见范围。一个 Client 的各登记会收到相同的本机 SN。序列号可能重复或缺失，仅用于资产核对，认证仍依赖设备凭据。
+同一台主机上运行两个 Client 容器时，即使它们都能读取同一个宿主机序列号，也要能独立登记、下发任务和重置凭据。**每个副本单独创建设备，独立保存凭据。** 同一 Server 内，`v2_devices.id` 的主键约束保证每条登记都有唯一的 `metadata.uid`。按设备关联数据时使用完整 UID。跨 Server 汇总时再带上 ServerID。
+
+| 层次 | 如何筛选 | 结果 |
+| --- | --- | --- |
+| 1. 判断 Client 运行环境 | 启用远程连接时，先检查 `AGENTUSE_CONTAINER=1` 和容器运行时标志 | 命中时走第 2 层，跳过第 3、4 层。其余走第 3 层 |
+| 2. 容器隔离 | 不读取宿主机固件，也不采用 `AGENTUSE_DEVICE_SN`。Client 心跳带 `containerized: true` | Server 忽略随包传来的 SN，取当前已认证的设备 UID，生成 `container:<完整 UID>` |
+| 3. 机器采集 | Linux 依次读 `/sys/class/dmi/id/product_serial`、`/sys/firmware/devicetree/base/serial-number`、`/proc/device-tree/serial-number`。macOS 从 ioreg 取 `IOPlatformSerialNumber`。Windows 查 `Win32_BIOS.SerialNumber` | 使用 Client 当前权限。每个候选先校验，取第一个有效值。物理机和虚拟机共用这套规则 |
+| 4. 机器补录 | 自动采集无有效值时，尝试 Client 服务环境变量 `AGENTUSE_DEVICE_SN`，只填真实机器序列号 | 仍无有效值就留空。主机名、IP、MAC、磁盘号和 `machine-id` 都可能重复或变化，不用它们补造 SN |
+| 5. 校验并保存 | Server 校验机器上报，保留 `container:` 前缀供 Server 专用。首次心跳可早于后台采集，后续心跳补报 | `v2_devices.sn` 保存最近的有效值，设备详情和[操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 按设备权限展示。空值、无效值不会清掉历史值。重置凭据时清空，重新连接后再获取 |
+
+[校验规则](../../../internal/protocol/device.go)去除首尾空白，设备树数据还会去掉末尾的 NUL。拒绝空串、超过 128 字节、非法 UTF-8、控制字符、全零或全 F 等无效值，以及 `Unknown`、`System Serial Number`、`To be filled by O.E.M.` 等占位符。校验能过滤坏值，无法保证厂商不会重复发号。两台克隆 VM 即使 SN 相同，也保留两条登记。`sn` 不设唯一约束，不能据此自动合并节点、绑定凭据或接管连接。[云资源发现](../nodeService/readme.md)按命名空间和云资源身份去重。
+
+#### 同一台宿主机上的容器
+
+[Client 环境检测](../../../client/internal/service/run/serial.go)识别 Docker 的 `/.dockerenv`、Podman 的 `/run/.containerenv`、systemd 容器标记、Kubernetes 服务环境变量或 ServiceAccount 挂载、常见 Linux cgroup 路径，以及 `container` 和 Windows 容器环境变量。精简镜像、关闭 ServiceAccount 挂载或隔离 cgroup 后，标志可能全部不可见。**建议在容器部署模板中显式设置 `AGENTUSE_CONTAINER=1`**，不需要向容器挂载宿主机 DMI 或授予特权。
+
+| 场景 | 登记 UID（示例简写） | Server 生成的 SN |
+| --- | --- | --- |
+| 宿主机上第一个容器 | `dev_a1` | `container:dev_a1` |
+| 同镜像启动第二个容器，独立登记 | `dev_b2` | `container:dev_b2` |
+| 第一个容器重建，恢复自己的凭据 | `dev_a1` | `container:dev_a1` |
+| 删除登记后新建，复用同一个容器名 | `dev_c3` | `container:dev_c3` |
+
+容器 SN 在同一 Server 的不同登记间唯一，生命周期跟随登记。一个 Client 接入多个 namespace 时，每条登记各有一个容器 SN。不要把已登记的凭据打进镜像，也不要让不同副本共用同一份 Client 状态目录。复制私钥会让两个进程以同一身份连接，Server 无法仅凭心跳把它们区分开。此时应重置泄露的凭据，并为每个副本重新分配独立凭据。
+
+#### 排查机器 SN 为空
+
+在 Linux 上用运行 Client 的账号执行 `test -r /sys/class/dmi/id/product_serial && echo readable || echo unavailable`，无需打印序列号。该文件可能仅 root 可读。检查启动日志中的 `device SN unavailable`，区分文件缺失、权限不足和厂商占位值。采集每个进程只执行一次，修正权限或配置后重启 Client，等待下一次心跳。启动诊断不记录序列号原文。
+
+### 主机名、网络与资源
 
 **主机名和 IP** 在设备列表和详情中显示，跟随设备的可见范围。主机名与设备名称分别保存。本地 IP 包含启用网卡上的 IPv4 和 IPv6 地址，列表只显示第一个地址和其余地址数量，详情列出所有地址。
 
@@ -113,7 +142,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 设置执行器使用范围 | `PUT /devices/{id}/harnesses/{harness}`，请求体为 `{"scope":"private"}` 或 `{"scope":"namespace"}` |
 | 查询正式版本和请求升级 | `GET /devices/latest-release`、`POST /devices/{id}/upgrade` |
 
-使用资源名读取状态时，调用 `GET /devices/{name}/status` 或 `GET /devices/{name}/harnesses`。`{name}` 取自 `metadata.name`，默认把 `dev_` 前缀映射为 `dev-`。Client 能读取机器序列号时，设备资源的 `status.sn` 会包含该值。
+使用资源名读取状态时，调用 `GET /devices/{name}/status` 或 `GET /devices/{name}/harnesses`。`{name}` 取自 `metadata.name`，默认把 `dev_` 前缀映射为 `dev-`。设备资源的 `status.sn` 展示最近有效的机器序列号或按登记生成的容器序列号。
 
 设备通道使用 `GET /api/client/ws` 升级为 WebSocket，协议为 `agentuse-client/3`。首次注册、认证连接、证书续签和执行上报均走这个通道。[安全通道与执行授权](../../../designs/v3/client-server-security.md)
 

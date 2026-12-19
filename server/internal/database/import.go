@@ -96,7 +96,9 @@ func ImportV2(ctx context.Context, config Config, path string) error {
 			if result.RowsAffected != 1 {
 				return errors.New("missing import marker")
 			}
-			return nil
+			// Imported rows still have the original v1 node types. Apply the
+			// same data migration as an existing v2 installation before commit.
+			return runMigrations(q)
 		}
 		if tx.Name() == "mysql" {
 			return tx.Transaction(load)

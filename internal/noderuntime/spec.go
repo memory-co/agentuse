@@ -11,6 +11,11 @@ import (
 	"strings"
 )
 
+const (
+	TypeMachine   = "machine"
+	TypeContainer = "container"
+)
+
 type Spec struct {
 	Type            string      `json:"type"`
 	Provider        string      `json:"provider"`
@@ -144,8 +149,11 @@ func (s *Spec) Validate() error {
 	if s.DeletionPolicy != "restrict" && !(s.DeletionPolicy == "cascade" && s.Management == "managed" && s.ParentRef != "") {
 		return errors.New("invalid deletionPolicy")
 	}
-	if s.Type != "physical" && s.Type != "vm" && s.Type != "container" && s.Type != "service" || !label.MatchString(s.Provider) {
-		return errors.New("invalid node type or provider")
+	if s.Type != TypeMachine && s.Type != TypeContainer {
+		return errors.New("node type must be machine or container")
+	}
+	if !label.MatchString(s.Provider) {
+		return errors.New("invalid node provider")
 	}
 	if s.TTLMinutes != nil && (*s.TTLMinutes < 0 || *s.TTLMinutes > 525600) {
 		return errors.New("invalid ttlMinutes")
@@ -155,12 +163,15 @@ func (s *Spec) Validate() error {
 			return errors.New("observed nodes cannot request workload execution")
 		}
 	} else if s.Management == "managed" {
+		if s.Type != TypeContainer {
+			return errors.New("managed workloads require a container node")
+		}
 		local := s.Provider == "docker" || s.Provider == "podman"
 		if local {
-			if s.Type != "container" || s.ParentRef == "" || s.CloudProfileRef != "" {
+			if s.ParentRef == "" || s.CloudProfileRef != "" {
 				return errors.New("Docker and Podman require a container node and parentRef")
 			}
-		} else if !(s.Type == "container" && (s.Provider == "aliyun" || s.Provider == "aws") || s.Type == "service" && s.Provider == "gcp") || s.ParentRef != "" || s.CloudProfileRef == "" || len(s.Apps) != 1 || len(s.Init)+len(s.Volumes) > 0 {
+		} else if (s.Provider != "aliyun" && s.Provider != "aws" && s.Provider != "gcp") || s.ParentRef != "" || s.CloudProfileRef == "" || len(s.Apps) != 1 || len(s.Init)+len(s.Volumes) > 0 {
 			return errors.New("unsupported managed cloud specification")
 		}
 		if !local {

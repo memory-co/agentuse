@@ -56,7 +56,7 @@ func TestManagedNode(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	check(s.Save(ctx, u, "", rt.Spec{Type: "vm", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
+	check(s.Save(ctx, u, "", rt.Spec{Type: "machine", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
 	root, err := s.Get(ctx, u, "worker")
 	check(err)
 	check(db.Connection().Create(&models.Device{ID: "device", NodeID: &root.ID, UserID: u.ID}).Error)
@@ -145,7 +145,7 @@ func TestNodeAgentAttribution(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	check(s.Save(ctx, u, "", rt.Spec{Type: "vm", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
+	check(s.Save(ctx, u, "", rt.Spec{Type: "machine", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
 	host, err := s.Get(ctx, u, "worker")
 	check(err)
 	parent, manager := "root", "manager"

@@ -18,9 +18,38 @@ Device service retains enrollment, certificate issuance and revocation, control 
 
 A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
 
-**Serial number (SN).** At startup, the Client tries once in the background with its existing privileges. Linux reads DMI `product_serial` and falls back to the device tree `serial-number`. macOS reads `IOPlatformSerialNumber`. Windows queries `Win32_BIOS.SerialNumber`. Missing, inaccessible, invalid or placeholder values yield an empty string. If the first heartbeat precedes the lookup, a later heartbeat delivers the result.
+### How device serial numbers (SNs) are selected
 
-The server stores the last report in `devices.sn`. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. All registrations of the same Client receive the same host serial. Serial numbers may repeat and serve only as inventory information. Credentials continue to establish identity.
+Two Client containers on one machine may see identical firmware. **Register each replica separately and keep its credentials private.** The `v2_devices.id` primary key guarantees unique `metadata.uid` values within a Server. Use the full UID for device joins and include the ServerID when combining inventories across Servers.
+
+| Step | Selection | Result |
+| --- | --- | --- |
+| 1. Detect the environment | Before probing firmware, check `AGENTUSE_CONTAINER=1` and runtime markers when a remote connection is enabled | Containers use step 2 and skip steps 3–4. Machines go to step 3 |
+| 2. Isolate containers | Skip host firmware and `AGENTUSE_DEVICE_SN`. Send `containerized: true` in the heartbeat | The Server ignores any reported SN and generates `container:<full UID>` from the authenticated registration |
+| 3. Probe machines | On Linux, try `/sys/class/dmi/id/product_serial`, `/sys/firmware/devicetree/base/serial-number` and `/proc/device-tree/serial-number` in order. macOS uses ioreg's `IOPlatformSerialNumber`. Windows queries `Win32_BIOS.SerialNumber` | Accept the first valid candidate with existing privileges. Physical and virtual machines follow the same rules |
+| 4. Machine fallback | If probes fail, read the real machine serial from the Client service environment variable `AGENTUSE_DEVICE_SN` | Leave empty if unavailable. Hostnames, IPs, MACs, disk IDs and `machine-id` can change or repeat |
+| 5. Validate and store | The Server rechecks machine reports and reserves the `container:` prefix. If the first heartbeat precedes the background lookup, a subsequent heartbeat sends the result | `v2_devices.sn` stores the last valid value. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. Empty and invalid values preserve it. Resetting credentials clears it until a new report |
+
+[Validation](../../../internal/protocol/device.go) trims surrounding whitespace and strips trailing NULs from device tree data. Reject empty values, values over 128 bytes, invalid UTF-8, control characters, all zeros or Fs, and placeholders such as `Unknown`, `System Serial Number` and `To be filled by O.E.M.`. Manufacturers can reuse serials. Two cloned VMs with the same SN keep separate registrations. There is no unique constraint on `sn`. Never merge nodes, bind credentials or claim connections based on it. [Cloud discovery](../nodeService/readme.en.md) deduplicates by namespace and cloud resource identity.
+
+#### Containers sharing one host
+
+[Client detection](../../../client/internal/service/run/serial.go) looks for Docker's `/.dockerenv`, Podman's `/run/.containerenv`, systemd container markers, Kubernetes service environment or ServiceAccount mounts, common Linux cgroup paths, the `container` environment variable and Windows container environment markers. Minimal images, disabled token mounts and private cgroup namespaces can hide these signals. **Set `AGENTUSE_CONTAINER=1` explicitly in container templates**. No privileged access or host DMI mount is needed.
+
+| Scenario | Registration UID (abbreviated) | Server-generated SN |
+| --- | --- | --- |
+| First container on a host | `dev_a1` | `container:dev_a1` |
+| Same image, second registration | `dev_b2` | `container:dev_b2` |
+| Rebuild the first container and restore its own credentials | `dev_a1` | `container:dev_a1` |
+| Delete the registration and create another using the old container name | `dev_c3` | `container:dev_c3` |
+
+The container SN is unique per registration on one Server. A Client registered in several namespaces has a distinct container SN for each registration. Keep credentials out of images and give replicas separate Client state directories. Processes sharing a private key present the same identity. The Server cannot distinguish them using heartbeats alone. Reset exposed credentials and provision independent credentials for each replica.
+
+#### Troubleshooting a missing machine serial
+
+On Linux, run `test -r /sys/class/dmi/id/product_serial && echo readable || echo unavailable` as the Client account to check access without printing the serial. The file may be readable only by root. Check the `device SN unavailable` startup log for missing files, permissions and placeholders. Probes run once per process. After fixing permissions or configuration, restart the Client and wait for a heartbeat. Diagnostics omit serial values.
+
+### Hostname, networking and resources
 
 **Hostname and IP addresses** are visible to people who can view the device. The hostname is stored separately from the display name. The list shows the first local address and a count of additional addresses. Device details show all reported IPv4 and IPv6 addresses.
 
@@ -111,7 +140,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Set harness access | `PUT /devices/{id}/harnesses/{harness}` with `{"scope":"private"}` or `{"scope":"namespace"}` |
 | Look up the latest release or request an upgrade | `GET /devices/latest-release`, `POST /devices/{id}/upgrade` |
 
-Read status and harnesses at `GET /devices/{name}/status` and `GET /devices/{name}/harnesses`. Use `metadata.name` for `{name}`. The default mapping changes the `dev_` prefix to `dev-`. The device resource includes `status.sn` when the Client can read the hardware serial number.
+Read status and harnesses at `GET /devices/{name}/status` and `GET /devices/{name}/harnesses`. Use `metadata.name` for `{name}`. The default mapping changes the `dev_` prefix to `dev-`. The device resource exposes the last valid machine serial or the registration-specific container serial in `status.sn`.
 
 The device channel upgrades `GET /api/client/ws` to WebSocket and uses `agentuse-client/3`. First registration, authenticated connections, certificate renewal, and execution reporting use this channel. [Secure channel and run access](../../../designs/v3/client-server-security.md)
 

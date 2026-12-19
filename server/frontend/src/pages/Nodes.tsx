@@ -21,7 +21,7 @@ export function Nodes({ user }: { user: string }) {
   </Dialog>;
 }
 
-const host = { type: 'vm', provider: 'manual', management: 'observed' };
+const host = { type: 'machine', provider: 'manual', management: 'observed' };
 function NodePanel({ user }: { user: string }) {
   const t = useT();
   const { nodes, write, profiles } = useNodes();
@@ -91,6 +91,7 @@ function NodePanel({ user }: { user: string }) {
           </div>
           <div className="space-y-1 break-words text-muted-foreground">
             <p>{node.spec.type} · {node.spec.provider} · {node.spec.management}</p>
+            {status.sn && <p className="break-all">SN · {status.sn}</p>}
             {status.externalIdentity && <p>{status.externalIdentity.slice(-1)[0]}</p>}
             {status.expiresAt && <p>{t('nodes.expires')} {fmtTime(status.expiresAt)}</p>}
             {status.conditions?.map(c => <p key={c}>{c}</p>)}
@@ -110,7 +111,7 @@ function NodePanel({ user }: { user: string }) {
             {!!available?.length && <select aria-label={t('nodes.attach')} className="min-w-0 rounded-md border bg-background p-2"
               disabled={busy} value="" onChange={e => write.mutate({ path: path + '/connections', body: { deviceID: e.target.value } })}>
               <option value="" disabled>{t('nodes.attach')}</option>
-              {available.map(d => <option key={d.id} value={d.id}>{d.name} · {d.id}</option>)}
+              {available.map(d => <option key={d.id} value={d.id}>{d.name}{d.sn && <> · SN {d.sn}</>} · {d.id}</option>)}
             </select>}
             {Object.keys(status.capabilities).map(provider => <Button size="sm" variant="outline" key={provider}
               onClick={() => create({ type: 'container', management: 'managed', parentRef: current, provider, ttlMinutes: 120,

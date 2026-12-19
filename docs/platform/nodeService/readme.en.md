@@ -23,7 +23,7 @@ Set `AGENTUSE_NODE_CLOUD_DRIVER` on Server to the absolute path of [provider.py]
 [{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
 ```
 
-`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. AWS and Alibaba Cloud use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use `type: service`, the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
+`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. All three cloud providers use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
 
 ### Implementation scope
 
@@ -33,7 +33,7 @@ The [Client](../../../client/internal/service/run/node_group.go) uses `registry.
 
 | Action | Result |
 | --- | --- |
-| Import ECS VM `worker-01` from Alibaba Cloud | Create one `vm` node. Cloud power state is available before Client installation |
+| Import ECS VM `worker-01` from Alibaba Cloud | Create one `machine` node. Cloud power state is available before Client installation |
 | Enroll a Client on the VM | Link its verified Device to `worker-01`. The node count stays the same. Track power and connectivity separately |
 | Start `pr-17` on the host | Add one Docker child node containing two apps, one regular init container and one long-running sidecar |
 | Publish `pr-17/web` | Create two Ingresses, a 60-minute proxy preview and a 30-minute public listener on `18080`. Each expires independently. The node can run until its own 120-minute deadline |
@@ -83,10 +83,12 @@ Node actions target `node` and its UID. Ingress actions target `ingress` and its
 
 | `type` | Example `provider` | One node represents |
 | --- | --- | --- |
-| `physical` | `local` | A physical server or personal computer |
-| `vm` | `aliyun`, `aws`, `gcp`, `kvm` | An ECS, EC2, Compute Engine or local virtual machine |
-| `container` | `docker`, `podman`, `aliyun`, `aws` | One local group with one or more containers, an ECI group or a Fargate task. Initially one application container per cloud group or task |
-| `service` | `gcp` | A Cloud Run service. Its identity remains stable as replicas scale or change |
+| `machine` | `manual`, `aliyun`, `aws`, `gcp`, `kvm` | A physical host or a virtual machine, including ECS, EC2 and Compute Engine |
+| `container` | `docker`, `podman`, `aliyun`, `aws`, `gcp` | A local container group, ECI group, Fargate task or Cloud Run workload |
+
+`type` accepts only these two values. A Client need not detect virtualization. The provider determines how to manage a workload. Local groups can have multiple containers and init containers. Cloud workloads currently have one application container per node.
+
+The device owner can check the [device serial number](../deviceService/readme.en.md) when linking a Client. A linked node reports the latest valid serial in `status.sn` to its managers. A container serial (`container:<device UID>`) identifies one registration, independent of its host and node. A machine serial can be missing or shared by several VMs. It never authorizes a connection or triggers an automatic merge. Cloud discovery can run before a Client is installed, so its identity hash excludes the serial.
 
 Resolve verified external identity within the workspace. Cloud APIs report power, region and shape. The Client reports local metrics, components and execution capabilities. Timestamp sources separately. A sync failure marks observations stale.
 
@@ -94,7 +96,7 @@ Resolve verified external identity within the workspace. Cloud APIs report power
 | --- | --- |
 | Cloud first | Generate a one-time enrollment command from the VM detail. Verify credentials and target before linking |
 | Client first | Register locally. Add external identity after cloud verification or administrator confirmation. SN, fingerprint and hostname are hints only |
-| Concurrent cloud imports | Enforce unique `(namespace, identity_hash)` and reread transactionally after conflicts |
+| Concurrent cloud imports | Look up and reuse the node by `(namespace, identity_hash)` in the transaction. A unique constraint prevents duplicate inserts |
 | Two existing nodes claim the same identity | Suspend adoption, require review and reassign links. Preserve old UIDs in history. Recheck routes and grants |
 | Same host in multiple workspaces | Keep independent Nodes and Devices. The local Client allocates physical capacity across them |
 
@@ -113,7 +115,7 @@ metadata:
   namespace: default
   name: worker-01
 spec:
-  type: vm
+  type: machine
   provider: aliyun
   management: observed
 status:

@@ -20,7 +20,7 @@ func TestNodeAPI(t *testing.T) {
 	root := kube.Prefix + "/namespaces/default/nodes"
 	create := func(name, parent string) kube.Object {
 		t.Helper()
-		body := fmt.Sprintf(`{"apiVersion":"agentuse.net/v1","kind":"Node","metadata":{"name":"%s"},"spec":{"type":"vm","provider":"manual","parentRef":"%s"}}`, name, parent)
+		body := fmt.Sprintf(`{"apiVersion":"agentuse.net/v1","kind":"Node","metadata":{"name":"%s"},"spec":{"type":"machine","provider":"manual","parentRef":"%s"}}`, name, parent)
 		var result kube.Map
 		if code := f.e.req(f.token, "POST", root, body, &result).StatusCode; code != 201 {
 			t.Fatalf("create %d %v", code, result)
@@ -90,7 +90,7 @@ func TestNodeSync(t *testing.T) {
 		}
 	}
 	var result struct{ Items []kube.Object }
-	if f.e.req(f.token, "GET", root+"nodes", nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Status["phase"] != "Running" {
+	if f.e.req(f.token, "GET", root+"nodes", nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Spec["type"] != "machine" || result.Items[0].Status["phase"] != "Running" {
 		t.Fatal(result)
 	}
 }
@@ -118,7 +118,7 @@ func TestNodeTransport(t *testing.T) {
 		}
 		return m
 	}
-	send(protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:first", NodeDrivers: []string{"docker"}})
+	send(protocol.Message{Type: protocol.TypeHeartbeat, ID: "h:first", SN: "node-serial", NodeDrivers: []string{"docker"}})
 	if ack := read(); ack.Status != protocol.AckOK {
 		t.Fatal(ack)
 	}
@@ -130,9 +130,13 @@ func TestNodeTransport(t *testing.T) {
 			t.Fatal(code, result)
 		}
 	}
-	post("host", kube.Map{"provider": "manual", "type": "physical"})
+	post("host", kube.Map{"provider": "manual", "type": "machine"})
 	if got := f.e.code(f.token, "POST", root+"/host/connections", kube.Map{"deviceID": f.d.ID}); got != 204 {
 		t.Fatal(got)
+	}
+	var host kube.Object
+	if code := f.e.req(f.token, "GET", root+"/host", nil, &host).StatusCode; code != 200 || host.Status["sn"] != "node-serial" {
+		t.Fatal(code, host.Status)
 	}
 	post("child", kube.Map{"type": "container", "provider": "docker", "management": "managed", "parentRef": "host", "containers": []kube.Map{{"name": "app", "image": "busybox"}}})
 	m := read()

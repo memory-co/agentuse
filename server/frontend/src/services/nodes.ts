@@ -5,7 +5,7 @@ import { useWorkspaceID } from '@/lib/workspace';
 type Node = Resource<{
   type: string; provider: string; management: string; parentRef?: string;
 }, {
-  phase: string; owner?: string; expiresAt?: number; conditions?: string[];
+  phase: string; owner?: string; sn?: string; expiresAt?: number; conditions?: string[];
   capabilities: Record<string, boolean>; connections: { deviceID: string; connected: boolean }[];
   containers: { name: string; state: string }[]; externalIdentity?: string[];
 }>;

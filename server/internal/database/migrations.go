@@ -13,7 +13,10 @@ import (
 
 // Add future migrations in order. A fresh installation starts at the current schema.
 func migrations() []*gormigrate.Migration {
-	return []*gormigrate.Migration{{ID: InitialMigration, Migrate: createInitialSchema}}
+	return []*gormigrate.Migration{
+		{ID: InitialMigration, Migrate: createInitialSchema},
+		{ID: "0002_node_types", Migrate: migrateNodeTypes},
+	}
 }
 
 const migrationTable = "v2_schema_migrations"

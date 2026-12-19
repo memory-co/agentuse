@@ -326,7 +326,12 @@ func networkUpdates(d agentuse.Device, now int64) (map[string]any, error) {
 		d.LocalIP = []string{}
 	}
 	ips, _ := json.Marshal(d.LocalIP)
-	updates["sn"], updates["hostname"], updates["local_ip"] = d.SN, d.Hostname, string(ips)
+	// A heartbeat can precede the Client's asynchronous hardware lookup.
+	// Missing or placeholder serials must not erase the last valid observation.
+	if d.SN != "" {
+		updates["sn"] = d.SN
+	}
+	updates["hostname"], updates["local_ip"] = d.Hostname, string(ips)
 	updates["public_ipv4"], updates["public_ipv6"] = d.PublicIPv4, d.PublicIPv6
 	return updates, nil
 }

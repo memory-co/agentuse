@@ -34,7 +34,7 @@ export KUBECONFIG="$HOME/.kube/agentuse"
 kubectl api-resources
 kubectl get namespaces
 kubectl get devices -A
-kubectl get devices -o custom-columns=NAME:.metadata.name,SN:.status.sn,HOST:.status.hostname
+kubectl get devices -o custom-columns=NAME:.metadata.name,UID:.metadata.uid,SN:.status.sn,HOST:.status.hostname
 kubectl get agents,items,runs -n default
 ```
 
@@ -78,7 +78,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 | --- | --- |
 | Namespace | List, get, create, apply, update labels, item definition and [menu aliases](../workspaceService/readme.en.md#menu-aliases). Names are immutable. Deletion is disabled |
 | Agent | List, get, create, apply, delete. Reference devices by name and assets by `assets: [{name, version}]` |
-| Device | List, get, create, apply, delete. Configure display name and inventory sharing. The owner can set `private` or `namespace` for each reported harness in `spec.harnesses`. The Client reports status and SN |
+| Device | List, get, create, apply, delete. Configure display name and inventory sharing. The owner can set `private` or `namespace` for each reported harness in `spec.harnesses`. The Client reports status and machine SN. The Server assigns container SNs |
 | Item | List, get, create, apply, archive. Set title, body and optionally conversation on creation. Use the binding subresource afterward |
 | Asset | List, get, delete and update `spec.access`. Use the application operations for files and revisions |
 | Conversation | List, get and delete. Use the application operations for messages |
@@ -86,7 +86,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 | DevicePort | List and get ports. Device owners can update `spec.access` on existing ports |
 | Run, Harness, Model | List and get run summaries, reported harnesses and observed model usage |
 
-Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Serial numbers can be missing or duplicated. See [device service](../deviceService/readme.en.md).
+Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Identify registrations by `metadata.uid`. Machine serial numbers can be missing or duplicated. Containers use `container:<registration UID>`. See [device service](../deviceService/readme.en.md).
 
 The following paths are relative to `/apis/agentuse.net/v1/namespaces/{namespace}`. Explicit actions are independent of apply.
 

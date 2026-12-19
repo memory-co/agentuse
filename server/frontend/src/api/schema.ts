@@ -4936,7 +4936,7 @@ export interface components {
             /** @description OpenSSH private key body returned by device creation and reset. */
             setup_token?: string;
             shared?: boolean;
-            /** @description Optional hardware serial number reported by the client. */
+            /** @description Last valid machine serial, or container:<device UID> for a containerized Client. */
             sn: string;
             /** @enum {string} */
             status: "pending" | "online" | "offline";
