@@ -1,4 +1,4 @@
-package device
+package client
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func portView(row models.DevicePort, now int64) agentuse.DevicePort {
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TTLMinutes: row.TTLMinutes, ExpiresAt: row.ExpiresAt, ConversationID: row.ConversationID,
 		ParentConversationID: row.ParentConversationID, AgentID: row.AgentID,
-		DevicePath: "/" + url.PathEscape(row.Namespace) + "/devices?device_id=" + url.QueryEscape(row.DeviceID),
+		DevicePath: "/" + url.PathEscape(row.Namespace) + "/node/clients?device_id=" + url.QueryEscape(row.DeviceID),
 	}
 }
 
@@ -88,7 +88,7 @@ func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID st
 		Owner string
 	}
 	q := s.DB.WithContext(ctx).Table("v2_device_ports dp").Select("dp.*, d.user_id AS owner").
-		Joins("JOIN v2_devices d ON d.namespace=dp.namespace AND d.id=dp.device_id").
+		Joins("JOIN v2_clients d ON d.namespace=dp.namespace AND d.id=dp.device_id").
 		Where("dp.namespace=?", workspace.ID(ctx)).
 		Where(clause.Or(
 			clause.Eq{Column: "d.user_id", Value: u.ID},
@@ -152,7 +152,7 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 			deviceID = actor.ActorDeviceID
 		}
 	}
-	var record models.Device
+	var record models.Client
 	if err := deviceQuery(ctx, tx).Where("id=?", deviceID).Take(&record).Error; err != nil {
 		return out, database.RecordError(err)
 	}

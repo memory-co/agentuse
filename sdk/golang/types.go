@@ -104,7 +104,7 @@ type Device struct {
 	Category      string `json:"category,omitempty" maxLength:"32"`
 	AccessInfo    `gorm:"-"`
 	Metrics       *DeviceMetrics `json:"metrics,omitempty"`
-	SN            string         `json:"sn" doc:"Optional hardware serial number reported by the client."`
+	SN            string         `json:"sn" doc:"Last valid machine serial, or container:<device UID> for a containerized Client."`
 	Hostname      string         `json:"hostname" doc:"Hostname reported by the client, independent of the device name."`
 	LocalIP       []string       `json:"local_ip" nullable:"false" doc:"Local interface addresses at client startup."`
 	PublicIPv4    string         `json:"public_ipv4" doc:"Outbound IPv4 observed at client startup. Empty if unavailable."`

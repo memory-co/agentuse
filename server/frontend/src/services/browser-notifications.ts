@@ -36,7 +36,7 @@ function queriesForChange(change: Change): QueryFilters[] {
     case 'harness_catalog': return [harnessCatalogQuery];
     case 'pages': return [{ queryKey: ['pages'] }];
     case 'deviceports':
-    case 'devices': return [deviceChangeQuery];
+    case 'devices': return [deviceChangeQuery, { queryKey: ['nodes'] }];
     case 'users': return [userChangeQuery];
     case 'upgrades': return [upgradeChangeQuery];
     default: return [];

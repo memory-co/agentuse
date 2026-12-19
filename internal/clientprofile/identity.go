@@ -1,8 +1,9 @@
-package endpoint
+package clientprofile
 
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -33,4 +34,12 @@ func NormalizeEndpoint(raw string) (string, string, error) {
 		}
 	}
 	return normalized, id.String(), nil
+}
+
+// The basename is the profile name. Keep it portable across filesystems.
+var profileName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,95}$`)
+var reservedName = regexp.MustCompile(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)`)
+
+func ValidName(name string) bool {
+	return profileName.MatchString(name) && !strings.HasSuffix(name, ".") && name != LocalID && !reservedName.MatchString(name)
 }

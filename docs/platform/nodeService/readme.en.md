@@ -4,12 +4,27 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [device service](../deviceService/readme.en.md) retains certificate verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+
+Open `/{namespace}/node` to browse nodes and save views. Select a node to inspect linked Clients. `/{namespace}/node/clients` manages registrations, credentials, harnesses and ports. The registration API uses `devices` and stores rows in `v2_clients`.
+
+### One host, two registrations
+
+One Client reports to two Servers. The host selects both files with `profiles: [work, lab]` in `~/.agentuse/setting.yaml`. Each registration binds to a node within its own namespace.
+
+| Local profile | Server / namespace | Client registration | Bound Node |
+| --- | --- | --- | --- |
+| `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
+| `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
+
+Each Server manages its own registrations and nodes. Pass the matching `client-id` as `deviceID` when binding. The link lives in `v2_clients.node_id`. If cloud discovery already imported the host, bind that node directly. The local filename can change without affecting the binding. Switching to `profiles: [work]` and restarting disconnects lab while preserving its registration and node.
+
+Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, keys and registration. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
 
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
-2. In Devices → Nodes create `worker-01` in observed mode. Link your enrolled device. For cloud VMs sync first and link the imported record to avoid a duplicate. The API is `POST /nodes/worker-01/connections` with `{"deviceID":"dev_…"}` using the original enrollment ID.
+2. In Nodes, create `worker-01` in observed mode. Link your enrolled Client. For cloud VMs sync first and link the imported record to avoid a duplicate. The API is `POST /nodes/worker-01/connections` with `{"deviceID":"dev_…"}` using the original enrollment ID.
 3. Create a child and review its image and ports, or save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
 4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
 
@@ -23,7 +38,7 @@ Set `AGENTUSE_NODE_CLOUD_DRIVER` on Server to the absolute path of [provider.py]
 [{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
 ```
 
-`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. AWS and Alibaba Cloud use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use `type: service`, the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
+`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. All three cloud providers use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
 
 ### Implementation scope
 
@@ -33,8 +48,8 @@ The [Client](../../../client/internal/service/run/node_group.go) uses `registry.
 
 | Action | Result |
 | --- | --- |
-| Import ECS VM `worker-01` from Alibaba Cloud | Create one `vm` node. Cloud power state is available before Client installation |
-| Enroll a Client on the VM | Link its verified Device to `worker-01`. The node count stays the same. Track power and connectivity separately |
+| Import ECS VM `worker-01` from Alibaba Cloud | Create one `machine` node. Cloud power state is available before Client installation |
+| Enroll a Client on the VM | Link its verified Client registration to `worker-01`. The node count stays the same. Track power and connectivity separately |
 | Start `pr-17` on the host | Add one Docker child node containing two apps, one regular init container and one long-running sidecar |
 | Publish `pr-17/web` | Create two Ingresses, a 60-minute proxy preview and a 30-minute public listener on `18080`. Each expires independently. The node can run until its own 120-minute deadline |
 
@@ -47,7 +62,7 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | Service | Responsibility | Link |
 | --- | --- | --- |
 | nodeService | Identity, placement, specification, state and ports | `nodes.id` identifies the node. `parent_node_id` identifies its immediate host |
-| [deviceService](../deviceService/readme.en.md) | Client enrollment, certificates, heartbeats and harnesses | `devices.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
+| [clientService](../clientService/readme.en.md) | Client enrollment, keys, heartbeats and harnesses | `v2_clients.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
 | [ingressService](../ingressService/readme.en.md) | Authorization, addresses and lifetimes for proxy, direct and cloud routes | `node_id + port_id` selects the target. Declared ports require explicit publication |
 
 ## 2. Four tables and their responsibilities
@@ -83,10 +98,12 @@ Node actions target `node` and its UID. Ingress actions target `ingress` and its
 
 | `type` | Example `provider` | One node represents |
 | --- | --- | --- |
-| `physical` | `local` | A physical server or personal computer |
-| `vm` | `aliyun`, `aws`, `gcp`, `kvm` | An ECS, EC2, Compute Engine or local virtual machine |
-| `container` | `docker`, `podman`, `aliyun`, `aws` | One local group with one or more containers, an ECI group or a Fargate task. Initially one application container per cloud group or task |
-| `service` | `gcp` | A Cloud Run service. Its identity remains stable as replicas scale or change |
+| `machine` | `manual`, `aliyun`, `aws`, `gcp`, `kvm` | A physical host or a virtual machine, including ECS, EC2 and Compute Engine |
+| `container` | `docker`, `podman`, `aliyun`, `aws`, `gcp` | A local container group, ECI group, Fargate task or Cloud Run workload |
+
+`type` accepts only these two values. A Client need not detect virtualization. The provider determines how to manage a workload. Local groups can have multiple containers and init containers. Cloud workloads currently have one application container per node.
+
+The device owner can check the [device serial number](../clientService/readme.en.md) when linking a Client. A linked node reports the latest valid serial in `status.sn` to its managers. A container serial (`container:<device UID>`) identifies one registration, independent of its host and node. A machine serial can be missing or shared by several VMs. It never authorizes a connection or triggers an automatic merge. Cloud discovery can run before a Client is installed, so its identity hash excludes the serial.
 
 Resolve verified external identity within the workspace. Cloud APIs report power, region and shape. The Client reports local metrics, components and execution capabilities. Timestamp sources separately. A sync failure marks observations stale.
 
@@ -94,9 +111,9 @@ Resolve verified external identity within the workspace. Cloud APIs report power
 | --- | --- |
 | Cloud first | Generate a one-time enrollment command from the VM detail. Verify credentials and target before linking |
 | Client first | Register locally. Add external identity after cloud verification or administrator confirmation. SN, fingerprint and hostname are hints only |
-| Concurrent cloud imports | Enforce unique `(namespace, identity_hash)` and reread transactionally after conflicts |
+| Concurrent cloud imports | Look up and reuse the node by `(namespace, identity_hash)` in the transaction. A unique constraint prevents duplicate inserts |
 | Two existing nodes claim the same identity | Suspend adoption, require review and reassign links. Preserve old UIDs in history. Recheck routes and grants |
-| Same host in multiple workspaces | Keep independent Nodes and Devices. The local Client allocates physical capacity across them |
+| Same host in multiple workspaces | Keep Nodes and Client registrations separate per namespace. The local Client allocates physical capacity across them |
 
 Assign an immutable UID within a Server. Use provider, account or project, scope (region or zone), resource kind and canonical external ID as the unique cloud key. Multiple profiles observing that key share a UID. Local identities include the host UID, runtime identity and external resource ID. Discover Podman groups by Pod ID and managed Docker groups by verified node UID, revision and sandbox ID. A member ID identifies one container attempt. Import standalone containers without group evidence as single-member nodes. Exclude addresses, ports, image names and reusable names.
 
@@ -113,7 +130,7 @@ metadata:
   namespace: default
   name: worker-01
 spec:
-  type: vm
+  type: machine
   provider: aliyun
   management: observed
 status:

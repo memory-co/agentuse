@@ -10,7 +10,7 @@ import (
 	"time"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func TestAuth(t *testing.T) {
@@ -170,13 +170,13 @@ func TestHarnessesAPIIsOnlyADeviceReportView(t *testing.T) {
 func (e *env) deviceWith(u agentuse.User, harnesses ...string) agentuse.Device {
 	e.t.Helper()
 	ctx := context.Background()
-	d, _ := e.st.DeviceService.CreateDevice(ctx, u.ID, "laptop")
-	d, _, _ = enrollDevice(e.t, e.st, d.SetupToken, "")
-	var rep []deviceservice.ReportedHarness
+	d, _ := e.st.ClientService.CreateDevice(ctx, u.ID, "laptop")
+	d, _ = enrollDevice(e.t, e.st, d.SetupToken, "")
+	var rep []clientservice.ReportedHarness
 	for _, h := range harnesses {
-		rep = append(rep, deviceservice.ReportedHarness{Name: h})
+		rep = append(rep, clientservice.ReportedHarness{Name: h})
 	}
-	e.st.DeviceService.DeviceConnected(ctx, d, rep)
+	e.st.ClientService.DeviceConnected(ctx, d, rep)
 	return d
 }
 
@@ -233,7 +233,7 @@ func TestAgentsAPI(t *testing.T) {
 	}
 }
 
-func enrollDevice(t *testing.T, s *service.Service, token, hostname string) (agentuse.Device, []byte, error) {
+func enrollDevice(t *testing.T, s *service.Service, token, hostname string) (agentuse.Device, error) {
 	t.Helper()
 	credentials, err := securews.ImportDeviceKey(token)
 	if err != nil {
@@ -244,7 +244,7 @@ func enrollDevice(t *testing.T, s *service.Service, token, hostname string) (age
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.DeviceService.Enroll(context.Background(), policy, proof)
+	return s.ClientService.Enroll(context.Background(), policy, proof)
 }
 
 func TestDevicesAPI(t *testing.T) {
@@ -297,9 +297,6 @@ func TestDevicesAPI(t *testing.T) {
 	if err != nil || reg.Type != "enrolled" || reg.DeviceID != v.ID {
 		t.Fatal("enrollment failed", err)
 	}
-	if _, err := credentials.SetCertificate(reg.Certificate, time.Now()); err != nil {
-		t.Fatal(err)
-	}
 	if _, again, err := register(original, v.SetupServerPin); err != nil || again.Type != "enrolled" || again.DeviceID != v.ID {
 		t.Fatal("private key could not be imported again", err)
 	}
@@ -308,19 +305,6 @@ func TestDevicesAPI(t *testing.T) {
 	if e.req(aliceTok, "GET", "/api/devices", nil, &after); after[0].SetupCommand != "" || after[0].SetupToken != "" || after[0].Name != "host" {
 		t.Fatalf("after register: %+v", after)
 	}
-	if c := e.code("", "POST", "/api/client/register", map[string]string{"token": "legacy"}); c != http.StatusUpgradeRequired {
-		t.Fatalf("reuse setup token: %d", c)
-	}
-	if c := e.code("", "POST", "/api/client/register", "x"); c != http.StatusUpgradeRequired {
-		t.Fatalf("register bad json: %d", c)
-	}
-	if c := e.code("dk_retired", "GET", "/api/client/me", nil); c != http.StatusUpgradeRequired {
-		t.Fatalf("device me: %d", c)
-	}
-	if c := e.code("", "GET", "/api/client/me", nil); c != http.StatusUpgradeRequired {
-		t.Fatalf("device me without key: %d", c)
-	}
-
 	// 只能为已上报的执行器设置使用范围。
 	if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", harnessScopeBody{Scope: agentuse.HarnessNamespace}); c != http.StatusNotFound {
 		t.Fatalf("share unreported: %d", c)
@@ -328,8 +312,8 @@ func TestDevicesAPI(t *testing.T) {
 	if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", "x"); c != http.StatusBadRequest {
 		t.Fatalf("scope bad json: %d", c)
 	}
-	d, _ := e.st.DeviceService.GetDevice(context.Background(), agentuse.User{Role: agentuse.RoleAdmin}, reg.DeviceID)
-	e.st.DeviceService.DeviceConnected(context.Background(), d, []deviceservice.ReportedHarness{{Name: "claude"}})
+	d, _ := e.st.ClientService.GetDevice(context.Background(), agentuse.User{Role: agentuse.RoleAdmin}, reg.DeviceID)
+	e.st.ClientService.DeviceConnected(context.Background(), d, []clientservice.ReportedHarness{{Name: "claude"}})
 	if r := e.req(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", harnessScopeBody{Scope: agentuse.HarnessNamespace}, &v); r.StatusCode != 200 || v.Harnesses[0].Scope != agentuse.HarnessNamespace {
 		t.Fatalf("scope: %d %+v", r.StatusCode, v)
 	}
@@ -352,14 +336,10 @@ func TestDevicesAPI(t *testing.T) {
 	}
 	if channel, _, err := securews.Authenticate(ctx, e.ts.URL, credentials); err == nil {
 		channel.Close()
-		t.Fatal("old certificate accepted")
+		t.Fatal("old key accepted")
 	}
 	if _, replacement, err := register(v.SetupToken, v.SetupServerPin); err != nil || replacement.Type != "enrolled" {
 		t.Fatal("replacement failed", err)
-	}
-
-	if c := e.code("dk_retired", "GET", "/api/client/me", nil); c != http.StatusUpgradeRequired {
-		t.Fatalf("old key after reset: %d", c)
 	}
 
 	if c := e.code(bobTok, "DELETE", "/api/devices/"+v.ID, nil); c != http.StatusNotFound {

@@ -163,13 +163,13 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof.WorkspaceEndpoints = false
+	proof.Signature[0] ^= 1
 	var result securews.AuthResult
 	if err = channel.Write(ctx, proof); err != nil {
 		t.Fatal(err)
 	}
 	if err = channel.Read(ctx, &result); err != nil || result.Type != "rejected" {
-		t.Fatal("legacy client accepted for another workspace", err)
+		t.Fatal("invalid signature accepted for another namespace", err)
 	}
 	channel.Close()
 	channel, policy, err = securews.ConnectForEnrollment(ctx, e.ts.URL, device.SetupServerPin, credentials)
@@ -187,9 +187,6 @@ func TestWorkspaceIsolation(t *testing.T) {
 		t.Fatal("scoped enrollment failed", err)
 	}
 	channel.Close()
-	if _, err = credentials.SetCertificate(result.Certificate, time.Now()); err != nil {
-		t.Fatal(err)
-	}
 
 	channel, result, err = securews.Authenticate(ctx, e.ts.URL, credentials)
 	if err != nil || result.WorkspaceID != team.ID {
@@ -298,7 +295,7 @@ func TestWorkspaceNavigationAliases(t *testing.T) {
 	entries := []agentuse.NavigationAlias{
 		{ID: "explore", Code: "chat", Name: "对话"},
 		{ID: "agents", Code: "team", Name: "助手", Icon: "rocket"},
-		{ID: "devices", Code: "hosts"},
+		{ID: "node", Code: "hosts"},
 		{ID: "models", Name: "模型仓库"},
 		{ID: "assets", Icon: "folder"},
 		{ID: "pages", Code: "reports"},
@@ -311,7 +308,7 @@ func TestWorkspaceNavigationAliases(t *testing.T) {
 		t.Fatal(status)
 	}
 	for _, bad := range [][]agentuse.NavigationAlias{
-		{{ID: "settings"}}, {{ID: "items"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
+		{{ID: "settings"}}, {{ID: "models", Code: "node"}}, {{ID: "items"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
 		{{ID: "assets", Code: "issue"}}, {{ID: "assets", Code: "ticket"}}, {{ID: "assets", Code: "a/b"}},
 		{{ID: "agents", Icon: "not-an-icon"}}, {{ID: "agents", Name: "bad\nname"}},
 		{{ID: "models"}, {ID: "models"}}, {{ID: "pages", Code: "a"}, {ID: "assets", Code: "a"}},

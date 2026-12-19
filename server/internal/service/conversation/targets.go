@@ -42,7 +42,7 @@ func (s *Service) setMessageTargets(ctx context.Context, tx *gorm.DB, ss agentus
 		if err != nil {
 			return err
 		}
-		if err = s.DeviceService.CheckRuntime(ctx, tx, a.UserID, binding.DeviceID, binding.Harness); err != nil {
+		if err = s.ClientService.CheckRuntime(ctx, tx, a.UserID, binding.DeviceID, binding.Harness); err != nil {
 			return err
 		}
 		targets[id] = run.MessageTarget{CreateItem: createItem, AgentVersionID: binding.AgentVersionID, DeviceID: binding.DeviceID, Harness: binding.Harness, Model: string(binding.Model), AccessLimit: access.Limit(ctx)}
@@ -83,7 +83,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 	}
 	if s.AccessSigner != nil {
 		var generation int64
-		if err = tx.Model(&models.Device{}).Select("credential_generation").Where("id=? AND namespace=?", target.DeviceID, workspace.ID(ctx)).Row().Scan(&generation); err != nil {
+		if err = tx.Model(&models.Client{}).Select("credential_generation").Where("id=? AND namespace=?", target.DeviceID, workspace.ID(ctx)).Row().Scan(&generation); err != nil {
 			return err
 		}
 		prepare := s.PrepareTimeout

@@ -26,10 +26,8 @@ import (
 const rowsPerPart = 10000
 
 var excludedColumns = map[string][]string{
-	"users":               {"password_hash", "one_time_password_hash", "token_hash"},
-	"devices":             {"setup_token", "key_hash"},
-	"device_certificates": {"key_hash"},
-	"runs":                {"access_token_hash"},
+	"users": {"password_hash", "one_time_password_hash", "token_hash"},
+	"runs":  {"access_token_hash"},
 }
 
 type manifest struct {

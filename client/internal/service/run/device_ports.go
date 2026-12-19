@@ -16,7 +16,7 @@ import (
 // Only a locally installed companion can be started. No host, command,
 // credentials or executable path is accepted from a device_ports frame.
 func (d *endpointConnection) proxyExecutable() string {
-	if d.cfg.DisableDevicePorts || d.cfg.CredentialsFile == "" {
+	if d.cfg.DisableDevicePorts || d.cfg.ProfileName == "" {
 		return ""
 	}
 	exe, err := os.Executable()
@@ -88,7 +88,7 @@ func (d *endpointConnection) superviseProxy(ctx context.Context, updates <-chan 
 		}
 		if dir == "" {
 			var err error
-			dir, err = os.MkdirTemp(filepath.Dir(d.cfg.CredentialsFile), ".proxy-*")
+			dir, err = os.MkdirTemp(d.cfg.ConfigPath, ".proxy-*")
 			if err != nil {
 				failed(err)
 				continue
@@ -108,7 +108,7 @@ func (d *endpointConnection) superviseProxy(ctx context.Context, updates <-chan 
 		if cmd != nil {
 			continue
 		}
-		next := exec.CommandContext(ctx, d.proxyPath, "--managed", "--config", config, "--server", d.cfg.Server, "--credentials", d.cfg.CredentialsFile)
+		next := exec.CommandContext(ctx, d.proxyPath, "--managed", "--config", config, "--profile", filepath.Join(d.cfg.ConfigPath, d.cfg.ProfileName+".yaml"), "--binding", d.cfg.EndpointID+"/"+d.cfg.DeviceID)
 		next.Stderr = os.Stderr
 		// Proxy watches EOF so it exits even if Client itself is killed.
 		pipe, err := next.StdinPipe()

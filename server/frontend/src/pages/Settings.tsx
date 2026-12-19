@@ -181,7 +181,7 @@ function RouteSettings({ workspace, canEdit }: { workspace: Workspace; canEdit: 
           <RouteRow {...shared} route={root} />
           {root.supports_category && <div className="ml-2 grid min-w-0 gap-2 border-l pl-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h3 className="text-muted-foreground">{t('router.categories')} · {children.length}</h3>
+              <h3 className="text-muted-foreground">{t(root.module === 'device' ? 'router.clientCategories' : 'router.categories')} · {children.length}</h3>
               {canEdit && <Button type="button" variant="outline" size="sm"
                 aria-label={(root.name || label) + ' · ' + t('router.add')}
                 disabled={adding === root.module} onClick={() => setAdding(root.module)}>

@@ -188,11 +188,11 @@ func TestBindFailureLeavesRunningServerDeviceStateUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := st.DeviceService.CreateDevice(ctx, u.ID, "running device")
+	d, err := st.ClientService.CreateDevice(ctx, u.ID, "running device")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = st.DB.WithContext(ctx).Model(&models.Device{}).Where("id=?", d.ID).Update("status", "online").Error; err != nil {
+	if err = st.DB.WithContext(ctx).Model(&models.Client{}).Where("id=?", d.ID).Update("status", "online").Error; err != nil {
 		t.Fatal(err)
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -204,7 +204,7 @@ func TestBindFailureLeavesRunningServerDeviceStateUntouched(t *testing.T) {
 		t.Fatal("second Server acquired occupied port")
 	}
 	var status string
-	if err = st.DB.WithContext(ctx).Model(&models.Device{}).Select("status").Where("id=?", d.ID).Row().Scan(&status); err != nil || status != "online" {
+	if err = st.DB.WithContext(ctx).Model(&models.Client{}).Select("status").Where("id=?", d.ID).Row().Scan(&status); err != nil || status != "online" {
 		t.Fatal("failed startup changed live device state", status, err)
 	}
 }

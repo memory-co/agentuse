@@ -307,7 +307,7 @@ function App() {
               >
                 <div className="min-w-0 group-data-[collapsible=icon]:hidden">
                   <div className="truncate text-sm font-medium">
-                    {current?.name || "选择 Endpoint"}
+                    {current?.name || "选择 Profile"}
                   </div>
                   <div className="truncate text-xs font-normal text-muted-foreground">
                     {local
@@ -320,10 +320,10 @@ function App() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-80 p-0">
               <Command>
-                <CommandInput placeholder="搜索 endpoint…" />
+                <CommandInput placeholder="搜索 Profile…" />
                 <CommandList>
-                  <CommandEmpty>没有已注册的 endpoint</CommandEmpty>
-                  <CommandGroup heading="Endpoints">
+                  <CommandEmpty>没有已注册的 Profile</CommandEmpty>
+                  <CommandGroup heading="Profiles">
                     {items.map((e) => (
                       <CommandItem
                         key={e.endpoint_id}

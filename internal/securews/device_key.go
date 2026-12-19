@@ -15,6 +15,11 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+type Credentials struct {
+	ServerFingerprint string
+	PrivateKey        []byte `json:"-"`
+}
+
 const MaxDeviceKeyText = 4096
 
 // GenerateDeviceKey returns the OpenSSH private key body and the fingerprint
@@ -68,43 +73,46 @@ func publicKeyHash(public ed25519.PublicKey) (string, error) {
 	return hex.EncodeToString(hash[:]), nil
 }
 
-func (c *Credentials) CSR() ([]byte, error) {
-	key, err := privateKey(c.PrivateKey)
-	if err != nil {
-		return nil, err
-	}
-	return csrForKey(key)
+// Separate enrollment from authentication. Both proofs are scoped to one
+// connection, protocol and Server. Inner TLS also binds the proof to its session.
+func proofBytes(policy Policy, kind string) []byte {
+	return append(signedBytes("agentuse-client-"+kind+"/v1", policy), policy.binding...)
 }
 
-const enrollmentDomain = "agentuse-device-enrollment/v1"
-
-func (c *Credentials) EnrollmentProof(policy Policy, hostname string) (Authentication, error) {
+func (c *Credentials) proof(policy Policy, kind string) (Authentication, error) {
 	key, err := privateKey(c.PrivateKey)
 	if err != nil {
 		return Authentication{}, err
 	}
-	csr, err := csrForKey(key)
+	signature, err := key.Sign(rand.Reader, proofBytes(policy, kind), crypto.Hash(0))
 	if err != nil {
 		return Authentication{}, err
 	}
-	signature, err := key.Sign(rand.Reader, signedBytes(enrollmentDomain, policy), crypto.Hash(0))
-	if err != nil {
-		return Authentication{}, err
+	return Authentication{Type: kind, PublicKey: key.Public().(ed25519.PublicKey), Signature: signature}, nil
+}
+
+func (c *Credentials) EnrollmentProof(policy Policy, hostname string) (Authentication, error) {
+	auth, err := c.proof(policy, "enroll")
+	auth.Hostname = hostname
+	return auth, err
+}
+
+func (c *Credentials) Proof(policy Policy) (Authentication, error) {
+	return c.proof(policy, "authenticate")
+}
+
+// The returned fingerprint must match a registration on the Server.
+func verify(policy Policy, auth Authentication, kind string) (string, error) {
+	if auth.Type != kind || len(auth.PublicKey) != ed25519.PublicKeySize || !ed25519.Verify(auth.PublicKey, proofBytes(policy, kind), auth.Signature) {
+		return "", ErrCredential
 	}
-	return Authentication{Type: "enroll", WorkspaceEndpoints: true, CSR: csr, Signature: signature, Hostname: hostname}, nil
+	return publicKeyHash(auth.PublicKey)
 }
 
 func VerifyEnrollment(policy Policy, auth Authentication) (string, error) {
-	if auth.Type != "enroll" {
-		return "", ErrCredential
-	}
-	request, err := parseDeviceCSR(auth.CSR)
-	if err != nil {
-		return "", ErrCredential
-	}
-	public := request.PublicKey.(ed25519.PublicKey)
-	if !ed25519.Verify(public, signedBytes(enrollmentDomain, policy), auth.Signature) {
-		return "", ErrCredential
-	}
-	return publicKeyHash(public)
+	return verify(policy, auth, "enroll")
+}
+
+func VerifyProof(policy Policy, auth Authentication) (string, error) {
+	return verify(policy, auth, "authenticate")
 }

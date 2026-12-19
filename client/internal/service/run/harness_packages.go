@@ -108,7 +108,7 @@ func (d *endpointConnection) packageKey(id string) string {
 	if id == "" {
 		return ""
 	}
-	return harness.RemotePackageKey(securews.ServerID(d.cfg.Credentials.CA), workspace.OrDefault(d.cfg.WorkspaceID), id)
+	return harness.RemotePackageKey(d.cfg.Credentials.ServerFingerprint, workspace.OrDefault(d.cfg.WorkspaceID), id)
 }
 
 func downloadHarness(ctx context.Context, channel *securews.Channel, id string) (protocol.Message, error) {

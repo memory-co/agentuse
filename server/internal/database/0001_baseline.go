@@ -25,7 +25,7 @@ func createInitialSchema(db *gorm.DB) error {
 	for _, query := range []string{
 		"CREATE INDEX v2_items_category ON v2_items (namespace,category)",
 		"CREATE INDEX v2_agents_category ON v2_agents (namespace,category)",
-		"CREATE INDEX v2_devices_category ON v2_devices (namespace,category)",
+		"CREATE INDEX v2_clients_category ON v2_clients (namespace,category)",
 		"CREATE INDEX v2_asset_category ON v2_asset (namespace,category)",
 		"CREATE INDEX v2_pages_category ON v2_pages (namespace,category)",
 		"CREATE INDEX v2_views_category ON v2_views (namespace,category)",
@@ -55,7 +55,7 @@ func DataModels() []any {
 		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
 
-		&models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
+		&models.Client{}, &models.DeviceHarness{}, &models.DeviceCapability{},
 		&models.DevicePort{}, &models.DevicePortEvent{}, &models.Harness{}, &models.HarnessVersion{},
 		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
 

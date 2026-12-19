@@ -21,6 +21,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			ids = append(ids, n.ID)
 			v["operationID"] = state(n).OperationID
 			v["owner"] = n.Owner
+			v["sn"] = n.SN
 			if n.ExternalIdentity != nil {
 				v["externalIdentity"] = json.RawMessage(*n.ExternalIdentity)
 			}
@@ -46,7 +47,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	ns := workspace.ID(ctx)
 	for len(ids) > 0 {
 		take := min(300, len(ids))
-		var devices []models.Device
+		var devices []models.Client
 		if err := db.Select("id,node_id,status,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("namespace=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
 			return nil, err
 		}
@@ -62,7 +63,10 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			if d.Status == sdk.DeviceOnline && v["phase"] == "Unknown" {
 				v["phase"] = "Running"
 			}
-			v["hostname"], v["sn"], v["publicIPv4"], v["publicIPv6"] = d.Hostname, d.SN, d.PublicIPv4, d.PublicIPv6
+			if d.SN != "" {
+				v["sn"] = d.SN
+			}
+			v["hostname"], v["publicIPv4"], v["publicIPv6"] = d.Hostname, d.PublicIPv4, d.PublicIPv6
 			if json.Valid([]byte(d.LocalIP)) {
 				v["localIP"] = json.RawMessage(d.LocalIP)
 			}
@@ -96,7 +100,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 
 func (s *Service) Connected(ctx context.Context, n models.Node, id string) error {
 	var count int64
-	err := s.DB.Connection().WithContext(ctx).Model(&models.Device{}).Where("namespace=? AND id=? AND node_id=?", workspace.ID(ctx), id, n.ID).Count(&count).Error
+	err := s.DB.Connection().WithContext(ctx).Model(&models.Client{}).Where("namespace=? AND id=? AND node_id=?", workspace.ID(ctx), id, n.ID).Count(&count).Error
 	if err != nil {
 		return err
 	}

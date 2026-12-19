@@ -155,15 +155,13 @@ func TestServerOpenAPIRoutesSchemasAndCredentials(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/api/login/email", "/api/logout", protocol.RegisterPath} {
+	for _, path := range []string{"/api/login/email", "/api/logout"} {
 		if op := spec.Paths[path]["post"]; op.Security == nil || len(op.Security) != 0 {
 			t.Fatal("public endpoint requires credentials", path)
 		}
 	}
-	for _, path := range []string{protocol.MePath, protocol.WSPath} {
-		if len(spec.Paths[path]["get"].Security) != 0 {
-			t.Fatal("device handshake must not require a bearer", path)
-		}
+	if len(spec.Paths[protocol.WSPath]["get"].Security) != 0 {
+		t.Fatal("device handshake must not require a bearer")
 	}
 	if len(spec.Paths["/api/conversations/{id}"]["get"].Security) != 3 || len(spec.Paths["/api/conversations/{id}/attachments/{attachment_id}"]["delete"].Security) != 2 {
 		t.Fatal("incorrect conversation or attachment credential scope")

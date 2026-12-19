@@ -12,24 +12,24 @@
 | --- | --- |
 | `agentuse-proxy` | 读取设备注册凭据，建立数据连接，注册本次进程允许访问的本地端口，接收转发请求并拨号。 |
 | AgentUse Server | 验证设备身份，维护在线端口映射，验证用户访问权限，提供 HTTP 预览入口。 |
-| AgentUse Client 和 `harnessctl` | Client 继续通过 `/api/client/ws` 处理登记、凭据续签、心跳和任务消息。harnessctl 继续接入本机执行器。 |
+| AgentUse Client 和 `harnessctl` | Client 继续通过 `/api/client/ws` 处理登记、公钥认证、心跳和任务消息。harnessctl 继续接入本机执行器。 |
 
-`agentuse-proxy` 连接 Server 的 **`GET /data`** 并升级为 WebSocket，使用独立的数据协议 `agentuse-proxy/1`。所有端口隧道字节和端口注册信息都走这条连接。反向代理在原有 HTTPS 入口把 `/data` 的 Upgrade 请求转发给 AgentUse Server。
+`agentuse-proxy` 连接 Server 的 **`GET /data`** 并升级为 WebSocket，使用独立的数据协议 `agentuse-proxy/2`。所有端口隧道字节和端口注册信息都走这条连接。反向代理在原有 HTTPS 入口把 `/data` 的 Upgrade 请求转发给 AgentUse Server。
 
 | 步骤 | 行为 |
 | --- | --- |
-| 建连 | Proxy 读取已登记设备的证书、私钥和 CA，验证 Server 身份并证明自己持有设备私钥。Server 从有效证书和设备记录确定工作区、设备和凭据代次。 |
+| 建连 | Proxy 读取 Profile 中的 Server 指纹和私钥，校验 Server 并签名。Server 从匹配公钥指纹的登记读取 namespace、Client ID 和凭据代次。 |
 | 登记端口 | Proxy 一次性提交本次可用的转发名称，例如 `web`。Server 把名称绑定到已认证的连接。`web → 127.0.0.1:3000` 的实际地址映射由 Proxy 在本机维护。 |
 | 访问 | Server 验证访问权限后，为预览上游连接开一个双向流并发送转发名称。Proxy 根据本机映射拨号，并在流内确认拨号结果。确认后，HTTP 请求和响应字节通过这个流传递。 |
 | 断开 | Proxy 退出或连接中断后，Server 撤下该连接的映射并结束其中的流。Proxy 退避重连，重新读取凭据并登记端口。已中断的请求由访问方按自身语义决定是否重试。 |
 
-复用 AgentUse 设备 CA、证书验证和撤销记录。认证握手和签名证明绑定到数据协议标识，数据通道使用加密传输。证书过期、重置或吊销时关闭数据连接。隧道使用独立的内层 TLS 1.3。设备凭据由已登记的 Client 维护，Proxy 以同一操作系统用户读取。 [设备服务](../deviceService/readme.md) · [设备证书验证](../../../server/internal/service/device/certificates.go) · [现有认证握手](../../../internal/securews/channel.go)
+隧道强制使用内层 TLS 1.3。签名绑定代理协议、当前连接和 TLS 会话，执行通道的证明不能用于代理。发布端口前和连接期间复核登记，密钥重置或登记删除后关闭隧道。见[客户端服务](../clientService/readme.md)和[公钥认证](../../../server/internal/service/client/authentication.go)。
 
 ### 在设备页配置
 
 设备登记人在「设备 → 设备详情 → 端口」添加本机 HTTP 端口，Server 将配置保存在 `device_ports`。默认仅本人可用。通过[共享设置](../permissionService/readme.md)向指定成员或整个空间授权。「仅查看」显示端口信息，「可使用」能访问应用允许的读写操作，「可编辑」可启停、改名和续期。重置设备私钥或删除设备时会清除端口配置。
 
-Server 在连接建立和配置变化时通过执行通道下发[已启用端口列表](../../../designs/v3/protocol.md)。Client 按设备登记身份管理独立的 `agentuse-proxy` 子进程。首个端口启用时启动，配置变化时原子替换文件并热更新，全部停用或执行通道断开时退出。进程异常退出后，Client 从 1 秒开始指数退避重试，最长间隔 30 秒。Client 意外退出时，Proxy 通过标准输入管道关闭感知并退出。如需在本机禁止此功能，在 `~/.agentuse/endpoints.yaml` 对应登记项下设置 `disable_device_ports: true`，然后重启 Client。
+Server 在连接建立和配置变化时通过执行通道下发[已启用端口列表](../../../designs/v3/protocol.md)。Client 按设备登记身份管理独立的 `agentuse-proxy` 子进程。首个端口启用时启动，配置变化时原子替换文件并热更新，全部停用或执行通道断开时退出。进程异常退出后，Client 从 1 秒开始指数退避重试，最长间隔 30 秒。Client 意外退出时，Proxy 通过标准输入管道关闭感知并退出。如需在本机禁止此功能，在 `~/.agentuse/setting.yaml` 中设置 `disable_device_ports: [work]` 并重启 Client，仅对 `work` 生效。手动运行 `agentuse-proxy --profile work --forward web=3000` 时，从[同一份 Profile](../clientService/readme.md) 读取地址和凭据。
 
 设备页的目标固定为 `127.0.0.1`。Proxy 首次登记携带 `managed: true`，与同设备的手动代理使用不同隧道。Server 按 `port-<端口号>` 匹配已启用的配置，用记录 ID 生成预览地址。变更目标会断开旧连接。撤销访问只使失去权限的用户下线。页面「已连接」表示隧道已经登记该端口，本地服务能否正常响应要以实际访问为准。
 
@@ -45,7 +45,7 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 | 父会话 P 在设备 A 查看 | `context port list` | 列出本智能体在 P 及其直接创建的子会话中管理的有效端口 |
 | 父会话 P 关闭子会话的预览 | `context port close "$PORT_ID"` | 校验协调者身份，关闭 B 的映射并通知 B，记录操作会话 P、执行设备 A 和实际 Run |
 
-[端口服务](../../../server/internal/service/device/port_events.go)从登录身份或当前 Run 票据确定操作者，客户端不能自报身份。`device_port_events` 与配置变更同事务写入，按 `port_id` 关联，删除配置后保留。`actor_type` 区分登录用户、AI 执行身份和系统。`actor_conversation_id` 记录谁在操作，`conversation_id` 和 `parent_conversation_id` 保留目标会话 C 和 P。`preview` 表示签发一次性启动页，独立于 `open` 开启映射。每个 HTTP 子请求无需重复记录。设备登记人可在设备页查看最近 100 条记录。审计表不保存票据、Cookie 或预览内容。
+[端口服务](../../../server/internal/service/client/port_events.go)从登录身份或当前 Run 票据确定操作者，客户端不能自报身份。`device_port_events` 与配置变更同事务写入，按 `port_id` 关联，删除配置后保留。`actor_type` 区分登录用户、AI 执行身份和系统。`actor_conversation_id` 记录谁在操作，`conversation_id` 和 `parent_conversation_id` 保留目标会话 C 和 P。`preview` 表示签发一次性启动页，独立于 `open` 开启映射。每个 HTTP 子请求无需重复记录。设备登记人可在设备页查看最近 100 条记录。审计表不保存票据、Cookie 或预览内容。
 
 ## 2. 端口与预览权限
 

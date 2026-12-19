@@ -36,7 +36,7 @@ func TestRealVoiceRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
-	cfg := filepath.Join(home, "endpoints.yaml")
+	cfg := filepath.Join(home, "profiles")
 	d, err := c.CreateDevice(ctx, user, "Voice device")
 	if err != nil {
 		t.Fatal(err)

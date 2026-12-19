@@ -34,7 +34,7 @@ export KUBECONFIG="$HOME/.kube/agentuse"
 kubectl api-resources
 kubectl get namespaces
 kubectl get devices -A
-kubectl get devices -o custom-columns=NAME:.metadata.name,SN:.status.sn,HOST:.status.hostname
+kubectl get devices -o custom-columns=NAME:.metadata.name,UID:.metadata.uid,SN:.status.sn,HOST:.status.hostname
 kubectl get agents,items,runs -n default
 ```
 
@@ -78,7 +78,7 @@ kubectl get agent assistant -o yaml
 | --- | --- |
 | Namespace | 查询、创建、Apply、修改标签、条目定义和[菜单别名](../workspaceService/readme.md#菜单别名)。名称固定，不支持删除 |
 | Agent | 查询、创建、Apply、删除。运行时引用设备名和框架，资产绑定使用 `assets: [{name, version}]` |
-| Device | 查询、创建、Apply、删除。配置名称和设备信息权限。登记人可在 `spec.harnesses` 按执行器名称指定 `private` 或 `namespace`。设备状态和 SN 由 Client 上报 |
+| Device | 查询、创建、Apply、删除。配置名称和设备信息权限。登记人可在 `spec.harnesses` 按执行器名称指定 `private` 或 `namespace`。Client 上报设备状态和机器 SN，容器 SN 由 Server 生成 |
 | Item | 查询、创建、Apply、归档。配置 `title`、`body`，创建时可指定 `conversation`。已有会话的绑定由子资源管理 |
 | Asset | 查询、删除、通过 `spec.access` 管理已有资产授权。文件上传和版本沿用业务接口 |
 | Conversation | 查询、删除。会话消息沿用业务接口 |
@@ -86,7 +86,7 @@ kubectl get agent assistant -o yaml
 | DevicePort | 查询端口。设备登记人可用 `spec.access` 管理已有端口的授权 |
 | Run、Harness、Model | 查询。对应运行记录、设备上报的框架和模型使用统计 |
 
-设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。设备登记后才有机会读到 SN，多台虚拟机可能上报相同值，详见[设备服务](../deviceService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
+设备的默认资源名将 `dev_…` 映射为 `dev-…`，底层 ID、凭据和历史引用保持稳定。用 YAML 创建的设备和条目用指定名称找到底层记录。按 `metadata.uid` 唯一区分登记。机器 SN 可能缺失或重复，容器 SN 为 `container:<登记 UID>`，详见[设备服务](../clientService/readme.md)。其他不符合命名规则的标识由服务端编码，以列表返回的名称为准。
 
 资源前缀是 `/apis/agentuse.net/v1/namespaces/{namespace}`。下表中的路径都相对于此前缀。一次性动作单独调用，重复 Apply 不会重置设备或取消任务。
 

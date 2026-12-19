@@ -14,7 +14,7 @@ import (
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
@@ -23,16 +23,16 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	u, token := e.user("nested-owner", sdk.RoleUser)
 	human := sdk.New(e.ts.URL, token)
 	device := func(name string) (sdk.Device, *sdk.Client) {
-		d, err := e.st.DeviceService.CreateDevice(ctx, u.ID, name)
+		d, err := e.st.ClientService.CreateDevice(ctx, u.ID, name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, _, err = enrollDevice(t, e.st, d.SetupToken, "")
+		d, err = enrollDevice(t, e.st, d.SetupToken, "")
 		key := "dk_retired"
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = e.st.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex"}}); err != nil {
+		if _, err = e.st.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "codex"}}); err != nil {
 			t.Fatal(err)
 		}
 		return d, sdk.New(e.ts.URL, key)
@@ -141,7 +141,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ds := e.st.DeviceService
+		ds := e.st.ClientService
 		clock := ds.Now
 		ds.Now = func() time.Time { return time.Unix(temporary.ExpiresAt, 0) }
 		err = ds.ExpirePorts(ctx)

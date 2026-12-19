@@ -18,7 +18,7 @@ func TestDevicePorts(t *testing.T) {
 	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
 	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleAdmin)
 	d := registered(t, s, alice, "device")
-	ds := s.DeviceService
+	ds := s.ClientService
 	for _, req := range []agentuse.DevicePortRequest{{Port: -1}, {Port: 0}, {Port: 65536}, {Port: 80, Access: []agentuse.AccessGrant{{Role: "public"}}}, {Port: 80, Name: "a\nb"}} {
 		if _, err := ds.ChangePort(ctx, alice, d.ID, "", &req); err == nil {
 			t.Fatalf("invalid port accepted: %+v", req)
@@ -81,7 +81,7 @@ func TestPortExpiryAndAudit(t *testing.T) {
 	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
 	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleAdmin)
 	d := registered(t, s, alice, "ttl")
-	ds := s.DeviceService
+	ds := s.ClientService
 	now := time.Now()
 	ds.Now = func() time.Time { return now }
 	req := agentuse.DevicePortRequest{Port: 3000, Access: []agentuse.AccessGrant{{Subject: agentuse.AccessSubject{Kind: "NamespaceMembers"}, Role: "user"}}}

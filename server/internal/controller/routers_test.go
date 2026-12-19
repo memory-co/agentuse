@@ -29,6 +29,9 @@ func TestNamespaceRoutes(t *testing.T) {
 		t.Fatal(got, roots)
 	}
 	for _, r := range roots {
+		if r.Module == "device" && (r.Path != "node" || slices.Contains(r.Aliases, "device")) {
+			t.Fatal(r)
+		}
 		if r.SupportsCategory != (r.Module != "explorer" && r.Module != "model") || r.Path == "" {
 			t.Fatal(r)
 		}

@@ -96,7 +96,9 @@ func ImportV2(ctx context.Context, config Config, path string) error {
 			if result.RowsAffected != 1 {
 				return errors.New("missing import marker")
 			}
-			return nil
+			// Imported rows still have the original v1 node types. Apply the
+			// same data migration as an existing v2 installation before commit.
+			return runMigrations(q)
 		}
 		if tx.Name() == "mysql" {
 			return tx.Transaction(load)
@@ -198,8 +200,11 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 					return err
 				}
 				for i, item := range cfg.Items {
-					if item == "issues" {
+					switch item {
+					case "issues":
 						cfg.Items[i] = "items"
+					case "devices":
+						cfg.Items[i] = "node"
 					}
 				}
 				data, err := json.Marshal(cfg)
@@ -258,8 +263,11 @@ func importRoutes(tx *gorm.DB, cells []json.RawMessage) error {
 	}
 	for _, entry := range menu {
 		module, base := strings.TrimSuffix(entry.ID, "s"), entry.ID
-		if entry.ID == "explore" {
+		switch entry.ID {
+		case "explore":
 			module, base = "explorer", "explorer"
+		case "devices":
+			module, base = "device", "node"
 		}
 		if entry.Code == "" {
 			entry.Code = base

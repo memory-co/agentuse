@@ -16,7 +16,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
@@ -286,7 +286,7 @@ func (s *Service) ReconcileRoundNotifications(ctx context.Context) error {
 			// Preserve round order for this child while allowing other children
 			// to notify their coordinators independently.
 			blocked[v.ConversationID] = true
-			if !errors.Is(err, deviceservice.ErrRuntimeUnavailable) && !errors.Is(err, database.ErrNotFound) {
+			if !errors.Is(err, clientservice.ErrRuntimeUnavailable) && !errors.Is(err, database.ErrNotFound) {
 				failures = append(failures, err)
 			}
 		}

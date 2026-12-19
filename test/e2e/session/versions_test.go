@@ -50,7 +50,7 @@ func TestAgentAssetVersionsThroughClientInit(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	cfg := filepath.Join(home, ".agentuse", "profiles")
 	os.MkdirAll(filepath.Dir(cfg), 0700)
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"codex": map[string]any{"command": backend}, "claude": map[string]any{"disabled": true}}})
 	publishTestHarnesses(t, cfg, c)

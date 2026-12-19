@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/identity"
@@ -21,7 +22,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
-type Devices interface {
+type Clients interface {
 	LinkNode(context.Context, *gorm.DB, string, string, string, bool) error
 	UnlinkNode(context.Context, *gorm.DB, string) error
 }
@@ -34,7 +35,7 @@ type Service struct {
 	DB          *database.DB
 	Permissions *permission.Service
 	Operations  *operation.Service
-	Devices     Devices
+	Clients     Clients
 	Now         func() time.Time
 	Driver      Driver
 	cancel      context.CancelFunc
@@ -62,6 +63,7 @@ func (s *Service) Get(ctx context.Context, u sdk.User, name string) (models.Node
 }
 
 type Filter struct {
+	Groups                              sdk.NodeFilterGroups
 	Name, Parent, Ancestor, AncestorsOf string
 	Depth, MaxDepth                     int
 }
@@ -70,7 +72,21 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 	if f.Depth < 0 || f.MaxDepth < 0 || f.Depth > 0 && f.MaxDepth > 0 || (f.Depth > 0 || f.MaxDepth > 0) && f.Ancestor == "" || f.Parent != "" && f.Ancestor != "" {
 		return nil, errors.New("choose parentRef or ancestorRef and a single positive depth filter")
 	}
+	if !f.Groups.Valid() {
+		return nil, errors.New("invalid node filters")
+	}
 	q := s.visible(ctx, s.DB.Connection(), u)
+	if len(f.Groups) > 0 {
+		var groups []clause.Expression
+		for _, group := range f.Groups {
+			var conditions []clause.Expression
+			for _, c := range group {
+				conditions = append(conditions, clause.Eq{Column: clause.Column{Table: "v2_nodes", Name: c.Field}, Value: c.Value})
+			}
+			groups = append(groups, clause.And(conditions...))
+		}
+		q = q.Where(clause.Or(groups...))
+	}
 	if f.Name != "" {
 		q = q.Where("v2_nodes.name=?", f.Name)
 	}
@@ -262,7 +278,7 @@ func (s *Service) Link(ctx context.Context, u sdk.User, name, deviceID string, a
 				}
 			}
 		}
-		if err := s.Devices.LinkNode(ctx, tx, u.ID, deviceID, n.ID, attach); err != nil {
+		if err := s.Clients.LinkNode(ctx, tx, u.ID, deviceID, n.ID, attach); err != nil {
 			return err
 		}
 		action := "detach"

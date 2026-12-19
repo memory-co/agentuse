@@ -59,7 +59,7 @@ kind: Node
 metadata:
   name: worker
 spec:
-  type: vm
+  type: machine
   provider: manual
   ports:
     - name: http

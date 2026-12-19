@@ -13,7 +13,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/security"
 	"github.com/memory-co/agentuse/server/internal/service"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 // newService 开一个内存库，测试结束时关掉。时钟每读一次走一秒，按时间排序的结果是确定的。
@@ -45,19 +45,19 @@ func newService(t *testing.T) *service.Service {
 func registered(t *testing.T, s *service.Service, u agentuse.User, name string, harnesses ...string) agentuse.Device {
 	t.Helper()
 	ctx := context.Background()
-	d, err := s.DeviceService.CreateDevice(ctx, u.ID, name)
+	d, err := s.ClientService.CreateDevice(ctx, u.ID, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, _, err = enrollDevice(t, s, d.SetupToken, name); err != nil {
+	if d, err = enrollDevice(t, s, d.SetupToken, name); err != nil {
 		t.Fatal(err)
 	}
 
-	var rep []deviceservice.ReportedHarness
+	var rep []clientservice.ReportedHarness
 	for _, h := range harnesses {
-		rep = append(rep, deviceservice.ReportedHarness{Name: h})
+		rep = append(rep, clientservice.ReportedHarness{Name: h})
 	}
-	if _, err := s.DeviceService.DeviceConnected(ctx, d, rep); err != nil {
+	if _, err := s.ClientService.DeviceConnected(ctx, d, rep); err != nil {
 		t.Fatal(err)
 	}
 	return d
@@ -85,13 +85,13 @@ func TestOpenFile(t *testing.T) {
 	if got, err := s.UserService.GetUser(ctx, u.ID); err != nil || got.Name != "alice" {
 		t.Fatalf("reopen: %v %+v", err, got)
 	}
-	hs, _ := s.DeviceService.ListHarnesses(ctx, u)
+	hs, _ := s.ClientService.ListHarnesses(ctx, u)
 	if len(hs) != 0 {
 		t.Fatalf("unreported harnesses after reopen: %+v", hs)
 	}
 }
 
-func enrollDevice(t *testing.T, s *service.Service, token, name string) (agentuse.Device, []byte, error) {
+func enrollDevice(t *testing.T, s *service.Service, token, name string) (agentuse.Device, error) {
 	t.Helper()
 	credentials, err := securews.ImportDeviceKey(token)
 	if err != nil {
@@ -102,5 +102,5 @@ func enrollDevice(t *testing.T, s *service.Service, token, name string) (agentus
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.DeviceService.Enroll(context.Background(), policy, proof)
+	return s.ClientService.Enroll(context.Background(), policy, proof)
 }

@@ -115,7 +115,7 @@ func (s *Service) validateRuntime(ctx context.Context, tx *gorm.DB, user string,
 	runtime.DeviceID = strings.TrimSpace(runtime.DeviceID)
 	runtime.Harness = strings.TrimSpace(runtime.Harness)
 	runtime.Model = strings.TrimSpace(runtime.Model)
-	return s.DeviceService.CheckRuntime(ctx, tx, user, runtime.DeviceID, runtime.Harness)
+	return s.ClientService.CheckRuntime(ctx, tx, user, runtime.DeviceID, runtime.Harness)
 }
 
 func (s *Service) writeAgentVersion(ctx context.Context, tx *gorm.DB, v agentuse.AgentVersion) error {
@@ -337,7 +337,7 @@ func (s *Service) PublishAgentVersionResource(ctx context.Context, u agentuse.Us
 			if rt == old.Manager || slices.Contains(old.Executors, rt) {
 				continue
 			}
-			if err = s.DeviceService.CheckRuntime(ctx, tx, u.ID, rt.DeviceID, rt.Harness); err != nil {
+			if err = s.ClientService.CheckRuntime(ctx, tx, u.ID, rt.DeviceID, rt.Harness); err != nil {
 				return agentuse.Agent{}, err
 			}
 		}

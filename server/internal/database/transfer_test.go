@@ -25,15 +25,18 @@ func legacyFixture(t *testing.T, cfg Config) {
 	defer s.Close()
 	db := s.db
 	hash := "test-hash"
+
 	for _, record := range []any{
 		&models.Namespace{ID: "other", Name: "Other"},
+		&models.View{Kind: "navigation", Owner: "u", Namespace: "other", ViewKey: "desktop", Config: `{"items":["agents","devices"]}`},
 		&models.NamespaceMember{Namespace: "other", UserID: "u", Role: "admin"},
 		&models.User{ID: "u", Name: "user", Email: "user@example.com", PasswordHash: &hash, TokenHash: "token"},
-		&models.Device{ID: "d", Namespace: "other", UserID: "u", KeyHash: &hash, CredentialGeneration: 2},
 		&models.Item{ItemID: 12345678, Title: "legacy item", Namespace: "other", Owner: "u", Version: 1},
 		&models.ItemVersion{ItemID: 12345678, Namespace: "other", Version: 1, Body: "body"},
 		&models.View{Namespace: "other", Kind: "issue", ViewKey: "test", Owner: "u", Config: `{"layout":"list","filters":[]}`},
 		&models.View{Namespace: "other", Kind: "navigation", ViewKey: "mobile", Owner: "u", Config: `{"items":["issues"]}`},
+		&models.Client{ID: "d", Namespace: "other", UserID: "u", PublicKeyHash: &hash, CredentialGeneration: 2},
+		&models.Node{ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
 		&models.Harness{ID: "h", Name: "team", Namespace: "other"},
 		&models.ConversationRound{Namespace: "other", ConversationID: "c", Seq: 1, StartMessageSeq: 1},
 		&models.Setting{Key: models.ServerSecuritySettingKey, Value: []byte{0, 1, 255, 0}},
@@ -61,7 +64,7 @@ func legacyFixture(t *testing.T, cfg Config) {
 	for _, table := range tables {
 		var cols []string
 		if table.source == "workspaces" {
-			cols = []string{"id", "name", "'ticket' AS item_code", "'工单' AS item_name", "'list-checks' AS item_icon", "'[]' AS navigation", "created_by", "created_at"}
+			cols = []string{"id", "name", "'ticket' AS item_code", "'工单' AS item_name", "'list-checks' AS item_icon", `'[{"id":"devices","code":"hosts","name":"devices"}]' AS navigation`, "created_by", "created_at"}
 		} else {
 			for i, col := range table.columns {
 				cols = append(cols, stmt.Quote(col)+" AS "+stmt.Quote(table.oldColumns[i]))
@@ -151,11 +154,20 @@ func TestOfflineV1Transfer(t *testing.T) {
 	}
 	defer s.Close()
 	db := s.db
+	var nodeMenu models.Router
+	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "device").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {
+		t.Fatal("namespace alias", nodeMenu, err)
+	}
+	var desktop models.View
+	if err := db.Take(&desktop, "kind=? AND view_key=?", "navigation", "desktop").Error; err != nil || strings.ReplaceAll(string(desktop.Config), " ", "") != `{"items":["agents","node"]}` {
+		t.Fatal("user navigation", desktop, err)
+	}
 	var count int
 	if err := db.Raw(`SELECT count(*) FROM workspace_members old JOIN v2_namespace_members m ON m.namespace=old.workspace_id AND m.user_id=old.user_id
- JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_devices d ON d.namespace=m.namespace
+ JOIN v2_nodes n ON n.namespace=m.namespace AND n.type='machine' JOIN nodes legacy ON legacy.id=n.id AND legacy.type='vm'
+ JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_clients d ON d.namespace=m.namespace
  JOIN v2_users u ON u.id=m.user_id JOIN v2_conversation_rounds r ON r.namespace=m.namespace
- WHERE m.namespace='other' AND d.key_hash='test-hash' AND d.credential_generation=2 AND d.setup_token IS NULL AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
+ WHERE m.namespace='other' AND d.public_key_hash='test-hash' AND d.credential_generation=2 AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 	var route models.Router
@@ -171,7 +183,7 @@ func TestOfflineV1Transfer(t *testing.T) {
 		t.Fatal(view, err)
 	}
 	var nav models.View
-	if err := db.Take(&nav, "kind=?", "navigation").Error; err != nil || !strings.Contains(string(nav.Config), `"items"]`) {
+	if err := db.Take(&nav, "kind=? AND view_key=?", "navigation", "mobile").Error; err != nil || !strings.Contains(string(nav.Config), `"items"]`) {
 		t.Fatal(nav, err)
 	}
 	var setting models.Setting

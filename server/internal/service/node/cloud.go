@@ -42,7 +42,7 @@ func (s *Service) profile(tx *gorm.DB, n models.Node) (setting.NodeProfile, erro
 	return setting.NodeProfile{}, permission.ErrForbidden
 }
 
-type vm struct{ ID, Scope, Phase string }
+type cloudMachine struct{ ID, Scope, Phase string }
 
 // Only the server operator selects this executable. The adapter gets a single
 // profile and command, never shell arguments from the manifest.
@@ -107,17 +107,17 @@ func (s *Service) Sync(ctx context.Context, u sdk.User, name string) (int, error
 	}
 	call, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	var vms []vm
-	if err := callProvider(call, p, rt.Command{Action: "list"}, "", &vms); err != nil {
+	var machines []cloudMachine
+	if err := callProvider(call, p, rt.Command{Action: "list"}, "", &machines); err != nil {
 		return 0, err
 	}
 	seen := map[string]bool{}
 	err = s.DB.Tx(ctx, func(tx *gorm.DB) error {
-		for _, item := range vms {
+		for _, item := range machines {
 			if item.ID == "" || item.Scope == "" || item.Phase != "Running" && item.Phase != "Stopped" && item.Phase != "Unknown" {
 				return errors.New("invalid provider inventory")
 			}
-			external := data([]string{p.Provider, p.Account, item.Scope, "vm", item.ID})
+			external := data([]string{p.Provider, p.Account, item.Scope, rt.TypeMachine, item.ID})
 			hash := identity.HashSecret(string(*external))
 			if seen[hash] {
 				continue
@@ -128,7 +128,7 @@ func (s *Service) Sync(ctx context.Context, u sdk.User, name string) (int, error
 			now := s.Now().Unix()
 			switch {
 			case errors.Is(err, gorm.ErrRecordNotFound):
-				n = models.Node{ID: identity.NewID("node_"), Namespace: p.Namespace, Name: "vm-" + hash[:16], Provider: p.Provider, CloudProfileRef: &p.Name, Type: "vm", Management: "observed", DeletionPolicy: "restrict", CreatedBy: u.ID, Owner: u.ID, Phase: item.Phase, ObservedGeneration: 1, Generation: 1, CreatedAt: now, UpdatedAt: now, ExternalIdentity: external, IdentityHash: &hash}
+				n = models.Node{ID: identity.NewID("node_"), Namespace: p.Namespace, Name: "machine-" + hash[:16], Provider: p.Provider, CloudProfileRef: &p.Name, Type: rt.TypeMachine, Management: "observed", DeletionPolicy: "restrict", CreatedBy: u.ID, Owner: u.ID, Phase: item.Phase, ObservedGeneration: 1, Generation: 1, CreatedAt: now, UpdatedAt: now, ExternalIdentity: external, IdentityHash: &hash}
 				if err := insert(tx, &n); err != nil {
 					return err
 				}

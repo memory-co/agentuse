@@ -38,7 +38,7 @@ The Server pins the Agent version and runtime for each conversation and Agent, i
 
 ### 3. Devices, assets, and execution
 
-- **Device and harness.** When publishing a version, submitting work or dispatching a message, the Server checks that the Client detected the harness and the agent owner may use it on that specific device. Switching devices requires publishing a new configuration. Historical versions retain their original device and harness. [Device service](../deviceService/readme.en.md)
+- **Device and harness.** When publishing a version, submitting work or dispatching a message, the Server checks that the Client detected the harness and the agent owner may use it on that specific device. Switching devices requires publishing a new configuration. Historical versions retain their original device and harness. [Device service](../clientService/readme.en.md)
 - **Assets.** Each Agent version pins an ordered list of up to 64 `asset_id` and `asset_version` pairs. Publish a new Agent version to change the list. [Asset service](../assetService/readme.en.md)
 - **Conversations and execution.** When saving a message, the Server pins each target's `agent_version_id`, `device_id`, `harness`, and model from the binding. The Client takes the runtime from the delivery and fetches the pinned instructions and assets using its execution credentials. Deleting an Agent removes it from recipient selection and keeps its versions available for tracing past execution. [Conversation service](../conversationService/readme.en.md) · [Execution service](../runService/readme.en.md)
 

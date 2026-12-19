@@ -170,9 +170,11 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	var usage *agentuse.HarnessUsage
 	var updates map[string]agentuse.HarnessUsage
 	sn := "SN-first"
+	wantSN := sn
+	containerized := false
 	report := func(id, hostname string, ips []string, v4, v6 string) {
 		t.Helper()
-		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Metrics: metrics, UsageUpdates: updates, SN: sn, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
+		msg := protocol.Message{Type: protocol.TypeHeartbeat, ID: id, Metrics: metrics, UsageUpdates: updates, SN: sn, Containerized: containerized, Hostname: hostname, LocalIP: ips, PublicIPv4: v4, PublicIPv6: v6, Harnesses: []protocol.Harness{{Name: "claude"}}}
 		if err := channel.Write(ctx, msg); err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +191,7 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 			t.Fatal("device detail", code)
 		}
 		var obj kube.Object
-		if code := f.e.req(f.token, "GET", kube.Prefix+"/namespaces/default/devices/"+kube.DeviceName(f.d.ID), nil, &obj).StatusCode; code != 200 || obj.Status["sn"] != sn {
+		if code := f.e.req(f.token, "GET", kube.Prefix+"/namespaces/default/devices/"+kube.DeviceName(f.d.ID), nil, &obj).StatusCode; code != 200 || obj.Status["sn"] != wantSN {
 			t.Fatal("serial missing from device resource", code)
 		}
 		if (obj.Status["metrics"] != nil) != (metrics != nil) {
@@ -202,7 +204,7 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 			if !reflect.DeepEqual(device.Metrics, metrics) {
 				t.Fatalf("metrics %s: got %+v want %+v", id, device.Metrics, metrics)
 			}
-			if device.Name != "laptop" || device.SN != sn || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
+			if device.Name != "laptop" || device.SN != wantSN || device.Hostname != hostname || device.LocalIP == nil || !slices.Equal(device.LocalIP, ips) ||
 				device.PublicIPv4 != v4 || device.PublicIPv6 != v6 {
 				t.Fatalf("%s got name %q hostname %q local %v IPv4 %q IPv6 %q", id, device.Name, device.Hostname, device.LocalIP, device.PublicIPv4, device.PublicIPv6)
 			}
@@ -227,9 +229,21 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	report("h:both", "build-02", ips, "203.0.113.23", "2001:db8::3")
 	report("h:unchanged", "build-02", ips, "203.0.113.23", "2001:db8::3")
 	report("h:ipv6", "build-02", ips, "", "2001:db8::3")
+	sn = ""
 	report("h:empty", "", nil, "", "")
+	sn = "To be filled by O.E.M."
+	report("h:placeholder", "", nil, "", "")
 	metrics = &agentuse.DeviceMetrics{SampledAt: time.Now().Unix(), CPU: &agentuse.DeviceCPU{TotalCores: 4}}
+	sn = "container:dev_other"
+	report("h:reserved", "", nil, "", "")
+	containerized = true
+	wantSN = "container:" + f.d.ID
+	report("h:container", "", nil, "", "")
+	sn = "shared-host"
+	report("h:host-ignored", "", nil, "", "")
+	containerized = false
 	sn = "SN-updated"
+	wantSN = sn
 	report("h:updated", "build-03", ips, "203.0.113.42", "2001:db8::4")
 	f.e.st.MetricService.Close() // drain the asynchronous writer
 	history, err := f.e.st.MetricService.Query(ctx, []string{f.d.ID}, "max_over_time(agentuse_device_cpu_used_cores[1m])", time.Now().Add(2*time.Second))

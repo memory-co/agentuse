@@ -149,7 +149,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		if err = filters(&f); err != nil {
 			return nil, err
 		}
-		list, err := s.service.DeviceService.VisibleDevices(ctx, u, id, f)
+		list, err := s.service.ClientService.VisibleDevices(ctx, u, id, f)
 		if err != nil {
 			return nil, err
 		}
@@ -273,7 +273,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			add(fmt.Sprintf("%s/%s", v.Harness, v.Model), 0, nil, v, v.Model, v.Harness, v.Runs)
 		}
 	case "harnesses":
-		list, e := s.service.DeviceService.ListHarnesses(ctx, u)
+		list, e := s.service.ClientService.ListHarnesses(ctx, u)
 		if e != nil {
 			return nil, e
 		}
@@ -284,7 +284,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		if r.Header.Get(actAsHeader) != "" {
 			return nil, database.ErrNotFound
 		}
-		list, e := s.service.DeviceService.NamespacePorts(ctx, u)
+		list, e := s.service.ClientService.NamespacePorts(ctx, u)
 		if e != nil {
 			return nil, e
 		}

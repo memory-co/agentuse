@@ -9,17 +9,18 @@ A view describes how to filter and present the resources in a feature. **List** 
 | Explore | Inbox and Overview | Built-in entry points |
 | Issues | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Agents | Personal and shared views saved by users | Only user-saved views are written to `views` |
-| Devices | Personal and shared views saved by users | Only user-saved views are written to `views` |
+| Nodes and Clients | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Models | Used by me, All, Run failures, and Not reported | Built-in filters |
 | Assets | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Pages | Personal and shared views saved by users | Only user-saved views are written to `views` |
 | Navigation | Mobile bottom bar and desktop sidebar | Separate personal settings in `views` |
 
-Items, Agents, Devices, Assets and Pages each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
+Items, Agents, Nodes, Clients, Assets and Pages each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
 
 - Item views use `/{namespace}/{item_code}?view_key={key}`.
 - Agent views use `/{namespace}/agents?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
-- Device views use `/{namespace}/devices?view_key={key}`. Details add `device_id`.
+- Node views use `/{namespace}/node?view_key={key}`. Details add `node_name`.
+- Client views use `/{namespace}/node/clients?view_key={key}`. Details add `device_id`.
 - Asset views use `/{namespace}/assets?view_key={key}`. Details add `asset_id`.
 - Page views use `/{namespace}/pages?view_key={key}`. Opening a dashboard keeps the view at `/{namespace}/pages/{name}?view_key={key}`.
 
@@ -57,7 +58,8 @@ Reads return an array of views. Each record contains `kind`, `key`, `owner`, `na
 - To update a saved view, send `{"filters":[...]}`. The Server replaces its filters and returns the same view with its saved name, visibility, and layout. Send `{"filters":[]}` to clear the conditions.
 - Each nonempty array in `filters` is one group. An issue must match every condition in at least one group. A condition holds a `field` and `value`. `created_by` and `follower` store account IDs, `status` accepts `open` or `closed`, and `tag` stores a workspace tag ID. Omit `filters` or pass an empty array to show all accessible issues. Shared views use the saved account IDs and each viewer's item access.
 - **Agents** use `kind: "agent"` with `config.filters` on `user_id` (creator account ID), `access` (`private`, `shared`, `namespace`), and `harness` (harness name). An empty array matches all accessible Agents. Harness filters only match configurations the viewer can read. [Agent service](../agentService/readme.en.md)
-- **Devices** use `kind: "device"`. Filter by `status` (`pending`, `online`, `offline`), `user_id` or `access` (`private`, `shared`, `namespace`). A device may leave the active view when its status changes. Its open details remain available while the viewer has access. [Device service](../deviceService/readme.en.md)
+- **Nodes** use `kind: "node"`. Filter by `type`, `management` and `provider`.
+- **Clients** use `kind: "device"`. Filter by `status` (`pending`, `online`, `offline`), `user_id` or `access` (`private`, `shared`, `namespace`). A device may leave the active view when its status changes. Its open details remain available while the viewer has access. [Device service](../clientService/readme.en.md)
 - **Assets** use `kind: "asset"`. Filter by `kind` (`file`, `skill`, `database`, `repository`), `owner` or `access` (`private`, `shared`, `namespace`, `conversation`). Collected files use the conversation scope. Sharing a view grants no additional access. [Asset service](../assetService/readme.en.md)
 - **Pages** use `kind: "page"`. Filter by creator ID (`owner`), `access` (`private`, `shared` or `namespace`) and `status` (`draft` or `published`). A published page stays in the published list when the author saves a newer draft. [Page service](../pageService/readme.en.md)
 - **Navigation** uses `kind: "navigation"` with `key: "mobile"` or `key: "desktop"` for the signed-in account. Supply an ordered list in `config`, such as `{"items":["explore","agents"]}`. Mobile accepts an empty list, with every section still available from More. Desktop requires the full order of all six sections.

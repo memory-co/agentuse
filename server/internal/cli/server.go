@@ -155,7 +155,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 			}
 		}()
 	}
-	if err := st.DeviceService.MarkAllDevicesOffline(ctx); err != nil {
+	if err := st.ClientService.MarkAllDevicesOffline(ctx); err != nil {
 		return err
 	}
 	if err := bootstrapAdmin(ctx, st, base, cfg.AdminEmail, cfg.ResetAdminToken, cfg.ResetAdminPassword); err != nil {

@@ -45,7 +45,7 @@
     <path d="M965,530 L1035,530" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)" fill="none"/>
     <rect x="45" y="690" width="920" height="170" rx="14" fill="#ecfdf5" stroke="#94a3b8"/>
     <text x="65" y="724" font-size="23">~/.agentuse/：配置與狀態文件</text>
-    <text x="65" y="757" font-size="17">endpoints.yaml → endpointService      setting.yaml → settingService</text>
+    <text x="65" y="757" font-size="17">profiles/*.yaml → endpointService      setting.yaml → settingService</text>
     <text x="65" y="784" font-size="17">session.yaml → sessionService；路徑由配置及 ID 推導</text>
     <text x="65" y="811" font-size="17">conversation 下 sessions/&lt;session&gt;/runs/&lt;run&gt;.jsonl；執行事實讀取 events.jsonl</text>
     <rect x="1035" y="690" width="420" height="170" rx="14" fill="#ecfdf5" stroke="#94a3b8"/>

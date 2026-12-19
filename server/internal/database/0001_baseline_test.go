@@ -29,7 +29,7 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("unexpected unversioned table %s", table)
 		}
 	}
-	for _, model := range []any{&models.Item{}, &models.Agent{}, &models.Device{}, &models.Asset{}, &models.Page{}, &models.View{}} {
+	for _, model := range []any{&models.Item{}, &models.Agent{}, &models.Client{}, &models.Asset{}, &models.Page{}, &models.View{}} {
 		if !m.HasColumn(model, "category") {
 			t.Fatalf("missing category column for %T", model)
 		}
@@ -93,7 +93,7 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("missing index %s on %T", idx.name, idx.model)
 		}
 	}
-	for _, table := range []string{"v2_agents", "v2_devices", "v2_asset", "v2_pages", "v2_device_ports", "v2_device_port_events"} {
+	for _, table := range []string{"v2_agents", "v2_clients", "v2_asset", "v2_pages", "v2_device_ports", "v2_device_port_events"} {
 		if !m.HasTable(table) || m.HasColumn(table, "visibility") {
 			t.Errorf("unexpected schema for %s", table)
 		}
@@ -113,11 +113,11 @@ func TestInitialDefaults(t *testing.T) {
 	if err = db.db.Take(&models.TransactionLock{}, "id=?", 1).Error; err != nil {
 		t.Fatal(err)
 	}
-	device := models.Device{ID: "device", UserID: "owner", Name: "not-a-hostname", CreatedAt: 1}
+	device := models.Client{ID: "device", UserID: "owner", Name: "not-a-hostname", CreatedAt: 1}
 	if err = db.db.Create(&device).Error; err != nil {
 		t.Fatal(err)
 	}
-	var got models.Device
+	var got models.Client
 	if err = db.db.First(&got, "id=?", device.ID).Error; err != nil || got.Metrics != nil || got.Hostname != "" || got.LocalIP != "[]" || got.PublicIPv4 != "" || got.PublicIPv6 != "" {
 		t.Fatal("network fields must start empty", err)
 	}

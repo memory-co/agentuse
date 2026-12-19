@@ -3,27 +3,21 @@ package endpoint
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
-	"time"
 )
 
-var ErrUnauthorized = errors.New("device certificate is unavailable or expired; register this endpoint again")
+var ErrUnauthorized = errors.New("client key is unavailable or revoked; register this endpoint again")
 
-func (e Endpoint) Credentials() (*securews.Credentials, error) {
-	if e.CredentialsFile == "" {
-		return nil, ErrUnauthorized
-	}
-	return securews.LoadCredentials(e.CredentialsFile)
-}
-
-// CheckKey validates the certificate without publishing a heartbeat or replacing
+// CheckKey validates the registered key without publishing a heartbeat or replacing
 // a running device connection.
-func CheckKey(ctx context.Context, cfg Endpoint) (protocol.MeResponse, error) {
+func CheckKey(ctx context.Context, cfg Profile) (protocol.MeResponse, error) {
 	credentials, err := cfg.Credentials()
 	if err != nil {
-		return protocol.MeResponse{}, err
+		return protocol.MeResponse{}, ErrUnauthorized
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

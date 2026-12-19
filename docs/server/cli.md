@@ -74,9 +74,9 @@ security:
   run_timeout: 24h
 ```
 
-设备 WS 内层 TLS 1.3 默认开启，外层为 HTTP 或 HTTPS 都可使用。已有 HTTPS/WSS 的部署可设 `ws_encryption: false`；此时公开地址必须为 HTTPS，Client 仍校验实际 WSS。准备窗口默认 30 分钟，run 授权默认 24 小时；期限不会因心跳、补充输入或重连延长。浏览器不使用设备证书。
+设备 WS 内层 TLS 1.3 默认开启，外层为 HTTP 或 HTTPS 都可使用。已有 HTTPS/WSS 的部署可设 `ws_encryption: false`；此时公开地址必须为 HTTPS，Client 仍校验实际 WSS。准备窗口默认 30 分钟，run 授权默认 24 小时；期限不会因心跳、补充输入或重连延长。
 
-Server 的设备 CA、通道身份、执行签名密钥和网页 JWT 签名密钥由配置服务保存在数据库 `settings` 的 `server.security` 记录。SQLite 默认只需保留数据库文件。MySQL 和 PostgreSQL 使用 `AGENTUSE_SECURITY_KEY` 加密该记录。设备持有自己的私钥，Server 按数据库中的证书登记和吊销状态验证连接。 [安全材料备份与迁移](database.md#服务端安全身份)
+Server 的通道 CA、通道身份、执行签名密钥和网页 JWT 签名密钥由配置服务保存在数据库 `settings` 的 `server.security` 记录。SQLite 默认只需保留数据库文件。MySQL 和 PostgreSQL 使用 `AGENTUSE_SECURITY_KEY` 加密该记录。设备持有自己的私钥，Server 根据公钥指纹和凭据代次验证连接。 [安全材料备份与迁移](database.md#服务端安全身份)
 
 修改后重启 Server 生效。公开地址按 `--public-url`、`AGENTUSE_PUBLIC_URL`、配置中的 `public_url`、本机监听地址的顺序选取。参数和环境变量对公开地址的覆盖仅在本次启动生效。YAML 格式错误或出现未知字段时，Server 会报告文件路径和错误。
 

@@ -13,7 +13,7 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
@@ -55,7 +55,7 @@ func (s *Service) resolveBinding(ctx context.Context, tx *gorm.DB, ss sdk.Conver
 	online, offline := []int{}, []int{}
 	for i, runtime := range a.Executors {
 		_, available, err := s.executorAvailability(ctx, tx, a.UserID, runtime)
-		if errors.Is(err, deviceservice.ErrRuntimeUnavailable) {
+		if errors.Is(err, clientservice.ErrRuntimeUnavailable) {
 			continue
 		}
 		if err != nil {
@@ -72,18 +72,18 @@ func (s *Service) resolveBinding(ctx context.Context, tx *gorm.DB, ss sdk.Conver
 		online = offline
 	}
 	if len(online) == 0 {
-		return binding, fmt.Errorf("%w: no eligible executor for %s", deviceservice.ErrRuntimeUnavailable, a.ID)
+		return binding, fmt.Errorf("%w: no eligible executor for %s", clientservice.ErrRuntimeUnavailable, a.ID)
 	}
 	i := online[rand.IntN(len(online))]
 	return saveBinding(ctx, tx, ss.ID, a.ID, a.CurrentVersionID, i+1, a.Executors[i])
 }
 
 func (s *Service) executorAvailability(ctx context.Context, tx *gorm.DB, owner string, runtime sdk.AgentRuntime) (string, bool, error) {
-	if err := s.DeviceService.CheckRuntime(ctx, tx, owner, runtime.DeviceID, runtime.Harness); err != nil {
+	if err := s.ClientService.CheckRuntime(ctx, tx, owner, runtime.DeviceID, runtime.Harness); err != nil {
 		return "", false, err
 	}
 	var name, status string
-	err := tx.Model(&models.Device{}).Select("name,status").Where("namespace=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
+	err := tx.Model(&models.Client{}).Select("name,status").Where("namespace=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
 	return name, status == sdk.DeviceOnline, err
 }
 
@@ -127,7 +127,7 @@ func (s *Service) bindChildExecutor(ctx context.Context, tx *gorm.DB, parent, ch
 		return err
 	}
 	if !online {
-		return fmt.Errorf("%w: executor %d is offline", deviceservice.ErrRuntimeUnavailable, number)
+		return fmt.Errorf("%w: executor %d is offline", clientservice.ErrRuntimeUnavailable, number)
 	}
 	_, err = saveBinding(ctx, tx, child.ID, source.AgentID, version.ID, number, runtime)
 	return err
@@ -152,7 +152,7 @@ func (s *Service) Executors(ctx context.Context, source runservice.AgentSource, 
 	out := make([]sdk.ConversationExecutor, len(version.Executors))
 	for i, runtime := range version.Executors {
 		name, online, err := s.executorAvailability(ctx, s.DB, owner, runtime)
-		if err != nil && !errors.Is(err, deviceservice.ErrRuntimeUnavailable) {
+		if err != nil && !errors.Is(err, clientservice.ErrRuntimeUnavailable) {
 			return nil, err
 		}
 		out[i] = sdk.ConversationExecutor{Number: i + 1, DeviceName: name, Harness: runtime.Harness, Model: runtime.Model, Available: online}

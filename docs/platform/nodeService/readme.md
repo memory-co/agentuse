@@ -4,12 +4,27 @@
 
 **Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
-[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、设备关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[设备服务](../deviceService/readme.md)继续验证设备证书，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)验证 Client 公钥签名，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+
+从 `/{namespace}/node` 浏览节点、筛选并保存视图。选中节点可查看和绑定 Client。在 `/{namespace}/node/clients` 管理登记、凭据、执行器和端口。节点可以没有 Client，登记资源沿用 API 名 `devices`，登记表为 `v2_clients`。
+
+### 一台主机、两份登记
+
+假设同一台主机向两个 Server 上报。主机只运行一个 Client。`~/.agentuse/setting.yaml` 中的 `profiles: [work, lab]` 选中两份文件，各自的登记在所在 namespace 内绑定节点。
+
+| 本机 Profile | Server / namespace | Client 登记 | 绑定的 Node |
+| --- | --- | --- | --- |
+| `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
+| `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
+
+每个 Server 只管理自己的登记和节点。绑定时，把该 Server 的 `client-id` 作为 `deviceID` 提交，关联保存在 `v2_clients.node_id`。云清单已导入主机时直接绑定已有节点。Profile 名仅供本机选择连接，改名不改变绑定。将 `profiles` 改为 `[work]` 并重启后，lab 的连接下线，登记和节点仍保留。
+
+两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、密钥和注册流程见[客户端服务](../clientService/readme.md)。下文的 `node.cloudProfiles` 由 Server 用于访问云厂商 API，与本机 Client 的 Profile 分开配置。
 
 ### 先跑通一台主机
 
 1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
-2. 在「设备 → 节点」新建 `worker-01`，保留默认观察模式，绑定本人已登记的设备。也可以先同步云清单再绑定到导入的 VM，避免手工重复创建。API 绑定使用 `POST /nodes/worker-01/connections`，正文为 `{"deviceID":"dev_…"}`，填写原始登记 ID。
+2. 在「节点」新建 `worker-01`，保留默认观察模式，绑定本人已登记的 Client。也可以先同步云清单再绑定到导入的 VM，避免手工重复创建。API 绑定使用 `POST /nodes/worker-01/connections`，正文为 `{"deviceID":"dev_…"}`，填写原始登记 ID。
 3. 在该节点上新建子节点，检查镜像与端口后提交。也可以将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
 4. 临时节点默认运行 120 分钟。`POST /nodes/pr-17/renew` 可带 `{"ttlMinutes":30}`，从受理时重新计时。零表示永久，AI 必须使用有限期限。到期后停止并保留规格。断线期间 Server 保留回收请求，Client 进程仍在时也执行本地计时。Client 进程退出后需重新连接才能确认清理。
 
@@ -23,7 +38,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 [{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
 ```
 
-`POST /cloudprofiles/dev/sync` 只导入 VM，重复同步按账号、作用域和外部 ID 更新，不删除本次缺失项。另建云负载时指定 `cloudProfileRef`，省略 `parentRef`。AWS、阿里云使用 `type: container`，阿里云需要 `options.vSwitch` 和 `securityGroup`。GCP 使用 `type: service`，账号填项目 ID，凭据引用填 gcloud 账号，`options.serviceAccount` 指定服务身份，仅允许一个 TCP 端口。云端每个节点接受一个应用的名称、镜像和端口。部署可能计费。清理完成前不要删除或改指云配置。
+`POST /cloudprofiles/dev/sync` 只导入 VM，重复同步按账号、作用域和外部 ID 更新，不删除本次缺失项。另建云负载时指定 `cloudProfileRef`，省略 `parentRef`。三个云平台都使用 `type: container`，阿里云需要 `options.vSwitch` 和 `securityGroup`。GCP 账号填项目 ID，凭据引用填 gcloud 账号，`options.serviceAccount` 指定服务身份，仅允许一个 TCP 端口。云端每个节点接受一个应用的名称、镜像和端口。部署可能计费。清理完成前不要删除或改指云配置。
 
 ### 当前实现与规划的边界
 
@@ -33,8 +48,8 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 
 | 操作 | 平台如何记录 |
 | --- | --- |
-| 从阿里云导入 ECS `worker-01` | 创建一个 `vm` 节点。即使还没装 Client，也能查看云端电源状态 |
-| 在 ECS 上登记 Client | 核验后把 Device 关联到 `worker-01`，节点数不变。主机关机和 Client 离线分别记录 |
+| 从阿里云导入 ECS `worker-01` | 创建一个 `machine` 节点。即使还没装 Client，也能查看云端电源状态 |
+| 在 ECS 上登记 Client | 核验后把 Client 登记关联到 `worker-01`，节点数不变。主机关机和 Client 离线分别记录 |
 | 在主机上启动 `pr-17` | 增加一个 Docker 子节点。两个应用、一个初始化容器和一个常驻辅助容器都是组内成员 |
 | 让用户访问 `pr-17/web` | 代理预览 60 分钟、公网端口 `18080` 开放 30 分钟，共两条 Ingress。入口分别到期，节点可继续运行到自己的 120 分钟期限 |
 
@@ -47,7 +62,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | 服务 | 负责什么 | 如何关联 |
 | --- | --- | --- |
 | nodeService | 管理节点身份、承载关系、规格、状态与端口 | `nodes.id` 标识节点，`parent_node_id` 指向直接宿主 |
-| [deviceService](../deviceService/readme.md) | 管理 Client 登记、证书、心跳和执行框架 | `devices.node_id` 可空。一个节点可有多条独立登记，重置其中一条不影响其余登记 |
+| [clientService](../clientService/readme.md) | 管理 Client 登记、密钥认证、心跳和执行框架 | `v2_clients.node_id` 可空。一个节点可有多条独立登记，重置其中一条不影响其余登记 |
 | [ingressService](../ingressService/readme.md) | 管理代理、直连和云入口的授权、地址及期限 | `node_id + port_id` 指向目标。声明端口后仍需显式创建入口 |
 
 ## 2. 四张表如何分工
@@ -83,10 +98,12 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 
 | `type` | `provider` 示例 | 一个节点代表什么 |
 | --- | --- | --- |
-| `physical` | `local` | 一台实体服务器或个人电脑 |
-| `vm` | `aliyun`、`aws`、`gcp`、`kvm` | 一台 ECS、EC2、Compute Engine 虚拟机或本地虚拟机 |
-| `container` | `docker`、`podman`、`aliyun`、`aws` | 一个本地容器组（支持多容器）、ECI 容器组或 Fargate Task。首期云端每组或任务限一个应用容器 |
-| `service` | `gcp` | 一个 Cloud Run 服务。提供商可自行替换或缩放副本，服务身份保持稳定 |
+| `machine` | `manual`、`aliyun`、`aws`、`gcp`、`kvm` | 一台物理机或虚拟机，包括 ECS、EC2 和 Compute Engine 实例 |
+| `container` | `docker`、`podman`、`aliyun`、`aws`、`gcp` | 一个本地容器组、ECI 容器组、Fargate 任务或 Cloud Run 工作负载 |
+
+`type` 只允许这两个值。Client 无需判断主机是否虚拟化。`provider` 决定如何管理负载。本地容器组支持多个容器和初始化容器，云端目前每个节点支持一个应用容器。
+
+绑定 Client 时，设备所有者可以用[设备序列号（SN）](../clientService/readme.md)核对机器。绑定后，节点管理者可以从 `status.sn` 查看最近一次连接中可用的设备序列号。容器的 `container:<设备 UID>` 标识一条登记，不代表宿主机或节点。机器 SN 可能缺失，多台虚拟机也可能共用一个值，因此只用于核对，不参与认证或自动合并。云端发现可早于 Client 安装，`identity_hash` 的计算不依赖 SN。
 
 在同一工作区内，先按已核验的外部身份找节点。云 API 负责电源、区域和云规格，Client 负责本地采样、组件和执行能力。每个来源独立记录观测时间。一次同步失败只标记数据过时。
 
@@ -94,9 +111,9 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | --- | --- |
 | 云端先发现 | 从主机详情生成一次性登记命令，核验 Client 凭据与目标后绑定已有节点 |
 | Client 先登记 | 先登记本地节点。通过云端核验或管理员确认后补充外部身份。SN、指纹、主机名只供核对 |
-| 多个云配置并发发现 | 用 `(namespace, identity_hash)` 唯一约束去重，发生冲突时在事务中重读 |
+| 多个云配置并发发现 | 在事务中按 `(namespace, identity_hash)` 查询并复用已有节点，唯一约束防止重复写入 |
 | 两个已有节点声称同一身份 | 暂停自动接管，人工核实后迁移关联，审计记录保留原 UID。重新校验入口和权限 |
-| 同一主机接入不同工作区 | 每个工作区独立创建 Node 和 Device。本机 Client 统一分配物理容量 |
+| 同一主机接入不同工作区 | 每个 namespace 独立管理 Node 和 Client 登记。本机 Client 统一分配物理容量 |
 
 Server 为节点生成不可变 UID。云端唯一键使用提供商、账号或项目、资源作用域（区域或可用区）、资源类型和规范外部 ID。多个云配置发现同一资源时复用 UID。本地资源使用宿主节点 UID、运行时身份和外部资源 ID。Podman 按 Pod ID 发现，受管 Docker 组按核验过的节点 UID、运行代次和基础容器 ID 归组。成员 ID 只标识一次容器执行。无归组证明的独立容器按单成员节点导入。镜像名、IP、端口和可复用名称不参与唯一键。
 
@@ -113,7 +130,7 @@ metadata:
   namespace: default
   name: worker-01
 spec:
-  type: vm
+  type: machine
   provider: aliyun
   management: observed
 status:

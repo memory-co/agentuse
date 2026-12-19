@@ -6,7 +6,7 @@
 
 > [执行期授权](client-server-security.md)已实现：init 使用投递时的 HMAC 准备票据，accepted 后在 runs 保存 access_token_hash 与 access_expires_at，不新增独立 grant 表。来源已受理后不能退回准备期权限；终态、超时和设备重置均阻断访问。
 
-Server 使用 [agentuse-client/3](protocol.md)，直接投遞既有 conversation message。只有 Client 上報的 accepted 才建立 runs 和 run_inputs；不預分配 run、input 或 task 身份。
+Server 使用 [agentuse-client/4](protocol.md)，直接投遞既有 conversation message。只有 Client 上報的 accepted 才建立 runs 和 run_inputs；不預分配 run、input 或 task 身份。
 
 ## 消息到執行的關係
 

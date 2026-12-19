@@ -32,7 +32,7 @@ func (s *Service) Reclaim(ctx context.Context) (int64, error) {
 	return s.ReclaimToLimit(ctx, cfg.Session.Quota.MaxBytes)
 }
 
-func (s *Service) CreateConversation(ctx context.Context, ep endpoint.Endpoint, title string) (Conversation, error) {
+func (s *Service) CreateConversation(ctx context.Context, ep endpoint.Profile, title string) (Conversation, error) {
 	if !ep.IsLocal() {
 		return Conversation{}, fmt.Errorf("platform conversations are created on their server")
 	}

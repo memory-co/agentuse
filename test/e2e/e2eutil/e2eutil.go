@@ -27,6 +27,7 @@ const module = "github.com/memory-co/agentuse"
 // 被测的包，key 是编出来的文件名。
 var packages = map[string]string{
 	"agentuse":        module + "/client/cmd/agentuse",
+	"agentuse-second": module + "/client/cmd/agentuse",
 	"agentuse-server": module + "/server/cmd/agentuse-server",
 	"agentuse-proxy":  module + "/agentuse-proxy",
 	"fakeharness":     module + "/test/e2e/fakeharness",
@@ -79,7 +80,13 @@ func Binary(t *testing.T, name string) string {
 	b := v.(*build)
 	b.once.Do(func() {
 		b.path = filepath.Join(binDir, name)
-		cmd := exec.Command("go", "build", "-ldflags", "-X "+module+"/internal/version.Version=e2e", "-o", b.path, pkg)
+		flags := "-X " + module + "/internal/version.Version=e2e"
+		// Each scenario package simulates its own machine. Tests that explicitly
+		// need two hosts use two binaries, each with a distinct fixed lock name.
+		if pkg == packages["agentuse"] {
+			flags += " -X " + module + "/client/internal/cli.clientInstanceName=" + filepath.Base(binDir) + "-" + name
+		}
+		cmd := exec.Command("go", "build", "-ldflags", flags, "-o", b.path, pkg)
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			b.err = fmt.Errorf("go build %s: %v\n%s", pkg, err, out)

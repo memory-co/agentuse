@@ -13,7 +13,7 @@ import { FilterChips, ViewFilterBar, type FilterField } from '@/components/ViewF
 import { useDeleteView, useSavedViews, useSaveView, useUpdateViewFilters, type ListConfig, type ListKind, type ViewFilters, type SavedView } from '@/services/views';
 import { cn } from '@/lib/utils';
 import { t as defaultLabel, useT } from '@/lib/i18n';
-import { activeCategory, agentHref, assetHref, deviceHref, itemHref, navigate, pageHref, workspaceHref } from '@/lib/workspace';
+import { activeCategory, agentHref, assetHref, deviceHref, nodeHref, itemHref, navigate, pageHref, workspaceHref } from '@/lib/workspace';
 
 const pages = {
   decision: { section: undefined, title: 'decision.mine', all: 'decision.all',
@@ -22,7 +22,8 @@ const pages = {
   agent: { section: 'agents', title: 'nav.rail.agents', all: 'v4.allAgents', href: agentHref },
   page: { section: undefined, title: 'nav.pages', all: 'v4.allPages', href: pageHref },
   asset: { section: 'assets', title: 'nav.assets', all: 'v4.allAssets', href: assetHref },
-  device: { section: 'devices', title: 'nav.rail.devices', all: 'v4.allDevices', href: deviceHref },
+  node: { section: 'node', title: 'nav.rail.node', all: 'nodes.all', href: nodeHref },
+  device: { section: 'node', title: 'nodes.clients', all: 'v4.allDevices', href: deviceHref },
 } as const;
 
 type ViewDraft = {

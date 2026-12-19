@@ -56,7 +56,7 @@ func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token stri
 	}
 	var generation int64
 	p := access.Principal{Claims: c, DeviceID: c.DeviceID}
-	if err = q.WithContext(ctx).Table("v2_devices d").Select("d.credential_generation,d.user_id,conv.user_id").
+	if err = q.WithContext(ctx).Table("v2_clients d").Select("d.credential_generation,d.user_id,conv.user_id").
 		Joins("JOIN v2_conversations conv ON conv.namespace=d.namespace AND conv.id=?", c.ConversationID).
 		Where("d.id=? AND d.namespace=?", c.DeviceID, workspaceID).Row().Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
 		return access.Principal{}, t, ErrAccess

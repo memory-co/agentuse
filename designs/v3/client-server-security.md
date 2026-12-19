@@ -1,18 +1,18 @@
 # Client–Server 安全通道与执行期授权
 
-> 状态：已实现，设备协议为 `agentuse-client/3`，原生适配器仍为 harnessctl/3。本文仅覆盖 Go Client 与 Server；浏览器、用户 SDK 和管理员 CLI 沿用用户身份。旧设备需要按下文重新注册；版本化数据库由 `0003_device_security` 原地升级。
+> 状态：已实现，设备协议为 `agentuse-client/4`，原生适配器仍为 harnessctl/3。本文仅覆盖 Go Client 与 Server；浏览器、用户 SDK 和管理员 CLI 沿用用户身份。旧设备需要按下文重新注册；数据库大版本升级见[导出与导入](../../docs/server/database.md)。
 
 ## 目标与通信边界
 
 Client 的 WS 控制链路增加可关闭的内层加密，默认开启。无论外层是 `ws://` 还是 `wss://`，开启时均具有独立的机密性和设备身份认证；已有 HTTPS/WSS 的部署可以显式关闭内层加密。
 
-长期设备身份只用于建立设备连接和管理设备自身证书。消息投递时通过已认证 WS 发放 HMAC 签名票据，受理前只供限定的资源准备；accepted 回传真实 run_id 后，Server 在该 run 保存令牌哈希和授权截止时间。每个 run 使用一个访问令牌，执行结束或授权到期后无法继续拉取内容，不创建独立 grant 表。
+Client 长期私钥仅用于登记和连接认证。消息投递时通过已认证 WS 发放 HMAC 签名票据，受理前只供限定的资源准备；accepted 回传真实 run_id 后，Server 在该 run 保存令牌哈希和授权截止时间。每个 run 使用一个访问令牌，执行结束或授权到期后无法继续拉取内容，不创建独立 grant 表。
 
 | 通道 | 承载内容 | 本稿变更 |
 |---|---|---|
 | Client–Server WS | 消息投递、公共事件、心跳、提问相关事件、回答、取消 | 增加安全握手、投递票据、run 绑定确认与凭据恢复 |
 | Client–Server HTTP | 固定 Agent/Skill 版本、Skill ZIP、上下文、对话操作、附件与文件 | 保留现有 URL 和文件流方式，设备业务访问按准备票据或已绑定 run 令牌校验 |
-| 浏览器与 Server | 页面、用户 HTTP API、浏览器通知 WS | 保持现有认证与传输方式，不要求设备证书 |
+| 浏览器与 Server | 页面、用户 HTTP API、浏览器通知 WS | 保持现有认证与传输方式 |
 | 本机 context 与 Client | 执行身份和本机工具调用 | 凭据由 Client 持有，context 通过 Client 选择当前执行的授权 |
 
 Skill 和附件的文件字节不搬入 WS，不为文件增加一种 WS 消息。本稿也不加密磁盘缓存。HTTP 文件请求使用 `http://` 时，正文及 Bearer 令牌仍可被链路观察者读取；WS 内层加密和令牌过期不能替代 HTTP 的传输加密。需要保护这些请求内容的部署应使用 HTTPS；独立的 HTTP 应用层加密不在本稿内。
@@ -34,7 +34,7 @@ security:
 |---|---|---|
 | `true` | `ws://` | 建立内层 TLS 后认证和传输业务消息 |
 | `true` | `wss://` | 外层 WSS 加内层 TLS |
-| `false` | `wss://` | 使用外层 TLS，设备证书通过应用握手证明持有私钥 |
+| `false` | `wss://` | 使用外层 TLS，Client 在应用握手中签名 |
 | `false` | `ws://` | 拒绝；关闭内层加密的使用场景是已有 HTTPS/WSS 的部署 |
 
 Client 不增加第二个独立开关。Server 通过签名的握手策略声明当前设置；Client 验证安装时固定的 Server 信任后使用它。网络错误、TLS 错误和旧版本响应均不能触发自动降级。
@@ -43,39 +43,16 @@ Client 不增加第二个独立开关。Server 通过签名的握手策略声明
 
 ## 设备身份与首次信任
 
-Server 在创建设备或重置时生成独立的 Ed25519 密钥对，`setup_token` 就是 OpenSSH 私钥正文。Server 只持久化公钥指纹，并在通过用户认证和权限校验的创建或重置响应中交付私钥。管理请求支持 HTTP 和 HTTPS。使用者将 `setup_command` 粘贴到可信的 Client 终端执行。命令用 `curl` 下载 `setup.sh`，通过 `TOKEN` 环境变量将私钥交给本地 Bash。脚本清除该环境变量，通过标准输入将私钥交给 Client。下载请求和进程参数均不携带私钥。
+在「节点 → Client 管理」创建或重置登记时，Server 生成 Ed25519 密钥对，向有权限的用户一次性返回 OpenSSH 私钥正文。`v2_clients.public_key_hash` 保存公钥 PKIX DER 的 SHA-256 指纹。只有 Server 地址和 namespace 无法注册。
 
-```text
-Client 导入 OpenSSH 私钥
-  → 固定 Server CA 指纹，或通过已验证的 WSS 建立首次信任
-  → 在安全通道内提交 CSR 和本次连接的签名
-  → Server 核对签名及公钥指纹，签发当前代次的设备证书
-  → Client 保存私钥与证书，建立已认证的设备连接
-```
-
-持有当前私钥可重新导入同一设备。领取私钥的响应只在创建或重置时返回，响应不缓存。重置替换公钥指纹并撤销已有证书。HTTP 地址的注册命令单独携带可信的 Server CA 指纹。Client 在发送签名前，通过指纹验证握手附带的 CA。HTTPS 地址也可通过验证外层证书建立首次信任。
-
-Server 自己保存身份 CA 私钥、Server 通道证书及签名密钥；这些材料持久保存，不能每次启动重新生成。设备证书绑定 `device_id`、凭据代次和 Client 身份用途，由 CA 签发；初版使用标准 X.509 证书及 Ed25519 密钥。
-
-设备私钥交付后由 Client 保存。Server 用公钥指纹匹配设备，并保存证书序列号、有效期、凭据代次和撤销状态。认证连接同时检查证书链和当前设备授权。
-
-`endpoints.yaml` 继续保存 Server 地址、设备 ID 和非秘密的证书文件引用；私钥与设备证书保存在该 endpoint 的独立私有目录，文件权限为 `0600`。endpointService 保存这些注册材料，runService 使用启动快照建立连接。续签原子替换证书材料，不改变 endpoint、conversation、session 或 run 身份。
-
-证书有效期为 90 天，剩余 30 天时通过已认证 WS 申请续签，CSR 必须证明持有相应私钥。续签保留旧证书至其原始到期时间，避免续签回复丢失导致设备失联；重置仍撤销所有序列号。到期前无法续签时停止建立新连接；已有连接也不能无限越过证书有效期。证书已过期时可重新导入当前私钥，取得新证书。设备重置或删除后，旧私钥也无法再次注册。
-
-重置或删除设备时，在同一事务撤销其证书、增加凭据代次并撤销全部短期授权，提交后关闭旧 WS。吊销和授权过期不伪造 run 的终态。Server 信任根更换需要旧可信身份授权的更新或用户重新安装可信注册材料，不从未认证 HTTP 响应静默替换信任根。
-
-重置前已发出的目标授权保留旧代次，重新注册不会自动把它们提升到新代次；恢复这些目标的数据访问需要用户明确重新授权。恢复合法的执行事实补报与重新授予数据访问权限分开处理。
+Client 先验证 Server 的签名策略和通道证书。首次登记通过注册命令传入可信 CA 指纹，也可以从经验证的 WSS 建立首次信任。HTTP 首次登记必须预置指纹，安装脚本和二进制也应通过可信渠道取得。登记成功后将 Server 指纹和私钥保存在 [Profile](../../docs/platform/clientService/readme.md) 中，文件权限为 `0600`。每次重连均校验已固定的指纹。
 
 ## WS 握手、加密和协议版本
 
-目标设备协议使用 `AgentUse-Protocol: agentuse-client/3`。这只升级 Client–Server 通信；原生 `harnessctl/3`、accepted/run/input 的语义不变。实现时两端一起升级，旧 `/2` 明确返回版本不支持，不回退到旧 Bearer 认证。
-
-1. Client 打开 `/api/client/ws`，在 Upgrade 及 URL 中不携带长期秘密或业务访问令牌。
-2. Client 发随机挑战；Server 返回签名策略，覆盖 Client 挑战、Server 挑战、连接随机 ID、Server 身份、协议版本及 `ws_encryption`。Client 校验安装时固定的信任、签名与挑战匹配，防止重放旧的关闭策略。
-3. 开启加密时，把 WS 二进制数据流包装为 `net.Conn`，使用 Go 标准库建立 TLS 1.3，验证固定的 Server CA、Server 身份与 ServerAuth 用途，以及设备证书的 ClientAuth 用途。仅首次注册允许无设备证书，但只能进入注册操作，不能心跳、领取消息或调用业务接口。
-4. 关闭内层加密时，Client 在 WSS 内提交设备证书和私钥签名，签名覆盖本次双向挑战、连接 ID、规范化 Server 地址和协议策略；Server 验证签名、一次性挑战及设备当前状态。注册仍在已验证的 WSS 内完成。
-5. 认证完成后才接收 heartbeat、登记设备在线或发送业务消息。挑战只使用一次，握手超时关闭连接；未认证连接设置数量、大小和速率上限。
+1. 执行通道使用 `agentuse-client/4`，端口代理使用 `agentuse-proxy/2`。Client 发送 Server 地址和随机挑战。Server 签名策略包含双方挑战、连接 ID、Server 地址、CA 指纹、协议和加密开关。
+2. 默认在 WS 内建立 TLS 1.3，Client 验证 Server 的证书。双方各自派生 TLS exporter 通道绑定值。执行通道关闭内层加密时必须使用受信任的 WSS，代理始终启用内层 TLS。
+3. Client 用 Ed25519 私钥签名本次策略和通道绑定值，提交公钥及签名。登记 `enroll` 与登录 `authenticate` 使用不同签名域。Server 验签并按公钥指纹查找登记，从数据库取得身份、namespace 和凭据代次。首次登记将 `pending` 变为 `offline`，待登记密钥不能直接登录。
+4. 重置在事务内更新公钥指纹、递增代次并撤销旧授权，删除则移除登记。连接会复查当前指纹与代次。私钥无定期续签，泄露时应立即重置。
 
 双方挑战至少使用 32 字节安全随机数。握手签名采用固定域分隔和规范化字段编码，覆盖完整的策略及连接绑定；签名验证使用固定结构字段顺序的规范编码（当前为固定 Go struct 的 JSON），不对任意 map 或收到的原始 JSON 文本重新排序后猜测签名内容。Server 策略证书链也必须验证预期身份和签名用途。
 
@@ -232,7 +209,7 @@ Client 观察到本地 result 后立即停止该 run 的远端访问，事件补
 
 | 所属 | 职责 |
 |---|---|
-| deviceService | 注册、证书签发和续签、凭据代次及设备撤销 |
+| clientService | 登记、公钥认证、凭据代次及撤销 |
 | conversationService | 固定派发来源及准备票据参数，校验初始化白名单、对话和文件范围；不预建 run |
 | runService | accepted 事务内保存唯一 token 哈希及截止时间，验证实际归属、run 终态和超时 |
 | hub / controller | 安全握手、携带临时票据的信封和 ACK、WS 恢复及 HTTP 身份解析 |
@@ -240,7 +217,7 @@ Client 观察到本地 result 后立即停止该 run 的远端访问，事件补
 
 HMAC 签发和验证、证书及通道封装放入无业务数据库依赖的公共工具包，不新增 securityService、grantService 或 Work 授权层。跨 owner 修改仍使用同一 `*gorm.DB` 事务，业务消息、ACK 和断开连接在提交后发送。
 
-后续有序 GORM/gormigrate 迁移增加设备 credential_generation 和 device_certificates 元数据，覆盖 SQLite、MySQL、PostgreSQL，保持已发布迁移不变。run 授权只在现有 runs 上增加：
+`v2_clients` 保存公钥指纹和 `credential_generation`。`v2_runs` 保存以下执行授权字段。
 
 | 字段 | 用途 |
 |---|---|
@@ -251,7 +228,7 @@ accepted 之前没有 runs 行，也无需提前保存 hash。首次签发参数
 
 hash 或截止时间为空表示没有 run 访问授权，不能因合法签名、重复 accepted 或重连自动补发。设备重置前来源参数的旧代次不被提升，重新注册也不自动恢复旧 run 权限；恢复执行事实与重新授予数据访问分开。
 
-已注册的证书设备可继续连接。旧 `ar1.` 安装码随 `0004_device_public_key` 迁移停用，待注册设备需要重置并复制新私钥。旧 `dk_` 设备需要重新注册。两端协同升级，不保留 /2 设备 Bearer 或旧明文注册作为降级路径；旧 /api/client/register 交换流程退出设备注册路径。
+升级时同步更新 Server、Client 和代理。旧协议和旧 Profile 均不兼容，需移出旧配置后重新登记。
 
 ## 开销与验证
 
@@ -260,7 +237,7 @@ TLS 和证书校验发生于连接建立，持续消息使用对称加密；长�
 实现验收至少覆盖：
 
 - 默认开启、on/off 与 ws/wss 四种组合；浏览器连接独立，握手错误不自动降级。
-- 错误 Server 信任、篡改或重放策略、失效证书、设备重置及跨 Server 票据均失败。
+- 错误 Server 信任、篡改或重放策略、失效的 Server 证书或错误的 Client 私钥、设备重置及跨 Server 票据均失败。
 - Client 可以计算 SHA256，却无法伪造 HMAC；修改设备、消息、版本或期限失败，Server 不信任 Client 上报的 hash。
 - init 不建 run：同一票据在限定时间内可获取多个固定 Skill，只能访问准备白名单；重启、重投递不延长窗口。
 - accepted 创建/核对 run、run_inputs 和绑定原子提交；重复受理不重置凭据与期限，同票据不能绑定两个 run。
@@ -277,8 +254,8 @@ TLS 和证书校验发生于连接建立，持续消息使用对称加密；长�
 
 ## 实现与运维
 
-Server 将 CA、通道证书和私钥写入 `~/.agentuse/security/identity.json`，将独立的 32 字节 HMAC 密钥写入同目录的 `access-signing.key`，均为私有文件。启动时复用现有材料；材料损坏时报错，不静默生成新信任根。多个 Server 实例必须使用相同材料及同一数据库；部署、备份和恢复时一起保留。更换 HMAC 密钥会使现有票据不能验证或恢复。
+Server 把 CA、通道证书、私钥和独立的 HMAC 密钥保存在 `v2_settings` 的 `server.security` 中。多个 Server 实例须共享该配置。恢复时应保留原信任根和签名密钥，更换 HMAC 密钥会使现有票据无法验证或恢复。
 
 握手最多同时受理 64 个，令牌桶突发上限 128、每秒补充 16 个；策略、TLS、设备认证各有 15 秒期限，认证帧上限 64 KiB，业务帧上限 8 MiB。无认证握手不分配业务执行。Client 启动独立的私有 context IPC；Unix socket 位于当前用户私有临时目录，Windows 使用当前用户 ACL 的 named pipe。可关闭 Web UI，IPC 仍可用。每次代理请求由守护进程重新查询原生 status 并核对公开事件；显式指定历史或排队 run 不能冒充当前 run。
 
-旧 `/api/client/register` 和 `/api/client/me` 返回 426；升级请求仅携带协议版本，设备证明在安全通道内完成。旧 `dk_` 不用于 WS 或业务 HTTP，使用旧 device_key 的 endpoints.yaml 需逐个用新设备私钥覆盖注册。现有 run 不回填访问凭据，历史文件由用户 API 读取。
+WS 升级请求只携带协议版本，Client 在安全通道内证明私钥持有权。现有 run 不回填访问凭据，历史文件由用户 API 读取。

@@ -92,7 +92,7 @@ func (s *Server) handleSetCategory(module, param string) http.HandlerFunc {
 		case "agent":
 			err = s.service.AgentService.SetCategory(ctx, u, id, category)
 		case "device":
-			err = s.service.DeviceService.SetCategory(ctx, u, id, category)
+			err = s.service.ClientService.SetCategory(ctx, u, id, category)
 		case "asset":
 			err = s.service.AssetService.SetCategory(ctx, u, id, category)
 		case "page":

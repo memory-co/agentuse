@@ -2,12 +2,8 @@ package securews
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
-	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -21,17 +17,15 @@ func TestChannelEncryptionAndDevicePossession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			credentials, csr, err := NewCredentials(id.CA)
+			token, hash, err := GenerateDeviceKey()
 			if err != nil {
 				t.Fatal(err)
 			}
-			cert, err := id.Issue(csr, "device", 7, time.Now())
+			credentials, err := ImportDeviceKey(token)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = credentials.SetCertificate(cert, time.Now()); err != nil {
-				t.Fatal(err)
-			}
+			credentials.ServerFingerprint = ServerID(id.CA)
 			errors := make(chan error, 1)
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				ws, err := websocket.Accept(w, r, nil)
@@ -52,16 +46,16 @@ func TestChannelEncryptionAndDevicePossession(t *testing.T) {
 					errors <- err
 					return
 				}
-				p, err := VerifyProof(id.CA, policy, proof, time.Now())
+				got, err := VerifyProof(policy, proof)
 				if err != nil {
 					errors <- err
 					return
 				}
-				if p.DeviceID != "device" || p.Generation != 7 {
-					t.Error("wrong identity", p)
+				if got != hash {
+					t.Error("wrong client identity")
 				}
-				if encryption && (ch.TLSPeer == nil || ch.TLSPeer.SerialNumber.Cmp(p.Certificate.SerialNumber) != 0) {
-					t.Error("TLS certificate not bound to proof")
+				if encryption && len(policy.binding) != 32 {
+					t.Error("missing TLS session binding")
 				}
 				var value map[string]string
 				if err = ch.Read(ctx, &value); err != nil {
@@ -88,12 +82,11 @@ func TestChannelEncryptionAndDevicePossession(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer ch.Close()
-			key, _ := privateKey(credentials.PrivateKey)
-			sig, err := key.Sign(rand.Reader, signedBytes("agentuse-device-proof/v1", p), crypto.Hash(0))
+			auth, err := credentials.Proof(p)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = ch.Write(ctx, Authentication{Type: "authenticate", Certificate: cert, Signature: sig}); err != nil {
+			if err = ch.Write(ctx, auth); err != nil {
 				t.Fatal(err)
 			}
 			if err = ch.Write(ctx, map[string]string{"secret": "value"}); err != nil {
@@ -110,56 +103,57 @@ func TestChannelEncryptionAndDevicePossession(t *testing.T) {
 	}
 }
 
-func TestDeviceProofRejectsDifferentConnectionAndIssuer(t *testing.T) {
-	id, _ := NewIdentity(time.Now())
-	other, _ := NewIdentity(time.Now())
-	c, csr, _ := NewCredentials(id.CA)
-	cert, _ := id.Issue(csr, "device", 1, time.Now())
-	p := Policy{ClientNonce: randomNonce(), ServerNonce: randomNonce(), Connection: randomNonce(), ServerID: ServerID(id.CA)}
-	key, _ := privateKey(c.PrivateKey)
-	sig, _ := key.Sign(rand.Reader, signedBytes("agentuse-device-proof/v1", p), crypto.Hash(0))
-	proof := Authentication{Type: "authenticate", Certificate: cert, Signature: sig}
-	if _, err := VerifyProof(id.CA, p, proof, time.Now()); err != nil {
+func TestProofScope(t *testing.T) {
+	token, hash, err := GenerateDeviceKey()
+	if err != nil {
 		t.Fatal(err)
 	}
-	changed := p
-	changed.Connection = randomNonce()
-	if _, err := VerifyProof(id.CA, changed, proof, time.Now()); err == nil {
-		t.Fatal("replayed proof accepted")
+	c, err := ImportDeviceKey(token)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := VerifyProof(other.CA, p, proof, time.Now()); err == nil {
-		t.Fatal("wrong authority accepted")
+	p := Policy{ClientNonce: randomNonce(), ServerNonce: randomNonce(), Connection: randomNonce(), ServerID: "A", Protocol: "execution", Encryption: true, binding: []byte("tls session")}
+	proof, err := c.Proof(p)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := VerifyProof(id.CA, p, proof, time.Now().Add(91*24*time.Hour)); err == nil {
-		t.Fatal("expired certificate accepted")
+	if got, err := VerifyProof(p, proof); err != nil || got != hash {
+		t.Fatal("valid proof rejected", err)
+	}
+	for _, change := range []func(*Policy){
+		func(v *Policy) { v.Connection = randomNonce() },
+		func(v *Policy) { v.ServerID = "B" },
+		func(v *Policy) { v.Protocol = "proxy" },
+		func(v *Policy) { v.binding = []byte("another session") },
+		func(v *Policy) { v.Encryption = false },
+	} {
+		v := p
+		change(&v)
+		if _, err := VerifyProof(v, proof); err == nil {
+			t.Fatal("accepted proof outside signed connection")
+		}
+	}
+	proof.Type = "enroll"
+	if _, err := VerifyEnrollment(p, proof); err == nil {
+		t.Fatal("authentication proof used for enrollment")
+	}
+	proof.Type = "authenticate"
+	proof.PublicKey = proof.PublicKey[:1]
+	if _, err := VerifyProof(p, proof); err == nil {
+		t.Fatal("malformed public key accepted")
 	}
 }
 
-func TestIdentityAndCredentialsSurviveRestart(t *testing.T) {
-	dir := t.TempDir()
-	a, err := LoadIdentity(dir, time.Now())
+func TestServerRenewalPreservesPinnedIdentity(t *testing.T) {
+	now := time.Now()
+	id, err := NewIdentity(now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadIdentity(dir, time.Now())
-	if err != nil || ServerID(a.CA) != ServerID(b.CA) {
-		t.Fatal("trust changed", err)
-	}
-	c, csr, _ := NewCredentials(a.CA)
-	raw, _ := a.Issue(csr, "device", 2, time.Now())
-	if _, err = c.SetCertificate(raw, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "credentials.json")
-	if err = c.Save(path); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := LoadCredentials(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = tls.X509KeyPair(loaded.Certificate, loaded.PrivateKey); err != nil {
-		t.Fatal(err)
+	pin := ServerID(id.CA)
+	changed, err := id.ValidateAndRenewServer(now.AddDate(1, 0, 0))
+	if err != nil || !changed || ServerID(id.CA) != pin {
+		t.Fatal("server renewal did not preserve trust", err)
 	}
 }
 
@@ -189,7 +183,7 @@ func TestEnrollmentCanLearnCAThroughVerifiedWSS(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer channel.Close()
-	if policy.Encryption || ServerID(credentials.CA) != ServerID(identity.CA) {
+	if policy.Encryption || credentials.ServerFingerprint != ServerID(identity.CA) {
 		t.Fatal("verified WSS did not establish the Server CA")
 	}
 }

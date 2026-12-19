@@ -36,7 +36,9 @@ var modules = []module{
 	{"explorer", "explore", "explorer", false},
 	{"item", "items", workspace.DefaultItemCode, true},
 	{"agent", "agents", "agents", true},
-	{"device", "devices", "devices", true},
+	// The node menu contains Client registrations. Their API and saved
+	// views use "device", and only registrations belong to categories.
+	{"device", "node", "node", true},
 	{"model", "models", "models", false},
 	{"asset", "assets", "assets", true},
 	{"page", "pages", "pages", true},
@@ -104,7 +106,10 @@ func ListIn(tx *gorm.DB, ids ...string) (map[string][]sdk.Route, error) {
 	for _, id := range ids {
 		for i, m := range modules {
 			r := &result[id][i]
-			paths := []string{m.path, m.menu, m.id}
+			paths := []string{m.path, m.menu}
+			if m.id != "device" {
+				paths = append(paths, m.id)
+			}
 			if m.id == "item" {
 				paths = append(paths, "issues")
 			}
@@ -165,7 +170,7 @@ func validate(input *sdk.RouteDefinition) error {
 		if input.Path == "" {
 			input.Path = m.path
 		}
-		if input.Path == m.path || input.Path == m.id || input.Path == m.menu {
+		if input.Path == m.path || (input.Path == m.id && m.id != "device") || input.Path == m.menu {
 			return nil
 		}
 	}
@@ -354,7 +359,7 @@ func resources(tx *gorm.DB, ns, mod string) (*gorm.DB, error) {
 	q := tx.Where("namespace=?", ns)
 	switch mod {
 	case "device":
-		return q.Model(&models.Device{}), nil
+		return q.Model(&models.Client{}), nil
 	case "item":
 		q = q.Model(&models.Item{})
 	case "agent":

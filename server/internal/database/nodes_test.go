@@ -1,9 +1,11 @@
 package database
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 
+	"github.com/memory-co/agentuse/internal/identity"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
@@ -19,13 +21,13 @@ func TestNodeClosureAndNamespaceScope(t *testing.T) {
 			t.Fatal("missing index", idx)
 		}
 	}
-	root, child := "vm", "group"
-	host := models.Node{ID: root, Namespace: "dev", Name: "host", Type: "vm", Provider: "aliyun"}
+	root, child := "machine", "group"
+	host := models.Node{ID: root, Namespace: "dev", Name: "host", Type: "machine", Provider: "aliyun"}
 	if err := db.Create(&host).Error; err != nil || host.DeletionPolicy != "restrict" || host.Management != "observed" {
 		t.Fatal(host, err)
 	}
 	for _, n := range []models.Node{
-		{ID: "second", Namespace: "ops", Name: "app", Type: "vm", Provider: "aws"},
+		{ID: "second", Namespace: "ops", Name: "app", Type: "machine", Provider: "aws"},
 		{ID: child, Namespace: "dev", Name: "app", Type: "container", Provider: "docker", ParentNodeID: &root, Management: "managed", DeletionPolicy: "cascade"},
 		{ID: "test", Namespace: "dev", Name: "test", Type: "container", Provider: "podman", ParentNodeID: &child},
 	} {
@@ -55,7 +57,7 @@ func TestNodeClosureAndNamespaceScope(t *testing.T) {
 		&models.NodeClosure{AncestorID: child, DescendantID: root, Depth: 0},
 		&models.NodeClosure{AncestorID: "bad", DescendantID: "bad", Depth: 1},
 		&models.Node{ID: "invalid", ParentNodeID: &root, DeletionPolicy: "cascade"},
-		&models.Node{ID: "duplicate", Namespace: "dev", Name: "app", Type: "vm", Provider: "aws"},
+		&models.Node{ID: "duplicate", Namespace: "dev", Name: "app", Type: "machine", Provider: "aws"},
 	} {
 		if db.Create(invalid).Error == nil {
 			t.Fatalf("invalid row accepted: %+v", invalid)
@@ -72,7 +74,7 @@ func TestNodeGroupPortsAndIngressLifetime(t *testing.T) {
 	db := store.db
 	web := models.NodePort{ID: "web", Name: "web", ContainerName: "nginx", Protocol: "TCP", ContainerPort: 80}
 	for _, id := range []string{"one", "two"} {
-		n := models.Node{ID: id, Name: id, Namespace: "dev", Ports: models.NodePorts{web}}
+		n := models.Node{ID: id, Name: id, Namespace: "dev", Type: "container", Ports: models.NodePorts{web}}
 		if err := db.Create(&n).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -104,5 +106,57 @@ func TestNodeGroupPortsAndIngressLifetime(t *testing.T) {
 	var ttl []int
 	if err := db.Model(&models.Ingress{}).Order("ttl_minutes").Pluck("ttl_minutes", &ttl).Error; err != nil || !slices.Equal(ttl, []int{0, 60}) {
 		t.Fatal(ttl, err)
+	}
+}
+
+func TestNodeTypeMigration(t *testing.T) {
+	store, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	db := store.db
+	if err := db.Exec("DELETE FROM v2_schema_migrations WHERE id=?", "0002_node_types").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ old, provider string }{{"physical", "manual"}, {"vm", "aws"}, {"service", "gcp"}} {
+		n := models.Node{ID: tc.old, Namespace: "dev", Name: "old-" + tc.old, Type: tc.old, Provider: tc.provider}
+		if tc.old != "vm" {
+			spec := models.JSON(`{"type":"` + tc.old + `","extra":"preserved"}`)
+			n.Spec = &spec
+		}
+		if tc.old != "physical" {
+			key := models.JSON(`["` + tc.provider + `","account","region","` + tc.old + `","resource"]`)
+			hash := identity.HashSecret(string(key))
+			n.ExternalIdentity, n.IdentityHash = &key, &hash
+		}
+		if err := db.Create(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := migrate(db); err != nil {
+			t.Fatal(err)
+		}
+		for old, kind := range map[string]string{"vm": "machine", "physical": "machine", "service": "container"} {
+			var n models.Node
+			if err := db.Take(&n, "id=?", old).Error; err != nil || n.Type != kind || n.Name != "old-"+old {
+				t.Fatal(n, err)
+			}
+			if old != "vm" {
+				var spec map[string]string
+				if n.Spec == nil || json.Unmarshal([]byte(*n.Spec), &spec) != nil || spec["type"] != kind || spec["extra"] != "preserved" {
+					t.Fatal(spec)
+				}
+			}
+			if old != "physical" {
+				var parts []string
+				want := []string{n.Provider, "account", "region", kind, "resource"}
+				raw, _ := json.Marshal(want)
+				if n.ExternalIdentity == nil || json.Unmarshal([]byte(*n.ExternalIdentity), &parts) != nil || !slices.Equal(parts, want) || n.IdentityHash == nil || *n.IdentityHash != identity.HashSecret(string(raw)) {
+					t.Fatal(n, parts)
+				}
+			}
+		}
 	}
 }

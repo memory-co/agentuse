@@ -117,7 +117,7 @@ func TestContextUploadsOutputsAndRecoversLostResponseFromServer(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	ep := endpoint.Endpoint{ServerURL: server.URL, DeviceID: "device", DeviceKey: "dk_context", Enabled: true}
+	ep := endpoint.Profile{ServerURL: server.URL, DeviceID: "device"}
 	fixture := newContextFixture(t, ep.ID())
 	conversation, run = fixture.metadata.ConversationID, fixture.first
 	fixture.bindEndpoint(t, ep, "dk_context")

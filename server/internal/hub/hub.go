@@ -21,7 +21,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/service"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 type Hub struct {
@@ -44,7 +44,7 @@ type deviceConn struct {
 	d                agentuse.Device
 	ws               *websocket.Conn
 	channel          *securews.Channel
-	peer             securews.Peer
+	peer             clientservice.Peer
 	cancel           context.CancelFunc
 	sendMu           sync.Mutex
 	wake             chan struct{}
@@ -103,37 +103,23 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if auth.Type == "enroll" {
-		d, cert, e := h.service.DeviceService.Enroll(ctx, policy, auth)
+		d, e := h.service.ClientService.Enroll(ctx, policy, auth)
 		if e != nil {
 			_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "device key is unknown, revoked or failed verification"})
 			return
 		}
-		_ = channel.Write(ctx, securews.AuthResult{Type: "enrolled", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, Certificate: cert})
+		_ = channel.Write(ctx, securews.AuthResult{Type: "enrolled", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID})
 		return
 	}
-	peer, err := securews.VerifyProof(h.service.Security.Identity.CA, policy, auth, h.service.Now())
+	d, peer, err := h.service.ClientService.Authenticate(ctx, policy, auth)
 	if err != nil {
-		return
-	}
-	if policy.Encryption && (channel.TLSPeer == nil || channel.TLSPeer.SerialNumber.Cmp(peer.Certificate.SerialNumber) != 0) {
-		return
-	}
-	d, err := h.service.DeviceService.AuthenticateCertificate(ctx, peer)
-	if err != nil {
-		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "device credential is revoked or expired"})
-		return
-	}
-	if !auth.WorkspaceEndpoints && d.WorkspaceID != workspace.DefaultID {
-		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "client does not support workspace endpoints"})
+		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "invalid or revoked client key"})
 		return
 	}
 	ctx = workspace.WithID(ctx, d.WorkspaceID)
 	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true, VoiceHistory: true, ManagedHarnesses: h.service.HarnessService.Files != nil}); err != nil {
 		return
 	}
-	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)
-	defer deadlineCancel()
-	ctx = deadlineCtx
 	c := &deviceConn{d: d, ws: ws, channel: channel, peer: peer, cancel: cancel, wake: make(chan struct{}, 1), portsChanged: make(chan struct{}, 1)}
 	c.disconnected = ctx.Done()
 	go func() { <-ctx.Done(); ws.CloseNow() }()
@@ -141,16 +127,6 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var first protocol.Message
 	err = channel.Read(firstCtx, &first)
 	firstCancel()
-	if err == nil && first.Type == protocol.TypeCredential && first.Operation == "renew" {
-		raw, e := h.service.DeviceService.RenewCertificate(ctx, peer, first.CSR)
-		response := protocol.Message{Type: protocol.TypeCredential, Operation: "renew", ID: first.ID, Certificate: raw, Status: protocol.AckOK}
-		if e != nil {
-			response.Status = protocol.AckError
-			response.Error = "credential renewal failed"
-		}
-		_ = c.send(ctx, response)
-		return
-	}
 	if err == nil && first.Type == protocol.TypeHarnessPackage && h.service.HarnessService.Files != nil {
 		channel.Limit = securews.MaxMessage
 		<-h.authenticating
@@ -169,6 +145,11 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	<-h.authenticating
 	authSlot = false
 	h.mu.Lock()
+	// A reset can race the wait for the first heartbeat.
+	if err = h.service.ClientService.CheckPeer(ctx, peer); err != nil {
+		h.mu.Unlock()
+		return
+	}
 	old := h.conns[d.ID]
 	h.conns[d.ID] = c
 	h.mu.Unlock()
@@ -181,7 +162,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if h.conns[d.ID] == c {
 			delete(h.conns, d.ID)
 			scope := workspace.WithID(context.Background(), d.WorkspaceID)
-			if err := h.service.DeviceService.DeviceDisconnected(scope, d.ID); err == nil {
+			if err := h.service.ClientService.DeviceDisconnected(scope, d.ID); err == nil {
 				h.recordDevice(scope, d.ID, false, protocol.Message{})
 			}
 		}
@@ -195,19 +176,26 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func deviceSnapshot(d agentuse.Device, m protocol.Message) agentuse.Device {
 	d.Metrics = m.Metrics
+	// Only the authenticated registration can supply the unique container
+	// suffix. Never accept a host serial or a caller-chosen UID in this case.
 	d.SN = protocol.SerialNumber(m.SN)
+	if m.Containerized {
+		d.SN = "container:" + d.ID
+	} else if strings.HasPrefix(strings.ToLower(d.SN), "container:") {
+		d.SN = ""
+	}
 	d.Hostname, d.LocalIP = m.Hostname, m.LocalIP
 	d.PublicIPv4, d.PublicIPv6 = m.PublicIPv4, m.PublicIPv6
 	return d
 }
 
 func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot protocol.Message) error {
-	reported := []deviceservice.ReportedHarness{}
+	reported := []clientservice.ReportedHarness{}
 	for _, a := range snapshot.Harnesses {
 		if adapterarchive.BuiltinName(a.Name) {
 			a.Version, a.Revision = "", ""
 		}
-		item := deviceservice.ReportedHarness{Name: a.Name, Version: a.Version, Revision: a.Revision, Capabilities: a.Capabilities}
+		item := clientservice.ReportedHarness{Name: a.Name, Version: a.Version, Revision: a.Revision, Capabilities: a.Capabilities}
 		if catalog, ok := snapshot.ModelUpdates[a.Name]; ok {
 			item.Catalog = &catalog
 		}
@@ -231,7 +219,7 @@ func (h *Hub) reportHarnesses(ctx context.Context, c *deviceConn, snapshot proto
 	if snapshot.ManagedHarnesses {
 		caps = append(caps, protocol.CapabilityManagedHarnesses)
 	}
-	_, err := h.service.DeviceService.DeviceConnected(ctx, deviceSnapshot(c.d, snapshot), reported, caps)
+	_, err := h.service.ClientService.DeviceConnected(ctx, deviceSnapshot(c.d, snapshot), reported, caps)
 	return err
 }
 
@@ -307,7 +295,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 			}
 			continue
 		case <-tick.C:
-			if _, e := h.service.DeviceService.AuthenticateCertificate(ctx, c.peer); e != nil {
+			if e := h.service.ClientService.CheckPeer(ctx, c.peer); e != nil {
 				return e
 			}
 		case m := <-incoming:
@@ -329,12 +317,12 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 					if err := h.reportHarnesses(ctx, c, m); err != nil {
 						return err
 					}
-				} else if m.SN != c.capacity.SN || m.Hostname != c.capacity.Hostname || !slices.Equal(m.LocalIP, c.capacity.LocalIP) ||
+				} else if m.Containerized != c.capacity.Containerized || m.SN != c.capacity.SN || m.Hostname != c.capacity.Hostname || !slices.Equal(m.LocalIP, c.capacity.LocalIP) ||
 					m.PublicIPv4 != c.capacity.PublicIPv4 || m.PublicIPv6 != c.capacity.PublicIPv6 {
-					if err := h.service.DeviceService.UpdateNetwork(ctx, deviceSnapshot(c.d, m)); err != nil {
+					if err := h.service.ClientService.UpdateNetwork(ctx, deviceSnapshot(c.d, m)); err != nil {
 						return err
 					}
-				} else if err := h.service.DeviceService.TouchDevice(ctx, c.d.ID, m.Metrics); err != nil {
+				} else if err := h.service.ClientService.TouchDevice(ctx, c.d.ID, m.Metrics); err != nil {
 					return err
 				}
 				snapshot := m

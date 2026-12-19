@@ -48,7 +48,7 @@ func TestManagedNode(t *testing.T) {
 	clock := time.Now()
 	now := func() time.Time { return clock }
 	r := new(fakeRuntime)
-	s := Service{DB: db, Devices: r, Driver: r, Now: now, Operations: &operation.Service{Now: now}, Permissions: &permission.Service{}}
+	s := Service{DB: db, Clients: r, Driver: r, Now: now, Operations: &operation.Service{Now: now}, Permissions: &permission.Service{}}
 	ctx, u := t.Context(), sdk.User{ID: "u"}
 	check := func(e error) {
 		t.Helper()
@@ -56,10 +56,10 @@ func TestManagedNode(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	check(s.Save(ctx, u, "", rt.Spec{Type: "vm", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
+	check(s.Save(ctx, u, "", rt.Spec{Type: "machine", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
 	root, err := s.Get(ctx, u, "worker")
 	check(err)
-	check(db.Connection().Create(&models.Device{ID: "device", NodeID: &root.ID, UserID: u.ID}).Error)
+	check(db.Connection().Create(&models.Client{ID: "device", NodeID: &root.ID, UserID: u.ID}).Error)
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", DeletionPolicy: "cascade", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}
 	if s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "task"}, "") == nil {
 		t.Fatal("missing device opt-in")
@@ -145,12 +145,12 @@ func TestNodeAgentAttribution(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	check(s.Save(ctx, u, "", rt.Spec{Type: "vm", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
+	check(s.Save(ctx, u, "", rt.Spec{Type: "machine", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
 	host, err := s.Get(ctx, u, "worker")
 	check(err)
 	parent, manager := "root", "manager"
 	check(db.Connection().Create(&models.Conversation{ID: "child", Namespace: "default", UserID: u.ID, Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}).Error)
-	check(db.Connection().Create(&models.Device{ID: "other", NodeID: &host.ID, UserID: u.ID}).Error)
+	check(db.Connection().Create(&models.Client{ID: "other", NodeID: &host.ID, UserID: u.ID}).Error)
 	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "other", Capability: "node-docker"}).Error)
 	ctx = access.WithCredential(ctx, "ticket")
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}

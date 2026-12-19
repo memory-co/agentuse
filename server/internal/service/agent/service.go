@@ -16,10 +16,10 @@ type Service struct {
 	DB                  *gorm.DB
 	Now                 func() time.Time
 	ConversationService interface{ ParentAgentDeleted(context.Context, string) }
-	DeviceService       deviceService
+	ClientService       clientService
 	Assets              *asset.Service
 }
 
-type deviceService interface {
+type clientService interface {
 	CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceID, harness string) error
 }

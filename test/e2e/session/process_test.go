@@ -33,7 +33,7 @@ func TestRunProcessFromHarness(t *testing.T) {
 	if err := os.WriteFile(native, source, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	cfg := filepath.Join(home, ".agentuse", "profiles")
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{
 		"codex": map[string]any{"command": native},
 		"pi":    map[string]any{"disabled": true},

@@ -25,7 +25,7 @@ func runDaemonForMulti(t *testing.T, c *agentuse.Client, user, home, cli, fake s
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := filepath.Join(home, "custom", "endpoints.yaml")
+	cfg := filepath.Join(home, "custom", "profiles")
 	os.MkdirAll(filepath.Dir(cfg), 0700)
 	hs := map[string]any{"fake": map[string]any{"command": fake}, "claude": map[string]any{"disabled": true}, "codex": map[string]any{"disabled": true}}
 	count := 1
@@ -72,7 +72,7 @@ func TestMultiAgentSession(t *testing.T) {
 	e2eutil.MustCreateUser(t, ctx, c, user)
 	homeA, homeB := t.TempDir(), t.TempDir()
 	dA := runDaemonForMulti(t, c, user, homeA, cli, fake, false)
-	dB := runDaemonForMulti(t, c, user, homeB, cli, fake, false)
+	dB := runDaemonForMulti(t, c, user, homeB, e2eutil.Binary(t, "agentuse-second"), fake, false)
 	for _, a := range []agentuse.CreateAgentRequest{{ID: "coder", AgentConfig: agentuse.AgentConfig{Name: "Coder", Manager: agentuse.AgentRuntime{DeviceID: dA.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: dA.ID, Harness: "fake"}}}}, {ID: "reviewer", AgentConfig: agentuse.AgentConfig{Name: "Reviewer", Manager: agentuse.AgentRuntime{DeviceID: dB.ID, Harness: "fake"}, Executors: []agentuse.AgentRuntime{{DeviceID: dB.ID, Harness: "fake"}}}}} {
 		if _, err := c.CreateAgent(ctx, user, a); err != nil {
 			t.Fatal(err)
@@ -222,7 +222,7 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 	cli := e2eutil.Binary(t, "agentuse")
 	fake := e2eutil.Binary(t, "fakeharness")
 	d := runDaemonForMulti(t, c, user, t.TempDir(), cli, fake, true)
-	workerDevice := runDaemonForMulti(t, c, user, t.TempDir(), cli, fake, false)
+	workerDevice := runDaemonForMulti(t, c, user, t.TempDir(), e2eutil.Binary(t, "agentuse-second"), fake, false)
 	for _, a := range []agentuse.CreateAgentRequest{{ID: "native", AgentConfig: agentuse.AgentConfig{Name: "Native", Manager: agentuse.AgentRuntime{DeviceID: d.ID, Harness: "claude"}, Executors: []agentuse.AgentRuntime{{DeviceID: d.ID, Harness: "claude"}}}}} {
 		if _, err := c.CreateAgent(ctx, user, a); err != nil {
 			t.Fatal(err)

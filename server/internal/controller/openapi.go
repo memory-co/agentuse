@@ -85,7 +85,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	active.OneOf = []*huma.Schema{{Ref: active.Ref}, {Type: "object", Nullable: true, Enum: []any{nil}}}
 	active.Ref = ""
 	schema := func(v any) *huma.Schema { return api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "") }
-	listConfigs := []*huma.Schema{schema(agentuse.ItemViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.PageViewConfig{}), schema(agentuse.DeviceViewConfig{}), schema(agentuse.DecisionViewConfig{})}
+	listConfigs := []*huma.Schema{schema(agentuse.ItemViewConfig{}), schema(agentuse.AgentViewConfig{}), schema(agentuse.AssetViewConfig{}), schema(agentuse.PageViewConfig{}), schema(agentuse.NodeViewConfig{}), schema(agentuse.DeviceViewConfig{}), schema(agentuse.DecisionViewConfig{})}
 	var filterTypes []*huma.Schema
 	for _, config := range listConfigs {
 		filters := api.OpenAPI().Components.Schemas.SchemaFromRef(config.Ref).Properties["filters"]
@@ -361,7 +361,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/assets/{id}/versions/{version}", "get-asset-version", "读取固定资产版本", "asset", resource, nil, agentuse.AssetVersion{}, 200, s.handleAssetVersion)
 	assetContent := bind("GET", "/api/assets/{id}/versions/{version}/content", "download-asset-version", "下载指定版本的资产文件", "asset", resource, nil, nil, 200, s.handleAssetContent)
 	binaryResponse(assetContent, "*/*")
-	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindItem, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindPage, agentuse.ViewKindDevice, agentuse.ViewKindDecision, agentuse.ViewKindNavigation}})
+	viewKind := query("kind", "视图类型", &huma.Schema{Type: "string", Enum: []any{agentuse.ViewKindItem, agentuse.ViewKindAgent, agentuse.ViewKindAsset, agentuse.ViewKindPage, agentuse.ViewKindDevice, agentuse.ViewKindNode, agentuse.ViewKindDecision, agentuse.ViewKindNavigation}})
 	viewKind.Required = true
 	viewActor := &huma.Param{Name: actAsHeader, In: "header", Description: "工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。", Schema: &huma.Schema{Type: "string"}}
 	bind("GET", "/api/views", "list-views", "按类型读取工作区视图", "view", user, nil, []agentuse.View{}, 200, s.handleListViews,
@@ -475,10 +475,8 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	content := bind("GET", "/api/conversations/{id}/attachments/{attachment_id}/content", "download-attachment", "下载附件内容", "attachment", attachment, nil, nil, 200, s.handleAttachmentContent, runHeader)
 	binaryResponse(content, "*/*")
 	bind("DELETE", "/api/conversations/{id}/attachments/{attachment_id}", "delete-attachment", "删除附件", "attachment", attachmentDelete, nil, nil, 204, s.handleDeleteAttachment)
-	bind("POST", protocol.RegisterPath, "register-device", "旧版注册入口已停用；Client 导入设备私钥后通过安全 WS 证明持有", "client", public, nil, apiErrorBody{}, 426, s.handleRegister)
-	bind("GET", protocol.MePath, "get-device-identity", "旧版设备 HTTP 身份接口已停用", "client", public, nil, apiErrorBody{}, 426, s.handleDeviceMe)
 	ws := bind("GET", protocol.WSPath, "connect-client", "升级为 Client 双向 WebSocket 连接", "client", public, nil, nil, 101, s.cfg.ClientHandler.ServeHTTP, &huma.Param{Name: protocol.ProtocolHeader, In: "header", Required: true, Schema: &huma.Schema{Type: "string", Enum: []any{protocol.ExecutionProtocol}}})
-	ws.Description = "HTTP 升级不携带 bearer；随后进行固定 CA、双向挑战、签名策略和默认 TLS 1.3 握手，以本地私钥证明设备身份。注册、证书续签和 run 授权恢复均走安全通道，业务报文为 agentuse-client/3 的长度前缀 JSON。完整报文和恢复规则见仓库 designs/v3/protocol.md。"
+	ws.Description = "HTTP 升级不携带 bearer；随后进行固定 CA、双向挑战、签名策略和默认 TLS 1.3 握手，以本地私钥证明设备身份。Ed25519 公钥认证、注册和 run 授权恢复均走安全通道，业务报文为 agentuse-client/4 的长度前缀 JSON。完整报文和恢复规则见仓库 designs/v3/protocol.md。"
 	ws.Extensions = map[string]any{"x-websocket-protocol": protocol.ExecutionProtocol}
 	ws.Responses = map[string]*huma.Response{"101": {Description: "Switching Protocols"}, "503": jsonResponse(503, apiErrorBody{})}
 	for _, code := range []int{400, 401, 403, 426} {
@@ -486,7 +484,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	}
 	proxyData := bind("GET", proxywire.Path, "connect-device-proxy", "建立独立的设备代理 WebSocket", "proxy", public, nil, nil, 101, s.handleProxyData, &huma.Param{Name: protocol.ProtocolHeader, In: "header", Required: true, Schema: &huma.Schema{Type: "string", Enum: []any{proxywire.Protocol}}})
 	proxyData.Extensions = map[string]any{"x-websocket-protocol": proxywire.Protocol}
-	proxyData.Description = "设备证书认证后使用 TLS 1.3 和 yamux 转发本地 HTTP 端口。"
+	proxyData.Description = "通过 TLS 1.3 验证 Server，使用 Ed25519 公钥认证 Client，再用 yamux 转发本地 HTTP 端口。"
 	proxyAccess := apiAccess{wrap: func(h http.HandlerFunc) http.HandlerFunc { return workspaceRoute(s.auth(h)) }, security: user.security}
 	bind("GET", proxyDashboard+"/forwards", "list-device-forwards", "列出可用的设备转发与预览", "proxy", proxyAccess, nil, []deviceproxy.Forward{}, 200, s.handleProxyForwards)
 	bind("POST", proxyDashboard+"/previews", "save-device-preview", "创建设备预览或更新其可见性", "proxy", proxyAccess, deviceproxy.SavePreview{}, deviceproxy.Preview{}, 200, s.handleSavePreview)

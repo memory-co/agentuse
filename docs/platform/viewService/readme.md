@@ -9,17 +9,18 @@
 | 探索 | 收件箱、概况 | 页面内置入口 |
 | 问题 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
 | 智能体 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
-| 设备 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
+| 节点和 Client | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
 | 模型 | 我使用的、全部、执行失败、未上报 | 页面内置筛选 |
 | 资产 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
 | 页面 | 用户保存的个人或公共视图 | 仅用户保存的视图写入 `views` |
 | 导航 | 手机底栏、电脑左侧栏 | 两套个人配置分别写入 `views` |
 
-条目、智能体、设备、资产和页面默认展示当前账号可读的全部记录。各页面的个人视图和公共视图分别保存，初始均为空。修改筛选条件后，列表左侧出现「保存视图」。首次保存时确认名称、条件和可见范围。打开自己保存的视图再修改条件，点击「保存视图」直接覆盖原条件，原链接保持有效。
+条目、智能体、节点、Client、资产和页面默认展示当前账号可读的全部记录。各页面的个人视图和公共视图分别保存，初始均为空。修改筛选条件后，列表左侧出现「保存视图」。首次保存时确认名称、条件和可见范围。打开自己保存的视图再修改条件，点击「保存视图」直接覆盖原条件，原链接保持有效。
 
 - 条目视图的链接为 `/{namespace}/{item_code}?view_key={key}`。
 - 智能体视图的链接为 `/{namespace}/agents?view_key={key}`。打开智能体详情时保留 `view_key`，并加上 `agent_id`。
-- 设备视图的链接为 `/{namespace}/devices?view_key={key}`，打开详情时增加 `device_id`。
+- 节点视图的链接为 `/{namespace}/node?view_key={key}`，详情增加 `node_name`。
+- Client 视图的链接为 `/{namespace}/node/clients?view_key={key}`，打开详情时增加 `device_id`。
 - 资产视图的链接为 `/{namespace}/assets?view_key={key}`，打开详情时增加 `asset_id`。
 - 页面视图的链接为 `/{namespace}/pages?view_key={key}`，打开页面时保留视图，链接为 `/{namespace}/pages/{name}?view_key={key}`。
 
@@ -47,9 +48,9 @@
 | 场景 | 方法 | 路径 |
 | --- | --- | --- |
 | 读取视图 | `GET` | `/apis/agentuse.net/v1/namespaces/{namespace}/views?kind={kind}`，可加 `key` 筛选 |
-| 新建条目、智能体、设备、资产或页面视图，或保存导航配置 | `POST` | `/apis/agentuse.net/v1/namespaces/{namespace}/views` |
-| 更新本人保存的条目、智能体、设备、资产或页面视图筛选条件 | `PATCH` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
-| 删除本人保存的条目、智能体、设备、资产或页面视图 | `DELETE` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
+| 新建条目、智能体、节点、Client、资产或页面视图，或保存导航配置 | `POST` | `/apis/agentuse.net/v1/namespaces/{namespace}/views` |
+| 更新本人保存的条目、智能体、节点、Client、资产或页面视图筛选条件 | `PATCH` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
+| 删除本人保存的条目、智能体、节点、Client、资产或页面视图 | `DELETE` | `/apis/agentuse.net/v1/namespaces/{namespace}/views/{key}` |
 
 读取返回视图数组，每条记录包含 `kind`、`key`、`owner`、`name`、`public` 和 `config`。保存返回单条视图。
 
@@ -57,7 +58,8 @@
 - 更新已有视图时提交 `{"filters":[...]}`。Server 替换筛选条件并返回同一视图，名称、共享范围和布局沿用原配置。传 `{"filters":[]}` 可清空条件。
 - `filters` 中的每个非空数组是一组条件。组内全部满足，组间满足任一组即可。条件使用 `field` 和 `value`。`created_by` 和 `follower` 保存账号 ID，`status` 支持 `open`、`closed`，`tag` 保存工作区标签 ID。省略 `filters` 或传空数组时显示所有可读条目。公共视图使用保存的账号 ID，条目读取权限取决于查看者。
 - **智能体**使用 `kind: "agent"`。在 `config.filters` 中按 `user_id`（创建人账号 ID）、`access`（`private`、`shared`、`namespace`）和 `harness`（执行器名称）组合条件。传空数组可查看全部可读智能体。执行器条件只匹配查看者有权读取的运行配置。[智能体服务](../agentService/readme.md)
-- **设备**使用 `kind: "device"`，支持按状态 `status`（`pending`、`online`、`offline`）、登记人 `user_id` 和共享范围 `access`（`private`、`shared`、`namespace`）筛选。状态变化后，设备可能移出当前列表，已打开的详情仍按查看者权限加载。[设备服务](../deviceService/readme.md)
+- **节点**使用 `kind: "node"`，支持按 `type`、`management` 和 `provider` 筛选。
+- **Client** 使用 `kind: "device"`，支持按状态 `status`（`pending`、`online`、`offline`）、登记人 `user_id` 和共享范围 `access`（`private`、`shared`、`namespace`）筛选。状态变化后，设备可能移出当前列表，已打开的详情仍按查看者权限加载。[设备服务](../clientService/readme.md)
 - **资产**使用 `kind: "asset"`，支持按类型 `kind`（`file`、`skill`、`database`、`repository`）、登记人 `owner` 和共享范围 `access`（`private`、`shared`、`namespace`、`conversation`）筛选。收录文件归入「随会话」，共享视图不会授予会话访问权限。[资产服务](../assetService/readme.md)
 - **页面**使用 `kind: "page"`，支持按创建人账号 ID `owner`、共享范围 `access`（`private`、`shared`、`namespace`）和发布状态 `status`（`draft`、`published`）筛选。已有发布版的页面即使保存了新草稿，仍归入「已发布」。[页面服务](../pageService/readme.md)
 - **导航**填写 `kind: "navigation"`，以 `key: "mobile"` 或 `key: "desktop"` 定位当前账号的配置，`config` 里提交 `{"items":["explore","agents"]}` 这类有序列表。手机可保存空列表，仍可从「更多」进入全部功能。桌面提交六个入口的完整顺序。

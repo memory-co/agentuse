@@ -1,10 +1,12 @@
 ## routerService · Routes and categories
 
-Namespace administrators can rename Explore, Items, Agents, Devices, Models, Assets and Pages under **Settings → Routes and categories**. Click an icon to search or browse the icon library. These choices apply to everyone in the namespace. Personal menu order still uses module IDs. **Previous paths** lists other addresses that still open the same module or category.
+Namespace administrators can rename Explore, Items, Agents, Nodes, Models, Assets and Pages under **Settings → Routes and categories**. Click an icon to search or browse the icon library. These choices apply to everyone in the namespace. Personal menu order still uses module IDs. **Previous paths** lists other addresses that still open the same module or category.
 
 ### Register a category
 
-Items, Agents, Devices, Assets and Pages support one level of categories. Explore and Models support module settings only.
+Items, Agents, Client registrations, Assets and Pages support one level of categories. Explore and Models support module settings only.
+
+The Nodes menu retains the `device` route ID. Renaming its web path also moves the `/clients` subpage. Categories under this menu filter Client registrations independently of the node list and its saved views.
 
 Under **Subcategories**, select **Add category** for the desired module. Enter a name and a stable category key, then optionally choose an icon and a web path. Leave the path blank to use the category as a filter without adding a navigation entry.
 
@@ -33,7 +35,7 @@ Requests has no dedicated path. Select it from the Tickets list. Giving it a pat
 - [`v2_routers`](../../../server/internal/database/models/routers.go) uses `(namespace, module, category)` as its key. A module has an empty category. Modules without a record use built-in defaults. A category without a path stores NULL. Assigned paths are unique within the namespace.
 - Category keys are permanent within each module. Keys and paths start with a lowercase letter and allow lowercase letters, digits and separating hyphens up to 32 characters. Display names can contain up to 40 characters.
 - The web app resolves built-in and previous paths directly to the current path. Opening `/default/item/12345678` preserves the ID, query and fragment. Clearing a category path sends old links to the module with the category filter. System paths and paths belonging to another route are reserved.
-- `v2_items`, `v2_agents`, `v2_devices`, `v2_asset` and `v2_pages` store the category key. Creation and reassignment validate the registration in the write transaction. The list query applies the category alongside the existing access checks before pagination. Categories grant no permissions.
+- `v2_items`, `v2_agents`, `v2_clients`, `v2_asset` and `v2_pages` store the category key. Creation and reassignment validate the registration in the write transaction. The list query applies the category alongside the existing access checks before pagination. Categories grant no permissions.
 - [Saved views](../viewService/readme.en.md) belong to the module or a specific category. Clearing filters or combining groups with OR keeps the category scope. Renaming a route leaves resource IDs, saved views and SDK resource names intact.
 
 ### API

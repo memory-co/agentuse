@@ -185,7 +185,7 @@ func (s *Server) handleResetUserToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListHarnesses(w http.ResponseWriter, r *http.Request) {
-	harnesses, err := s.service.DeviceService.ListHarnesses(r.Context(), currentUser(r))
+	harnesses, err := s.service.ClientService.ListHarnesses(r.Context(), currentUser(r))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -283,7 +283,7 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ds, err := s.service.DeviceService.VisibleDevices(r.Context(), currentUser(r), "", filters)
+	ds, err := s.service.ClientService.VisibleDevices(r.Context(), currentUser(r), "", filters)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -293,7 +293,7 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeviceDetail(w http.ResponseWriter, r *http.Request) {
-	ds, err := s.service.DeviceService.VisibleDevices(r.Context(), currentUser(r), r.PathValue("id"), nil)
+	ds, err := s.service.ClientService.VisibleDevices(r.Context(), currentUser(r), r.PathValue("id"), nil)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -327,7 +327,7 @@ func (s *Server) handleLatestClientRelease(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleUpgradeDevice(w http.ResponseWriter, r *http.Request) {
-	d, err := s.service.DeviceService.GetDevice(r.Context(), currentUser(r), r.PathValue("id"))
+	d, err := s.service.ClientService.GetDevice(r.Context(), currentUser(r), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -358,7 +358,7 @@ func (s *Server) handleCreateDevice(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	d, err := s.service.DeviceService.CreateConfiguredDevice(r.Context(), currentUser(r).ID, req)
+	d, err := s.service.ClientService.CreateConfiguredDevice(r.Context(), currentUser(r).ID, req)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -368,7 +368,7 @@ func (s *Server) handleCreateDevice(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := s.service.DeviceService.DeleteDevice(r.Context(), currentUser(r), id); err != nil {
+	if err := s.service.ClientService.DeleteDevice(r.Context(), currentUser(r), id); err != nil {
 		s.serviceErr(w, err)
 		return
 	}
@@ -379,7 +379,7 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleResetDevice(w http.ResponseWriter, r *http.Request) {
-	d, err := s.service.DeviceService.ResetDeviceSetup(r.Context(), currentUser(r), r.PathValue("id"))
+	d, err := s.service.ClientService.ResetDeviceSetup(r.Context(), currentUser(r), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -391,7 +391,7 @@ func (s *Server) handleResetDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListRuntimeDevices(w http.ResponseWriter, r *http.Request) {
-	devices, err := s.service.DeviceService.ListRuntimeDevices(r.Context(), currentUser(r))
+	devices, err := s.service.ClientService.ListRuntimeDevices(r.Context(), currentUser(r))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -421,11 +421,11 @@ func (s *Server) handleSetHarnessScope(w http.ResponseWriter, r *http.Request) {
 	}
 	u := currentUser(r)
 	id := r.PathValue("id")
-	if err := s.service.DeviceService.SetDeviceHarnessScope(r.Context(), u, id, r.PathValue("harness"), req.Scope); err != nil {
+	if err := s.service.ClientService.SetDeviceHarnessScope(r.Context(), u, id, r.PathValue("harness"), req.Scope); err != nil {
 		s.serviceErr(w, err)
 		return
 	}
-	d, err := s.service.DeviceService.VisibleDevice(r.Context(), u, id)
+	d, err := s.service.ClientService.VisibleDevice(r.Context(), u, id)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -694,14 +694,4 @@ func firstRunes(s string, n int) string {
 		return s
 	}
 	return string(r[:n])
-}
-
-// handleDeviceMe retires the old device HTTP bearer identity exchange.
-func (s *Server) handleDeviceMe(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusUpgradeRequired, "device authentication requires the secure WebSocket protocol")
-}
-
-func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set(protocol.ProtocolHeader, protocol.ExecutionProtocol)
-	writeErr(w, http.StatusUpgradeRequired, "import an Ed25519 device private key using the current Client")
 }

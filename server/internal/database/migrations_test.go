@@ -315,3 +315,22 @@ func TestRejectsPreviousBaselineWithoutChangingRows(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestRejectPreviewClientSchema(t *testing.T) {
+	config := backendConfig(t)
+	db, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.db.Migrator().RenameTable("v2_clients", "v2_devices"); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	db.Close()
+	if reopened, err := OpenConfig(config); err == nil {
+		reopened.Close()
+		t.Fatal("accepted incompatible preview v2 schema")
+	} else if !strings.Contains(err.Error(), "unsupported preview v2 schema") {
+		t.Fatal(err)
+	}
+}

@@ -163,7 +163,7 @@ func attachments(ctx context.Context, db *gorm.DB, conversation string) *gorm.DB
 	return db.WithContext(ctx).Table("v2_file_use f").Joins(database.FileUseBlobJoin).
 		Joins("LEFT JOIN v2_run_file_outputs o ON o.file_use_id=f.id AND o.namespace=f.namespace").
 		Joins("LEFT JOIN v2_runs r ON r.id=o.run_id AND r.namespace=o.namespace AND r.conversation_id=f.scope_id").
-		Joins("LEFT JOIN v2_devices d ON d.id=r.device_id AND d.namespace=r.namespace").
+		Joins("LEFT JOIN v2_clients d ON d.id=r.device_id AND d.namespace=r.namespace").
 		Where("f.namespace=? AND f.scope_kind='conversation' AND f.scope_id=? AND f.file_sha256 IS NOT NULL", workspace.ID(ctx), conversation).
 		Select(`f.id,f.scope_id AS conversation_id,f.filename,f.content_type,storage_file.size_bytes,f.file_sha256 AS sha256,f.created_by,
  CASE WHEN r.id IS NULL THEN 'user' ELSE 'device' END AS source,d.id AS device_id,f.created_at,

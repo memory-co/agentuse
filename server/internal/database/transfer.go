@@ -59,6 +59,8 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 			t.source = "issues"
 		case "item_versions", "item_updates", "item_update_messages":
 			t.source = "issue" + strings.TrimPrefix(t.source, "item")
+		case "clients":
+			t.source = "devices"
 		case "namespaces":
 			t.source = "workspaces"
 		case "namespace_members":

@@ -1,4 +1,4 @@
-package device
+package client
 
 import (
 	"context"
@@ -55,7 +55,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 	if err = router.ValidateCategory(tx, d.WorkspaceID, "device", req.Category); err != nil {
 		return agentuse.Device{}, err
 	}
-	err = tx.Create(&models.Device{Category: req.Category, Namespace: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
+	err = tx.Create(&models.Client{Category: req.Category, Namespace: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
 		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt}).Error
 	if err == nil && len(grants) > 0 {
 		err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: userID}, deviceResource(d), grants)
@@ -72,14 +72,14 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 	return d, err
 }
 
-// resetDeviceSetup replaces the device key and revokes all previous certificates.
+// resetDeviceSetup replaces the device key and invalidates the previous generation.
 func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	device, err := managedDevice(ctx, tx, u, id)
+	device, err := managedDevice(ctx, tx.Clauses(clause.Locking{Strength: "UPDATE"}), u, id)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
@@ -90,9 +90,6 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err := s.clearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
 		return agentuse.Device{}, err
 	}
-	if err := s.revokeCertificates(ctx, tx, id); err != nil {
-		return agentuse.Device{}, err
-	}
 	if err = s.ConversationService.RetireDeviceMessages(ctx, tx, id, "device 已重置，请重新发送任务"); err != nil {
 		return agentuse.Device{}, err
 	}
@@ -100,8 +97,8 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err != nil {
 		return agentuse.Device{}, err
 	}
-	if err = tx.Model(&models.Device{}).Where("id=?", id).Updates(map[string]any{
-		"public_key_hash": keyHash, "setup_token": nil, "key_hash": nil, "status": agentuse.DevicePending, "client_version": "",
+	if err = tx.Model(&models.Client{}).Where("id=?", id).Updates(map[string]any{
+		"public_key_hash": keyHash, "credential_generation": gorm.Expr("credential_generation+1"), "status": agentuse.DevicePending, "client_version": "",
 		"metrics": nil, "sn": "", "hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
 	}).Error; err != nil {
 		return agentuse.Device{}, err
@@ -122,11 +119,11 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 }
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
-	return db.WithContext(ctx).Model(&models.Device{}).Where("namespace=?", workspace.ID(ctx)).
+	return db.WithContext(ctx).Model(&models.Client{}).Where("namespace=?", workspace.ID(ctx)).
 		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
 }
 
-func deviceView(row models.Device) (agentuse.Device, error) {
+func deviceView(row models.Client) (agentuse.Device, error) {
 	var metrics *agentuse.DeviceMetrics
 	if row.Metrics != nil {
 		if err := json.Unmarshal([]byte(*row.Metrics), &metrics); err != nil {
@@ -150,7 +147,7 @@ func managedDevice(ctx context.Context, db *gorm.DB, u agentuse.User, id string)
 	if !u.IsAdmin() {
 		q = q.Where("user_id=?", u.ID)
 	}
-	var row models.Device
+	var row models.Client
 	if err := q.Take(&row).Error; err != nil {
 		return agentuse.Device{}, database.RecordError(err)
 	}
@@ -180,7 +177,7 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 }
 
 func (s *Service) visibleQuery(ctx context.Context, u agentuse.User) *gorm.DB {
-	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_devices", "user_id", permission.Viewer))
+	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_clients", "user_id", permission.Viewer))
 }
 
 func (s *Service) VisibleIDs(ctx context.Context, u agentuse.User) ([]string, error) {
@@ -194,7 +191,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "device", "v2_devices"))
+	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "device", "v2_clients"))
 	if id != "" {
 		q = q.Where("id=?", id)
 	}
@@ -204,7 +201,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
 				if c.Field == "access" {
-					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "v2_devices", c.Value))
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "v2_clients", c.Value))
 					continue
 				}
 				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
@@ -213,7 +210,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 		}
 		q = q.Where(clause.And(clause.Or(groups...)))
 	}
-	var rows []models.Device
+	var rows []models.Client
 	if err := q.Order("created_at,id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -262,16 +259,13 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	}
 	*d = device
 	var bound int64
-	if err := tx.Model(&models.Device{}).Where("namespace=? AND id=? AND node_id IS NOT NULL", workspace.ID(ctx), d.ID).Count(&bound).Error; err != nil {
+	if err := tx.Model(&models.Client{}).Where("namespace=? AND id=? AND node_id IS NOT NULL", workspace.ID(ctx), d.ID).Count(&bound).Error; err != nil {
 		return err
 	}
 	if bound > 0 {
 		return fmt.Errorf("detach the device from its node before deleting it")
 	}
 	if err := s.clearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
-		return err
-	}
-	if err := s.revokeCertificates(ctx, tx, d.ID); err != nil {
 		return err
 	}
 	if err := s.ConversationService.RetireDeviceMessages(ctx, tx, d.ID, "device 已删除"); err != nil {
@@ -285,7 +279,7 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.Device{}, "id=? AND namespace=?", d.ID, d.WorkspaceID).Error; err != nil {
+	if err := tx.Delete(&models.Client{}, "id=? AND namespace=?", d.ID, d.WorkspaceID).Error; err != nil {
 		return err
 	}
 	grants, err := s.Permissions.Grants(ctx, tx, permission.Device, d.ID)
@@ -331,7 +325,12 @@ func networkUpdates(d agentuse.Device, now int64) (map[string]any, error) {
 		d.LocalIP = []string{}
 	}
 	ips, _ := json.Marshal(d.LocalIP)
-	updates["sn"], updates["hostname"], updates["local_ip"] = d.SN, d.Hostname, string(ips)
+	// A heartbeat can precede the Client's asynchronous hardware lookup.
+	// Missing or placeholder serials must not erase the last valid observation.
+	if d.SN != "" {
+		updates["sn"] = d.SN
+	}
+	updates["hostname"], updates["local_ip"] = d.Hostname, string(ips)
 	updates["public_ipv4"], updates["public_ipv6"] = d.PublicIPv4, d.PublicIPv6
 	return updates, nil
 }
@@ -342,7 +341,7 @@ func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
 	if err != nil {
 		return err
 	}
-	if err := s.DB.WithContext(ctx).Model(&models.Device{}).
+	if err := s.DB.WithContext(ctx).Model(&models.Client{}).
 		Where("id=? AND namespace=? AND status=?", d.ID, workspace.ID(ctx), agentuse.DeviceOnline).
 		Updates(updates).Error; err != nil {
 		return err
@@ -364,8 +363,9 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		return nil, err
 	}
 	defer tx.Rollback()
-	var refreshed models.Device
-	if err := tx.Select("namespace,user_id").Take(&refreshed, "id=? AND namespace=?", d.ID, workspace.ID(ctx)).Error; err != nil {
+	var refreshed models.Client
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("namespace,user_id").
+		Take(&refreshed, "id=? AND namespace=? AND status<>?", d.ID, workspace.ID(ctx), agentuse.DevicePending).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	d.WorkspaceID, d.UserID = refreshed.Namespace, refreshed.UserID
@@ -386,7 +386,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 	updates["status"] = agentuse.DeviceOnline
 	updates["client_version"] = d.ClientVersion
-	if err := tx.Model(&models.Device{}).Where("id=?", d.ID).Updates(updates).Error; err != nil {
+	if err := tx.Model(&models.Client{}).Where("id=?", d.ID).Updates(updates).Error; err != nil {
 		return nil, err
 	}
 	if err := tx.Model(&models.DeviceHarness{}).Where("device_id=?", d.ID).Updates(map[string]any{"available": 0, "updated_at": now}).Error; err != nil {
@@ -441,7 +441,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 }
 
 func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
-	err := s.DB.WithContext(ctx).Model(&models.Device{}).Where("id=? AND status=?", id, agentuse.DeviceOnline).
+	err := s.DB.WithContext(ctx).Model(&models.Client{}).Where("id=? AND status=?", id, agentuse.DeviceOnline).
 		Updates(map[string]any{"status": agentuse.DeviceOffline, "last_seen_at": s.Now().Unix()}).Error
 	if err == nil {
 		if d, e := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, id); e == nil {
@@ -456,12 +456,12 @@ func (s *Service) TouchDevice(ctx context.Context, id string, metrics *agentuse.
 	if err != nil {
 		return err
 	}
-	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("namespace=? AND id=? AND status=?", workspace.ID(ctx), id, agentuse.DeviceOnline).Updates(updates).Error
+	return s.DB.WithContext(ctx).Model(&models.Client{}).Where("namespace=? AND id=? AND status=?", workspace.ID(ctx), id, agentuse.DeviceOnline).Updates(updates).Error
 }
 
 // MarkAllDevicesOffline 在服务启动时调用:上次进程留下的 online 都不作数了。
 func (s *Service) MarkAllDevicesOffline(ctx context.Context) error {
-	return s.DB.WithContext(ctx).Model(&models.Device{}).Where("status=?", agentuse.DeviceOnline).Update("status", agentuse.DeviceOffline).Error
+	return s.DB.WithContext(ctx).Model(&models.Client{}).Where("status=?", agentuse.DeviceOnline).Update("status", agentuse.DeviceOffline).Error
 }
 
 func capabilityNames(ids []string) ([]string, error) {
@@ -485,8 +485,8 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 		return err
 	}
 	defer tx.Rollback()
-	var row models.Device
-	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_devices", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
+	var row models.Client
+	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_clients", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
 		return database.RecordError(err)
 	}
 	if err = meta.Save(tx, row.Namespace, "devices", id); err != nil {
@@ -506,7 +506,7 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 			return err
 		}
 	}
-	if err = tx.Model(&models.Device{}).Where("id=? AND namespace=?", id, row.Namespace).Update("name", name).Error; err != nil {
+	if err = tx.Model(&models.Client{}).Where("id=? AND namespace=?", id, row.Namespace).Update("name", name).Error; err != nil {
 		return err
 	}
 	for key, scope := range scopes {

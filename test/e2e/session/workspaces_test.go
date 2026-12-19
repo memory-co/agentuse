@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"net/http"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -21,7 +20,7 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 	cli := e2eutil.Binary(t, "agentuse")
 	home := t.TempDir()
-	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	cfg := filepath.Join(home, ".agentuse", "profiles")
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{
 		"fake": map[string]any{"command": e2eutil.Binary(t, "fakeharness")},
 	}})
@@ -92,8 +91,8 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		}
 		scope.message = sent.Message.ID
 	}
-	entries, err := os.ReadDir(filepath.Join(home, ".agentuse", "credentials"))
-	if err != nil || len(entries) != 2 || !strings.HasPrefix(entries[0].Name(), "http---") || !strings.HasPrefix(entries[1].Name(), "ws-") {
+	entries, err := filepath.Glob(filepath.Join(cfg, "*.yaml"))
+	if err != nil || len(entries) != 2 {
 		t.Fatal(entries, err)
 	}
 	for _, scope := range workspaces {

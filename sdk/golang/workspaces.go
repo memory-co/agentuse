@@ -7,7 +7,7 @@ import (
 )
 
 type NavigationAlias struct {
-	ID   string `json:"id" enum:"explore,agents,devices,models,assets,pages"`
+	ID   string `json:"id" enum:"explore,agents,node,models,assets,pages"`
 	Name string `json:"name,omitempty" maxLength:"40"`
 	Code string `json:"code,omitempty" maxLength:"32"`
 	Icon string `json:"icon,omitempty" maxLength:"64"`

@@ -24,6 +24,7 @@ import (
 	"github.com/coder/websocket"
 	"gopkg.in/yaml.v3"
 
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
@@ -53,8 +54,12 @@ func TestDeviceProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	credentialsPath := registerPreviewDevice(t, ctx, address, device)
-	credentials, err := securews.LoadCredentials(credentialsPath)
+	profilePath := registerPreviewDevice(t, ctx, address, device)
+	profile, err := clientprofile.Read(profilePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credentials, err := profile.Credentials()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +139,7 @@ func TestDeviceProxy(t *testing.T) {
 	docsAddress := strings.TrimPrefix(docsUpstream.URL, "http://")
 	writeConfig := func(forwards map[string]any) {
 		t.Helper()
-		raw, err := yaml.Marshal(map[string]any{"server": address, "credentials": credentialsPath, "forwards": forwards})
+		raw, err := yaml.Marshal(map[string]any{"profile": profilePath, "forwards": forwards})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -471,13 +476,13 @@ func startPortServer(t *testing.T, bin string, flags ...string) (string, string)
 func registerPreviewDevice(t *testing.T, ctx context.Context, address string, device *sdk.Device) string {
 	t.Helper()
 	home := t.TempDir()
-	config := filepath.Join(home, "endpoints.yaml")
+	config := filepath.Join(home, "profiles")
 	cmd := exec.CommandContext(ctx, e2eutil.Binary(t, "agentuse"), "register", "--config", config,
 		"--server", address, "--server-pin", device.SetupServerPin)
 	cmd.Env = e2eutil.Env(home)
 	cmd.Stdin = strings.NewReader(device.SetupToken + "\n")
 	e2eutil.MustRun(t, cmd)
-	paths, err := filepath.Glob(filepath.Join(home, "credentials", "*", "device.json"))
+	paths, err := filepath.Glob(filepath.Join(home, "profiles", "*.yaml"))
 	if err != nil || len(paths) != 1 {
 		t.Fatal("could not locate registered device credentials", err)
 	}

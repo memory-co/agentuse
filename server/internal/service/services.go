@@ -18,9 +18,9 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/agent"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/catalog"
+	"github.com/memory-co/agentuse/server/internal/service/client"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/decision"
-	"github.com/memory-co/agentuse/server/internal/service/device"
 	"github.com/memory-co/agentuse/server/internal/service/export"
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/harness"
@@ -58,7 +58,7 @@ type Service struct {
 	notifier            notification.Client
 	UserService         *user.Service
 	WorkspaceService    *workspace.Service
-	DeviceService       *device.Service
+	ClientService       *client.Service
 	HarnessService      *harness.Service
 	AgentService        *agent.Service
 	AssetService        *asset.Service
@@ -94,14 +94,14 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.RouterService = &router.Service{DB: s.DB, Now: now}
 	s.WorkspaceService = &workspace.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.UserService = &user.Service{DB: s.DB, Now: now, Changes: s.BrowserChanges}
-	s.DeviceService = &device.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
+	s.ClientService = &client.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.AgentService = &agent.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.InboxService = &inbox.Service{DB: s.DB, Now: now}
 	s.ConversationService = &conversation.Service{InboxService: s.InboxService, Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
-	s.NodeService = &node.Service{DB: db, Devices: s.DeviceService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
+	s.NodeService = &node.Service{DB: db, Clients: s.ClientService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.ItemLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
@@ -110,12 +110,12 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ConversationService.AssetReferences = s.AssetService
 	s.ExportService = export.New(s.Database, s.RunService, now)
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
-	s.DeviceService.ConversationService = s.ConversationService
-	s.DeviceService.Runs = s.RunService
-	s.AgentService.DeviceService, s.AgentService.ConversationService = s.DeviceService, s.ConversationService
+	s.ClientService.ConversationService = s.ConversationService
+	s.ClientService.Runs = s.RunService
+	s.AgentService.ClientService, s.AgentService.ConversationService = s.ClientService, s.ConversationService
 	s.ConversationService.RunService = s.RunService
 	s.ConversationService.UserService = s.UserService
-	s.ConversationService.DeviceService = s.DeviceService
+	s.ConversationService.ClientService = s.ClientService
 	s.ConversationService.AgentService = s.AgentService
 	s.RunService.ConversationService, s.RunService.AgentService = s.ConversationService, s.AgentService
 	s.AgentService.Assets, s.RunService.Assets = s.AssetService, s.AssetService
@@ -131,7 +131,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 		return nil, err
 	}
 	s.AssetService.Engine.Metrics = s.MetricService
-	s.AssetService.Engine.Devices = s.DeviceService
+	s.AssetService.Engine.Devices = s.ClientService
 	return s, nil
 }
 
@@ -163,7 +163,7 @@ func (s *Service) ConfigureUpgrade(config upgrade.Config) error {
 func (s *Service) SetNotifier(n notification.Client) {
 	if n != nil {
 		s.notifier = n
-		s.DeviceService.Notifier = n
+		s.ClientService.Notifier = n
 		s.ConversationService.Notifier = n
 		s.RunService.Notifier = n
 	}
@@ -188,7 +188,7 @@ func (s *Service) Run(ctx context.Context) {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
-			if err := s.DeviceService.ExpirePorts(ctx); err != nil && ctx.Err() == nil {
+			if err := s.ClientService.ExpirePorts(ctx); err != nil && ctx.Err() == nil {
 				s.Log.Printf("expire device ports: %v", err)
 			}
 			select {
@@ -280,7 +280,7 @@ func (s *Service) ConfigureSecurity(config SecurityConfig, material security.Mat
 		return err
 	}
 	s.Security = &SecurityState{Identity: material.Identity, WSEncryption: encrypted}
-	s.DeviceService.Identity = material.Identity
+
 	s.ConversationService.AccessSigner = signer
 	s.RunService.AccessSigner = signer
 	s.ConversationService.PrepareTimeout = config.PrepareTimeout

@@ -96,7 +96,7 @@ func New(st *service.Service, cfg Config) *Server {
 				cfg.Logger.Printf("initialize workspace assets: %v", err)
 			}
 		}
-		st.DeviceService.PortsChanged = s.refreshDevicePorts
+		st.ClientService.PortsChanged = s.refreshDevicePorts
 		st.PermissionService.PortsChanged = s.refreshDevicePorts
 		if s.cfg.Proxy != nil {
 			st.WorkspaceService.MemberRemoved = s.cfg.Proxy.RevokeMember

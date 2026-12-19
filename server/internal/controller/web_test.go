@@ -44,7 +44,10 @@ func TestWorkspacePageRefresh(t *testing.T) {
 		"/default/explorer/help/schema",
 		"/default/explorer/help/faq",
 		"/default/explorer/conversations/example?round=1",
-		"/79cb9a66-90ee-4c67-b903-80b2e638a3ee/devices/help/use",
+		"/79cb9a66-90ee-4c67-b903-80b2e638a3ee/node/help/use",
+		"/default/node/clients",
+		"/default/node",
+		"/default/node?node_name=worker-01",
 	} {
 		t.Run(path, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -56,6 +59,11 @@ func TestWorkspacePageRefresh(t *testing.T) {
 				t.Fatalf("expected entry to be revalidated, got %q", w.Header().Get("Cache-Control"))
 			}
 		})
+	}
+	for _, old := range []string{"/default/device", "/default/devices"} {
+		if s.isWorkspaceWebRoute(httptest.NewRequest(http.MethodGet, old, nil)) {
+			t.Fatal("obsolete device page", old)
+		}
 	}
 	w := httptest.NewRecorder()
 	s.handleWeb(w, httptest.NewRequest(http.MethodGet, "/assets/missing-bundle.js", nil))

@@ -25,7 +25,7 @@ func localFixture(t *testing.T) (*Service, string) {
 	}
 	files, _ := session.New(setting.Get().Session.WorkRoot)
 	files.Settings = setting
-	path := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	path := filepath.Join(home, ".agentuse", "profiles")
 	local := New(Dependencies{Settings: setting, Endpoints: &endpoint.Service{Path: path}, Sessions: files, Harness: &harness.Service{Root: harness.HarnessRoot(harness.Config{ConfigPath: path})}})
 	t.Cleanup(local.Close)
 	return local, home
@@ -101,7 +101,7 @@ printf '{"type":"result","ok":true,"output":"local result","session_id":"native-
 	if e != nil || len(rows) != 1 || rows[0].Title != title {
 		t.Fatal(rows, e)
 	}
-	if _, e = os.Stat(filepath.Join(home, ".agentuse", "endpoints.yaml")); !os.IsNotExist(e) {
+	if _, e = os.Stat(filepath.Join(home, ".agentuse", "profiles")); !os.IsNotExist(e) {
 		t.Fatal("local mode persisted an endpoint registration")
 	}
 }
@@ -146,7 +146,7 @@ func TestEndpointModeControlsRunSubmission(t *testing.T) {
 	runs, home := localFixture(t)
 	installDebugHarness(t, home, "exit 0\n")
 	ctx := context.Background()
-	remote := endpoint.Endpoint{Name: "server", ServerURL: "https://server.example", Enabled: true, DeviceID: "device", CredentialsFile: "key"}
+	remote := endpoint.Profile{Name: "server", ServerURL: "https://server.example", DeviceID: "device", Auth: endpoint.Material{Fingerprint: "test", PrivateKey: "key"}}
 	if e := runs.Endpoints.Save(remote); e != nil {
 		t.Fatal(e)
 	}

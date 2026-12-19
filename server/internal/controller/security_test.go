@@ -16,7 +16,7 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-func TestPreparationScopeAndCertificateRevocation(t *testing.T) {
+func TestPreparationScopeAndKeyRevocation(t *testing.T) {
 	f := attachmentEnv(t, 4096, 16384)
 	ctx := context.Background()
 	_, err := f.e.st.ConversationService.SendMessage(ctx, f.u, f.conversation.ID, "work", []string{f.agent}, nil, nil, "")
@@ -44,44 +44,17 @@ func TestPreparationScopeAndCertificateRevocation(t *testing.T) {
 	if code := f.e.code(p.Access.Token[:len(p.Access.Token)-2]+"xx", "GET", "/api/agents/"+f.agent+"/versions/"+p.AgentVersionID, nil); code != 403 {
 		t.Fatal("tampered signature accepted", code)
 	}
-	peer, err := securews.VerifyDevice(f.credentials.CA, f.credentials.Certificate, time.Now())
+	ch, _, err := securews.Authenticate(ctx, f.e.ts.URL, f.credentials)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, csr, err := securews.NewCredentials(f.credentials.CA)
-	if err != nil {
+	ch.Close()
+	if _, err = f.e.st.ClientService.ResetDeviceSetup(ctx, f.u, f.d.ID); err != nil {
 		t.Fatal(err)
 	}
-	_ = other
-	if _, err = f.e.st.DeviceService.RenewCertificate(ctx, peer, csr); err == nil {
-		t.Fatal("renewal changed device private key")
-	}
-	csr, err = f.credentials.CSR()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := f.e.st.DeviceService.RenewCertificate(ctx, peer, csr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	renewed, err := securews.VerifyDevice(f.credentials.CA, cert, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Lost renewal response does not invalidate the original credential.
-	if _, err = f.e.st.DeviceService.AuthenticateCertificate(ctx, peer); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.e.st.DeviceService.AuthenticateCertificate(ctx, renewed); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.e.st.DeviceService.ResetDeviceSetup(ctx, f.u, f.d.ID); err != nil {
-		t.Fatal(err)
-	}
-	for _, cert := range []securews.Peer{peer, renewed} {
-		if _, err = f.e.st.DeviceService.AuthenticateCertificate(ctx, cert); err == nil {
-			t.Fatal("reset certificate stayed valid")
-		}
+	if ch, _, err := securews.Authenticate(ctx, f.e.ts.URL, f.credentials); err == nil {
+		ch.Close()
+		t.Fatal("reset key stayed valid")
 	}
 	if _, err = f.e.st.RunService.AccessForRequest(ctx, p.Access.Token); err == nil {
 		t.Fatal("reset ticket stayed valid")

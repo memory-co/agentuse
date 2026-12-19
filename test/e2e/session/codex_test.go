@@ -42,7 +42,7 @@ func testCodexSteer(t *testing.T, codex string, real bool) {
 	user := "codex-steer-test"
 	e2eutil.MustCreateUser(t, ctx, c, user)
 	home := t.TempDir()
-	cfg := filepath.Join(home, "endpoints.yaml")
+	cfg := filepath.Join(home, "profiles")
 	d, err := c.CreateDevice(ctx, user, "codex test machine")
 	if err != nil {
 		t.Fatal(err)

@@ -807,6 +807,15 @@ type NavigationViewConfig struct {
 	Items []string `json:"items"`
 }
 
+type NodeFilterCondition struct {
+	Field string `json:"field"`
+	Value string `json:"value"`
+}
+
+type NodeViewConfig struct {
+	Filters [][]NodeFilterCondition `json:"filters"`
+}
+
 type OpenRunPortRequest struct {
 	Name       *string `json:"name,omitzero"`
 	Port       int64   `json:"port"`
@@ -1084,7 +1093,7 @@ type SavePreview struct {
 
 type SaveView struct {
 	Category *string `json:"category,omitzero"`
-	// ItemViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
+	// ItemViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or NodeViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
 	Config any     `json:"config"`
 	Key    *string `json:"key,omitzero"`
 	Kind   string  `json:"kind"`
@@ -1184,7 +1193,7 @@ type UpdateRoutes struct {
 }
 
 type UpdateViewFilters struct {
-	// [][]ItemFilterCondition or [][]AgentFilterCondition or [][]AssetFilterCondition or [][]PageFilterCondition or [][]DeviceFilterCondition or [][]DecisionFilterCondition
+	// [][]ItemFilterCondition or [][]AgentFilterCondition or [][]AssetFilterCondition or [][]PageFilterCondition or [][]NodeFilterCondition or [][]DeviceFilterCondition or [][]DecisionFilterCondition
 	Filters any `json:"filters"`
 }
 
@@ -1209,7 +1218,7 @@ type UserToken struct {
 
 type View struct {
 	Category *string `json:"category,omitzero"`
-	// ItemViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
+	// ItemViewConfig or AgentViewConfig or AssetViewConfig or PageViewConfig or NodeViewConfig or DeviceViewConfig or DecisionViewConfig or NavigationViewConfig
 	Config any    `json:"config"`
 	Key    string `json:"key"`
 	Kind   string `json:"kind"`

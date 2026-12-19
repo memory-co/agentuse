@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func zipSkill(t *testing.T, text string) []byte {
@@ -41,16 +41,16 @@ func TestSkillAssetAndAssignedDeviceDownload(t *testing.T) {
 	if _, err = other.GetAssetVersion(ctx, "", skill.ID, skill.CurrentVersion); !agentuse.IsStatus(err, 404) {
 		t.Fatal("other user read skill", err)
 	}
-	d, err := e.st.DeviceService.CreateDevice(ctx, u.ID, "assigned")
+	d, err := e.st.ClientService.CreateDevice(ctx, u.ID, "assigned")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, _, err = enrollDevice(t, e.st, d.SetupToken, "")
+	d, err = enrollDevice(t, e.st, d.SetupToken, "")
 	key := "dk_retired"
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.st.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex"}})
+	_, err = e.st.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "codex"}})
 	if err != nil {
 		t.Fatal(err)
 	}

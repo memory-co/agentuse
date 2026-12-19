@@ -28,8 +28,8 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 	admin := agentuse.New(server.URL, server.AdminToken)
 	home := t.TempDir()
-	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
-	fixture := filepath.Join(t.TempDir(), "endpoints.yaml")
+	cfg := filepath.Join(home, ".agentuse", "profiles")
+	fixture := filepath.Join(t.TempDir(), "profiles")
 	writeAdapterConfig(t, fixture, map[string]any{"harnesses": map[string]any{
 		"fake": map[string]any{"command": e2eutil.Binary(t, "fakeharness")},
 	}})

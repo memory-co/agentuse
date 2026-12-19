@@ -58,6 +58,8 @@ SQLite 的 IMMEDIATE 事务覆盖版本检查、建表及版本写入。PostgreS
 
 ### 0003_device_security
 
+以下为历史迁移记录。当前 v2 基线以 [Client 模型](../../server/internal/database/models/clients.go) 为准，使用 Ed25519 签名认证，无 Client 证书表。
+
 原地增加 devices.credential_generation、runs.access_token_hash（唯一索引）和 runs.access_expires_at，以及 device_certificates 表。已发布 0001/0002 的表形状保持固定；现有用户、消息、文件与 run 均保留，不给旧 run 补发授权。设备须重置后重新注册证书。票据的公开签发参数保存在 messages.agent_targets，不新增准备期或 grant 表。
 
 ### 0004_device_public_key

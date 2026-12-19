@@ -133,11 +133,7 @@ func TestDeviceRoutesUseOnlyV3ResourceNames(t *testing.T) {
 	if code := e.req(token, "POST", "/api/devices", map[string]string{"name": "Worker"}, &device).StatusCode; code != 201 {
 		t.Fatal(code)
 	}
-	if code := e.code("", "POST", "/api/client/register", map[string]string{"token": device.SetupToken}); code != 426 {
-		t.Fatal("legacy plaintext exchange enabled", code)
-	}
-
-	for path, method := range map[string]string{"/api/daemons": "GET", "/api/daemons/" + device.ID: "DELETE", "/api/daemon/register": "POST", "/api/daemon/me": "GET"} {
+	for path, method := range map[string]string{"/api/daemons": "GET", "/api/daemons/" + device.ID: "DELETE", "/api/daemon/register": "POST", "/api/daemon/me": "GET", "/api/client/register": "POST", "/api/client/me": "GET"} {
 		if code := e.code(token, method, path, nil); code != 404 {
 			t.Fatal("legacy device route exists", method, path, code)
 		}

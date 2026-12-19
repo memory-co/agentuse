@@ -1,4 +1,4 @@
-package device
+package client
 
 import (
 	"context"
@@ -50,7 +50,7 @@ func (s *Service) ListRuntimeDevices(ctx context.Context, u agentuse.User) ([]ag
 	public := permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)
 	err := usableHarnesses(ctx, s.DB, u.ID).
 		Select("h.device_id,d.name,d.user_id,d.status,h.harness,h.available,h.models,h.default_model,(?) AS shared", public).
-		Joins("JOIN v2_devices d ON d.id=h.device_id AND d.namespace=h.namespace").
+		Joins("JOIN v2_clients d ON d.id=h.device_id AND d.namespace=h.namespace").
 		Order("d.created_at,h.device_id,h.harness").Scan(&rows).Error
 	if err != nil {
 		return nil, err

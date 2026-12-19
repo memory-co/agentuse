@@ -30,7 +30,7 @@ func TestMessageContextIsScopedToDeliveredDevice(t *testing.T) {
 	if _, err = client.GetMessageContext(ctx, f.conversation.ID, reply.Message.ID, "wrong-agent", "new-local-conversation"); !agentuse.IsStatus(err, 403) {
 		t.Fatal("cross-agent context", err)
 	}
-	other, err := f.e.st.DeviceService.CreateDevice(ctx, f.u.ID, "other")
+	other, err := f.e.st.ClientService.CreateDevice(ctx, f.u.ID, "other")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,8 @@ import { Agents } from '@/pages/Agents';
 import { Pages } from '@/pages/Pages';
 import { Assets } from '@/pages/Assets';
 import { ConversationView } from '@/pages/Conversations';
-import { Devices } from '@/pages/Devices';
+import { Clients } from '@/pages/Clients';
+import { Nodes } from '@/pages/Nodes';
 import { MyDecisions } from '@/pages/MyDecisions';
 import { Explore } from '@/pages/Explore';
 import { Items } from '@/pages/Items';
@@ -142,7 +143,11 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
     case 'items': content = <Items key={viewKey} viewKey={viewKey} me={me} id={itemId}
       initialView={params.get('view') === 'conversation' ? 'conversation' : 'item'} update={params.get('update') ?? undefined} />; break;
     case 'agents': content = <Agents key={viewKey} viewKey={viewKey} me={me} id={params.get('agent_id') ?? ''} />; break;
-    case 'devices': content = <Devices viewKey={viewKey} me={me} id={params.get('device_id') ?? ''} />; break;
+    case 'node':
+      content = tail === 'clients'
+        ? <Clients viewKey={viewKey} me={me} id={params.get('device_id') ?? ''} />
+        : <Nodes key={viewKey} viewKey={viewKey} user={me.id} selected={params.get('node_name') ?? ''} />;
+      break;
     case 'models': content = <Models />; break;
     case 'pages': content = <Pages key={viewKey} viewKey={viewKey} name={tail} me={me} />; break;
     case 'assets': content = <Assets key={viewKey} viewKey={viewKey} me={me} id={params.get('asset_id') ?? ''} />; break;
@@ -169,7 +174,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
       (categories.length !== 1 || categories[0] !== activeRoute.category)) {
     content = <div className="grid content-start justify-items-start gap-3 p-4">
       <p role="alert">{t('router.unavailable')}</p>
-      <a className="ui-link" href={workspaceHref('/' + section)}>{t('router.all')}</a>
+      <a className="ui-link" href={categoryHref(activeRoute.module, '')}>{t('router.all')}</a>
     </div>;
   }
   const sectionLabel = help?.section === 'harnesses' ? 'nav.harnesses' : destinations.find(item => item.id === section)?.label ?? 'nav.explore';

@@ -18,7 +18,7 @@ The browser loads memberships from `GET /api/v1/namespaces`. Deep links use `/{n
 
 Use the workspace ID (for example, `default`) as `{namespace}`. The database also uses `namespace`. The web app reads a Namespace list and sends `Accept: application/vnd.agentuse.dto+json` when creating a workspace.
 
-One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../deviceService/readme.en.md)
+One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../clientService/readme.en.md)
 
 ### Routes and categories
 

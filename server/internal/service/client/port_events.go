@@ -1,4 +1,4 @@
-package device
+package client
 
 import (
 	"context"
@@ -41,7 +41,7 @@ func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User
 
 // Only a coordinating agent can also manage its direct children's previews.
 func runPorts(tx *gorm.DB, actor models.DevicePortEvent, source models.Conversation) *gorm.DB {
-	devices := tx.Model(&models.Device{}).Select("id").Where("namespace=? AND user_id=?", actor.Namespace, actor.UserID)
+	devices := tx.Model(&models.Client{}).Select("id").Where("namespace=? AND user_id=?", actor.Namespace, actor.UserID)
 	q := tx.Model(&models.DevicePort{}).Where("namespace=? AND device_id IN (?)", actor.Namespace, devices)
 	if source.Mode == "collaborative" && source.ParentConversationID == nil {
 		return q.Where("((conversation_id=? AND agent_id=?) OR (parent_conversation_id=? AND parent_agent_id=?))", source.ID, actor.AgentID, source.ID, actor.AgentID)
@@ -109,7 +109,7 @@ func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id str
 		return database.RecordError(err)
 	}
 	var owner string
-	if err = tx.Model(&models.Device{}).Select("user_id").Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&owner).Error; err != nil {
+	if err = tx.Model(&models.Client{}).Select("user_id").Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&owner).Error; err != nil {
 		return database.RecordError(err)
 	}
 	ok, err := s.Permissions.Can(ctx, tx, u.ID, permission.Resource{Kind: permission.Port, ID: id, Owner: owner}, permission.Use)
@@ -178,7 +178,7 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 			return err
 		}
 		if _, ok := devices[row.DeviceID]; !ok {
-			var d models.Device
+			var d models.Client
 			if err := tx.Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&d).Error; err != nil {
 				return err
 			}
