@@ -6,9 +6,9 @@
 
 ### 接入 Server
 
-登录 Server 管理页面，进入「节点 → Client 管理」添加 Client，在对应卡片中点击「复制注册命令」。在目标电脑的终端粘贴并运行。命令会用 `curl` 下载 `setup.sh` 并交给 Bash 执行。脚本会复用或安装 Client，然后完成注册并启动后台服务。
+登录 Server 管理页面，进入「节点 → Client 管理」添加 Client，在对应卡片中点击「复制注册命令」。在目标电脑的终端粘贴并运行。命令会用 `curl` 下载 `setup.sh` 并交给 Bash 执行。脚本会用 `agentuse --protocol` 和 `agentuse-proxy --protocol` 分别检查执行通道和端口代理的协议版本。程序缺失或协议不匹配时会重新安装，然后完成注册并启动后台服务。
 
-每台待注册设备独立显示自己的命令，注册成功后自动移除。命令只在本次页面中保留；刷新或离开页面后，若未保存命令，可在对应Client 卡片中点击「重新生成注册命令」。重新生成会使旧命令失效。
+每台待注册设备独立显示自己的命令，注册成功后自动移除。命令只在本次页面中保留；刷新或离开页面后，若未保存命令，可在对应 Client 卡片中点击「重新生成注册命令」。重新生成会使旧命令失效。
 
 使用 Client 内置的框架时，在 Linux 执行设备上安装并登录需要使用的 Codex 或 Claude Code，同时准备 Python 3.9+。其他平台需使用其 manifest 明确支持的平台适配器。
 
@@ -66,7 +66,7 @@ agentuse ui --open
 
 | 路径 | 用途 |
 |---|---|
-| `~/.agentuse/profiles/<name>.yaml` | Server、namespace、CA、Client ID、证书和私钥 |
+| `~/.agentuse/profiles/<name>.yaml` | Server、namespace、Client ID、Server 指纹和私钥 |
 | `~/.agentuse/setting.yaml` | 连接选择、托管端口、本机页面和执行目录设置 |
 | `~/.agentuse/harness/` | harnessctl 适配器包 |
 | `~/.agentuse/workspace/` | conversation、原生 session、执行记录和 workspace |
@@ -124,7 +124,7 @@ server: https://work.example.com
 namespace: default
 ```
 
-然后执行 `agentuse register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后将 Client ID、CA 证书、Client 证书和转换为 PKCS#8 的私钥写回同一个文件。使用管理页复制的安装命令时，脚本自动传入 `TOKEN` 中的私钥正文，无需手填三个 Base64 字段。完整格式见[客户端服务](../platform/clientService/readme.md)。
+然后执行 `agentuse register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后将 Client ID、Server 指纹和转换为 PKCS#8 的私钥写回同一个文件。使用管理页复制的安装命令时，脚本自动传入 `TOKEN` 中的私钥正文，无需手填凭据。完整格式见[客户端服务](../platform/clientService/readme.md)。
 
 **从空目录开始时**，可以在首次注册时提供地址，一次生成文件。以下示例接入两个 Server。
 
@@ -146,7 +146,7 @@ disable_device_ports: [lab]
 
 `agentuse profile rename lab staging` 同步更新上述两个列表中的引用，保留原凭据和会话。管理命令使用自定义目录时写成 `agentuse profile rename --config /opt/agentuse/profiles lab staging`。`agentuse conversation` 可用 `--profile work` 选定目标，仍需用户 API 令牌。该选项不能与 `--server`、`AGENTUSE_SERVER` 或 `--workspace` 同用。
 
-**升级提醒。** 请先在 `profiles/` 之外安全备份旧文件。有效的内嵌凭据可以直接沿用，将 `cluster`、`user` 下的字段移到顶层，删除两个分组后重启即可。若旧文件仅引用外部凭据，请移走旧版 YAML 并重新登记。遗失注册私钥时，在对应 Client 卡片重新生成注册命令。
+**升级提醒。** Server、Client 和代理需一起升级。请将旧证书格式的 YAML 安全移出 `profiles/`，再用有效的原注册命令重新登记。若原私钥已丢失，请在管理页面重置。
 
 ## register
 
@@ -160,7 +160,7 @@ agentuse register --server URL [--workspace NAMESPACE] [--server-pin FINGERPRINT
 | `--server` | 已有 Profile 的 `server` | 新建文件时提供，已有文件时必须与文件一致 |
 | `--profile` | 省略时自动命名 | 1 至 96 位小写字母、数字、点、连字符或下划线，以字母或数字开头，不能以点结尾。保留 `local` 和系统保留文件名 |
 | `--workspace` | 已有 Profile 的 `namespace` 或 Server 返回值 | 校验注册所属的 namespace |
-| `--server-pin` | 已有 CA 或管理页提供的指纹 | Server CA PEM 的 SHA-256 指纹，HTTP 首次注册且未预置 CA 时必填 |
+| `--server-pin` | 已有指纹或管理页提供的指纹 | Server CA PEM 的 SHA-256 指纹，HTTP 首次注册且未预置指纹时必填 |
 | `--config` | `~/.agentuse/profiles` | 保存各 Profile 的目录 |
 
 粘贴 `BEGIN OPENSSH PRIVATE KEY` 与 `END OPENSSH PRIVATE KEY` 之间的 Ed25519 私钥正文。终端输入不回显，自动化可通过标准输入提供。一个目录中每个 Server 与 namespace 组合只能登记一次。再次注册同一组合时使用原名称。**完整 Profile 含有私钥**，不要提交到版本库、上传到工单或粘贴到日志。
@@ -197,7 +197,7 @@ agentuse status [--profile NAME] [--config DIR]
 
 显示所选 Server、设备 ID、配置路径、设备密钥检查结果、安装的后台服务状态和本机页面地址。
 
-凭据检查会建立短暂的认证连接，验证证书后关闭，不发送心跳。查看实际连接和执行状态，可进入本机页面。
+凭据检查会建立短暂的认证连接，完成密钥验证后关闭，不发送心跳。查看实际连接和执行状态，可进入本机页面。
 
 ## harnesses
 
@@ -264,12 +264,12 @@ context status
 | Profile 目录 | `--config` → `AGENTUSE_CONFIG` → `~/.agentuse/profiles` |
 | conversation ID | `--conversation` → `AGENTUSE_CONVERSATION`；`conversation` 命令的显式位置参数优先 |
 
-地址可从注册配置补全；远端人类管理命令必须显式提供用户令牌或 `AGENTUSE_TOKEN`，不会使用设备证书或 run 票据兜底。如果同时提供 Server 地址和用户令牌，则无需本机注册即可调用相应的远端命令。
+地址可从注册配置补全；远端人类管理命令必须显式提供用户令牌或 `AGENTUSE_TOKEN`，不会使用Client 私钥或 run 票据兜底。如果同时提供 Server 地址和用户令牌，则无需本机注册即可调用相应的远端命令。
 
 | 凭据 | 可用于哪些操作 |
 |---|---|
 | 用户令牌 `ut_…` | 按用户权限读取、发送、取消及操作附件 |
-| 设备证书／run 票据 | 由 Client 守护进程管理；Agent 通过 `context` 调用，不作为人类 CLI 凭据 |
+| Client 私钥／run 票据 | 由 Client 守护进程管理；Agent 通过 `context` 调用，不作为人类 CLI 凭据 |
 
 手动操作远端会话的常见配置：
 
@@ -426,7 +426,7 @@ agentuse version
 
 命令结果写入 stdout，错误和运行日志写入 stderr。`status` 展示检查结果，自动化判断具体连接情况时应读取相应检查信息。
 
-设备私钥可以重复导入，重置后旧私钥和证书失效。旧 `device_key` 配置需要重新注册。context 的 HTTP 请求通过 Client 的私有本地 socket／named pipe 代理，独立于可选 Web UI；context.json 和模型环境不含证书私钥或访问票据。
+设备私钥可以重复导入，重置后旧私钥失效。旧 `device_key` 配置需要重新注册。context 的 HTTP 请求通过 Client 的私有本地 socket／named pipe 代理，独立于可选 Web UI；context.json 和模型环境不含私钥或访问票据。
 
 ## 保存和渲染页面
 

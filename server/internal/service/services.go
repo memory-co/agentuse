@@ -272,7 +272,7 @@ func (s *Service) ConfigureSecurity(config SecurityConfig, material security.Mat
 		return err
 	}
 	s.Security = &SecurityState{Identity: material.Identity, WSEncryption: encrypted}
-	s.ClientService.Identity = material.Identity
+
 	s.ConversationService.AccessSigner = signer
 	s.RunService.AccessSigner = signer
 	s.ConversationService.PrepareTimeout = config.PrepareTimeout

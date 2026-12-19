@@ -67,14 +67,14 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 	return d, err
 }
 
-// resetDeviceSetup replaces the device key and revokes all previous certificates.
+// resetDeviceSetup replaces the device key and invalidates the previous generation.
 func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	device, err := managedDevice(ctx, tx, u, id)
+	device, err := managedDevice(ctx, tx.Clauses(clause.Locking{Strength: "UPDATE"}), u, id)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
@@ -85,9 +85,6 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err := s.clearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
 		return agentuse.Device{}, err
 	}
-	if err := s.revokeCertificates(ctx, tx, id); err != nil {
-		return agentuse.Device{}, err
-	}
 	if err = s.ConversationService.RetireDeviceMessages(ctx, tx, id, "device 已重置，请重新发送任务"); err != nil {
 		return agentuse.Device{}, err
 	}
@@ -96,7 +93,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 		return agentuse.Device{}, err
 	}
 	if err = tx.Model(&models.Client{}).Where("id=?", id).Updates(map[string]any{
-		"public_key_hash": keyHash, "setup_token": nil, "key_hash": nil, "status": agentuse.DevicePending, "client_version": "",
+		"public_key_hash": keyHash, "credential_generation": gorm.Expr("credential_generation+1"), "status": agentuse.DevicePending, "client_version": "",
 		"metrics": nil, "sn": "", "hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
 	}).Error; err != nil {
 		return agentuse.Device{}, err
@@ -266,9 +263,6 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err := s.clearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
 		return err
 	}
-	if err := s.revokeCertificates(ctx, tx, d.ID); err != nil {
-		return err
-	}
 	if err := s.ConversationService.RetireDeviceMessages(ctx, tx, d.ID, "device 已删除"); err != nil {
 		return err
 	}
@@ -365,7 +359,8 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 	defer tx.Rollback()
 	var refreshed models.Client
-	if err := tx.Select("namespace,user_id").Take(&refreshed, "id=? AND namespace=?", d.ID, workspace.ID(ctx)).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("namespace,user_id").
+		Take(&refreshed, "id=? AND namespace=? AND status<>?", d.ID, workspace.ID(ctx), agentuse.DevicePending).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	d.WorkspaceID, d.UserID = refreshed.Namespace, refreshed.UserID

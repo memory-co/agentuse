@@ -227,7 +227,7 @@ func TestConversationFileContextRequiresActiveRun(t *testing.T) {
 
 func (f contextFixture) bindEndpoint(t *testing.T, ep endpoint.Profile, token string) {
 	t.Helper()
-	ep.Auth = endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "test"}
+	ep.Auth = endpoint.Material{Fingerprint: "test", PrivateKey: "test"}
 	endpoints := &endpoint.Service{Path: f.service.Path}
 	if err := endpoints.Save(ep); err != nil {
 		t.Fatal(err)

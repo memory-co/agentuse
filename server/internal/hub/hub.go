@@ -44,7 +44,7 @@ type deviceConn struct {
 	d                agentuse.Device
 	ws               *websocket.Conn
 	channel          *securews.Channel
-	peer             securews.Peer
+	peer             clientservice.Peer
 	cancel           context.CancelFunc
 	sendMu           sync.Mutex
 	wake             chan struct{}
@@ -103,37 +103,23 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if auth.Type == "enroll" {
-		d, cert, e := h.service.ClientService.Enroll(ctx, policy, auth)
+		d, e := h.service.ClientService.Enroll(ctx, policy, auth)
 		if e != nil {
 			_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "device key is unknown, revoked or failed verification"})
 			return
 		}
-		_ = channel.Write(ctx, securews.AuthResult{Type: "enrolled", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, Certificate: cert})
+		_ = channel.Write(ctx, securews.AuthResult{Type: "enrolled", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID})
 		return
 	}
-	peer, err := securews.VerifyProof(h.service.Security.Identity.CA, policy, auth, h.service.Now())
+	d, peer, err := h.service.ClientService.Authenticate(ctx, policy, auth)
 	if err != nil {
-		return
-	}
-	if policy.Encryption && (channel.TLSPeer == nil || channel.TLSPeer.SerialNumber.Cmp(peer.Certificate.SerialNumber) != 0) {
-		return
-	}
-	d, err := h.service.ClientService.AuthenticateCertificate(ctx, peer)
-	if err != nil {
-		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "device credential is revoked or expired"})
-		return
-	}
-	if !auth.WorkspaceEndpoints && d.WorkspaceID != workspace.DefaultID {
-		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "client does not support workspace endpoints"})
+		_ = channel.Write(ctx, securews.AuthResult{Type: "rejected", Error: "invalid or revoked client key"})
 		return
 	}
 	ctx = workspace.WithID(ctx, d.WorkspaceID)
 	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true, VoiceHistory: true, ManagedHarnesses: h.service.HarnessService.Files != nil}); err != nil {
 		return
 	}
-	deadlineCtx, deadlineCancel := context.WithDeadline(ctx, peer.NotAfter)
-	defer deadlineCancel()
-	ctx = deadlineCtx
 	c := &deviceConn{d: d, ws: ws, channel: channel, peer: peer, cancel: cancel, wake: make(chan struct{}, 1), portsChanged: make(chan struct{}, 1)}
 	c.disconnected = ctx.Done()
 	go func() { <-ctx.Done(); ws.CloseNow() }()
@@ -141,16 +127,6 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var first protocol.Message
 	err = channel.Read(firstCtx, &first)
 	firstCancel()
-	if err == nil && first.Type == protocol.TypeCredential && first.Operation == "renew" {
-		raw, e := h.service.ClientService.RenewCertificate(ctx, peer, first.CSR)
-		response := protocol.Message{Type: protocol.TypeCredential, Operation: "renew", ID: first.ID, Certificate: raw, Status: protocol.AckOK}
-		if e != nil {
-			response.Status = protocol.AckError
-			response.Error = "credential renewal failed"
-		}
-		_ = c.send(ctx, response)
-		return
-	}
 	if err == nil && first.Type == protocol.TypeHarnessPackage && h.service.HarnessService.Files != nil {
 		channel.Limit = securews.MaxMessage
 		<-h.authenticating
@@ -169,6 +145,11 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	<-h.authenticating
 	authSlot = false
 	h.mu.Lock()
+	// A reset can race the wait for the first heartbeat.
+	if err = h.service.ClientService.CheckPeer(ctx, peer); err != nil {
+		h.mu.Unlock()
+		return
+	}
 	old := h.conns[d.ID]
 	h.conns[d.ID] = c
 	h.mu.Unlock()
@@ -314,7 +295,7 @@ func (h *Hub) serve(ctx context.Context, c *deviceConn, first protocol.Message) 
 			}
 			continue
 		case <-tick.C:
-			if _, e := h.service.ClientService.AuthenticateCertificate(ctx, c.peer); e != nil {
+			if e := h.service.ClientService.CheckPeer(ctx, c.peer); e != nil {
 				return e
 			}
 		case m := <-incoming:

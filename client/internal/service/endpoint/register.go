@@ -43,10 +43,7 @@ func (s Service) RegisterProfile(ctx context.Context, name, server, pin, token s
 			return Profile{}, fmt.Errorf("profile %q targets a different server or namespace", name)
 		}
 		server, expected = ep.ServerURL, ep.WorkspaceID
-		trusted, err := ep.Pin()
-		if err != nil {
-			return Profile{}, err
-		}
+		trusted := ep.Auth.Fingerprint
 		if pin == "" {
 			pin = trusted
 		} else if trusted != "" && !strings.EqualFold(pin, trusted) {
@@ -82,39 +79,9 @@ func (s Service) RegisterProfile(ctx context.Context, name, server, pin, token s
 	if reply.Type != "enrolled" || reply.Error != "" || reply.DeviceID == "" {
 		return Profile{}, securews.ErrCredential
 	}
-	peer, err := credentials.SetCertificate(reply.Certificate, time.Now())
-	if err != nil {
-		return Profile{}, err
-	}
-	if peer.DeviceID != reply.DeviceID {
-		return Profile{}, fmt.Errorf("registered device identity mismatch")
-	}
-
 	id := workspace.OrDefault(reply.WorkspaceID)
 	if expected != "" && expected != id {
 		return Profile{}, fmt.Errorf("registered workspace identity mismatch")
 	}
 	return s.save(Profile{Name: name, ServerURL: server, WorkspaceID: id, DeviceID: reply.DeviceID, Mode: "server", Auth: clientprofile.Encode(credentials)})
-}
-
-// Resolve by stable identity under the same lock as registration and rename.
-// A stale worker must never replace a newly registered key or revive a removed profile.
-func (s Service) Renew(id string, previous, renewed *securews.Credentials) error {
-	return s.update(func(items []Profile) error {
-		for _, p := range items {
-			if p.ID() != id {
-				continue
-			}
-			next := clientprofile.Encode(renewed)
-			if p.Auth != clientprofile.Encode(previous) || next.CA != p.Auth.CA || next.PrivateKey != p.Auth.PrivateKey {
-				return securews.ErrCredential
-			}
-			p.Auth = next
-			if _, err := p.Credentials(); err != nil {
-				return err
-			}
-			return p.Write(s.path(p.Name))
-		}
-		return os.ErrNotExist
-	})
 }

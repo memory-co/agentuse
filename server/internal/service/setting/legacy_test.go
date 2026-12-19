@@ -3,6 +3,7 @@ package setting
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,8 +31,18 @@ func TestSecurityKeyRequiredForExternalDatabases(t *testing.T) {
 func TestLegacySecurityFilesAreImportedWithoutChanges(t *testing.T) {
 	root := t.TempDir()
 	directory := filepath.Join(root, "security")
-	identity, err := securews.LoadIdentity(directory, time.Now())
+	identity, err := securews.NewIdentity(time.Now())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "identity.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	jwtKey, accessKey := security.RandomKey(), security.RandomKey()

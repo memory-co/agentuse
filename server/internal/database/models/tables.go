@@ -17,7 +17,6 @@ func (View) TableName() string                  { return TablePrefix + "views" }
 func (Client) TableName() string                { return TablePrefix + "clients" }
 func (DeviceHarness) TableName() string         { return TablePrefix + "device_harnesses" }
 func (DeviceCapability) TableName() string      { return TablePrefix + "device_capabilities" }
-func (DeviceCertificate) TableName() string     { return TablePrefix + "device_certificates" }
 func (DevicePort) TableName() string            { return TablePrefix + "device_ports" }
 func (DevicePortEvent) TableName() string       { return TablePrefix + "device_port_events" }
 func (Harness) TableName() string               { return TablePrefix + "harnesses" }

@@ -50,7 +50,7 @@ flowchart LR
 | --- | --- |
 | `workspaces` | 顶层记录。保存 `id`、`name`、`created_by` 和创建时间。 |
 | `users`、`workspace_members` | 每个账号记录一个所属 `workspace_id`，旧账号归 `default`，新账号归创建它的 Workspace。使用 `(workspace_id, user_id)` 保存成员关系和本地角色；账号所属 Workspace 与每次请求的活动 Workspace 可不同。 |
-| `devices`、harness、能力、设备证书记录 | 与登记 Workspace 一致。每条登记独立保存凭据代次、可用 harness 和启用状态。 |
+| `v2_clients`、harness、能力 | 与登记 Workspace 一致。每条登记独立保存凭据代次、可用 harness 和启用状态。 |
 | Agents、Agent 版本及版本引用、Skills、Skill 版本 | 各自拥有 `workspace_id`，版本和引用只能指向同一 Workspace。发布 Agent 版本时，所选 device、harness 和 Skill 版本都按该 Workspace 校验。 |
 | Issues、占用编号、正文版本、Updates 与来源消息引用 | Issue 可独立存在，绑定的 Conversation 必须同属一个 Workspace。父子 Issue 在同一 Workspace，分别管理各自的关联。 |
 | Conversations、消息、轮次、附件 | 子会话继承父会话的 Workspace。消息接收人、附件与跨会话引用的原有权限规则在该 Workspace 内执行。 |
@@ -77,25 +77,8 @@ flowchart LR
 
 ## 一台 Client 接入多个 Workspace
 
-Workspace 管理页继续生成一条可复制的安装注册命令。用户分别从 `default` 和 Team 的设备页复制执行两次。安装脚本复用已有 Client，CLI 各保存一条注册。每次注册的 `workspace_id` 由 Server 根据设备记录确定，并通过已验证的注册应答回传。安装命令可以携带预期 ID 来校对应答。同一设备登记的 Workspace 归属在证书续签和凭据轮换时保持稳定。
+分别在两个 namespace 创建 Client 登记，按各自的注册命令导入独立私钥。每个登记使用自己的 `profiles/<name>.yaml`，例如 `default.yaml` 和 `team.yaml`，本机 `setting.yaml` 选择需要连接的 Profile。具体格式见[客户端服务](../../docs/platform/clientService/readme.md)。
 
-```yaml
-endpoints:
-  - name: Default
-    server_url: https://agent.example.com
-    workspace_id: default
-    device_id: dev_a
-    credentials_file: /home/user/.agentuse/credentials/https---agent.example.com/device.json
-    enabled: true
-  - name: Team
-    server_url: https://agent.example.com
-    workspace_id: ws_team
-    device_id: dev_b
-    credentials_file: /home/user/.agentuse/credentials/ws-<endpoint-hash>/device.json
-    enabled: true
-```
-
-- Client 保存的远端注册以 `(normalized_server_url, workspace_id)` 唯一。重复注册更新该组凭据。现有默认注册继续使用 URL 推导的 `endpoint_id` 和原目录。其他 Workspace 使用由规范化 URL 与稳定 Workspace ID 得出的确定性 ID，例如对用零字节分隔的两个值取完整 SHA-256，再加 `ws-` 前缀。
 - 一个 endpoint 创建一条独立设备 WS，沿用 Client 启动快照与断线重连机制。运行中新增或停用 endpoint 在重启后生效。两条连接各有独立的收据、凭据、重连与流游标。Server 从连接认证得到的设备记录取 Workspace，Client 在建立工作连接时也核对经认证的应答。重置或停用一个 device 只作用于对应的登记。
 - 派发、事件和控制的路由同时校验 Workspace 与 device。Server 签发的执行期授权绑定到 Workspace、设备代次、会话和已固定的 Agent 版本。Client 上下文依旧以 `endpoint_id + conversation_id` 定位，Workspace 由 endpoint 固定。新 Client 的业务 HTTP 请求使用带 Workspace 的路径，Server 校验路径与执行期授权一致。`/api/client/ws` 继续用于设备连接，已有公共执行事件和 run_id 分配规则保持有效。
 - 本机执行容量由一个 Client 进程共享。各 endpoint 的心跳可以报告共享槽位的快照，领取时仍由本地槽位做原子准入。多个 Workspace 同时派发时总并发受同一上限约束，沿用现有容量冲突的受理回报。
@@ -114,14 +97,14 @@ endpoints:
 1. 在版本化数据库迁移中创建 Workspace、成员表和 `default`。把已有账号和业务记录回填到 `default`，建立成员关系，保留 ID、链接、正文版本、内容和所有者。迁移对原数据重复执行时使用固定 ID 和唯一键。
 2. 先回填并检查关联范围，再添加非空约束和必要索引。SQLite 和 PostgreSQL 按既有迁移事务处理。MySQL 的 DDL 分步可重入。迁移验证通过后再开始 HTTP/WS 监听。
 3. 旧 Client endpoint 配置缺少 Workspace 字段时按 `default` 处理，沿用已有目录、凭据和会话快照。旧 Client 只允许使用 `default`。安全握手和注册新增 Workspace endpoint 能力标识，额外 Workspace 在登记、连接时校验该能力。安装命令先确保本机版本支持该能力，再执行注册，避免旧 Client 按 URL 覆盖默认注册。
-4. 迁移保留默认 Workspace 的现有 device 证书和活动 run。兼容期内，已有的无 Workspace 票据继续做原签名、已保存投递快照、运行及失效时间校验，只有涉及的记录都归 `default` 时才使用。迁移后新签发票据包含可信的 `workspace_id`。
+4. 升级时移出旧 Profile，逐个 namespace 重新登记。
 5. 验证无缺失归属的业务行，也无跨 Workspace 的关联。支持新工作区后，回退需使用能理解 Workspace 归属的 Server 版本，或恢复至升级前的数据备份。
 
 ## 首版验收
 
 - 新实例进入 `default`，旧实例升级后能访问原会话、Issue、附件、设备和历史 run。
 - 同一账号分别进入两个 Workspace，列表、深链接、通知、缓存和代办各自使用对应权限。
-- 同一 Client 用同一个 Server URL 注册两个 Workspace。两条连接并行，收到各自的任务，目录和证书分开，执行总并发仍受共享槽位限制。
+- 同一 Client 用同一个 Server URL 注册两个 Workspace。两条连接并行，收到各自的任务，目录和私钥分开，执行总并发仍受共享槽位限制。
 - 同一 Workspace 的 Issue、Conversation、Update 和子会话关系照常工作。跨 Workspace 的链接、版本、文件、回报、控制和通知都被隔离。
 - 切换、撤销成员资格、重置单个设备、断线重连与重试时，历史保留在原 Workspace，新操作继续通过当前权限校验。
 

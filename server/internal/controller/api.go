@@ -695,13 +695,3 @@ func firstRunes(s string, n int) string {
 	}
 	return string(r[:n])
 }
-
-// handleDeviceMe retires the old device HTTP bearer identity exchange.
-func (s *Server) handleDeviceMe(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, http.StatusUpgradeRequired, "device authentication requires the secure WebSocket protocol")
-}
-
-func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set(protocol.ProtocolHeader, protocol.ExecutionProtocol)
-	writeErr(w, http.StatusUpgradeRequired, "import an Ed25519 device private key using the current Client")
-}

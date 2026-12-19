@@ -378,40 +378,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/client/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 旧版设备 HTTP 身份接口已停用 */
-        get: operations["get-device-identity"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/client/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 旧版注册入口已停用；Client 导入设备私钥后通过安全 WS 证明持有 */
-        post: operations["register-device"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/client/ws": {
         parameters: {
             query?: never;
@@ -421,7 +387,7 @@ export interface paths {
         };
         /**
          * 升级为 Client 双向 WebSocket 连接
-         * @description HTTP 升级不携带 bearer；随后进行固定 CA、双向挑战、签名策略和默认 TLS 1.3 握手，以本地私钥证明设备身份。注册、证书续签和 run 授权恢复均走安全通道，业务报文为 agentuse-client/3 的长度前缀 JSON。完整报文和恢复规则见仓库 designs/v3/protocol.md。
+         * @description HTTP 升级不携带 bearer；随后进行固定 CA、双向挑战、签名策略和默认 TLS 1.3 握手，以本地私钥证明设备身份。Ed25519 公钥认证、注册和 run 授权恢复均走安全通道，业务报文为 agentuse-client/4 的长度前缀 JSON。完整报文和恢复规则见仓库 designs/v3/protocol.md。
          */
         get: operations["connect-client"];
         put?: never;
@@ -4472,7 +4438,7 @@ export interface paths {
         };
         /**
          * 建立独立的设备代理 WebSocket
-         * @description 设备证书认证后使用 TLS 1.3 和 yamux 转发本地 HTTP 端口。
+         * @description 通过 TLS 1.3 验证 Server，使用 Ed25519 公钥认证 Client，再用 yamux 转发本地 HTTP 端口。
          */
         get: operations["connect-device-proxy"];
         put?: never;
@@ -8327,159 +8293,11 @@ export interface operations {
             };
         };
     };
-    "get-device-identity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Upgrade Required */
-            426: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
-    "register-device": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Upgrade Required */
-            426: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
-                };
-            };
-        };
-    };
     "connect-client": {
         parameters: {
             query?: never;
             header: {
-                "AgentUse-Protocol": "agentuse-client/3";
+                "AgentUse-Protocol": "agentuse-client/4";
             };
             path?: never;
             cookie?: never;
@@ -32619,7 +32437,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                "AgentUse-Protocol": "agentuse-proxy/1";
+                "AgentUse-Protocol": "agentuse-proxy/2";
             };
             path?: never;
             cookie?: never;

@@ -13,7 +13,7 @@ import (
 func TestEndpointYAMLOnlyStoresAddressAndRegistration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "profiles")
 	svc := Service{Path: path}
-	for _, ep := range []Profile{{Name: "one", ServerURL: "https://Company.example.com:443/", DeviceID: "d1", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "key1"}}, {Name: "two", ServerURL: "http://localhost:8090", DeviceID: "d2", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "key2"}}} {
+	for _, ep := range []Profile{{Name: "one", ServerURL: "https://Company.example.com:443/", DeviceID: "d1", Auth: Material{Fingerprint: "test", PrivateKey: "key1"}}, {Name: "two", ServerURL: "http://localhost:8090", DeviceID: "d2", Auth: Material{Fingerprint: "test", PrivateKey: "key2"}}} {
 		if e := svc.Save(ep); e != nil {
 			t.Fatal(e)
 		}
@@ -56,7 +56,7 @@ func TestBuiltinLocalIsAnEndpointNotARegistration(t *testing.T) {
 	if e = service.Remove(LocalID); e == nil {
 		t.Fatal("builtin local was removed")
 	}
-	remote := Profile{Name: "platform", ServerURL: "https://example.com", DeviceID: "d", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "secret-key"}}
+	remote := Profile{Name: "platform", ServerURL: "https://example.com", DeviceID: "d", Auth: Material{Fingerprint: "test", PrivateKey: "secret-key"}}
 	if e = service.Save(remote); e != nil {
 		t.Fatal(e)
 	}
@@ -87,8 +87,8 @@ func TestBuiltinLocalIsAnEndpointNotARegistration(t *testing.T) {
 
 func TestProfileIsolation(t *testing.T) {
 	s := Service{Path: filepath.Join(t.TempDir(), "profiles")}
-	a := Profile{Name: "work", ServerURL: "https://example.org", WorkspaceID: "one", DeviceID: "one", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "first"}}
-	b := Profile{Name: "home", ServerURL: a.ServerURL, WorkspaceID: "two", DeviceID: "two", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "second"}}
+	a := Profile{Name: "work", ServerURL: "https://example.org", WorkspaceID: "one", DeviceID: "one", Auth: Material{Fingerprint: "test", PrivateKey: "first"}}
+	b := Profile{Name: "home", ServerURL: a.ServerURL, WorkspaceID: "two", DeviceID: "two", Auth: Material{Fingerprint: "test", PrivateKey: "second"}}
 	for _, p := range []Profile{a, b} {
 		if err := s.Save(p); err != nil {
 			t.Fatal(err)
@@ -136,7 +136,7 @@ func TestProfileFiles(t *testing.T) {
 			t.Errorf("accepted %q", name)
 		}
 	}
-	p := Profile{ServerURL: "https://example.org", DeviceID: "d1", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "secret"}}
+	p := Profile{ServerURL: "https://example.org", DeviceID: "d1", Auth: Material{Fingerprint: "test", PrivateKey: "secret"}}
 	if err := s.Save(p); err != nil {
 		t.Fatal(err)
 	}

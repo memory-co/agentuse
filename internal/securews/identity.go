@@ -11,15 +11,9 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
-	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"github.com/memory-co/agentuse/internal/privatefile"
 	"math/big"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strconv"
 	"time"
 )
 
@@ -28,21 +22,6 @@ type Identity struct {
 	CAKey       []byte `json:"ca_key"`
 	Certificate []byte `json:"certificate"`
 	PrivateKey  []byte `json:"private_key"`
-}
-
-type Credentials struct {
-	CA          []byte `json:"ca"`
-	Certificate []byte `json:"certificate"`
-	PrivateKey  []byte `json:"private_key"`
-}
-
-type Peer struct {
-	DeviceID    string
-	Generation  int64
-	Serial      string
-	KeyHash     string
-	NotAfter    time.Time
-	Certificate *x509.Certificate
 }
 
 func serial() (*big.Int, error) {
@@ -113,7 +92,7 @@ func NewIdentity(now time.Time) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	ca := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: "AgentUse device authority"}, NotBefore: now.Add(-5 * time.Minute), NotAfter: now.AddDate(10, 0, 0), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign}
+	ca := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: "AgentUse server authority"}, NotBefore: now.Add(-5 * time.Minute), NotAfter: now.AddDate(10, 0, 0), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign}
 	der, err := x509.CreateCertificate(rand.Reader, ca, ca, pub, caKey)
 	if err != nil {
 		return nil, err
@@ -142,7 +121,7 @@ func (id *Identity) renewServer(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	cert := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: "AgentUse device transport"}, DNSNames: []string{"agentuse"}, NotBefore: now.Add(-5 * time.Minute), NotAfter: now.AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	cert := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: "AgentUse server transport"}, DNSNames: []string{"agentuse"}, NotBefore: now.Add(-5 * time.Minute), NotAfter: now.AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, cert, ca, pub, key)
 	if err != nil {
 		return err
@@ -150,67 +129,6 @@ func (id *Identity) renewServer(now time.Time) error {
 	id.Certificate = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 	id.PrivateKey = raw
 	return nil
-}
-
-// LoadIdentity publishes a complete identity atomically, never an empty or
-// partially-written trust root. Existing malformed material is not overwritten.
-func LoadIdentity(directory string, now time.Time) (*Identity, error) {
-	if err := os.MkdirAll(directory, 0700); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(directory, "identity.json")
-	raw, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		id, e := NewIdentity(now)
-		if e != nil {
-			return nil, e
-		}
-		raw, e = json.Marshal(id)
-		if e != nil {
-			return nil, e
-		}
-		tmp, e := os.CreateTemp(directory, ".identity-*")
-		if e != nil {
-			return nil, e
-		}
-		defer os.Remove(tmp.Name())
-		if e = privatefile.Protect(tmp.Name()); e != nil {
-			tmp.Close()
-			return nil, e
-		}
-		if _, e = tmp.Write(raw); e == nil {
-			e = tmp.Sync()
-		}
-		ce := tmp.Close()
-		if e == nil {
-			e = ce
-		}
-		if e != nil {
-			return nil, e
-		}
-		if e = os.Link(tmp.Name(), path); e != nil && !os.IsExist(e) {
-			return nil, e
-		}
-		raw, err = os.ReadFile(path)
-	}
-	if err != nil {
-		return nil, err
-	}
-	var id Identity
-	if err = json.Unmarshal(raw, &id); err != nil {
-		return nil, err
-	}
-	if changed, err := id.ValidateAndRenewServer(now); err != nil {
-		return nil, err
-	} else if changed {
-		if err = writePrivate(path, &id); err != nil {
-			return nil, err
-		}
-	}
-	if err = privatefile.Protect(path); err != nil {
-		return nil, err
-	}
-	return &id, nil
 }
 
 // ValidateAndRenewServer checks stored identity material and renews only the
@@ -253,123 +171,4 @@ func (id *Identity) ValidateAndRenewServer(now time.Time) (bool, error) {
 	trust.AddCert(ca)
 	_, err = leaf.Verify(x509.VerifyOptions{Roots: trust, DNSName: "agentuse", CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}})
 	return false, err
-}
-
-func writePrivate(path string, value any) error {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	return privatefile.Write(path, raw)
-}
-
-func NewCredentials(ca []byte) (*Credentials, []byte, error) {
-	if _, err := Roots(ca); err != nil {
-		return nil, nil, err
-	}
-	_, key, err := keyPair()
-	if err != nil {
-		return nil, nil, err
-	}
-	signer, err := privateKey(key)
-	if err != nil {
-		return nil, nil, err
-	}
-	csr, err := csrForKey(signer)
-	if err != nil {
-		return nil, nil, err
-	}
-	return &Credentials{CA: append([]byte(nil), ca...), PrivateKey: key}, csr, nil
-}
-
-func csrForKey(key crypto.Signer) ([]byte, error) {
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "AgentUse device"}}, key)
-	if err != nil {
-		return nil, err
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}), nil
-}
-
-func parseDeviceCSR(csr []byte) (*x509.CertificateRequest, error) {
-	block, rest := pem.Decode(csr)
-	if block == nil || block.Type != "CERTIFICATE REQUEST" || len(rest) != 0 {
-		return nil, fmt.Errorf("invalid device certificate request")
-	}
-	request, err := x509.ParseCertificateRequest(block.Bytes)
-	if err != nil {
-		return nil, err
-	}
-	if _, ok := request.PublicKey.(ed25519.PublicKey); !ok {
-		return nil, fmt.Errorf("Ed25519 device key required")
-	}
-	if err := request.CheckSignature(); err != nil {
-		return nil, err
-	}
-	return request, nil
-}
-
-func (id *Identity) Issue(csr []byte, device string, generation int64, now time.Time) ([]byte, error) {
-	if device == "" || generation < 1 {
-		return nil, fmt.Errorf("invalid device certificate identity")
-	}
-	r, err := parseDeviceCSR(csr)
-	if err != nil {
-		return nil, err
-	}
-
-	ca, err := Certificate(id.CA)
-	if err != nil {
-		return nil, err
-	}
-	key, err := privateKey(id.CAKey)
-	if err != nil {
-		return nil, err
-	}
-	sn, err := serial()
-	if err != nil {
-		return nil, err
-	}
-	uri := &url.URL{Scheme: "agentuse", Host: "device", Path: "/" + device, RawQuery: "generation=" + strconv.FormatInt(generation, 10)}
-	cert := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: device}, URIs: []*url.URL{uri}, NotBefore: now.Add(-5 * time.Minute), NotAfter: now.Add(90 * 24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, cert, ca, r.PublicKey, key)
-	if err != nil {
-		return nil, err
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
-}
-
-func VerifyDevice(ca, raw []byte, now time.Time) (Peer, error) {
-	cert, err := Certificate(raw)
-	if err != nil {
-		return Peer{}, err
-	}
-	roots, err := Roots(ca)
-	if err != nil {
-		return Peer{}, err
-	}
-	if _, err = cert.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-		return Peer{}, err
-	}
-	if len(cert.URIs) != 1 || cert.URIs[0].Scheme != "agentuse" || cert.URIs[0].Host != "device" {
-		return Peer{}, fmt.Errorf("invalid device certificate identity")
-	}
-	uri := cert.URIs[0]
-	gen, err := strconv.ParseInt(uri.Query().Get("generation"), 10, 64)
-	if err != nil || gen < 1 || len(uri.Path) < 2 || cert.Subject.CommonName != uri.Path[1:] {
-		return Peer{}, fmt.Errorf("invalid device generation")
-	}
-	sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
-	return Peer{DeviceID: uri.Path[1:], Generation: gen, Serial: cert.SerialNumber.Text(16), KeyHash: hex.EncodeToString(sum[:]), NotAfter: cert.NotAfter, Certificate: cert}, nil
-}
-
-func (c *Credentials) SetCertificate(raw []byte, now time.Time) (Peer, error) {
-	p, err := VerifyDevice(c.CA, raw, now)
-	if err != nil {
-		return p, err
-	}
-	if _, err = tls.X509KeyPair(raw, c.PrivateKey); err != nil {
-		return Peer{}, err
-	}
-	c.Certificate = append([]byte(nil), raw...)
-	return p, nil
 }

@@ -2,12 +2,15 @@ package controller
 
 import (
 	"fmt"
-	"github.com/memory-co/agentuse/internal/workspace"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/proxywire"
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 func deviceSetupCommand(server, pin, key, id string) string {
@@ -48,6 +51,14 @@ case "$(uname -s)" in
   *) die "暂不支持的系统: $(uname -s)" ;;
 esac
 
+compatible_client() {
+  [ -x "$BIN" ] && [ "$("$BIN" --protocol 2>/dev/null)" = "` + protocol.ExecutionProtocol + `" ]
+}
+
+compatible_proxy() {
+  [ -x "$PROXY" ] && [ "$("$PROXY" --protocol 2>/dev/null)" = "` + proxywire.Protocol + `" ]
+}
+
 install_client() {
   command -v curl >/dev/null || die "需要 curl"
 
@@ -71,10 +82,12 @@ install_client() {
     chmod +x "$BIN.tmp"
     mv "$BIN.tmp" "$BIN"
   fi
+  compatible_client || die "Client 协议版本不匹配，请检查 Server 上的安装包"
   if curl -fsSL "$SERVER/download/agentuse-proxy-$OS-$ARCH" -o "$PROXY.tmp"; then
     chmod +x "$PROXY.tmp"
     mv "$PROXY.tmp" "$PROXY"
-    say "已安装独立端口代理。设备登记人可在设备页启用本机 HTTP 端口预览。"
+    compatible_proxy || die "代理协议版本不匹配，请检查 Server 上的安装包"
+    say "已安装独立端口代理。可在节点页启用本机 HTTP 端口预览。"
   else
     rm -f "$PROXY.tmp"
     say "未下载到 agentuse-proxy，端口预览不可用，其他功能不受影响。"
@@ -88,11 +101,9 @@ case "${1:-}" in
     exit 0 ;;
   --register)
     [ -n "$device_key" ] || die "缺少 TOKEN，请在节点页面的 Client 管理中复制完整的注册命令"
-    if [ ! -x "$BIN" ] || [ ! -x "$PROXY" ]; then install_client; fi
-    if ! "$BIN" register --help 2>&1 | grep -q -- '-profile'; then install_client; fi
+    if ! compatible_client || ! compatible_proxy; then install_client; fi
     register_args=(--server "$SERVER" --server-pin "${SERVER_PIN:-}")
     if [ -n "${WORKSPACE_ID:-}" ]; then
-      "$BIN" register --help 2>&1 | grep -q -- '-workspace' || die "此版本的 Client 不支持工作区注册"
       register_args+=(--workspace "$WORKSPACE_ID")
     fi
     printf '%s\n' "$device_key" | "$BIN" register "${register_args[@]}"

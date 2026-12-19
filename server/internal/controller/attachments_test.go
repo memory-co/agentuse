@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/memory-co/agentuse/internal/attachment"
 	"github.com/memory-co/agentuse/internal/protocol"
@@ -44,11 +43,8 @@ func attachmentEnv(t *testing.T, max, total int64) *attachmentFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	credentials.CA = e.st.Security.Identity.CA
-	d, certificate, err := enrollDevice(t, e.st, d.SetupToken, "")
-	if err == nil {
-		_, err = credentials.SetCertificate(certificate, time.Now())
-	}
+	credentials.ServerFingerprint = securews.ServerID(e.st.Security.Identity.CA)
+	d, err = enrollDevice(t, e.st, d.SetupToken, "")
 	key := "dk_retired"
 	if err != nil {
 		t.Fatal(err)

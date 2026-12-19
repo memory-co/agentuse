@@ -4,7 +4,7 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) retains certificate verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
 
 Open `/{namespace}/node` to browse nodes and save views. Select a node to inspect linked Clients. `/{namespace}/node/clients` manages registrations, credentials, harnesses and ports. The registration API uses `devices` and stores rows in `v2_clients`.
 
@@ -19,7 +19,7 @@ One Client reports to two Servers. The host selects both files with `profiles: [
 
 Each Server manages its own registrations and nodes. Pass the matching `client-id` as `deviceID` when binding. The link lives in `v2_clients.node_id`. If cloud discovery already imported the host, bind that node directly. The local filename can change without affecting the binding. Switching to `profiles: [work]` and restarting disconnects lab while preserving its registration and node.
 
-Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, certificates and renewal. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
+Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, keys and registration. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
 
 ### Start with one host
 
@@ -62,7 +62,7 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | Service | Responsibility | Link |
 | --- | --- | --- |
 | nodeService | Identity, placement, specification, state and ports | `nodes.id` identifies the node. `parent_node_id` identifies its immediate host |
-| [clientService](../clientService/readme.en.md) | Client enrollment, certificates, heartbeats and harnesses | `v2_clients.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
+| [clientService](../clientService/readme.en.md) | Client enrollment, keys, heartbeats and harnesses | `v2_clients.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
 | [ingressService](../ingressService/readme.en.md) | Authorization, addresses and lifetimes for proxy, direct and cloud routes | `node_id + port_id` selects the target. Declared ports require explicit publication |
 
 ## 2. Four tables and their responsibilities

@@ -109,9 +109,9 @@ curl -H "Authorization: Bearer $AGENTUSE_TOKEN" \
 | PUT | `/harnesses/catalog/{id}/selection` | 管理员提交 `version_id`，选择新会话使用的框架版本 |
 | GET | `/harnesses/versions/{version_id}/archive` | 下载指定版本的 ZIP |
 
-创建设备或重置设备的响应包含 `setup_token`（OpenSSH Ed25519 私钥正文）、`setup_server_pin`（Server CA 指纹）及 `setup_command`（复制到目标终端执行的 Shell 命令）。命令用 `curl` 下载 `setup.sh`，通过 Bash 的 `TOKEN` 环境变量将私钥正文交给脚本。脚本会复用或安装 Client 和独立的 `agentuse-proxy`，通过标准输入将私钥交给 `agentuse register`，然后启动后台服务。`setup_command` 含设备私钥，应按私钥处理。这两个操作需要用户认证及相应权限，HTTP 和 HTTPS 均可使用。响应使用 `Cache-Control: no-store`。列表不包含私钥或注册命令。持有当前私钥即可再次导入同一设备，重置会撤销旧私钥和证书。
+创建设备或重置设备的响应包含 `setup_token`（OpenSSH Ed25519 私钥正文）、`setup_server_pin`（Server CA 指纹）及 `setup_command`（复制到目标终端执行的 Shell 命令）。命令用 `curl` 下载 `setup.sh`，通过 Bash 的 `TOKEN` 环境变量将私钥正文交给脚本。脚本会复用或安装 Client 和独立的 `agentuse-proxy`，通过标准输入将私钥交给 `agentuse register`，然后启动后台服务。`setup_command` 含设备私钥，应按私钥处理。这两个操作需要用户认证及相应权限，HTTP 和 HTTPS 均可使用。响应使用 `Cache-Control: no-store`。列表不包含私钥或注册命令。持有当前私钥即可再次导入同一设备，重置会替换登记公钥指纹并递增凭据代次。
 
-Client 通过安全 WS 提交 CSR 和当前连接的签名，领取设备证书。业务 HTTP 使用短期输入或 run 票据。旧 `POST /api/client/register` 和 `GET /api/client/me` 返回 426。设备配置顺序见 [快速开始](../client/cli.md#接入-server)。
+Client 通过安全 WS 提交 Ed25519 公钥和当前连接的签名。Server 验证签名并按公钥指纹查询登记。业务 HTTP 使用短期输入或 run 票据。设备配置顺序见 [快速开始](../client/cli.md#接入-server)。
 
 创建设备时可传 `access`，用于授权读取设备信息和监控数据。编辑者还可修改设备名称。
 

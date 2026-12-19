@@ -163,13 +163,13 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof.WorkspaceEndpoints = false
+	proof.Signature[0] ^= 1
 	var result securews.AuthResult
 	if err = channel.Write(ctx, proof); err != nil {
 		t.Fatal(err)
 	}
 	if err = channel.Read(ctx, &result); err != nil || result.Type != "rejected" {
-		t.Fatal("legacy client accepted for another workspace", err)
+		t.Fatal("invalid signature accepted for another namespace", err)
 	}
 	channel.Close()
 	channel, policy, err = securews.ConnectForEnrollment(ctx, e.ts.URL, device.SetupServerPin, credentials)
@@ -187,9 +187,6 @@ func TestWorkspaceIsolation(t *testing.T) {
 		t.Fatal("scoped enrollment failed", err)
 	}
 	channel.Close()
-	if _, err = credentials.SetCertificate(result.Certificate, time.Now()); err != nil {
-		t.Fatal(err)
-	}
 
 	channel, result, err = securews.Authenticate(ctx, e.ts.URL, credentials)
 	if err != nil || result.WorkspaceID != team.ID {

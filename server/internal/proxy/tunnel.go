@@ -16,6 +16,7 @@ import (
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
@@ -49,13 +50,11 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	cert, device, registration, err := s.authenticate(ctx, channel, policy)
+	peer, device, registration, err := s.authenticate(ctx, channel, policy)
 	if err != nil {
 		return
 	}
 
-	ctx, expiryCancel := context.WithDeadline(ctx, cert.NotAfter)
-	defer expiryCancel()
 	tunnel, err := yamux.Client(channel.Stream(), s.window)
 	if err != nil {
 		return
@@ -65,7 +64,7 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 	d.setTargets(ctx, registration)
 
 	key := device.key
-	old, err := s.publishTunnel(ctx, cert, key, d)
+	old, err := s.publishTunnel(ctx, peer, key, d)
 	if err != nil {
 		d.closeTargets()
 		return
@@ -96,7 +95,7 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 		case <-tunnel.CloseChan():
 			return
 		case <-ticker.C:
-			if _, err := s.service.ClientService.AuthenticateCertificate(ctx, cert); err != nil {
+			if err := s.service.ClientService.CheckPeer(ctx, peer); err != nil {
 				s.logger.Printf("device proxy closed for %s: credential validation failed", key.id)
 				return
 			}
@@ -106,12 +105,12 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 
 // Serialize publication with credential revocation and port changes.
 // A proof accepted before a reset must never publish after DropDevice.
-func (s *Server) publishTunnel(ctx context.Context, cert securews.Peer, key deviceKey, d *deviceTunnel) (*deviceTunnel, error) {
+func (s *Server) publishTunnel(ctx context.Context, peer clientservice.Peer, key deviceKey, d *deviceTunnel) (*deviceTunnel, error) {
 	s.registryMu.Lock()
 	defer s.registryMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
 	defer cancel()
-	if _, err := s.service.ClientService.AuthenticateCertificate(ctx, cert); err != nil {
+	if err := s.service.ClientService.CheckPeer(ctx, peer); err != nil {
 		return nil, err
 	}
 	var ports []agentuse.DevicePort
@@ -140,41 +139,34 @@ type deviceIdentity struct {
 	owner string
 }
 
-func (s *Server) authenticate(ctx context.Context, c *securews.Channel, p securews.Policy) (securews.Peer, deviceIdentity, proxywire.Registration, error) {
+func (s *Server) authenticate(ctx context.Context, c *securews.Channel, p securews.Policy) (clientservice.Peer, deviceIdentity, proxywire.Registration, error) {
 	ctx, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
 	defer cancel()
 	c.Limit = 32 << 10
 	var auth securews.Authentication
 	var reg proxywire.Registration
 	if err := c.Read(ctx, &auth); err != nil {
-		return securews.Peer{}, deviceIdentity{}, reg, err
+		return clientservice.Peer{}, deviceIdentity{}, reg, err
 	}
-	cert, err := securews.VerifyProof(s.service.Security.Identity.CA, p, auth, s.service.Now())
+	device, peer, err := s.service.ClientService.Authenticate(ctx, p, auth)
 	if err != nil {
-		return securews.Peer{}, deviceIdentity{}, reg, err
-	}
-	if c.TLSPeer == nil || !c.TLSPeer.Equal(cert.Certificate) {
-		return securews.Peer{}, deviceIdentity{}, reg, securews.ErrCredential
-	}
-	device, err := s.service.ClientService.AuthenticateCertificate(ctx, cert)
-	if err != nil {
-		_ = c.Write(ctx, securews.AuthResult{Type: "rejected", Error: "invalid or revoked device certificate"})
-		return securews.Peer{}, deviceIdentity{}, reg, err
+		_ = c.Write(ctx, securews.AuthResult{Type: "rejected", Error: "invalid or revoked client key"})
+		return clientservice.Peer{}, deviceIdentity{}, reg, err
 	}
 	err = c.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: device.WorkspaceID, DeviceID: device.ID, UserID: device.UserID})
 	if err != nil {
-		return securews.Peer{}, deviceIdentity{}, reg, err
+		return clientservice.Peer{}, deviceIdentity{}, reg, err
 	}
 	c.Limit = 8 << 10
 	if err = c.Read(ctx, &reg); err != nil {
-		return securews.Peer{}, deviceIdentity{}, reg, err
+		return clientservice.Peer{}, deviceIdentity{}, reg, err
 	}
 	if !validRegistration(reg) {
 		_ = c.Write(ctx, proxywire.Registered{})
-		return securews.Peer{}, deviceIdentity{}, reg, errors.New("invalid proxy forward registration")
+		return clientservice.Peer{}, deviceIdentity{}, reg, errors.New("invalid proxy forward registration")
 	}
 	err = c.Write(ctx, proxywire.Registered{OK: true, Reload: reg.Reload})
-	return cert, deviceIdentity{deviceKey{device.WorkspaceID, device.ID, reg.Managed}, device.UserID}, reg, err
+	return peer, deviceIdentity{deviceKey{device.WorkspaceID, device.ID, reg.Managed}, device.UserID}, reg, err
 }
 
 func validRegistration(reg proxywire.Registration) bool {

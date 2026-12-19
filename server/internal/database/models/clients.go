@@ -17,8 +17,6 @@ type Client struct {
 	ID                   string  `gorm:"size:128;primaryKey"`
 	UserID               string  `gorm:"size:128;not null"`
 	Name                 Text    `gorm:"not null"`
-	KeyHash              *string `gorm:"size:64;uniqueIndex:v2_clients_key"`
-	SetupToken           *string `gorm:"size:64;uniqueIndex:v2_clients_setup_token"`
 	Status               string  `gorm:"size:16;not null;default:pending"`
 	LastSeenAt           *int64
 	CreatedAt            int64 `gorm:"autoCreateTime:false;not null"`

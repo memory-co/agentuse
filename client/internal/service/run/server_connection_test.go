@@ -229,7 +229,7 @@ func connectOutbox(t *testing.T, ctx context.Context, connection *endpointConnec
 		}
 	}))
 	t.Cleanup(server.Close)
-	channel, _, err := securews.Connect(ctx, server.URL, &securews.Credentials{CA: id.CA})
+	channel, _, err := securews.Connect(ctx, server.URL, &securews.Credentials{ServerFingerprint: securews.ServerID(id.CA)})
 	if err != nil {
 		t.Fatal(err)
 	}

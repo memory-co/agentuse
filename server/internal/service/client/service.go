@@ -7,14 +7,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/access"
-	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // Service owns Client registrations, authentication and connections. Peers are explicit contracts.
 type Service struct {
 	Permissions *permission.Service
-	Identity    *securews.Identity
 	DB          *gorm.DB
 	Now         func() time.Time
 	Notifier    interface {

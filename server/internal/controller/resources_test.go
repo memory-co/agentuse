@@ -45,7 +45,7 @@ func TestSkillAssetAndAssignedDeviceDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, _, err = enrollDevice(t, e.st, d.SetupToken, "")
+	d, err = enrollDevice(t, e.st, d.SetupToken, "")
 	key := "dk_retired"
 	if err != nil {
 		t.Fatal(err)

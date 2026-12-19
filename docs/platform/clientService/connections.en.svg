@@ -26,9 +26,9 @@
   <rect x="691" y="172" width="368" height="143" rx="11" fill="#fff" stroke="#9ed5ba"/>
   <text x="709" y="199" class="name green">agentuse Client · one process</text>
   <rect x="708" y="211" width="334" height="39" rx="8" fill="#f1faf5"/>
-  <text x="720" y="236" class="body">profiles/work.yaml · dev_a key and cert</text>
+  <text x="720" y="236" class="body">profiles/work.yaml · dev_a key and pin</text>
   <rect x="708" y="258" width="334" height="39" rx="8" fill="#f1faf5"/>
-  <text x="720" y="283" class="body">profiles/lab.yaml · dev_b key and cert</text>
+  <text x="720" y="283" class="body">profiles/lab.yaml · dev_b key and pin</text>
   <text x="693" y="348" class="name green">Local harnesses · Codex / Claude / Pi</text>
   <text x="693" y="373" class="small">Shared local execution capacity</text>
   <path d="M395 212 C480 212 565 230 686 230" class="flow" marker-end="url(#arrow)" marker-start="url(#arrow)"/>

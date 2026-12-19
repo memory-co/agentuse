@@ -12,18 +12,18 @@ The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go 
 | --- | --- |
 | `agentuse-proxy` | Load the device credentials, establish the data connection, register the local ports selected for this process, and dial them when requested. |
 | AgentUse Server | Authenticate the device, track available forwards, authorize users, and serve HTTP previews. |
-| AgentUse Client and `harnessctl` | Client uses `/api/client/ws` for enrollment, certificate renewal, heartbeats, and execution messages. harnessctl connects to local runtimes. |
+| AgentUse Client and `harnessctl` | Client uses `/api/client/ws` for enrollment, public key authentication, heartbeats, and execution messages. harnessctl connects to local runtimes. |
 
-`agentuse-proxy` connects to **`GET /data`** on Server and upgrades to WebSocket using the dedicated `agentuse-proxy/1` protocol. Tunnel bytes and port registrations use this connection. The reverse proxy forwards `/data` upgrade requests from the existing HTTPS entry point to AgentUse Server.
+`agentuse-proxy` connects to **`GET /data`** on Server and upgrades to WebSocket using the dedicated `agentuse-proxy/2` protocol. Tunnel bytes and port registrations use this connection. The reverse proxy forwards `/data` upgrade requests from the existing HTTPS entry point to AgentUse Server.
 
 | Step | Behavior |
 | --- | --- |
-| Connect | Proxy loads the registered device certificate, private key, and CA. It verifies Server and proves possession of the device key. Server derives the workspace, device, and credential generation from the valid certificate and device record. |
+| Connect | Proxy reads the Server fingerprint and private key from the profile, verifies the Server and signs the challenge. The matching public key registration determines the namespace, Client ID and credential generation. |
 | Register | Proxy sends the names of its configured forwards, such as `web`, in one registration. Server binds those names to the authenticated connection. Proxy keeps the local address mapping, such as `web → 127.0.0.1:3000`. |
 | Access | After authorizing access, Server opens a bidirectional stream for the upstream connection and sends the forward name. Proxy looks up the address, dials it, and reports the outcome in the stream. On success, the stream carries the HTTP request and response bytes. |
 | Disconnect | When Proxy exits or the connection drops, Server removes its forwards and ends its streams. Proxy reconnects with backoff, reloads credentials, and registers again. The caller decides whether it can retry an interrupted request. |
 
-The data connection uses inner TLS 1.3 and reuses the AgentUse device CA, certificate verification, and revocation records. The authentication handshake and signatures bind to the data protocol identifier. An expired, reset, or revoked credential closes the data connection. The registered Client maintains its credentials and Proxy reads them under the same operating-system user. [Device service](../clientService/readme.en.md) · [Device certificate verification](../../../server/internal/service/client/certificates.go) · [Existing authentication handshake](../../../internal/securews/channel.go)
+The tunnel requires inner TLS 1.3. Signatures bind to the proxy protocol, connection and TLS session. Execution proofs cannot authorize tunnels. The Server rechecks the registration before publishing ports and periodically while connected. Key reset or deletion closes the tunnel. See [Client service](../clientService/readme.en.md) and [key authentication](../../../server/internal/service/client/authentication.go).
 
 ### Device page
 

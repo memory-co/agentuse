@@ -49,7 +49,7 @@ func registered(t *testing.T, s *service.Service, u agentuse.User, name string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, _, err = enrollDevice(t, s, d.SetupToken, name); err != nil {
+	if d, err = enrollDevice(t, s, d.SetupToken, name); err != nil {
 		t.Fatal(err)
 	}
 
@@ -91,7 +91,7 @@ func TestOpenFile(t *testing.T) {
 	}
 }
 
-func enrollDevice(t *testing.T, s *service.Service, token, name string) (agentuse.Device, []byte, error) {
+func enrollDevice(t *testing.T, s *service.Service, token, name string) (agentuse.Device, error) {
 	t.Helper()
 	credentials, err := securews.ImportDeviceKey(token)
 	if err != nil {

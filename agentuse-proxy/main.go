@@ -67,6 +67,7 @@ func run(ctx context.Context, args []string) error {
 	fs.StringVar(&defaults.Binding, "binding", "", "expected Client registration for managed ports")
 	fs.IntVar(&defaults.WindowMiB, "stream-window-mib", proxywire.DefaultWindowMiB, "maximum receive window per stream in MiB")
 	fs.IntVar(&defaults.MaxStreams, "max-streams", proxywire.DefaultStreams, "maximum concurrent local connections")
+	showProtocol := fs.Bool("protocol", false, "print the supported proxy protocol")
 	showVersion := fs.Bool("version", false, "print the binary version")
 	defaults.Forwards = make(forwards)
 	fs.Var(defaults.Forwards, "forward", "NAME=PORT or NAME=LOOPBACK:PORT (repeatable)")
@@ -75,6 +76,10 @@ func run(ctx context.Context, args []string) error {
 	}
 	if fs.NArg() != 0 {
 		return errors.New("unexpected positional arguments; use --help for usage")
+	}
+	if *showProtocol {
+		fmt.Println(proxywire.Protocol)
+		return nil
 	}
 	if *showVersion {
 		fmt.Println(version.Version)

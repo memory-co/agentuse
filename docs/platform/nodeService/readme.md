@@ -4,7 +4,7 @@
 
 **Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
-[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)继续验证设备证书，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)验证 Client 公钥签名，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
 
 从 `/{namespace}/node` 浏览节点、筛选并保存视图。选中节点可查看和绑定 Client。在 `/{namespace}/node/clients` 管理登记、凭据、执行器和端口。节点可以没有 Client，登记资源沿用 API 名 `devices`，登记表为 `v2_clients`。
 
@@ -19,7 +19,7 @@
 
 每个 Server 只管理自己的登记和节点。绑定时，把该 Server 的 `client-id` 作为 `deviceID` 提交，关联保存在 `v2_clients.node_id`。云清单已导入主机时直接绑定已有节点。Profile 名仅供本机选择连接，改名不改变绑定。将 `profiles` 改为 `[work]` 并重启后，lab 的连接下线，登记和节点仍保留。
 
-两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、证书和续签流程见[客户端服务](../clientService/readme.md)。下文的 `node.cloudProfiles` 由 Server 用于访问云厂商 API，与本机 Client 的 Profile 分开配置。
+两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、密钥和注册流程见[客户端服务](../clientService/readme.md)。下文的 `node.cloudProfiles` 由 Server 用于访问云厂商 API，与本机 Client 的 Profile 分开配置。
 
 ### 先跑通一台主机
 
@@ -62,7 +62,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | 服务 | 负责什么 | 如何关联 |
 | --- | --- | --- |
 | nodeService | 管理节点身份、承载关系、规格、状态与端口 | `nodes.id` 标识节点，`parent_node_id` 指向直接宿主 |
-| [clientService](../clientService/readme.md) | 管理 Client 登记、证书、心跳和执行框架 | `v2_clients.node_id` 可空。一个节点可有多条独立登记，重置其中一条不影响其余登记 |
+| [clientService](../clientService/readme.md) | 管理 Client 登记、密钥认证、心跳和执行框架 | `v2_clients.node_id` 可空。一个节点可有多条独立登记，重置其中一条不影响其余登记 |
 | [ingressService](../ingressService/readme.md) | 管理代理、直连和云入口的授权、地址及期限 | `node_id + port_id` 指向目标。声明端口后仍需显式创建入口 |
 
 ## 2. 四张表如何分工

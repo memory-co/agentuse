@@ -31,11 +31,10 @@ var ErrCredential = errors.New("device authentication rejected; register this en
 const MaxMessage = 8 << 20
 
 type Channel struct {
-	Limit   uint32
-	WS      *websocket.Conn
-	stream  net.Conn
-	mu      sync.Mutex
-	TLSPeer *x509.Certificate
+	Limit  uint32
+	WS     *websocket.Conn
+	stream net.Conn
+	mu     sync.Mutex
 }
 
 func (c *Channel) Read(ctx context.Context, v any) error {
@@ -118,11 +117,11 @@ type Endpoint struct {
 var executionEndpoint = Endpoint{Path: protocol.WSPath, Protocol: protocol.ExecutionProtocol}
 
 type Challenge struct {
-	GetCA  bool   `json:"get_ca,omitempty"`
 	Server string `json:"server"`
 	Nonce  string `json:"nonce"`
 }
 type Policy struct {
+	binding     []byte // RFC 9266 tls-exporter, computed locally after the handshake
 	Server      string `json:"server"`
 	ClientNonce string `json:"client_nonce"`
 	ServerNonce string `json:"server_nonce"`
@@ -132,18 +131,16 @@ type Policy struct {
 	Encryption  bool   `json:"encryption"`
 }
 type SignedPolicy struct {
-	CA          []byte `json:"ca,omitempty"`
+	CA          []byte `json:"ca"`
 	Policy      Policy `json:"policy"`
 	Certificate []byte `json:"certificate"`
 	Signature   []byte `json:"signature"`
 }
 type Authentication struct {
-	WorkspaceEndpoints bool   `json:"workspace_endpoints,omitempty"`
-	Type               string `json:"type"`
-	Certificate        []byte `json:"certificate,omitempty"`
-	Signature          []byte `json:"signature,omitempty"`
-	CSR                []byte `json:"csr,omitempty"`
-	Hostname           string `json:"hostname,omitempty"`
+	Type      string            `json:"type"`
+	PublicKey ed25519.PublicKey `json:"public_key"`
+	Signature []byte            `json:"signature"`
+	Hostname  string            `json:"hostname,omitempty"`
 }
 type AuthResult struct {
 	ManagedHarnesses bool   `json:"managed_harnesses,omitempty"`
@@ -154,7 +151,6 @@ type AuthResult struct {
 	DeviceID         string `json:"device_id,omitempty"`
 	Name             string `json:"name,omitempty"`
 	UserID           string `json:"user_id,omitempty"`
-	Certificate      []byte `json:"certificate,omitempty"`
 	Error            string `json:"error,omitempty"`
 }
 
@@ -201,10 +197,7 @@ func AcceptEndpoint(ctx context.Context, ws *websocket.Conn, id *Identity, endpo
 	if err != nil {
 		return nil, p, err
 	}
-	announcement := SignedPolicy{Policy: p, Certificate: id.Certificate, Signature: signature}
-	if challenge.GetCA {
-		announcement.CA = id.CA
-	}
+	announcement := SignedPolicy{CA: id.CA, Policy: p, Certificate: id.Certificate, Signature: signature}
 	if err = wsjson.Write(handshake, ws, announcement); err != nil {
 		return nil, p, err
 	}
@@ -213,44 +206,32 @@ func AcceptEndpoint(ctx context.Context, ws *websocket.Conn, id *Identity, endpo
 	if err = stream.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		return nil, p, err
 	}
-	var tlsPeer *x509.Certificate
+
 	if encryption {
 		cert, e := tls.X509KeyPair(id.Certificate, id.PrivateKey)
 		if e != nil {
 			return nil, p, e
 		}
-		roots, e := Roots(id.CA)
-		if e != nil {
-			return nil, p, e
-		}
-		secure := tls.Server(stream, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, ClientCAs: roots, ClientAuth: tls.VerifyClientCertIfGiven, NextProtos: []string{endpoint.Protocol}})
+		secure := tls.Server(stream, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}, NextProtos: []string{endpoint.Protocol}})
 		if e = secure.HandshakeContext(handshake); e != nil {
 			return nil, p, e
 		}
-		if peers := secure.ConnectionState().PeerCertificates; len(peers) > 0 {
-			tlsPeer = peers[0]
+		if err = p.bindTLS(secure); err != nil {
+			return nil, p, err
 		}
 		stream = secure
 	}
 	if err = stream.SetDeadline(time.Time{}); err != nil {
 		return nil, p, err
 	}
-	return &Channel{WS: ws, stream: stream, TLSPeer: tlsPeer}, p, nil
+	return &Channel{WS: ws, stream: stream}, p, nil
 }
 
-func VerifyProof(ca []byte, p Policy, auth Authentication, now time.Time) (Peer, error) {
-	if auth.Type != "authenticate" {
-		return Peer{}, fmt.Errorf("device authentication required")
-	}
-	peer, err := VerifyDevice(ca, auth.Certificate, now)
-	if err != nil {
-		return Peer{}, err
-	}
-	key, ok := peer.Certificate.PublicKey.(ed25519.PublicKey)
-	if !ok || !ed25519.Verify(key, signedBytes("agentuse-device-proof/v1", p), auth.Signature) {
-		return Peer{}, fmt.Errorf("invalid device possession proof")
-	}
-	return peer, nil
+func (p *Policy) bindTLS(conn *tls.Conn) error {
+	state := conn.ConnectionState()
+	binding, err := state.ExportKeyingMaterial("EXPORTER-Channel-Binding", nil, 32)
+	p.binding = binding
+	return err
 }
 
 // Connect establishes only the trusted channel. Enrollment and normal device
@@ -273,17 +254,21 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 	if credentials == nil {
 		return nil, Policy{}, fmt.Errorf("device trust is missing; register again")
 	}
-	if enrollment {
-		if pin == "" && !strings.HasPrefix(server, "https://") {
-			return nil, Policy{}, fmt.Errorf("HTTP registration requires the trusted Server fingerprint (--server-pin)")
+	if !enrollment {
+		pin = credentials.ServerFingerprint
+		if pin == "" {
+			return nil, Policy{}, ErrCredential
 		}
-		if pin != "" {
-			decoded, err := hex.DecodeString(pin)
-			if err != nil || len(decoded) != 32 {
-				return nil, Policy{}, fmt.Errorf("invalid Server fingerprint")
-			}
-			pin = strings.ToLower(pin)
+	}
+	if pin == "" && !strings.HasPrefix(server, "https://") {
+		return nil, Policy{}, fmt.Errorf("HTTP registration requires the trusted Server fingerprint (--server-pin)")
+	}
+	if pin != "" {
+		decoded, err := hex.DecodeString(pin)
+		if err != nil || len(decoded) != 32 {
+			return nil, Policy{}, fmt.Errorf("invalid Server fingerprint")
 		}
+		pin = strings.ToLower(pin)
 	}
 
 	address := strings.Replace(strings.Replace(strings.TrimRight(server, "/"), "https://", "wss://", 1), "http://", "ws://", 1) + endpoint.Path
@@ -319,7 +304,7 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 	handshake, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	ws.SetReadLimit(32 << 10)
-	challenge := Challenge{GetCA: enrollment, Server: strings.TrimRight(server, "/"), Nonce: randomNonce()}
+	challenge := Challenge{Server: strings.TrimRight(server, "/"), Nonce: randomNonce()}
 	if err = wsjson.Write(handshake, ws, challenge); err != nil {
 		return nil, Policy{}, err
 	}
@@ -331,12 +316,9 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 	if p.Server != challenge.Server || p.ClientNonce != challenge.Nonce || !validNonce(p.ServerNonce) || !validNonce(p.Connection) || p.Protocol != endpoint.Protocol || (endpoint.RequireEncryption && !p.Encryption) {
 		return nil, p, fmt.Errorf("invalid Server policy binding")
 	}
-	ca := credentials.CA
-	if enrollment {
-		ca = announcement.CA
-		if len(ca) == 0 || (pin != "" && ServerID(ca) != pin) {
-			return nil, p, fmt.Errorf("Server CA does not match the trusted fingerprint")
-		}
+	ca := announcement.CA
+	if len(ca) == 0 || (pin != "" && ServerID(ca) != pin) {
+		return nil, p, fmt.Errorf("Server CA does not match the trusted fingerprint")
 	}
 	if p.ServerID != ServerID(ca) {
 		return nil, p, fmt.Errorf("invalid Server policy identity")
@@ -367,15 +349,11 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 	}
 	if p.Encryption {
 		cfg := &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: roots, ServerName: "agentuse", NextProtos: []string{endpoint.Protocol}}
-		if len(credentials.Certificate) > 0 {
-			pair, e := tls.X509KeyPair(credentials.Certificate, credentials.PrivateKey)
-			if e != nil {
-				return nil, p, e
-			}
-			cfg.Certificates = []tls.Certificate{pair}
-		}
 		secure := tls.Client(stream, cfg)
 		if err = secure.HandshakeContext(handshake); err != nil {
+			return nil, p, err
+		}
+		if err = p.bindTLS(secure); err != nil {
 			return nil, p, err
 		}
 		stream = secure
@@ -384,7 +362,7 @@ func connect(ctx context.Context, server string, credentials *Credentials, clien
 		return nil, p, err
 	}
 	if enrollment {
-		credentials.CA = ca
+		credentials.ServerFingerprint = p.ServerID
 	}
 	ok = true
 	return &Channel{WS: ws, stream: stream}, p, nil
@@ -407,15 +385,11 @@ func AuthenticateEndpoint(ctx context.Context, server string, credentials *Crede
 	}()
 	authCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	key, err := privateKey(credentials.PrivateKey)
+	proof, err := credentials.Proof(p)
 	if err != nil {
 		return nil, AuthResult{}, err
 	}
-	sig, err := key.Sign(rand.Reader, signedBytes("agentuse-device-proof/v1", p), crypto.Hash(0))
-	if err != nil {
-		return nil, AuthResult{}, err
-	}
-	if err = c.Write(authCtx, Authentication{Type: "authenticate", WorkspaceEndpoints: true, Certificate: credentials.Certificate, Signature: sig}); err != nil {
+	if err = c.Write(authCtx, proof); err != nil {
 		return nil, AuthResult{}, err
 	}
 	var result AuthResult

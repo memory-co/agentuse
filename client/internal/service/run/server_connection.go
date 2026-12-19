@@ -21,7 +21,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/client/internal/fileutil"
-	"github.com/memory-co/agentuse/client/internal/service/endpoint"
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/session"
 	"github.com/memory-co/agentuse/internal/adapterarchive"
@@ -150,9 +149,6 @@ func (d *endpointConnection) heartbeat() protocol.Message {
 	return m
 }
 func (d *endpointConnection) session(ctx context.Context) error {
-	if _, e := securews.VerifyDevice(d.cfg.Credentials.CA, d.cfg.Credentials.Certificate, time.Now()); e != nil {
-		return errEndpointCredential
-	}
 	channel, result, err := securews.Authenticate(ctx, d.cfg.Server, d.cfg.Credentials)
 	if errors.Is(err, securews.ErrProtocol) {
 		return errEndpointProtocol
@@ -170,37 +166,6 @@ func (d *endpointConnection) session(ctx context.Context) error {
 	conn := channel.WS
 	d.processEvents = result.ProcessEvents
 	d.voiceHistory = result.VoiceHistory
-	peer, e := securews.VerifyDevice(d.cfg.Credentials.CA, d.cfg.Credentials.Certificate, time.Now())
-	if e != nil {
-		return errEndpointCredential
-	}
-	if time.Until(peer.NotAfter) < 30*24*time.Hour {
-		csr, e := d.cfg.Credentials.CSR()
-		if e != nil {
-			return e
-		}
-		renewCtx, stop := context.WithTimeout(ctx, 15*time.Second)
-		defer stop()
-		if e = channel.Write(renewCtx, protocol.Message{Type: protocol.TypeCredential, Operation: "renew", ID: "renew:" + uuid.NewString(), CSR: csr}); e != nil {
-			return e
-		}
-		var response protocol.Message
-		if e = channel.Read(renewCtx, &response); e != nil {
-			return e
-		}
-		if response.Type != protocol.TypeCredential || response.Status != protocol.AckOK {
-			return errEndpointCredential
-		}
-		renewed := *d.cfg.Credentials
-		if _, e = renewed.SetCertificate(response.Certificate, time.Now()); e != nil {
-			return e
-		}
-		if e = (endpoint.Service{Path: d.cfg.ConfigPath}).Renew(d.cfg.EndpointID, d.cfg.Credentials, &renewed); e != nil {
-			return e
-		}
-		d.cfg.Credentials = &renewed
-		return errors.New("device certificate renewed; reconnecting")
-	}
 	builtins, err := d.cfg.Harness.Builtins()
 	if err != nil {
 		return err
@@ -274,10 +239,6 @@ func (d *endpointConnection) session(ctx context.Context) error {
 			case <-runCtx.Done():
 				return
 			case <-tick.C:
-				if time.Until(peer.NotAfter) < 30*24*time.Hour {
-					conn.CloseNow()
-					return
-				}
 				d.mu.Lock()
 				for key, a := range d.tickets {
 					if a.BindBefore > 0 && time.Now().Unix() >= a.BindBefore {

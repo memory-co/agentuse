@@ -172,6 +172,16 @@ func testSetup(t *testing.T, gh *fakeGitHub, srv *e2eutil.Server) {
 			return err == nil && len(ds) == 1 && ds[0].ID == d.ID && ds[0].Status == "online"
 		})
 	}
+	// Older binaries accepted profiles but still required a Client certificate.
+	binDir := filepath.Join(device, ".agentuse", "bin")
+	if err := os.MkdirAll(binDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"agentuse", "agentuse-proxy"} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte("#!/bin/sh\necho '-profile -workspace'\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	runSetup(dv, true)
 	if st, err := os.Stat(filepath.Join(device, ".agentuse", "bin", "agentuse-proxy")); err != nil || st.Mode().Perm()&0111 == 0 {
 		t.Fatal("Proxy not installed", err)

@@ -58,15 +58,10 @@ func New(t testing.TB) *Server {
 				_ = c.Write(ctx, securews.AuthResult{Type: "rejected", Error: "invalid installation code"})
 				return
 			}
-			raw, e := id.Issue(a.CSR, "dm_test", 1, time.Now())
-			if e != nil {
-				t.Error(e)
-				return
-			}
-			_ = c.Write(ctx, securews.AuthResult{Type: "enrolled", DeviceID: "dm_test", Name: "laptop", UserID: "alice", Certificate: raw})
+			_ = c.Write(ctx, securews.AuthResult{Type: "enrolled", DeviceID: "dm_test", Name: "laptop", UserID: "alice"})
 			return
 		}
-		if _, e = securews.VerifyProof(id.CA, p, a, time.Now()); e != nil || s.Revoked.Load() {
+		if got, e := securews.VerifyProof(p, a); e != nil || got != hash || s.Revoked.Load() {
 			_ = c.Write(ctx, securews.AuthResult{Type: "rejected", Error: "revoked"})
 			return
 		}

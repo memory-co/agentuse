@@ -28,7 +28,7 @@ API 只返回當前進程加載的一份配置，不返回 active_work_root、re
 - sessionService 決定 conversation、workspace 和 session 的佈局，settingService 不保存目錄映射。
 - runService 使用固定的 quota 觸發檢查，不自行修改容量設置。
 - harnessService 使用啓動時固定的包，原生控制通道不依賴頁面監聽端口。
-- endpoint 列表與憑據保存在 endpoints.yaml，不混進本機設置。
+- endpoint 列表與憑據保存在 profiles/*.yaml，不混進本機設置。
 
 同一 conversation 的 Codex、Claude 和自定義 harness 共用 workspace。更換 work_root 前先停止 client，需要保留狀態時完整遷移目錄，再按新配置啓動。Client 不掃描舊根目錄，不自動搬遷，也不維護 active/present/missing 目錄綁定表。
 

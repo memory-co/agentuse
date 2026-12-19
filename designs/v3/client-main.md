@@ -2,7 +2,7 @@
 
 Server/client WebSocket 報文、字段和恢復規則見 [protocol.md](protocol.md)。
 
-默认开启且可关闭的 Client–Server WS 内层加密、设备证书和每个 run 的访问令牌，见[安全通道与执行期授权](client-server-security.md)；已实现，不涉及浏览器连接。
+默认开启且可关闭的 Client–Server WS 内层加密、Ed25519 公钥认证和每个 run 的访问令牌，见[安全通道与执行期授权](client-server-security.md)；已实现，不涉及浏览器连接。
 
 Client 從輸入來源接收文本，選擇本機 session，調用 harnessctl，並讀取該 session 的 events.jsonl。執行身份只有適配器公佈的 run_id；client 不預分配 run_id，也沒有執行 attempt。Server 的業務編排和調度設計不在本文擴展。
 
@@ -10,7 +10,7 @@ Client 從輸入來源接收文本，選擇本機 session，調用 harnessctl，
 
 | Service | 職責 | 文件來源 |
 |---|---|---|
-| endpointService | 提供輸入來源及其身份；內置 local | endpoints.yaml 的啓動快照 |
+| endpointService | 提供輸入來源及其身份；內置 local | profiles/*.yaml 的啓動快照 |
 | settingService | 本機監聽、工作根目錄和 quota | setting.yaml 的啓動快照 |
 | sessionService | session 選擇、佔用、共同工作目錄和回收 | conversation 下的 session.yaml |
 | runService | 接收輸入、驅動 session、登記實際 run、查詢、控制和執行上下文工具 | runs/<run_id>.jsonl 引用及 events.jsonl |
@@ -40,7 +40,7 @@ client/internal/
   controller/             本機 API；分別注入 session / run 的只讀查詢接口
   fileutil/               通用路徑、原子寫入、YAML 和文件鎖
   service/
-    endpoint/             endpoints.yaml、endpoint 身份推導和註冊
+    endpoint/             profiles/*.yaml、endpoint 身份推導和註冊
     setting/              setting.yaml 的配置校驗與啓動快照
     session/              conversation/session 元數據、目錄、佔用和 quota
     run/                  原生 run 引用、事件查詢、計量、執行和中心事件傳輸
@@ -70,7 +70,7 @@ local 和遠端採用同一個 harnessService、公共事件格式、run 引用�
 ```text
 ~/.agentuse/
   setting.yaml
-  endpoints.yaml
+  profiles/*.yaml
   harness/<name>/<revision>/...
   ui.token
   ui.addr
@@ -133,7 +133,7 @@ runs 文件名必須來自 accepted.run_id。文件內 reference 記錄 session�
 
 ## Server 事件傳輸
 
-Server 與 client 使用 agentuse-client/3。Server 直接下發 message 和目標 Agent，client 用同一 harnessctl 執行路徑處理；accepted 回報實際 run UUID，五種公共事件原樣上傳。Server 準備來源 conversation 的消息上下文，Client 對主、子對話使用同一執行鏈路，不推斷 Work 角色。
+Server 與 client 使用 agentuse-client/4。Server 直接下發 message 和目標 Agent，client 用同一 harnessctl 執行路徑處理；accepted 回報實際 run UUID，五種公共事件原樣上傳。Server 準備來源 conversation 的消息上下文，Client 對主、子對話使用同一執行鏈路，不推斷 Work 角色。
 
 完整消息收據及版本資源緩存在 conversation/.server/，源 ACK 遊標和控制收據在 sessions/<session_id>/.server/；endpoint/.server/messages 保留不隨 quota 回收的精簡提交收據。執行事實仍只在 events.jsonl，不再有舊版 run/attempt、租約或結果彙總層。詳見 client-run.md。
 

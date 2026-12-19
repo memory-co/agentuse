@@ -172,7 +172,7 @@ func (s Service) save(v Profile) (Profile, error) {
 		return Profile{}, err
 	}
 	v.ServerURL = u
-	if v.DeviceID == "" || v.Auth.CA == "" || v.Auth.Certificate == "" || v.Auth.PrivateKey == "" {
+	if v.DeviceID == "" || v.Auth.Fingerprint == "" || v.Auth.PrivateKey == "" {
 		return Profile{}, fmt.Errorf("device identity required")
 	}
 	err = s.update(func(items []Profile) error {

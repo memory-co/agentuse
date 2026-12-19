@@ -10,9 +10,9 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 )
 
-var ErrUnauthorized = errors.New("device certificate is unavailable or expired; register this endpoint again")
+var ErrUnauthorized = errors.New("client key is unavailable or revoked; register this endpoint again")
 
-// CheckKey validates the certificate without publishing a heartbeat or replacing
+// CheckKey validates the registered key without publishing a heartbeat or replacing
 // a running device connection.
 func CheckKey(ctx context.Context, cfg Profile) (protocol.MeResponse, error) {
 	credentials, err := cfg.Credentials()

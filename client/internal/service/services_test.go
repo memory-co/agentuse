@@ -61,14 +61,14 @@ func saveExecutionConfig(path string, c run.Config) error {
 	if c.Server == "" {
 		return nil
 	}
-	return (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: c.Server, DeviceID: c.DeviceID, Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "fake"}})
+	return (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: c.Server, DeviceID: c.DeviceID, Auth: endpoint.Material{Fingerprint: "test", PrivateKey: "fake"}})
 }
 
 func TestUnknownServerNeverFallsBackToAnotherEndpointsKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	path := filepath.Join(home, ".agentuse", "profiles")
-	if e := (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: "https://one.example", DeviceID: "d1", Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "key1"}}); e != nil {
+	if e := (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: "https://one.example", DeviceID: "d1", Auth: endpoint.Material{Fingerprint: "test", PrivateKey: "key1"}}); e != nil {
 		t.Fatal(e)
 	}
 	t.Setenv("AGENTUSE_SERVER", "https://other.example")
@@ -112,7 +112,7 @@ func TestRunningClientUsesStartupConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer := endpoint.Service{Path: path}
-	if err = writer.Save(endpoint.Profile{Name: "new", ServerURL: "https://new.example", DeviceID: "device", Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "key"}}); err != nil {
+	if err = writer.Save(endpoint.Profile{Name: "new", ServerURL: "https://new.example", DeviceID: "device", Auth: endpoint.Material{Fingerprint: "test", PrivateKey: "key"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err = harness.SaveCommandAdapters(adapterRoot, map[string]harness.HarnessConfig{"custom": {Command: "/bin/false"}, "added": {Command: "/bin/true"}}); err != nil {

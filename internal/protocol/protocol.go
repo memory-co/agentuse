@@ -12,13 +12,10 @@ import (
 )
 
 const (
-	RegisterPath               = "/api/client/register"
 	WSPath                     = "/api/client/ws"
-	MePath                     = "/api/client/me"
 	ProtocolHeader             = "AgentUse-Protocol"
-	ExecutionProtocol          = "agentuse-client/3"
+	ExecutionProtocol          = "agentuse-client/4"
 	TypeAccess                 = "access"
-	TypeCredential             = "credential"
 	TypeHeartbeat              = "heartbeat"
 	TypeNode                   = "node"
 	TypeNodeResult             = "node_result"
@@ -72,8 +69,6 @@ type Message struct {
 	HarnessPackages  []HarnessPackage             `json:"harness_packages,omitempty"`
 	HarnessVersionID string                       `json:"harness_version_id,omitempty"`
 	HarnessArchive   []byte                       `json:"harness_archive,omitempty"`
-	CSR              []byte                       `json:"csr,omitempty"`
-	Certificate      []byte                       `json:"certificate,omitempty"`
 	Access           *Access                      `json:"access,omitempty"`
 	RunID            string                       `json:"run_id,omitempty"`
 	Operation        string                       `json:"op,omitempty"`
@@ -149,10 +144,6 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	case TypeNode, TypeNodeResult:
 		if !strings.HasPrefix(m.ID, "n:") || len(m.ID) > 64 || len(m.NodePayload) > 256<<10 || len(m.Error) > 1024 {
 			return fmt.Errorf("invalid node message")
-		}
-	case TypeCredential:
-		if m.Operation != "renew" {
-			return fmt.Errorf("unsupported credential operation")
 		}
 	case TypeAccess:
 		if m.RunID == "" {

@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-[节点服务](../nodeService/readme.md)管理计算资源、承载关系和节点绑定。客户端服务管理每个 namespace 中的 Client 登记、证书、控制连接、心跳和执行框架上报。Server 通过 [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) 将一条登记关联到节点。协议里的 `deviceID` 对应这条登记的 ID。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
+[节点服务](../nodeService/readme.md)管理计算资源、承载关系和节点绑定。客户端服务管理每个 namespace 中的 Client 登记、密钥认证、控制连接、心跳和执行框架上报。Server 通过 [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) 将一条登记关联到节点。协议里的 `deviceID` 对应这条登记的 ID。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
 
 ## 一个进程，多个 Profile
 
@@ -37,7 +37,7 @@
 | --- | --- |
 | `bin/`、`harness/` | 安装脚本默认将 Client 和代理放在 `bin/`。内置适配器随 Client 发布，`harness/` 用于本机适配器包 |
 | `setting.yaml` | 本机配置。启动时选择连接，配置托管端口、本机页面和执行目录 |
-| `profiles/*.yaml` | 一份文件一条登记。注册与续签写入，Client 和代理读取。文件名去掉 `.yaml` 即为本机名称 |
+| `profiles/*.yaml` | 一份文件一条登记。注册时写入，Client 和代理读取。文件名去掉 `.yaml` 即为本机名称 |
 | `workspace/` | 执行根目录。`local/` 用于本地调试，远端会话按连接标识和对话 ID 分开。对话下的 `workspace/` 保存工作文件，`sessions/` 保存执行记录 |
 | `ui.addr`、`ui.token` | 本机页面地址和登录令牌，`agentuse ui` 读取。令牌仅供本机页面登录 |
 
@@ -45,33 +45,26 @@
 
 ### 从登记到一份完整的 Profile
 
-在目标 Server 的「节点 → Client 管理」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置 CA 时，还要提供管理页给出的 `--server-pin`。
+在目标 Server 的「节点 → Client 管理」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
 
 ```yaml
 server: https://work.example.com
 namespace: default
 ```
 
-注册时，Client 校验 Server 身份、证明持有私钥，再核对 Server 返回的 Client ID、证书和 namespace。成功后，原文件会被原子替换为下面的结构。示例用占位符代替真实凭据。
+注册时，Client 核验 Server 身份，再提交公钥和本次握手的签名。Server 按公钥指纹找到已授权的登记，返回 Client ID 和 namespace。校验通过后，Client 原子写入以下五个字段。
 
 ```yaml
 server: https://work.example.com
 namespace: default
 client-id: dev_0123456789abcdef
-certificate-authority-data: <base64-ca-pem>
-client-certificate-data: <base64-client-cert-pem>
+server-fingerprint: <sha256-hex>
 client-key-data: <base64-client-private-key-pem>
 ```
 
-注册命令里的 `TOKEN` 是 Server 在新增或重置登记时生成的 Ed25519 私钥，采用 OpenSSH 私钥正文格式。Server 在登记表中保存公钥指纹。**只需运行注册命令，三段凭据由 Client 自动填写。** 完整的 [Profile](../../../internal/clientprofile/profile.go) 使用六个顶层字段。`namespace` 省略时默认为 `default`。
+注册命令中的 `TOKEN` 是 Server 创建或重置登记时生成的 Ed25519 私钥正文，采用 OpenSSH 格式。`agentuse register` [导入私钥](../../../internal/securews/device_key.go)并转换为 PKCS#8 PEM，Base64 编码后写入 `client-key-data`。整个过程只需执行一次注册命令。
 
-| 写入字段 | 来源 |
-| --- | --- |
-| `certificate-authority-data` | [注册握手](../../../internal/securews/channel.go)返回的 AgentUse 通道 CA 公共证书。`SERVER_PIN` 是校验这份证书的 SHA-256 指纹。HTTPS 可通过受信任的 TLS 连接建立初始信任 |
-| `client-certificate-data` | Client 发送证书签名请求（CSR）和签名，Server 核验登记的公钥指纹后[签发 Client 证书](../../../server/internal/service/client/certificates.go)，随 Client ID 和 namespace 返回 |
-| `client-key-data` | Client [导入注册私钥](../../../internal/securews/device_key.go)，把同一把密钥转换成 PKCS#8 PEM。注册请求只发送 CSR 和签名等信息，私钥留在本机 |
-
-三个字段均为 PEM 内容的 Base64 编码。`TOKEN` 采用另一种封装格式，不能直接复制到 `client-key-data`。请像保护私钥一样保护整条注册命令。
+`server-fingerprint` 保存 AgentUse 通道 CA 的 SHA-256 十六进制指纹。首次信任来自注册命令的 `SERVER_PIN` 或已验证的 HTTPS 连接。[Profile](../../../internal/clientprofile/profile.go) 里只有私钥使用 Base64，指纹可以公开。仅有 Server 地址和 namespace 无法注册。
 
 **拿到完整文件就能使用对应 Client 身份。** Base64 仅用于编码。Unix 文件权限为 `0600`，Windows 使用当前用户专属 ACL。请避免将文件写入日志、代码库或对话附件。若文件泄漏，在对应 Server 重置这条登记，重新注册并重启 Client。
 
@@ -86,16 +79,16 @@ disable_device_ports: [lab]
 
 - **启动。** 省略 `profiles` 时连接所有已登记项，`profiles: [work]` 只连接 work，`profiles: []` 保留本地调试。Client 会校验目录中的全部 `*.yaml`，同一个规范化地址和 namespace 只能出现一次。只有地址、尚未完成登记的文件不会发起连接。
 - **查看与改名。** `agentuse profile list` 显示本机选择，`agentuse status --profile work` 检查凭据。`agentuse profile rename work office` 同步修改两个列表中的名称。执行目录的连接标识取决于 Server 地址和 namespace，改名保留原会话。手动更改文件或改名后重启 Client 生效。
-- **续签。** Client 证书有效期为 90 天。剩余不足 30 天时，在线连接会重连，在认证后使用原密钥申请新证书。[续签写回](../../../client/internal/service/endpoint/register.go)在目录锁下按连接标识重新查找文件，核对旧凭据后才替换，并用新证书重连。这样改名后仍能续签，旧连接也无法覆盖重新登记的密钥或恢复已删除的文件。
-- **升级。** 新版只读取扁平格式。先把旧文件安全备份到扫描目录以外。若已有有效的内嵌凭据，将 `cluster` 和 `user` 下的字段移到顶层，再删除这两个分组即可。字段值保持不变，无需重新签发证书。若缺少凭据或证书已失效，请移走旧 YAML，再按[注册说明](../../client/cli.md)重新登记。
+- **重连。** 每次连接都重新核验 Server 指纹并签名。Client 私钥没有固定过期时间。重置登记会使原密钥和原凭据代次下的授权失效。
+- **升级。** Server、Client 和代理需一起升级。将旧证书格式的 YAML 安全移出 `profiles/` 后，用有效的原注册命令重新登记。若已遗失命令，在管理页重置密钥。
 
 ## 1. 从登记到执行
 
 [![同一个 Client 用 work.yaml 和 lab.yaml 分别连接两个 Server，共享本机执行容量。](./connections.svg)](./connections.svg)
 
 1. **登记。** 用户在目标工作区创建设备。Server 保存工作区、所有者和公钥指纹，在创建或重置时返回含 Ed25519 私钥的注册命令。设备列表不返回私钥。
-2. **连接。** Client 导入私钥，主动连接 `/api/client/ws`，证明持有私钥并取得设备证书。Server 从设备身份确定工作区。认证后，Client 上报版本、能力和本机检测到的 Harness，并用心跳报告执行容量。
-3. **执行。** 会话消息固定目标 Agent 的版本、设备和 Harness。Server 通过对应设备的连接投递，Client 调用本机 Harness 并上报事件和结果。设备证书用于连接身份，读取执行上下文、附件等业务数据使用限于本次输入或 Run 的短期票据。[消息如何派发与记录 Run](../runService/readme.md)
+2. **连接。** Client 导入私钥，主动连接 `/api/client/ws`，签名证明持有私钥。Server 从设备身份确定工作区。认证后，Client 上报版本、能力和本机检测到的 Harness，并用心跳报告执行容量。
+3. **执行。** 会话消息固定目标 Agent 的版本、设备和 Harness。Server 通过对应设备的连接投递，Client 调用本机 Harness 并上报事件和结果。公钥认证用于确认连接身份，读取执行上下文、附件等业务数据使用限于本次输入或 Run 的短期票据。[消息如何派发与记录 Run](../runService/readme.md)
 
 ## 2. 设备信息与执行器使用范围
 
@@ -174,7 +167,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 **Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 已检测到且有权使用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。管理员选用版本后，设备通过下次心跳响应接收选择，离线设备重连时同步。缺包时才建立下载连接。 [执行框架服务](../harnessService/readme.md)
 
-**重置和删除**都会撤销旧证书并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
+**重置和删除**都会撤销旧密钥并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
 
 **端口。** 设备登记人可以在设备页配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
 
@@ -182,13 +175,13 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 ## 3. 服务端身份与设备凭据
 
-**设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
+**Client 如何验证 Server。** [配置服务](../settingService/readme.md)在 `v2_settings` 的 `server.security` 保存 Server CA、通道身份和签名密钥。Client 在[握手](../../../internal/securews/channel.go)中核对固定指纹，验证通道证书和 Server 签名。Server 仍会续签自己的通道证书，沿用原 CA 时指纹不变。
 
-配置服务在 `v2_settings` 的 `server.security` 中保存实例共用的设备 CA、通道身份和签名密钥。客户端服务在 `v2_device_certificates` 中按登记身份管理证书签发和吊销。 [配置服务](../settingService/readme.md)
+**Server 如何验证 Client。** Client 用 Ed25519 私钥对本次挑战签名。签名绑定双方随机数、连接 ID、Server 身份、协议和加密策略。启用内层 TLS 1.3 时还绑定该 TLS 会话。注册与常规认证使用不同的签名用途。Server [验证签名并核对登记](../../../server/internal/service/client/authentication.go)，从 `v2_clients` 读取 namespace、所有者和凭据代次。未登记或已重置的密钥不能通过认证。
 
-Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
+**连接撤销。** 控制连接、框架下载和代理都复核当前登记的公钥指纹与代次。重置会替换指纹并增加代次，删除会移除登记。Client 无需申请证书，也没有证书续签任务。
 
-导入 v1 数据时保留设备登记、证书和凭据代次。请沿用原安全密钥。见[迁移说明](../../server/database.md#结构版本)。
+导入 v1 数据时保留公钥指纹和凭据代次。请沿用原 Server 安全材料。见[迁移说明](../../server/database.md#结构版本)。
 
 ## 4. 数据库表
 
@@ -197,7 +190,6 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
 | [`v2_clients`](../../../server/internal/database/models/clients.go) | `id`，关联 `namespace`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
-| [`v2_device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
 | [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
 | [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
@@ -227,7 +219,7 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 使用资源名读取状态时，调用 `GET /devices/{name}/status` 或 `GET /devices/{name}/harnesses`。`{name}` 取自 `metadata.name`，默认把 `dev_` 前缀映射为 `dev-`。设备资源的 `status.sn` 展示最近有效的机器序列号或按登记生成的容器序列号。
 
-设备通道使用 `GET /api/client/ws` 升级为 WebSocket，协议为 `agentuse-client/3`。首次注册、认证连接、证书续签和执行上报均走这个通道。[安全通道与执行授权](../../../designs/v3/client-server-security.md)
+设备通道使用 `GET /api/client/ws` 升级为 WebSocket，协议为 `agentuse-client/4`。首次注册、认证连接和执行上报均走这个通道。[安全通道与执行授权](../../../designs/v3/client-server-security.md)
 
 ## 相关文档
 

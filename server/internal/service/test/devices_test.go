@@ -29,26 +29,38 @@ func TestDeviceSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := enrollDevice(t, s, unknown, "h"); !errors.Is(err, database.ErrNotFound) {
+	if _, err := enrollDevice(t, s, unknown, "h"); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("unknown key: %v", err)
 	}
 
-	// 没起名字：用主机名;主机名也没有就用 id
-	reg, cert, err := enrollDevice(t, s, d.SetupToken, "")
-	if err != nil || reg.Name != d.ID || reg.Status != agentuse.DeviceOffline {
-		t.Fatalf("register: %v %+v", err, reg)
-	}
-	if _, _, err := enrollDevice(t, s, d.SetupToken, "h"); err != nil {
-		t.Fatal("key could not be imported again", err)
-	}
-	peer, err := securews.VerifyDevice(s.Security.Identity.CA, cert, s.Now())
+	credentials, err := securews.ImportDeviceKey(d.SetupToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.ClientService.AuthenticateCertificate(ctx, peer); err != nil || got.ID != d.ID || got.SetupToken != "" {
-		t.Fatalf("by key: %v %+v", err, got)
+	policy := securews.Policy{ServerNonce: "test"}
+	proof, err := credentials.Proof(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ClientService.Authenticate(ctx, policy, proof); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("pending registration could authenticate: %v", err)
 	}
 
+	// 没起名字：用主机名;主机名也没有就用 id
+	reg, err := enrollDevice(t, s, d.SetupToken, "")
+	if err != nil || reg.Name != d.ID || reg.Status != agentuse.DeviceOffline {
+		t.Fatalf("register: %v %+v", err, reg)
+	}
+	if _, err := enrollDevice(t, s, d.SetupToken, "h"); err != nil {
+		t.Fatal("key could not be imported again", err)
+	}
+	got, peer, err := s.ClientService.Authenticate(ctx, policy, proof)
+	if err != nil || got.ID != d.ID || got.SetupToken != "" {
+		t.Fatal("wrong registration", err)
+	}
+	if err = s.ClientService.CheckPeer(ctx, peer); err != nil {
+		t.Fatal(err)
+	}
 	// 重置：新安装令牌，旧密钥失效;别人重置不了
 	if _, err := s.ClientService.ResetDeviceSetup(ctx, bob, d.ID); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("bob reset: %v", err)
@@ -57,11 +69,38 @@ func TestDeviceSetup(t *testing.T) {
 	if err != nil || reset.Status != agentuse.DevicePending || reset.SetupToken == "" || reset.SetupToken == d.SetupToken {
 		t.Fatalf("reset: %v %+v", err, reset)
 	}
-	if _, err := s.ClientService.AuthenticateCertificate(ctx, peer); err == nil {
+	if err := s.ClientService.CheckPeer(ctx, peer); err == nil {
+		t.Fatal("old connection remained valid")
+	}
+	if _, _, err := s.ClientService.Authenticate(ctx, policy, proof); err == nil {
 		t.Fatal("old key should be invalid after reset")
 	}
-	if again, _, err := enrollDevice(t, s, reset.SetupToken, "other-host"); err != nil || again.Name != d.ID || again.Hostname != "other-host" {
+	if _, err := s.ClientService.DeviceConnected(ctx, got, nil); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("old heartbeat could reactivate a reset registration: %v", err)
+	}
+	if again, err := enrollDevice(t, s, reset.SetupToken, "other-host"); err != nil || again.Name != d.ID || again.Hostname != "other-host" {
 		t.Fatalf("re-register keeps name: %v %+v", err, again)
+	}
+	credentials, err = securews.ImportDeviceKey(reset.SetupToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err = credentials.Proof(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, next, err := s.ClientService.Authenticate(ctx, policy, proof)
+	if err != nil || next.Generation != peer.Generation+1 {
+		t.Fatal("new registration generation", err)
+	}
+	if err := s.ClientService.DeleteDevice(ctx, alice, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClientService.CheckPeer(ctx, next); err == nil {
+		t.Fatal("deleted registration remained valid")
+	}
+	if _, _, err := s.ClientService.Authenticate(ctx, policy, proof); err == nil {
+		t.Fatal("deleted key could authenticate")
 	}
 }
 

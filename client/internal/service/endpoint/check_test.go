@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/securews/securewstest"
@@ -31,7 +30,7 @@ func TestCheckKey(t *testing.T) {
 	}
 	peer.Revoked.Store(true)
 	if _, err = CheckKey(context.Background(), ep); err == nil {
-		t.Fatal("revoked certificate accepted")
+		t.Fatal("revoked key accepted")
 	}
 	if _, err = CheckKey(context.Background(), Profile{ServerURL: peer.URL}); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("legacy bearer accepted", err)
@@ -88,11 +87,11 @@ func TestProfileRejectsPlaintextKey(t *testing.T) {
 	}
 }
 
-func TestPortableProfileAndRenewal(t *testing.T) {
+func TestPortableProfileAndRename(t *testing.T) {
 	peer := securewstest.New(t)
 	ctx := context.Background()
 	s := Service{Path: t.TempDir()}
-	draft := fmt.Sprintf("server: %s\nnamespace: default\ncertificate-authority-data: %s\n", peer.URL, base64.StdEncoding.EncodeToString(peer.Identity.CA))
+	draft := fmt.Sprintf("server: %s\nnamespace: default\nserver-fingerprint: %s\n", peer.URL, peer.Pin)
 	if err := os.WriteFile(s.path("work"), []byte(draft), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -110,8 +109,8 @@ func TestPortableProfileAndRenewal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fields map[string]string
-	if err := yaml.Unmarshal(raw, &fields); err != nil || len(fields) != 6 {
-		t.Fatal("expected six top-level profile fields")
+	if err := yaml.Unmarshal(raw, &fields); err != nil || len(fields) != 5 {
+		t.Fatal("expected five top-level profile fields")
 	}
 	original, err := securews.ImportDeviceKey(peer.Code)
 	if err != nil {
@@ -119,9 +118,8 @@ func TestPortableProfileAndRenewal(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"server": peer.URL, "namespace": "default", "client-id": profile.DeviceID,
-		"certificate-authority-data": base64.StdEncoding.EncodeToString(peer.Identity.CA),
-		"client-key-data":            base64.StdEncoding.EncodeToString(original.PrivateKey),
-		"client-certificate-data":    profile.Auth.Certificate,
+		"server-fingerprint": peer.Pin,
+		"client-key-data":    base64.StdEncoding.EncodeToString(original.PrivateKey),
 	} {
 		if want == "" || fields[key] != want {
 			t.Fatalf("incorrect profile field %s", key)
@@ -142,40 +140,17 @@ func TestPortableProfileAndRenewal(t *testing.T) {
 	if _, err = CheckKey(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	old, err := p.Credentials()
-	if err != nil {
-		t.Fatal(err)
-	}
-	csr, err := old.CSR()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := peer.Identity.Issue(csr, p.DeviceID, 1, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	next := *old
-	next.Certificate = cert
 	if err = other.RenameProfile("lab", "renamed"); err != nil {
 		t.Fatal(err)
 	}
-	if err = other.Renew(p.ID(), old, &next); err != nil {
-		t.Fatal(err)
-	}
-	if err = other.Renew(p.ID(), old, old); err == nil {
-		t.Fatal("stale renewal replaced newer credentials")
-	}
 	fresh, err := other.GetProfile("renamed")
-	if err != nil || fresh.Auth.Certificate == p.Auth.Certificate || fresh.Auth.PrivateKey != p.Auth.PrivateKey {
-		t.Fatal("incorrect credential rotation", err)
+	if err != nil || fresh.Auth != p.Auth {
+		t.Fatal("credentials changed on rename", err)
 	}
 	if _, err = CheckKey(ctx, fresh); err != nil {
 		t.Fatal(err)
 	}
 	if err = other.Remove(fresh.ID()); err != nil {
 		t.Fatal(err)
-	}
-	if err = other.Renew(p.ID(), &next, old); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("revived deleted profile", err)
 	}
 }

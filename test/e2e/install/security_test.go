@@ -51,9 +51,6 @@ func TestServerSecuritySurvivesFreshLocalDirectory(t *testing.T) {
 		t.Fatal("device enrollment failed", err)
 	}
 	enrollment.Close()
-	if _, err := credentials.SetCertificate(enrolled.Certificate, time.Now()); err != nil {
-		t.Fatal(err)
-	}
 	channel, _, err := securews.Authenticate(ctx, first.URL, credentials)
 	if err != nil {
 		t.Fatal(err)

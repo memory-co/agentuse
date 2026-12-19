@@ -26,9 +26,9 @@
   <rect x="691" y="172" width="368" height="143" rx="11" fill="#fff" stroke="#9ed5ba"/>
   <text x="709" y="199" class="name green">agentuse Client · 一个进程</text>
   <rect x="708" y="211" width="334" height="39" rx="8" fill="#f1faf5"/>
-  <text x="720" y="236" class="body">profiles/work.yaml · dev_a 的证书和私钥</text>
+  <text x="720" y="236" class="body">profiles/work.yaml · dev_a 的指纹和私钥</text>
   <rect x="708" y="258" width="334" height="39" rx="8" fill="#f1faf5"/>
-  <text x="720" y="283" class="body">profiles/lab.yaml · dev_b 的证书和私钥</text>
+  <text x="720" y="283" class="body">profiles/lab.yaml · dev_b 的指纹和私钥</text>
   <text x="693" y="348" class="name green">本机 Harness（例如 Codex / Claude / Pi）</text>
   <text x="693" y="373" class="small">共享本机执行容量</text>
   <path d="M395 212 C480 212 565 230 686 230" class="flow" marker-end="url(#arrow)" marker-start="url(#arrow)"/>

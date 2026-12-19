@@ -18,7 +18,7 @@ import (
 
 const (
 	Path             = "/data"
-	Protocol         = "agentuse-proxy/1"
+	Protocol         = "agentuse-proxy/2"
 	DefaultWindowMiB = 4
 	DefaultStreams   = 16
 	MaxForwards      = protocol.MaxDevicePorts

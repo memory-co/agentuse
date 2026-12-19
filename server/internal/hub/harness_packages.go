@@ -40,7 +40,7 @@ func (h *Hub) serveHarnessPackages(ctx context.Context, device *deviceConn, firs
 		if request.Status != "" || len(request.HarnessArchive) != 0 {
 			return
 		}
-		if _, err := h.service.ClientService.AuthenticateCertificate(ctx, device.peer); err != nil {
+		if err := h.service.ClientService.CheckPeer(ctx, device.peer); err != nil {
 			return
 		}
 		response := protocol.Message{Type: request.Type, ID: request.ID, Operation: request.Operation, Status: protocol.AckOK}
