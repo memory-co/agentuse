@@ -43,7 +43,14 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		cmd := exec.Command(cli, "register", "--profile", []string{"work", "personal"}[i], "-server", server.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
+		name := []string{"work", "personal"}[i]
+		if err := os.MkdirAll(cfg, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfg, name+".yaml"), []byte("cluster:\n  server: "+server.URL+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(cli, "register", "--profile", name, "--server-pin", d.SetupServerPin, "--config", cfg)
 		cmd.Stdin = strings.NewReader(d.SetupToken)
 		cmd.Env = e2eutil.Env(home)
 		e2eutil.MustRun(t, cmd)
@@ -58,8 +65,11 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	}
 	for _, name := range []string{"work", "personal"} {
 		b, e := os.ReadFile(filepath.Join(cfg, name+".yaml"))
+		if !strings.Contains(string(b), "client-key-data:") || strings.Contains(string(b), "enabled:") {
+			t.Fatal("unexpected profile format", name)
+		}
 		if e != nil || strings.Contains(string(b), "endpoint_id:") || strings.Contains(string(b), "\n    id:") {
-			t.Fatal("derived ID persisted in YAML", string(b), e)
+			t.Fatal("derived ID persisted in YAML", e)
 		}
 	}
 	cmd := exec.Command(cli, "daemon", "-config", cfg)
@@ -214,6 +224,22 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 		t.Fatal("token is not a fragment", link)
 	}
 	process.Stop()
+	statusIs := func(i int, status string) bool {
+		devices, err := platforms[i].c.ListDevices(ctx, "client-user")
+		return err == nil && len(devices) == 1 && devices[0].Status == status
+	}
+	e2eutil.WaitFor(t, 5*time.Second, "both profiles disconnected", func() bool { return statusIs(0, "offline") && statusIs(1, "offline") })
+	if err := os.WriteFile(filepath.Join(filepath.Dir(cfg), "setting.yaml"), []byte("profiles: [work]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	selected := exec.Command(cli, "daemon", "--config", cfg)
+	selected.Env = e2eutil.Env(home, "AGENTUSE_UI_ADDR=127.0.0.1:0")
+	one := e2eutil.Start(t, selected)
+	e2eutil.WaitFor(t, 10*time.Second, "selected profile connected", func() bool { return statusIs(0, "online") })
+	if !statusIs(1, "offline") {
+		t.Fatal("unselected profile connected")
+	}
+	one.Stop()
 	if _, e = os.Stat(filepath.Join(home, ".agentuse", "ledger.db")); !os.IsNotExist(e) {
 		t.Fatal("client created SQLite storage")
 	}

@@ -1,63 +1,28 @@
 package endpoint
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"github.com/memory-co/agentuse/internal/workspace"
-	"gopkg.in/yaml.v3"
 )
 
-const LocalID = "local"
-const ModeLocal = "local"
-const ModeServer = "server"
+const LocalID = clientprofile.LocalID
 
-// A Profile names one Server + namespace registration. The derived endpoint
-// ID remains stable when the profile is renamed or temporarily disabled.
-type Profile struct {
-	DisableDevicePorts bool   `yaml:"disable_device_ports,omitempty" json:"-"`
-	WorkspaceID        string `yaml:"namespace,omitempty" json:"workspace_id,omitempty"`
-	CredentialsFile    string `yaml:"credentials_file,omitempty" json:"-"`
-	Mode               string `yaml:"-" json:"mode"`
-	Name               string `yaml:"-" json:"name"`
-	ServerURL          string `yaml:"server_url" json:"server_url"`
-	Enabled            bool   `yaml:"enabled" json:"enabled"`
-	DeviceID           string `yaml:"device_id" json:"device_id"`
-	DeviceKey          string `yaml:"-" json:"-"`
-}
+type Profile = clientprofile.Profile
+type Material = clientprofile.Material
 
-func (e Profile) ID() string {
-	if e.IsLocal() {
-		return LocalID
-	}
-	server, id, _ := NormalizeEndpoint(e.ServerURL)
-	if workspace.OrDefault(e.WorkspaceID) == workspace.DefaultID {
-		return id
-	}
-	return fmt.Sprintf("ws-%x", sha256.Sum256([]byte(server+"\x00"+e.WorkspaceID)))
-}
-func (e Profile) IsLocal() bool { return e.Mode == ModeLocal }
-func Local() Profile            { return Profile{Name: "本地调试", Enabled: true, Mode: ModeLocal} }
+func Local() Profile { return Profile{Name: "本地调试", Mode: LocalID} }
 func DefaultPath() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".agentuse", "profiles")
-}
-
-// The basename is the profile name. Keep it portable across filesystems.
-var profileName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,95}$`)
-var reservedName = regexp.MustCompile(`^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)`)
-
-func validName(name string) bool {
-	return profileName.MatchString(name) && !strings.HasSuffix(name, ".") && name != LocalID && !reservedName.MatchString(name)
 }
 
 func defaultName(p Profile) string {
@@ -66,7 +31,7 @@ func defaultName(p Profile) string {
 	if ns := workspace.OrDefault(p.WorkspaceID); ns != workspace.DefaultID {
 		name += "-" + ns
 	}
-	if validName(name) {
+	if clientprofile.ValidName(name) {
 		return name
 	}
 	return fmt.Sprintf("server-%x", sha256.Sum256([]byte(p.ID())))[:23]
@@ -81,14 +46,14 @@ type View struct {
 	Mode        string `json:"mode"`
 }
 
-func (s Service) Views() ([]View, error) {
+func (s Service) Views(selected func(string) bool) ([]View, error) {
 	items, e := s.List()
 	if e != nil {
 		return nil, e
 	}
 	out := make([]View, 0, len(items))
 	for _, ep := range items {
-		out = append(out, View{WorkspaceID: ep.WorkspaceID, ID: ep.ID(), Name: ep.Name, ServerURL: ep.ServerURL, Enabled: ep.Enabled, Mode: ep.Mode})
+		out = append(out, View{WorkspaceID: ep.WorkspaceID, ID: ep.ID(), Name: ep.Name, ServerURL: ep.ServerURL, Enabled: ep.IsLocal() || (ep.DeviceID != "" && selected(ep.Name)), Mode: ep.Mode})
 	}
 	return out, nil
 }
@@ -150,33 +115,16 @@ func (s Service) Registrations() ([]Profile, error) {
 		if !ok {
 			continue
 		}
-		if !validName(name) || !entry.Type().IsRegular() {
+		if !clientprofile.ValidName(name) || !entry.Type().IsRegular() {
 			return nil, fmt.Errorf("invalid profile file %q", entry.Name())
 		}
 		path, err := fileutil.SafePath(s.Path, entry.Name())
 		if err != nil {
 			return nil, err
 		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		var v Profile
-		dec := yaml.NewDecoder(bytes.NewReader(b))
-		dec.KnownFields(true)
-		if err := dec.Decode(&v); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		if dec.Decode(new(any)) != io.EOF {
-			return nil, fmt.Errorf("%s: expected one YAML document", path)
-		}
-		v.Name, v.Mode = name, ModeServer
-		v.ServerURL, _, err = NormalizeEndpoint(v.ServerURL)
+		v, err := clientprofile.Read(path)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		if v.DeviceID == "" || v.CredentialsFile == "" {
-			return nil, fmt.Errorf("%s: missing client credentials", path)
 		}
 		if prev := seen[v.ID()]; prev != "" {
 			return nil, fmt.Errorf("profiles %q and %q have the same server and namespace", prev, name)
@@ -188,7 +136,7 @@ func (s Service) Registrations() ([]Profile, error) {
 }
 
 func (s Service) Save(v Profile) error {
-	_, err := s.save(v, nil)
+	_, err := s.save(v)
 	return err
 }
 
@@ -215,16 +163,16 @@ func (s Service) update(fn func([]Profile) error) error {
 	return fn(items)
 }
 
-func (s Service) save(v Profile, storeCredentials func() error) (Profile, error) {
+func (s Service) save(v Profile) (Profile, error) {
 	if v.IsLocal() || v.ServerURL == LocalID {
 		return Profile{}, fmt.Errorf("local is built in and cannot be saved as a registration")
 	}
-	u, _, err := NormalizeEndpoint(v.ServerURL)
+	u, _, err := clientprofile.NormalizeEndpoint(v.ServerURL)
 	if err != nil {
 		return Profile{}, err
 	}
 	v.ServerURL = u
-	if v.DeviceID == "" || v.CredentialsFile == "" || v.DeviceKey != "" {
+	if v.DeviceID == "" || v.Auth.CA == "" || v.Auth.Certificate == "" || v.Auth.PrivateKey == "" {
 		return Profile{}, fmt.Errorf("device identity required")
 	}
 	err = s.update(func(items []Profile) error {
@@ -236,15 +184,11 @@ func (s Service) save(v Profile, storeCredentials func() error) (Profile, error)
 				return fmt.Errorf("server and namespace already registered as %q, use profile rename", prev.Name)
 			}
 			v.Name = prev.Name
-			if storeCredentials != nil {
-				v.DisableDevicePorts = prev.DisableDevicePorts
-				v.Enabled = prev.Enabled
-			}
 		}
 		if v.Name == "" {
 			v.Name = defaultName(v)
 		}
-		if !validName(v.Name) {
+		if !clientprofile.ValidName(v.Name) {
 			return fmt.Errorf("invalid profile name %q", v.Name)
 		}
 		for _, prev := range items {
@@ -252,12 +196,7 @@ func (s Service) save(v Profile, storeCredentials func() error) (Profile, error)
 				return fmt.Errorf("profile %q already exists", v.Name)
 			}
 		}
-		if storeCredentials != nil {
-			if err := storeCredentials(); err != nil {
-				return err
-			}
-		}
-		return fileutil.WriteYAML(s.path(v.Name), v)
+		return v.Write(s.path(v.Name))
 	})
 	return v, err
 }
@@ -275,8 +214,8 @@ func (s Service) GetProfile(name string) (Profile, error) {
 	return Profile{}, fmt.Errorf("unknown profile %q", name)
 }
 
-func (s Service) ConfigureProfile(name, next string, enabled *bool) error {
-	if !validName(next) {
+func (s Service) RenameProfile(name, next string) error {
+	if !clientprofile.ValidName(next) {
 		return fmt.Errorf("invalid profile name %q", next)
 	}
 	return s.update(func(items []Profile) error {
@@ -290,12 +229,6 @@ func (s Service) ConfigureProfile(name, next string, enabled *bool) error {
 		}
 		if current == nil {
 			return fmt.Errorf("unknown profile %q", name)
-		}
-		if enabled != nil && current.Enabled != *enabled {
-			current.Enabled = *enabled
-			if err := fileutil.WriteYAML(s.path(name), current); err != nil {
-				return err
-			}
 		}
 		if name != next {
 			return os.Rename(s.path(name), s.path(next))
@@ -348,6 +281,6 @@ func registrationID(server string) (string, error) {
 	if strings.HasPrefix(server, "http---") || strings.HasPrefix(server, "https---") {
 		return server, nil
 	}
-	_, id, err := NormalizeEndpoint(server)
+	_, id, err := clientprofile.NormalizeEndpoint(server)
 	return id, err
 }

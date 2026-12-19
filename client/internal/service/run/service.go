@@ -168,7 +168,7 @@ func (s *Service) Run(ctx context.Context) error {
 	failures := make(chan error, len(endpoints))
 	s.mu.Lock()
 	for _, ep := range endpoints {
-		if ep.IsLocal() || !ep.Enabled {
+		if ep.IsLocal() || ep.DeviceID == "" || !settings.Selects(ep.Name) {
 			continue
 		}
 		s.startDeviceNetwork(publicIPClient)
@@ -180,7 +180,7 @@ func (s *Service) Run(ctx context.Context) error {
 			defer close(worker.done)
 			credentials, err := ep.Credentials()
 			if err == nil {
-				cfg := Config{ProfileName: ep.Name, DisableDevicePorts: ep.DisableDevicePorts, Credentials: credentials, CredentialsFile: ep.CredentialsFile, ConfigPath: s.Path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, EndpointID: id, Enabled: true, Settings: settings, RunService: s, Slots: s.slots, Sessions: s.Sessions, Harness: s.Harness}
+				cfg := Config{ProfileName: ep.Name, DisableDevicePorts: slices.Contains(settings.DisableDevicePorts, ep.Name), Credentials: credentials, ConfigPath: s.Path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, EndpointID: id, Settings: settings, RunService: s, Slots: s.slots, Sessions: s.Sessions, Harness: s.Harness}
 				var connection *endpointConnection
 				connection, err = newConnection(cfg, nil)
 				if err == nil {

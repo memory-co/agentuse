@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"github.com/hashicorp/yamux"
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"github.com/memory-co/agentuse/internal/command"
 	"github.com/memory-co/agentuse/internal/proxywire"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/version"
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 type forwards map[string]string
@@ -61,8 +63,8 @@ func run(ctx context.Context, args []string) error {
 	var defaults settings
 	managed := fs.Bool("managed", false, "run under AgentUse Client until its stdin pipe closes")
 	path := fs.String("config", "", "YAML proxy configuration; forwards reload automatically")
-	fs.StringVar(&defaults.Server, "server", os.Getenv("AGENTUSE_SERVER"), "registered AgentUse Server URL")
-	fs.StringVar(&defaults.Credentials, "credentials", "", "path to the registered device's device.json")
+	fs.StringVar(&defaults.Profile, "profile", "", "registered Client profile name or YAML path")
+	fs.StringVar(&defaults.Binding, "binding", "", "expected Client registration for managed ports")
 	fs.IntVar(&defaults.WindowMiB, "stream-window-mib", proxywire.DefaultWindowMiB, "maximum receive window per stream in MiB")
 	fs.IntVar(&defaults.MaxStreams, "max-streams", proxywire.DefaultStreams, "maximum concurrent local connections")
 	showVersion := fs.Bool("version", false, "print the binary version")
@@ -125,15 +127,25 @@ func run(ctx context.Context, args []string) error {
 }
 
 func connect(ctx context.Context, cfg settings, source *forwardSource, config *yamux.Config, reload, managed bool) (bool, error) {
-	creds, err := securews.LoadCredentials(cfg.Credentials)
+	p, err := clientprofile.Read(cfg.Profile)
 	if err != nil {
 		return false, err
 	}
-	c, result, err := securews.AuthenticateEndpoint(ctx, cfg.Server, creds, proxywire.Endpoint())
+	if managed && cfg.Binding != p.ID()+"/"+p.DeviceID {
+		return false, errors.New("managed profile changed, restart Client")
+	}
+	creds, err := p.Credentials()
+	if err != nil {
+		return false, err
+	}
+	c, result, err := securews.AuthenticateEndpoint(ctx, p.ServerURL, creds, proxywire.Endpoint())
 	if err != nil {
 		return false, err
 	}
 	defer c.Close()
+	if result.DeviceID != p.DeviceID || workspace.OrDefault(result.WorkspaceID) != p.WorkspaceID {
+		return false, securews.ErrCredential
+	}
 	register, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
 	defer cancel()
 	c.Limit = 8 << 10
@@ -173,7 +185,7 @@ func connect(ctx context.Context, cfg settings, source *forwardSource, config *y
 	} else if reload {
 		log.Print("Server does not support hot reload; configuration changes will apply on reconnect")
 	}
-	log.Printf("connected to %s as %s/%s, forwards: %s", cfg.Server, result.WorkspaceID, result.DeviceID, strings.Join(registration.Names, ", "))
+	log.Printf("connected to %s as %s/%s, forwards: %s", p.ServerURL, result.WorkspaceID, result.DeviceID, strings.Join(registration.Names, ", "))
 	slots := make(chan struct{}, cfg.MaxStreams)
 	for {
 		stream, err := tunnel.AcceptStream()

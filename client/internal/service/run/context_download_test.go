@@ -45,7 +45,7 @@ func TestContextDownloadResolvesConversationPathsAcrossPagesViaDaemon(t *testing
 		}
 	}))
 	defer server.Close()
-	ep := endpoint.Profile{ServerURL: server.URL, DeviceID: "device", DeviceKey: "dk_download", Enabled: true}
+	ep := endpoint.Profile{ServerURL: server.URL, DeviceID: "device"}
 	fixture := newContextFixture(t, ep.ID())
 	fixture.bindEndpoint(t, ep, "dk_download")
 	selected = sdk.Attachment{ID: "at_report", ConversationID: fixture.metadata.ConversationID, Filename: "notes 1.txt", RelativePath: "reports/每日/notes 1.txt", ContentType: "text/plain", SizeBytes: int64(len(content)), SHA256: hex.EncodeToString(digest[:])}

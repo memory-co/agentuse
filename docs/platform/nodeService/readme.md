@@ -8,6 +8,19 @@
 
 从 `/{namespace}/node` 浏览节点、筛选并保存视图。选中节点可查看和绑定 Client。在 `/{namespace}/node/clients` 管理登记、凭据、执行器和端口。节点可以没有 Client，登记资源沿用 API 名 `devices`，登记表为 `v2_clients`。
 
+### 一台主机、两份登记
+
+假设同一台主机向两个 Server 上报。主机只运行一个 Client。`~/.agentuse/setting.yaml` 中的 `profiles: [work, lab]` 选中两份文件，各自的登记在所在 namespace 内绑定节点。
+
+| 本机 Profile | Server / namespace | Client 登记 | 绑定的 Node |
+| --- | --- | --- | --- |
+| `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
+| `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
+
+每个 Server 只管理自己的登记和节点。绑定时，把该 Server 的 `user.client-id` 作为 `deviceID` 提交，关联保存在 `v2_clients.node_id`。云清单已导入主机时直接绑定已有节点。Profile 名仅供本机选择连接，改名不改变绑定。将 `profiles` 改为 `[work]` 并重启后，lab 的连接下线，登记和节点仍保留。
+
+两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、证书和续签流程见[客户端服务](../clientService/readme.md)。下文的 `node.cloudProfiles` 由 Server 用于访问云厂商 API，与本机 Client 的 Profile 分开配置。
+
 ### 先跑通一台主机
 
 1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
@@ -36,7 +49,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | 操作 | 平台如何记录 |
 | --- | --- |
 | 从阿里云导入 ECS `worker-01` | 创建一个 `machine` 节点。即使还没装 Client，也能查看云端电源状态 |
-| 在 ECS 上登记 Client | 核验后把 Device 关联到 `worker-01`，节点数不变。主机关机和 Client 离线分别记录 |
+| 在 ECS 上登记 Client | 核验后把 Client 登记关联到 `worker-01`，节点数不变。主机关机和 Client 离线分别记录 |
 | 在主机上启动 `pr-17` | 增加一个 Docker 子节点。两个应用、一个初始化容器和一个常驻辅助容器都是组内成员 |
 | 让用户访问 `pr-17/web` | 代理预览 60 分钟、公网端口 `18080` 开放 30 分钟，共两条 Ingress。入口分别到期，节点可继续运行到自己的 120 分钟期限 |
 
@@ -100,7 +113,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | Client 先登记 | 先登记本地节点。通过云端核验或管理员确认后补充外部身份。SN、指纹、主机名只供核对 |
 | 多个云配置并发发现 | 在事务中按 `(namespace, identity_hash)` 查询并复用已有节点，唯一约束防止重复写入 |
 | 两个已有节点声称同一身份 | 暂停自动接管，人工核实后迁移关联，审计记录保留原 UID。重新校验入口和权限 |
-| 同一主机接入不同工作区 | 每个工作区独立创建 Node 和 Device。本机 Client 统一分配物理容量 |
+| 同一主机接入不同工作区 | 每个 namespace 独立管理 Node 和 Client 登记。本机 Client 统一分配物理容量 |
 
 Server 为节点生成不可变 UID。云端唯一键使用提供商、账号或项目、资源作用域（区域或可用区）、资源类型和规范外部 ID。多个云配置发现同一资源时复用 UID。本地资源使用宿主节点 UID、运行时身份和外部资源 ID。Podman 按 Pod ID 发现，受管 Docker 组按核验过的节点 UID、运行代次和基础容器 ID 归组。成员 ID 只标识一次容器执行。无归组证明的独立容器按单成员节点导入。镜像名、IP、端口和可复用名称不参与唯一键。
 

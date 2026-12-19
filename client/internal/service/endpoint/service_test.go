@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/memory-co/agentuse/internal/clientprofile"
 )
 
 func TestEndpointYAMLOnlyStoresAddressAndRegistration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "profiles")
 	svc := Service{Path: path}
-	for _, ep := range []Profile{{Name: "one", ServerURL: "https://Company.example.com:443/", Enabled: true, DeviceID: "d1", CredentialsFile: "key1"}, {Name: "two", ServerURL: "http://localhost:8090", Enabled: true, DeviceID: "d2", CredentialsFile: "key2"}} {
+	for _, ep := range []Profile{{Name: "one", ServerURL: "https://Company.example.com:443/", DeviceID: "d1", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "key1"}}, {Name: "two", ServerURL: "http://localhost:8090", DeviceID: "d2", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "key2"}}} {
 		if e := svc.Save(ep); e != nil {
 			t.Fatal(e)
 		}
@@ -28,12 +30,12 @@ func TestEndpointYAMLOnlyStoresAddressAndRegistration(t *testing.T) {
 		t.Fatal(string(b))
 	}
 	ep := all[0]
-	ep.CredentialsFile = "new-key"
+	ep.Auth.PrivateKey = "new-key"
 	if e = svc.Save(ep); e != nil {
 		t.Fatal(e)
 	}
 	all, _ = svc.Registrations()
-	if len(all) != 2 || all[0].CredentialsFile != "new-key" {
+	if len(all) != 2 || all[0].Auth.PrivateKey != "new-key" {
 		t.Fatal(all)
 	}
 }
@@ -54,7 +56,7 @@ func TestBuiltinLocalIsAnEndpointNotARegistration(t *testing.T) {
 	if e = service.Remove(LocalID); e == nil {
 		t.Fatal("builtin local was removed")
 	}
-	remote := Profile{Name: "platform", ServerURL: "https://example.com", Enabled: true, DeviceID: "d", CredentialsFile: "secret-key"}
+	remote := Profile{Name: "platform", ServerURL: "https://example.com", DeviceID: "d", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "secret-key"}}
 	if e = service.Save(remote); e != nil {
 		t.Fatal(e)
 	}
@@ -66,7 +68,7 @@ func TestBuiltinLocalIsAnEndpointNotARegistration(t *testing.T) {
 	if e != nil || !ep.IsLocal() {
 		t.Fatal(ep, e)
 	}
-	views, e := service.Views()
+	views, e := service.Views(func(string) bool { return true })
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -85,42 +87,41 @@ func TestBuiltinLocalIsAnEndpointNotARegistration(t *testing.T) {
 
 func TestProfileIsolation(t *testing.T) {
 	s := Service{Path: filepath.Join(t.TempDir(), "profiles")}
-	a := Profile{Name: "work", ServerURL: "https://example.org", WorkspaceID: "one", Enabled: true, DeviceID: "one", CredentialsFile: "first"}
-	b := Profile{Name: "home", ServerURL: a.ServerURL, WorkspaceID: "two", Enabled: true, DeviceID: "two", CredentialsFile: "second"}
+	a := Profile{Name: "work", ServerURL: "https://example.org", WorkspaceID: "one", DeviceID: "one", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "first"}}
+	b := Profile{Name: "home", ServerURL: a.ServerURL, WorkspaceID: "two", DeviceID: "two", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "second"}}
 	for _, p := range []Profile{a, b} {
 		if err := s.Save(p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.ConfigureProfile("home", "work", nil); err == nil {
+	if err := s.RenameProfile("home", "work"); err == nil {
 		t.Fatal("duplicate profile")
 	}
-	if err := s.ConfigureProfile("home", "local", nil); err == nil {
+	if err := s.RenameProfile("home", "local"); err == nil {
 		t.Fatal("reserved profile")
 	}
-	if err := s.ConfigureProfile("unknown", "test", nil); err == nil {
+	if err := s.RenameProfile("unknown", "test"); err == nil {
 		t.Fatal("unknown profile")
 	}
 	before, err := s.Snapshot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	no := false
-	if err = s.ConfigureProfile("work", "dev", &no); err != nil {
+	if err = s.RenameProfile("work", "dev"); err != nil {
 		t.Fatal(err)
 	}
 	a.Name = ""
-	a.CredentialsFile = "updated"
-	if _, err = s.save(a, func() error { return nil }); err != nil {
+	a.Auth.PrivateKey = "updated"
+	if _, err = s.save(a); err != nil {
 		t.Fatal(err)
 	}
-	if old, err := before.GetProfile("work"); err != nil || !old.Enabled {
+	if old, err := before.GetProfile("work"); err != nil || old.Auth.PrivateKey != "first" {
 		t.Fatal(old, err)
 	}
-	if p, err := s.GetProfile("dev"); err != nil || p.Enabled || p.ID() != a.ID() || p.CredentialsFile != "updated" {
+	if p, err := s.GetProfile("dev"); err != nil || p.ID() != a.ID() || p.Auth.PrivateKey != "updated" {
 		t.Fatal(p, err)
 	}
-	if p, err := s.GetProfile("home"); err != nil || !p.Enabled || p.ID() != b.ID() || p.CredentialsFile != "second" {
+	if p, err := s.GetProfile("home"); err != nil || p.ID() != b.ID() || p.Auth.PrivateKey != "second" {
 		t.Fatal(p, err)
 	}
 	if _, err := s.GetProfile("work"); err == nil {
@@ -131,11 +132,11 @@ func TestProfileIsolation(t *testing.T) {
 func TestProfileFiles(t *testing.T) {
 	s := Service{Path: filepath.Join(t.TempDir(), "profiles")}
 	for _, name := range []string{"../a", "a/b", "a\\b", ".", "..", "con", "foo.", "-x", "local", ""} {
-		if validName(name) {
+		if clientprofile.ValidName(name) {
 			t.Errorf("accepted %q", name)
 		}
 	}
-	p := Profile{ServerURL: "https://example.org", Enabled: true, DeviceID: "d1", CredentialsFile: "secret"}
+	p := Profile{ServerURL: "https://example.org", DeviceID: "d1", Auth: Material{CA: "test", Certificate: "test", PrivateKey: "secret"}}
 	if err := s.Save(p); err != nil {
 		t.Fatal(err)
 	}

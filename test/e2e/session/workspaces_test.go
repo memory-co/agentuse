@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"net/http"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -92,8 +91,8 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 		}
 		scope.message = sent.Message.ID
 	}
-	entries, err := os.ReadDir(filepath.Join(home, ".agentuse", "credentials"))
-	if err != nil || len(entries) != 2 || !strings.HasPrefix(entries[0].Name(), "http---") || !strings.HasPrefix(entries[1].Name(), "ws-") {
+	entries, err := filepath.Glob(filepath.Join(cfg, "*.yaml"))
+	if err != nil || len(entries) != 2 {
 		t.Fatal(entries, err)
 	}
 	for _, scope := range workspaces {

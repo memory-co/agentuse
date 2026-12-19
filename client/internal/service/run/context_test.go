@@ -143,7 +143,7 @@ func TestContextAttachmentsComeFromConversationAndDownloadOnDemand(t *testing.T)
 		}
 	}))
 	defer ts.Close()
-	ep := endpoint.Profile{ServerURL: ts.URL, DeviceID: "device", DeviceKey: "dk_private", Enabled: true}
+	ep := endpoint.Profile{ServerURL: ts.URL, DeviceID: "device"}
 	f := newContextFixture(t, ep.ID())
 	f.bindEndpoint(t, ep, "dk_private")
 	image = sdk.Attachment{ID: "at_image", ConversationID: f.metadata.ConversationID, Filename: "截图.png", RelativePath: "user_input/截图.png", ContentType: "image/png", SizeBytes: int64(len(content)), SHA256: hex.EncodeToString(digest[:])}
@@ -227,8 +227,7 @@ func TestConversationFileContextRequiresActiveRun(t *testing.T) {
 
 func (f contextFixture) bindEndpoint(t *testing.T, ep endpoint.Profile, token string) {
 	t.Helper()
-	ep.DeviceKey = ""
-	ep.CredentialsFile = "private-device.json"
+	ep.Auth = endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "test"}
 	endpoints := &endpoint.Service{Path: f.service.Path}
 	if err := endpoints.Save(ep); err != nil {
 		t.Fatal(err)
@@ -242,7 +241,7 @@ func TestContextIPCRejectsQueuedAndTerminalRunsBeforeProxying(t *testing.T) {
 	var calls atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.Write([]byte(`{"attachments":[]}`)) }))
 	defer server.Close()
-	ep := endpoint.Profile{ServerURL: server.URL, DeviceID: "device", Enabled: true}
+	ep := endpoint.Profile{ServerURL: server.URL, DeviceID: "device"}
 	f := newContextFixture(t, ep.ID())
 	f.bindEndpoint(t, ep, "memory-only-test-grant")
 	f.eventsFile(t, acceptedContextEvent(f.first, "one"), acceptedContextEvent(f.next, "queued"))

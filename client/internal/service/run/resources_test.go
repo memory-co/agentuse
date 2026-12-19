@@ -123,7 +123,7 @@ func TestRemoteResourceDownloadValidation(t *testing.T) {
 		w.Write(data)
 	}))
 	defer ts.Close()
-	ep := endpoint.Profile{ServerURL: ts.URL, DeviceID: "device", CredentialsFile: "dk_test", Enabled: true}
+	ep := endpoint.Profile{ServerURL: ts.URL, DeviceID: "device", Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "dk_test"}}
 	if e := s.Endpoints.Save(ep); e != nil {
 		t.Fatal(e)
 	}

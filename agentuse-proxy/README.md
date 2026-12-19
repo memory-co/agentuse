@@ -32,17 +32,16 @@ Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WIND
 
 Install the Client and its companion with `setup.sh`. In **Devices → device details → Ports**, add an HTTP port such as `3000`. The Client starts a separate Proxy process for the device and reloads enabled ports. Use **Open preview** once the tunnel connects. Only the device owner can manage ports. Workspace sharing lets every member access the service, including endpoints that modify data.
 
-To opt out locally, set `disable_device_ports: true` in `~/.agentuse/profiles/<name>.yaml` and restart the Client. A manually started Proxy can run independently alongside the managed process.
+To opt out locally, set `disable_device_ports: [work]` in `~/.agentuse/setting.yaml` for the `work` profile and restart the Client. A manually started Proxy can run independently alongside the managed process.
 
 ## Manual setup
 
-Register the AgentUse Client first. Use the `credentials_file` for this Server and workspace from `~/.agentuse/profiles/<name>.yaml`. Run the proxy under the same operating-system account so it can read the registered credentials.
+Register the AgentUse Client first. Pass a profile name such as `work` for `~/.agentuse/profiles/work.yaml`, or an absolute path to a registered YAML file. The profile contains the Server address and private credentials. Run the proxy under the same operating-system account so it can read the registered credentials.
 
 `proxy.yaml`
 
 ```yaml
-server: https://agentuse.example.com
-credentials: /path/to/device.json
+profile: work
 forwards:
   web: 3000
   docs: "[::1]:4000"
@@ -54,7 +53,7 @@ agentuse-proxy --config proxy.yaml
 
 The process checks the file about once per second. Adding, changing, or removing a forward updates its registration over the existing `/data` connection. Unchanged forwards keep their connections and WebSockets. A changed port keeps its preview URL. New requests go to the new port and requests already in progress can finish on the old one. Removing a forward takes its preview offline and closes its streams. Use `forwards: {}` to disable all forwards while keeping the process connected.
 
-Publish the configuration by writing a complete file and renaming it into place. Invalid or missing files leave the last valid configuration in effect. Changes to `server`, `credentials`, `stream_window_mib` or `max_streams` require a restart. Use a Server that supports reload to apply updates on the live connection.
+Publish the configuration by writing a complete file and renaming it into place. Invalid or missing files leave the last valid configuration in effect. Changes to `profile`, `stream_window_mib` or `max_streams` require a restart. Use a Server that supports reload to apply updates on the live connection.
 
 Command-line flags also work for static forwards or to override file values. A `--forward` overrides the file entry with the same name.
 
@@ -62,8 +61,7 @@ Command-line flags also work for static forwards or to override file values. A `
 go build -o bin/agentuse-proxy ./agentuse-proxy
 
 bin/agentuse-proxy \
-  --server https://agentuse.example.com \
-  --credentials /path/to/device.json \
+  --profile work \
   --forward web=3000 \
   --forward docs='[::1]:4000'
 ```

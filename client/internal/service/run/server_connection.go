@@ -21,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 	"github.com/memory-co/agentuse/client/internal/fileutil"
+	"github.com/memory-co/agentuse/client/internal/service/endpoint"
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/session"
 	"github.com/memory-co/agentuse/internal/adapterarchive"
@@ -194,7 +195,7 @@ func (d *endpointConnection) session(ctx context.Context) error {
 		if _, e = renewed.SetCertificate(response.Certificate, time.Now()); e != nil {
 			return e
 		}
-		if e = renewed.Save(d.cfg.CredentialsFile); e != nil {
+		if e = (endpoint.Service{Path: d.cfg.ConfigPath}).Renew(d.cfg.EndpointID, d.cfg.Credentials, &renewed); e != nil {
 			return e
 		}
 		d.cfg.Credentials = &renewed

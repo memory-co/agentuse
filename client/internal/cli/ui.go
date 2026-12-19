@@ -72,7 +72,7 @@ func startLocalUI(cfg runservice.Config, sessions controller.SessionQueries, run
 		},
 		LocalHarnesses: func() (any, error) { return manager.ProbeHarnesses() },
 		Endpoints: func() any {
-			items, e := providers.Views()
+			items, e := providers.Views(cfg.Settings.Selects)
 			if e != nil {
 				return controller.ReadFailure{Err: e}
 			}

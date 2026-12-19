@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
 )
@@ -17,21 +18,43 @@ func (s Service) Register(ctx context.Context, server, pin, token string, expect
 }
 
 func (s Service) RegisterProfile(ctx context.Context, name, server, pin, token string, expectedWorkspace ...string) (Profile, error) {
-	if name != "" && !validName(name) {
+	if name != "" && !clientprofile.ValidName(name) {
 		return Profile{}, fmt.Errorf("invalid profile name %q", name)
 	}
-	server, _, err := NormalizeEndpoint(server)
-	if err != nil {
-		return Profile{}, err
+	var expected string
+	if len(expectedWorkspace) > 0 {
+		expected = expectedWorkspace[0]
 	}
 	items, err := s.Registrations()
 	if err != nil {
 		return Profile{}, err
 	}
-	for _, ep := range items {
-		if name != "" && name == ep.Name && (ep.ServerURL != server || len(expectedWorkspace) > 0 && expectedWorkspace[0] != "" && workspace.OrDefault(ep.WorkspaceID) != expectedWorkspace[0]) {
-			return Profile{}, fmt.Errorf("profile %q already exists", name)
+	if server != "" {
+		server, _, err = clientprofile.NormalizeEndpoint(server)
+		if err != nil {
+			return Profile{}, err
 		}
+	}
+	for _, ep := range items {
+		if name == "" || ep.Name != name {
+			continue
+		}
+		if server != "" && ep.ServerURL != server || expected != "" && ep.WorkspaceID != expected {
+			return Profile{}, fmt.Errorf("profile %q targets a different server or namespace", name)
+		}
+		server, expected = ep.ServerURL, ep.WorkspaceID
+		trusted, err := ep.Pin()
+		if err != nil {
+			return Profile{}, err
+		}
+		if pin == "" {
+			pin = trusted
+		} else if trusted != "" && !strings.EqualFold(pin, trusted) {
+			return Profile{}, fmt.Errorf("server fingerprint conflicts with profile %q", name)
+		}
+	}
+	if server == "" {
+		return Profile{}, fmt.Errorf("profile %q missing, provide --server to create it", name)
 	}
 	credentials, err := securews.ImportDeviceKey(token)
 	if err != nil {
@@ -68,14 +91,30 @@ func (s Service) RegisterProfile(ctx context.Context, name, server, pin, token s
 	}
 
 	id := workspace.OrDefault(reply.WorkspaceID)
-	if len(expectedWorkspace) != 0 && expectedWorkspace[0] != "" && expectedWorkspace[0] != id {
+	if expected != "" && expected != id {
 		return Profile{}, fmt.Errorf("registered workspace identity mismatch")
 	}
-	ep := Profile{Name: name, ServerURL: server, WorkspaceID: reply.WorkspaceID, Enabled: true, DeviceID: reply.DeviceID, Mode: ModeServer}
-	path, err := filepath.Abs(filepath.Join(filepath.Dir(s.Path), "credentials", ep.ID(), "device.json"))
-	if err != nil {
-		return Profile{}, err
-	}
-	ep.CredentialsFile = path
-	return s.save(ep, func() error { return credentials.Save(path) })
+	return s.save(Profile{Name: name, ServerURL: server, WorkspaceID: id, DeviceID: reply.DeviceID, Mode: "server", Auth: clientprofile.Encode(credentials)})
+}
+
+// Resolve by stable identity under the same lock as registration and rename.
+// A stale worker must never replace a newly registered key or revive a removed profile.
+func (s Service) Renew(id string, previous, renewed *securews.Credentials) error {
+	return s.update(func(items []Profile) error {
+		for _, p := range items {
+			if p.ID() != id {
+				continue
+			}
+			next := clientprofile.Encode(renewed)
+			if p.Auth != clientprofile.Encode(previous) || next.CA != p.Auth.CA || next.PrivateKey != p.Auth.PrivateKey {
+				return securews.ErrCredential
+			}
+			p.Auth = next
+			if _, err := p.Credentials(); err != nil {
+				return err
+			}
+			return p.Write(s.path(p.Name))
+		}
+		return os.ErrNotExist
+	})
 }

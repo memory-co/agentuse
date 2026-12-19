@@ -2,19 +2,91 @@
 
 [English](readme.en.md)
 
-客户端服务负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
+[节点服务](../nodeService/readme.md)管理计算资源、承载关系和节点绑定。客户端服务管理每个 namespace 中的 Client 登记、证书、控制连接、心跳和执行框架上报。Server 通过 [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) 将一条登记关联到节点。协议里的 `deviceID` 对应这条登记的 ID。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
 
-**设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
+## 一个进程，多个 Profile
 
-### 一个进程，多个 Profile
-
-在「节点 → Client 管理」登记 Client。`agentuse register --profile work --server URL` 写入 `~/.agentuse/profiles/work.yaml`。文件名就是 Profile 名，凭据另存为私有文件。一个 Server 与 namespace 组合只登记一次。`agentuse profile list` 可查看登记，重启时并行连接所有已启用的 Profile。改名保留原凭据和会话，所有连接共用本机并发额度。[多 Server 配置示例](../../client/cli.md)
+同一台主机只启动一次 `agentuse start` 或一个后台服务。每份 **Profile** 保存一个 Server、一个 namespace 和一套 Client 身份。一个进程可同时连接多个 Server，也可连接同一 Server 的不同 namespace。每条连接独立认证、重连和上报，共享本机执行容量。
 
 `start` 和 `daemon` 在建立连接前争用同一把系统锁，切换用户目录、配置目录或本机页面端口不会绕过锁。Linux 使用网络命名空间内的抽象 Unix 套接字，容器独享网络时可各自运行一个 Client，使用宿主网络时与宿主共用锁。macOS 使用 `/tmp` 下的共享文件锁，Windows 使用全局命名互斥量。进程退出后系统释放锁。
 
+### Client 目录结构
+
+下图列出默认安装和运行时的主要路径。首次注册、启动本机页面和执行任务时会按需创建文件。
+
+```text
+~/.agentuse/
+├── bin/
+│   ├── agentuse
+│   └── agentuse-proxy
+├── setting.yaml
+├── profiles/
+│   ├── work.yaml
+│   └── lab.yaml
+├── harness/
+├── workspace/
+│   ├── local/
+│   └── <endpoint-id>/<conversation-id>/
+│       ├── workspace/
+│       └── sessions/<session-id>/
+├── ui.addr
+└── ui.token
+```
+
+| 路径 | 谁读写、何时使用 |
+| --- | --- |
+| `bin/`、`harness/` | 安装脚本默认将 Client 和代理放在 `bin/`。内置适配器随 Client 发布，`harness/` 用于本机适配器包 |
+| `setting.yaml` | 本机配置。启动时选择连接，配置托管端口、本机页面和执行目录 |
+| `profiles/*.yaml` | 一份文件一条登记。注册与续签写入，Client 和代理读取。文件名去掉 `.yaml` 即为本机名称 |
+| `workspace/` | 执行根目录。`local/` 用于本地调试，远端会话按连接标识和对话 ID 分开。对话下的 `workspace/` 保存工作文件，`sessions/` 保存执行记录 |
+| `ui.addr`、`ui.token` | 本机页面地址和登录令牌，`agentuse ui` 读取。令牌仅供本机页面登录 |
+
+`--config /opt/agentuse/profiles` 指向整个 Profile 目录。`setting.yaml` 和 `harness/` 随之移到它的上级目录。执行根目录由 `session.work_root` 单独指定。`ui.addr` 和 `ui.token` 仍在当前用户的 `~/.agentuse/` 下。
+
+### 从登记到一份完整的 Profile
+
+在目标 Server 的「节点 → Client 管理」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置 CA 时，还要提供管理页给出的 `--server-pin`。
+
+```yaml
+namespace: default
+cluster:
+  server: https://work.example.com
+```
+
+注册时，Client 校验 Server 身份、证明持有私钥，再核对 Server 返回的 Client ID、证书和 namespace。成功后，原文件会被原子替换为下面的结构。示例用占位符代替真实凭据。
+
+```yaml
+namespace: default
+cluster:
+  server: https://work.example.com
+  certificate-authority-data: <base64-ca-pem>
+user:
+  client-id: dev_0123456789abcdef
+  client-certificate-data: <base64-client-cert-pem>
+  client-key-data: <base64-client-private-key-pem>
+```
+
+[Profile 格式](../../../internal/clientprofile/profile.go)沿用 kubeconfig 的证书字段名，每个文件只有一个 `cluster` 和一个 `user`。`cluster.server` 是连接地址，`certificate-authority-data` 是 AgentUse 通道的 CA，`user` 保存登记 ID、签发的证书和对应私钥。三个 `-data` 字段都使用 Base64 编码的 PEM。顶层 `namespace` 默认为 `default`。无需上下文切换，每份文件都可单独使用。
+
+**拿到完整文件就能使用对应 Client 身份。** Base64 仅用于编码。Unix 文件权限为 `0600`，Windows 使用当前用户专属 ACL。请避免将文件写入日志、代码库或对话附件。若文件泄漏，在对应 Server 重置这条登记，重新注册并重启 Client。
+
+### 选择连接与维护凭据
+
+`setting.yaml` 的以下配置让 Client 同时连接 `work` 和 `lab`，只禁止 `lab` 启动托管端口代理。手动启动的代理可通过 `agentuse-proxy --profile work --forward web=3000` 复用同一份凭据。
+
+```yaml
+profiles: [work, lab]
+disable_device_ports: [lab]
+```
+
+- **启动。** 省略 `profiles` 时连接所有已登记项，`profiles: [work]` 只连接 work，`profiles: []` 保留本地调试。Client 会校验目录中的全部 `*.yaml`，同一个规范化地址和 namespace 只能出现一次。只有地址、尚未完成登记的文件不会发起连接。
+- **查看与改名。** `agentuse profile list` 显示本机选择，`agentuse status --profile work` 检查凭据。`agentuse profile rename work office` 同步修改两个列表中的名称。执行目录的连接标识取决于 Server 地址和 namespace，改名保留原会话。手动更改文件或改名后重启 Client 生效。
+- **续签。** Client 证书有效期为 90 天。剩余不足 30 天时，在线连接会重连，在认证后使用原密钥申请新证书。[续签写回](../../../client/internal/service/endpoint/register.go)在目录锁下按连接标识重新查找文件，核对旧凭据后才替换，并用新证书重连。这样改名后仍能续签，旧连接也无法覆盖重新登记的密钥或恢复已删除的文件。
+- **升级。** 新版只读取内嵌凭据的 Profile。先安全备份旧配置、凭据和会话目录，将旧 YAML 移出扫描目录，再按[注册说明](../../client/cli.md)重新登记。
+
 ## 1. 从登记到执行
 
-[![同一个 Client 以两个设备身份接入同一 Server 的两个工作区。注册凭据和连接各自独立，本机 Harness 和执行容量由 Client 管理。](./connections.svg)](./connections.svg)
+[![同一个 Client 用 work.yaml 和 lab.yaml 分别连接两个 Server，共享本机执行容量。](./connections.svg)](./connections.svg)
 
 1. **登记。** 用户在目标工作区创建设备。Server 保存工作区、所有者和公钥指纹，在创建或重置时返回含 Ed25519 私钥的注册命令。设备列表不返回私钥。
 2. **连接。** Client 导入私钥，主动连接 `/api/client/ws`，证明持有私钥并取得设备证书。Server 从设备身份确定工作区。认证后，Client 上报版本、能力和本机检测到的 Harness，并用心跳报告执行容量。
@@ -107,7 +179,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 **设备信任的是 Server 的 CA。** 首次登记时，Client 校验注册命令中的 CA 指纹并保存这份信任。之后重连时，Client 核对 `ServerID` 并验证由该 CA 签发的通道证书。Server 校验设备提交的证书，并按数据库中的设备 ID、公钥指纹、凭据代次、有效期和吊销状态决定是否接受连接。设备自己的私钥在登记后由 Client 保管。 [首次接入与认证](../../../designs/v3/client-server-security.md)
 
-配置服务在 `settings` 的 `server.security` 中保存实例共用的设备 CA、通道身份和签名密钥。设备服务在 `device_certificates` 中按设备所在工作区管理证书登记和吊销。 [配置服务](../settingService/readme.md)
+配置服务在 `v2_settings` 的 `server.security` 中保存实例共用的设备 CA、通道身份和签名密钥。客户端服务在 `v2_device_certificates` 中按登记身份管理证书签发和吊销。 [配置服务](../settingService/readme.md)
 
 Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材料。通道证书到期前会用原 CA 续签，`ServerID` 取自原 CA 的指纹。WebSocket 中断后，证书仍有效且未被吊销的设备能自动重连。重连会重新上报在线状态和执行容量。
 
@@ -123,8 +195,8 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 | [`v2_device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
 | [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
 | [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
-| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
-| [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
+| [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
+| [`v2_device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
 
 ## 5. 接口
 

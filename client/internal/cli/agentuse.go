@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
@@ -24,9 +25,9 @@ import (
 const agentuseUsage = `agentuse —— 让这台电脑上的 CLI harness 从 agentuse 服务领活
 
 用法:
-  agentuse register -server URL [-profile 名称] [-server-pin 指纹]   粘贴设备私钥注册这台电脑
-  agentuse start                                  启动 Client，连接所有启用的 Profile
-  agentuse profile list | enable | disable | rename  管理 Server 连接
+  agentuse register [-profile 名称] [-server URL] [-server-pin 指纹]   粘贴设备私钥注册这台电脑
+  agentuse start                                  启动 Client，连接 setting.yaml 选定的 Profile
+  agentuse profile list | rename NAME NEW_NAME    查看或重命名 Profile
   agentuse ui [-open]                             本机 Conversation、Session 与 Run
   agentuse status                                 看本机的注册和连接状态
   agentuse harnesses [-json]                         看本机检测到哪些 harness
@@ -58,18 +59,24 @@ func Main(args []string) int {
 func runRegister(args []string) error {
 	fs := command.NewFlags("agentuse register")
 	cfgPath := fs.String("config", endpointservice.DefaultPath(), "Profile 目录")
-	server := fs.String("server", "", "agentuse 服务地址")
+	server := fs.String("server", "", "服务地址，默认读取 Profile 的 cluster.server")
 	profile := fs.String("profile", "", "Profile 名称，默认按 Server 和 namespace 生成")
-	pin := fs.String("server-pin", "", "Server CA 指纹（HTTP 地址必填）")
+	pin := fs.String("server-pin", "", "Server CA 指纹（HTTP 首次注册且未预置 CA 时必填）")
 	workspaceID := fs.String("workspace", "", "预期的 Server 工作区 ID")
 	token := fs.String("token", "", "Ed25519 私钥正文，默认安全读取标准输入")
 	if err := command.Parse(fs, args); err != nil {
 		return err
 	}
-	if *server == "" {
-		return command.UsageErr("需要 -server")
+	if *server == "" && *profile == "" {
+		return command.UsageErr("需要 --profile 或 --server")
 	}
-	if strings.HasPrefix(*server, "http://") && *pin == "" {
+	registrations := endpointservice.Service{Path: *cfgPath}
+	if *server == "" {
+		if _, err := registrations.GetProfile(*profile); err != nil {
+			return fmt.Errorf("读取 Profile 失败（新建时请提供 --server）: %w", err)
+		}
+	}
+	if *profile == "" && strings.HasPrefix(*server, "http://") && *pin == "" {
 		return command.UsageErr("HTTP 注册需要可信的 -server-pin")
 	}
 	if *token == "" {
@@ -91,8 +98,7 @@ func runRegister(args []string) error {
 		}
 		*token = string(raw)
 	}
-	cfg, err := (endpointservice.Service{Path: *cfgPath}).RegisterProfile(context.Background(), *profile, *server, *pin, *token, *workspaceID)
-
+	cfg, err := registrations.RegisterProfile(context.Background(), *profile, *server, *pin, *token, *workspaceID)
 	if err != nil {
 		return fmt.Errorf("注册失败: %w", err)
 	}
@@ -163,7 +169,7 @@ func serveClient(args []string, allowLocal bool, restart func(*clientUpgrade)) e
 	}
 	if !allowLocal {
 		profiles, err := manager.Endpoints.Registrations()
-		if err != nil || len(profiles) == 0 {
+		if err != nil || !slices.ContainsFunc(profiles, func(p endpointservice.Profile) bool { return p.DeviceID != "" }) {
 			manager.Close()
 			if err != nil {
 				return err
@@ -234,9 +240,13 @@ func runStatus(args []string) error {
 		return err
 	}
 	conn := "正常(证书有效)"
-	if cfg.CredentialsFile == "" {
+	ep, err := (endpointservice.Service{Path: *cfgPath}).GetProfile(cfg.ProfileName)
+	if err != nil {
+		return err
+	}
+	if ep.DeviceID == "" {
 		conn = "未注册"
-	} else if _, err := endpointservice.CheckKey(context.Background(), endpointservice.Profile{ServerURL: cfg.Server, WorkspaceID: cfg.WorkspaceID, DeviceID: cfg.DeviceID, CredentialsFile: cfg.CredentialsFile}); err != nil {
+	} else if _, err := endpointservice.CheckKey(context.Background(), ep); err != nil {
 		conn = "失败: " + err.Error()
 	}
 	command.PrintTable(os.Stdout, [][]string{

@@ -29,7 +29,7 @@
 
 设备登记人在「设备 → 设备详情 → 端口」添加本机 HTTP 端口，Server 将配置保存在 `device_ports`。默认仅本人可用。通过[共享设置](../permissionService/readme.md)向指定成员或整个空间授权。「仅查看」显示端口信息，「可使用」能访问应用允许的读写操作，「可编辑」可启停、改名和续期。重置设备私钥或删除设备时会清除端口配置。
 
-Server 在连接建立和配置变化时通过执行通道下发[已启用端口列表](../../../designs/v3/protocol.md)。Client 按设备登记身份管理独立的 `agentuse-proxy` 子进程。首个端口启用时启动，配置变化时原子替换文件并热更新，全部停用或执行通道断开时退出。进程异常退出后，Client 从 1 秒开始指数退避重试，最长间隔 30 秒。Client 意外退出时，Proxy 通过标准输入管道关闭感知并退出。如需在本机禁止此功能，在 `~/.agentuse/profiles/<name>.yaml` 中设置 `disable_device_ports: true`，然后重启 Client。
+Server 在连接建立和配置变化时通过执行通道下发[已启用端口列表](../../../designs/v3/protocol.md)。Client 按设备登记身份管理独立的 `agentuse-proxy` 子进程。首个端口启用时启动，配置变化时原子替换文件并热更新，全部停用或执行通道断开时退出。进程异常退出后，Client 从 1 秒开始指数退避重试，最长间隔 30 秒。Client 意外退出时，Proxy 通过标准输入管道关闭感知并退出。如需在本机禁止此功能，在 `~/.agentuse/setting.yaml` 中设置 `disable_device_ports: [work]` 并重启 Client，仅对 `work` 生效。手动运行 `agentuse-proxy --profile work --forward web=3000` 时，从[同一份 Profile](../clientService/readme.md) 读取地址和凭据。
 
 设备页的目标固定为 `127.0.0.1`。Proxy 首次登记携带 `managed: true`，与同设备的手动代理使用不同隧道。Server 按 `port-<端口号>` 匹配已启用的配置，用记录 ID 生成预览地址。变更目标会断开旧连接。撤销访问只使失去权限的用户下线。页面「已连接」表示隧道已经登记该端口，本地服务能否正常响应要以实际访问为准。
 

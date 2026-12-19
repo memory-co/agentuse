@@ -29,7 +29,7 @@ func LoadConfigs(path string) ([]run.Config, error) {
 	}
 	out := []run.Config{}
 	for _, ep := range registered {
-		out = append(out, run.Config{ProfileName: ep.Name, ConfigPath: path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, CredentialsFile: ep.CredentialsFile, EndpointID: ep.ID(), Enabled: ep.Enabled, Settings: settings.Get()})
+		out = append(out, run.Config{ProfileName: ep.Name, ConfigPath: path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, EndpointID: ep.ID(), Settings: settings.Get()})
 	}
 	return out, nil
 }
@@ -43,7 +43,7 @@ func LoadConfig(path string) (run.Config, error) {
 		return LoadConfigForServer(path, wanted)
 	}
 	for _, c := range all {
-		if c.Enabled {
+		if c.DeviceID != "" && c.Settings.Selects(c.ProfileName) {
 			return c, nil
 		}
 	}

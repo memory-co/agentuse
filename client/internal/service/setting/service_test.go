@@ -40,3 +40,30 @@ func TestSettingsFilesValidateAndRetainLastValidSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileSelection(t *testing.T) {
+	for _, tc := range []struct {
+		yaml      string
+		work, lab bool
+	}{
+		{"{}", true, true}, {"profiles: []", false, false}, {"profiles: [work]", true, false},
+	} {
+		path := filepath.Join(t.TempDir(), "setting.yaml")
+		if err := os.WriteFile(path, []byte(tc.yaml), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			service, err := New(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v := service.Get()
+			if v.Selects("work") != tc.work || v.Selects("lab") != tc.lab {
+				t.Fatal(tc.yaml)
+			}
+			if err = service.Save(v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

@@ -146,7 +146,7 @@ func TestEndpointModeControlsRunSubmission(t *testing.T) {
 	runs, home := localFixture(t)
 	installDebugHarness(t, home, "exit 0\n")
 	ctx := context.Background()
-	remote := endpoint.Profile{Name: "server", ServerURL: "https://server.example", Enabled: true, DeviceID: "device", CredentialsFile: "key"}
+	remote := endpoint.Profile{Name: "server", ServerURL: "https://server.example", DeviceID: "device", Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "key"}}
 	if e := runs.Endpoints.Save(remote); e != nil {
 		t.Fatal(e)
 	}

@@ -8,6 +8,19 @@ The [node service](../../../server/internal/service/node/service.go) manages pla
 
 Open `/{namespace}/node` to browse nodes and save views. Select a node to inspect linked Clients. `/{namespace}/node/clients` manages registrations, credentials, harnesses and ports. The registration API uses `devices` and stores rows in `v2_clients`.
 
+### One host, two registrations
+
+One Client reports to two Servers. The host selects both files with `profiles: [work, lab]` in `~/.agentuse/setting.yaml`. Each registration binds to a node within its own namespace.
+
+| Local profile | Server / namespace | Client registration | Bound Node |
+| --- | --- | --- | --- |
+| `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
+| `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
+
+Each Server manages its own registrations and nodes. Pass the matching `user.client-id` as `deviceID` when binding. The link lives in `v2_clients.node_id`. If cloud discovery already imported the host, bind that node directly. The local filename can change without affecting the binding. Switching to `profiles: [work]` and restarting disconnects lab while preserving its registration and node.
+
+Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, certificates and renewal. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
+
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
@@ -36,7 +49,7 @@ The [Client](../../../client/internal/service/run/node_group.go) uses `registry.
 | Action | Result |
 | --- | --- |
 | Import ECS VM `worker-01` from Alibaba Cloud | Create one `machine` node. Cloud power state is available before Client installation |
-| Enroll a Client on the VM | Link its verified Device to `worker-01`. The node count stays the same. Track power and connectivity separately |
+| Enroll a Client on the VM | Link its verified Client registration to `worker-01`. The node count stays the same. Track power and connectivity separately |
 | Start `pr-17` on the host | Add one Docker child node containing two apps, one regular init container and one long-running sidecar |
 | Publish `pr-17/web` | Create two Ingresses, a 60-minute proxy preview and a 30-minute public listener on `18080`. Each expires independently. The node can run until its own 120-minute deadline |
 
@@ -100,7 +113,7 @@ Resolve verified external identity within the workspace. Cloud APIs report power
 | Client first | Register locally. Add external identity after cloud verification or administrator confirmation. SN, fingerprint and hostname are hints only |
 | Concurrent cloud imports | Look up and reuse the node by `(namespace, identity_hash)` in the transaction. A unique constraint prevents duplicate inserts |
 | Two existing nodes claim the same identity | Suspend adoption, require review and reassign links. Preserve old UIDs in history. Recheck routes and grants |
-| Same host in multiple workspaces | Keep independent Nodes and Devices. The local Client allocates physical capacity across them |
+| Same host in multiple workspaces | Keep Nodes and Client registrations separate per namespace. The local Client allocates physical capacity across them |
 
 Assign an immutable UID within a Server. Use provider, account or project, scope (region or zone), resource kind and canonical external ID as the unique cloud key. Multiple profiles observing that key share a UID. Local identities include the host UID, runtime identity and external resource ID. Discover Podman groups by Pod ID and managed Docker groups by verified node UID, revision and sandbox ID. A member ID identifies one container attempt. Import standalone containers without group evidence as single-member nodes. Exclude addresses, ports, image names and reusable names.
 

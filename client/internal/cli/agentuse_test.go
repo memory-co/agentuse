@@ -2,12 +2,44 @@ package cli
 
 import (
 	"encoding/json"
-	harnessservice "github.com/memory-co/agentuse/client/internal/service/harness"
-	"github.com/memory-co/agentuse/internal/securews/securewstest"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	harnessservice "github.com/memory-co/agentuse/client/internal/service/harness"
+	"github.com/memory-co/agentuse/client/internal/service/setting"
+	"github.com/memory-co/agentuse/internal/securews/securewstest"
 )
+
+func TestProfileRenameUpdatesSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "profiles")
+	peer := securewstest.New(t)
+	if err := runRegister([]string{"--config", dir, "--profile", "work", "--server", peer.URL, "--server-pin", peer.Pin, "--token", peer.Code}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, "setting.yaml")
+	if err := os.WriteFile(path, []byte("profiles: [work, lab]\ndisable_device_ports: [work]\nlocal_http:\n  port: 8000\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runProfile([]string{"rename", "--config", dir, "work", "office"}); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := setting.New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := settings.Get()
+	if cfg.Profiles == nil || !slices.Equal(*cfg.Profiles, []string{"office", "lab"}) || !slices.Equal(cfg.DisableDevicePorts, []string{"office"}) || cfg.LocalHTTP.Port != 8000 {
+		t.Fatal("profile references or local settings lost", cfg)
+	}
+	if err := runStatus([]string{"--config", dir, "--profile", "office"}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestAgentuseCommands(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

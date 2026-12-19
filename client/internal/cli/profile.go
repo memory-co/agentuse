@@ -3,16 +3,18 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/memory-co/agentuse/client/internal/service/endpoint"
+	"github.com/memory-co/agentuse/client/internal/service/setting"
 	"github.com/memory-co/agentuse/internal/command"
 	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 func runProfile(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
-		fmt.Println("agentuse profile list | enable NAME | disable NAME | rename NAME NEW_NAME  (子命令可在名称前加 --config DIR)")
+		fmt.Println("agentuse profile list | rename NAME NEW_NAME  (子命令可在名称前加 --config DIR)")
 		return nil
 	}
 	fs := command.NewFlags("agentuse profile " + args[0])
@@ -21,29 +23,52 @@ func runProfile(args []string) error {
 		return err
 	}
 	s := endpoint.Service{Path: *path}
-	var err error
+	settings, err := setting.New(filepath.Join(filepath.Dir(*path), "setting.yaml"))
+	if err != nil {
+		return err
+	}
+	cfg := settings.Get()
 	switch {
 	case args[0] == "list" && fs.NArg() == 0:
 		profiles, err := s.Registrations()
 		if err != nil {
 			return err
 		}
-		rows := [][]string{{"PROFILE", "SERVER", "NAMESPACE", "ENABLED", "CLIENT"}}
+		rows := [][]string{{"PROFILE", "SERVER", "NAMESPACE", "SELECTED", "CLIENT"}}
 		for _, p := range profiles {
-			rows = append(rows, []string{p.Name, p.ServerURL, workspace.OrDefault(p.WorkspaceID), strconv.FormatBool(p.Enabled), p.DeviceID})
+			rows = append(rows, []string{p.Name, p.ServerURL, workspace.OrDefault(p.WorkspaceID), strconv.FormatBool(cfg.Selects(p.Name)), p.DeviceID})
 		}
 		command.PrintTable(os.Stdout, rows)
 		return nil
-	case (args[0] == "enable" || args[0] == "disable") && fs.NArg() == 1:
-		enabled := args[0] == "enable"
-		err = s.ConfigureProfile(fs.Arg(0), fs.Arg(0), &enabled)
 	case args[0] == "rename" && fs.NArg() == 2:
-		err = s.ConfigureProfile(fs.Arg(0), fs.Arg(1), nil)
+		old, next := fs.Arg(0), fs.Arg(1)
+		if err = s.RenameProfile(old, next); err != nil {
+			return err
+		}
+		changed := false
+		rename := func(names []string) {
+			for i, name := range names {
+				if name == old {
+					names[i] = next
+					changed = true
+				}
+			}
+		}
+		if cfg.Profiles != nil {
+			rename(*cfg.Profiles)
+		}
+		rename(cfg.DisableDevicePorts)
+		if changed {
+			if err = settings.Save(cfg); err != nil {
+				if rollback := s.RenameProfile(next, old); rollback != nil {
+					return fmt.Errorf("save settings: %v, restore profile: %w", err, rollback)
+				}
+				return err
+			}
+		}
 	default:
-		return command.UsageErr("请使用 agentuse profile list、enable NAME、disable NAME 或 rename NAME NEW_NAME")
+		return command.UsageErr("请使用 agentuse profile list 或 rename NAME NEW_NAME")
 	}
-	if err == nil {
-		fmt.Println("Profile 已更新，重启 Client 后生效。")
-	}
-	return err
+	fmt.Println("Profile 已更新，重启 Client 后生效。")
+	return nil
 }

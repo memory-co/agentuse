@@ -144,11 +144,11 @@ func testManagedPorts(t *testing.T, domain bool) {
 	}
 	assertControl()
 	// The standalone proxy must not take over the managed tunnel.
-	credentials, err := filepath.Glob(filepath.Join(home, ".agentuse", "credentials", "*", "device.json"))
+	credentials, err := filepath.Glob(filepath.Join(home, ".agentuse", "profiles", "*.yaml"))
 	if err != nil || len(credentials) != 1 {
 		t.Fatal("missing credentials", err)
 	}
-	manual := e2eutil.Start(t, exec.Command(proxy, "--server", address, "--credentials", credentials[0], "--forward", fmt.Sprintf("manual=%d", first)))
+	manual := e2eutil.Start(t, exec.Command(proxy, "--profile", credentials[0], "--forward", fmt.Sprintf("manual=%d", first)))
 	defer manual.Stop()
 	preview := func(bearer, want string) *http.Cookie {
 		t.Helper()
@@ -310,11 +310,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 		t.Fatal("deleted port still listed", err)
 	}
 	daemon.Stop()
-	files, err := filepath.Glob(filepath.Join(home, ".agentuse", "profiles", "*.yaml"))
-	if err != nil || len(files) != 1 {
-		t.Fatal(files, err)
-	}
-	config := files[0]
+	config := filepath.Join(home, ".agentuse", "setting.yaml")
 	content, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +319,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 	if err := yaml.Unmarshal(content, &saved); err != nil {
 		t.Fatal(err)
 	}
-	saved["disable_device_ports"] = true
+	saved["disable_device_ports"] = []string{strings.TrimSuffix(filepath.Base(credentials[0]), ".yaml")}
 	raw, err := yaml.Marshal(saved)
 	if err != nil {
 		t.Fatal(err)

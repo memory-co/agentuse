@@ -2,19 +2,91 @@
 
 [简体中文](readme.md)
 
-Client service handles enrollment, certificate issuance and revocation, control channel authentication, heartbeat and harness reporting. [Node service](../nodeService/readme.en.md) manages compute resources and placement. It links existing Devices via [`v2_clients.node_id`](../../../server/internal/database/models/clients.go), preserving device IDs, credential generations and harness permissions. Reset affects only that registration. See [Ingress service](../ingressService/readme.en.md) for the proposed publication design.
+[Node service](../nodeService/readme.en.md) manages compute resources, placement and node bindings. Client service handles enrollment, certificates, control connections, heartbeats and harness reports within each namespace. [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) links a registration to a node. The protocol field `deviceID` identifies that registration. See [Ingress service](../ingressService/readme.en.md) for port publication.
 
-**A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
+## One process, multiple profiles
 
-### One process, multiple profiles
-
-In **Nodes → Clients**, enroll one Client per Server and namespace. `agentuse register --profile work --server URL` writes `~/.agentuse/profiles/work.yaml`. The filename names the profile. Credentials stay in a separate private file. `agentuse profile list` displays the registrations. Restart the Client after edits. Each enabled profile gets a connection. Renaming a profile preserves its sessions. All connections share the same execution capacity.
+Start `agentuse start` or the background service once per host. Each **profile** holds one Server, one namespace and one Client identity. The same process can connect to several Servers or several namespaces on one Server. Each connection authenticates, reconnects and reports independently. All share local execution capacity.
 
 Both `start` and `daemon` acquire a system lock before opening any connections. Linux uses an abstract Unix socket per network namespace, macOS uses a shared file lock under `/tmp`, and Windows uses a global named mutex. Linux containers with isolated networks can run their own Client. Containers sharing the host network share its lock. Process exit releases the lock.
 
+### Client directories
+
+These are the main paths for a default installation. Registration, the local UI and task execution create files as needed.
+
+```text
+~/.agentuse/
+├── bin/
+│   ├── agentuse
+│   └── agentuse-proxy
+├── setting.yaml
+├── profiles/
+│   ├── work.yaml
+│   └── lab.yaml
+├── harness/
+├── workspace/
+│   ├── local/
+│   └── <endpoint-id>/<conversation-id>/
+│       ├── workspace/
+│       └── sessions/<session-id>/
+├── ui.addr
+└── ui.token
+```
+
+| Path | Purpose |
+| --- | --- |
+| `bin/` and `harness/` | The installer places the Client and Proxy in `bin/` by default. Built-ins ship with the Client. Local adapter packages use `harness/` |
+| `setting.yaml` | Local connection selection, managed ports, UI and execution settings |
+| `profiles/*.yaml` | One registration per file. Registration and renewal write it. Client and Proxy read it. The filename stem is the local name |
+| `workspace/` | Execution root. Local debugging uses `local/`. Remote conversations use separate endpoint and conversation directories. Each conversation stores work files under `workspace/` and execution records under `sessions/` |
+| `ui.addr` and `ui.token` | Local UI address and login token read by `agentuse ui` |
+
+`--config /opt/agentuse/profiles` selects a directory. Its parent holds `setting.yaml` and `harness/`. Set `session.work_root` separately to relocate the execution root. UI files stay under the current user's `~/.agentuse/`.
+
+### Enrolling a profile
+
+Create a Client under **Nodes → Clients** on the target Server. Write `profiles/work.yaml` as shown below and run `agentuse register --profile work`. Enter the registration's Ed25519 private key when prompted. To create the file during enrollment, run `agentuse register --profile work --server https://work.example.com`. Initial HTTP enrollment requires the trusted `--server-pin` from the Server UI if the profile has no CA.
+
+```yaml
+namespace: default
+cluster:
+  server: https://work.example.com
+```
+
+The Client verifies the Server, proves possession of the key and checks the returned identity, certificate and namespace. It atomically replaces the file on success. The values below stand in for real credentials.
+
+```yaml
+namespace: default
+cluster:
+  server: https://work.example.com
+  certificate-authority-data: <base64-ca-pem>
+user:
+  client-id: dev_0123456789abcdef
+  client-certificate-data: <base64-client-cert-pem>
+  client-key-data: <base64-client-private-key-pem>
+```
+
+The [profile format](../../../internal/clientprofile/profile.go) uses kubeconfig-style certificate field names with a single `cluster` and `user`. The cluster holds the address and the AgentUse channel CA. The user holds the registration ID, issued certificate and corresponding private key. Each `-data` field is Base64-encoded PEM. The top-level `namespace` defaults to `default`. Each file works independently without context selection.
+
+**Anyone with this file can act as the registered Client.** Base64 provides no secrecy. Unix files use mode `0600`. Windows restricts access to the current user. Keep profiles out of logs, repositories and attachments. If a file leaks, reset the affected registration, enroll it again and restart the Client.
+
+### Connection selection and renewal
+
+This `setting.yaml` example connects to both Servers and disables managed ports only for `lab`. A manual proxy can reuse the profile with `agentuse-proxy --profile work --forward web=3000`.
+
+```yaml
+profiles: [work, lab]
+disable_device_ports: [lab]
+```
+
+- **Startup.** Omit `profiles` to connect all registered profiles, use `profiles: [work]` for work alone, or `profiles: []` for local debugging only. The Client validates every `*.yaml` in the directory. Each normalized URL and namespace pair must be unique. Unenrolled files do not connect.
+- **Inspection and renaming.** `agentuse profile list` shows configured selections. `agentuse status --profile work` checks credentials. `agentuse profile rename work office` updates references in both lists. Session paths depend on the Server URL and namespace, so renaming preserves sessions. Restart after manual changes or renaming.
+- **Renewal.** Client certificates last 90 days. With less than 30 days remaining, an online Client reconnects and requests a new certificate after authentication using the existing key. [Renewal](../../../client/internal/service/endpoint/register.go) locks the directory, resolves the stable endpoint ID, checks the previous credentials and replaces the file before reconnecting. A rename preserves renewal. A stale connection cannot overwrite a new registration or recreate a deleted file.
+- **Upgrade.** This release reads profiles with inline credentials only. Back up old profiles, credentials and session files securely, move old YAML files outside the scanned directory and [enroll again](../../client/cli.md).
+
 ## 1. From registration to execution
 
-[![One Client connects to two workspaces on the same server through distinct devices, credentials, and WebSocket connections. The Client manages local harnesses and execution capacity.](./connections.en.svg)](./connections.en.svg)
+[![One Client uses work.yaml and lab.yaml to connect to two independent Servers.](./connections.en.svg)](./connections.en.svg)
 
 1. **Provision.** A user creates a device in the target workspace. The server saves its workspace, owner, and public-key fingerprint. The registration command returned on creation or reset contains the Ed25519 private key. Device lists omit the key.
 2. **Connect.** The Client imports the key, initiates `/api/client/ws`, and proves possession to get a device certificate. The server derives the workspace from the device identity. Once authenticated, the Client reports its version, capabilities, and locally detected harnesses. Heartbeats report execution capacity.
@@ -105,7 +177,7 @@ An accepted Run may also open private previews on its execution device if the co
 
 **Devices trust the Server's CA.** At enrollment, the Client checks the CA fingerprint from its registration command and saves the trust root. On reconnect, it checks `ServerID` and verifies the transport certificate signed by that CA. The Server checks the device certificate against the recorded device ID, public-key fingerprint, credential generation, validity, and revocation status. After enrollment, the Client holds its own private key. [Enrollment and authentication](../../../designs/v3/client-server-security.md)
 
-The configuration service stores the instance's device CA, transport identity, and signing keys under `server.security` in `settings`. The device service tracks device certificate registration and revocation in `device_certificates` within each device's workspace. [Configuration service](../settingService/readme.en.md)
+The configuration service stores the instance's device CA, transport identity, and signing keys under `server.security` in `v2_settings`. Client service tracks certificate issuance and revocation in `v2_device_certificates` for each registration. [Configuration service](../settingService/readme.en.md)
 
 On a restart, upgrade, or Pod replacement, the Server reads the security material from the same database. It renews the transport certificate under the original CA, whose fingerprint remains the `ServerID`. Devices with valid, unrevoked certificates can reconnect after a WebSocket interruption and report their status and capacity again.
 
@@ -121,8 +193,8 @@ These are the core database v2 tables. Each table name links to its Go definitio
 | [`v2_device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
 | [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
 | [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
-| [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
-| [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
+| [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
+| [`v2_device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
 
 ## 5. APIs
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 475" width="1120" height="475" role="img" aria-labelledby="title desc">
-  <title id="title">一个 Client，多套设备身份</title>
-  <desc id="desc">两个设备 ID 各有独立的凭据和连接，由同一个 Client 管理本机执行容量。</desc>
+  <title id="title">一个 Client，两份 Profile</title>
+  <desc id="desc">work 和 lab 各有一条独立认证的连接，共享本机执行容量。</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#297960"/></marker>
   </defs>
@@ -11,29 +11,29 @@
     .blue{fill:#3743a7}.green{fill:#21644c}.flow{fill:none;stroke:#297960;stroke-width:2;stroke-linecap:round}
   </style>
   <rect x="1" y="1" width="1118" height="473" rx="16" fill="#fff" stroke="#dce3ec"/>
-  <text x="40" y="50" class="title">一个 Client，多套设备身份</text>
-  <text x="40" y="80" class="lead">同一台电脑接入同一个 Server 的两个工作区。</text>
+  <text x="40" y="50" class="title">一个 Client，两份 Profile</text>
+  <text x="40" y="80" class="lead">主机只运行一个进程，按 setting.yaml 选中的 Profile 分别连接两个 Server。</text>
   <rect x="40" y="113" width="350" height="284" rx="16" fill="#eef1ff" stroke="#a6aff2"/>
-  <text x="62" y="151" class="heading blue">agentuse-server</text>
+  <text x="62" y="151" class="heading blue">Server 端登记与节点绑定</text>
   <rect x="62" y="172" width="306" height="80" rx="11" fill="#fff" stroke="#c6cdf6"/>
-  <text x="80" y="203" class="name blue">Default 工作区</text>
-  <text x="80" y="229" class="body">设备 A · dev_a</text>
+  <text x="80" y="203" class="name blue">work.example.com · default</text>
+  <text x="80" y="229" class="body">dev_a → worker-01</text>
   <rect x="62" y="274" width="306" height="80" rx="11" fill="#fff" stroke="#c6cdf6"/>
-  <text x="80" y="305" class="name blue">Research 工作区</text>
-  <text x="80" y="331" class="body">设备 B · dev_b</text>
+  <text x="80" y="305" class="name blue">lab.example.com · research</text>
+  <text x="80" y="331" class="body">dev_b → runner-02</text>
   <rect x="670" y="113" width="410" height="284" rx="16" fill="#ecfaf2" stroke="#9ed5ba"/>
   <text x="692" y="151" class="heading green">用户电脑</text>
   <rect x="691" y="172" width="368" height="143" rx="11" fill="#fff" stroke="#9ed5ba"/>
   <text x="709" y="199" class="name green">agentuse Client · 一个进程</text>
   <rect x="708" y="211" width="334" height="39" rx="8" fill="#f1faf5"/>
-  <text x="720" y="236" class="body">连接 A · 设备 A 的私钥和证书</text>
+  <text x="720" y="236" class="body">profiles/work.yaml · dev_a 的证书和私钥</text>
   <rect x="708" y="258" width="334" height="39" rx="8" fill="#f1faf5"/>
-  <text x="720" y="283" class="body">连接 B · 设备 B 的私钥和证书</text>
+  <text x="720" y="283" class="body">profiles/lab.yaml · dev_b 的证书和私钥</text>
   <text x="693" y="348" class="name green">本机 Harness（例如 Codex / Claude / Pi）</text>
   <text x="693" y="373" class="small">共享本机执行容量</text>
   <path d="M395 212 C480 212 565 230 686 230" class="flow" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
   <path d="M395 314 C480 314 565 278 686 278" class="flow" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
   <text x="530" y="199" class="small green" text-anchor="middle">独立认证的 WebSocket A</text>
   <text x="530" y="270" class="small green" text-anchor="middle">独立认证的 WebSocket B</text>
-  <text x="40" y="443" class="body">每个工作区单独登记，Client 主动连出</text>
+  <text x="40" y="443" class="body">每条连接由 Client 主动建立。重置一条登记的凭据不影响另一条连接。</text>
 </svg>

@@ -9,20 +9,22 @@ import (
 	"io"
 	"log"
 	"maps"
-	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"gopkg.in/yaml.v3"
 )
 
 type settings struct {
-	Server      string   `yaml:"server"`
-	Credentials string   `yaml:"credentials"`
-	WindowMiB   int      `yaml:"stream_window_mib"`
-	MaxStreams  int      `yaml:"max_streams"`
-	Forwards    forwards `yaml:"forwards"`
+	Profile    string   `yaml:"profile"`
+	Binding    string   `yaml:"-"`
+	WindowMiB  int      `yaml:"stream_window_mib"`
+	MaxStreams int      `yaml:"max_streams"`
+	Forwards   forwards `yaml:"forwards"`
 }
 
 type settingsLoader struct {
@@ -62,10 +64,8 @@ func (l settingsLoader) load() (settings, error) {
 	}
 	l.flags.Visit(func(option *flag.Flag) {
 		switch option.Name {
-		case "server":
-			cfg.Server = l.defaults.Server
-		case "credentials":
-			cfg.Credentials = l.defaults.Credentials
+		case "profile":
+			cfg.Profile = l.defaults.Profile
 		case "stream-window-mib":
 			cfg.WindowMiB = l.defaults.WindowMiB
 		case "max-streams":
@@ -85,13 +85,18 @@ func (l settingsLoader) load() (settings, error) {
 		}
 	}
 	cfg.Forwards = targets
-	u, err := url.Parse(cfg.Server)
-	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") ||
-		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return settings{}, errors.New("a valid Server HTTP(S) URL is required")
+	if cfg.Profile == "" || (len(targets) == 0 && l.path == "") {
+		return settings{}, errors.New("registered profile and a configuration file or --forward are required")
 	}
-	if cfg.Credentials == "" || (len(targets) == 0 && l.path == "") {
-		return settings{}, errors.New("device credentials and a configuration file or --forward are required")
+	if !strings.HasSuffix(cfg.Profile, ".yaml") {
+		if !clientprofile.ValidName(cfg.Profile) {
+			return settings{}, errors.New("expected a profile name or YAML path")
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return settings{}, err
+		}
+		cfg.Profile = filepath.Join(home, ".agentuse", "profiles", cfg.Profile+".yaml")
 	}
 	return cfg, nil
 }
@@ -118,7 +123,7 @@ func (s *forwardSource) watch(ctx context.Context, loader settingsLoader, initia
 		case <-ticker.C:
 			candidate, err := loader.load()
 			if err == nil && !candidate.sameStartup(initial) {
-				err = errors.New("server, credentials, and stream limits require a proxy restart")
+				err = errors.New("profile and stream limits require a proxy restart")
 			}
 			if err != nil {
 				if err.Error() != lastError {
@@ -141,6 +146,6 @@ func (s *forwardSource) watch(ctx context.Context, loader settingsLoader, initia
 }
 
 func (cfg settings) sameStartup(other settings) bool {
-	return cfg.Server == other.Server && cfg.Credentials == other.Credentials &&
+	return cfg.Profile == other.Profile &&
 		cfg.WindowMiB == other.WindowMiB && cfg.MaxStreams == other.MaxStreams
 }

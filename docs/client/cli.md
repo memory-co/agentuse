@@ -46,9 +46,9 @@ agentuse ui --open
 
 | 命令 | 作用 |
 |---|---|
-| `agentuse profile` | 列出、启用、停用或重命名 Profile |
+| `agentuse profile` | 列出或重命名 Profile |
 | `agentuse register` | 导入设备私钥并注册 Server |
-| `agentuse start` | 启动 Client，连接已启用的 Server，同时支持本地调试 |
+| `agentuse start` | 启动 Client，连接本机设置选定的 Server，同时支持本地调试 |
 | `agentuse daemon` | 自动安装的后台服务入口，需要已有平台注册信息 |
 | `agentuse ui` | 输出本机页面登录链接，`--open` 同时打开浏览器 |
 | `agentuse status` | 检查所选 Server 的设备凭据，显示本机服务和页面信息 |
@@ -66,8 +66,8 @@ agentuse ui --open
 
 | 路径 | 用途 |
 |---|---|
-| `~/.agentuse/profiles/<name>.yaml` | 每份文件保存一项注册 |
-| `~/.agentuse/setting.yaml` | 本机页面和执行目录设置 |
+| `~/.agentuse/profiles/<name>.yaml` | Server、namespace、CA、Client ID、证书和私钥 |
+| `~/.agentuse/setting.yaml` | 连接选择、托管端口、本机页面和执行目录设置 |
 | `~/.agentuse/harness/` | harnessctl 适配器包 |
 | `~/.agentuse/workspace/` | conversation、原生 session、执行记录和 workspace |
 | `~/.agentuse/ui.addr` | 运行中的本机页面地址 |
@@ -115,55 +115,56 @@ AGENTUSE_UI_ADDR=127.0.0.1:7901 agentuse start
 
 ### 用 Profile 连接多个 Server
 
-每个 Profile 保存一个 Server 与一个 namespace 的登记。先在各 Server 的「节点 → Client 管理」添加 Client，再分别注册。以下命令会提示输入各自的私钥正文。若使用 HTTP，还要提供注册命令中的 `--server-pin`。
+一份文件对应一个 Server 下的一个 namespace，文件名去掉 `.yaml` 就是 Profile 名。先在目标 Server 的「节点 → Client 管理」添加 Client，保存注册命令中的私钥和 CA 指纹。以下两种注册方式任选一种。
 
-```bash
-agentuse register --profile work --server https://server-a.example.com
-agentuse register --profile lab --server https://server-b.example.com
-agentuse profile list
-agentuse start
-```
-
-只启动一次。Client 启动时按文件名读取 `~/.agentuse/profiles/*.yaml`，并行连接所有 `enabled: true` 的 Profile。各连接有独立凭据和会话目录，共用本机的任务并发额度。已经安装后台服务时，重启该服务即可。
-
-`work.yaml` 的内容示例如下。名称取自文件名，凭据文件由注册命令生成。不要把私钥粘贴进 YAML。
+**已知 Server 地址时**，先创建 `~/.agentuse/profiles/work.yaml`，填入登记时使用的 namespace 和地址。
 
 ```yaml
-server_url: https://server-a.example.com
 namespace: default
-enabled: true
-device_id: dev_0123456789abcdef
-credentials_file: /home/alice/.agentuse/credentials/https---server-a.example.com/device.json
-disable_device_ports: false
+cluster:
+  server: https://work.example.com
 ```
+
+然后执行 `agentuse register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后把证书和私钥写回同一个文件。完整格式见[客户端服务](../platform/clientService/readme.md)。
+
+**从空目录开始时**，可以在首次注册时提供地址，一次生成文件。以下示例接入两个 Server。
 
 ```bash
+agentuse register --profile work --server https://work.example.com
+agentuse register --profile lab --server https://lab.example.com
+agentuse profile list
 agentuse status --profile work
-agentuse profile disable lab
-agentuse profile enable lab
-agentuse profile rename lab staging
 ```
 
-修改后重启 Client 生效。改名保留凭据和会话。若只需禁止某个 Server 启用端口预览，在对应文件设置 `disable_device_ports: true`。同一 Server 可注册不同 namespace，每个组合只登一次。省略 `--profile` 时自动生成名称。名称使用小写字母、数字、点、连字符和下划线，以字母或数字开头，最长 96 个字符，保留 `local` 和系统保留文件名。
+**选择启动时的连接。** 在 `~/.agentuse/setting.yaml` 中加入以下两行，保留已有的其他配置。示例同时连接两个 Server，只禁止 `lab` 启动托管端口代理。
 
-`status` 默认按文件名顺序选择首个启用的 Profile。`conversation` 也支持 `--profile work`，仍需提供用户 API 令牌，不能同时指定 `--server`、`AGENTUSE_SERVER` 或 `--workspace`。`--config DIR` 指向整个 Profile 目录，管理命令写成 `agentuse profile disable --config /opt/agentuse/profiles lab`。
+```yaml
+profiles: [work, lab]
+disable_device_ports: [lab]
+```
 
-本次大版本不读取原 `endpoints.yaml`。升级前保留原凭据和会话目录，按新格式逐份配置或重新注册。
+省略 `profiles` 时连接全部已注册项。`profiles: [work]` 只连 work，`profiles: []` 只保留本地调试。运行一次 `agentuse start` 即可。已经安装后台服务时重启该服务。修改文件后重启生效，所有连接共享本机并发额度。
+
+`agentuse profile rename lab staging` 同步更新上述两个列表中的引用，保留原凭据和会话。管理命令使用自定义目录时写成 `agentuse profile rename --config /opt/agentuse/profiles lab staging`。`agentuse conversation` 可用 `--profile work` 选定目标，仍需用户 API 令牌。该选项不能与 `--server`、`AGENTUSE_SERVER` 或 `--workspace` 同用。
+
+**升级提醒。** 新版本直接从 Profile 读取凭据。请安全备份旧配置、凭据和会话目录，将旧版 YAML 移出 `profiles/`，再按新格式注册。遗失注册私钥时，在对应 Client 卡片重新生成注册命令。
 
 ## register
 
 ```bash
-agentuse register --server URL [--profile NAME] [--server-pin FINGERPRINT] [--config DIR]
+agentuse register --profile NAME [--server URL] [--server-pin FINGERPRINT] [--config DIR]
+agentuse register --server URL [--workspace NAMESPACE] [--server-pin FINGERPRINT] [--config DIR]
 ```
 
 | 参数 | 默认值或来源 | 说明 |
 |---|---|---|
-| `--server` | 无，必填 | Server 地址 |
-| `--profile` | 自动生成 | Profile 文件名，不含扩展名 |
-| `--server-pin` | 管理页面提供，HTTP 地址必填 | Server CA PEM 的 SHA-256 指纹 |
+| `--server` | 已有 Profile 的 `cluster.server` | 新建文件时提供，已有文件时必须与文件一致 |
+| `--profile` | 省略时自动命名 | 1 至 96 位小写字母、数字、点、连字符或下划线，以字母或数字开头，不能以点结尾。保留 `local` 和系统保留文件名 |
+| `--workspace` | 已有 Profile 的 `namespace` 或 Server 返回值 | 校验注册所属的 namespace |
+| `--server-pin` | 已有 CA 或管理页提供的指纹 | Server CA PEM 的 SHA-256 指纹，HTTP 首次注册且未预置 CA 时必填 |
 | `--config` | `~/.agentuse/profiles` | 保存各 Profile 的目录 |
 
-粘贴 `BEGIN OPENSSH PRIVATE KEY` 与 `END OPENSSH PRIVATE KEY` 之间的 Ed25519 私钥正文。终端输入不回显，自动化可以从标准输入提供正文。注册成功后，Client 将私钥与证书保存到独立的私有文件。同一 Server、同一 namespace 重新注册会更新对应 Profile。随后重启 Client。
+粘贴 `BEGIN OPENSSH PRIVATE KEY` 与 `END OPENSSH PRIVATE KEY` 之间的 Ed25519 私钥正文。终端输入不回显，自动化可通过标准输入提供。一个目录中每个 Server 与 namespace 组合只能登记一次。再次注册同一组合时使用原名称。**完整 Profile 含有私钥**，不要提交到版本库、上传到工单或粘贴到日志。
 
 ## start 和 daemon
 
@@ -197,7 +198,7 @@ agentuse status [--profile NAME] [--config DIR]
 
 显示所选 Server、设备 ID、配置路径、设备密钥检查结果、安装的后台服务状态和本机页面地址。
 
-设备密钥检查通过 HTTP 完成，用于确认注册凭据是否有效。查看实际连接和执行状态，可进入本机页面。
+凭据检查会建立短暂的认证连接，验证证书后关闭，不发送心跳。查看实际连接和执行状态，可进入本机页面。
 
 ## harnesses
 

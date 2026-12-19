@@ -260,29 +260,7 @@ func writePrivate(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".credentials-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if err = privatefile.Protect(f.Name()); err != nil {
-		f.Close()
-		return err
-	}
-	if _, err = f.Write(raw); err == nil {
-		err = f.Sync()
-	}
-	ce := f.Close()
-	if err == nil {
-		err = ce
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return privatefile.Write(path, raw)
 }
 
 func NewCredentials(ca []byte) (*Credentials, []byte, error) {
@@ -394,23 +372,4 @@ func (c *Credentials) SetCertificate(raw []byte, now time.Time) (Peer, error) {
 	}
 	c.Certificate = append([]byte(nil), raw...)
 	return p, nil
-}
-
-func (c *Credentials) Save(path string) error { return writePrivate(path, c) }
-func LoadCredentials(path string) (*Credentials, error) {
-	if err := privatefile.Protect(path); err != nil {
-		return nil, err
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var c Credentials
-	if err = json.Unmarshal(raw, &c); err != nil {
-		return nil, err
-	}
-	if _, err = c.SetCertificate(c.Certificate, time.Now()); err != nil {
-		return nil, err
-	}
-	return &c, nil
 }

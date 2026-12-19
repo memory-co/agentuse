@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"github.com/memory-co/agentuse/internal/securews/securewstest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/memory-co/agentuse/client/internal/service/harness"
 	"github.com/memory-co/agentuse/client/internal/service/run"
 	"github.com/memory-co/agentuse/client/internal/service/session"
+	"github.com/memory-co/agentuse/internal/securews/securewstest"
 )
 
 func TestConfigRoundTrip(t *testing.T) {
@@ -19,7 +19,7 @@ func TestConfigRoundTrip(t *testing.T) {
 	if _, err := LoadConfig(path); !os.IsNotExist(err) {
 		t.Fatalf("missing: %v", err)
 	}
-	c := run.Config{Server: "http://x", DeviceID: "dm_1", CredentialsFile: "device.json",
+	c := run.Config{Server: "http://x", DeviceID: "dm_1",
 		Harnesses: map[string]harness.HarnessConfig{"mine": {Command: "/bin/mine", Args: []string{"-v"}}, "codex": {Disabled: true}}}
 	if err := saveExecutionConfig(path, c); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestConfigRoundTrip(t *testing.T) {
 	}
 	c.ConfigPath = path
 	got, err := LoadConfig(path)
-	if err != nil || got.Server != c.Server || got.DeviceID != c.DeviceID || got.CredentialsFile != c.CredentialsFile || got.EndpointID != "http---x" {
+	if err != nil || got.Server != c.Server || got.DeviceID != c.DeviceID || got.EndpointID != "http---x" {
 		t.Fatalf("%v %+v", err, got)
 	}
 	os.WriteFile(filepath.Join(path, "x.yaml"), []byte("{"), 0o600)
@@ -42,11 +42,11 @@ func TestRegister(t *testing.T) {
 	peer := securewstest.New(t)
 	path := filepath.Join(t.TempDir(), "profiles")
 	cfg, err := Register(context.Background(), peer.URL, peer.Pin, peer.Code, path)
-	if err != nil || cfg.DeviceID != "dm_test" || cfg.CredentialsFile == "" {
+	if err != nil || cfg.DeviceID != "dm_test" || cfg.ProfileName == "" {
 		t.Fatal(cfg, err)
 	}
 	saved, err := LoadConfig(path)
-	if err != nil || saved.CredentialsFile != cfg.CredentialsFile {
+	if err != nil || saved.ProfileName != cfg.ProfileName {
 		t.Fatal(saved, err)
 	}
 	if _, err = Register(context.Background(), peer.URL, peer.Pin, "st_legacy", path); err == nil {
@@ -61,14 +61,14 @@ func saveExecutionConfig(path string, c run.Config) error {
 	if c.Server == "" {
 		return nil
 	}
-	return (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: c.Server, Enabled: true, DeviceID: c.DeviceID, CredentialsFile: c.CredentialsFile})
+	return (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: c.Server, DeviceID: c.DeviceID, Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "fake"}})
 }
 
 func TestUnknownServerNeverFallsBackToAnotherEndpointsKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	path := filepath.Join(home, ".agentuse", "profiles")
-	if e := (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: "https://one.example", Enabled: true, DeviceID: "d1", CredentialsFile: "key1"}); e != nil {
+	if e := (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: "https://one.example", DeviceID: "d1", Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "key1"}}); e != nil {
 		t.Fatal(e)
 	}
 	t.Setenv("AGENTUSE_SERVER", "https://other.example")
@@ -112,7 +112,7 @@ func TestRunningClientUsesStartupConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer := endpoint.Service{Path: path}
-	if err = writer.Save(endpoint.Profile{Name: "new", ServerURL: "https://new.example", Enabled: true, DeviceID: "device", CredentialsFile: "key"}); err != nil {
+	if err = writer.Save(endpoint.Profile{Name: "new", ServerURL: "https://new.example", DeviceID: "device", Auth: endpoint.Material{CA: "test", Certificate: "test", PrivateKey: "key"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err = harness.SaveCommandAdapters(adapterRoot, map[string]harness.HarnessConfig{"custom": {Command: "/bin/false"}, "added": {Command: "/bin/true"}}); err != nil {

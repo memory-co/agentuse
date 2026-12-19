@@ -6,15 +6,20 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/memory-co/agentuse/client/internal/fileutil"
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"gopkg.in/yaml.v3"
 )
 
 type Settings struct {
-	LocalHTTP struct {
+	// Omitted selects all enrollments. An explicit empty list selects none.
+	Profiles           *[]string `yaml:"profiles,omitempty" json:"profiles,omitempty"`
+	DisableDevicePorts []string  `yaml:"disable_device_ports,omitempty" json:"disable_device_ports,omitempty"`
+	LocalHTTP          struct {
 		Enabled bool   `yaml:"enabled" json:"enabled"`
 		Host    string `yaml:"host" json:"host"`
 		Port    int    `yaml:"port" json:"port"`
@@ -41,7 +46,28 @@ func Defaults() Settings {
 	s.Session.WorkRoot = filepath.Join(home, ".agentuse", "workspace")
 	return s
 }
+func (s Settings) Selects(name string) bool {
+	return s.Profiles == nil || slices.Contains(*s.Profiles, name)
+}
 func (s Settings) Validate() error {
+	validateNames := func(names []string) error {
+		seen := map[string]bool{}
+		for _, name := range names {
+			if !clientprofile.ValidName(name) || seen[name] {
+				return fmt.Errorf("invalid or duplicate profile name %q", name)
+			}
+			seen[name] = true
+		}
+		return nil
+	}
+	if s.Profiles != nil {
+		if err := validateNames(*s.Profiles); err != nil {
+			return err
+		}
+	}
+	if err := validateNames(s.DisableDevicePorts); err != nil {
+		return err
+	}
 	if s.LocalHTTP.Host != "localhost" && net.ParseIP(s.LocalHTTP.Host) == nil {
 		return fmt.Errorf("local_http.host must be an IP address or localhost")
 	}
@@ -62,7 +88,7 @@ func (s Settings) Validate() error {
 			return fmt.Errorf("unsafe session.work_root")
 		}
 	}
-	for _, protected := range []string{filepath.Join(home, ".agentuse", "harness"), filepath.Join(home, ".codex"), filepath.Join(home, ".claude")} {
+	for _, protected := range []string{filepath.Join(home, ".agentuse", "profiles"), filepath.Join(home, ".agentuse", "harness"), filepath.Join(home, ".codex"), filepath.Join(home, ".claude")} {
 		if p == protected || strings.HasPrefix(p, protected+string(filepath.Separator)) || strings.HasPrefix(protected, p+string(filepath.Separator)) {
 			return fmt.Errorf("work_root overlaps protected directory")
 		}
@@ -103,6 +129,11 @@ func (s *Service) load() error {
 }
 func (s *Service) Get() Settings {
 	v := s.value
+	if v.Profiles != nil {
+		profiles := slices.Clone(*v.Profiles)
+		v.Profiles = &profiles
+	}
+	v.DisableDevicePorts = slices.Clone(v.DisableDevicePorts)
 	if v.Session.Quota != nil {
 		q := *v.Session.Quota
 		v.Session.Quota = &q

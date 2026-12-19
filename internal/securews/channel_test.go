@@ -4,10 +4,8 @@ import (
 	"context"
 	"crypto"
 	"crypto/rand"
-	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -135,7 +133,7 @@ func TestDeviceProofRejectsDifferentConnectionAndIssuer(t *testing.T) {
 	}
 }
 
-func TestIdentityAndCredentialsSurviveRestart(t *testing.T) {
+func TestIdentitySurvivesRestart(t *testing.T) {
 	dir := t.TempDir()
 	a, err := LoadIdentity(dir, time.Now())
 	if err != nil {
@@ -148,17 +146,6 @@ func TestIdentityAndCredentialsSurviveRestart(t *testing.T) {
 	c, csr, _ := NewCredentials(a.CA)
 	raw, _ := a.Issue(csr, "device", 2, time.Now())
 	if _, err = c.SetCertificate(raw, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "credentials.json")
-	if err = c.Save(path); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := LoadCredentials(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = tls.X509KeyPair(loaded.Certificate, loaded.PrivateKey); err != nil {
 		t.Fatal(err)
 	}
 }
