@@ -22,7 +22,7 @@ One Client can register with multiple workspaces on the same Server URL. Each re
 
 ### Routes and categories
 
-Namespace administrators use **Settings → General → Routes and categories**. [routerService](../routerService/readme.en.md) stores web paths, previous aliases, names, icons and optional category links. Namespace lists include the resolved routes in `status.routes`. The item definition and navigation fields are projections of the module settings.
+Namespace administrators use **Settings → Routes and categories**. [routerService](../routerService/readme.en.md) stores web paths, previous aliases, names, icons and optional category links. Namespace lists include the resolved routes in `status.routes`. The item definition and navigation fields are projections of the module settings.
 
 ### 3. Database tables
 

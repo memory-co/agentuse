@@ -4,7 +4,7 @@ An item records work to deliver, including its objective, acceptance criteria, a
 
 ### Workspace definition and URL
 
-Namespace administrators can change the name, path and icon in **Settings → General → Routes and categories**. The default web path is `issue`. Renaming it to `ticket` changes the detail URL to `/{namespace}/ticket/{item_id}` and preserves old links. See [Routes and categories](../routerService/readme.en.md).
+Namespace administrators can change the name, path and icon in **Settings → Routes and categories**. The default web path is `issue`. Renaming it to `ticket` changes the detail URL to `/{namespace}/ticket/{item_id}` and preserves old links. See [Routes and categories](../routerService/readme.en.md).
 
 SDKs and kubectl use `items`. Create with a registered `category` or query `GET /items?category=bug`. The module list includes every readable category when the parameter is omitted.
 

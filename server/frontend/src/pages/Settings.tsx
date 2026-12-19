@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { FileArchive, RotateCcw, Plus, Trash2, Pencil, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { FileArchive, RotateCcw, Plus, Trash2, Pencil, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
@@ -21,7 +21,7 @@ import { t as defaultLabel, locales, setLocale, useLocale, useT } from '@/lib/i1
 import { destinations } from '@/lib/navigation';
 import { navigationItemIcon } from '@/lib/item-icons';
 
-export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'harnesses' | 'server' | 'exports' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'harnesses' | 'server' | 'exports' | 'design';
 
 type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
 
@@ -35,6 +35,7 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
     { title: t('workspace.title'), pages: [
       { id: 'general', label: t('v4.general'), icon: Settings2 },
       ...(workspaceAdmin ? [{ id: 'members' as const, label: t('workspace.membersNav'), icon: UsersRound }] : []),
+      { id: 'routes', label: t('workspace.menuAliases'), icon: RouteIcon },
     ] },
     { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
@@ -114,7 +115,8 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
-    : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} canEdit={me.role === 'admin'} />
+    : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} />
+    : active.id === 'routes' ? <RouteSettings workspace={workspace} canEdit={me.role === 'admin'} />
     : <div className="grid gap-3">
       <p>{me.name}</p>
       <p className="break-all text-muted-foreground">{me.id}</p>
@@ -143,38 +145,32 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
 const settingsCard = 'divide-y rounded-xl border bg-card text-card-foreground';
 const settingsRow = 'grid items-center gap-x-6 gap-y-2 px-4 py-3.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] @lg:px-5';
 
-function WorkspaceGeneral({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
+function WorkspaceGeneral({ workspace }: { workspace: Workspace }) {
   const t = useT();
-  return <div className="@container mx-auto grid max-w-3xl gap-8">
-    <section className="grid gap-3">
-      <div className="space-y-1">
-        <h2>{t('workspace.title')}</h2>
-        <p className="text-muted-foreground">{t('workspace.identityFixed')}</p>
+  return <section className="@container mx-auto grid max-w-3xl gap-3">
+    <div className="space-y-1">
+      <h2>{t('workspace.title')}</h2>
+      <p className="text-muted-foreground">{t('workspace.identityFixed')}</p>
+    </div>
+    <dl className={settingsCard}>
+      <div className={settingsRow}>
+        <dt>{t('workspace.name')}</dt>
+        <dd className="break-words text-muted-foreground @lg:text-right">{workspace.name}</dd>
       </div>
-      <dl className={settingsCard}>
-        <div className={settingsRow}>
-          <dt>{t('workspace.name')}</dt>
-          <dd className="break-words text-muted-foreground @lg:text-right">{workspace.name}</dd>
-        </div>
-        <div className={settingsRow}>
-          <dt>{t('workspace.identifier')}</dt>
-          <dd className="break-all font-mono text-muted-foreground @lg:text-right">{workspace.workspace_id}</dd>
-        </div>
-      </dl>
-    </section>
-    <MenuAliasesForm workspace={workspace} canEdit={canEdit} />
-  </div>;
+      <div className={settingsRow}>
+        <dt>{t('workspace.identifier')}</dt>
+        <dd className="break-all font-mono text-muted-foreground @lg:text-right">{workspace.workspace_id}</dd>
+      </div>
+    </dl>
+  </section>;
 }
 
-function MenuAliasesForm({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
+function RouteSettings({ workspace, canEdit }: { workspace: Workspace; canEdit: boolean }) {
   const t = useT();
   const [adding, setAdding] = useState<string>();
   const routes = workspace.routes ?? [];
-  return <section className="grid min-w-0 gap-3">
-    <div className="space-y-1">
-      <h2>{t('workspace.menuAliases')}</h2>
-      <p className="text-muted-foreground">{t('workspace.menuHint')}</p>
-    </div>
+  return <section className="@container mx-auto grid min-w-0 max-w-3xl gap-3">
+    <p className="text-muted-foreground">{t('workspace.menuHint')}</p>
     <div className={settingsCard}>
       {routes.filter(r => !r.category).map(root => {
         const entry = destinations.find(item => item.id === moduleMenus[root.module])!;
@@ -182,23 +178,29 @@ function MenuAliasesForm({ workspace, canEdit }: { workspace: Workspace; canEdit
         const children = routes.filter(r => r.module === root.module && r.category);
         const shared = { canEdit, namespace: workspace.workspace_id, label, fallback: entry.icon, root };
         return <section key={root.module} className="grid min-w-0 gap-2 px-4 py-3">
-          <RouteRow {...shared} route={root} add={canEdit && root.supports_category &&
-            <Button type="button" variant="ghost" size="sm" aria-label={label + ' · ' + t('router.add')}
-              disabled={adding === root.module} onClick={() => setAdding(root.module)}>
-              <Plus />{t('router.add')}
-            </Button>} />
-          {children.map(route => <RouteRow {...shared} key={route.category} route={route} />)}
-          {adding === root.module && <RouteRow {...shared} route={{ ...root, category: '', name: '', icon: '', path: '' }}
-            existing={children} onFinish={() => setAdding(undefined)} />}
+          <RouteRow {...shared} route={root} />
+          {root.supports_category && <div className="ml-2 grid min-w-0 gap-2 border-l pl-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 className="text-muted-foreground">{t('router.categories')} · {children.length}</h3>
+              {canEdit && <Button type="button" variant="outline" size="sm"
+                aria-label={(root.name || label) + ' · ' + t('router.add')}
+                disabled={adding === root.module} onClick={() => setAdding(root.module)}>
+                <Plus />{t('router.add')}
+              </Button>}
+            </div>
+            {adding === root.module && <RouteRow {...shared} route={{ module: root.module, supports_category: true, category: '' }}
+              existing={children} onFinish={() => setAdding(undefined)} />}
+            {children.map(route => <RouteRow {...shared} key={route.category} route={route} />)}
+          </div>}
         </section>;
       })}
     </div>
   </section>;
 }
 
-function RouteRow({ namespace, root, route, canEdit, label, fallback, add, existing, onFinish }: {
+function RouteRow({ namespace, root, route, canEdit, label, fallback, existing, onFinish }: {
   namespace: string; root: Route; route: Route; canEdit: boolean; label: string;
-  fallback: LucideIcon; add?: ReactNode; existing?: Route[]; onFinish?: () => void;
+  fallback: LucideIcon; existing?: Route[]; onFinish?: () => void;
 }) {
   const t = useT();
   const save = useSaveRoute(namespace);
@@ -213,7 +215,11 @@ function RouteRow({ namespace, root, route, canEdit, label, fallback, add, exist
   const close = () => { setDraft(undefined); onFinish?.(); };
   const id = 'route-' + route.module + '-' + (route.category ?? '');
   const duplicate = existing?.some(r => r.category === draft?.category);
-  return <div className={category ? 'ml-4 min-w-0 border-l pl-3' : 'min-w-0'}>
+  const formerPaths = !!route.aliases?.length && <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-muted-foreground">
+    <span>{t('router.aliases')}</span>
+    {route.aliases.map(alias => <span key={alias} className="break-all">/{namespace}/{alias}</span>)}
+  </div>;
+  return <div className="min-w-0">
     {draft ? <form className="grid gap-3 rounded-lg bg-muted/40 p-3" onSubmit={event => {
       event.preventDefault();
       if (pending || duplicate) return;
@@ -243,6 +249,7 @@ function RouteRow({ namespace, root, route, canEdit, label, fallback, add, exist
             value={draft.path ?? ''} onChange={event => setDraft({ ...draft, path: event.target.value })} />
         </label>
       </div>
+      {formerPaths}
       {category && <label className="grid gap-1.5">{t('router.key')}
         <Input className="font-mono" required autoCapitalize="none" spellCheck={false} maxLength={32}
           pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*" readOnly={!existing} disabled={pending} placeholder="bug"
@@ -257,11 +264,16 @@ function RouteRow({ namespace, root, route, canEdit, label, fallback, add, exist
       </div>
     </form> : <div className="flex min-h-10 items-center gap-2">
       <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="break-words">{title} {category && <span className="text-muted-foreground">· {route.category}</span>}</div>
-        <div className="break-all text-muted-foreground">{route.path ? '/' + namespace + '/' + route.path : t('router.noPath')}</div>
+      <div className="grid min-w-0 flex-1 gap-x-3 @lg:grid-cols-[10rem_minmax(0,1fr)] @lg:items-center">
+        <div className="min-w-0 break-words">
+          <span className="font-semibold">{title}</span>
+          {category && <div className="text-muted-foreground">{t('router.key')} · {route.category}</div>}
+        </div>
+        <div className="min-w-0">
+          <div className="break-all">{route.path ? '/' + namespace + '/' + route.path : t('router.noPath')}</div>
+          {formerPaths}
+        </div>
       </div>
-      {add}
       {canEdit && <Button type="button" size="icon-sm" variant="ghost" aria-label={title + ' · ' + t('common.edit')}
         disabled={pending} onClick={() => { save.reset(); setDraft(route); }}><Pencil /></Button>}
       {canEdit && route.category && <Confirm title={t('router.delete', { name: title })} action={t('common.delete')}

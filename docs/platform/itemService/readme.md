@@ -4,7 +4,7 @@
 
 ### 工作区定义与 URL
 
-空间管理员在 **设置 → 常规 → 路由与分类** 中修改显示名称、图标和网页路径。默认网页路径为 `issue`。改为 `ticket` 后，详情地址为 `/{namespace}/ticket/{item_id}`，历史链接仍然可用。详见[路由与分类](../routerService/readme.md)。
+空间管理员在 **设置 → 路由与分类** 中修改显示名称、图标和网页路径。默认网页路径为 `issue`。改为 `ticket` 后，详情地址为 `/{namespace}/ticket/{item_id}`，历史链接仍然可用。详见[路由与分类](../routerService/readme.md)。
 
 SDK 和 kubectl 使用固定资源名 `items`。创建可指定已注册的 `category`。通过 `GET /items?category=bug` 查询分类，不传参数时返回所有可读条目。
 

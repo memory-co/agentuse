@@ -1,10 +1,14 @@
 ## routerService · Routes and categories
 
-Namespace administrators can rename Explore, Items, Agents, Devices, Models, Assets and Pages under **Settings → General → Routes and categories**. Click an icon to search or browse the icon library. These choices apply to everyone in the namespace. Personal menu order still uses module IDs.
+Namespace administrators can rename Explore, Items, Agents, Devices, Models, Assets and Pages under **Settings → Routes and categories**. Click an icon to search or browse the icon library. These choices apply to everyone in the namespace. Personal menu order still uses module IDs. **Previous paths** lists other addresses that still open the same module or category.
 
 ### Register a category
 
-Items, Agents, Devices, Assets and Pages support one level of categories. Explore and Models support module settings only. To rename Items to Tickets, send this body to `PUT /api/v1/namespaces/default/routers`.
+Items, Agents, Devices, Assets and Pages support one level of categories. Explore and Models support module settings only.
+
+Under **Subcategories**, select **Add category** for the desired module. Enter a name and a stable category key, then optionally choose an icon and a web path. Leave the path blank to use the category as a filter without adding a navigation entry.
+
+To rename Items to Tickets, send this body to `PUT /api/v1/namespaces/default/routers`.
 
 ```json
 {
