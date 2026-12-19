@@ -134,8 +134,8 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 	d, known := kube.Lookup(plural)
 	if ns != "" {
 		r = r.WithContext(workspace.WithID(r.Context(), ns))
-		if plural == "cloudprofiles" {
-			s.auth(func(w http.ResponseWriter, r *http.Request) { s.nodeProfiles(w, r, name, action) })(w, r)
+		if plural == "providers" && (r.Method != "GET" || action != "") {
+			s.auth(func(w http.ResponseWriter, r *http.Request) { s.providers(w, r, name, action) })(w, r)
 			return
 		}
 		if plural == "metrics" && action == "" && (name == "query" || name == "query_range") {
@@ -160,7 +160,7 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 		s.auth(func(w http.ResponseWriter, r *http.Request) { s.nodeAction(w, r, name, action) })(w, r)
 		return
 	}
-	if plural == "nodes" {
+	if plural == "nodes" || plural == "providers" {
 		typed = false
 	}
 	if ns != "" && (plural == "runs" && action != "" || plural == "devices" && (action == "status" || action == "harnesses")) {

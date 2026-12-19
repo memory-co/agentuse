@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/server/internal/database"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 func TestTableParts(t *testing.T) {
@@ -90,5 +91,42 @@ func TestTableCoverage(t *testing.T) {
 		if !covered[name] && !strings.HasPrefix(name, "sqlite_") {
 			t.Errorf("unclassified table %s", name)
 		}
+	}
+}
+
+func TestExportOmitsProviderCredentials(t *testing.T) {
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	p := models.Provider{ID: "one", Namespace: "default", Name: "inventory", Type: "aws", Account: "12345", AuthType: "access_key", Credentials: []byte("opaque"), Spec: "{}", Status: "{}"}
+	if err := db.Connection().Create(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	w, err := writeTable(db.Connection(), z, &manifest{Tables: map[string]*tableInfo{}}, &models.Provider{}, &progress{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = w.finish(); err != nil {
+		t.Fatal(err)
+	}
+	if err = z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := archive.File[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil || bytes.Contains(data, []byte("credentials")) || !bytes.Contains(data, []byte("inventory")) {
+		t.Fatal(err, string(data))
 	}
 }

@@ -32,6 +32,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/page"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/provider"
 	"github.com/memory-co/agentuse/server/internal/service/router"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
@@ -42,6 +43,7 @@ import (
 
 type Service struct {
 	RouterService       *router.Service
+	ProviderService     *provider.Service
 	NodeService         *node.Service
 	IngressService      *ingress.Service
 	OperationService    *operation.Service
@@ -103,7 +105,8 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
-	s.NodeService = &node.Service{DB: db, Clients: s.ClientService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
+	s.ProviderService = &provider.Service{DB: db, Operations: s.OperationService, Now: now}
+	s.NodeService = &node.Service{DB: db, Providers: s.ProviderService, Clients: s.ClientService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.ItemLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService

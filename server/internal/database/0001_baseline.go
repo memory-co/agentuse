@@ -79,7 +79,7 @@ func DataModels() []any {
 
 		&models.Item{}, &models.ItemVersion{}, &models.ItemUpdate{}, &models.ItemUpdateMessage{},
 		&models.ItemRelation{}, &models.ItemFollower{}, &models.ItemTag{}, &models.ItemTagAssignment{},
-		&models.Node{}, &models.NodeClosure{}, &models.Ingress{},
+		&models.Provider{}, &models.Node{}, &models.NodeClosure{}, &models.Ingress{},
 	}
 }
 

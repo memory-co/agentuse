@@ -66,7 +66,7 @@ func mergeRegistrations(tx *gorm.DB) error {
 		if sn == "" || old.Management == "managed" {
 			sn = old.ID
 		} // preserve existing runtime labels
-		n := &models.Node{ID: sn, Namespace: old.Namespace, Name: old.Name, Owner: old.Owner, ParentNodeID: old.ParentNodeID, Type: old.Type, Provider: old.Provider, CloudProfileRef: old.CloudProfileRef, Controllable: old.Management == "managed", CreatedBy: "human", Phase: old.Phase, Status: st, Spec: &raw, Hostname: old.Hostname, PublicIPv4: old.PublicIPv4, PublicIPv6: old.PublicIPv6, Metrics: old.Metrics, ExpiresAt: old.ExpiresAt, CreatedAt: old.CreatedAt, UpdatedAt: old.UpdatedAt}
+		n := &models.Node{ID: sn, Namespace: old.Namespace, Name: old.Name, Owner: old.Owner, ParentNodeID: old.ParentNodeID, Type: old.Type, Provider: old.Provider, Controllable: old.Management == "managed", CreatedBy: "human", Phase: old.Phase, Status: st, Spec: &raw, Hostname: old.Hostname, PublicIPv4: old.PublicIPv4, PublicIPv6: old.PublicIPv6, Metrics: old.Metrics, ExpiresAt: old.ExpiresAt, CreatedAt: old.CreatedAt, UpdatedAt: old.UpdatedAt}
 		if old.CreatedByRunID != nil {
 			n.CreatedBy = "ai"
 		}

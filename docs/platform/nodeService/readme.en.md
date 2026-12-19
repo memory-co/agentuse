@@ -19,7 +19,7 @@ One Client reports to two Servers. The host selects both files with `profiles: [
 
 Both profiles can share a serial such as `machine-ab123` and use different node names. Each Server issues its own key. The wire field `deviceID` maps to `nodes.client_id` for dispatch. Renaming a profile leaves the serial unchanged.
 
-Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, keys and registration. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
+Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, keys and registration.
 
 ### Start with one host
 
@@ -30,15 +30,9 @@ Both connections share host execution capacity. Only enroll Servers trusted to e
 
 Server denies execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` only if you trust running agents to create temporary workloads on their own linked execution device. Tickets can POST a managed child or start, stop, restart and renew a workload created by the executing conversation or its coordinator on that device. They cannot manage grants, profiles, device links or delete nodes.
 
-### Cloud profiles
+### Cloud inventory
 
-Set `AGENTUSE_NODE_CLOUD_DRIVER` on Server to the absolute path of [provider.py](../../../deploy/node/provider.py). Preserve executable permissions. Install Python 3 and the required `aliyun`, `aws` or `gcloud` CLI, and preconfigure the CLI identity for the Server user. `node.cloudProfiles` holds a JSON array and falls back to `AGENTUSE_NODE_CLOUD_PROFILES` when absent. Use a user ID for `owner` and replace the sample values.
-
-```json
-[{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
-```
-
-`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. All three cloud providers use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
+Register an authorization in [Provider service](../providerService/readme.en.md). Choose Import from cloud in Nodes, then select the region, machine or container and individual results. Discovery only lists resources. Import rechecks the selection and creates observed nodes. Import again to refresh. Removing the local record never destroys the imported workload.
 
 ### Implementation scope
 
@@ -81,7 +75,7 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 
 ### Node field reference
 
-`owner`, `category` and `created_by` record ownership, grouping and origin (`human` or `ai`). Operations record actors and conversations. `parent_node_id` references the direct host. `type` is `machine` or `container`. `provider` and `cloud_profile_ref` describe placement.
+`owner`, `category` and `created_by` record ownership, grouping and origin (`human` or `ai`). Operations record actors and conversations. `parent_node_id` references the direct host. `type` is `machine` or `container`. `provider` and `provider_id` describe placement.
 
 `controllable` and `schedulable` are independent. `client_id` routes work and `client_public_key_hash` verifies the active key. `client_status`, `client_version` and `client_last_seen_at` track connectivity. `capabilities` holds the latest Client capability list. Hostname, network addresses and metrics hold the latest observations.
 
@@ -263,7 +257,7 @@ spec:
         - {name: site, mountPath: /site}
 ```
 
-Use `kubectl get nodes.agentuse.net -n default` to select the API group explicitly. AgentUse Nodes are namespaced, while core Kubernetes Nodes have cluster scope. Support ordinary apply for managed specs without Watch. Cloud workloads use `cloudProfileRef` and a matching provider and type, with no fictitious parent. Moving to another target requires a new node.
+Use `kubectl get nodes.agentuse.net -n default` to select the API group explicitly. AgentUse Nodes are namespaced, while core Kubernetes Nodes have cluster scope. Support ordinary apply for managed specs without Watch. Cloud workloads use `providerRef` and `region` and a matching provider and type, with no fictitious parent. Moving to another target requires a new node.
 
 ### Docker and Podman container groups
 
@@ -310,9 +304,9 @@ Accept OCI references with a tag or `@sha256:…`. Resolve and validate the imag
 
 Cloud Run may replace the underlying container. Choose another target for multiple HTTP ports or a continuously running process. The initial container design supports stateless workloads. Replacements discard the writable layer. Only targets that support background tasks accept zero ports.
 
-The [settings service](../settingService/readme.en.md) manages profiles scoped to a workspace, provider, account or project, region, network, registry policy, credential references, quotas and authorized users. Configure a vSwitch and security group for ECI, a cluster, subnets, security groups and task execution role for AWS, and project, region, ingress and invocation identity for GCP. Prefer short-lived identities. Separate provisioning, image pull, application runtime and invocation privileges. Store references only in specs, YAML, events and logs. Never pass management credentials to the workload.
+Separate provisioning, image pull, runtime and invocation privileges. Never pass management credentials to a workload.
 
-`nodes.provider` identifies the driver. Cloud nodes can reference a `node.cloudProfiles` entry in `settingService` via `spec.cloudProfileRef`. Store only `cloud_profile_ref` on the node. Local Docker and Podman require no profile.
+`nodes.provider` identifies the driver. `spec.providerRef` names the authorization in the same namespace. `provider_id` pins its UID. Docker and Podman need no grant.
 
 Check host opt-in, runtime version, architecture, registry access, size, port capabilities, networking and quotas before provisioning. Reject unavailable image sources or unsupported capabilities. No automatic cross-registry copying, target changes or public fallback. Disallow privileged containers, host networking, Docker or Podman socket mounts, arbitrary host directories and Client credentials.
 
@@ -339,7 +333,7 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 | Action | Proposed API |
 | --- | --- |
-| Cloud discovery | `GET /cloudprofiles`, `POST /cloudprofiles/{name}/sync` |
+| Cloud discovery and import | `GET /providers` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
 | Manage nodes | `GET/POST /nodes`, `GET/PUT/PATCH/DELETE /nodes/{name}`. Deleting an observed node only unlinks it |
 | Immediate children, components and connections | `GET /nodes?parentRef={name}`, `GET /nodes/{name}/components`, `GET/POST /nodes/{name}/connections` |
 | Descendants, exact depth or depth limit | `GET /nodes?ancestorRef={name}` with optional `depth=2` or `maxDepth=3` (mutually exclusive positive integers). Excludes self |

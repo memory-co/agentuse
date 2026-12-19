@@ -3,18 +3,18 @@ package models
 // ID is the canonical serial. ClientID is a globally unique route for
 // authenticated dispatch, never a substitute for (namespace, id).
 type Node struct {
-	Namespace       string  `gorm:"size:128;primaryKey;uniqueIndex:v2_node_name;index:v2_nodes_category"`
-	ID              string  `gorm:"size:128;primaryKey"`
-	Name            string  `gorm:"size:253;not null;uniqueIndex:v2_node_name"`
-	Category        string  `gorm:"size:32;not null;default:'';index:v2_nodes_category"`
-	Owner           string  `gorm:"size:128;not null"`
-	ParentNodeID    *string `gorm:"size:128;index:v2_node_parent;check:v2_node_not_self,parent_node_id <> id"`
-	Type            string  `gorm:"size:32;not null"`
-	Provider        string  `gorm:"size:32;not null"`
-	CloudProfileRef *string `gorm:"size:128"`
-	CreatedBy       string  `gorm:"size:16;not null;default:human"`
-	Controllable    bool    `gorm:"not null"`
-	Schedulable     bool    `gorm:"not null"`
+	Namespace    string  `gorm:"size:128;primaryKey;uniqueIndex:v2_node_name;index:v2_nodes_category"`
+	ID           string  `gorm:"size:128;primaryKey"`
+	Name         string  `gorm:"size:253;not null;uniqueIndex:v2_node_name"`
+	Category     string  `gorm:"size:32;not null;default:'';index:v2_nodes_category"`
+	Owner        string  `gorm:"size:128;not null"`
+	ParentNodeID *string `gorm:"size:128;index:v2_node_parent;check:v2_node_not_self,parent_node_id <> id"`
+	Type         string  `gorm:"size:32;not null"`
+	Provider     string  `gorm:"size:32;not null"`
+	ProviderID   *string `gorm:"size:128"`
+	CreatedBy    string  `gorm:"size:16;not null;default:human"`
+	Controllable bool    `gorm:"not null"`
+	Schedulable  bool    `gorm:"not null"`
 
 	ClientID            *string `gorm:"size:128;uniqueIndex:v2_node_client"`
 	ClientPublicKeyHash *string `gorm:"size:64;uniqueIndex:v2_node_key"`

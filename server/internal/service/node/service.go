@@ -20,6 +20,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/provider"
 	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
@@ -34,6 +35,7 @@ type Driver interface {
 }
 
 type Service struct {
+	Providers   *provider.Service
 	DB          *database.DB
 	Permissions *permission.Service
 	Operations  *operation.Service
@@ -183,9 +185,6 @@ func Spec(n models.Node) (sp rt.Spec) {
 	if n.Spec != nil {
 		_ = json.Unmarshal([]byte(*n.Spec), &sp)
 	}
-	if n.CloudProfileRef != nil {
-		sp.CloudProfileRef = *n.CloudProfileRef
-	}
 	sp.Type, sp.Provider = n.Type, n.Provider
 	sp.Management = "observed"
 	if n.Controllable {
@@ -238,6 +237,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			n.CreatedBy = "ai"
 		}
 		action := "create"
+		rebind := false
 		if id == "" {
 			n.Category = router.Category(ctx, "node")
 			if err := router.ValidateCategory(tx, ns, "node", n.Category); err != nil {
@@ -254,7 +254,10 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 				return permission.ErrForbidden
 			}
 			old := Spec(n)
-			if old.Provider != sp.Provider || old.Type != sp.Type || old.ParentRef != sp.ParentRef || old.Management != sp.Management || old.CloudProfileRef != sp.CloudProfileRef {
+			// A pre-provider cloud workload has a pinned external identity but no grant.
+			// Only an administrator can explicitly reconnect that exact target.
+			rebind = n.Controllable && n.ProviderID == nil && n.ParentNodeID == nil && sp.ProviderRef != "" && len(n.Status.CloudIdentity) == 5
+			if old.Provider != sp.Provider || old.Type != sp.Type || old.ParentRef != sp.ParentRef || old.Management != sp.Management || !rebind && (old.ProviderRef != sp.ProviderRef || old.Region != sp.Region) {
 				return errors.New("placement and management are immutable")
 			}
 			if *data(old) == *data(sp) {
@@ -287,8 +290,25 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 		}
 		sp.Management = ""
 		n.Spec = data(sp)
-		if sp.CloudProfileRef != "" {
-			n.CloudProfileRef = &sp.CloudProfileRef
+		if sp.ProviderRef != "" {
+			if id == "" && !n.Controllable {
+				return errors.New("use provider import to enroll an observed cloud node")
+			}
+			if n.Controllable {
+				if !u.IsAdmin() {
+					return permission.ErrForbidden
+				}
+				p, err := provider.Resolve(tx, ns, sp.ProviderRef, sp.Region, true)
+				if err != nil {
+					return err
+				}
+				if p.Spec.Type != sp.Provider || id != "" && !rebind && (n.ProviderID == nil || *n.ProviderID != p.ID) {
+					return database.ErrResourceConflict
+				}
+				n.ProviderID = &p.ID
+			}
+		} else if sp.Region != "" {
+			return errors.New("region requires a provider reference")
 		}
 		if err := meta.Save(tx, ns, permission.Node, n.ID); err != nil {
 			return err

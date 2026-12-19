@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { FileArchive, RotateCcw, Plus, Trash2, Pencil, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { Providers } from './Providers';
+import { Cloud, FileArchive, RotateCcw, Plus, Trash2, Pencil, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
@@ -21,7 +22,7 @@ import { t as defaultLabel, locales, setLocale, useLocale, useT } from '@/lib/i1
 import { destinations } from '@/lib/navigation';
 import { navigationItemIcon } from '@/lib/item-icons';
 
-export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'harnesses' | 'server' | 'exports' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'providers' | 'harnesses' | 'server' | 'exports' | 'design';
 
 type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
 
@@ -36,6 +37,7 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
       { id: 'general', label: t('v4.general'), icon: Settings2 },
       ...(workspaceAdmin ? [{ id: 'members' as const, label: t('workspace.membersNav'), icon: UsersRound }] : []),
       { id: 'routes', label: t('workspace.menuAliases'), icon: RouteIcon },
+      ...(workspaceAdmin ? [{ id: 'providers' as const, label: t('providers.title'), icon: Cloud }] : []),
     ] },
     { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
@@ -115,6 +117,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
+    : active.id === 'providers' ? <Providers />
     : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} />
     : active.id === 'routes' ? <RouteSettings workspace={workspace} canEdit={me.role === 'admin'} />
     : <div className="grid gap-3">

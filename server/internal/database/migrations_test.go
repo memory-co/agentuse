@@ -366,3 +366,33 @@ func TestRejectPreviewClientSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProviderMigrationDoesNotGrantLegacyProfile(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ref := "prod"
+	n := models.Node{Namespace: "default", ID: "machine-1", Name: "old", Owner: "admin", Provider: "aws", ProviderID: &ref, Type: "machine"}
+	if err := db.db.Create(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	m := db.db.Migrator()
+	if err := m.DropTable(&models.Provider{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RenameColumn("v2_nodes", "provider_id", "cloud_profile_ref"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Exec("DELETE FROM v2_schema_migrations WHERE id=?", "0003_providers").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db.db); err != nil {
+		t.Fatal(err)
+	}
+	var got models.Node
+	if err := db.db.Take(&got, "id=?", n.ID).Error; err != nil || got.ProviderID != nil || !m.HasTable(&models.Provider{}) || !m.HasColumn("v2_nodes", "provider_id") {
+		t.Fatal(err, got)
+	}
+}

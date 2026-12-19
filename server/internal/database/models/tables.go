@@ -57,6 +57,7 @@ func (ItemRelation) TableName() string      { return TablePrefix + "item_relatio
 func (ItemFollower) TableName() string      { return TablePrefix + "item_followers" }
 func (ItemTag) TableName() string           { return TablePrefix + "item_tags" }
 func (ItemTagAssignment) TableName() string { return TablePrefix + "item_tag_assignments" }
+func (Provider) TableName() string          { return TablePrefix + "providers" }
 func (Node) TableName() string              { return TablePrefix + "nodes" }
 func (NodeClosure) TableName() string       { return TablePrefix + "node_closure" }
 func (Ingress) TableName() string           { return TablePrefix + "ingresses" }

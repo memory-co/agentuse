@@ -91,6 +91,8 @@ func legacyModels() []any {
 	var list []any
 	for _, m := range DataModels() {
 		switch m.(type) {
+		case *models.Provider:
+			continue
 		case *models.NodePending:
 			m = &legacyClient{}
 		case *models.Node:

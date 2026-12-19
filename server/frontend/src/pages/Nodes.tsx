@@ -12,6 +12,7 @@ import { fmtTime } from '@/lib/utils';
 import type { Device, User } from '@/lib/types';
 import { canUseInNamespace } from '@/services/permissions';
 import { useFilterPeople } from '@/services/users';
+import { ImportNodes } from './ImportNodes';
 import { DeviceCard, RegisterClient } from './NodeClient';
 import { SharedPorts } from './DevicePorts';
 import { DeviceUsageSummary } from './DeviceMetrics';
@@ -35,7 +36,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
   const people = useFilterPeople(me);
   const t = useT();
   const state = useListView('node', viewKey);
-  const { nodes, inventory, write, profiles, refresh } = useNodes(state.filters, !state.unresolved, state.category);
+  const { nodes, inventory, write, refresh } = useNodes(state.filters, !state.unresolved, state.category);
   const devices = useDevices(true, [], !state.unresolved);
   const rememberSetup = (id: string, command: string) => setCommands(current => ({ ...current, [id]: command }));
   const register = useCreateDevice(rememberSetup);
@@ -90,9 +91,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
   const compact = !!(selected || clientID);
   const actions = <>
     <Button size="icon-sm" variant="ghost" aria-label={t('nodes.refresh')} title={t('nodes.refresh')} onClick={() => { void refresh(); void devices.refetch(); }}><RefreshCw /></Button>
-    {profiles.data?.map(p => <Button key={p.name} size="sm" variant="outline" disabled={write.isPending}
-      onClick={() => write.mutate({ path: '/api/cloudprofiles/' + encodeURIComponent(p.name) + '/sync' })}>
-      {t('nodes.sync')} · {p.name} · {p.region}</Button>)}
+    {me.role === 'admin' && <ImportNodes compact={compact} category={state.category} />}
     <SharedPorts compact={compact} names={people.names} />
     <RegisterClient compact={compact} me={me} names={people.names} commands={commands} onSetup={rememberSetup} />
     <Button size="sm" onClick={() => create(host)}><Plus />{t('nodes.add')}</Button>
@@ -127,7 +126,8 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
           <div className="space-y-1 break-words text-muted-foreground">
             {node.spec.parentRef && <p>{t('nodes.parent')} · <a className="underline" href={href(node.spec.parentRef)}>{node.spec.parentRef}</a></p>}
             {status.sn && <p className="break-all">SN · {status.sn}</p>}
-            {status.externalIdentity && <p>{status.externalIdentity.slice(-1)[0]}</p>}
+            {node.spec.providerRef && <p>{t('providers.title')} · {node.spec.providerRef} · {node.spec.region}</p>}
+            {(status.externalID || status.externalIdentity) && <p className="break-all">{status.externalID || status.externalIdentity?.slice(-1)[0]}</p>}
             {status.expiresAt && <p>{t('nodes.expires')} {fmtTime(status.expiresAt)}</p>}
             {status.conditions?.map(c => <p key={c}>{c}</p>)}
             {status.containers.map(c => <p key={c.name}>{c.name} · {c.state}</p>)}
@@ -180,7 +180,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
         resource: row && { id: row.id, category: row.category, editable: !!status?.owner || (!node && (device?.user_id === user || me.role === 'admin')),
           pendingClientID: node ? undefined : device?.id } } : undefined}
       name={title} actions={actions} empty={t('nodes.empty')}
-      error={profiles.error || people.error || (!row && !spec ? write.error || devices.error : null)}
+      error={people.error || (!row && !spec ? write.error || devices.error : null)}
       renderName={({ node, device }, name) => <>
         <span className="flex items-center gap-2">
           {!node ? <MonitorSmartphone className="size-4 shrink-0 text-muted-foreground" /> : node.spec.type === 'container'

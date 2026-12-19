@@ -37,7 +37,7 @@ with ZipFile("export.zip") as archive:
 - `run_events` combines live rows and historical events restored by the [run service](../runService/readme.en.md). Internal event ZIPs are omitted from attachments.
 - Both modes include `file` and `file_use`. When attachments are enabled, use `file_use.namespace` and the non-null `file_sha256` to locate `files/{namespace}/{sha256}`. Read names, paths, scopes and versions from `file_use`. Each workspace stores one copy per digest. This includes conversation files, assets, page source, custom harnesses and referenced historical versions.
 - The [application table list](../../../server/internal/database/0001_baseline.go) and [file service](../fileService/readme.en.md) define the scope. External data sources, unrelated tables, locks, migration records, export jobs and prior ZIPs are excluded.
-- `excluded_settings` and `excluded_columns` document exclusions for `server.security`, login and API token hashes, device setup tokens and key hashes, and run token hashes. Restoring authentication requires separate arrangements. **ZIPs are unencrypted.** Messages, logs and asset files can contain secrets. Restrict access and delete exports after use.
+- `excluded_settings` and `excluded_columns` document exclusions for `server.security`, login and API token hashes, device setup tokens and key hashes, run token hashes and `providers.credentials`. Restoring authentication requires separate arrangements. **ZIPs are unencrypted.** Messages, logs and asset files can contain secrets. Restrict access and delete exports after use.
 
 ## Asynchronous jobs and consistency
 

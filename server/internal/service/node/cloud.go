@@ -1,77 +1,36 @@
 package node
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"github.com/memory-co/agentuse/internal/protocol"
-	"io"
-	"os"
-	"os/exec"
-	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/memory-co/agentuse/internal/identity"
 	rt "github.com/memory-co/agentuse/internal/noderuntime"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
-	"github.com/memory-co/agentuse/server/internal/service/setting"
+	"github.com/memory-co/agentuse/server/internal/service/provider"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 	"gorm.io/gorm"
 )
 
-func (s *Service) Profiles(ctx context.Context, u sdk.User) ([]setting.NodeProfile, error) {
-	return setting.NodeProfiles(s.DB.Connection().WithContext(ctx), workspace.ID(ctx), u.ID)
-}
-
-func (s *Service) profile(tx *gorm.DB, n models.Node) (setting.NodeProfile, error) {
-	list, err := setting.NodeProfiles(tx, n.Namespace, n.Owner)
+func (s *Service) profile(tx *gorm.DB, n models.Node) (provider.Provider, error) {
+	sp := Spec(n)
+	p, err := provider.Resolve(tx, n.Namespace, sp.ProviderRef, sp.Region, true)
 	if err != nil {
-		return setting.NodeProfile{}, err
+		return p, err
 	}
-	for _, p := range list {
-		if n.CloudProfileRef != nil && p.Name == *n.CloudProfileRef && p.Provider == n.Provider {
-			if !filepath.IsAbs(os.Getenv("AGENTUSE_NODE_CLOUD_DRIVER")) {
-				return p, errors.New("cloud driver is not configured")
-			}
-			return p, nil
-		}
+	if n.ProviderID == nil || *n.ProviderID != p.ID || p.Spec.Type != n.Provider {
+		return p, errors.New("cloud identity mismatch")
 	}
-	return setting.NodeProfile{}, permission.ErrForbidden
-}
-
-type cloudMachine struct{ ID, Scope, Phase string }
-
-// Only the server operator selects this executable. The adapter gets a single
-// profile and command, never shell arguments from the manifest.
-func callProvider(ctx context.Context, p setting.NodeProfile, cmd rt.Command, previous string, out any) error {
-	path := os.Getenv("AGENTUSE_NODE_CLOUD_DRIVER")
-	if !filepath.IsAbs(path) {
-		return errors.New("cloud driver is not configured")
-	}
-	raw, err := json.Marshal(map[string]any{"profile": p, "command": cmd, "externalID": previous})
-	if err != nil {
-		return err
-	}
-	proc := exec.CommandContext(ctx, path)
-	proc.Stdin = bytes.NewReader(raw)
-	stdout, err := proc.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if proc.Start() != nil {
-		return errors.New("cloud driver unavailable")
-	}
-	buf, err := io.ReadAll(io.LimitReader(stdout, 8<<20))
-	stdout.Close()
-	if proc.Wait() != nil || err != nil || len(buf) >= 8<<20 || json.Unmarshal(buf, out) != nil {
-		return errors.New("cloud operation failed; verify provider configuration and resource state")
-	}
-	return nil
+	return p, nil
 }
 
 func (s *Service) cloud(ctx context.Context, n models.Node, cmd rt.Command) (rt.Report, error) {
@@ -80,58 +39,180 @@ func (s *Service) cloud(ctx context.Context, n models.Node, cmd rt.Command) (rt.
 	if err != nil {
 		return out, err
 	}
-	if !slices.Equal(n.Status.CloudIdentity, []string{p.Provider, p.Account, p.Region, n.Type, n.ID}) {
+	region := cmd.Spec.Region
+	if !slices.Equal(n.Status.CloudIdentity, []string{p.Spec.Type, p.Spec.Account, region, n.Type, n.ID}) {
 		return out, errors.New("cloud identity mismatch")
 	}
-	err = callProvider(ctx, p, cmd, n.Status.Report.ExternalID, &out)
-	if err == nil && cmd.Action != "logs" && (cmd.Action == "start" || cmd.Action == "renew") && (out.Phase != "Running" || out.ExternalID == "") {
-		err = errors.New("cloud runtime not confirmed")
+	err = s.Providers.Call(ctx, p, region, true, cmd, n.Status.Report.ExternalID, &out)
+	if err == nil && (cmd.Action == "start" || cmd.Action == "renew") && (out.Phase != "Running" || out.ExternalID == "") {
+		return out, errors.New("cloud runtime not confirmed")
 	}
 	if err == nil && (cmd.Action == "stop" || cmd.Action == "delete") && out.Phase != "Stopped" {
-		err = errors.New("cloud cleanup not confirmed")
+		return out, errors.New("cloud cleanup not confirmed")
 	}
 	return out, err
 }
 
-func (s *Service) Sync(ctx context.Context, u sdk.User, name string) (int, error) {
-	list, err := s.Profiles(ctx, u)
+type Selection struct {
+	Region   string   `json:"region"`
+	Type     string   `json:"type"`
+	IDs      []string `json:"ids,omitempty"`
+	Category string   `json:"category,omitempty"`
+}
+type Candidate struct {
+	ID       string `json:"id"`
+	Scope    string `json:"scope"`
+	Name     string `json:"name"`
+	Phase    string `json:"phase"`
+	SN       string `json:"sn"`
+	Imported bool   `json:"imported"`
+}
+
+func (s *Service) discover(ctx context.Context, u sdk.User, name string, in Selection) (provider.Provider, []Candidate, error) {
+	if !u.IsAdmin() {
+		return provider.Provider{}, nil, permission.ErrForbidden
+	}
+	db := s.DB.Connection().WithContext(ctx)
+	p, err := provider.Resolve(db, workspace.ID(ctx), name, in.Region, false)
 	if err != nil {
-		return 0, err
+		return p, nil, err
 	}
-	var p setting.NodeProfile
-	for _, v := range list {
-		if v.Name == name {
-			p = v
-		}
+	if in.Type != rt.TypeMachine && in.Type != rt.TypeContainer {
+		return p, nil, errors.New("choose machine or container")
 	}
-	if p.Name == "" {
-		return 0, database.ErrNotFound
-	}
+	var rows []Candidate
 	call, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	var machines []cloudMachine
-	if err := callProvider(call, p, rt.Command{Action: "list"}, "", &machines); err != nil {
-		return 0, err
+	err = s.Providers.Call(call, p, in.Region, false, rt.Command{Action: "list", Spec: rt.Spec{Type: in.Type}}, "", &rows)
+	if err != nil {
+		return p, nil, err
 	}
 	seen := map[string]bool{}
+	result := make([]Candidate, 0, len(rows))
+	for _, item := range rows {
+		if item.ID == "" || strings.ContainsRune(item.ID, 0) || item.Scope == "" || (item.Scope != in.Region && !(p.Spec.Type == "gcp" && in.Type == rt.TypeMachine && strings.HasPrefix(item.Scope, in.Region+"-"))) || !slices.Contains([]string{"Running", "Stopped", "Unknown"}, item.Phase) {
+			return p, nil, errors.New("invalid provider inventory")
+		}
+		id := item.ID
+		if in.Type == rt.TypeContainer {
+			id = "container\x00" + id
+		}
+		item.SN = protocol.CloudSN(p.Spec.Type, p.Spec.Account, item.Scope, id)
+		if seen[item.SN] {
+			continue
+		}
+		seen[item.SN] = true
+		item.Imported = false
+		result = append(result, item)
+	}
+	return p, result, nil
+}
+
+var invalidName = regexp.MustCompile("[^a-z0-9]+")
+
+func importedName(kind string, r Candidate) string {
+	base := strings.Trim(invalidName.ReplaceAllString(strings.ToLower(r.Name), "-"), "-")
+	if base == "" {
+		base = kind
+	}
+	if len(base) > 46 {
+		base = strings.TrimRight(base[:46], "-")
+	}
+	return base + "-" + identity.HashSecret(r.SN)[:16]
+}
+
+// Include workloads created by AgentUse, which have a local UID before the
+// vendor assigns an external resource ID.
+func markImported(db *gorm.DB, p provider.Provider, in Selection, rows []Candidate) error {
+	var existing []models.Node
+	if err := db.Select("id", "status", "type", "provider", "controllable").Where("namespace=? AND (provider=? OR provider=?)", p.Namespace, p.Spec.Type, "local").Find(&existing).Error; err != nil {
+		return err
+	}
+	ids, managed := map[string]bool{}, map[string]bool{}
+	for _, n := range existing {
+		ids[n.ID] = true
+		ci := n.Status.CloudIdentity
+		if n.Controllable && len(ci) == 5 && ci[0] == p.Spec.Type && ci[1] == p.Spec.Account && ci[2] == in.Region && n.Type == in.Type {
+			managed[n.Status.Report.ExternalID] = true
+		}
+	}
+	for i, r := range rows {
+		rows[i].Imported = ids[r.SN] || managed[r.ID]
+	}
+	return nil
+}
+func (s *Service) Discover(ctx context.Context, u sdk.User, name string, in Selection) ([]Candidate, error) {
+	p, rows, err := s.discover(ctx, u, name, in)
+	if err != nil {
+		return nil, err
+	}
+	return rows, markImported(s.DB.Connection().WithContext(ctx), p, in, rows)
+}
+
+type ImportResult struct {
+	Added   int `json:"added"`
+	Updated int `json:"updated"`
+	Skipped int `json:"skipped"`
+}
+
+func (s *Service) Import(ctx context.Context, u sdk.User, name string, in Selection) (ImportResult, error) {
+	var result ImportResult
+	if len(in.IDs) == 0 || len(in.IDs) > 500 {
+		return result, errors.New("select 1 to 500 resources")
+	}
+	// Only SNs cross the selection boundary. Never accept client-supplied
+	// external identities, ownership, phase or control flags.
+	p, rows, err := s.discover(ctx, u, name, in)
+	if err != nil {
+		return result, err
+	}
+	wanted := map[string]bool{}
+	for _, id := range in.IDs {
+		wanted[id] = true
+	}
+	selected := []Candidate{}
+	for _, r := range rows {
+		if wanted[r.SN] {
+			selected = append(selected, r)
+		}
+	}
+	if len(selected) != len(wanted) {
+		return result, errors.New("inventory changed; discover resources again")
+	}
 	err = s.DB.Tx(ctx, func(tx *gorm.DB) error {
-		for _, item := range machines {
-			if item.ID == "" || item.Scope == "" || item.Phase != "Running" && item.Phase != "Stopped" && item.Phase != "Unknown" {
-				return errors.New("invalid provider inventory")
-			}
-			external := []string{p.Provider, p.Account, item.Scope, rt.TypeMachine, item.ID}
-			sn := protocol.CloudSN(p.Provider, p.Account, item.Scope, item.ID)
-			hash := identity.HashSecret(sn)
-			if seen[hash] {
-				continue
-			}
-			seen[hash] = true
-			var n models.Node
-			err := tx.Where("namespace=? AND id=?", p.Namespace, sn).Take(&n).Error
+		current, err := provider.Resolve(tx, p.Namespace, name, in.Region, false)
+		if err != nil {
+			return err
+		}
+		if current.ID != p.ID || current.Status.UpdatedAt != p.Status.UpdatedAt {
+			return database.ErrResourceConflict
+		}
+		if err := router.ValidateCategory(tx, p.Namespace, "node", in.Category); err != nil {
+			return err
+		}
+		if err := markImported(tx, p, in, selected); err != nil {
+			return err
+		}
+		for _, r := range selected {
 			now := s.Now().Unix()
+			external := []string{p.Spec.Type, p.Spec.Account, r.Scope, in.Type, r.ID}
+			var n models.Node
+			err := tx.Where("namespace=? AND id=?", p.Namespace, r.SN).Take(&n).Error
+			action := "import"
 			switch {
 			case errors.Is(err, gorm.ErrRecordNotFound):
-				n = models.Node{ID: sn, Namespace: p.Namespace, Name: "machine-" + hash[:16], Provider: p.Provider, CloudProfileRef: &p.Name, Type: rt.TypeMachine, CreatedBy: "human", Owner: u.ID, Phase: item.Phase, Status: models.NodeStatus{ObservedGeneration: 1, Generation: 1, CloudIdentity: external}, CreatedAt: now, UpdatedAt: now}
+				if r.Imported {
+					result.Skipped++
+					continue
+				}
+				n = models.Node{
+					ID: r.SN, Namespace: p.Namespace, Name: importedName(in.Type, r),
+					Provider: p.Spec.Type, ProviderID: &p.ID, Type: in.Type, Category: in.Category,
+					CreatedBy: "human", Owner: u.ID, Phase: r.Phase,
+					Spec:      data(rt.Spec{ProviderRef: p.Name, Region: in.Region}),
+					Status:    models.NodeStatus{ObservedGeneration: 1, Generation: 1, CloudIdentity: external},
+					CreatedAt: now, UpdatedAt: now,
+				}
 				if err := insert(tx, &n); err != nil {
 					return err
 				}
@@ -139,20 +220,33 @@ func (s *Service) Sync(ctx context.Context, u sdk.User, name string) (int, error
 				if err := meta.Save(tx, n.Namespace, permission.Node, n.ID); err != nil {
 					return err
 				}
+				result.Added++
 			case err != nil:
 				return err
-			case n.Controllable || !slices.Equal(n.Status.CloudIdentity, external) || n.Owner != u.ID || n.Phase == "Deleting":
-				return database.ErrResourceConflict
+			case n.Controllable || n.ProviderID != nil && *n.ProviderID != p.ID || !slices.Equal(n.Status.CloudIdentity, external) || n.Phase == "Deleting":
+				result.Skipped++
+				continue
 			default:
-				if err := tx.Model(&n).Updates(map[string]any{"phase": item.Phase, "updated_at": now}).Error; err != nil {
+				changes := map[string]any{"phase": r.Phase, "updated_at": now}
+				if n.ProviderID == nil {
+					sp := Spec(n)
+					sp.ProviderRef, sp.Region = p.Name, in.Region
+					changes["provider_id"], changes["spec"] = p.ID, data(sp)
+				}
+				if err := tx.Model(&n).Updates(changes).Error; err != nil {
 					return err
 				}
+				result.Updated++
+				action = "sync"
 			}
-			if err := s.record(ctx, tx, u, n, "sync", map[string]string{"phase": item.Phase, "profile": p.Name}); err != nil {
+			if err := s.record(ctx, tx, u, n, action, map[string]string{"phase": r.Phase, "providerID": p.ID, "region": in.Region}); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-	return len(seen), err
+	if err != nil {
+		return ImportResult{}, err
+	}
+	return result, nil
 }

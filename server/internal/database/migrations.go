@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/memory-co/agentuse/server/internal/database/models"
+
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 )
@@ -20,6 +22,26 @@ func migrations() []*gormigrate.Migration {
 				return err
 			}
 			return tx.Table("v2_routers").Where("module=?", "device").Update("module", "node").Error
+		}},
+		{ID: "0003_providers", Migrate: func(tx *gorm.DB) error {
+			m := tx.Migrator()
+			if !m.HasTable(&models.Provider{}) {
+				schema := tx.Session(&gorm.Session{NewDB: true})
+				if tx.Dialector.Name() == "mysql" {
+					schema = schema.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
+				}
+				if err := schema.Migrator().CreateTable(&models.Provider{}); err != nil {
+					return err
+				}
+			}
+			if m.HasColumn("v2_nodes", "cloud_profile_ref") {
+				// A legacy CLI profile name conveys no authority and is never a provider UID.
+				if err := tx.Exec("UPDATE v2_nodes SET cloud_profile_ref=NULL WHERE cloud_profile_ref IS NOT NULL").Error; err != nil {
+					return err
+				}
+				return m.RenameColumn("v2_nodes", "cloud_profile_ref", "provider_id")
+			}
+			return nil
 		}},
 	}
 }

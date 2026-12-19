@@ -37,7 +37,7 @@ with ZipFile("export.zip") as archive:
 - `run_events` 合并数据库中的事件和由 [执行服务](../runService/readme.md) 还原的历史事件。原始事件归档不会重复作为附件打包。
 - 两种模式都保留 `file`、`file_use` 索引。包含附件时，用 `file_use.namespace` 和非空的 `file_sha256` 定位 `files/{namespace}/{sha256}`。原名、路径、用途和版本见 `file_use`。同一工作区同一内容只写一次。文件范围包括会话附件、资产、页面源码、自定义运行框架及已引用的历史版本。
 - 范围限定于 [应用数据表](../../../server/internal/database/0001_baseline.go) 和 [文件服务](../fileService/readme.md) 管理的引用。外部数据库、Prometheus 等数据源的远端数据、其他应用的表、迁移和锁表、导出任务及旧 ZIP 均不打包。
-- 排除 `settings` 中的 `server.security`、用户密码和令牌哈希、设备注册令牌和密钥哈希、运行令牌哈希。清单在 `excluded_settings`、`excluded_columns` 中列出这些例外。导出用于数据查阅和迁移，无法直接恢复登录身份。**ZIP 未加密**，聊天、日志和资产文件可能包含业务秘密或连接凭据，请限制访问并在使用后删除。
+- 排除 `settings` 中的 `server.security`、用户密码和令牌哈希、设备注册令牌和密钥哈希、运行令牌哈希及 `providers.credentials`。清单在 `excluded_settings`、`excluded_columns` 中列出这些例外。导出用于数据查阅和迁移，无法直接恢复登录身份。**ZIP 未加密**，聊天、日志和资产文件可能包含业务秘密或连接凭据，请限制访问并在使用后删除。
 
 ## 异步任务与一致性
 

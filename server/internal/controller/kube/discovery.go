@@ -34,6 +34,7 @@ func (r Resource) Has(verb string) bool { return strings.Contains(" "+r.Verbs+" 
 var Resources = []Resource{
 	{"namespaces", "Namespace", "ns", "get list create update patch", []string{"DisplayName", "Role"}},
 	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Access", "Version"}},
+	{"providers", "Provider", "aup", "get list create update delete", []string{"Type", "Account", "State"}},
 	{"nodes", "Node", "aun", "get list create update patch delete", []string{"Type", "Provider", "Phase"}},
 	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Access", "SN"}},
 	{"pages", "Page", "pg", "get list create update patch delete", []string{"Title", "Version", "Published"}},
@@ -49,6 +50,9 @@ var Resources = []Resource{
 // Discovery advertises a subresource separately from the parent resource.
 // Nested operations accepting another identifier remain documented in the application API.
 var subresources = []struct{ path, kind, verbs string }{
+	{"providers/verify", "Provider", "create"},
+	{"providers/discover", "ProviderInventory", "create"},
+	{"providers/import", "ProviderImport", "create"},
 	{"nodes/access", "Node", "get update"},
 	{"nodes/connections", "Node", "get create"},
 	{"nodes/ancestors", "Node", "get"},

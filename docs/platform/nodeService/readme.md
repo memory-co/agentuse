@@ -19,7 +19,7 @@
 
 两份 Profile 可使用相同的节点 SN，例如 `machine-ab123`。节点名称可以不同。每个 Server 各自签发登记密钥，协议的 `deviceID` 对应 `nodes.client_id`，用于投递任务。修改 Profile 文件名不会改变 SN。
 
-两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、密钥和注册流程见[客户端服务](../clientService/readme.md)。下文的 `node.cloudProfiles` 由 Server 用于访问云厂商 API，与本机 Client 的 Profile 分开配置。
+两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、密钥和注册流程见[客户端服务](../clientService/readme.md)。
 
 ### 先跑通一台主机
 
@@ -30,15 +30,9 @@
 
 Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体在本人绑定的执行设备上创建临时容器后，再设置 `AGENTUSE_NODE_AGENT_ACTIONS=1`。票据可用 POST 创建受管子节点，执行对话及其协调者在同一设备上可启停、重启或续期该节点。票据不能管理授权、云配置、设备绑定或删除节点。
 
-### 云配置
+### 云资源导入
 
-Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](../../../deploy/node/provider.py) 的绝对路径。部署时保留执行权限，安装 Python 3 和所用的 `aliyun`、`aws` 或 `gcloud` 命令。使用 Server 运行账号预先配置 CLI 身份。`node.cloudProfiles` 存储 JSON 数组，未配置时读取 `AGENTUSE_NODE_CLOUD_PROFILES`。`owner` 取用户 ID。示例仅展示结构，替换为实际值后再同步。
-
-```json
-[{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
-```
-
-`POST /cloudprofiles/dev/sync` 只导入 VM，重复同步按账号、作用域和外部 ID 更新，不删除本次缺失项。另建云负载时指定 `cloudProfileRef`，省略 `parentRef`。三个云平台都使用 `type: container`，阿里云需要 `options.vSwitch` 和 `securityGroup`。GCP 账号填项目 ID，凭据引用填 gcloud 账号，`options.serviceAccount` 指定服务身份，仅允许一个 TCP 端口。云端每个节点接受一个应用的名称、镜像和端口。部署可能计费。清理完成前不要删除或改指云配置。
+先在[供应商服务](../providerService/readme.md)登记授权。打开「节点 → 从云端导入」，选择供应商、区域和主机或容器，点击「发现资源」。勾选后再导入，Server 重新核对清单，只将选中项记为观察节点。再次导入可以刷新状态。移除观察节点不会删除云资源。
 
 ### 当前实现与规划的边界
 
@@ -85,7 +79,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | --- | --- |
 | `namespace`、`id`、`name` | `default`、`machine-ab123`、`worker-01`。同一 SN 可出现在不同 namespace。 |
 | `owner`、`category`、`created_by` | 所有者、分类、创建者类型（`human` 或 `ai`）。具体操作人和对话由 operationService 记录。 |
-| `parent_node_id`、`type`、`provider`、`cloud_profile_ref` | 直接宿主、`machine` 或 `container`、驱动及云配置引用。 |
+| `parent_node_id`、`type`、`provider`、`provider_id` | 直接宿主、`machine` 或 `container`、驱动及云配置引用。 |
 | `controllable`、`schedulable` | 是否由平台控制生命周期、是否已绑定可调度的 Client。两者互相独立。 |
 | `client_id`、`client_public_key_hash` | 全局唯一的连接路由标识与当前公钥指纹。未绑定时为空。 |
 | `client_status`、`client_version`、`client_last_seen_at` | 连接状态、版本和最近心跳时间。 |
@@ -270,7 +264,7 @@ spec:
         - {name: site, mountPath: /site}
 ```
 
-使用 `kubectl get nodes.agentuse.net -n default` 明确指定 API 组。AgentUse Node 按 Namespace 访问，Kubernetes 核心 Node 是集群级资源。普通 apply 支持创建与更新受管规格，首期不支持 Watch。使用云端容器时改用 `cloudProfileRef`，指定匹配的提供商和资源类型，不虚构父节点。运行目标创建后固定。跨位置部署创建新节点。
+使用 `kubectl get nodes.agentuse.net -n default` 明确指定 API 组。AgentUse Node 按 Namespace 访问，Kubernetes 核心 Node 是集群级资源。普通 apply 支持创建与更新受管规格，首期不支持 Watch。使用云端容器时改用 `providerRef` 和 `region`，指定匹配的提供商和资源类型，不虚构父节点。运行目标创建后固定。跨位置部署创建新节点。
 
 ### Docker 和 Podman 的容器组
 
@@ -319,9 +313,9 @@ spec:
 
 Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容器。需要多个监听端口或常驻进程的应用应选择其他位置。首期托管容器只支持无状态应用，重建不会保留容器可写层。没有声明端口的后台任务仅允许在支持它的位置运行。
 
-[配置服务](../settingService/readme.md) 管理云配置。每个配置固定工作区、提供商、账号或项目、区域、网络、仓库策略、凭据引用、配额和允许的使用者。阿里云指定交换机和安全组，AWS 指定集群、子网、安全组和任务执行角色，GCP 指定项目、区域、入口策略和调用身份。凭据优先使用短期身份，区分创建资源、拉取镜像、应用运行和调用服务四种权限。节点、YAML、事件和日志只保存引用，应用默认不继承管理凭据。
+云端容器需分开配置创建资源、拉取镜像、运行应用和调用服务的权限。工作负载不继承管理凭据。
 
-`nodes.provider` 直接标识驱动。云节点可用 `spec.cloudProfileRef` 引用 `settingService` 的 `node.cloudProfiles` 配置项，节点仅存 `cloud_profile_ref`。本地 Docker、Podman 无需配置。
+`nodes.provider` 指明驱动，`spec.providerRef` 指向同一命名空间的供应商授权，`provider_id` 绑定稳定 UID。本地 Docker、Podman 无需云授权。
 
 创建前检查宿主节点是否主动允许所选运行时、运行时版本、CPU 架构、仓库可用性、规格、端口能力、网络和配额。云端只接受该配置可用的镜像来源，不自动跨仓库复制。不能满足时明确拒绝，禁止自动改用其他区域、宿主节点或公开入口。宿主节点禁止特权容器、宿主网络、挂载 Docker 或 Podman Socket、任意宿主目录和透传宿主节点注册凭据。
 
@@ -348,7 +342,7 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 
 | 操作 | 方法与路径 |
 | --- | --- |
-| 云清单同步 | `GET /cloudprofiles`、`POST /cloudprofiles/{name}/sync` |
+| 云资源发现和导入 | `GET /providers` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
 | 节点管理 | `GET/POST /nodes`、`GET/PUT/PATCH/DELETE /nodes/{name}`。删除观察节点仅解除关联 |
 | 直接子节点、组件与连接 | `GET /nodes?parentRef={name}`、`GET /nodes/{name}/components`、`GET/POST /nodes/{name}/connections` |
 | 全部后代、指定层、深度上限 | `GET /nodes?ancestorRef={name}`，可选 `depth=2` 或 `maxDepth=3`（互斥，正整数）。不包含起点 |

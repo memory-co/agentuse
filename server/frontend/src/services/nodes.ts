@@ -5,11 +5,11 @@ import { useWorkspaceID } from '@/lib/workspace';
 import type { ViewFilters } from '@/services/views';
 
 export type Node = Resource<{
-  category?: string; type: 'machine' | 'container'; provider: string; management: 'managed' | 'observed'; parentRef?: string;
+  category?: string; providerRef?: string; region?: string; type: 'machine' | 'container'; provider: string; management: 'managed' | 'observed'; parentRef?: string;
 }, {
   phase: string; owner?: string; sn?: string; expiresAt?: number; conditions?: string[];
   capabilities: Record<string, boolean>; connections: { deviceID: string; pending: boolean; targetLocked: boolean; connected: boolean }[];
-  containers: { name: string; state: string }[]; externalIdentity?: string[];
+  containers: { name: string; state: string }[]; externalIdentity?: string[]; externalID?: string;
 }>;
 type Operation = {
   id: string; action: string; actorType: string; actorID: string; status: string; createdAt: number;
@@ -39,10 +39,6 @@ export function useNodes(filters: ViewFilters, enabled: boolean, category?: stri
   // Keep the full inventory for parent navigation and client binding, even
   // when the current view hides a connection's node.
   const inventory = useNodeList([], enabled && scoped);
-  const profiles = useQuery({
-    queryKey: [...key, 'profiles'],
-    queryFn: ({ signal }) => getResource<{ name: string; provider: string; region: string }[]>('/api/cloudprofiles', signal),
-  });
   const write = useMutation({
     mutationFn: ({ path, method = 'POST', body }: Write) => writeResource(path, method, body),
     onSuccess: (_, { path }) => Promise.all([
@@ -50,7 +46,7 @@ export function useNodes(filters: ViewFilters, enabled: boolean, category?: stri
       ...(path.includes('/connections') ? [client.invalidateQueries({ queryKey: ['devices'] })] : []),
     ]),
   });
-  return { nodes, profiles, write, inventory: scoped ? inventory : nodes,
+  return { nodes, write, inventory: scoped ? inventory : nodes,
     refresh: () => client.invalidateQueries({ queryKey: key }) };
 }
 export function useNodeEvents(name: string, phase: string) {

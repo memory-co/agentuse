@@ -4,6 +4,8 @@
 
 Each action has one persistent row identifying its caller, resource and outcome within a namespace. The [Server](../../../server/internal/service/services.go) wires this internal service into domain transactions. Resource deletion preserves history by original UID.
 
+[Provider service](../providerService/readme.en.md) uses the `provider` resource type for creation, updates, verification and deletion. Audit requests contain the grant name, cloud and account only. Selected imports and refreshes use `node` with the actions `import` and `sync`.
+
 ## Attribution
 
 [Begin](../../../server/internal/service/operation/service.go) uses the authenticated user and revalidates execution credentials inside the transaction. It derives roles from the calling Run's conversation. Expired, unaccepted and mismatched credentials fail closed. Server jobs use `BeginSystem`. Request bodies cannot supply attribution.

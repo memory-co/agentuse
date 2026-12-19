@@ -129,7 +129,7 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 		if err != nil {
 			return err
 		}
-		external := []string{p.Provider, p.Account, p.Region, n.Type, n.ID}
+		external := []string{p.Spec.Type, p.Spec.Account, sp.Region, n.Type, n.ID}
 		if n.Status.CloudIdentity != nil && !slices.Equal(n.Status.CloudIdentity, external) {
 			return errors.New("cloud account or region changed")
 		}
@@ -175,7 +175,7 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 		if uid != "" && uid != n.ID {
 			return database.ErrResourceConflict
 		}
-		if !resource(n).Manage(u) {
+		if !resource(n).Manage(u) || n.Controllable && n.ProviderID != nil && !u.IsAdmin() {
 			return permission.ErrForbidden
 		}
 		if !n.Controllable && action != "delete" {
@@ -291,7 +291,7 @@ func (s *Service) command(ctx context.Context, n models.Node, action, member str
 	if !n.Controllable && action == "delete" {
 		return rt.Report{Phase: "Stopped"}, nil
 	}
-	if n.CloudProfileRef != nil {
+	if n.ProviderID != nil {
 		return s.cloud(ctx, n, cmd)
 	}
 	if s.Driver == nil || st.DeviceID == "" {
@@ -484,5 +484,5 @@ func (s *Service) process(ctx context.Context, id string) error {
 // Runtime reconciliation must not write back stale Client credentials or
 // heartbeat data, or recreate a deleted node through Save's upsert path.
 func saveLifecycle(tx *gorm.DB, n *models.Node) error {
-	return tx.Model(n).Select("Spec", "Status", "Phase", "ExpiresAt", "UpdatedAt").Updates(n).Error
+	return tx.Model(n).Select("Spec", "ProviderID", "Status", "Phase", "ExpiresAt", "UpdatedAt").Updates(n).Error
 }
