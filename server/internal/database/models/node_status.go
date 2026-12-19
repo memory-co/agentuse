@@ -13,12 +13,17 @@ import (
 // NodeStatus persists the runtime revision alongside its command and report.
 // The API projects only the fields visible to the caller.
 type NodeStatus struct {
-	RuntimeRevision int64     `json:"runtimeRevision"`
-	DeviceID        string    `json:"deviceID,omitempty"`
-	OperationID     string    `json:"operationID,omitempty"`
-	Pending         string    `json:"pending,omitempty"`
-	RetryAt         int64     `json:"retryAt,omitempty"`
-	Report          rt.Report `json:"report"`
+	Generation         int64     `json:"generation"`
+	ObservedGeneration int64     `json:"observedGeneration"`
+	Ports              NodePorts `json:"ports,omitempty"`
+	Conditions         []string  `json:"conditions,omitempty"`
+	CloudIdentity      []string  `json:"cloudIdentity,omitempty"`
+	RuntimeRevision    int64     `json:"runtimeRevision"`
+	DeviceID           string    `json:"deviceID,omitempty"`
+	OperationID        string    `json:"operationID,omitempty"`
+	Pending            string    `json:"pending,omitempty"`
+	RetryAt            int64     `json:"retryAt,omitempty"`
+	Report             rt.Report `json:"report"`
 }
 
 func (NodeStatus) GormDataType() string { return "json" }
@@ -27,6 +32,9 @@ func (NodeStatus) GormDBDataType(db *gorm.DB, f *schema.Field) string {
 }
 
 func (s NodeStatus) Value() (driver.Value, error) {
+	if _, err := s.Ports.Value(); err != nil {
+		return nil, err
+	}
 	raw, err := json.Marshal(s)
 	return string(raw), err
 }

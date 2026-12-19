@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"strings"
@@ -79,31 +80,38 @@ func proofBytes(policy Policy, kind string) []byte {
 	return append(signedBytes("agentuse-client-"+kind+"/v1", policy), policy.binding...)
 }
 
-func (c *Credentials) proof(policy Policy, kind string) (Authentication, error) {
+func signedProof(policy Policy, auth Authentication) []byte {
+	if auth.Type != "enroll" {
+		return proofBytes(policy, auth.Type)
+	}
+	fields, _ := json.Marshal([]any{auth.Hostname, auth.Enrollment})
+	return append(proofBytes(policy, "enroll-node"), fields...)
+}
+func (c *Credentials) proof(policy Policy, auth Authentication) (Authentication, error) {
 	key, err := privateKey(c.PrivateKey)
 	if err != nil {
 		return Authentication{}, err
 	}
-	signature, err := key.Sign(rand.Reader, proofBytes(policy, kind), crypto.Hash(0))
+	signature, err := key.Sign(rand.Reader, signedProof(policy, auth), crypto.Hash(0))
 	if err != nil {
 		return Authentication{}, err
 	}
-	return Authentication{Type: kind, PublicKey: key.Public().(ed25519.PublicKey), Signature: signature}, nil
+	auth.PublicKey = key.Public().(ed25519.PublicKey)
+	auth.Signature = signature
+	return auth, nil
 }
 
-func (c *Credentials) EnrollmentProof(policy Policy, hostname string) (Authentication, error) {
-	auth, err := c.proof(policy, "enroll")
-	auth.Hostname = hostname
-	return auth, err
+func (c *Credentials) EnrollmentProof(policy Policy, hostname string, info Enrollment) (Authentication, error) {
+	return c.proof(policy, Authentication{Type: "enroll", Hostname: hostname, Enrollment: info})
 }
 
 func (c *Credentials) Proof(policy Policy) (Authentication, error) {
-	return c.proof(policy, "authenticate")
+	return c.proof(policy, Authentication{Type: "authenticate"})
 }
 
 // The returned fingerprint must match a registration on the Server.
 func verify(policy Policy, auth Authentication, kind string) (string, error) {
-	if auth.Type != kind || len(auth.PublicKey) != ed25519.PublicKeySize || !ed25519.Verify(auth.PublicKey, proofBytes(policy, kind), auth.Signature) {
+	if auth.Type != kind || len(auth.PublicKey) != ed25519.PublicKeySize || !ed25519.Verify(auth.PublicKey, signedProof(policy, auth), auth.Signature) {
 		return "", ErrCredential
 	}
 	return publicKeyHash(auth.PublicKey)

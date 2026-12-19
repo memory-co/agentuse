@@ -59,7 +59,7 @@ func TestManagedNode(t *testing.T) {
 	check(s.Save(ctx, u, "", rt.Spec{Type: "machine", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
 	root, err := s.Get(ctx, u, "worker")
 	check(err)
-	check(db.Connection().Create(&models.Client{ID: "device", NodeID: &root.ID, UserID: u.ID}).Error)
+	check(db.Connection().Model(&root).Updates(map[string]any{"client_id": "device", "client_public_key_hash": "key", "client_status": "online", "schedulable": true}).Error)
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", DeletionPolicy: "cascade", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}
 	if s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "task"}, "") == nil {
 		t.Fatal("missing device opt-in")
@@ -160,7 +160,7 @@ func TestNodeAgentAttribution(t *testing.T) {
 	check(err)
 	parent, manager := "root", "manager"
 	check(db.Connection().Create(&models.Conversation{ID: "child", Namespace: "default", UserID: u.ID, Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}).Error)
-	check(db.Connection().Create(&models.Client{ID: "other", NodeID: &host.ID, UserID: u.ID}).Error)
+	check(db.Connection().Model(&host).Updates(map[string]any{"client_id": "other", "client_public_key_hash": "key", "client_status": "online", "schedulable": true}).Error)
 	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "other", Capability: "node-docker"}).Error)
 	ctx = access.WithCredential(ctx, "ticket")
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}

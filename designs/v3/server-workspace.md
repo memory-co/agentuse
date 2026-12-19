@@ -50,7 +50,7 @@ flowchart LR
 | --- | --- |
 | `workspaces` | 顶层记录。保存 `id`、`name`、`created_by` 和创建时间。 |
 | `users`、`workspace_members` | 每个账号记录一个所属 `workspace_id`，旧账号归 `default`，新账号归创建它的 Workspace。使用 `(workspace_id, user_id)` 保存成员关系和本地角色；账号所属 Workspace 与每次请求的活动 Workspace 可不同。 |
-| `v2_clients`、harness、能力 | 与登记 Workspace 一致。每条登记独立保存凭据代次、可用 harness 和启用状态。 |
+| `v2_nodes`、harness、能力 | 与登记 Workspace 一致。每条登记独立保存公钥指纹、可用 harness 和启用状态。 |
 | Agents、Agent 版本及版本引用、Skills、Skill 版本 | 各自拥有 `workspace_id`，版本和引用只能指向同一 Workspace。发布 Agent 版本时，所选 device、harness 和 Skill 版本都按该 Workspace 校验。 |
 | Issues、占用编号、正文版本、Updates 与来源消息引用 | Issue 可独立存在，绑定的 Conversation 必须同属一个 Workspace。父子 Issue 在同一 Workspace，分别管理各自的关联。 |
 | Conversations、消息、轮次、附件 | 子会话继承父会话的 Workspace。消息接收人、附件与跨会话引用的原有权限规则在该 Workspace 内执行。 |
@@ -80,7 +80,7 @@ flowchart LR
 分别在两个 namespace 创建 Client 登记，按各自的注册命令导入独立私钥。每个登记使用自己的 `profiles/<name>.yaml`，例如 `default.yaml` 和 `team.yaml`，本机 `setting.yaml` 选择需要连接的 Profile。具体格式见[客户端服务](../../docs/platform/clientService/readme.md)。
 
 - 一个 endpoint 创建一条独立设备 WS，沿用 Client 启动快照与断线重连机制。运行中新增或停用 endpoint 在重启后生效。两条连接各有独立的收据、凭据、重连与流游标。Server 从连接认证得到的设备记录取 Workspace，Client 在建立工作连接时也核对经认证的应答。重置或停用一个 device 只作用于对应的登记。
-- 派发、事件和控制的路由同时校验 Workspace 与 device。Server 签发的执行期授权绑定到 Workspace、设备代次、会话和已固定的 Agent 版本。Client 上下文依旧以 `endpoint_id + conversation_id` 定位，Workspace 由 endpoint 固定。新 Client 的业务 HTTP 请求使用带 Workspace 的路径，Server 校验路径与执行期授权一致。`/api/client/ws` 继续用于设备连接，已有公共执行事件和 run_id 分配规则保持有效。
+- 派发、事件和控制的路由同时校验 Workspace 与 device。Server 签发的执行期授权绑定到 Workspace、设备公钥指纹、会话和已固定的 Agent 版本。Client 上下文依旧以 `endpoint_id + conversation_id` 定位，Workspace 由 endpoint 固定。新 Client 的业务 HTTP 请求使用带 Workspace 的路径，Server 校验路径与执行期授权一致。`/api/client/ws` 继续用于设备连接，已有公共执行事件和 run_id 分配规则保持有效。
 - 本机执行容量由一个 Client 进程共享。各 endpoint 的心跳可以报告共享槽位的快照，领取时仍由本地槽位做原子准入。多个 Workspace 同时派发时总并发受同一上限约束，沿用现有容量冲突的受理回报。
 - Client 二进制、适配器安装目录和本机升级属于进程维度。同一 Client 升级会重启该进程的全部 endpoint；升级前继续检查全局活动 run 和容量。Server 上各 Workspace 设备的可用性分别随其连接更新。
 

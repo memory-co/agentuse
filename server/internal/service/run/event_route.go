@@ -34,7 +34,7 @@ func (s *Service) resolveEventRoute(ctx context.Context, device string, e *proto
 			return fmt.Errorf("source message and Agent required")
 		}
 		err := dispatched(s.DB.WithContext(ctx), tq, e.MessageID, e.AgentID, device).Table(tq.From).
-			Joins("LEFT JOIN v2_device_harnesses h ON h.device_id=? AND h.harness=?", device, gorm.Expr(tq.Harness)).
+			Joins("LEFT JOIN v2_node_harnesses h ON h.device_id=? AND h.harness=?", device, gorm.Expr(tq.Harness)).
 			Select("m.conversation_id,? AS agent_id,? AS agent_version_id,? AS harness,? AS dispatch,h.harness_revision",
 				gorm.Expr(tq.Key), gorm.Expr(tq.Version), gorm.Expr(tq.Harness), gorm.Expr(tq.Dispatch)).
 			Take(&route).Error

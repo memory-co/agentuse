@@ -159,7 +159,7 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := credentials.EnrollmentProof(policy, "team-worker")
+	proof, err := credentials.EnrollmentProof(policy, "team-worker", securews.Enrollment{SN: "machine-" + "team-worker"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestWorkspaceIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err = credentials.EnrollmentProof(policy, "team-worker")
+	proof, err = credentials.EnrollmentProof(policy, "team-worker", securews.Enrollment{SN: "machine-" + "team-worker"})
 	if err != nil {
 		t.Fatal(err)
 	}

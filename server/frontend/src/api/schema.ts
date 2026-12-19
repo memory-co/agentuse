@@ -5017,6 +5017,8 @@ export interface components {
             category?: string;
             /** @description 设备名称，省略时注册后使用主机名 */
             name?: string;
+            /** @description 已有节点的规范化 SN，指定时只允许绑定该节点 */
+            target_node_id?: string;
         };
         CreatedUser: {
             login_url: string;

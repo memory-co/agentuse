@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"github.com/memory-co/agentuse/internal/identity"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/server/internal/service"
 	"net/http"
@@ -240,7 +241,8 @@ func enrollDevice(t *testing.T, s *service.Service, token, hostname string) (age
 		t.Fatal(err)
 	}
 	policy := securews.Policy{ServerNonce: "test enrollment"}
-	proof, err := credentials.EnrollmentProof(policy, hostname)
+	sn := "machine-" + identity.HashSecret(token)[:24]
+	proof, err := credentials.EnrollmentProof(policy, hostname, securews.Enrollment{SN: sn})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +280,7 @@ func TestDevicesAPI(t *testing.T) {
 			return nil, securews.AuthResult{}, err
 		}
 		defer channel.Close()
-		proof, err := key.EnrollmentProof(policy, "host")
+		proof, err := key.EnrollmentProof(policy, "host", securews.Enrollment{SN: "machine-" + "host"})
 		if err != nil {
 			return nil, securews.AuthResult{}, err
 		}

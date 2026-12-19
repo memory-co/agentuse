@@ -310,7 +310,11 @@ func (s *Service) Delete(ctx context.Context, actor, mod, category string) error
 			return err
 		}
 		q = q.Where("category=?", category)
-		for _, q := range []*gorm.DB{q, tx.Model(&models.View{}).Where("namespace=? AND kind=? AND category=?", ns, mod, category)} {
+		checks := []*gorm.DB{q, tx.Model(&models.View{}).Where("namespace=? AND kind=? AND category=?", ns, mod, category)}
+		if mod == "device" {
+			checks = append(checks, tx.Model(&models.NodePending{}).Where("namespace=? AND category=?", ns, category))
+		}
+		for _, q := range checks {
 			var found int
 			if err := q.Select("1").Limit(1).Scan(&found).Error; err != nil {
 				return err
@@ -359,7 +363,7 @@ func resources(tx *gorm.DB, ns, mod string) (*gorm.DB, error) {
 	q := tx.Where("namespace=?", ns)
 	switch mod {
 	case "device":
-		return q.Model(&models.Client{}), nil
+		return q.Model(&models.Node{}), nil
 	case "item":
 		q = q.Model(&models.Item{})
 	case "agent":
@@ -392,7 +396,13 @@ func Move(ctx context.Context, db *gorm.DB, moduleID, category string, target fu
 	}
 	q = target(q).Session(&gorm.Session{})
 	var found int
-	if err = q.Clauses(clause.Locking{Strength: "UPDATE"}).Select("1").Take(&found).Error; err != nil {
+	lock := clause.Locking{Strength: "UPDATE"}
+	err = q.Clauses(lock).Select("1").Take(&found).Error
+	if moduleID == "device" && errors.Is(err, gorm.ErrRecordNotFound) {
+		q = target(tx.Model(&models.NodePending{}).Where("namespace=?", ns)).Session(&gorm.Session{})
+		err = q.Clauses(lock).Select("1").Take(&found).Error
+	}
+	if err != nil {
 		return database.RecordError(err)
 	}
 	if err = q.UpdateColumn("category", category).Error; err != nil {

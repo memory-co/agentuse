@@ -8,7 +8,7 @@ type ConversationVoiceCall struct {
 	ConversationID string `gorm:"size:128;not null;index"`
 	UserID         string `gorm:"size:128;not null"`
 	DeviceID       string `gorm:"size:128;not null"`
-	Generation     int64  `gorm:"not null"`
+	PublicKeyHash  string `gorm:"size:64;not null"`
 	SourceRunID    string `gorm:"size:128;not null"`
 	Messages       JSON   `gorm:"not null"` // native input ID -> saved message ID
 }

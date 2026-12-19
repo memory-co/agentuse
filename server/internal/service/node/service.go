@@ -81,6 +81,10 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 		for _, group := range f.Groups {
 			var conditions []clause.Expression
 			for _, c := range group {
+				if c.Field == "management" {
+					conditions = append(conditions, clause.Eq{Column: "controllable", Value: c.Value == "managed"})
+					continue
+				}
 				conditions = append(conditions, clause.Eq{Column: clause.Column{Table: "v2_nodes", Name: c.Field}, Value: c.Value})
 			}
 			groups = append(groups, clause.And(conditions...))
@@ -107,9 +111,9 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 			return nil, err
 		}
 		if f.AncestorsOf != "" {
-			q = q.Joins("JOIN v2_node_closure c ON c.ancestor_id=v2_nodes.id").Where("c.descendant_id=? AND c.depth>0", p.ID).Order("c.depth DESC")
+			q = q.Joins("JOIN v2_node_closure c ON c.namespace=v2_nodes.namespace AND c.ancestor_id=v2_nodes.id").Where("c.descendant_id=? AND c.depth>0", p.ID).Order("c.depth DESC")
 		} else {
-			q = q.Joins("JOIN v2_node_closure c ON c.descendant_id=v2_nodes.id").Where("c.ancestor_id=? AND c.depth>0", p.ID).Order("c.depth")
+			q = q.Joins("JOIN v2_node_closure c ON c.namespace=v2_nodes.namespace AND c.descendant_id=v2_nodes.id").Where("c.ancestor_id=? AND c.depth>0", p.ID).Order("c.depth")
 			if f.Depth > 0 {
 				q = q.Where("c.depth=?", f.Depth)
 			}
@@ -139,8 +143,14 @@ func Spec(n models.Node) (sp rt.Spec) {
 	if n.CloudProfileRef != nil {
 		sp.CloudProfileRef = *n.CloudProfileRef
 	}
-	sp.Type, sp.Provider, sp.Management, sp.DeletionPolicy = n.Type, n.Provider, n.Management, n.DeletionPolicy
-	sp.DesiredState, sp.TTLMinutes = n.DesiredState, n.TTLMinutes
+	sp.Type, sp.Provider = n.Type, n.Provider
+	sp.Management = "observed"
+	if n.Controllable {
+		sp.Management = "managed"
+	}
+	if sp.DeletionPolicy == "" {
+		sp.DeletionPolicy = "restrict"
+	}
 	return
 }
 
@@ -170,17 +180,17 @@ func insert(tx *gorm.DB, n *models.Node) error {
 	if err := tx.Create(n).Error; err != nil {
 		return err
 	}
-	paths := []models.NodeClosure{{AncestorID: n.ID, DescendantID: n.ID}}
+	paths := []models.NodeClosure{{Namespace: n.Namespace, AncestorID: n.ID, DescendantID: n.ID}}
 	if n.ParentNodeID != nil {
 		var parents []models.NodeClosure
-		if err := tx.Where("descendant_id=?", *n.ParentNodeID).Find(&parents).Error; err != nil {
+		if err := tx.Where("namespace=? AND descendant_id=?", n.Namespace, *n.ParentNodeID).Find(&parents).Error; err != nil {
 			return err
 		}
 		if len(parents) == 0 {
 			return errors.New("incomplete parent path")
 		}
 		for _, p := range parents {
-			paths = append(paths, models.NodeClosure{AncestorID: p.AncestorID, DescendantID: n.ID, Depth: p.Depth + 1})
+			paths = append(paths, models.NodeClosure{Namespace: n.Namespace, AncestorID: p.AncestorID, DescendantID: n.ID, Depth: p.Depth + 1})
 		}
 	}
 	return tx.CreateInBatches(paths, 100).Error
@@ -196,7 +206,15 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 	ns := workspace.ID(ctx)
 	defer s.signal()
 	return s.DB.Tx(ctx, func(tx *gorm.DB) error {
-		n := models.Node{ID: identity.NewID("node_"), Name: meta.Name, Namespace: ns, Owner: u.ID, CreatedBy: u.ID, Generation: 1, Phase: "Unknown", CreatedAt: s.Now().Unix()}
+		prefix := sp.Type
+		if sp.Provider == "docker" || sp.Provider == "podman" {
+			prefix = sp.Provider
+		}
+		sn := identity.NewID(prefix + "-")
+		n := models.Node{ID: sn, Name: meta.Name, Namespace: ns, Owner: u.ID, CreatedBy: "human", Status: models.NodeStatus{Generation: 1}, Phase: "Unknown", CreatedAt: s.Now().Unix()}
+		if access.Credential(ctx) != "" {
+			n.CreatedBy = "ai"
+		}
 		action := "create"
 		if id != "" {
 			var err error
@@ -222,7 +240,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			if err := s.free(ctx, tx, n); err != nil {
 				return err
 			}
-			n.Generation++
+			n.Status.Generation++
 			action = "update"
 		}
 		if sp.ParentRef != "" {
@@ -235,8 +253,10 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			}
 			n.ParentNodeID = &parent.ID
 		}
-		n.Management, n.Type, n.Provider, n.DeletionPolicy = sp.Management, sp.Type, sp.Provider, sp.DeletionPolicy
-		n.DesiredState, n.TTLMinutes, n.Spec, n.Ports = sp.DesiredState, sp.TTLMinutes, data(sp), ports(sp, n.Ports)
+		n.Controllable, n.Type, n.Provider = sp.Management == "managed", sp.Type, sp.Provider
+		n.Status.Ports = ports(sp, n.Status.Ports)
+		sp.Management = ""
+		n.Spec = data(sp)
 		if sp.CloudProfileRef != "" {
 			n.CloudProfileRef = &sp.CloudProfileRef
 		}
@@ -254,7 +274,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 		if id == "" {
 			return insert(tx, &n)
 		}
-		return tx.Save(&n).Error
+		return saveLifecycle(tx, &n)
 	})
 }
 
@@ -269,7 +289,7 @@ func (s *Service) Link(ctx context.Context, u sdk.User, name, deviceID string, a
 		}
 		if !attach {
 			var children []models.Node
-			if err := tx.Select("status").Where("namespace=? AND parent_node_id=? AND management='managed'", n.Namespace, n.ID).Find(&children).Error; err != nil {
+			if err := tx.Select("status").Where("namespace=? AND parent_node_id=? AND controllable=true", n.Namespace, n.ID).Find(&children).Error; err != nil {
 				return err
 			}
 			for _, child := range children {

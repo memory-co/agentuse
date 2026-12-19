@@ -63,7 +63,7 @@ func (s *Server) nodeRows(r *http.Request, d kube.Resource, name string) ([]kube
 		obj := kube.New(d, n.Namespace, n.ID, n.CreatedAt, spec, status, n.Type, n.Provider, status["phase"])
 		obj.Meta.Name = n.Name
 		obj.Managed = managed
-		if n.ParentNodeID != nil && n.DeletionPolicy == "cascade" {
+		if n.ParentNodeID != nil && spec["deletionPolicy"] == "cascade" {
 			obj.Meta.OwnerReferences = []kube.Map{{"apiVersion": kube.Version, "kind": "Node", "name": spec["parentRef"], "uid": *n.ParentNodeID, "controller": false, "blockOwnerDeletion": true}}
 		}
 		result = append(result, obj)

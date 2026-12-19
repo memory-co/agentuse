@@ -10,22 +10,28 @@ import (
 )
 
 // Use a distinct ID so earlier databases cannot be mistaken for this baseline.
-const InitialMigration = "0001_namespace_routes"
+const InitialMigration = "0001_namespace_nodes"
 
 // createInitialSchema creates only v2 tables, under the migration lock.
 func createInitialSchema(db *gorm.DB) error {
+	if err := createSchema(db, DataModels()); err != nil {
+		return err
+	}
+	return db.Exec(inventorySQL).Error
+}
+func createSchema(db *gorm.DB, list []any) error {
 	schema := db.Session(&gorm.Session{NewDB: true})
 	if db.Dialector.Name() == "mysql" {
 		schema = schema.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin")
 	}
-	if err := schema.Migrator().CreateTable(append(DataModels(), &models.ServerExport{}, &models.TransactionLock{})...); err != nil {
+	if err := schema.Migrator().CreateTable(append(list, &models.ServerExport{}, &models.TransactionLock{})...); err != nil {
 		return err
 	}
 
 	for _, query := range []string{
 		"CREATE INDEX v2_items_category ON v2_items (namespace,category)",
 		"CREATE INDEX v2_agents_category ON v2_agents (namespace,category)",
-		"CREATE INDEX v2_clients_category ON v2_clients (namespace,category)",
+
 		"CREATE INDEX v2_asset_category ON v2_asset (namespace,category)",
 		"CREATE INDEX v2_pages_category ON v2_pages (namespace,category)",
 		"CREATE INDEX v2_views_category ON v2_views (namespace,category)",
@@ -55,7 +61,7 @@ func DataModels() []any {
 		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
 
-		&models.Client{}, &models.DeviceHarness{}, &models.DeviceCapability{},
+		&models.NodePending{}, &models.DeviceHarness{}, &models.DeviceCapability{},
 		&models.DevicePort{}, &models.DevicePortEvent{}, &models.Harness{}, &models.HarnessVersion{},
 		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
 
@@ -73,3 +79,15 @@ func DataModels() []any {
 		&models.Node{}, &models.NodeClosure{}, &models.Ingress{},
 	}
 }
+
+// This read-only projection keeps existing dispatch handles distinct across
+// namespaces. Only a node with a verified key can appear as registered.
+const inventorySQL = `CREATE VIEW v2_client_inventory AS
+ SELECT client_id AS id, namespace, owner AS user_id, name, category, id AS node_id,
+ client_public_key_hash AS public_key_hash, client_status AS status, client_version,
+ client_last_seen_at AS last_seen_at, created_at, id AS sn, hostname, local_ip, public_ipv4, public_ipv6, metrics, TRUE AS target_locked
+ FROM v2_nodes WHERE client_id IS NOT NULL AND client_public_key_hash IS NOT NULL
+ UNION ALL
+ SELECT client_id, namespace, owner, name, category, target_node_id,
+ client_public_key_hash,'pending','',NULL,created_at,'','',NULL,'','',NULL,target_locked
+ FROM v2_node_pendings`

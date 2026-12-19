@@ -18,7 +18,7 @@ The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go 
 
 | Step | Behavior |
 | --- | --- |
-| Connect | Proxy reads the Server fingerprint and private key from the profile, verifies the Server and signs the challenge. The matching public key registration determines the namespace, Client ID and credential generation. |
+| Connect | Proxy reads the Server fingerprint and private key from the profile, verifies the Server and signs the challenge. The matching public key registration determines the namespace and Client ID. |
 | Register | Proxy sends the names of its configured forwards, such as `web`, in one registration. Server binds those names to the authenticated connection. Proxy keeps the local address mapping, such as `web → 127.0.0.1:3000`. |
 | Access | After authorizing access, Server opens a bidirectional stream for the upstream connection and sends the forward name. Proxy looks up the address, dials it, and reports the outcome in the stream. On success, the stream carries the HTTP request and response bytes. |
 | Disconnect | When Proxy exits or the connection drops, Server removes its forwards and ends its streams. Proxy reconnects with backoff, reloads credentials, and registers again. The caller decides whether it can retry an interrupted request. |

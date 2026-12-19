@@ -170,7 +170,7 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	var usage *agentuse.HarnessUsage
 	var updates map[string]agentuse.HarnessUsage
 	sn := "SN-first"
-	wantSN := sn
+	wantSN := f.d.SN
 	containerized := false
 	report := func(id, hostname string, ips []string, v4, v6 string) {
 		t.Helper()
@@ -237,13 +237,11 @@ func TestDeviceNetworkHeartbeat(t *testing.T) {
 	sn = "container:dev_other"
 	report("h:reserved", "", nil, "", "")
 	containerized = true
-	wantSN = "container:" + f.d.ID
 	report("h:container", "", nil, "", "")
 	sn = "shared-host"
 	report("h:host-ignored", "", nil, "", "")
 	containerized = false
 	sn = "SN-updated"
-	wantSN = sn
 	report("h:updated", "build-03", ips, "203.0.113.42", "2001:db8::4")
 	f.e.st.MetricService.Close() // drain the asynchronous writer
 	history, err := f.e.st.MetricService.Query(ctx, []string{f.d.ID}, "max_over_time(agentuse_device_cpu_used_cores[1m])", time.Now().Add(2*time.Second))

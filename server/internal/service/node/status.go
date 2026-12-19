@@ -16,30 +16,26 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	out := map[string]map[string]any{}
 	var ids []string
 	for _, n := range nodes {
-		v := map[string]any{"phase": n.Phase, "generation": n.Generation, "observedGeneration": n.ObservedGeneration, "runtimeRevision": n.Status.RuntimeRevision, "ports": n.Ports, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
+		v := map[string]any{"phase": n.Phase, "generation": n.Status.Generation, "observedGeneration": n.Status.ObservedGeneration, "runtimeRevision": n.Status.RuntimeRevision, "ports": n.Status.Ports, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
 		if resource(n).Manage(u) {
 			ids = append(ids, n.ID)
 			v["operationID"] = n.Status.OperationID
 			v["owner"] = n.Owner
-			v["sn"] = n.SN
-			if n.ExternalIdentity != nil {
-				v["externalIdentity"] = json.RawMessage(*n.ExternalIdentity)
+			v["sn"] = n.ID
+			if n.Status.CloudIdentity != nil {
+				v["externalIdentity"] = n.Status.CloudIdentity
 			}
-			if n.Management == "managed" {
+			if n.Controllable {
 				v["bindings"] = n.Status.Report.Ports
 				v["externalID"] = n.Status.Report.ExternalID
 			}
 		}
-		for k, j := range map[string]*models.JSON{"components": n.Components, "containers": n.Containers, "conditions": n.Conditions} {
-			if j != nil {
-				var x []any
-				if err := json.Unmarshal([]byte(*j), &x); err != nil {
-					return nil, err
-				}
-				if x != nil {
-					v[k] = x
-				}
-			}
+		v["controllable"], v["schedulable"] = n.Controllable, n.Schedulable
+		if n.Status.Report.Members != nil {
+			v["containers"] = n.Status.Report.Members
+		}
+		if n.Status.Conditions != nil {
+			v["conditions"] = n.Status.Conditions
 		}
 		out[n.ID] = v
 	}
@@ -48,7 +44,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	for len(ids) > 0 {
 		take := min(300, len(ids))
 		var devices []models.Client
-		if err := db.Select("id,node_id,status,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("namespace=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
+		if err := db.Select("id,node_id,status,target_locked,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("namespace=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
 			return nil, err
 		}
 		ids = ids[take:]
@@ -58,7 +54,10 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 			v := out[*d.NodeID]
 			dids = append(dids, d.ID)
 			refs[d.ID] = *d.NodeID
-			v["connections"] = append(v["connections"].([]any), map[string]any{"deviceID": d.ID, "connected": d.Status == sdk.DeviceOnline, "lastSeenAt": d.LastSeenAt})
+			v["connections"] = append(v["connections"].([]any), map[string]any{"deviceID": d.ID, "pending": d.Status == sdk.DevicePending, "targetLocked": d.TargetLocked, "connected": d.Status == sdk.DeviceOnline, "lastSeenAt": d.LastSeenAt})
+			if d.Status == sdk.DevicePending {
+				continue
+			}
 			v["components"] = append(v["components"].([]any), map[string]any{"kind": "client", "deviceID": d.ID, "version": d.ClientVersion, "running": d.Status == sdk.DeviceOnline, "source": "heartbeat"})
 			if d.Status == sdk.DeviceOnline && v["phase"] == "Unknown" {
 				v["phase"] = "Running"

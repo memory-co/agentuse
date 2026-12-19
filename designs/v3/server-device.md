@@ -18,7 +18,7 @@ device 是一臺用戶的執行設備，client 是設備上運行的程序。cli
 | 操作 | 行爲 |
 |---|---|
 | 登記/註冊 | 验证签名并核对预存的公钥指纹。持有当前私钥可重新登记。 |
-| 上線 | 验证设备私钥持有证明及当前凭据代次，更新 client 上報的 run 協議能力與本地 harness 探測結果，不把 available 自動等同於 enabled |
+| 上線 | 验证设备私钥持有证明及当前公钥指纹，更新 client 上報的 run 協議能力與本地 harness 探測結果，不把 available 自動等同於 enabled |
 | 心跳/離線 | 更新最近活動時間和連接狀態，保存 Client 啟動時採集的主機名、本機地址和兩種公網出口地址。離線保留最近的快照，重置設備時清空。 |
 | 開關 harness | 修改 enabled；重新開啓後通知派活 |
 | 刪除/重置 | pending 輸入標記 rejected，sent 輸入標記 unknown，撤銷憑據並關閉連接；不改 accepted run 的實際終態 |
@@ -35,9 +35,9 @@ agentService 發佈版本時檢查設備歸屬和運行能力，runService 根�
 
 ## 表結構
 
-### v2_clients
+### v2_nodes 和 v2_node_pendings
 
-[Client 模型](../../server/internal/database/models/clients.go) 保存 `namespace`、`user_id`、`public_key_hash` 和 `credential_generation`。重置替换指纹并增加代次。已连接的 Client 与代理使用登记 ID、namespace、指纹和代次复验，删除登记后无法通过复验。
+[节点模型](../../server/internal/database/models/nodes.go) 以 `(namespace, id)` 为主键，`id` 为规范化 SN。注册使用[待注册项](../../server/internal/database/models/clients.go)，完成时删除待注册项并将公钥指纹写入节点。详见[客户端服务](../../docs/platform/clientService/readme.md)。
 
 ### device_harnesses
 

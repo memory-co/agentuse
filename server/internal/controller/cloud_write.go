@@ -377,8 +377,8 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		return err
 	case "Device":
 		var spec struct {
-			Category, DisplayName string
-			Harnesses             map[string]string
+			Category, DisplayName, TargetNodeID string
+			Harnesses                           map[string]string
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
@@ -393,8 +393,11 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			if len(spec.Harnesses) > 0 {
 				return errors.New("set harness access after device registration")
 			}
-			_, err := s.service.ClientService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Category: spec.Category, Name: spec.DisplayName, Access: meta.Access}, meta)
+			_, err := s.service.ClientService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{TargetNodeID: spec.TargetNodeID, Category: spec.Category, Name: spec.DisplayName, Access: meta.Access}, meta)
 			return err
+		}
+		if spec.TargetNodeID != "" {
+			return errors.New("targetNodeID is only valid on creation")
 		}
 		prev, _ := old.Spec["harnesses"].(map[string]string)
 		for key, v := range prev {

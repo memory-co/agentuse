@@ -31,7 +31,7 @@ export function Nodes({ user, viewKey, selected }: { user: string; viewKey: stri
   const path = '/api/nodes/' + current;
   const busy = write.isPending || ['Pending', 'Deleting'].includes(status?.phase ?? '');
   const connections = status?.connections ?? [];
-  const available = devices.data?.filter(d => d.user_id === user && d.status !== 'pending' &&
+  const available = devices.data?.filter(d => d.user_id === user && !connections.length && d.status === 'pending' &&
     !list.some(n => n.status.connections.some(c => c.deviceID === d.id)));
   const create = (value: object) => {
     write.reset(); rename(''); setInvalid(false); edit(JSON.stringify(value, null, 2));
@@ -83,12 +83,13 @@ export function Nodes({ user, viewKey, selected }: { user: string; viewKey: stri
             {!connections.length && devices.isSuccess && <p className="text-muted-foreground">
               {t(status.owner === user && !available?.length ? 'nodes.noAvailable' : 'nodes.noClients')}
             </p>}
+            {status.owner === user && connections.some(c => c.pending) && <p className="break-all text-xs text-muted-foreground">{t('nodes.registrationHint')} <code>AGENTUSE_NODE_SN={status.sn}</code></p>}
             {connections.map(c => <div key={c.deviceID} className="flex items-center justify-between gap-2">
               <a className="min-w-0 flex-1 truncate font-medium hover:underline" href={deviceHref({ id: c.deviceID, viewKey: '' })}>
                 {devices.data?.find(d => d.id === c.deviceID)?.name || c.deviceID}
               </a>
-              <StatusBadge tone={c.connected ? 'ok' : 'muted'}>{t(c.connected ? 'devices.status.online' : 'devices.status.offline')}</StatusBadge>
-              {status.owner === user && <Button size="sm" variant="outline" disabled={busy} onClick={() => write.mutate({ path: path + '/connections/' + c.deviceID, method: 'DELETE' })}>{t('nodes.detach')}</Button>}
+              <StatusBadge tone={c.connected ? 'ok' : 'muted'}>{t(c.pending ? 'devices.status.pending' : c.connected ? 'devices.status.online' : 'devices.status.offline')}</StatusBadge>
+              {status.owner === user && c.pending && !c.targetLocked && <Button size="sm" variant="outline" disabled={busy} onClick={() => write.mutate({ path: path + '/connections/' + c.deviceID, method: 'DELETE' })}>{t('nodes.detach')}</Button>}
             </div>)}
             {status.owner === user && !!available?.length && <select aria-label={t('nodes.attach')} className="min-w-0 rounded-md border bg-background p-2"
               disabled={busy} value="" onChange={e => write.mutate({ path: path + '/connections', body: { deviceID: e.target.value } })}>

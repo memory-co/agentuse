@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/memory-co/agentuse/client/internal/machine"
 	"github.com/memory-co/agentuse/internal/clientprofile"
 	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/workspace"
@@ -59,13 +60,17 @@ func (s Service) RegisterProfile(ctx context.Context, name, server, pin, token s
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	info, err := machine.Enrollment(ctx, s.Path, expected)
+	if err != nil {
+		return Profile{}, err
+	}
 	channel, policy, err := securews.ConnectForEnrollment(ctx, server, pin, credentials)
 	if err != nil {
 		return Profile{}, err
 	}
 	defer channel.Close()
 	host, _ := os.Hostname()
-	proof, err := credentials.EnrollmentProof(policy, host)
+	proof, err := credentials.EnrollmentProof(policy, host, info)
 	if err != nil {
 		return Profile{}, err
 	}

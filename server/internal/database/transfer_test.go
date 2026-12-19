@@ -18,7 +18,7 @@ import (
 // Build a minimal legacy fixture without shipping the retired v1 migrator.
 func legacyFixture(t *testing.T, cfg Config) {
 	t.Helper()
-	s, err := OpenConfig(cfg)
+	s, err := openStaging(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,8 +35,9 @@ func legacyFixture(t *testing.T, cfg Config) {
 		&models.ItemVersion{ItemID: 12345678, Namespace: "other", Version: 1, Body: "body"},
 		&models.View{Namespace: "other", Kind: "issue", ViewKey: "test", Owner: "u", Config: `{"layout":"list","filters":[]}`},
 		&models.View{Namespace: "other", Kind: "navigation", ViewKey: "mobile", Owner: "u", Config: `{"items":["issues"]}`},
-		&models.Client{ID: "d", Namespace: "other", UserID: "u", PublicKeyHash: &hash, CredentialGeneration: 2},
-		&models.Node{ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
+		&legacyClient{ID: "d", Status: "offline", SN: "host-d", Namespace: "other", UserID: "u", PublicKeyHash: &hash},
+		&legacyNode{ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
+		&models.ConversationVoiceCall{ID: "voice", Namespace: "other", DeviceID: "d", Messages: "{}"},
 		&models.Harness{ID: "h", Name: "team", Namespace: "other"},
 		&models.ConversationRound{Namespace: "other", ConversationID: "c", Seq: 1, StartMessageSeq: 1},
 		&models.Setting{Key: models.ServerSecuritySettingKey, Value: []byte{0, 1, 255, 0}},
@@ -67,6 +68,13 @@ func legacyFixture(t *testing.T, cfg Config) {
 			cols = []string{"id", "name", "'ticket' AS item_code", "'工单' AS item_name", "'list-checks' AS item_icon", `'[{"id":"devices","code":"hosts","name":"devices"}]' AS navigation`, "created_by", "created_at"}
 		} else {
 			for _, col := range table.columns {
+				if table.source == "devices" && col == "id" {
+					cols = append(cols, "2 AS credential_generation")
+				}
+				if table.source == "conversation_voice_calls" && col == "public_key_hash" {
+					cols = append(cols, "2 AS generation")
+					continue
+				}
 				if table.source == "nodes" && col == "status" {
 					cols = append(cols, "7 AS runtime_revision", `'{"operationID":"in-flight"}' AS runtime`)
 					continue
@@ -158,6 +166,15 @@ func TestOfflineV1Transfer(t *testing.T) {
 	}
 	defer s.Close()
 	db := s.db
+	for _, stage := range []string{"v2_import_clients", "v2_import_nodes", "v2_import_node_closure"} {
+		if db.Migrator().HasTable(stage) {
+			t.Fatalf("staging table left behind: %s", stage)
+		}
+	}
+	var voice models.ConversationVoiceCall
+	if err := db.Take(&voice, "id=?", "voice").Error; err != nil || voice.PublicKeyHash != "test-hash" {
+		t.Fatal("voice key binding", voice, err)
+	}
 	var node models.Node
 	if err := db.Take(&node, "id=?", "imported-vm").Error; err != nil || node.Status.RuntimeRevision != 7 || node.Status.OperationID != "in-flight" {
 		t.Fatal("node status", node.Status, err)
@@ -173,9 +190,9 @@ func TestOfflineV1Transfer(t *testing.T) {
 	var count int
 	if err := db.Raw(`SELECT count(*) FROM workspace_members old JOIN v2_namespace_members m ON m.namespace=old.workspace_id AND m.user_id=old.user_id
  JOIN v2_nodes n ON n.namespace=m.namespace AND n.type='machine' JOIN nodes legacy ON legacy.id=n.id AND legacy.type='vm'
- JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_clients d ON d.namespace=m.namespace
+ JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_client_inventory d ON d.namespace=m.namespace
  JOIN v2_users u ON u.id=m.user_id JOIN v2_conversation_rounds r ON r.namespace=m.namespace
- WHERE m.namespace='other' AND d.public_key_hash='test-hash' AND d.credential_generation=2 AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
+ WHERE m.namespace='other' AND d.public_key_hash='test-hash' AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 	var route models.Router

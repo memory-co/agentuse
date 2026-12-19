@@ -15,9 +15,16 @@ func TestTicketsAuthenticateIssuerAndExactClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := s.Prepare(Claims{DeviceID: "device", Generation: 1, ConversationID: "conversation", MessageID: "message", AgentID: "agent", AgentVersionID: "version", BindBefore: 100, AccessLimit: 200})
+	c, err := s.Prepare(Claims{DeviceID: "device", PublicKeyHash: Hash("client-key"), ConversationID: "conversation", MessageID: "message", AgentID: "agent", AgentVersionID: "version", BindBefore: 100, AccessLimit: 200})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", "bad", strings.Repeat("x", 64), strings.ToUpper(c.PublicKeyHash)} {
+		altered := c
+		altered.PublicKeyHash = invalid
+		if _, err := s.Sign(altered); err == nil {
+			t.Fatal("accepted invalid public key hash")
+		}
 	}
 	token, err := s.Sign(c)
 	if err != nil {
@@ -31,13 +38,13 @@ func TestTicketsAuthenticateIssuerAndExactClaims(t *testing.T) {
 		t.Fatal("Client can compute the same public SHA256")
 	}
 	parts := strings.Split(token, ".")
-	for _, field := range []string{"device_id", "message_id", "agent_id", "agent_version_id", "credential_generation", "bind_before", "access_limit", "server_id"} {
+	for _, field := range []string{"device_id", "message_id", "agent_id", "agent_version_id", "public_key_hash", "bind_before", "access_limit", "server_id"} {
 		t.Run(field, func(t *testing.T) {
 			body, _ := base64.RawURLEncoding.DecodeString(parts[2])
 			var values map[string]any
 			json.Unmarshal(body, &values)
 			switch field {
-			case "credential_generation", "bind_before", "access_limit":
+			case "bind_before", "access_limit":
 				values[field] = 999999
 			default:
 				values[field] = "attacker"

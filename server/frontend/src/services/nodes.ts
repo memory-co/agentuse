@@ -8,7 +8,7 @@ type Node = Resource<{
   type: 'machine' | 'container'; provider: string; management: 'managed' | 'observed'; parentRef?: string;
 }, {
   phase: string; owner?: string; sn?: string; expiresAt?: number; conditions?: string[];
-  capabilities: Record<string, boolean>; connections: { deviceID: string; connected: boolean }[];
+  capabilities: Record<string, boolean>; connections: { deviceID: string; pending: boolean; targetLocked: boolean; connected: boolean }[];
   containers: { name: string; state: string }[]; externalIdentity?: string[];
 }>;
 type Operation = {

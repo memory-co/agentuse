@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/adapterarchive"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
@@ -117,6 +118,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx = workspace.WithID(ctx, d.WorkspaceID)
+	ctx = access.WithClientKey(ctx, peer.PublicKeyHash)
 	if err = channel.Write(ctx, securews.AuthResult{Type: "authenticated", WorkspaceID: d.WorkspaceID, DeviceID: d.ID, Name: d.Name, UserID: d.UserID, ProcessEvents: true, VoiceHistory: true, ManagedHarnesses: h.service.HarnessService.Files != nil}); err != nil {
 		return
 	}
@@ -176,14 +178,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func deviceSnapshot(d agentuse.Device, m protocol.Message) agentuse.Device {
 	d.Metrics = m.Metrics
-	// Only the authenticated registration can supply the unique container
-	// suffix. Never accept a host serial or a caller-chosen UID in this case.
-	d.SN = protocol.SerialNumber(m.SN)
-	if m.Containerized {
-		d.SN = "container:" + d.ID
-	} else if strings.HasPrefix(strings.ToLower(d.SN), "container:") {
-		d.SN = ""
-	}
+	// Heartbeats can refresh network observations, never the enrolled serial.
 	d.Hostname, d.LocalIP = m.Hostname, m.LocalIP
 	d.PublicIPv4, d.PublicIPv6 = m.PublicIPv4, m.PublicIPv6
 	return d

@@ -3,6 +3,7 @@ package test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/server/internal/service"
 	"strings"
@@ -27,6 +28,9 @@ func TestPreparationTicketBecomesOneRunCredential(t *testing.T) {
 	p, err := s.RunService.DispatchMessage(ctx, d)
 	if err != nil || p.Access == nil {
 		t.Fatal(p, err)
+	}
+	if _, err := s.RunService.AccessForRequest(access.WithClientKey(ctx, access.Hash("other")), p.Access.Token); !errors.Is(err, access.ErrAccess) {
+		t.Fatal("other peer used ticket", err)
 	}
 	prepared, err := s.RunService.AccessForRequest(ctx, p.Access.Token)
 	if err != nil || !prepared.Preparing {
@@ -210,11 +214,15 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	if err != nil || grant.Token != p.Access.Token {
 		t.Fatal("persistent keys failed across instances", grant, err)
 	}
-	if _, err = s.ClientService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
+	reset, err := s.ClientService.ResetDeviceSetup(ctx, u, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = enrollDevice(t, s, reset.SetupToken, "replacement", d.SN); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = other.RunService.AccessForRequest(ctx, p.Access.Token); err == nil {
-		t.Fatal("other instance ignored revoked generation")
+		t.Fatal("other instance ignored replaced key")
 	}
 	if _, err = other.RunService.RecoverAccess(ctx, d.ID, id); err == nil {
 		t.Fatal("reset authorization was recovered")

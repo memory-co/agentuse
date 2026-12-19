@@ -252,7 +252,7 @@ func (s *Spec) Validate() error {
 			}
 		}
 		for _, e := range c.Env {
-			if !envName.MatchString(e.Name) {
+			if e.Name == "AGENTUSE_NODE_SN" || !envName.MatchString(e.Name) {
 				return errors.New("invalid environment variable")
 			}
 		}

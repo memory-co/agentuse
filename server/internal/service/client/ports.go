@@ -88,7 +88,7 @@ func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID st
 		Owner string
 	}
 	q := s.DB.WithContext(ctx).Table("v2_device_ports dp").Select("dp.*, d.user_id AS owner").
-		Joins("JOIN v2_clients d ON d.namespace=dp.namespace AND d.id=dp.device_id").
+		Joins("JOIN v2_client_inventory d ON d.namespace=dp.namespace AND d.id=dp.device_id").
 		Where("dp.namespace=?", workspace.ID(ctx)).
 		Where(clause.Or(
 			clause.Eq{Column: "d.user_id", Value: u.ID},

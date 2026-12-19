@@ -136,11 +136,17 @@ type SignedPolicy struct {
 	Certificate []byte `json:"certificate"`
 	Signature   []byte `json:"signature"`
 }
+type Enrollment struct {
+	SN        string `json:"sn"`
+	Container bool   `json:"container,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+}
 type Authentication struct {
-	Type      string            `json:"type"`
-	PublicKey ed25519.PublicKey `json:"public_key"`
-	Signature []byte            `json:"signature"`
-	Hostname  string            `json:"hostname,omitempty"`
+	Enrollment Enrollment        `json:"enrollment"`
+	Type       string            `json:"type"`
+	PublicKey  ed25519.PublicKey `json:"public_key"`
+	Signature  []byte            `json:"signature"`
+	Hostname   string            `json:"hostname,omitempty"`
 }
 type AuthResult struct {
 	ManagedHarnesses bool   `json:"managed_harnesses,omitempty"`

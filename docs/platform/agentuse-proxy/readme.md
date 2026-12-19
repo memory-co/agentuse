@@ -18,7 +18,7 @@
 
 | 步骤 | 行为 |
 | --- | --- |
-| 建连 | Proxy 读取 Profile 中的 Server 指纹和私钥，校验 Server 并签名。Server 从匹配公钥指纹的登记读取 namespace、Client ID 和凭据代次。 |
+| 建连 | Proxy 读取 Profile 中的 Server 指纹和私钥，校验 Server 并签名。Server 从匹配公钥指纹的登记读取 namespace 和 Client ID。 |
 | 登记端口 | Proxy 一次性提交本次可用的转发名称，例如 `web`。Server 把名称绑定到已认证的连接。`web → 127.0.0.1:3000` 的实际地址映射由 Proxy 在本机维护。 |
 | 访问 | Server 验证访问权限后，为预览上游连接开一个双向流并发送转发名称。Proxy 根据本机映射拨号，并在流内确认拨号结果。确认后，HTTP 请求和响应字节通过这个流传递。 |
 | 断开 | Proxy 退出或连接中断后，Server 撤下该连接的映射并结束其中的流。Proxy 退避重连，重新读取凭据并登记端口。已中断的请求由访问方按自身语义决定是否重试。 |

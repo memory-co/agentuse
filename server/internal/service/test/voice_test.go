@@ -30,36 +30,40 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := uuid.NewString()
-	if err = svc.RegisterVoiceCall(ctx, id, u, source, 1); err != nil {
+	var keyHash string
+	if err := s.DB.Table("v2_client_inventory").Select("public_key_hash").Where("id=?", d.ID).Row().Scan(&keyHash); err != nil {
+		t.Fatal(err)
+	}
+	if err = svc.RegisterVoiceCall(ctx, id, u, source, keyHash); err != nil {
 		t.Fatal(err)
 	}
 	speech := protocol.Voice{Type: "voice.transcript", SessionID: "native", Role: "user", Seq: 100, Text: "check"}
-	if err = svc.RecordVoiceTranscript(ctx, id, "other", 1, speech); err == nil {
+	if err = svc.RecordVoiceTranscript(ctx, id, "other", keyHash, speech); err == nil {
 		t.Fatal("foreign device")
 	}
-	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 2, speech); err == nil {
-		t.Fatal("wrong generation")
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, "other-key", speech); err == nil {
+		t.Fatal("wrong key")
 	}
-	if err = svc.RecordVoiceTranscript(workspace.WithID(ctx, "other"), id, d.ID, 1, speech); err == nil {
+	if err = svc.RecordVoiceTranscript(workspace.WithID(ctx, "other"), id, d.ID, keyHash, speech); err == nil {
 		t.Fatal("foreign workspace")
 	}
 	wrong := speech
 	wrong.SessionID = "other"
-	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, wrong); err == nil {
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, keyHash, wrong); err == nil {
 		t.Fatal("foreign session")
 	}
 	for range 2 {
-		if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err != nil {
+		if err = svc.RecordVoiceTranscript(ctx, id, d.ID, keyHash, speech); err != nil {
 			t.Fatal(err)
 		}
 	}
 	wrong = speech
 	wrong.Text = "modified"
-	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, wrong); err == nil {
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, keyHash, wrong); err == nil {
 		t.Fatal("conflicting replay")
 	}
 	speech.Seq = 150
-	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err != nil {
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, keyHash, speech); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.RunService.DispatchMessage(ctx, d); !errors.Is(err, database.ErrNotFound) {
@@ -69,20 +73,20 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 		t.Fatal(state, e)
 	}
 	task := protocol.Voice{Type: "voice.task", SessionID: "native", RunID: uuid.NewString(), InputID: uuid.NewString(), Text: "check"}
-	if _, err = svc.BindVoiceTask(ctx, id, "other", 1, task); err == nil {
+	if _, err = svc.BindVoiceTask(ctx, id, "other", keyHash, task); err == nil {
 		t.Fatal("foreign device")
 	}
-	if _, err = svc.BindVoiceTask(ctx, id, d.ID, 2, task); err == nil {
-		t.Fatal("wrong credential generation")
+	if _, err = svc.BindVoiceTask(ctx, id, d.ID, "other-key", task); err == nil {
+		t.Fatal("wrong key")
 	}
-	if _, err = svc.BindVoiceTask(workspace.WithID(ctx, "other"), id, d.ID, 1, task); err == nil {
+	if _, err = svc.BindVoiceTask(workspace.WithID(ctx, "other"), id, d.ID, keyHash, task); err == nil {
 		t.Fatal("foreign workspace")
 	}
-	first, err := svc.BindVoiceTask(ctx, id, d.ID, 1, task)
+	first, err := svc.BindVoiceTask(ctx, id, d.ID, keyHash, task)
 	if err != nil || first.VoiceRunID != task.RunID || first.VoiceInputID != task.InputID {
 		t.Fatal(first, err)
 	}
-	again, err := svc.BindVoiceTask(ctx, id, d.ID, 1, task)
+	again, err := svc.BindVoiceTask(ctx, id, d.ID, keyHash, task)
 	if err != nil || again.MessageID != first.MessageID {
 		t.Fatal("duplicate task created a second message", again, err)
 	}
@@ -98,22 +102,22 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	speech.Seq, speech.Role, speech.Text = 350, "assistant", "All done"
-	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err != nil {
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, keyHash, speech); err != nil {
 		t.Fatal(err)
 	}
 	task.Text = "conflict"
-	if _, err = svc.BindVoiceTask(ctx, id, d.ID, 1, task); err == nil {
+	if _, err = svc.BindVoiceTask(ctx, id, d.ID, keyHash, task); err == nil {
 		t.Fatal("accepted conflicting replay")
 	}
 	task.InputID, task.RunID = uuid.NewString(), uuid.NewString()
-	second, err := svc.BindVoiceTask(ctx, id, d.ID, 1, task)
+	second, err := svc.BindVoiceTask(ctx, id, d.ID, keyHash, task)
 	if err != nil || second.MessageID == first.MessageID {
 		t.Fatal("second task", second, err)
 	}
-	if err = svc.FinishVoiceCall(ctx, id, d.ID, 1); err != nil {
+	if err = svc.FinishVoiceCall(ctx, id, d.ID, keyHash); err != nil {
 		t.Fatal(err)
 	}
-	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, 1, speech); err == nil {
+	if err = svc.RecordVoiceTranscript(ctx, id, d.ID, keyHash, speech); err == nil {
 		t.Fatal("accepted speech after drain")
 	}
 	history, err := svc.Messages(ctx, c.ID)
@@ -137,7 +141,30 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 	if msg := history[6]; msg.Source != "voice" || msg.AuthorRole != "agent" || msg.AuthorAgentID != a.ID || msg.AuthorAgentVersionID != source.AgentVersionID || msg.AuthorUserID != "" || msg.Content != "All done" || msg.VoiceCallID != id {
 		t.Fatal(msg)
 	}
-	if _, err = svc.BindVoiceTask(ctx, id, d.ID, 1, task); err == nil {
+	if _, err = svc.BindVoiceTask(ctx, id, d.ID, keyHash, task); err == nil {
 		t.Fatal("accepted an input after drain")
+	}
+	id = uuid.NewString()
+	if err := svc.RegisterVoiceCall(ctx, id, u, source, keyHash); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := s.ClientService.ResetDeviceSetup(ctx, u, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = enrollDevice(t, s, reset.SetupToken, "new", d.SN); err != nil {
+		t.Fatal(err)
+	}
+	var newKey string
+	if err := s.DB.Table("v2_client_inventory").Select("public_key_hash").Where("id=?", d.ID).Row().Scan(&newKey); err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{keyHash, newKey} {
+		if err := svc.RecordVoiceTranscript(ctx, id, d.ID, hash, speech); err == nil {
+			t.Fatal("old call accepted speech after reset")
+		}
+		if _, err := svc.BindVoiceTask(ctx, id, d.ID, hash, task); err == nil {
+			t.Fatal("old call accepted a task after reset")
+		}
 	}
 }

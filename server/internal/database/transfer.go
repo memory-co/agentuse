@@ -45,13 +45,13 @@ type transferTable struct {
 
 func transferTables(db *gorm.DB) ([]transferTable, error) {
 	var tables []transferTable
-	for _, model := range append(DataModels(), &models.ServerExport{}) {
+	for _, model := range append(legacyModels(), &models.ServerExport{}) {
 		stmt := &gorm.Statement{DB: db}
 		if err := stmt.Parse(model); err != nil {
 			return nil, err
 		}
 		t := transferTable{target: stmt.Schema.Table}
-		t.source = strings.TrimPrefix(t.target, models.TablePrefix)
+		t.source = strings.TrimPrefix(strings.TrimPrefix(t.target, models.TablePrefix), "import_")
 		switch t.source {
 		case "routers":
 			continue
@@ -59,6 +59,8 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 			t.source = "issues"
 		case "item_versions", "item_updates", "item_update_messages":
 			t.source = "issue" + strings.TrimPrefix(t.source, "item")
+		case "node_harnesses":
+			t.source = "device_harnesses"
 		case "clients":
 			t.source = "devices"
 		case "namespaces":
@@ -86,6 +88,12 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 				typ = reflect.TypeOf("")
 			}
 			t.types = append(t.types, typ)
+			if t.source == "devices" && col == "id" {
+				t.oldColumns = append(t.oldColumns, "credential_generation")
+			}
+			if t.source == "conversation_voice_calls" && col == "public_key_hash" {
+				col = "generation"
+			}
 			if col == "namespace" {
 				switch t.source {
 				case "nodes", "ingresses", "operations", "resource_metadata":
@@ -240,6 +248,12 @@ func (t transferTable) export(tx *gorm.DB, z *zip.Writer) (transferEntry, error)
 	}
 	if t.source == "nodes" {
 		t.types = slices.Insert(t.types, slices.Index(t.columns, "status"), reflect.TypeOf(int64(0)))
+	}
+	if t.source == "devices" {
+		t.types = slices.Insert(t.types, slices.Index(t.oldColumns, "credential_generation"), reflect.TypeOf(int64(0)))
+	}
+	if t.source == "conversation_voice_calls" {
+		t.types[slices.Index(t.oldColumns, "generation")] = reflect.TypeOf(int64(0))
 	}
 	row := t.destinations()
 	for rows.Next() {

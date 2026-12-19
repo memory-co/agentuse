@@ -30,7 +30,7 @@ func availableHarness(tx *gorm.DB, target database.TargetQuery) *gorm.DB {
 		Joins("JOIN v2_harness_versions rv ON rv.id=hc.default_version_id").
 		Where("hc.namespace=m.namespace AND hc.name=h.harness").
 		Where("(rv.revision=h.harness_revision OR EXISTS (?))", previousRun)
-	return tx.Table("v2_device_harnesses h").Select("1").
+	return tx.Table("v2_node_harnesses h").Select("1").
 		Where("h.device_id=? AND h.harness=?", gorm.Expr(target.Device), gorm.Expr(target.Harness)).
 		Joins("JOIN v2_agents a ON a.namespace=h.namespace AND a.id=?", gorm.Expr(target.Key)).
 		Where("h.namespace=m.namespace AND h.available=1").
@@ -88,7 +88,7 @@ func (s *Service) DispatchMessage(ctx context.Context, d agentuse.Device, capaci
 	if out.ResumeSessionID != "" {
 		out.Context += "\n# Decision response\nContinue the previous task using the answers in the current message. Each question is followed by its JSON answer. These answers do not grant tool permissions.\n"
 	}
-	if err = tx.Table("v2_device_harnesses h").Select("hc.id,h.harness_revision").
+	if err = tx.Table("v2_node_harnesses h").Select("hc.id,h.harness_revision").
 		Joins("JOIN v2_harnesses hc ON hc.name=h.harness AND hc.namespace=?", workspace.ID(ctx)).
 		Where("h.device_id=? AND h.harness=?", d.ID, p.Harness).Row().Scan(&out.HarnessID, &out.HarnessRevision); err != nil && err != sql.ErrNoRows {
 		return out, err

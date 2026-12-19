@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/memory-co/agentuse/internal/protocol"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/memory-co/agentuse/internal/identity"
@@ -78,7 +80,7 @@ func (s *Service) cloud(ctx context.Context, n models.Node, cmd rt.Command) (rt.
 	if err != nil {
 		return out, err
 	}
-	if n.IdentityHash == nil || *n.IdentityHash != identity.HashSecret(string(*data([]string{p.Provider, p.Account, p.Region, n.Type, n.ID}))) {
+	if !slices.Equal(n.Status.CloudIdentity, []string{p.Provider, p.Account, p.Region, n.Type, n.ID}) {
 		return out, errors.New("cloud identity mismatch")
 	}
 	err = callProvider(ctx, p, cmd, n.Status.Report.ExternalID, &out)
@@ -117,18 +119,19 @@ func (s *Service) Sync(ctx context.Context, u sdk.User, name string) (int, error
 			if item.ID == "" || item.Scope == "" || item.Phase != "Running" && item.Phase != "Stopped" && item.Phase != "Unknown" {
 				return errors.New("invalid provider inventory")
 			}
-			external := data([]string{p.Provider, p.Account, item.Scope, rt.TypeMachine, item.ID})
-			hash := identity.HashSecret(string(*external))
+			external := []string{p.Provider, p.Account, item.Scope, rt.TypeMachine, item.ID}
+			sn := protocol.CloudSN(p.Provider, p.Account, item.Scope, item.ID)
+			hash := identity.HashSecret(sn)
 			if seen[hash] {
 				continue
 			}
 			seen[hash] = true
 			var n models.Node
-			err := tx.Where("namespace=? AND identity_hash=?", p.Namespace, hash).Take(&n).Error
+			err := tx.Where("namespace=? AND id=?", p.Namespace, sn).Take(&n).Error
 			now := s.Now().Unix()
 			switch {
 			case errors.Is(err, gorm.ErrRecordNotFound):
-				n = models.Node{ID: identity.NewID("node_"), Namespace: p.Namespace, Name: "machine-" + hash[:16], Provider: p.Provider, CloudProfileRef: &p.Name, Type: rt.TypeMachine, Management: "observed", DeletionPolicy: "restrict", CreatedBy: u.ID, Owner: u.ID, Phase: item.Phase, ObservedGeneration: 1, Generation: 1, CreatedAt: now, UpdatedAt: now, ExternalIdentity: external, IdentityHash: &hash}
+				n = models.Node{ID: sn, Namespace: p.Namespace, Name: "machine-" + hash[:16], Provider: p.Provider, CloudProfileRef: &p.Name, Type: rt.TypeMachine, CreatedBy: "human", Owner: u.ID, Phase: item.Phase, Status: models.NodeStatus{ObservedGeneration: 1, Generation: 1, CloudIdentity: external}, CreatedAt: now, UpdatedAt: now}
 				if err := insert(tx, &n); err != nil {
 					return err
 				}
@@ -138,7 +141,7 @@ func (s *Service) Sync(ctx context.Context, u sdk.User, name string) (int, error
 				}
 			case err != nil:
 				return err
-			case n.Management != "observed" || n.Owner != u.ID || n.Phase == "Deleting":
+			case n.Controllable || !slices.Equal(n.Status.CloudIdentity, external) || n.Owner != u.ID || n.Phase == "Deleting":
 				return database.ErrResourceConflict
 			default:
 				if err := tx.Model(&n).Updates(map[string]any{"phase": item.Phase, "updated_at": now}).Error; err != nil {

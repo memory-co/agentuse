@@ -39,7 +39,7 @@ func TestServerSecuritySurvivesFreshLocalDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer enrollment.Close()
-	proof, err := credentials.EnrollmentProof(policy, "persistent-worker")
+	proof, err := credentials.EnrollmentProof(policy, "persistent-worker", securews.Enrollment{SN: "machine-" + "persistent-worker"})
 	if err != nil {
 		t.Fatal(err)
 	}

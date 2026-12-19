@@ -112,6 +112,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.ClientService.ConversationService = s.ConversationService
 	s.ClientService.Runs = s.RunService
+	s.ClientService.Nodes = s.NodeService
 	s.AgentService.ClientService, s.AgentService.ConversationService = s.ClientService, s.ConversationService
 	s.ConversationService.RunService = s.RunService
 	s.ConversationService.UserService = s.UserService

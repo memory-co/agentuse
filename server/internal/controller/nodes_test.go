@@ -43,7 +43,7 @@ func TestNodeAPI(t *testing.T) {
 	}
 	for filters, want := range map[string]int{
 		`[[{"field":"type","value":"machine"},{"field":"provider","value":"manual"}]]`:         3,
-		`[[{"field":"type","value":"container"}],[{"field":"management","value":"observed"}]]`: 3,
+		`[[{"field":"type","value":"container"}],[{"field":"management","value":"observed"}]]`: 4,
 		`[[{"field":"type","value":"container"}]]`:                                             0,
 	} {
 		var result struct{ Items []kube.Object }
@@ -66,18 +66,25 @@ func TestNodeAPI(t *testing.T) {
 	if f.e.code(other, "GET", path, nil) != 404 {
 		t.Fatal("private node exposed")
 	}
-	if code := f.e.code(f.token, "POST", path+"/connections", kube.Map{"deviceID": f.d.ID}); code != 204 {
+	if code := f.e.code(f.token, "POST", path+"/connections", kube.Map{"deviceID": f.d.ID}); code != 409 {
+		t.Fatal("rebound enrolled client", code)
+	}
+	pending, err := f.e.st.ClientService.CreateDevice(t.Context(), f.u.ID, "worker-client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := f.e.code(f.token, "POST", path+"/connections", kube.Map{"deviceID": pending.ID}); code != 204 {
 		t.Fatal("attach", code)
 	}
 	var connections []kube.Map
-	if f.e.req(f.token, "GET", path+"/connections", nil, &connections).StatusCode != 200 || len(connections) != 1 || connections[0]["deviceID"] != f.d.ID {
+	if f.e.req(f.token, "GET", path+"/connections", nil, &connections).StatusCode != 200 || len(connections) != 1 || connections[0]["deviceID"] != pending.ID {
 		t.Fatal(connections)
 	}
 	var events []kube.Map
 	if f.e.req(f.token, "GET", path+"/events", nil, &events).StatusCode != 200 || len(events) != 2 || events[0]["actorType"] != "user" {
 		t.Fatal(events)
 	}
-	if code := f.e.code(f.token, "DELETE", path+"/connections/"+f.d.ID, nil); code != 204 {
+	if code := f.e.code(f.token, "DELETE", path+"/connections/"+pending.ID, nil); code != 204 {
 		t.Fatal("detach", code)
 	}
 	var patched kube.Map
@@ -104,7 +111,7 @@ func TestNodeSync(t *testing.T) {
 		}
 	}
 	var result struct{ Items []kube.Object }
-	if f.e.req(f.token, "GET", root+"nodes", nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Spec["type"] != "machine" || result.Items[0].Status["phase"] != "Running" {
+	if f.e.req(f.token, "GET", root+"nodes?filters="+url.QueryEscape(`[[{"field":"provider","value":"aws"}]]`), nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Spec["type"] != "machine" || result.Items[0].Status["phase"] != "Running" {
 		t.Fatal(result)
 	}
 }
@@ -144,15 +151,11 @@ func TestNodeTransport(t *testing.T) {
 			t.Fatal(code, result)
 		}
 	}
-	post("host", kube.Map{"provider": "manual", "type": "machine"})
-	if got := f.e.code(f.token, "POST", root+"/host/connections", kube.Map{"deviceID": f.d.ID}); got != 204 {
-		t.Fatal(got)
-	}
 	var host kube.Object
-	if code := f.e.req(f.token, "GET", root+"/host", nil, &host).StatusCode; code != 200 || host.Status["sn"] != "node-serial" {
+	if code := f.e.req(f.token, "GET", root+"/laptop", nil, &host).StatusCode; code != 200 || host.Status["sn"] != f.d.SN || host.Meta.UID != f.d.SN {
 		t.Fatal(code, host.Status)
 	}
-	post("child", kube.Map{"type": "container", "provider": "docker", "management": "managed", "parentRef": "host", "containers": []kube.Map{{"name": "app", "image": "busybox"}}})
+	post("child", kube.Map{"type": "container", "provider": "docker", "management": "managed", "parentRef": "laptop", "containers": []kube.Map{{"name": "app", "image": "busybox"}}})
 	m := read()
 	var cmd rt.Command
 	if m.Type != protocol.TypeNode || json.Unmarshal(m.NodePayload, &cmd) != nil || cmd.Action != "start" || cmd.Revision != 1 {

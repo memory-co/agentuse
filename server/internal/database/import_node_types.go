@@ -7,14 +7,14 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/memory-co/agentuse/internal/identity"
-	"github.com/memory-co/agentuse/server/internal/database/models"
 )
 
 // Keep the UID, resource name and device bindings. Both discovery and cloud
 // lifecycle checks hash the canonical, compact JSON identity tuple.
 func migrateNodeTypes(tx *gorm.DB) error {
-	var nodes []models.Node
-	return tx.Model(&models.Node{}).Select("id,type,spec,external_identity,identity_hash").
+
+	var nodes []legacyNode
+	return tx.Model(&legacyNode{}).Select("id,type,spec,external_identity,identity_hash").
 		Where("type IN ?", []string{"physical", "vm", "service"}).
 		FindInBatches(&nodes, 100, func(batch *gorm.DB, _ int) error {
 			for _, n := range nodes {
@@ -51,7 +51,7 @@ func migrateNodeTypes(tx *gorm.DB) error {
 						updates["identity_hash"] = identity.HashSecret(string(raw))
 					}
 				}
-				if err := batch.Model(&models.Node{}).Where("id=?", n.ID).UpdateColumns(updates).Error; err != nil {
+				if err := batch.Model(&legacyNode{}).Where("id=?", n.ID).UpdateColumns(updates).Error; err != nil {
 					return err
 				}
 			}

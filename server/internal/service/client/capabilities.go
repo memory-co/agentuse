@@ -31,7 +31,7 @@ func (s *Service) loadCapabilities(ctx context.Context, byID map[string]*agentus
 			models.DeviceHarness
 			Shared bool
 		}
-		if err := s.DB.WithContext(ctx).Table("v2_device_harnesses h").
+		if err := s.DB.WithContext(ctx).Table("v2_node_harnesses h").
 			Select("h.device_id,h.user_id,h.harness,h.version,h.harness_revision,h.capabilities,h.usage,h.usage_updated_at,h.available,h.updated_at,(?) AS shared", permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)).
 			Where("h.device_id IN ?", batch).Order("h.harness").Scan(&rows).Error; err != nil {
 			return err

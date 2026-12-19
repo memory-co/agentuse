@@ -17,7 +17,7 @@ import (
 // The right to use a runtime belongs to one installation. Device inventory
 // permissions (including administrator visibility) do not grant execution.
 func usableHarnesses(ctx context.Context, q *gorm.DB, user string) *gorm.DB {
-	return q.WithContext(ctx).Table("v2_device_harnesses h").
+	return q.WithContext(ctx).Table("v2_node_harnesses h").
 		Where("h.namespace=?", workspace.ID(ctx)).
 		Where(permission.Allowed(q, permission.DeviceHarness, "h", "user_id", user, permission.Use))
 }
@@ -50,7 +50,7 @@ func (s *Service) ListRuntimeDevices(ctx context.Context, u agentuse.User) ([]ag
 	public := permission.Allowed(s.DB, permission.DeviceHarness, "h", "", "", permission.Use)
 	err := usableHarnesses(ctx, s.DB, u.ID).
 		Select("h.device_id,d.name,d.user_id,d.status,h.harness,h.available,h.models,h.default_model,(?) AS shared", public).
-		Joins("JOIN v2_clients d ON d.id=h.device_id AND d.namespace=h.namespace").
+		Joins("JOIN v2_client_inventory d ON d.id=h.device_id AND d.namespace=h.namespace").
 		Order("d.created_at,h.device_id,h.harness").Scan(&rows).Error
 	if err != nil {
 		return nil, err

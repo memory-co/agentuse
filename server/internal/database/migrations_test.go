@@ -322,7 +322,7 @@ func TestRejectPreviewClientSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.db.Migrator().RenameTable("v2_clients", "v2_devices"); err != nil {
+	if err = db.db.Exec("CREATE TABLE v2_devices (id VARCHAR(128) PRIMARY KEY)").Error; err != nil {
 		db.Close()
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-[Node service](../nodeService/readme.en.md) manages compute resources, placement and node bindings. Client service handles enrollment, public key authentication, control connections, heartbeats and harness reports within each namespace. [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) links a registration to a node. The protocol field `deviceID` identifies that registration. See [Ingress service](../ingressService/readme.en.md) for port publication.
+[Node service](../nodeService/readme.en.md) owns node identity and lifecycle. Client service authenticates connections and tracks harnesses. The key is `(namespace, id)` where `id` is the canonical serial. The wire field `deviceID` uses `client_id` to route work to the right connection across namespaces.
 
 ## One process, multiple profiles
 
@@ -21,6 +21,7 @@ These are the main paths for a default installation. Registration, the local UI 
 │   └── agentuse-proxy
 ├── setting.yaml
 ├── profiles/
+│   ├── .node-sn             # shared by local profiles
 │   ├── work.yaml
 │   └── lab.yaml
 ├── harness/
@@ -79,8 +80,7 @@ disable_device_ports: [lab]
 
 - **Startup.** Omit `profiles` to connect all registered profiles, use `profiles: [work]` for work alone, or `profiles: []` for local debugging only. The Client validates every `*.yaml` in the directory. Each normalized URL and namespace pair must be unique. Unenrolled files do not connect.
 - **Inspection and renaming.** `agentuse profile list` shows configured selections. `agentuse status --profile work` checks credentials. `agentuse profile rename work office` updates references in both lists. Session paths depend on the Server URL and namespace, so renaming preserves sessions. Restart after manual changes or renaming.
-- **Reconnect.** Each connection rechecks the Server fingerprint and signs a fresh challenge. The private key has no scheduled expiration. Resetting a registration invalidates the previous key and authorizations issued for its generation.
-- **Upgrade.** Upgrade Server, Client and Proxy together. Securely move old certificate profiles outside `profiles/` and enroll again using the original registration command. Reset the key if the command is unavailable.
+- **Reconnect.** Verify the Server fingerprint and sign a new challenge. Pending enrollment expires after 24 hours. An enrolled key remains valid until reset or removal.
 
 ## 1. From registration to execution
 
@@ -94,36 +94,17 @@ disable_device_ports: [lab]
 
 A device is `pending` before registration, `online` while connected, and `offline` once disconnected. Recorded Runs retain their actual execution state when a device goes offline.
 
-### How device serial numbers (SNs) are selected
+### Serial selection during enrollment
 
-Two Client containers on one machine may see identical firmware. **Register each replica separately and keep its credentials private.** The `v2_clients.id` primary key guarantees unique `metadata.uid` values within a Server. Use the full UID for device joins and include the ServerID when combining inventories across Servers.
+[Enrollment](../../../client/internal/machine/enrollment.go) selects a serial before signing. Profiles in the same installation share `profiles/.node-sn` and keep independent keys.
 
-| Step | Selection | Result |
-| --- | --- | --- |
-| 1. Detect the environment | Before probing firmware, check `AGENTUSE_CONTAINER=1` and runtime markers when a remote connection is enabled | Containers use step 2 and skip steps 3–4. Machines go to step 3 |
-| 2. Isolate containers | Skip host firmware and `AGENTUSE_DEVICE_SN`. Send `containerized: true` in the heartbeat | The Server ignores any reported SN and generates `container:<full UID>` from the authenticated registration |
-| 3. Probe machines | On Linux, try `/sys/class/dmi/id/product_serial`, `/sys/firmware/devicetree/base/serial-number` and `/proc/device-tree/serial-number` in order. macOS uses ioreg's `IOPlatformSerialNumber`. Windows queries `Win32_BIOS.SerialNumber` | Accept the first valid candidate with existing privileges. Physical and virtual machines follow the same rules |
-| 4. Machine fallback | If probes fail, read the real machine serial from the Client service environment variable `AGENTUSE_DEVICE_SN` | Leave empty if unavailable. Hostnames, IPs, MACs, disk IDs and `machine-id` can change or repeat |
-| 5. Validate and store | The Server rechecks machine reports and reserves the `container:` prefix. If the first heartbeat precedes the background lookup, a subsequent heartbeat sends the result | `v2_clients.sn` stores the last valid value. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. Empty and invalid values preserve it. Resetting credentials clears it until a new report |
+1. For a known node, the owner selects `target_node_id` or links a pending registration first. Set `AGENTUSE_NODE_SN` to its ID. This overrides the cache without modifying it. Managed Docker and Podman containers receive it automatically.
+2. Read `.node-sn` under the profile lock. A corrupt or incompatible value stops enrollment.
+3. [Container detection](../../../client/internal/machine/serial.go) checks environment, marker files and cgroups. Set `AGENTUSE_CONTAINER=1` if needed. Containers skip host firmware and `AGENTUSE_DEVICE_SN` and persist a generated `container-<uuid>`. Use a separate persistent directory for each independent container.
+4. Machines probe Linux DMI and device tree, macOS ioreg or Windows BIOS. After rejecting placeholders, try `AGENTUSE_DEVICE_SN` and finally a local UUID. Cache the chosen serial.
+5. [Normalization](../../../internal/protocol/node_sn.go) lowercases the serial and replaces underscores with hyphens. For example, `ABC_123` becomes `machine-abc-123`. A collision within a namespace rejects automatic enrollment.
 
-[Validation](../../../internal/protocol/device.go) trims surrounding whitespace and strips trailing NULs from device tree data. Reject empty values, values over 128 bytes, invalid UTF-8, control characters, all zeros or Fs, and placeholders such as `Unknown`, `System Serial Number` and `To be filled by O.E.M.`. Manufacturers can reuse serials. Two cloned VMs with the same SN keep separate registrations. There is no unique constraint on `sn`. Never merge nodes, bind credentials or claim connections based on it. [Cloud discovery](../nodeService/readme.en.md) deduplicates by namespace and cloud resource identity.
-
-#### Containers sharing one host
-
-[Client detection](../../../client/internal/service/run/serial.go) looks for Docker's `/.dockerenv`, Podman's `/run/.containerenv`, systemd container markers, Kubernetes service environment or ServiceAccount mounts, common Linux cgroup paths, the `container` environment variable and Windows container environment markers. Minimal images, disabled token mounts and private cgroup namespaces can hide these signals. **Set `AGENTUSE_CONTAINER=1` explicitly in container templates**. No privileged access or host DMI mount is needed.
-
-| Scenario | Registration UID (abbreviated) | Server-generated SN |
-| --- | --- | --- |
-| First container on a host | `dev_a1` | `container:dev_a1` |
-| Same image, second registration | `dev_b2` | `container:dev_b2` |
-| Rebuild the first container and restore its own credentials | `dev_a1` | `container:dev_a1` |
-| Delete the registration and create another using the old container name | `dev_c3` | `container:dev_c3` |
-
-The container SN is unique per registration on one Server. A Client registered in several namespaces has a distinct container SN for each registration. Keep credentials out of images and give replicas separate Client state directories. Processes sharing a private key present the same identity. The Server cannot distinguish them using heartbeats alone. Reset exposed credentials and provision independent credentials for each replica.
-
-#### Troubleshooting a missing machine serial
-
-On Linux, run `test -r /sys/class/dmi/id/product_serial && echo readable || echo unavailable` as the Client account to check access without printing the serial. The file may be readable only by root. Check the `device SN unavailable` startup log for missing files, permissions and placeholders. Probes run once per process. After fixing permissions or configuration, restart the Client and wait for a heartbeat. Diagnostics omit serial values.
+Heartbeats update observations and never change the node ID.
 
 ### Hostname, networking and resources
 
@@ -150,7 +131,7 @@ The Server replaces `devices.metrics` in the same write as `last_seen_at`. This 
 
 A **harness is a local execution integration**, such as Codex, Claude, or Pi. The Client reports detection through `available`. Built-in harnesses ship with the Client and report their name and availability. Custom harnesses also report their installed version and revision. Dispatch requires an online connection and an available harness the agent owner can use. Starting new work also depends on the capacity reported by the Client. Device details show detection results. Server settings show custom workspace packages and their reported revisions. The next heartbeat acknowledgement or reconnect delivers the administrator’s selection. Only missing packages require a download from the [Harness service](../harnessService/readme.en.md).
 
-**Reset and deletion** both revoke keys and disconnect the device. Reset keeps its ID, replaces the public-key fingerprint, and advances the credential generation. The Client must register again. Deletion removes the device, harness, and capability records. Historical Agent versions still reference the old device. Switching devices requires publishing a new Agent version. [Agent service](../agentService/readme.en.md)
+Reset revokes the old key and locks the new registration to the original node using `target_locked`. Removing the registration leaves the node intact.
 
 **Device information access** governs details, network addresses and telemetry. Editors can rename the device. The owner and namespace administrators can manage device information access, reset credentials, upgrade and delete.
 
@@ -163,7 +144,7 @@ spec:
     claude: private
 ```
 
-The [permission service](../permissionService/readme.en.md) keys each installation by `device_harnesses.id`. `private` has no grants. `namespace` assigns `user` to `NamespaceMembers`. Reconnects, adapter updates and missing reports preserve the permissions. Resetting or deleting the device clears them. New installations default to private access.
+The [permission service](../permissionService/readme.en.md) keys each installation by `node_harnesses.id`. `private` has no grants. `namespace` assigns `user` to `NamespaceMembers`. Reconnects, adapter updates and missing reports preserve the permissions. Resetting or deleting the device clears them. New installations default to private access.
 
 Publishing an agent, submitting work and dispatching queued messages all check the agent owner's harness access. Returning a harness to private blocks new submissions for other owners and pauses queued work until sharing resumes. Already dispatched work continues. The device owner can still offer their own [shared agents](../agentService/readme.en.md).
 
@@ -175,13 +156,11 @@ An accepted Run may also open private previews on its execution device if the co
 
 **Server authentication.** The [settings service](../settingService/readme.en.md) persists the Server CA, channel identity and signing keys in `v2_settings` under `server.security`. During the [handshake](../../../internal/securews/channel.go) the Client verifies the pinned CA fingerprint, transport certificate and Server signature. The Server renews its transport certificate under the same CA without changing the pin.
 
-**Client authentication.** The Ed25519 proof covers both nonces, connection ID, Server identity, protocol and encryption policy. Inner TLS 1.3 also binds it to the current TLS session. Enrollment and authentication use distinct signature domains. The Server [checks the signature and registration](../../../server/internal/service/client/authentication.go) and derives the namespace, owner and credential generation from `v2_clients`. Unknown or reset keys cannot authenticate.
+**First enrollment.** Provisioning creates only a pending record. The Server returns the private key body only at creation or reset. The Client signs a channel-bound challenge including hostname, SN, container flag and requested namespace. A serial and Server address alone cannot enroll a Client.
 
-**Revocation.** Control connections, harness downloads and Proxy recheck the fingerprint and generation. Reset replaces the fingerprint and advances the generation. Deleting the registration removes the binding. Clients have no certificate or renewal job.
+**Transaction.** The Server locks the pending fingerprint, checks expiry, namespace and target, creates a node and its self path or binds an authorized target, then deletes the pending row. Failures roll back. If the reply is lost, the same key and serial can recover the result with a fresh proof. Reset expired keys.
 
-**Run token revocation.** Each registration starts with `credential_generation` set to 1. Reconnecting leaves it unchanged. Server records the current generation in the Run token at [dispatch](../../../server/internal/service/conversation/targets.go) and checks it against the registration on [each access](../../../server/internal/service/run/access.go). A key reset from generation 1 to 2 invalidates all generation 1 tokens even if the Client ID stays the same and the tokens have time left.
-
-A v1 import preserves public key fingerprints and credential generations. Keep the Server security material. [Migration guide](../../server/database.md#结构版本)
+**Revocation.** Later authentication checks `client_public_key_hash` on the node. Reset or deletion invalidates the prior connection, Run tickets and voice bindings.
 
 ## 4. Database tables
 
@@ -189,8 +168,10 @@ These are the core database v2 tables. Each table name links to its Go definitio
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`v2_clients`](../../../server/internal/database/models/clients.go) | `id`, linked to `namespace` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
-| [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
+| [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | `client_public_key_hash` | Pending enrollment, target and 24-hour expiry |
+| [`v2_nodes`](../../../server/internal/database/models/nodes.go) | `(namespace, id)` | Node and verified Client binding |
+| `v2_client_inventory` (read-only view) | `client_id` | Combined pending and registered inventory without a second copy |
+| [`v2_node_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
 | [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
 | [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`v2_device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |

@@ -20,17 +20,24 @@ import (
 
 // RegisterVoiceCall pins the browser-authorized source before starting media.
 // Never derive the actor or target agent from a replayed device frame.
-func (s *Service) RegisterVoiceCall(ctx context.Context, id string, actor agentuse.User, source agentuse.Run, generation int64) error {
+func (s *Service) RegisterVoiceCall(ctx context.Context, id string, actor agentuse.User, source agentuse.Run, keyHash string) error {
 	return s.DB.WithContext(ctx).Create(&models.ConversationVoiceCall{
 		ID: id, Namespace: workspace.ID(ctx), ConversationID: source.ConversationID, UserID: actor.ID,
-		DeviceID: source.DeviceID, Generation: generation, SourceRunID: source.ID, Messages: models.JSON("{}"),
+		DeviceID: source.DeviceID, PublicKeyHash: keyHash, SourceRunID: source.ID, Messages: models.JSON("{}"),
 	}).Error
 }
 
 // FinishVoiceCall is sent by the ordered event flusher after all accepted
 // inputs have durable receipts. Closing a browser cannot revoke them early.
-func (s *Service) FinishVoiceCall(ctx context.Context, id, device string, generation int64) error {
-	return s.DB.WithContext(ctx).Where("namespace=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Delete(&models.ConversationVoiceCall{}).Error
+func (s *Service) FinishVoiceCall(ctx context.Context, id, device string, keyHash string) error {
+	return voiceCallQuery(ctx, s.DB, id, device, keyHash).Delete(&models.ConversationVoiceCall{}).Error
+}
+
+// Check both the original call and the current registration. A reset revokes
+// old peers and prevents the replacement peer from inheriting an open call.
+func voiceCallQuery(ctx context.Context, tx *gorm.DB, id, device, keyHash string) *gorm.DB {
+	current := tx.Model(&models.Client{}).Select("1").Where("namespace=? AND id=? AND public_key_hash=? AND status<>?", workspace.ID(ctx), device, keyHash, agentuse.DevicePending)
+	return tx.WithContext(ctx).Where("namespace=? AND id=? AND device_id=? AND public_key_hash=?", workspace.ID(ctx), id, device, keyHash).Where("EXISTS (?)", current)
 }
 
 type voiceRoute struct {
@@ -40,10 +47,10 @@ type voiceRoute struct {
 	conversation agentuse.Conversation
 }
 
-func (s *Service) voiceRoute(ctx context.Context, tx *gorm.DB, id, device string, generation int64, session string) (voiceRoute, error) {
+func (s *Service) voiceRoute(ctx context.Context, tx *gorm.DB, id, device string, keyHash string, session string) (voiceRoute, error) {
 	var route voiceRoute
 	call := &route.call
-	if err := tx.Where("namespace=? AND id=? AND device_id=? AND generation=?", workspace.ID(ctx), id, device, generation).Take(call).Error; err != nil {
+	if err := voiceCallQuery(ctx, tx, id, device, keyHash).Take(call).Error; err != nil {
 		return route, database.RecordError(err)
 	}
 	var actor agentuse.User
@@ -71,7 +78,7 @@ func (s *Service) voiceRoute(ctx context.Context, tx *gorm.DB, id, device string
 
 // RecordVoiceTranscript commits one final utterance without dispatching an input.
 // The immutable journal offset identifies retransmissions, even for identical speech.
-func (s *Service) RecordVoiceTranscript(ctx context.Context, id, device string, generation int64, v protocol.Voice) error {
+func (s *Service) RecordVoiceTranscript(ctx context.Context, id, device string, keyHash string, v protocol.Voice) error {
 	if uuid.Validate(id) != nil || v.Seq < 0 || v.SessionID == "" || (v.Role != "user" && v.Role != "assistant") || len(v.Text) > 256<<10 || !utf8.ValidString(v.Text) || strings.TrimSpace(v.Text) == "" {
 		return ErrConversationScope
 	}
@@ -82,7 +89,7 @@ func (s *Service) RecordVoiceTranscript(ctx context.Context, id, device string, 
 	}
 	var changed string
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		route, err := s.voiceRoute(ctx, tx, id, device, generation, v.SessionID)
+		route, err := s.voiceRoute(ctx, tx, id, device, keyHash, v.SessionID)
 		if err != nil {
 			return err
 		}
@@ -119,14 +126,14 @@ func (s *Service) RecordVoiceTranscript(ctx context.Context, id, device string, 
 
 // BindVoiceTask freezes the dispatch and its idempotency key together.
 // The native task has already been submitted, including on replay.
-func (s *Service) BindVoiceTask(ctx context.Context, id, device string, generation int64, task protocol.Voice) (protocol.ConversationMessage, error) {
+func (s *Service) BindVoiceTask(ctx context.Context, id, device string, keyHash string, task protocol.Voice) (protocol.ConversationMessage, error) {
 	var out protocol.ConversationMessage
 	if uuid.Validate(id) != nil || uuid.Validate(task.InputID) != nil || uuid.Validate(task.RunID) != nil || len(task.Text) > 256<<10 {
 		return out, ErrConversationScope
 	}
 	created := false
 	err := s.Database.Tx(ctx, func(tx *gorm.DB) error {
-		route, err := s.voiceRoute(ctx, tx, id, device, generation, task.SessionID)
+		route, err := s.voiceRoute(ctx, tx, id, device, keyHash, task.SessionID)
 		if err != nil {
 			return err
 		}

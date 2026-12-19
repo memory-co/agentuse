@@ -28,7 +28,7 @@ security:
 
 The `server.security` key holds one versioned record with the CA and private key, the transport certificate and private key, and the execution ticket and browser JWT signing keys. Initialization, legacy import, and certificate renewal read and replace the record under a database lock. The security package validates the material and renews the certificate. The configuration service persists the record.
 
-SQLite stores this record in its database file by default and supports encryption if a key is configured before the first write. MySQL and PostgreSQL use AES-256-GCM. A replacement Pod loads the original CA and signing keys from the same database and uses the same encryption key. Client service manages public key fingerprints and credential generations in `v2_clients`.
+SQLite stores this record in its database file by default and supports encryption if a key is configured before the first write. MySQL and PostgreSQL use AES-256-GCM. A replacement Pod loads the original CA and signing keys from the same database and uses the same encryption key. The node table `v2_nodes` stores the enrolled Client’s public key fingerprint.
 
 The process loads the configuration at startup. Internal callers use typed methods, and the design docs describe the configuration structure. [Security setting implementation](../../../server/internal/service/setting/security.go) · [Device service](../clientService/readme.en.md)
 

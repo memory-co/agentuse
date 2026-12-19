@@ -1,62 +1,43 @@
 package models
 
-// Node is one host or workload in a single namespace. A Docker/Podman group is a
-// single node. ParentNodeID describes placement, CreatedByNodeID provenance.
+// ID is the canonical serial. ClientID is a globally unique route for
+// authenticated dispatch, never a substitute for (namespace, id).
 type Node struct {
+	Namespace       string  `gorm:"size:128;primaryKey;uniqueIndex:v2_node_name;index:v2_nodes_category"`
 	ID              string  `gorm:"size:128;primaryKey"`
-	ParentNodeID    *string `gorm:"size:128;index;check:v2_nodes_not_self,parent_node_id <> id"`
-	Namespace       string  `gorm:"size:128;not null;default:default;uniqueIndex:v2_nodes_namespace_name;uniqueIndex:v2_nodes_external_identity"`
-	Name            string  `gorm:"size:253;not null;default:'';uniqueIndex:v2_nodes_namespace_name"`
-	Owner           string  `gorm:"size:128;not null;default:''"`
+	Name            string  `gorm:"size:253;not null;uniqueIndex:v2_node_name"`
+	Category        string  `gorm:"size:32;not null;default:'';index:v2_nodes_category"`
+	Owner           string  `gorm:"size:128;not null"`
+	ParentNodeID    *string `gorm:"size:128;index:v2_node_parent;check:v2_node_not_self,parent_node_id <> id"`
 	Type            string  `gorm:"size:32;not null"`
 	Provider        string  `gorm:"size:32;not null"`
 	CloudProfileRef *string `gorm:"size:128"`
-	// IdentityHash covers provider, account/host, scope, kind and external
-	// ID. Multiple profiles discovering a node in this namespace share it.
-	IdentityHash     *string `gorm:"size:64;uniqueIndex:v2_nodes_external_identity"`
-	ExternalIdentity *JSON
-	Management       string `gorm:"size:16;not null;default:observed;check:v2_nodes_management,management IN ('observed','managed')"`
-	// Policy on this child's direct parent edge. No database ON DELETE CASCADE:
-	// the service must revoke ingress and confirm runtime cleanup first.
-	DeletionPolicy       string  `gorm:"size:16;not null;default:restrict;check:v2_nodes_deletion_policy,deletion_policy = 'restrict' OR (deletion_policy = 'cascade' AND management = 'managed' AND parent_node_id IS NOT NULL)"`
-	CreatedByNodeID      *string `gorm:"size:128"`
-	CreatedByRunID       *string `gorm:"size:128"`
-	CreatedBy            string  `gorm:"size:128"`
-	ConversationID       *string `gorm:"size:128;index"`
-	ParentConversationID *string `gorm:"size:128;index"`
+	CreatedBy       string  `gorm:"size:16;not null;default:human"`
+	Controllable    bool    `gorm:"not null"`
+	Schedulable     bool    `gorm:"not null"`
 
-	// Provider-specific spec includes volumes, initContainers and containers.
-	Spec               *JSON
-	DesiredState       string `gorm:"size:32"`
-	Generation         int64  `gorm:"not null;default:1"`
-	ObservedGeneration int64  `gorm:"not null"`
-	Status             NodeStatus
-	Ports              NodePorts
-	Phase              string `gorm:"size:32;not null;default:Unknown"`
-	Conditions         *JSON
-	// Components stores observed Server/Client installations, never credentials.
-	Components *JSON
-	// Containers stores member status and previous attempts. Desired
-	// initContainers, containers and volumes belong to Spec.
-	Containers   *JSON
-	Capabilities *JSON
-	SN           string `gorm:"column:sn;size:128"`
-	Hostname     string `gorm:"size:255"`
-	LocalIP      *JSON
-	PublicIPv4   string `gorm:"column:public_ipv4;size:15"`
-	PublicIPv6   string `gorm:"column:public_ipv6;size:45"`
-	Metrics      *JSON
-	ObservedAt   *int64
-	TTLMinutes   *int
-	ExpiresAt    *int64 `gorm:"index"`
-	CreatedAt    int64
-	UpdatedAt    int64
+	ClientID            *string `gorm:"size:128;uniqueIndex:v2_node_client"`
+	ClientPublicKeyHash *string `gorm:"size:64;uniqueIndex:v2_node_key"`
+	ClientStatus        string  `gorm:"size:16;not null;default:''"`
+	ClientVersion       string  `gorm:"size:128"`
+	ClientLastSeenAt    *int64
+	Hostname            string `gorm:"size:255"`
+	LocalIP             JSON   `gorm:"not null;default:('[]')"`
+	PublicIPv4          string `gorm:"column:public_ipv4;size:15"`
+	PublicIPv6          string `gorm:"column:public_ipv6;size:45"`
+	Metrics             *JSON
+
+	Spec      *JSON
+	Status    NodeStatus
+	Phase     string `gorm:"size:32;not null;default:Unknown"`
+	ExpiresAt *int64 `gorm:"index:v2_node_expiry"`
+	CreatedAt int64
+	UpdatedAt int64
 }
 
-// NodeClosure is derived from Node.ParentNodeID. A node has a depth-zero
-// path to itself. Check nodes.namespace on both ends.
 type NodeClosure struct {
-	AncestorID   string `gorm:"size:128;not null;primaryKey;index:v2_node_closure_down,priority:1;index:v2_node_closure_up,priority:3"`
-	DescendantID string `gorm:"size:128;not null;primaryKey;index:v2_node_closure_down,priority:3;index:v2_node_closure_up,priority:1"`
-	Depth        int    `gorm:"not null;index:v2_node_closure_down,priority:2;index:v2_node_closure_up,priority:2;check:v2_node_closure_depth,(depth = 0 AND ancestor_id = descendant_id) OR (depth > 0 AND ancestor_id <> descendant_id)"`
+	Namespace    string `gorm:"size:128;primaryKey;default:default;index:v2_tree_down,priority:1;index:v2_tree_up,priority:1"`
+	AncestorID   string `gorm:"size:128;primaryKey;index:v2_tree_down,priority:2;index:v2_tree_up,priority:4"`
+	DescendantID string `gorm:"size:128;primaryKey;index:v2_tree_down,priority:4;index:v2_tree_up,priority:2"`
+	Depth        int    `gorm:"not null;index:v2_tree_down,priority:3;index:v2_tree_up,priority:3;check:v2_tree_depth,(depth = 0 AND ancestor_id = descendant_id) OR (depth > 0 AND ancestor_id <> descendant_id)"`
 }

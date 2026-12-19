@@ -15,8 +15,6 @@ import (
 func migrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		{ID: InitialMigration, Migrate: createInitialSchema},
-		{ID: "0002_node_types", Migrate: migrateNodeTypes},
-		{ID: "0003_node_status", Migrate: migrateNodeStatus},
 	}
 }
 
@@ -79,7 +77,7 @@ func runMigrations(db *gorm.DB) error {
 		if pending > 0 {
 			return fmt.Errorf("incomplete v2 import: retry agentuse-server database import-v2 before starting")
 		}
-		if !db.Migrator().HasTable("v2_clients") && db.Migrator().HasTable("v2_devices") {
+		if db.Migrator().HasTable("v2_clients") || db.Migrator().HasTable("v2_devices") {
 			return fmt.Errorf("unsupported preview v2 schema: preserve the database and use an empty database or import the v1 export into a new database")
 		}
 	} else {
