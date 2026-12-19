@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/securews"
 	"github.com/memory-co/agentuse/internal/securews/securewstest"
+	"gopkg.in/yaml.v3"
 )
 
 func TestCheckKey(t *testing.T) {
@@ -90,7 +92,7 @@ func TestPortableProfileAndRenewal(t *testing.T) {
 	peer := securewstest.New(t)
 	ctx := context.Background()
 	s := Service{Path: t.TempDir()}
-	draft := fmt.Sprintf("namespace: default\ncluster:\n  server: %s\n  certificate-authority-data: %s\n", peer.URL, base64.StdEncoding.EncodeToString(peer.Identity.CA))
+	draft := fmt.Sprintf("server: %s\nnamespace: default\ncertificate-authority-data: %s\n", peer.URL, base64.StdEncoding.EncodeToString(peer.Identity.CA))
 	if err := os.WriteFile(s.path("work"), []byte(draft), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -107,14 +109,22 @@ func TestPortableProfileAndRenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"certificate-authority-data", "client-id", "client-certificate-data", "client-key-data"} {
-		if !bytes.Contains(raw, []byte(key+":")) {
-			t.Fatalf("missing %s", key)
-		}
+	var fields map[string]string
+	if err := yaml.Unmarshal(raw, &fields); err != nil || len(fields) != 6 {
+		t.Fatal("expected six top-level profile fields")
 	}
-	for _, key := range []string{"contexts", "enabled:", "credentials_file", "server_url", "device_id"} {
-		if bytes.Contains(raw, []byte(key)) {
-			t.Fatalf("unexpected %s", key)
+	original, err := securews.ImportDeviceKey(peer.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"server": peer.URL, "namespace": "default", "client-id": profile.DeviceID,
+		"certificate-authority-data": base64.StdEncoding.EncodeToString(peer.Identity.CA),
+		"client-key-data":            base64.StdEncoding.EncodeToString(original.PrivateKey),
+		"client-certificate-data":    profile.Auth.Certificate,
+	} {
+		if want == "" || fields[key] != want {
+			t.Fatalf("incorrect profile field %s", key)
 		}
 	}
 	summary, err := json.Marshal(profile)

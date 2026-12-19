@@ -48,25 +48,30 @@
 在目标 Server 的「节点 → Client 管理」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置 CA 时，还要提供管理页给出的 `--server-pin`。
 
 ```yaml
+server: https://work.example.com
 namespace: default
-cluster:
-  server: https://work.example.com
 ```
 
 注册时，Client 校验 Server 身份、证明持有私钥，再核对 Server 返回的 Client ID、证书和 namespace。成功后，原文件会被原子替换为下面的结构。示例用占位符代替真实凭据。
 
 ```yaml
+server: https://work.example.com
 namespace: default
-cluster:
-  server: https://work.example.com
-  certificate-authority-data: <base64-ca-pem>
-user:
-  client-id: dev_0123456789abcdef
-  client-certificate-data: <base64-client-cert-pem>
-  client-key-data: <base64-client-private-key-pem>
+client-id: dev_0123456789abcdef
+certificate-authority-data: <base64-ca-pem>
+client-certificate-data: <base64-client-cert-pem>
+client-key-data: <base64-client-private-key-pem>
 ```
 
-[Profile 格式](../../../internal/clientprofile/profile.go)沿用 kubeconfig 的证书字段名，每个文件只有一个 `cluster` 和一个 `user`。`cluster.server` 是连接地址，`certificate-authority-data` 是 AgentUse 通道的 CA，`user` 保存登记 ID、签发的证书和对应私钥。三个 `-data` 字段都使用 Base64 编码的 PEM。顶层 `namespace` 默认为 `default`。无需上下文切换，每份文件都可单独使用。
+注册命令里的 `TOKEN` 是 Server 在新增或重置登记时生成的 Ed25519 私钥，采用 OpenSSH 私钥正文格式。Server 在登记表中保存公钥指纹。**只需运行注册命令，三段凭据由 Client 自动填写。** 完整的 [Profile](../../../internal/clientprofile/profile.go) 使用六个顶层字段。`namespace` 省略时默认为 `default`。
+
+| 写入字段 | 来源 |
+| --- | --- |
+| `certificate-authority-data` | [注册握手](../../../internal/securews/channel.go)返回的 AgentUse 通道 CA 公共证书。`SERVER_PIN` 是校验这份证书的 SHA-256 指纹。HTTPS 可通过受信任的 TLS 连接建立初始信任 |
+| `client-certificate-data` | Client 发送证书签名请求（CSR）和签名，Server 核验登记的公钥指纹后[签发 Client 证书](../../../server/internal/service/client/certificates.go)，随 Client ID 和 namespace 返回 |
+| `client-key-data` | Client [导入注册私钥](../../../internal/securews/device_key.go)，把同一把密钥转换成 PKCS#8 PEM。注册请求只发送 CSR 和签名等信息，私钥留在本机 |
+
+三个字段均为 PEM 内容的 Base64 编码。`TOKEN` 采用另一种封装格式，不能直接复制到 `client-key-data`。请像保护私钥一样保护整条注册命令。
 
 **拿到完整文件就能使用对应 Client 身份。** Base64 仅用于编码。Unix 文件权限为 `0600`，Windows 使用当前用户专属 ACL。请避免将文件写入日志、代码库或对话附件。若文件泄漏，在对应 Server 重置这条登记，重新注册并重启 Client。
 
@@ -82,7 +87,7 @@ disable_device_ports: [lab]
 - **启动。** 省略 `profiles` 时连接所有已登记项，`profiles: [work]` 只连接 work，`profiles: []` 保留本地调试。Client 会校验目录中的全部 `*.yaml`，同一个规范化地址和 namespace 只能出现一次。只有地址、尚未完成登记的文件不会发起连接。
 - **查看与改名。** `agentuse profile list` 显示本机选择，`agentuse status --profile work` 检查凭据。`agentuse profile rename work office` 同步修改两个列表中的名称。执行目录的连接标识取决于 Server 地址和 namespace，改名保留原会话。手动更改文件或改名后重启 Client 生效。
 - **续签。** Client 证书有效期为 90 天。剩余不足 30 天时，在线连接会重连，在认证后使用原密钥申请新证书。[续签写回](../../../client/internal/service/endpoint/register.go)在目录锁下按连接标识重新查找文件，核对旧凭据后才替换，并用新证书重连。这样改名后仍能续签，旧连接也无法覆盖重新登记的密钥或恢复已删除的文件。
-- **升级。** 新版只读取内嵌凭据的 Profile。先安全备份旧配置、凭据和会话目录，将旧 YAML 移出扫描目录，再按[注册说明](../../client/cli.md)重新登记。
+- **升级。** 新版只读取扁平格式。先把旧文件安全备份到扫描目录以外。若已有有效的内嵌凭据，将 `cluster` 和 `user` 下的字段移到顶层，再删除这两个分组即可。字段值保持不变，无需重新签发证书。若缺少凭据或证书已失效，请移走旧 YAML，再按[注册说明](../../client/cli.md)重新登记。
 
 ## 1. 从登记到执行
 

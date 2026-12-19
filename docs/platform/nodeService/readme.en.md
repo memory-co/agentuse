@@ -17,7 +17,7 @@ One Client reports to two Servers. The host selects both files with `profiles: [
 | `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
 | `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
 
-Each Server manages its own registrations and nodes. Pass the matching `user.client-id` as `deviceID` when binding. The link lives in `v2_clients.node_id`. If cloud discovery already imported the host, bind that node directly. The local filename can change without affecting the binding. Switching to `profiles: [work]` and restarting disconnects lab while preserving its registration and node.
+Each Server manages its own registrations and nodes. Pass the matching `client-id` as `deviceID` when binding. The link lives in `v2_clients.node_id`. If cloud discovery already imported the host, bind that node directly. The local filename can change without affecting the binding. Switching to `profiles: [work]` and restarting disconnects lab while preserving its registration and node.
 
 Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, certificates and renewal. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
 

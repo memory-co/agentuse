@@ -59,7 +59,7 @@ func Main(args []string) int {
 func runRegister(args []string) error {
 	fs := command.NewFlags("agentuse register")
 	cfgPath := fs.String("config", endpointservice.DefaultPath(), "Profile 目录")
-	server := fs.String("server", "", "服务地址，默认读取 Profile 的 cluster.server")
+	server := fs.String("server", "", "服务地址，默认读取 Profile 的 server 字段")
 	profile := fs.String("profile", "", "Profile 名称，默认按 Server 和 namespace 生成")
 	pin := fs.String("server-pin", "", "Server CA 指纹（HTTP 首次注册且未预置 CA 时必填）")
 	workspaceID := fs.String("workspace", "", "预期的 Server 工作区 ID")

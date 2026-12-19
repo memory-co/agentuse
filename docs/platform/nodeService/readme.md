@@ -17,7 +17,7 @@
 | `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
 | `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
 
-每个 Server 只管理自己的登记和节点。绑定时，把该 Server 的 `user.client-id` 作为 `deviceID` 提交，关联保存在 `v2_clients.node_id`。云清单已导入主机时直接绑定已有节点。Profile 名仅供本机选择连接，改名不改变绑定。将 `profiles` 改为 `[work]` 并重启后，lab 的连接下线，登记和节点仍保留。
+每个 Server 只管理自己的登记和节点。绑定时，把该 Server 的 `client-id` 作为 `deviceID` 提交，关联保存在 `v2_clients.node_id`。云清单已导入主机时直接绑定已有节点。Profile 名仅供本机选择连接，改名不改变绑定。将 `profiles` 改为 `[work]` 并重启后，lab 的连接下线，登记和节点仍保留。
 
 两条连接共用主机的执行容量。将同一主机接入多个 Server 前，应确认各方都有权在这台主机上执行任务。文件布局、证书和续签流程见[客户端服务](../clientService/readme.md)。下文的 `node.cloudProfiles` 由 Server 用于访问云厂商 API，与本机 Client 的 Profile 分开配置。
 

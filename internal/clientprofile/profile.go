@@ -21,16 +21,12 @@ import (
 )
 
 type document struct {
-	Namespace string `yaml:"namespace"`
-	Cluster   struct {
-		Server string `yaml:"server"`
-		CA     string `yaml:"certificate-authority-data,omitempty"`
-	} `yaml:"cluster"`
-	User struct {
-		ID          string `yaml:"client-id"`
-		Certificate string `yaml:"client-certificate-data"`
-		Key         string `yaml:"client-key-data"`
-	} `yaml:"user,omitempty"`
+	Server      string `yaml:"server"`
+	Namespace   string `yaml:"namespace"`
+	ID          string `yaml:"client-id,omitempty"`
+	CA          string `yaml:"certificate-authority-data,omitempty"`
+	Certificate string `yaml:"client-certificate-data,omitempty"`
+	Key         string `yaml:"client-key-data,omitempty"`
 }
 
 // Keep the secret out of JSON views and diagnostic formatting.
@@ -68,11 +64,10 @@ func Encode(c *securews.Credentials) Material {
 }
 
 func (p Profile) MarshalYAML() (any, error) {
-	var d document
-	d.Namespace = workspace.OrDefault(p.WorkspaceID)
-	d.Cluster.Server, d.Cluster.CA = p.ServerURL, p.Auth.CA
-	d.User.ID, d.User.Certificate, d.User.Key = p.DeviceID, p.Auth.Certificate, p.Auth.PrivateKey
-	return d, nil
+	return document{
+		Server: p.ServerURL, Namespace: workspace.OrDefault(p.WorkspaceID), ID: p.DeviceID,
+		CA: p.Auth.CA, Certificate: p.Auth.Certificate, Key: p.Auth.PrivateKey,
+	}, nil
 }
 
 func (p Profile) Write(path string) error {
@@ -100,19 +95,19 @@ func Read(path string) (Profile, error) {
 	dec.KnownFields(true)
 	// The decoder's diagnostics can include secret scalars.
 	if dec.Decode(&d) != nil || dec.Decode(new(any)) != io.EOF {
-		return Profile{}, errors.New("invalid profile YAML: expected namespace, cluster and optional user")
+		return Profile{}, errors.New("invalid profile YAML: expected top-level server, namespace and client credentials")
 	}
-	server, _, err := NormalizeEndpoint(d.Cluster.Server)
+	server, _, err := NormalizeEndpoint(d.Server)
 	if err != nil {
-		return Profile{}, errors.New("invalid cluster.server")
+		return Profile{}, errors.New("invalid profile server URL")
 	}
 	if err = privatefile.Protect(path); err != nil {
 		return Profile{}, err
 	}
 	p := Profile{
 		Name: strings.TrimSuffix(filepath.Base(path), ".yaml"), Mode: "server",
-		WorkspaceID: workspace.OrDefault(d.Namespace), ServerURL: server, DeviceID: d.User.ID,
-		Auth: Material{CA: d.Cluster.CA, Certificate: d.User.Certificate, PrivateKey: d.User.Key},
+		WorkspaceID: workspace.OrDefault(d.Namespace), ServerURL: server, DeviceID: d.ID,
+		Auth: Material{CA: d.CA, Certificate: d.Certificate, PrivateKey: d.Key},
 	}
 	// A file containing just the target can be enrolled later.
 	if p.DeviceID == "" && p.Auth.Certificate == "" && p.Auth.PrivateKey == "" {

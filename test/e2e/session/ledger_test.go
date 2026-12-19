@@ -47,7 +47,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 		if err := os.MkdirAll(cfg, 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(cfg, name+".yaml"), []byte("cluster:\n  server: "+server.URL+"\n"), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(cfg, name+".yaml"), []byte("server: "+server.URL+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(cli, "register", "--profile", name, "--server-pin", d.SetupServerPin, "--config", cfg)

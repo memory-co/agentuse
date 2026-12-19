@@ -120,12 +120,11 @@ AGENTUSE_UI_ADDR=127.0.0.1:7901 agentuse start
 **已知 Server 地址时**，先创建 `~/.agentuse/profiles/work.yaml`，填入登记时使用的 namespace 和地址。
 
 ```yaml
+server: https://work.example.com
 namespace: default
-cluster:
-  server: https://work.example.com
 ```
 
-然后执行 `agentuse register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后把证书和私钥写回同一个文件。完整格式见[客户端服务](../platform/clientService/readme.md)。
+然后执行 `agentuse register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后将 Client ID、CA 证书、Client 证书和转换为 PKCS#8 的私钥写回同一个文件。使用管理页复制的安装命令时，脚本自动传入 `TOKEN` 中的私钥正文，无需手填三个 Base64 字段。完整格式见[客户端服务](../platform/clientService/readme.md)。
 
 **从空目录开始时**，可以在首次注册时提供地址，一次生成文件。以下示例接入两个 Server。
 
@@ -147,7 +146,7 @@ disable_device_ports: [lab]
 
 `agentuse profile rename lab staging` 同步更新上述两个列表中的引用，保留原凭据和会话。管理命令使用自定义目录时写成 `agentuse profile rename --config /opt/agentuse/profiles lab staging`。`agentuse conversation` 可用 `--profile work` 选定目标，仍需用户 API 令牌。该选项不能与 `--server`、`AGENTUSE_SERVER` 或 `--workspace` 同用。
 
-**升级提醒。** 新版本直接从 Profile 读取凭据。请安全备份旧配置、凭据和会话目录，将旧版 YAML 移出 `profiles/`，再按新格式注册。遗失注册私钥时，在对应 Client 卡片重新生成注册命令。
+**升级提醒。** 请先在 `profiles/` 之外安全备份旧文件。有效的内嵌凭据可以直接沿用，将 `cluster`、`user` 下的字段移到顶层，删除两个分组后重启即可。若旧文件仅引用外部凭据，请移走旧版 YAML 并重新登记。遗失注册私钥时，在对应 Client 卡片重新生成注册命令。
 
 ## register
 
@@ -158,7 +157,7 @@ agentuse register --server URL [--workspace NAMESPACE] [--server-pin FINGERPRINT
 
 | 参数 | 默认值或来源 | 说明 |
 |---|---|---|
-| `--server` | 已有 Profile 的 `cluster.server` | 新建文件时提供，已有文件时必须与文件一致 |
+| `--server` | 已有 Profile 的 `server` | 新建文件时提供，已有文件时必须与文件一致 |
 | `--profile` | 省略时自动命名 | 1 至 96 位小写字母、数字、点、连字符或下划线，以字母或数字开头，不能以点结尾。保留 `local` 和系统保留文件名 |
 | `--workspace` | 已有 Profile 的 `namespace` 或 Server 返回值 | 校验注册所属的 namespace |
 | `--server-pin` | 已有 CA 或管理页提供的指纹 | Server CA PEM 的 SHA-256 指纹，HTTP 首次注册且未预置 CA 时必填 |
