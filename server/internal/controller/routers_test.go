@@ -28,14 +28,46 @@ func TestNamespaceRoutes(t *testing.T) {
 	if got := e.req(user, "GET", routeEndpoint, nil, &roots).StatusCode; got != 200 || len(roots) != 7 {
 		t.Fatal(got, roots)
 	}
+	defaults := map[string]string{
+		"explorer": "explorer", "item": "issue", "agent": "agent", "device": "node",
+		"model": "model", "asset": "asset", "page": "page",
+	}
 	for _, r := range roots {
-		if r.Module == "device" && (r.Path != "node" || slices.Contains(r.Aliases, "device")) {
-			t.Fatal(r)
+		if r.Path != defaults[r.Module] || len(r.Aliases) != 0 {
+			t.Fatalf("unexpected default ID or history: %+v", r)
 		}
 		if r.SupportsCategory != (r.Module != "explorer" && r.Module != "model") || r.Path == "" {
 			t.Fatal(r)
 		}
 	}
+	service := e.st.RouterService
+	ctx := context.Background()
+	for legacy, want := range map[string]string{"explore": "explorer", "items": "issue", "item": "issue", "issues": "issue", "agents": "agent", "models": "model", "assets": "asset", "pages": "page"} {
+		r, ok := service.Resolve(ctx, "default", legacy)
+		if !ok || r.Path != want || len(r.Aliases) != 0 {
+			t.Fatal(legacy, r)
+		}
+	}
+	agent := sdk.RouteDefinition{Module: "agent", Name: "助手", Path: "agents"}
+	change(200, agent)
+	if r, ok := service.Resolve(ctx, "default", "agent"); !ok || r.Path != "agent" || len(r.Aliases) != 0 {
+		t.Fatal(r)
+	}
+	for _, id := range []string{"bot", "helper", "bot"} {
+		agent.Path = id
+		change(200, agent)
+	}
+	for _, id := range []string{"agents", "agent", "bot", "helper"} {
+		r, ok := service.Resolve(ctx, "default", id)
+		if !ok || r.Path != "bot" || !slices.Equal(r.Aliases, []string{"agent", "helper"}) {
+			t.Fatal(id, r)
+		}
+	}
+	change(200, sdk.RouteDefinition{Module: "agent"})
+	if r, ok := service.Resolve(ctx, "default", "bot"); !ok || r.Path != "agent" || !slices.Equal(r.Aliases, []string{"helper", "bot"}) {
+		t.Fatal(r)
+	}
+	change(400, sdk.RouteDefinition{Module: "page", Path: "bot"})
 	item := sdk.RouteDefinition{Module: "item", Name: "工单", Path: "ticket", Icon: "inbox"}
 	bug := sdk.RouteDefinition{Module: "item", Name: "缺陷", Category: "bug", Icon: "bug"}
 	other := sdk.RouteDefinition{Module: "item", Name: "需求", Category: "feature"}
@@ -58,11 +90,9 @@ func TestNamespaceRoutes(t *testing.T) {
 	change(400, sdk.RouteDefinition{Module: "agent", Path: "ticket"})
 	change(400, sdk.RouteDefinition{Module: "device", Path: "bugs"})
 	change(400, sdk.RouteDefinition{Module: "device", Path: "hosts"}, sdk.RouteDefinition{Module: "agent", Path: "hosts"})
-	service := e.st.RouterService
-	ctx := context.Background()
 	for _, path := range []string{"items", "item", "issue", "issues", "ticket", "tasks"} {
 		r, ok := service.Resolve(ctx, "default", path)
-		if !ok || r.Path != "tasks" || r.Icon != "inbox" || r.Category != "" {
+		if !ok || r.Path != "tasks" || r.Icon != "inbox" || r.Category != "" || !slices.Equal(r.Aliases, []string{"issue", "ticket"}) {
 			t.Fatal(path, r)
 		}
 	}

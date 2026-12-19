@@ -27,8 +27,24 @@ export const moduleMenus = {
   model: 'models', asset: 'assets', page: 'pages',
 } as const;
 
+export function webSegment(id: string) {
+  switch (id) {
+    case 'explore': return 'explorer';
+    case 'items': return defaultItemCode;
+    case 'agents': case 'assets': case 'pages': case 'models': return id.slice(0, -1);
+    default: return id;
+  }
+}
+
 function resolveRoute(id: string, segment: string) {
-  return workspaceByID(id)?.routes?.find(route => route.path === segment || route.aliases?.includes(segment));
+  // Old menu keys are accepted on incoming links, but are not previous user IDs.
+  return workspaceByID(id)?.routes?.find(route => {
+    if (route.path === segment || route.aliases?.includes(segment)) return true;
+    if (route.category) return false;
+    const menu = moduleMenus[route.module];
+    return segment === menu || segment === webSegment(menu) ||
+      (route.module === 'item' && (segment === 'item' || segment === 'issues'));
+  });
 }
 
 export function currentRoute() {
@@ -58,10 +74,6 @@ export function categoryHref(kind: string, category: string) {
   const base = workspaceHref(listBase(kind));
   if (!entry) return base;
   return entry.path ? '/' + currentWorkspaceID() + '/' + entry.path : base + '?category=' + entry.category;
-}
-
-export function webSegment(id: string) {
-  return id === 'explore' ? 'explorer' : id === 'items' ? defaultItemCode : id;
 }
 
 function helpBase(section: HelpSection) {

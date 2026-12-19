@@ -36,6 +36,10 @@ func TestWorkspacePageRefresh(t *testing.T) {
 	}
 	s := &Server{}
 	for _, path := range []string{
+		"/default/agent",
+		"/default/model",
+		"/default/asset",
+		"/default/page/overview",
 		"/default/agents",
 		"/default/pages/overview",
 		"/default/more",

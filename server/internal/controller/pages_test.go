@@ -215,7 +215,7 @@ func TestPageRunAccess(t *testing.T) {
 			source.Assets = nil
 			check(source, 200)
 			p := save(200)
-			if p.Owner != f.u.ID || p.ConversationID != f.conversation.ID || p.RunID != run || p.PagePath != "/default/pages/chart" || p.Shared || p.AccessRole != "owner" || p.Published != 1 {
+			if p.Owner != f.u.ID || p.ConversationID != f.conversation.ID || p.RunID != run || p.PagePath != "/default/page/chart" || p.Shared || p.AccessRole != "owner" || p.Published != 1 {
 				t.Fatal(p)
 			}
 			human := sdk.New(f.e.ts.URL, f.token)

@@ -249,7 +249,7 @@ func TestRunContextPage(t *testing.T) {
 		t.Fatal(err, result)
 	}
 	run := result.Runs[0]
-	if !strings.Contains(run.Output, "/default/pages/report") {
+	if !strings.Contains(run.Output, "/default/page/report") {
 		t.Fatalf("context page failed: %s %s", run.Status, run.Output)
 	}
 	pages, err := c.ListPages(ctx)

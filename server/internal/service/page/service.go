@@ -59,7 +59,7 @@ func view(p models.Page, u sdk.User, grants []sdk.AccessGrant) sdk.Page {
 	if !u.IsAdmin() && info.AccessRole != permission.Owner && info.AccessRole != permission.Editor {
 		p.Version = p.Published
 	}
-	return sdk.Page{Category: p.Category, PagePath: "/" + url.PathEscape(p.Namespace) + "/pages/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
+	return sdk.Page{Category: p.Category, PagePath: "/" + url.PathEscape(p.Namespace) + "/page/" + p.Name, ConversationID: p.ConversationID, RunID: p.RunID,
 		Name: p.Name, Title: p.Title, Owner: p.Owner, AccessInfo: info, Version: p.Version, Published: p.Published, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
