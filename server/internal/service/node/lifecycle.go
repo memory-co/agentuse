@@ -18,21 +18,6 @@ import (
 	"gorm.io/gorm"
 )
 
-type runtimeState struct {
-	DeviceID    string    `json:"deviceID,omitempty"`
-	OperationID string    `json:"operationID,omitempty"`
-	Pending     string    `json:"pending,omitempty"`
-	RetryAt     int64     `json:"retryAt,omitempty"`
-	Report      rt.Report `json:"report"`
-}
-
-func state(n models.Node) (v runtimeState) {
-	if n.Runtime != nil {
-		_ = json.Unmarshal([]byte(*n.Runtime), &v)
-	}
-	return
-}
-
 func (s *Service) begin(ctx context.Context, tx *gorm.DB, u sdk.User, n models.Node, action, key string, payload any) (models.Operation, error) {
 	if key == "" {
 		key = identity.NewToken("node-")
@@ -60,7 +45,7 @@ func (s *Service) record(ctx context.Context, tx *gorm.DB, u sdk.User, n models.
 }
 
 func (s *Service) free(ctx context.Context, tx *gorm.DB, n models.Node) error {
-	if state(n).Pending != "" {
+	if n.Status.Pending != "" {
 		return database.ErrResourceConflict
 	}
 	var count int64
@@ -106,7 +91,7 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 		n.ObservedGeneration = n.Generation
 		return s.Operations.Finish(ctx, tx, op.ID, nil, "")
 	}
-	st := state(*n)
+	st := &n.Status
 	st.OperationID = op.ID
 	st.RetryAt = 0
 	var pinned string
@@ -162,7 +147,7 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 		if op.Action == "renew" {
 			st.Pending = "renew"
 		} else {
-			n.RuntimeRevision++
+			st.RuntimeRevision++
 		}
 		if n.TTLMinutes != nil && *n.TTLMinutes > 0 {
 			deadline := n.UpdatedAt + 60*int64(*n.TTLMinutes)
@@ -177,7 +162,6 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	for i := range n.Ports {
 		n.Ports[i].Ready = false
 	}
-	n.Runtime = data(st)
 	n.Conditions = nil
 	return nil
 }
@@ -212,12 +196,11 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 		if op.Status != "pending" {
 			return nil
 		}
-		if st := state(n); (action == "stop" || action == "delete") && (st.Pending == "start" || st.Pending == "renew") && st.RetryAt <= s.Now().Unix()+15 {
+		if st := &n.Status; (action == "stop" || action == "delete") && (st.Pending == "start" || st.Pending == "renew") && st.RetryAt <= s.Now().Unix()+15 {
 			if err := s.Operations.Finish(ctx, tx, st.OperationID, nil, "superseded by "+action); err != nil {
 				return err
 			}
 			st.Pending = ""
-			n.Runtime = data(st)
 		}
 		if err := s.free(ctx, tx, n); err != nil {
 			return err
@@ -289,8 +272,8 @@ func (s *Service) remove(ctx context.Context, tx *gorm.DB, n models.Node) error 
 }
 
 func (s *Service) command(ctx context.Context, n models.Node, action, member string, previous bool) (rt.Report, error) {
-	st := state(n)
-	cmd := rt.Command{NodeID: n.ID, Action: action, Revision: n.RuntimeRevision, Spec: Spec(n), Container: member, Previous: previous}
+	st := n.Status
+	cmd := rt.Command{NodeID: n.ID, Action: action, Revision: st.RuntimeRevision, Spec: Spec(n), Container: member, Previous: previous}
 	if n.ExpiresAt != nil {
 		cmd.ExpiresAt = *n.ExpiresAt
 	}
@@ -377,7 +360,7 @@ func (s *Service) reconcile(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if state(n).RetryAt > s.Now().Unix() && (n.ExpiresAt == nil || *n.ExpiresAt > s.Now().Unix()) {
+		if n.Status.RetryAt > s.Now().Unix() && (n.ExpiresAt == nil || *n.ExpiresAt > s.Now().Unix()) {
 			continue
 		}
 		select {
@@ -396,13 +379,13 @@ func (s *Service) reconcile(ctx context.Context) {
 
 func (s *Service) process(ctx context.Context, id string) error {
 	var n models.Node
-	var st runtimeState
+	var st *models.NodeStatus
 	now := s.Now().Unix()
 	err := s.DB.Tx(ctx, func(tx *gorm.DB) error {
 		if err := tx.Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&n).Error; err != nil {
 			return err
 		}
-		v := state(n)
+		v := &n.Status
 		if n.ExpiresAt != nil && *n.ExpiresAt <= now {
 			if v.Pending != "" {
 				if v.RetryAt > now && v.RetryAt-now > 15 {
@@ -412,7 +395,6 @@ func (s *Service) process(ctx context.Context, id string) error {
 					return err
 				}
 				v.Pending = ""
-				n.Runtime = data(v)
 			}
 			if err := s.free(ctx, tx, n); err != nil {
 				return err
@@ -422,7 +404,6 @@ func (s *Service) process(ctx context.Context, id string) error {
 			if err := s.schedule(ctx, tx, sdk.User{}, &n, "expire", ""); err != nil {
 				return err
 			}
-			v = state(n)
 		}
 		if v.Pending == "" || v.RetryAt > now {
 			return nil
@@ -435,10 +416,9 @@ func (s *Service) process(ctx context.Context, id string) error {
 		}
 		v.RetryAt = now + 330
 		st = v
-		n.Runtime = data(v)
 		return tx.Save(&n).Error
 	})
-	if err != nil || st.Pending == "" {
+	if err != nil || st == nil {
 		return err
 	}
 	call, cancel := context.WithTimeout(ctx, 5*time.Minute)
@@ -452,12 +432,11 @@ func (s *Service) process(ctx context.Context, id string) error {
 		if err := tx.Where("namespace=? AND id=?", n.Namespace, id).Take(&current).Error; err != nil {
 			return err
 		}
-		if state(current).OperationID != st.OperationID || state(current).RetryAt != st.RetryAt {
+		if current.Status.OperationID != st.OperationID || current.Status.RetryAt != st.RetryAt {
 			return database.ErrResourceConflict
 		}
 		if runErr != nil && (st.Pending == "delete" || st.Pending == "stop" || errors.Is(runErr, ErrOffline) || errors.Is(runErr, context.DeadlineExceeded)) {
 			st.RetryAt = s.Now().Unix() + 15
-			n.Runtime = data(st)
 			n.Conditions = data([]string{"awaiting runtime confirmation"})
 			return tx.Save(&n).Error
 		}
@@ -487,7 +466,6 @@ func (s *Service) process(ctx context.Context, id string) error {
 		}
 		st.Pending = ""
 		st.RetryAt = 0
-		n.Runtime = data(st)
 		return tx.Save(&n).Error
 	})
 }

@@ -84,9 +84,14 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | `type`、`provider`、`cloud_profile_ref` | 资源形态与管理驱动分开。云配置引用由配置服务解析，本地 Docker、Podman 留空 |
 | `external_identity`、`identity_hash` | 核验后存一份主身份，按工作区去重。未核验时散列为 NULL |
 | `spec`、`generation` | 用户期望的运行规格及其版本，包含镜像、初始化容器、应用和卷 |
-| `runtime`、`runtime_revision` | 当前运行环境的实际 ID、沙箱及内部映射。整组重建时更换运行代次 |
+| [`status`](../../../server/internal/database/models/node_status.go) | JSON 保存运行代次、执行端 ID、待处理操作、重试时间及运行端回报。`status.runtimeRevision` 在新一轮启动或整组重启时递增，续期、重试和停止沿用原值 |
+| `ttl_minutes`、`expires_at` | 受管容器默认运行 120 分钟。Server 从启动或续期请求入队时计算到期时间（Unix 秒），按索引查找到期节点并请求停止。永久运行或未设置期限时 `expires_at` 为空 |
 | `components`、`containers` | 前者记录每份 Server 或 Client 安装，后者记录组内成员的当前和上次状态。完整日志走[文件服务](../fileService/readme.md) |
 | [`ports`](../../../server/internal/database/models/node_ports.go) | 从规格汇总具名端口，保留稳定 ID 和就绪状态。写入时检查节点版本或锁定节点，校验 ID、名称及协议端口组合，拒绝移除仍有入口引用的端口 |
+
+例如，10:00 请求启动一个运行 120 分钟的容器组，运行代次为 1，到期时间为 12:00。11:00 续期 120 分钟后，到期时间改为 13:00，代次仍为 1。整组重启后代次变为 2，Client 拒绝迟到的第 1 代命令。Docker 和 Podman 的 Client 还会按同一到期时间设置本地清理计时器。
+
+v2 迁移 `0003_node_status` 和 v1 导入都将节点原有的 `runtime` 和 `runtime_revision` 合并到 `status`。API 仍返回 `status.runtimeRevision`。入口保存的目标代次快照独立保留。
 
 `resource_metadata` 使用 `nodes.id`。授权复用[权限服务](../permissionService/readme.md)，分别控制查看、执行、创建子节点、管理生命周期和发布入口。采样交给[指标服务](../metricService/readme.md)，避免按连接重复累计。
 

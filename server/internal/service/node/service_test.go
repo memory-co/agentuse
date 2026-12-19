@@ -81,6 +81,16 @@ func TestManagedNode(t *testing.T) {
 	if id != again || r.calls[1].Revision != 1 {
 		t.Fatal("duplicate renewal or new runtime")
 	}
+	_, err = s.Action(ctx, u, "task", task.ID, "restart", "restart", nil)
+	check(err)
+	check(s.process(ctx, task.ID))
+	task, err = s.Get(ctx, u, "task")
+	check(err)
+	statuses, err := s.Statuses(ctx, u, []models.Node{task})
+	check(err)
+	if task.Status.RuntimeRevision != 2 || r.calls[len(r.calls)-1].Revision != 2 || statuses[task.ID]["runtimeRevision"] != int64(2) {
+		t.Fatal("revision mismatch", task.Status, r.calls, statuses)
+	}
 	clock = clock.Add(time.Minute)
 	check(s.process(ctx, task.ID))
 	task, err = s.Get(ctx, u, "task")
@@ -102,7 +112,7 @@ func TestManagedNode(t *testing.T) {
 	r.offline = false
 	clock = clock.Add(20 * time.Second)
 	check(s.process(ctx, task.ID))
-	if r.calls[len(r.calls)-1].Action != "stop" {
+	if last := r.calls[len(r.calls)-1]; last.Action != "stop" || last.Revision != 3 {
 		t.Fatal("expired start replayed")
 	}
 	_, err = s.Action(ctx, u, "worker", root.ID, "delete", "remove", nil)

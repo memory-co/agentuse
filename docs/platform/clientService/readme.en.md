@@ -179,6 +179,8 @@ An accepted Run may also open private previews on its execution device if the co
 
 **Revocation.** Control connections, harness downloads and Proxy recheck the fingerprint and generation. Reset replaces the fingerprint and advances the generation. Deleting the registration removes the binding. Clients have no certificate or renewal job.
 
+**Run token revocation.** Each registration starts with `credential_generation` set to 1. Reconnecting leaves it unchanged. Server records the current generation in the Run token at [dispatch](../../../server/internal/service/conversation/targets.go) and checks it against the registration on [each access](../../../server/internal/service/run/access.go). A key reset from generation 1 to 2 invalidates all generation 1 tokens even if the Client ID stays the same and the tokens have time left.
+
 A v1 import preserves public key fingerprints and credential generations. Keep the Server security material. [Migration guide](../../server/database.md#结构版本)
 
 ## 4. Database tables

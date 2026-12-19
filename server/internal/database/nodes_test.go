@@ -160,3 +160,53 @@ func TestNodeTypeMigration(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateNodeStatus(t *testing.T) {
+	store, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	db := store.db
+	expiry := int64(1920000000)
+	for _, id := range []string{"managed", "empty"} {
+		n := models.Node{ID: id, Name: id, Type: "container", Provider: "docker", ExpiresAt: &expiry}
+		if err := db.Create(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if err := db.Exec(sql, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("ALTER TABLE v2_nodes RENAME COLUMN status TO runtime")
+	exec("ALTER TABLE v2_nodes ADD COLUMN runtime_revision BIGINT NOT NULL DEFAULT 0")
+	exec("UPDATE v2_nodes SET runtime=NULL WHERE id='empty'")
+	exec("UPDATE v2_nodes SET runtime_revision=9, runtime=? WHERE id='managed'", `{"pending":"renew","deviceID":"worker","operationID":"op","retryAt":123,"report":{"externalID":"external","bindings":{"web":3000}}}`)
+	exec("DELETE FROM v2_schema_migrations WHERE id='0003_node_status'")
+	if err := migrate(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateNodeStatus(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"runtime_revision", "runtime"} {
+		if db.Migrator().HasColumn(&models.Node{}, col) {
+			t.Fatal("legacy column", col)
+		}
+	}
+	var n models.Node
+	if err := db.Take(&n, "id=?", "managed").Error; err != nil {
+		t.Fatal(err)
+	}
+	st := n.Status
+	if st.RuntimeRevision != 9 || st.Pending != "renew" || st.DeviceID != "worker" || st.OperationID != "op" || st.RetryAt != 123 || st.Report.ExternalID != "external" || st.Report.Ports["web"] != 3000 || n.ExpiresAt == nil || *n.ExpiresAt != expiry {
+		t.Fatal("lost runtime state", st, n.ExpiresAt)
+	}
+	var empty models.Node
+	if err := db.Take(&empty, "id=?", "empty").Error; err != nil || empty.Status.RuntimeRevision != 0 || empty.Status.Pending != "" {
+		t.Fatal(empty.Status, err)
+	}
+}

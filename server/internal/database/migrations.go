@@ -16,6 +16,7 @@ func migrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		{ID: InitialMigration, Migrate: createInitialSchema},
 		{ID: "0002_node_types", Migrate: migrateNodeTypes},
+		{ID: "0003_node_status", Migrate: migrateNodeStatus},
 	}
 }
 

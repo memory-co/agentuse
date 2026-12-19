@@ -269,11 +269,11 @@ func (s *Service) Link(ctx context.Context, u sdk.User, name, deviceID string, a
 		}
 		if !attach {
 			var children []models.Node
-			if err := tx.Select("runtime").Where("namespace=? AND parent_node_id=? AND management='managed'", n.Namespace, n.ID).Find(&children).Error; err != nil {
+			if err := tx.Select("status").Where("namespace=? AND parent_node_id=? AND management='managed'", n.Namespace, n.ID).Find(&children).Error; err != nil {
 				return err
 			}
 			for _, child := range children {
-				if state(child).DeviceID == deviceID {
+				if child.Status.DeviceID == deviceID {
 					return errors.New("remove managed children before disconnecting their device")
 				}
 			}

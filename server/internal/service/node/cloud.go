@@ -81,7 +81,7 @@ func (s *Service) cloud(ctx context.Context, n models.Node, cmd rt.Command) (rt.
 	if n.IdentityHash == nil || *n.IdentityHash != identity.HashSecret(string(*data([]string{p.Provider, p.Account, p.Region, n.Type, n.ID}))) {
 		return out, errors.New("cloud identity mismatch")
 	}
-	err = callProvider(ctx, p, cmd, state(n).Report.ExternalID, &out)
+	err = callProvider(ctx, p, cmd, n.Status.Report.ExternalID, &out)
 	if err == nil && cmd.Action != "logs" && (cmd.Action == "start" || cmd.Action == "renew") && (out.Phase != "Running" || out.ExternalID == "") {
 		err = errors.New("cloud runtime not confirmed")
 	}

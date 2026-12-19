@@ -16,18 +16,18 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	out := map[string]map[string]any{}
 	var ids []string
 	for _, n := range nodes {
-		v := map[string]any{"phase": n.Phase, "generation": n.Generation, "observedGeneration": n.ObservedGeneration, "runtimeRevision": n.RuntimeRevision, "ports": n.Ports, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
+		v := map[string]any{"phase": n.Phase, "generation": n.Generation, "observedGeneration": n.ObservedGeneration, "runtimeRevision": n.Status.RuntimeRevision, "ports": n.Ports, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
 		if resource(n).Manage(u) {
 			ids = append(ids, n.ID)
-			v["operationID"] = state(n).OperationID
+			v["operationID"] = n.Status.OperationID
 			v["owner"] = n.Owner
 			v["sn"] = n.SN
 			if n.ExternalIdentity != nil {
 				v["externalIdentity"] = json.RawMessage(*n.ExternalIdentity)
 			}
 			if n.Management == "managed" {
-				v["bindings"] = state(n).Report.Ports
-				v["externalID"] = state(n).Report.ExternalID
+				v["bindings"] = n.Status.Report.Ports
+				v["externalID"] = n.Status.Report.ExternalID
 			}
 		}
 		for k, j := range map[string]*models.JSON{"components": n.Components, "containers": n.Containers, "conditions": n.Conditions} {

@@ -84,9 +84,14 @@ Indexes support subtree queries, expiry scans and tracing operations by conversa
 | `type`, `provider`, `cloud_profile_ref` | Resource kind, driver and optional settings reference. Omit the profile for local Docker and Podman |
 | `external_identity`, `identity_hash` | One verified primary identity, deduplicated per workspace. Keep the hash NULL until verification |
 | `spec`, `generation` | Desired configuration and version, including images, init containers, apps and volumes |
-| `runtime`, `runtime_revision` | Current external ID, sandbox and internal mappings. Replacing a group changes its runtime revision |
+| [`status`](../../../server/internal/database/models/node_status.go) | JSON stores the runtime revision, execution host ID, pending operation, retry time and runtime report. A new start or group restart increments `status.runtimeRevision`. Renewals, retries and stops reuse it |
+| `ttl_minutes`, `expires_at` | Managed containers default to 120 minutes. Server calculates the deadline in Unix seconds when it queues a start or renewal. It uses the indexed deadline to find nodes to stop. An unlimited or inactive lease has a null deadline |
 | `components`, `containers` | Server and Client installations, and current and previous container states respectively. Archive logs through the [file service](../fileService/readme.en.md) |
 | [`ports`](../../../server/internal/database/models/node_ports.go) | Named ports derived from the spec with stable IDs and readiness. Lock or check the node version, validate IDs, names and protocol/port pairs together and reject removal of referenced ports |
+
+For example, starting a group at 10:00 with a 120-minute lease gives revision 1 a deadline of 12:00. Renewing for 120 minutes at 11:00 moves the deadline to 13:00 and keeps revision 1. Restarting the group advances it to revision 2. The Client rejects late commands from revision 1. For Docker and Podman, the Client also schedules local cleanup at the same deadline.
+
+Both v2 migration `0003_node_status` and v1 import merge the previous Node columns `runtime` and `runtime_revision` into `status`. The API still returns `status.runtimeRevision`. Ingress keeps its separate target revision snapshot.
 
 Use `nodes.id` for `resource_metadata`. [Resource permissions](../permissionService/readme.en.md) distinguish viewing, execution, child creation, lifecycle and publication. Send each sample once across connections to the [metrics service](../metricService/readme.en.md).
 

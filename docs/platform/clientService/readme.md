@@ -181,6 +181,8 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 **连接撤销。** 控制连接、框架下载和代理都复核当前登记的公钥指纹与代次。重置会替换指纹并增加代次，删除会移除登记。Client 无需申请证书，也没有证书续签任务。
 
+**任务授权撤销。** 每条登记的 `credential_generation` 从 1 开始，普通重连保持不变。[下发任务](../../../server/internal/service/conversation/targets.go)时，Server 将当前代次写入 Run 令牌。[校验令牌](../../../server/internal/service/run/access.go)时，Server 会核对登记的最新代次。即使 Client ID 没变，重置密钥将代次从 1 增至 2 后，尚未到期的第 1 代令牌也无法继续访问。
+
 导入 v1 数据时保留公钥指纹和凭据代次。请沿用原 Server 安全材料。见[迁移说明](../../server/database.md#结构版本)。
 
 ## 4. 数据库表

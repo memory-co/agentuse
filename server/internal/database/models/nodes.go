@@ -30,8 +30,7 @@ type Node struct {
 	DesiredState       string `gorm:"size:32"`
 	Generation         int64  `gorm:"not null;default:1"`
 	ObservedGeneration int64  `gorm:"not null"`
-	RuntimeRevision    int64  `gorm:"not null"`
-	Runtime            *JSON
+	Status             NodeStatus
 	Ports              NodePorts
 	Phase              string `gorm:"size:32;not null;default:Unknown"`
 	Conditions         *JSON

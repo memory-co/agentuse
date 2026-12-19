@@ -66,8 +66,12 @@ func legacyFixture(t *testing.T, cfg Config) {
 		if table.source == "workspaces" {
 			cols = []string{"id", "name", "'ticket' AS item_code", "'工单' AS item_name", "'list-checks' AS item_icon", `'[{"id":"devices","code":"hosts","name":"devices"}]' AS navigation`, "created_by", "created_at"}
 		} else {
-			for i, col := range table.columns {
-				cols = append(cols, stmt.Quote(col)+" AS "+stmt.Quote(table.oldColumns[i]))
+			for _, col := range table.columns {
+				if table.source == "nodes" && col == "status" {
+					cols = append(cols, "7 AS runtime_revision", `'{"operationID":"in-flight"}' AS runtime`)
+					continue
+				}
+				cols = append(cols, stmt.Quote(col)+" AS "+stmt.Quote(table.oldColumns[len(cols)]))
 			}
 		}
 		do("CREATE TABLE " + stmt.Quote(table.source) + " AS SELECT " + strings.Join(cols, ",") + " FROM " + stmt.Quote(table.target))
@@ -154,6 +158,10 @@ func TestOfflineV1Transfer(t *testing.T) {
 	}
 	defer s.Close()
 	db := s.db
+	var node models.Node
+	if err := db.Take(&node, "id=?", "imported-vm").Error; err != nil || node.Status.RuntimeRevision != 7 || node.Status.OperationID != "in-flight" {
+		t.Fatal("node status", node.Status, err)
+	}
 	var nodeMenu models.Router
 	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "device").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {
 		t.Fatal("namespace alias", nodeMenu, err)

@@ -172,6 +172,23 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 			}
 			cells = slices.Concat(cells[:2], cells[6:])
 		}
+		if t.source == "nodes" {
+			i := slices.Index(t.columns, "status")
+			var revision int64
+			var runtime string
+			if err := json.Unmarshal(cells[i], &revision); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(cells[i+1], &runtime); err != nil {
+				return err
+			}
+			status, err := mergeNodeStatus(runtime, revision)
+			if err != nil {
+				return fmt.Errorf("invalid runtime on row %d: %w", rows+1, err)
+			}
+			cells[i], _ = json.Marshal(status)
+			cells = slices.Delete(cells, i+1, i+2)
+		}
 		for i, cell := range cells {
 			if err := json.Unmarshal(cell, dest[i]); err != nil {
 				return fmt.Errorf("invalid row %d column %s", rows+1, t.columns[i])

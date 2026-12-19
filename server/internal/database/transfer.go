@@ -77,6 +77,11 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 			}
 			typ := field.IndirectFieldType
 			// Preserve JSON literally, including unknown port fields and JSON null.
+			if t.source == "nodes" && col == "status" {
+				t.oldColumns = append(t.oldColumns, "runtime_revision", "runtime")
+				t.types = append(t.types, reflect.TypeOf(""))
+				continue
+			}
 			if typ == reflect.TypeOf(models.NodePorts{}) {
 				typ = reflect.TypeOf("")
 			}
@@ -232,6 +237,9 @@ func (t transferTable) export(tx *gorm.DB, z *zip.Writer) (transferEntry, error)
 	enc := json.NewEncoder(io.MultiWriter(w, h))
 	if t.source == "workspaces" {
 		t.types = slices.Insert(t.types, 2, reflect.TypeOf(""), reflect.TypeOf(""), reflect.TypeOf(""), reflect.TypeOf(models.JSON("")))
+	}
+	if t.source == "nodes" {
+		t.types = slices.Insert(t.types, slices.Index(t.columns, "status"), reflect.TypeOf(int64(0)))
 	}
 	row := t.destinations()
 	for rows.Next() {
