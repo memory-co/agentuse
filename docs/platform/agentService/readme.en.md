@@ -10,7 +10,7 @@ Creating an Agent also publishes version 1. The identity records its namespace, 
 
 Select a device and harness for the manager and each executor. Search suggestions by name or ID, enter a custom endpoint’s model ID directly, or leave the field empty for the CLI default. Selecting a suggestion stores its ID. Changing the device or harness clears the model for that row. Manual entry remains available when discovery fails.
 
-The Client runs [`harnessctl models`](../../../harnessctl/README.md#21-models--列出可用模型) asynchronously under the device account after connecting. It probes supported harnesses on installation, upgrade or reactivation and refreshes them every 30 minutes. The first successful result and subsequent changes travel with the device heartbeat. The Server stores `models` and `default_model` in `device_harnesses`. A failed probe keeps the last result. An explicit empty list clears it.
+The Client runs [`harnessctl models`](../../../harnessctl/README.md#21-models--列出可用模型) asynchronously under the device account after connecting. It probes supported harnesses on installation, upgrade or reactivation and refreshes them every 30 minutes. The first successful result and subsequent changes travel with the device heartbeat. The Server stores `models` and `default_model` in `node_harnesses`. A failed probe keeps the last result. An explicit empty list clears it.
 
 The editor reads suggestions from `GET /devices/runtimes` for installations the caller can use. Opening the picker sends no request to the device. The last report remains available offline and suggestions never restrict the model IDs that can be saved.
 

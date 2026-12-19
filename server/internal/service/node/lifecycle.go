@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/memory-co/agentuse/internal/access"
@@ -17,21 +18,6 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"gorm.io/gorm"
 )
-
-type runtimeState struct {
-	DeviceID    string    `json:"deviceID,omitempty"`
-	OperationID string    `json:"operationID,omitempty"`
-	Pending     string    `json:"pending,omitempty"`
-	RetryAt     int64     `json:"retryAt,omitempty"`
-	Report      rt.Report `json:"report"`
-}
-
-func state(n models.Node) (v runtimeState) {
-	if n.Runtime != nil {
-		_ = json.Unmarshal([]byte(*n.Runtime), &v)
-	}
-	return
-}
 
 func (s *Service) begin(ctx context.Context, tx *gorm.DB, u sdk.User, n models.Node, action, key string, payload any) (models.Operation, error) {
 	if key == "" {
@@ -60,7 +46,7 @@ func (s *Service) record(ctx context.Context, tx *gorm.DB, u sdk.User, n models.
 }
 
 func (s *Service) free(ctx context.Context, tx *gorm.DB, n models.Node) error {
-	if state(n).Pending != "" {
+	if n.Status.Pending != "" {
 		return database.ErrResourceConflict
 	}
 	var count int64
@@ -74,7 +60,8 @@ func (s *Service) free(ctx context.Context, tx *gorm.DB, n models.Node) error {
 }
 
 func (s *Service) schedule(ctx context.Context, tx *gorm.DB, u sdk.User, n *models.Node, action, key string) error {
-	op, err := s.begin(ctx, tx, u, *n, action, key, map[string]any{"name": n.Name, "generation": n.Generation, "desiredState": n.DesiredState, "ttlMinutes": n.TTLMinutes, "specHash": identity.HashSecret(string(*data(Spec(*n))))})
+	sp := Spec(*n)
+	op, err := s.begin(ctx, tx, u, *n, action, key, map[string]any{"name": n.Name, "generation": n.Status.Generation, "desiredState": sp.DesiredState, "ttlMinutes": sp.TTLMinutes, "specHash": identity.HashSecret(string(*data(Spec(*n))))})
 	if err != nil {
 		return err
 	}
@@ -88,31 +75,25 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	if err := s.Operations.Start(ctx, tx, op.ID); err != nil {
 		return err
 	}
-	if op.Action == "create" {
-		if op.RunID != "" {
-			n.CreatedByRunID = &op.RunID
-		}
-		if op.ExecutorConversationID != "" {
-			n.ConversationID = &op.ExecutorConversationID
-			if op.CoordinatorConversationID != "" {
-				n.ParentConversationID = &op.CoordinatorConversationID
-			}
-		} else if op.CoordinatorConversationID != "" {
-			n.ConversationID = &op.CoordinatorConversationID
-		}
-	}
+	sp := Spec(*n)
 	n.UpdatedAt = s.Now().Unix()
-	if n.Management == "observed" && op.Action != "delete" {
-		n.ObservedGeneration = n.Generation
+	if !n.Controllable && op.Action != "delete" {
+		n.Status.ObservedGeneration = n.Status.Generation
 		return s.Operations.Finish(ctx, tx, op.ID, nil, "")
 	}
-	st := state(*n)
+	st := &n.Status
 	st.OperationID = op.ID
 	st.RetryAt = 0
 	var pinned string
 	if op.ActorType == "agent" {
 		principal, err := s.Operations.Runs.AccessForRequestIn(ctx, tx, access.Credential(ctx))
-		if err != nil || principal.DeviceID == "" || principal.DeviceUserID != n.Owner || n.ParentNodeID == nil || n.CreatedByRunID == nil || n.ConversationID == nil || (*n.ConversationID != principal.Claims.ConversationID && (n.ParentConversationID == nil || *n.ParentConversationID != principal.Claims.ConversationID)) {
+		var origin models.Operation
+		if op.Action == "create" {
+			origin = op
+		} else if err := tx.Where("namespace=? AND resource_type=? AND resource_id=? AND action=? AND actor_type=?", n.Namespace, "node", n.ID, "create", "agent").Order("created_at DESC").Take(&origin).Error; err != nil {
+			return permission.ErrForbidden
+		}
+		if err != nil || principal.DeviceID == "" || principal.DeviceUserID != n.Owner || n.ParentNodeID == nil || origin.RunID == "" || principal.Claims.ConversationID == "" || (origin.ExecutorConversationID != principal.Claims.ConversationID && origin.CoordinatorConversationID != principal.Claims.ConversationID) {
 			return permission.ErrForbidden
 		}
 		pinned = principal.DeviceID
@@ -120,33 +101,39 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 			return permission.ErrForbidden
 		}
 	}
-	if n.Management == "managed" && n.ParentNodeID != nil && st.DeviceID == "" {
-		var device models.Client
-		q := tx.Model(&models.Client{}).Joins("JOIN v2_device_capabilities cap ON cap.device_id=v2_clients.id AND cap.namespace=v2_clients.namespace").Where("v2_clients.namespace=? AND v2_clients.node_id=? AND v2_clients.user_id=? AND cap.capability=?", n.Namespace, *n.ParentNodeID, n.Owner, "node-"+n.Provider)
+	if n.Controllable && n.ParentNodeID != nil && st.DeviceID == "" {
+		var host models.Node
+		q := tx.Model(&models.Node{}).Select("client_id, capabilities").
+			Where("v2_nodes.namespace=? AND v2_nodes.id=? AND v2_nodes.owner=? AND v2_nodes.schedulable=?", n.Namespace, *n.ParentNodeID, n.Owner, true)
 		if pinned != "" {
-			q = q.Where("v2_clients.id=?", pinned)
+			q = q.Where("v2_nodes.client_id=?", pinned)
 		}
-		err := q.Order("v2_clients.status = 'online' DESC, v2_clients.id").Take(&device).Error
+		err := q.Take(&host).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("host requires a linked device with this runtime explicitly enabled")
 		}
 		if err != nil {
 			return err
 		}
-		st.DeviceID = device.ID
+		var caps []string
+		if err := json.Unmarshal([]byte(host.Capabilities), &caps); err != nil {
+			return err
+		}
+		if host.ClientID == nil || !slices.Contains(caps, "node-"+n.Provider) {
+			return errors.New("host requires a linked device with this runtime explicitly enabled")
+		}
+		st.DeviceID = *host.ClientID
 	}
-	if n.Management == "managed" && n.ParentNodeID == nil && op.Action != "expire" {
+	if n.Controllable && n.ParentNodeID == nil && op.Action != "expire" {
 		p, err := s.profile(tx, *n)
 		if err != nil {
 			return err
 		}
-		external := data([]string{p.Provider, p.Account, p.Region, n.Type, n.ID})
-		hash := identity.HashSecret(string(*external))
-		if n.IdentityHash != nil && *n.IdentityHash != hash {
+		external := []string{p.Spec.Type, p.Spec.Account, sp.Region, n.Type, n.ID}
+		if n.Status.CloudIdentity != nil && !slices.Equal(n.Status.CloudIdentity, external) {
 			return errors.New("cloud account or region changed")
 		}
-		n.IdentityHash = &hash
-		n.ExternalIdentity = external
+		n.Status.CloudIdentity = external
 	}
 	n.Phase = "Pending"
 	st.Pending = "stop"
@@ -154,18 +141,18 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	case op.Action == "delete":
 		n.Phase = "Deleting"
 		st.Pending = "delete"
-	case n.DesiredState == "Running":
-		if op.ActorType == "agent" && (n.TTLMinutes == nil || *n.TTLMinutes <= 0) {
+	case sp.DesiredState == "Running":
+		if op.ActorType == "agent" && (sp.TTLMinutes == nil || *sp.TTLMinutes <= 0) {
 			return permission.ErrForbidden
 		}
 		st.Pending = "start"
 		if op.Action == "renew" {
 			st.Pending = "renew"
 		} else {
-			n.RuntimeRevision++
+			st.RuntimeRevision++
 		}
-		if n.TTLMinutes != nil && *n.TTLMinutes > 0 {
-			deadline := n.UpdatedAt + 60*int64(*n.TTLMinutes)
+		if sp.TTLMinutes != nil && *sp.TTLMinutes > 0 {
+			deadline := n.UpdatedAt + 60*int64(*sp.TTLMinutes)
 			n.ExpiresAt = &deadline
 		} else {
 			n.ExpiresAt = nil
@@ -174,11 +161,7 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	if st.Pending == "stop" || st.Pending == "delete" {
 		n.ExpiresAt = nil
 	}
-	for i := range n.Ports {
-		n.Ports[i].Ready = false
-	}
-	n.Runtime = data(st)
-	n.Conditions = nil
+	n.Status.Conditions = nil
 	return nil
 }
 
@@ -192,10 +175,10 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 		if uid != "" && uid != n.ID {
 			return database.ErrResourceConflict
 		}
-		if !resource(n).Manage(u) {
+		if !resource(n).Manage(u) || n.Controllable && n.ProviderID != nil && !u.IsAdmin() {
 			return permission.ErrForbidden
 		}
-		if n.Management != "managed" && action != "delete" {
+		if !n.Controllable && action != "delete" {
 			return errors.New("observed node lifecycle is read-only")
 		}
 		if access.Credential(ctx) != "" && action == "delete" {
@@ -212,40 +195,46 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 		if op.Status != "pending" {
 			return nil
 		}
-		if st := state(n); (action == "stop" || action == "delete") && (st.Pending == "start" || st.Pending == "renew") && st.RetryAt <= s.Now().Unix()+15 {
+		if st := &n.Status; (action == "stop" || action == "delete") && (st.Pending == "start" || st.Pending == "renew") && st.RetryAt <= s.Now().Unix()+15 {
 			if err := s.Operations.Finish(ctx, tx, st.OperationID, nil, "superseded by "+action); err != nil {
 				return err
 			}
 			st.Pending = ""
-			n.Runtime = data(st)
 		}
 		if err := s.free(ctx, tx, n); err != nil {
 			return err
 		}
+		sp := Spec(n)
 		switch action {
 		case "start", "restart":
 			if action == "start" && n.Phase == "Running" {
 				return database.ErrResourceConflict
 			}
-			n.DesiredState = "Running"
+			sp.DesiredState = "Running"
 		case "stop":
-			n.DesiredState = "Stopped"
+			sp.DesiredState = "Stopped"
 		case "renew":
-			if n.DesiredState != "Running" || n.Phase != "Running" || n.ExpiresAt != nil && *n.ExpiresAt <= s.Now().Unix() {
+			if sp.DesiredState != "Running" || n.Phase != "Running" || n.ExpiresAt != nil && *n.ExpiresAt <= s.Now().Unix() {
 				return database.ErrResourceConflict
 			}
 			if minutes != nil {
-				n.TTLMinutes = minutes
+				sp.TTLMinutes = minutes
 			}
 		case "delete":
+			if err := s.Clients.UnlinkNode(ctx, tx, n.ID); err != nil {
+				return err
+			}
 			var children []models.Node
-			if err := tx.Joins("JOIN v2_node_closure c ON c.descendant_id=v2_nodes.id").Where("v2_nodes.namespace=? AND c.ancestor_id=? AND c.depth>0", n.Namespace, n.ID).Order("c.depth DESC").Find(&children).Error; err != nil {
+			if err := tx.Joins("JOIN v2_node_closure c ON c.namespace=v2_nodes.namespace AND c.descendant_id=v2_nodes.id").Where("v2_nodes.namespace=? AND c.ancestor_id=? AND c.depth>0", n.Namespace, n.ID).Order("c.depth DESC").Find(&children).Error; err != nil {
 				return err
 			}
 			for i := range children {
 				child := &children[i]
-				if child.DeletionPolicy != "cascade" || !resource(*child).Manage(u) {
+				if Spec(*child).DeletionPolicy != "cascade" || !resource(*child).Manage(u) {
 					return database.ErrResourceConflict
+				}
+				if err := s.Clients.UnlinkNode(ctx, tx, child.ID); err != nil {
+					return err
 				}
 				if err := s.free(ctx, tx, *child); err != nil {
 					return err
@@ -253,18 +242,20 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 				if err := s.schedule(ctx, tx, u, child, "delete", ""); err != nil {
 					return err
 				}
-				if err := tx.Save(child).Error; err != nil {
+				if err := saveLifecycle(tx, child); err != nil {
 					return err
 				}
 			}
 		default:
 			return errors.New("unsupported node action")
 		}
-		n.Generation++
+		sp.Management = ""
+		n.Spec = data(sp)
+		n.Status.Generation++
 		if err := s.enqueue(ctx, tx, &n, op); err != nil {
 			return err
 		}
-		return tx.Save(&n).Error
+		return saveLifecycle(tx, &n)
 	})
 	if err == nil {
 		s.signal()
@@ -282,22 +273,25 @@ func (s *Service) remove(ctx context.Context, tx *gorm.DB, n models.Node) error 
 	if err := database.ForgetResource(tx, n.Namespace, permission.Node, n.ID); err != nil {
 		return err
 	}
-	if err := tx.Where("descendant_id=?", n.ID).Delete(&models.NodeClosure{}).Error; err != nil {
+	if err := tx.Where("namespace=? AND descendant_id=?", n.Namespace, n.ID).Delete(&models.NodeClosure{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("namespace=? AND node_id=?", n.Namespace, n.ID).Delete(&models.NodePort{}).Error; err != nil {
 		return err
 	}
 	return tx.Delete(&n).Error
 }
 
 func (s *Service) command(ctx context.Context, n models.Node, action, member string, previous bool) (rt.Report, error) {
-	st := state(n)
-	cmd := rt.Command{NodeID: n.ID, Action: action, Revision: n.RuntimeRevision, Spec: Spec(n), Container: member, Previous: previous}
+	st := n.Status
+	cmd := rt.Command{NodeID: n.ID, Action: action, Revision: st.RuntimeRevision, Spec: Spec(n), Container: member, Previous: previous}
 	if n.ExpiresAt != nil {
 		cmd.ExpiresAt = *n.ExpiresAt
 	}
-	if n.Management == "observed" && action == "delete" {
+	if !n.Controllable && action == "delete" {
 		return rt.Report{Phase: "Stopped"}, nil
 	}
-	if n.CloudProfileRef != nil {
+	if n.ProviderID != nil {
 		return s.cloud(ctx, n, cmd)
 	}
 	if s.Driver == nil || st.DeviceID == "" {
@@ -309,7 +303,7 @@ func (s *Service) command(ctx context.Context, n models.Node, action, member str
 var ErrOffline = errors.New("node runtime unavailable")
 
 func (s *Service) Logs(ctx context.Context, u sdk.User, n models.Node, member string, previous bool) (string, error) {
-	if !resource(n).Manage(u) || n.Management != "managed" {
+	if !resource(n).Manage(u) || !n.Controllable {
 		return "", permission.ErrForbidden
 	}
 	members := Spec(n).Members()
@@ -370,14 +364,14 @@ func (s *Service) signal() {
 
 func (s *Service) reconcile(ctx context.Context) {
 	var list []models.Node
-	if err := s.DB.Connection().WithContext(ctx).Where("phase = ? OR (phase = ? AND NOT EXISTS (SELECT 1 FROM v2_nodes AS child WHERE child.parent_node_id=v2_nodes.id)) OR expires_at<=?", "Pending", "Deleting", s.Now().Unix()).Order("updated_at, id").Find(&list).Error; err != nil {
+	if err := s.DB.Connection().WithContext(ctx).Where("phase = ? OR (phase = ? AND NOT EXISTS (SELECT 1 FROM v2_nodes AS child WHERE child.namespace=v2_nodes.namespace AND child.parent_node_id=v2_nodes.id)) OR expires_at<=?", "Pending", "Deleting", s.Now().Unix()).Order("updated_at, id").Find(&list).Error; err != nil {
 		return
 	}
 	for _, n := range list {
 		if ctx.Err() != nil {
 			return
 		}
-		if state(n).RetryAt > s.Now().Unix() && (n.ExpiresAt == nil || *n.ExpiresAt > s.Now().Unix()) {
+		if n.Status.RetryAt > s.Now().Unix() && (n.ExpiresAt == nil || *n.ExpiresAt > s.Now().Unix()) {
 			continue
 		}
 		select {
@@ -396,13 +390,13 @@ func (s *Service) reconcile(ctx context.Context) {
 
 func (s *Service) process(ctx context.Context, id string) error {
 	var n models.Node
-	var st runtimeState
+	var st *models.NodeStatus
 	now := s.Now().Unix()
 	err := s.DB.Tx(ctx, func(tx *gorm.DB) error {
 		if err := tx.Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&n).Error; err != nil {
 			return err
 		}
-		v := state(n)
+		v := &n.Status
 		if n.ExpiresAt != nil && *n.ExpiresAt <= now {
 			if v.Pending != "" {
 				if v.RetryAt > now && v.RetryAt-now > 15 {
@@ -412,33 +406,33 @@ func (s *Service) process(ctx context.Context, id string) error {
 					return err
 				}
 				v.Pending = ""
-				n.Runtime = data(v)
 			}
 			if err := s.free(ctx, tx, n); err != nil {
 				return err
 			}
-			n.DesiredState = "Stopped"
-			n.Generation++
+			sp := Spec(n)
+			sp.DesiredState = "Stopped"
+			sp.Management = ""
+			n.Spec = data(sp)
+			n.Status.Generation++
 			if err := s.schedule(ctx, tx, sdk.User{}, &n, "expire", ""); err != nil {
 				return err
 			}
-			v = state(n)
 		}
 		if v.Pending == "" || v.RetryAt > now {
 			return nil
 		}
 		if v.Pending == "delete" {
 			var children int64
-			if err := tx.Model(&models.Node{}).Where("parent_node_id=?", n.ID).Count(&children).Error; err != nil || children > 0 {
+			if err := tx.Model(&models.Node{}).Where("namespace=? AND parent_node_id=?", n.Namespace, n.ID).Count(&children).Error; err != nil || children > 0 {
 				return err
 			}
 		}
 		v.RetryAt = now + 330
 		st = v
-		n.Runtime = data(v)
-		return tx.Save(&n).Error
+		return saveLifecycle(tx, &n)
 	})
-	if err != nil || st.Pending == "" {
+	if err != nil || st == nil {
 		return err
 	}
 	call, cancel := context.WithTimeout(ctx, 5*time.Minute)
@@ -452,28 +446,24 @@ func (s *Service) process(ctx context.Context, id string) error {
 		if err := tx.Where("namespace=? AND id=?", n.Namespace, id).Take(&current).Error; err != nil {
 			return err
 		}
-		if state(current).OperationID != st.OperationID || state(current).RetryAt != st.RetryAt {
+		if current.Status.OperationID != st.OperationID || current.Status.RetryAt != st.RetryAt {
 			return database.ErrResourceConflict
 		}
 		if runErr != nil && (st.Pending == "delete" || st.Pending == "stop" || errors.Is(runErr, ErrOffline) || errors.Is(runErr, context.DeadlineExceeded)) {
 			st.RetryAt = s.Now().Unix() + 15
-			n.Runtime = data(st)
-			n.Conditions = data([]string{"awaiting runtime confirmation"})
-			return tx.Save(&n).Error
+			n.Status.Conditions = []string{"awaiting runtime confirmation"}
+			return saveLifecycle(tx, &n)
 		}
 		reason := ""
 		if runErr != nil {
 			n.Phase = "Failed"
 			reason = runErr.Error()
-			n.Conditions = data([]string{reason})
+			n.Status.Conditions = []string{reason}
 		} else {
 			n.Phase = report.Phase
-			n.ObservedGeneration = n.Generation
-			n.Conditions = nil
-			n.Containers = data(report.Members)
-			for i := range n.Ports {
-				n.Ports[i].Ready = report.Phase == "Running"
-			}
+			n.Status.ObservedGeneration = n.Status.Generation
+			n.Status.Conditions = nil
+
 			st.Report = report
 		}
 		if report.Phase == "Failed" && reason == "" {
@@ -487,7 +477,12 @@ func (s *Service) process(ctx context.Context, id string) error {
 		}
 		st.Pending = ""
 		st.RetryAt = 0
-		n.Runtime = data(st)
-		return tx.Save(&n).Error
+		return saveLifecycle(tx, &n)
 	})
+}
+
+// Runtime reconciliation must not write back stale Client credentials or
+// heartbeat data, or recreate a deleted node through Save's upsert path.
+func saveLifecycle(tx *gorm.DB, n *models.Node) error {
+	return tx.Model(n).Select("Spec", "ProviderID", "Status", "Phase", "ExpiresAt", "UpdatedAt").Updates(n).Error
 }

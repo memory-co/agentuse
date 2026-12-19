@@ -17,20 +17,21 @@ const (
 )
 
 type Spec struct {
-	Type            string      `json:"type"`
-	Provider        string      `json:"provider"`
-	Management      string      `json:"management,omitempty"`
-	ParentRef       string      `json:"parentRef,omitempty"`
-	CloudProfileRef string      `json:"cloudProfileRef,omitempty"`
-	DeletionPolicy  string      `json:"deletionPolicy,omitempty"`
-	DesiredState    string      `json:"desiredState,omitempty"`
-	TTLMinutes      *int        `json:"ttlMinutes,omitempty"`
-	RestartPolicy   string      `json:"restartPolicy,omitempty"`
-	Grace           *int        `json:"terminationGracePeriodSeconds,omitempty"`
-	Volumes         []Volume    `json:"volumes,omitempty"`
-	Init            []Container `json:"initContainers,omitempty"`
-	Apps            []Container `json:"containers,omitempty"`
-	Ports           []Port      `json:"ports,omitempty"`
+	Type           string      `json:"type"`
+	Provider       string      `json:"provider"`
+	Management     string      `json:"management,omitempty"`
+	ParentRef      string      `json:"parentRef,omitempty"`
+	ProviderRef    string      `json:"providerRef,omitempty"`
+	Region         string      `json:"region,omitempty"`
+	DeletionPolicy string      `json:"deletionPolicy,omitempty"`
+	DesiredState   string      `json:"desiredState,omitempty"`
+	TTLMinutes     *int        `json:"ttlMinutes,omitempty"`
+	RestartPolicy  string      `json:"restartPolicy,omitempty"`
+	Grace          *int        `json:"terminationGracePeriodSeconds,omitempty"`
+	Volumes        []Volume    `json:"volumes,omitempty"`
+	Init           []Container `json:"initContainers,omitempty"`
+	Apps           []Container `json:"containers,omitempty"`
+	Ports          []Port      `json:"ports,omitempty"`
 }
 
 type Volume struct {
@@ -168,10 +169,10 @@ func (s *Spec) Validate() error {
 		}
 		local := s.Provider == "docker" || s.Provider == "podman"
 		if local {
-			if s.ParentRef == "" || s.CloudProfileRef != "" {
+			if s.ParentRef == "" || s.ProviderRef != "" || s.Region != "" {
 				return errors.New("Docker and Podman require a container node and parentRef")
 			}
-		} else if (s.Provider != "aliyun" && s.Provider != "aws" && s.Provider != "gcp") || s.ParentRef != "" || s.CloudProfileRef == "" || len(s.Apps) != 1 || len(s.Init)+len(s.Volumes) > 0 {
+		} else if (s.Provider != "aliyun" && s.Provider != "aws" && s.Provider != "gcp") || s.ParentRef != "" || s.ProviderRef == "" || s.Region == "" || len(s.Apps) != 1 || len(s.Init)+len(s.Volumes) > 0 {
 			return errors.New("unsupported managed cloud specification")
 		}
 		if !local {
@@ -252,7 +253,7 @@ func (s *Spec) Validate() error {
 			}
 		}
 		for _, e := range c.Env {
-			if !envName.MatchString(e.Name) {
+			if e.Name == "AGENTUSE_NODE_SN" || !envName.MatchString(e.Name) {
 				return errors.New("invalid environment variable")
 			}
 		}

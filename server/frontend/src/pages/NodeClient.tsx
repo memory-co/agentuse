@@ -1,26 +1,22 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { ArrowLeft, ArrowUpCircle, LockKeyhole, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpCircle, LockKeyhole, MonitorSmartphone, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { CliIcon } from '@/components/CliIcon';
-import { SavedResourcePage } from '@/components/SavedResourcePage';
-import { useListView } from '@/components/SavedViewPage';
-import { useFilterPeople } from '@/services/users';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Confirm, CopyBlock, Empty, ErrorState, StatusBadge } from '@/components/Shared';
-import { DeviceMetrics, DeviceUsageSummary } from './DeviceMetrics';
-import { DevicePorts, SharedPorts } from './DevicePorts';
-import { AccessLabel, ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
+import { Confirm, CopyBlock, ErrorState, StatusBadge } from '@/components/Shared';
+import { DeviceMetrics } from './DeviceMetrics';
+import { DevicePorts } from './DevicePorts';
+import { ResourceAccess, RoleLabel } from '@/components/ResourceAccess';
 import { type Grant } from '@/services/permissions';
 import {
-  canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevice, useDevices,
+  canUpgradeDevice, isDeviceUpgrading, useClientRelease, useCreateDevice, useDeleteDevice, useDevice,
   useResetDevice, useSetDeviceHarnessScope, useUpgradeDevice,
 } from '@/services/devices';
 import type { Device, User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
-import { deviceHref, navigate, nodeHref } from '@/lib/workspace';
 import { useT } from '@/lib/i18n';
 
 const TONE = { pending: 'warn', online: 'ok', offline: 'muted' } as const;
@@ -35,74 +31,25 @@ function hasNewerRelease(current: string | undefined, latest: string | undefined
   return different !== -1 && installed[different] < release[different];
 }
 
-type DevicePageProps = { me: User; id: string; viewKey: string };
+type Setup = (id: string, command: string) => void;
 
-export function Clients(props: DevicePageProps) {
-  // Switching views resets draft filters, but must not discard a pending setup command.
-  const commands = useState<Record<string, string>>({});
-  return <DeviceList key={props.viewKey} {...props} commands={commands} />;
-}
-
-function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
-  commands: [Record<string, string>, Dispatch<SetStateAction<Record<string, string>>>];
+export function RegisterClient({ me, names, commands, onSetup, compact }: {
+  compact: boolean;
+  me: User; names: Map<string, string>; commands: Record<string, string>; onSetup: Setup;
 }) {
   const t = useT();
-  const state = useListView('device', viewKey);
-  const devices = useDevices(true, state.filters, !state.unresolved, state.category);
-  const detail = useDevice(state.unresolved ? '' : id, devices.data?.find(d => d.id === id));
-  const people = useFilterPeople(me);
-  const latest = useClientRelease(!!detail.data && canManageDevice(me, detail.data) && canUpgradeDevice(detail.data));
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [access, setAccess] = useState<Grant[]>([]);
   const [createdId, setCreatedId] = useState<string>();
-  const [setupCommands, setSetupCommands] = commands;
   const created = useDevice(adding && createdId ? createdId : '').data;
-  useEffect(() => {
-    // Absence from a filtered result does not mean registration completed.
-    const connected = new Set<string>();
-    for (const d of [...(devices.data ?? []), detail.data, created]) {
-      if (d && d.status !== 'pending') connected.add(d.id);
-    }
-    if (!connected.size) return;
-    setSetupCommands(current => {
-      const remaining = Object.entries(current).filter(([id]) => !connected.has(id));
-      return remaining.length === Object.keys(current).length ? current : Object.fromEntries(remaining);
-    });
-  }, [devices.data, detail.data, created, setSetupCommands]);
-  const rememberSetup = (id: string, command: string) => setSetupCommands(current => ({ ...current, [id]: command }));
-  const forgetSetup = (id: string) => setSetupCommands(current => {
-    const next = { ...current };
-    delete next[id];
-    return next;
-  });
   const add = useCreateDevice((id, command) => {
-    rememberSetup(id, command);
+    onSetup(id, command);
     setCreatedId(id);
   });
   const label = (device: Device) => device.status in TONE ? t(`devices.status.${device.status}`) : device.status;
-  const createdCommand = createdId ? setupCommands[createdId] : undefined;
-  return <SavedResourcePage state={state} userID={me.id} list={devices} detail={detail} canCategorize={device => canManageDevice(me, device)} selected={id}
-    href={id => deviceHref({ id, viewKey })} name={device => device.name || t('devices.unnamed')}
-    renderName={(device, name) => <>
-      <span className="block max-w-[58vw] truncate md:max-w-48 min-[90rem]:max-w-36 2xl:max-w-40" title={name}>{name}</span>
-      <DeviceUsageSummary device={device} />
-      {device.status !== 'pending' && <span className="mt-1 grid gap-0.5 font-normal text-muted-foreground [overflow-wrap:anywhere] min-[90rem]:hidden">
-        {device.hostname && device.hostname !== name && <span>{t('devices.hostname')} · {device.hostname}</span>}
-        <span>{t('devices.localIP')} · {device.local_ip[0] || '—'}{device.local_ip.length > 1 && ` +${device.local_ip.length - 1}`}</span>
-        <span>{t('devices.publicIPv4')} · {device.public_ipv4 || '—'}</span>
-        <span>{t('devices.publicIPv6')} · {device.public_ipv6 || '—'}</span>
-      </span>}
-    </>}
-    error={people.error} empty={<Empty>{t('devices.empty')}</Empty>}
-    fields={[
-      { value: 'status', label: t('item.status'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
-      { value: 'user_id', label: t('v4.owner'), choices: people.names },
-      { value: 'access', label: t('access.scope'), choices: new Map([
-        ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')],
-      ]) },
-    ]}
-    actions={<><Button size="sm" variant="outline" onClick={() => navigate(nodeHref({ viewKey: '' }))}><ArrowLeft />{t('nav.rail.node')}</Button><SharedPorts names={people.names} /><Dialog open={adding} onOpenChange={open => {
+  const createdCommand = createdId ? commands[createdId] : undefined;
+  return <Dialog open={adding} onOpenChange={open => {
       if (add.isPending) return;
       if (open) {
         setName('');
@@ -112,7 +59,8 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
       }
       setAdding(open);
     }}>
-      <DialogTrigger render={<Button size="sm" />}><Plus />{t('devices.add')}</DialogTrigger>
+      <DialogTrigger render={<Button size={compact ? 'icon-sm' : 'sm'} variant="outline" title={t('devices.add')} aria-label={t('devices.add')} />}>
+        {compact ? <MonitorSmartphone /> : <><Plus />{t('devices.add')}</>}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t(createdId ? 'devices.setupTitle' : 'devices.addTitle')}</DialogTitle>
@@ -125,44 +73,24 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
             </label>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>{t('devices.infoAccess')}</span>
-              <ResourceAccess kind="devices" owner={me.id} names={people.names} value={access} onChange={setAccess} />
+              <ResourceAccess kind="devices" owner={me.id} names={names} value={access} onChange={setAccess} />
             </div>
             {add.isError && <ErrorState error={add.error} />}
             <Button type="submit" className="justify-self-end" disabled={add.isPending}>{t('devices.add')}</Button>
           </form>}
       </DialogContent>
-    </Dialog></>}
-    columns={[
-      { key: 'status', label: t('item.status'), compact: true, value: device => <StatusBadge tone={TONE[device.status] ?? 'muted'}>{label(device)}</StatusBadge> },
-      { key: 'hostname', wide: true, label: t('devices.hostname'), value: device =>
-        <span className="block max-w-28 truncate 2xl:max-w-36" title={device.hostname}>{device.hostname || '—'}</span> },
-      { key: 'local_ip', wide: true, label: t('devices.localIP'), value: device =>
-        <span className="flex items-center gap-1.5 tabular-nums" title={device.local_ip.join(', ')}>
-          <span className="max-w-28 truncate 2xl:max-w-32">{device.local_ip[0] || '—'}</span>
-          {device.local_ip.length > 1 && <span className="text-muted-foreground">+{device.local_ip.length - 1}</span>}
-        </span> },
-      { key: 'public_ipv4', wide: true, label: t('devices.publicIPv4'), value: device =>
-        <span className="whitespace-nowrap tabular-nums">{device.public_ipv4 || '—'}</span> },
-      { key: 'public_ipv6', wide: true, label: t('devices.publicIPv6'), value: device =>
-        <span className="block max-w-28 truncate tabular-nums 2xl:max-w-36" title={device.public_ipv6}>{device.public_ipv6 || '—'}</span> },
-      { key: 'access', label: t('access.scope'), value: device =>
-        <span className="whitespace-nowrap"><AccessLabel resource={device} /></span> },
-      { key: 'version', label: t('v4.version'), value: device =>
-        <span className="block max-w-24 truncate 2xl:max-w-40" title={device.client_version}>{device.client_version || '—'}</span> },
-      { key: 'owner', label: t('v4.owner'), value: device => people.names.get(device.user_id) ?? device.user_id },
-      { key: 'seen', label: t('v4.lastSeen'), value: device => device.last_seen_at ? fmtTime(device.last_seen_at) : '—' },
-    ]}
-    renderDetail={(device, close) => <DeviceCard key={device.id} names={people.names} d={device} me={me} latest={latest.data?.version} releaseUnavailable={latest.isError}
-      setupCommand={setupCommands[device.id]} onSetup={rememberSetup} onDelete={() => { forgetSetup(device.id); close(); }} />} />;
+    </Dialog>;
 }
 
-function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, onSetup, onDelete }: { d: Device; me: User; names: Map<string, string>; latest?: string; releaseUnavailable: boolean; setupCommand?: string; onSetup: (id: string, command: string) => void; onDelete: () => void }) {
+export function DeviceCard({ d, me, names, setupCommand, onSetup, onDelete }: { d: Device; me: User; names: Map<string, string>; setupCommand?: string; onSetup: Setup; onDelete: () => void }) {
   const t = useT();
   const del = useDeleteDevice(d.id);
   const reset = useResetDevice(d.id, onSetup);
   const upgrade = useUpgradeDevice(d.id);
   const setScope = useSetDeviceHarnessScope(d.id);
   const canManage = canManageDevice(me, d);
+  const release = useClientRelease(canManage && canUpgradeDevice(d));
+  const latest = release.data?.version;
   const owner = d.user_id === me.id;
   const scopes = { private: t('devices.harnessPrivate'), namespace: t('devices.harnessNamespace') };
   const tone = TONE[d.status] || 'muted';
@@ -173,7 +101,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
     <CardHeader className="flex flex-wrap items-start justify-between gap-3">
       <div className="grid min-w-0 gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge tone={tone}>{label}</StatusBadge>
+          <strong>{t('nodes.links')}</strong><StatusBadge tone={tone}>{label}</StatusBadge>
           {d.status !== 'pending' && <span className="text-muted-foreground">{t('devices.clientVersion', { version: d.client_version || t('devices.versionUnknown') })}</span>}
         </div>
         <CardDescription className="break-words tabular-nums [overflow-wrap:anywhere]">{meta}</CardDescription>
@@ -187,7 +115,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
           <Button variant="ghost" size="sm" disabled={reset.isPending}><RefreshCw />{t(d.status === 'pending' ? 'devices.regenerateSetup' : 'devices.reset')}</Button>
         </Confirm>
         <Confirm title={t('devices.deleteTitle')} description={t('devices.deleteText')} action={t('common.delete')} onConfirm={() => del.mutate(undefined, { onSuccess: onDelete })}>
-          <Button variant="ghost" size="sm" className="text-destructive" disabled={del.isPending}><Trash2 />{t('common.delete')}</Button>
+          <Button variant="ghost" size="sm" className="text-destructive" disabled={del.isPending}><Trash2 />{t('nodes.removeClient')}</Button>
         </Confirm>
       </div>}
     </CardHeader>
@@ -199,10 +127,6 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
         <div>
           <dt className="mb-1 text-muted-foreground">{t('devices.hostname')}</dt>
           <dd>{d.hostname || '—'}</dd>
-        </div>
-        <div>
-          <dt className="mb-1 text-muted-foreground">{t('devices.sn')}</dt>
-          <dd>{d.sn ? <span className="break-all font-mono">{d.sn}</span> : <span className="break-words text-muted-foreground">{t('devices.snMissing')}</span>}</dd>
         </div>
         <div>
           <dt className="mb-1 text-muted-foreground">{t('devices.localIP')}</dt>
@@ -222,7 +146,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
         <span>{t('devices.infoAccess')}</span>
         {canManage ? <ResourceAccess kind="devices" owner={d.user_id} names={names} resource={d} /> : <RoleLabel resource={d} />}
       </div>
-      {canManage && releaseUnavailable && canUpgradeDevice(d) && <p className="mb-2 text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
+      {canManage && release.isError && canUpgradeDevice(d) && <p className="mb-2 text-muted-foreground">{t('devices.releaseUnavailable')}</p>}
       {d.client_upgrade && <div className="mb-2 space-y-1">
         <StatusBadge tone={d.client_upgrade.status === 'failed' ? 'bad' : isDeviceUpgrading(d) ? 'run' : 'ok'}>
           {t(`devices.upgrade.${d.client_upgrade.status}`, { version: d.client_upgrade.target_version })}
@@ -266,7 +190,7 @@ function DeviceCard({ d, me, names, latest, releaseUnavailable, setupCommand, on
       </div> : <p className="text-muted-foreground">{t('devices.noHarnesses')}</p>}
     </CardContent>
   </Card>
-  <DevicePorts device={d} names={names} owner={me.id === d.user_id} />
+  {d.status !== 'pending' && <DevicePorts device={d} names={names} owner={me.id === d.user_id} />}
   </div>;
 }
 

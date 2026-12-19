@@ -6,12 +6,23 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/memory-co/agentuse/internal/access"
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 // Service owns Client registrations, authentication and connections. Peers are explicit contracts.
 type Service struct {
+	Nodes interface {
+		SetCategoryTx(context.Context, *gorm.DB, agentuse.User, string, string) error
+		RegisterClient(tx *gorm.DB, pending models.NodePending, sn, hostname string, container bool, now int64) error
+		ClearClient(tx *gorm.DB, d agentuse.Device) error
+		ReportClient(tx *gorm.DB, d agentuse.Device, now int64, connect bool) error
+		TouchClient(tx *gorm.DB, ns, id string, metrics *agentuse.DeviceMetrics, now int64) error
+		DisconnectClient(tx *gorm.DB, id string, now int64) error
+		MarkClientsOffline(tx *gorm.DB) error
+		RenameClient(tx *gorm.DB, ns, id, name string) error
+	}
 	Permissions *permission.Service
 	DB          *gorm.DB
 	Now         func() time.Time
@@ -20,10 +31,9 @@ type Service struct {
 		KickUser(string)
 	}
 	ConversationService conversationService
-	Runs                interface {
-		AccessForRequestIn(context.Context, *gorm.DB, string) (access.Principal, error)
+	Ingress             interface {
+		ClearPorts(context.Context, *gorm.DB, string, string, string) error
 	}
-	PortsChanged func(workspaceID, deviceID string)
 }
 
 type conversationService interface {

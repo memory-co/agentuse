@@ -77,8 +77,11 @@ func ImportV2(ctx context.Context, config Config, path string) error {
 			if err := q.Exec("DELETE FROM v2_namespaces WHERE id=?", "default").Error; err != nil {
 				return err
 			}
+			// Clients precede calls in the v1 archive. Bind only calls whose
+			// original registration still matches, never a replacement key.
+			keys := map[legacyRegistration]string{}
 			for i, t := range tables {
-				if err := t.load(ctx, q, z.File[i], m.Tables[i]); err != nil {
+				if err := t.load(ctx, q, z.File[i], m.Tables[i], keys); err != nil {
 					return fmt.Errorf("import %s: %w", t.source, err)
 				}
 			}
@@ -89,6 +92,15 @@ func ImportV2(ctx context.Context, config Config, path string) error {
 			if count != 1 {
 				return errors.New("missing default namespace")
 			}
+			if err := migrateNodeTypes(q); err != nil {
+				return err
+			}
+			if err := mergeRegistrations(q); err != nil {
+				return err
+			}
+			if err := retireLegacyDispatches(q); err != nil {
+				return err
+			}
 			result := q.Table(migrationTable).Where("id=?", pendingImport).Update("id", InitialMigration)
 			if result.Error != nil {
 				return result.Error
@@ -96,14 +108,23 @@ func ImportV2(ctx context.Context, config Config, path string) error {
 			if result.RowsAffected != 1 {
 				return errors.New("missing import marker")
 			}
-			// Imported rows still have the original v1 node types. Apply the
-			// same data migration as an existing v2 installation before commit.
-			return runMigrations(q)
+			return nil
 		}
 		if tx.Name() == "mysql" {
-			return tx.Transaction(load)
+			if err := tx.Transaction(load); err != nil {
+				return err
+			}
+		} else if err := load(tx); err != nil {
+			return err
 		}
-		return load(tx)
+		// Use the connection already pinned by withMigrationLock. The MySQL
+		// migrator's DropTable would try to acquire another connection.
+		for _, stmt := range []string{"DROP TABLE v2_import_device_ports", "DROP TABLE v2_import_device_port_events", "DROP TABLE v2_import_device_capabilities", "DROP TABLE v2_import_node_closure", "DROP TABLE v2_import_nodes", "DROP TABLE v2_import_clients"} {
+			if err := tx.Exec(stmt).Error; err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -129,10 +150,20 @@ func prepareImport(db *gorm.DB) error {
 	}
 	opts := *gormigrate.DefaultOptions
 	opts.TableName = migrationTable
-	return gormigrate.New(db, &opts, []*gormigrate.Migration{{ID: pendingImport, Migrate: createInitialSchema}}).Migrate()
+	return gormigrate.New(db, &opts, []*gormigrate.Migration{{ID: pendingImport, Migrate: func(q *gorm.DB) error {
+		if err := createInitialSchema(q); err != nil {
+			return err
+		}
+		return q.Migrator().CreateTable(&legacyNode{}, &legacyNodeClosure{}, &legacyClient{}, &legacyDeviceCapability{}, &legacyDevicePort{}, &legacyDevicePortEvent{})
+	}}}).Migrate()
 }
 
-func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e transferEntry) error {
+type legacyRegistration struct {
+	Namespace, Device string
+	Generation        int64
+}
+
+func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e transferEntry, keys map[legacyRegistration]string) error {
 	r, err := file.Open()
 	if err != nil {
 		return err
@@ -172,6 +203,51 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 			}
 			cells = slices.Concat(cells[:2], cells[6:])
 		}
+		if t.source == "devices" || t.source == "conversation_voice_calls" {
+			var reg legacyRegistration
+			isClient := t.source == "devices"
+			idCol, generationCol := "device_id", "generation"
+			if isClient {
+				idCol, generationCol = "id", "credential_generation"
+			}
+			i := slices.Index(t.oldColumns, generationCol)
+			if err := json.Unmarshal(cells[i], &reg.Generation); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(cells[slices.Index(t.oldColumns, "workspace_id")], &reg.Namespace); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(cells[slices.Index(t.oldColumns, idCol)], &reg.Device); err != nil {
+				return err
+			}
+			if isClient {
+				var hash string
+				if err := json.Unmarshal(cells[slices.Index(t.oldColumns, "public_key_hash")], &hash); err != nil {
+					return err
+				}
+				keys[reg] = hash
+				cells = slices.Delete(cells, i, i+1)
+			} else {
+				cells[i], _ = json.Marshal(keys[reg])
+			}
+		}
+		if t.source == "nodes" {
+			i := slices.Index(t.columns, "status")
+			var revision int64
+			var runtime string
+			if err := json.Unmarshal(cells[i], &revision); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(cells[i+1], &runtime); err != nil {
+				return err
+			}
+			status, err := mergeNodeStatus(runtime, revision)
+			if err != nil {
+				return fmt.Errorf("invalid runtime on row %d: %w", rows+1, err)
+			}
+			cells[i], _ = json.Marshal(status)
+			cells = slices.Delete(cells, i+1, i+2)
+		}
 		for i, cell := range cells {
 			if err := json.Unmarshal(cell, dest[i]); err != nil {
 				return fmt.Errorf("invalid row %d column %s", rows+1, t.columns[i])
@@ -185,6 +261,8 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 		if t.source == "views" {
 			kind := args[slices.Index(t.columns, "kind")]
 			switch kind {
+			case "device":
+				args[slices.Index(t.columns, "kind")] = "node"
 			case "issue":
 				args[slices.Index(t.columns, "kind")] = "item"
 			case "navigation":
@@ -268,7 +346,7 @@ func importRoutes(tx *gorm.DB, cells []json.RawMessage) error {
 		case "explore":
 			module, base = "explorer", "explorer"
 		case "devices":
-			module, base = "device", "node"
+			module, base = "node", "node"
 		}
 		if entry.Code == "" || entry.Code == entry.ID {
 			entry.Code = base

@@ -1,4 +1,4 @@
-package run
+package machine
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 
 // A container can see the host's firmware, including the very same
 // product_serial as every other container on that host. Check before probing.
-func runningInContainer() bool {
+func RunningInContainer() bool {
 	if os.Getenv("AGENTUSE_CONTAINER") == "1" || os.Getenv("KUBERNETES_SERVICE_HOST") != "" ||
 		os.Getenv("container") != "" || os.Getenv("CONTAINER_SANDBOX_MOUNT_POINT") != "" {
 		return true
@@ -22,13 +22,13 @@ func runningInContainer() bool {
 	if runtime.GOOS != "linux" {
 		return false
 	}
-	return linuxContainer(func(path string) bool {
+	return LinuxContainer(func(path string) bool {
 		_, err := os.Stat(path)
 		return err == nil
 	}, os.ReadFile)
 }
 
-func linuxContainer(exists func(string) bool, read func(string) ([]byte, error)) bool {
+func LinuxContainer(exists func(string) bool, read func(string) ([]byte, error)) bool {
 	for _, path := range []string{"/.dockerenv", "/run/.containerenv", "/run/systemd/container", "/var/run/secrets/kubernetes.io/serviceaccount"} {
 		if exists(path) {
 			return true
@@ -45,12 +45,12 @@ func linuxContainer(exists func(string) bool, read func(string) ([]byte, error))
 }
 
 // Do not elevate privileges or substitute a disk ID or OS installation ID.
-func machineSerial(ctx context.Context) (serial, reason string) {
+func MachineSerial(ctx context.Context) (serial, reason string) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	switch runtime.GOOS {
 	case "linux":
-		return linuxSerial(os.ReadFile)
+		return LinuxSerial(os.ReadFile)
 	case "darwin":
 		if data, err := exec.CommandContext(ctx, "/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output(); err == nil {
 			for _, line := range strings.Split(string(data), "\n") {
@@ -75,7 +75,7 @@ func machineSerial(ctx context.Context) (serial, reason string) {
 	return "", reason
 }
 
-func linuxSerial(read func(string) ([]byte, error)) (serial, reason string) {
+func LinuxSerial(read func(string) ([]byte, error)) (serial, reason string) {
 	reason = "DMI and device tree serial files unavailable"
 	for _, path := range []string{"/sys/class/dmi/id/product_serial", "/sys/firmware/devicetree/base/serial-number", "/proc/device-tree/serial-number"} {
 		b, err := read(path)
@@ -94,7 +94,7 @@ func linuxSerial(read func(string) ([]byte, error)) (serial, reason string) {
 
 // A deployment can supply the actual machine serial when firmware is
 // inaccessible to the unprivileged Client. Never override a usable reading.
-func deviceSerial(detected, configured string) string {
+func DeviceSerial(detected, configured string) string {
 	if detected != "" {
 		return detected
 	}

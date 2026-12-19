@@ -13,7 +13,7 @@ func (s *Server) handleDevicePorts(w http.ResponseWriter, r *http.Request) {
 	if !s.proxyActor(w, r) {
 		return
 	}
-	ports, err := s.service.ClientService.VisiblePorts(r.Context(), currentUser(r), r.PathValue("id"))
+	ports, err := s.service.IngressService.VisiblePorts(r.Context(), currentUser(r), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -39,7 +39,7 @@ func (s *Server) handleChangeDevicePort(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	id := r.PathValue("id")
-	port, err := s.service.ClientService.ChangePort(r.Context(), currentUser(r), id, r.PathValue("port_id"), req)
+	port, err := s.service.IngressService.ChangePort(r.Context(), currentUser(r), id, r.PathValue("port_id"), req)
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -74,7 +74,7 @@ func (s *Server) handleDevicePortHistory(w http.ResponseWriter, r *http.Request)
 	if !s.proxyActor(w, r) {
 		return
 	}
-	events, err := s.service.ClientService.PortHistory(r.Context(), currentUser(r), r.PathValue("id"))
+	events, err := s.service.IngressService.PortHistory(r.Context(), currentUser(r), r.PathValue("id"))
 	if err != nil {
 		s.serviceErr(w, err)
 		return
@@ -91,7 +91,7 @@ func (s *Server) handleRunPorts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, u, id := r.Context(), currentUser(r), r.PathValue("id")
-	ds := s.service.ClientService
+	ds := s.service.IngressService
 	if r.Method == http.MethodGet {
 		ports, err := ds.ListRunPorts(ctx, u, id)
 		if err != nil {

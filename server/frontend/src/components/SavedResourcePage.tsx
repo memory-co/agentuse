@@ -24,7 +24,7 @@ type DetailProps<T> = {
 export function SavedResourcePage<T extends { id: string; category?: string }>({
   list, detail, selected, href, name, renderName, columns, renderDetail, canCategorize, pane, error, empty, ...page
 }: PageProps & DetailProps<T> & {
-  list: UseQueryResult<T[]>;
+  list: Pick<UseQueryResult<T[]>, 'data' | 'isSuccess' | 'isPending' | 'isError' | 'error'>;
   href: (id?: string) => string; name: (row: T) => string; columns: Column<T>[];
   renderName?: (row: T, name: string) => ReactNode;
   error?: Error | null; empty?: ReactNode;

@@ -73,7 +73,7 @@ func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id
 		q = q.Model(&models.Page{}).Select("owner").Where("deleted_at IS NULL")
 	case Port:
 		// Device ownership is never delegated by a namespace admin or an agent.
-		if err := q.Model(&models.DevicePort{}).Select("device_id").Take(&r.DeviceID).Error; err != nil {
+		if err := q.Model(&models.PortPreview{}).Select("device_id").Take(&r.DeviceID).Error; err != nil {
 			return r, database.RecordError(err)
 		}
 		q = db.WithContext(ctx).Model(&models.Client{}).Select("user_id").Where("namespace=? AND id=?", workspace.ID(ctx), r.DeviceID)

@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-[节点服务](../nodeService/readme.md)管理计算资源、承载关系和节点绑定。客户端服务管理每个 namespace 中的 Client 登记、密钥认证、控制连接、心跳和执行框架上报。Server 通过 [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) 将一条登记关联到节点。协议里的 `deviceID` 对应这条登记的 ID。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
+[节点服务](../nodeService/readme.md)管理节点身份与生命周期。Client 服务验证连接并维护执行框架。节点的主键是 `(namespace, id)`，其中 `id` 为规范化 SN。协议的 `deviceID` 使用节点上的 `client_id`，将不同 namespace 的任务投递到各自的连接。
 
 ## 一个进程，多个 Profile
 
@@ -21,6 +21,7 @@
 │   └── agentuse-proxy
 ├── setting.yaml
 ├── profiles/
+│   ├── .node-sn             # 同一安装的多个 Profile 共用
 │   ├── work.yaml
 │   └── lab.yaml
 ├── harness/
@@ -45,7 +46,7 @@
 
 ### 从登记到一份完整的 Profile
 
-在目标 Server 的「节点 → Client 管理」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
+在目标 Server 的「节点」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
 
 ```yaml
 server: https://work.example.com
@@ -79,8 +80,7 @@ disable_device_ports: [lab]
 
 - **启动。** 省略 `profiles` 时连接所有已登记项，`profiles: [work]` 只连接 work，`profiles: []` 保留本地调试。Client 会校验目录中的全部 `*.yaml`，同一个规范化地址和 namespace 只能出现一次。只有地址、尚未完成登记的文件不会发起连接。
 - **查看与改名。** `agentuse profile list` 显示本机选择，`agentuse status --profile work` 检查凭据。`agentuse profile rename work office` 同步修改两个列表中的名称。执行目录的连接标识取决于 Server 地址和 namespace，改名保留原会话。手动更改文件或改名后重启 Client 生效。
-- **重连。** 每次连接都重新核验 Server 指纹并签名。Client 私钥没有固定过期时间。重置登记会使原密钥和原凭据代次下的授权失效。
-- **升级。** Server、Client 和代理需一起升级。将旧证书格式的 YAML 安全移出 `profiles/` 后，用有效的原注册命令重新登记。若已遗失命令，在管理页重置密钥。
+- **重连。** 每次重新核验 Server 指纹并签名。待注册密钥有效期 24 小时，成功注册后凭据持续有效，直到重置或删除。
 
 ## 1. 从登记到执行
 
@@ -109,42 +109,23 @@ spec:
     claude: private
 ```
 
-[权限服务](../permissionService/readme.md)以 `device_harnesses.id` 为授权键。`private` 对应空授权，`namespace` 对应一条 `NamespaceMembers` 的 `user` 授权。重连、升级适配器和暂时未检测到执行器都保留设置。重置登记或删除设备会清除对应授权。新登记的执行器默认为私有。
+[权限服务](../permissionService/readme.md)以 `node_harnesses.id` 为授权键。`private` 对应空授权，`namespace` 对应一条 `NamespaceMembers` 的 `user` 授权。重连、升级适配器和暂时未检测到执行器都保留设置。重置登记或删除设备会清除对应授权。新登记的执行器默认为私有。
 
 发布智能体、提交消息和派发排队任务时会检查智能体所有者的执行器权限。改回私有后，其他成员的智能体不能再提交新任务，尚未派发的任务等待重新公开。已派发的任务继续执行。登记人仍可通过[共享智能体](../agentService/readme.md)提供服务。
 
 `pending` 表示待注册，`online` 表示 Client 已连接，`offline` 表示已断开。设备离线时，已记录的 Run 保留真实状态。
 
-### 设备序列号（SN）如何确定
+### 注册时如何确定 SN
 
-同一台主机上运行两个 Client 容器时，即使它们都能读取同一个宿主机序列号，也要能独立登记、下发任务和重置凭据。**每个副本单独创建设备，独立保存凭据。** 同一 Server 内，`v2_clients.id` 的主键约束保证每条登记都有唯一的 `metadata.uid`。按设备关联数据时使用完整 UID。跨 Server 汇总时再带上 ServerID。
+[Client 注册代码](../../../client/internal/machine/enrollment.go)在发送注册证明前确定 SN。一个安装目录中的多份 Profile 共用 `profiles/.node-sn`，各自保留独立的密钥。
 
-| 层次 | 如何筛选 | 结果 |
-| --- | --- | --- |
-| 1. 判断 Client 运行环境 | 启用远程连接时，先检查 `AGENTUSE_CONTAINER=1` 和容器运行时标志 | 命中时走第 2 层，跳过第 3、4 层。其余走第 3 层 |
-| 2. 容器隔离 | 不读取宿主机固件，也不采用 `AGENTUSE_DEVICE_SN`。Client 心跳带 `containerized: true` | Server 忽略随包传来的 SN，取当前已认证的设备 UID，生成 `container:<完整 UID>` |
-| 3. 机器采集 | Linux 依次读 `/sys/class/dmi/id/product_serial`、`/sys/firmware/devicetree/base/serial-number`、`/proc/device-tree/serial-number`。macOS 从 ioreg 取 `IOPlatformSerialNumber`。Windows 查 `Win32_BIOS.SerialNumber` | 使用 Client 当前权限。每个候选先校验，取第一个有效值。物理机和虚拟机共用这套规则 |
-| 4. 机器补录 | 自动采集无有效值时，尝试 Client 服务环境变量 `AGENTUSE_DEVICE_SN`，只填真实机器序列号 | 仍无有效值就留空。主机名、IP、MAC、磁盘号和 `machine-id` 都可能重复或变化，不用它们补造 SN |
-| 5. 校验并保存 | Server 校验机器上报，保留 `container:` 前缀供 Server 专用。首次心跳可早于后台采集，后续心跳补报 | `v2_clients.sn` 保存最近的有效值，设备详情和[操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 按设备权限展示。空值、无效值不会清掉历史值。重置凭据时清空，重新连接后再获取 |
+1. **指定目标。** 已有节点先由所有者指定 `target_node_id` 或在节点详情绑定待注册项。注册时设置 `AGENTUSE_NODE_SN` 为该节点 ID。此变量优先于本地缓存，且不会覆盖缓存。受管 Docker、Podman 容器会自动获得此变量。
+2. **读取本机缓存。** 在目录锁下读取 `.node-sn`。损坏或与运行环境类型冲突时中止注册，避免静默创建别的节点。
+3. **识别容器。** [探测逻辑](../../../client/internal/machine/serial.go)检查环境、容器标记和 cgroup。可设置 `AGENTUSE_CONTAINER=1`。容器跳过宿主机固件和 `AGENTUSE_DEVICE_SN`，首次生成 `container-<uuid>`。需要保留身份时持久化 Profile 目录，多个独立容器不要共用这个目录。
+4. **探测机器。** Linux 依次读取 DMI 和设备树，macOS 使用 ioreg，Windows 使用 BIOS 序列号。过滤占位符和无效值后，依次尝试 `AGENTUSE_DEVICE_SN` 和本地 UUID。首次选定的 SN 写入缓存，重启后继续使用。
+5. **规范化。** [协议](../../../internal/protocol/node_sn.go)统一小写，将下划线转成短横线，并为普通机器加 `machine-` 前缀。例如 `ABC_123` 对应 `machine-abc-123`。规范化后冲突时会拒绝自动登记，需核实机器身份。
 
-[校验规则](../../../internal/protocol/device.go)去除首尾空白，设备树数据还会去掉末尾的 NUL。拒绝空串、超过 128 字节、非法 UTF-8、控制字符、全零或全 F 等无效值，以及 `Unknown`、`System Serial Number`、`To be filled by O.E.M.` 等占位符。校验能过滤坏值，无法保证厂商不会重复发号。两台克隆 VM 即使 SN 相同，也保留两条登记。`sn` 不设唯一约束，不能据此自动合并节点、绑定凭据或接管连接。[云资源发现](../nodeService/readme.md)按命名空间和云资源身份去重。
-
-#### 同一台宿主机上的容器
-
-[Client 环境检测](../../../client/internal/service/run/serial.go)识别 Docker 的 `/.dockerenv`、Podman 的 `/run/.containerenv`、systemd 容器标记、Kubernetes 服务环境变量或 ServiceAccount 挂载、常见 Linux cgroup 路径，以及 `container` 和 Windows 容器环境变量。精简镜像、关闭 ServiceAccount 挂载或隔离 cgroup 后，标志可能全部不可见。**建议在容器部署模板中显式设置 `AGENTUSE_CONTAINER=1`**，不需要向容器挂载宿主机 DMI 或授予特权。
-
-| 场景 | 登记 UID（示例简写） | Server 生成的 SN |
-| --- | --- | --- |
-| 宿主机上第一个容器 | `dev_a1` | `container:dev_a1` |
-| 同镜像启动第二个容器，独立登记 | `dev_b2` | `container:dev_b2` |
-| 第一个容器重建，恢复自己的凭据 | `dev_a1` | `container:dev_a1` |
-| 删除登记后新建，复用同一个容器名 | `dev_c3` | `container:dev_c3` |
-
-容器 SN 在同一 Server 的不同登记间唯一，生命周期跟随登记。一个 Client 接入多个 namespace 时，每条登记各有一个容器 SN。不要把已登记的凭据打进镜像，也不要让不同副本共用同一份 Client 状态目录。复制私钥会让两个进程以同一身份连接，Server 无法仅凭心跳把它们区分开。此时应重置泄露的凭据，并为每个副本重新分配独立凭据。
-
-#### 排查机器 SN 为空
-
-在 Linux 上用运行 Client 的账号执行 `test -r /sys/class/dmi/id/product_serial && echo readable || echo unavailable`，无需打印序列号。该文件可能仅 root 可读。检查启动日志中的 `device SN unavailable`，区分文件缺失、权限不足和厂商占位值。采集每个进程只执行一次，修正权限或配置后重启 Client，等待下一次心跳。启动诊断不记录序列号原文。
+心跳只刷新观测信息。改变主机名、重新联网或更换 Profile 名称都不会修改节点 ID。
 
 ### 主机名、网络与资源
 
@@ -167,9 +148,9 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 **Harness 是设备本机的执行接入**，例如 Codex、Claude 或 Pi。Client 检测并上报 `available`。内置框架随 Client 发版，设备只上报名称与可用性。自定义框架还会上报实际版本和 revision。派发需要连接在线、目标 Harness 已检测到且有权使用，能否接新任务还取决于 Client 上报的容量。设备详情显示检测结果。Server 设置展示工作区自定义框架目录和设备实际版本。管理员选用版本后，设备通过下次心跳响应接收选择，离线设备重连时同步。缺包时才建立下载连接。 [执行框架服务](../harnessService/readme.md)
 
-**重置和删除**都会撤销旧密钥并断开连接。重置保留设备 ID，替换公钥指纹并增加凭据代次，需要 Client 重新登记。删除移除设备及其 Harness 和能力记录，历史 Agent 版本仍指向旧设备。更换执行设备时需发布新的 Agent 版本。[智能体服务](../agentService/readme.md)
+重置会撤销原公钥，通过 `target_locked` 将新密钥的待注册记录锁定在原节点，禁止改绑。删除登记会解除 Client 绑定，节点仍保留。
 
-**端口。** 设备登记人可以在设备页配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
+**端口。** 登记人可以在节点详情配置[端口预览](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除所有托管预览入口，保留规格声明的端口。
 
 已受理的活动 Run 可在当前执行设备上开启私有临时端口，要求会话所有者与设备登记人一致。父会话协调者能查看、关闭自己创建的直接子会话所开的端口。Server 同时记录实际操作的 Run 和端口所属的父子会话。详见[端口生命周期](../agentuse-proxy/readme.md)。
 
@@ -177,11 +158,11 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 **Client 如何验证 Server。** [配置服务](../settingService/readme.md)在 `v2_settings` 的 `server.security` 保存 Server CA、通道身份和签名密钥。Client 在[握手](../../../internal/securews/channel.go)中核对固定指纹，验证通道证书和 Server 签名。Server 仍会续签自己的通道证书，沿用原 CA 时指纹不变。
 
-**Server 如何验证 Client。** Client 用 Ed25519 私钥对本次挑战签名。签名绑定双方随机数、连接 ID、Server 身份、协议和加密策略。启用内层 TLS 1.3 时还绑定该 TLS 会话。注册与常规认证使用不同的签名用途。Server [验证签名并核对登记](../../../server/internal/service/client/authentication.go)，从 `v2_clients` 读取 namespace、所有者和凭据代次。未登记或已重置的密钥不能通过认证。
+**首次注册。** 添加 Client 只生成一条待注册记录。Server 只在创建或重置时返回私钥正文。Client 在受信通道中签名，证明绑定本次连接、主机名、SN、容器标志和指定的 namespace。仅知道 Server 地址和 SN 无法注册。
 
-**连接撤销。** 控制连接、框架下载和代理都复核当前登记的公钥指纹与代次。重置会替换指纹并增加代次，删除会移除登记。Client 无需申请证书，也没有证书续签任务。
+**事务。** Server 按指纹锁定待注册记录，校验有效期、namespace 和绑定目标。在同一事务内新建节点及自身路径，或绑定已授权的既有节点，然后删除待注册记录。失败回滚。响应丢失时，同一密钥和 SN 可重新签名取回登记结果。过期后须重置密钥。
 
-导入 v1 数据时保留公钥指纹和凭据代次。请沿用原 Server 安全材料。见[迁移说明](../../server/database.md#结构版本)。
+**撤销。** 后续认证依据节点上的 `client_public_key_hash`。重置或删除使旧连接、旧任务票据和绑定旧公钥的语音通话失效。
 
 ## 4. 数据库表
 
@@ -189,11 +170,12 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`v2_clients`](../../../server/internal/database/models/clients.go) | `id`，关联 `namespace`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
-| [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
-| [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
-| [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
-| [`v2_device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
+| [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | `client_public_key_hash` | 待注册凭据和目标，有效期 24 小时 |
+| [`v2_nodes`](../../../server/internal/database/models/nodes.go) | `(namespace, id)` | 节点与已验证的 Client 绑定 |
+| `v2_client_inventory`（只读视图） | `client_id` | 合并待注册和已登记列表，不复制节点数据 |
+| [`v2_node_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
+
+每次连接时，Client 重新上报完整能力列表，替换 `v2_nodes.capabilities`。上报空列表、重置密钥或解除绑定都会清空快照，心跳保留快照。调度时检查目标宿主是否支持 `node-docker` 或 `node-podman`。各执行框架的能力和模型列表仍保存在 `v2_node_harnesses`。端口、入口和操作记录见[节点存储](../nodeService/readme.md)。
 
 ## 5. 接口
 

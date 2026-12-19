@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"github.com/memory-co/agentuse/client/internal/machine"
 	"io"
 	"net"
 	"net/http"
@@ -17,7 +18,6 @@ import (
 
 type deviceNetwork struct {
 	once          sync.Once
-	sn            string
 	containerized bool
 	hostname      string
 	localIP       []string
@@ -35,20 +35,7 @@ func (s *Service) startDeviceNetwork(client *http.Client) {
 			s.network.hostname = name
 		}
 		s.network.localIP = localAddresses()
-		s.network.containerized = runningInContainer()
-		s.localWG.Go(func() {
-			if s.network.containerized {
-				return // The Server assigns a serial per authenticated registration.
-			}
-			detected, reason := machineSerial(s.localCtx)
-			sn := deviceSerial(detected, os.Getenv("AGENTUSE_DEVICE_SN"))
-			if sn == "" && s.log != nil {
-				s.log.Printf("device SN unavailable: %s; check Client permissions or set AGENTUSE_DEVICE_SN to the machine serial", reason)
-			}
-			s.localMu.Lock()
-			s.network.sn = sn
-			s.localMu.Unlock()
-		})
+		s.network.containerized = machine.RunningInContainer()
 		lookup := func(dst *string, family func(netip.Addr) bool, urls ...string) {
 			s.localWG.Go(func() {
 				ip := firstPublicIP(s.localCtx, client, family, urls...)

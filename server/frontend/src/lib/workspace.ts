@@ -6,7 +6,7 @@ export const defaultWorkspace = 'default';
 export const defaultItemCode = 'issue';
 export const defaultItemName = '问题';
 const lastWorkspaceKey = 'agentuse.workspace';
-const businessResource = /^\/api\/(nodes|cloudprofiles|agents|assets|pages|browser|conversations|devices|deviceports|explore|harnesses|items|metrics|models|users|views)(?=[/?]|$)/;
+const businessResource = /^\/api\/(nodes|providers|agents|assets|pages|browser|conversations|devices|deviceports|explore|harnesses|items|metrics|models|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?=\/|$)/;
 const workspacePage = /^(?:explorer?|conversations|items|agents|node|models|assets|pages|more|settings|users|harnesses|upgrades)(?:\/|$)/;
 const helpSections = ['explorer', 'items', 'agents', 'node', 'models', 'assets', 'harnesses'] as const;
@@ -23,7 +23,7 @@ function workspaceByID(id: string) {
 
 export type Route = components['schemas']['Route'];
 export const moduleMenus = {
-  explorer: 'explore', item: 'items', agent: 'agents', device: 'node',
+  explorer: 'explore', item: 'items', agent: 'agents', node: 'node',
   model: 'models', asset: 'assets', page: 'pages',
 } as const;
 
@@ -53,7 +53,6 @@ export function currentRoute() {
   const id = currentWorkspaceID();
   const route = resolveRoute(id, segment);
   if (!route || route.category) return route;
-  if (route.module === 'device' && location.pathname.split('/')[3] !== 'clients') return route;
   const key = new URLSearchParams(location.search).get('category');
   return key && workspaceByID(id)?.routes?.find(r => r.module === route.module && r.category === key) || route;
 }
@@ -63,10 +62,8 @@ export function activeCategory(kind: string) {
   return route?.module === kind ? route.category : undefined;
 }
 
-// The node menu hosts the registration list under /clients. Only that list
-// uses device categories, independently of the nodes' own saved views.
 function listBase(kind: string) {
-  return kind === 'node' ? '/node' : kind === 'device' ? '/node/clients' : '/' + kind + 's';
+  return kind === 'node' || kind === 'device' ? '/node' : '/' + kind + 's';
 }
 
 export function categoryHref(kind: string, category: string) {
@@ -125,9 +122,6 @@ export function workspaceRoute(path: string) {
   const segment = route.split(/[/?]/, 1)[0];
   const match = segment && resolveRoute(id, segment);
   if (!match) return route;
-  if (match.module === 'device' && match.category && !route.startsWith(segment + '/help')) {
-    return 'node/clients' + route.slice(segment.length);
-  }
   const head = match.module === 'explorer' ? 'explorer' : moduleMenus[match.module];
   return head + route.slice(segment.length);
 }
@@ -154,7 +148,6 @@ function scopedHref(route: string) {
   const head = route.split(/[/?]/)[1];
   if (!current?.category || moduleMenus[current.module] !== head) return workspaceHref(route);
   const base = listBase(current.module);
-  if (current.module === 'device' && route.split('?')[0] !== base) return workspaceHref(route);
   if (current.path) return '/' + currentWorkspaceID() + '/' + current.path + route.slice(base.length);
   return workspaceHref(route) + (route.includes('?') ? '&' : '?') + 'category=' + current.category;
 }

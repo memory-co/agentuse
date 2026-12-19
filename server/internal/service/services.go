@@ -25,12 +25,14 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/file"
 	"github.com/memory-co/agentuse/server/internal/service/harness"
 	"github.com/memory-co/agentuse/server/internal/service/inbox"
+	"github.com/memory-co/agentuse/server/internal/service/ingress"
 	"github.com/memory-co/agentuse/server/internal/service/item"
 	"github.com/memory-co/agentuse/server/internal/service/metric"
 	"github.com/memory-co/agentuse/server/internal/service/node"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/page"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/provider"
 	"github.com/memory-co/agentuse/server/internal/service/router"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 	"github.com/memory-co/agentuse/server/internal/service/upgrade"
@@ -41,7 +43,9 @@ import (
 
 type Service struct {
 	RouterService       *router.Service
+	ProviderService     *provider.Service
 	NodeService         *node.Service
+	IngressService      *ingress.Service
 	OperationService    *operation.Service
 	ExportService       *export.Service
 	PermissionService   *permission.Service
@@ -101,7 +105,8 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
-	s.NodeService = &node.Service{DB: db, Clients: s.ClientService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
+	s.ProviderService = &provider.Service{DB: db, Operations: s.OperationService, Now: now}
+	s.NodeService = &node.Service{DB: db, Providers: s.ProviderService, Clients: s.ClientService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.ItemLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
@@ -111,7 +116,9 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ExportService = export.New(s.Database, s.RunService, now)
 	s.UpgradeService = upgrade.New(s.DB, upgrade.Config{Now: now, Changes: s.BrowserChanges})
 	s.ClientService.ConversationService = s.ConversationService
-	s.ClientService.Runs = s.RunService
+	s.IngressService = &ingress.Service{DB: s.DB, Permissions: s.PermissionService, Now: now, Operations: s.OperationService, Nodes: s.NodeService, PublishChange: s.ClientService.PublishChange}
+	s.ClientService.Ingress = s.IngressService
+	s.ClientService.Nodes = s.NodeService
 	s.AgentService.ClientService, s.AgentService.ConversationService = s.ClientService, s.ConversationService
 	s.ConversationService.RunService = s.RunService
 	s.ConversationService.UserService = s.UserService
@@ -188,7 +195,7 @@ func (s *Service) Run(ctx context.Context) {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
-			if err := s.ClientService.ExpirePorts(ctx); err != nil && ctx.Err() == nil {
+			if err := s.IngressService.ExpirePorts(ctx); err != nil && ctx.Err() == nil {
 				s.Log.Printf("expire device ports: %v", err)
 			}
 			select {

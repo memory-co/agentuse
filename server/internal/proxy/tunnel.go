@@ -117,7 +117,7 @@ func (s *Server) publishTunnel(ctx context.Context, peer clientservice.Peer, key
 	var access map[string][]agentuse.AccessGrant
 	if key.managed {
 		var err error
-		ports, access, err = s.service.ClientService.ProxyPorts(workspace.WithID(ctx, key.workspace), key.id)
+		ports, access, err = s.service.IngressService.ProxyPorts(workspace.WithID(ctx, key.workspace), key.id)
 		if err != nil {
 			return nil, err
 		}

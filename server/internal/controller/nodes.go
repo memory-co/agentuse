@@ -53,9 +53,10 @@ func (s *Server) nodeRows(r *http.Request, d kube.Resource, name string) ([]kube
 		if err := json.Unmarshal(raw, &spec); err != nil {
 			return nil, err
 		}
+		spec["category"] = n.Category
 		managed := n.Owner == u.ID || u.IsAdmin()
 		if !managed {
-			for _, k := range []string{"containers", "initContainers", "cloudProfileRef", "volumes"} {
+			for _, k := range []string{"containers", "initContainers", "providerRef", "volumes"} {
 				delete(spec, k)
 			}
 		}
@@ -63,7 +64,7 @@ func (s *Server) nodeRows(r *http.Request, d kube.Resource, name string) ([]kube
 		obj := kube.New(d, n.Namespace, n.ID, n.CreatedAt, spec, status, n.Type, n.Provider, status["phase"])
 		obj.Meta.Name = n.Name
 		obj.Managed = managed
-		if n.ParentNodeID != nil && n.DeletionPolicy == "cascade" {
+		if n.ParentNodeID != nil && spec["deletionPolicy"] == "cascade" {
 			obj.Meta.OwnerReferences = []kube.Map{{"apiVersion": kube.Version, "kind": "Node", "name": spec["parentRef"], "uid": *n.ParentNodeID, "controller": false, "blockOwnerDeletion": true}}
 		}
 		result = append(result, obj)
@@ -149,6 +150,10 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request, name, action
 	}
 	parts := strings.Split(action, "/")
 	switch {
+	case r.Method == "PUT" && action == "category":
+		r.SetPathValue("id", n.ID)
+		s.handleSetCategory("node", "id")(w, r)
+		return
 	case r.Method == "POST" && action == "connections":
 		var req struct {
 			DeviceID string `json:"deviceID"`
@@ -194,34 +199,6 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request, name, action
 		return
 	}
 	w.WriteHeader(204)
-}
-
-func (s *Server) nodeProfiles(w http.ResponseWriter, r *http.Request, name, action string) {
-	svc := s.service.NodeService
-	ctx, u := r.Context(), currentUser(r)
-	if r.Method == "POST" && name != "" && action == "sync" {
-		count, err := svc.Sync(ctx, u, name)
-		if err != nil {
-			resourceError(w, err)
-			return
-		}
-		writeJSON(w, 200, kube.Map{"count": count})
-		return
-	}
-	if r.Method != "GET" || name != "" || action != "" {
-		kube.Error(w, 405, "unsupported profile request")
-		return
-	}
-	list, err := svc.Profiles(ctx, u)
-	if err != nil {
-		resourceError(w, err)
-		return
-	}
-	result := []kube.Map{}
-	for _, p := range list {
-		result = append(result, kube.Map{"name": p.Name, "provider": p.Provider, "region": p.Region})
-	}
-	writeJSON(w, 200, result)
 }
 
 // Run credentials never receive general node, access or device administration.

@@ -20,9 +20,12 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/provider"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 type Clients interface {
+	SetPendingCategory(tx *gorm.DB, namespace, nodeID, category string) error
 	LinkNode(context.Context, *gorm.DB, string, string, string, bool) error
 	UnlinkNode(context.Context, *gorm.DB, string) error
 }
@@ -32,6 +35,7 @@ type Driver interface {
 }
 
 type Service struct {
+	Providers   *provider.Service
 	DB          *database.DB
 	Permissions *permission.Service
 	Operations  *operation.Service
@@ -62,6 +66,31 @@ func (s *Service) Get(ctx context.Context, u sdk.User, name string) (models.Node
 	return s.get(ctx, s.DB.Connection(), u, name)
 }
 
+func (s *Service) SetCategory(ctx context.Context, u sdk.User, id, category string) error {
+	return s.DB.Tx(ctx, func(tx *gorm.DB) error {
+		return s.SetCategoryTx(ctx, tx, u, id, category)
+	})
+}
+
+// SetCategoryTx also handles assignments made through a Client registration.
+func (s *Service) SetCategoryTx(ctx context.Context, tx *gorm.DB, u sdk.User, id, category string) error {
+	ns := workspace.ID(ctx)
+	if err := router.ValidateCategory(tx, ns, "node", category); err != nil {
+		return err
+	}
+	var n models.Node
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("owner").Where("namespace=? AND id=?", ns, id).Take(&n).Error; err != nil {
+		return database.RecordError(err)
+	}
+	if !resource(n).Manage(u) {
+		return permission.ErrForbidden
+	}
+	if err := tx.Model(&models.Node{}).Where("namespace=? AND id=?", ns, id).UpdateColumn("category", category).Error; err != nil {
+		return err
+	}
+	return s.Clients.SetPendingCategory(tx, ns, id, category)
+}
+
 type Filter struct {
 	Groups                              sdk.NodeFilterGroups
 	Name, Parent, Ancestor, AncestorsOf string
@@ -75,12 +104,32 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 	if !f.Groups.Valid() {
 		return nil, errors.New("invalid node filters")
 	}
-	q := s.visible(ctx, s.DB.Connection(), u)
+	q := s.visible(ctx, s.DB.Connection(), u).Scopes(router.Filter(ctx, "node", "v2_nodes"))
 	if len(f.Groups) > 0 {
 		var groups []clause.Expression
 		for _, group := range f.Groups {
 			var conditions []clause.Expression
 			for _, c := range group {
+				switch c.Field {
+				case "user_id":
+					conditions = append(conditions, clause.Eq{Column: "v2_nodes.owner", Value: c.Value})
+					continue
+				case "status", "access":
+					// Client grants can be narrower than node visibility.
+					db := s.DB.Connection().WithContext(ctx)
+					clients := db.Model(&models.Client{}).Select("node_id").
+						Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Viewer))
+					if c.Field == "access" {
+						clients = clients.Where(permission.AccessFilter(db, permission.Device, "v2_client_inventory", c.Value))
+					} else {
+						clients = clients.Where("status=?", c.Value)
+					}
+					conditions = append(conditions, clause.Expr{SQL: "v2_nodes.id IN (?)", Vars: []any{clients}})
+					continue
+				case "management":
+					conditions = append(conditions, clause.Eq{Column: "controllable", Value: c.Value == "managed"})
+					continue
+				}
 				conditions = append(conditions, clause.Eq{Column: clause.Column{Table: "v2_nodes", Name: c.Field}, Value: c.Value})
 			}
 			groups = append(groups, clause.And(conditions...))
@@ -107,9 +156,9 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 			return nil, err
 		}
 		if f.AncestorsOf != "" {
-			q = q.Joins("JOIN v2_node_closure c ON c.ancestor_id=v2_nodes.id").Where("c.descendant_id=? AND c.depth>0", p.ID).Order("c.depth DESC")
+			q = q.Joins("JOIN v2_node_closure c ON c.namespace=v2_nodes.namespace AND c.ancestor_id=v2_nodes.id").Where("c.descendant_id=? AND c.depth>0", p.ID).Order("c.depth DESC")
 		} else {
-			q = q.Joins("JOIN v2_node_closure c ON c.descendant_id=v2_nodes.id").Where("c.ancestor_id=? AND c.depth>0", p.ID).Order("c.depth")
+			q = q.Joins("JOIN v2_node_closure c ON c.namespace=v2_nodes.namespace AND c.descendant_id=v2_nodes.id").Where("c.ancestor_id=? AND c.depth>0", p.ID).Order("c.depth")
 			if f.Depth > 0 {
 				q = q.Where("c.depth=?", f.Depth)
 			}
@@ -136,33 +185,15 @@ func Spec(n models.Node) (sp rt.Spec) {
 	if n.Spec != nil {
 		_ = json.Unmarshal([]byte(*n.Spec), &sp)
 	}
-	if n.CloudProfileRef != nil {
-		sp.CloudProfileRef = *n.CloudProfileRef
+	sp.Type, sp.Provider = n.Type, n.Provider
+	sp.Management = "observed"
+	if n.Controllable {
+		sp.Management = "managed"
 	}
-	sp.Type, sp.Provider, sp.Management, sp.DeletionPolicy = n.Type, n.Provider, n.Management, n.DeletionPolicy
-	sp.DesiredState, sp.TTLMinutes = n.DesiredState, n.TTLMinutes
+	if sp.DeletionPolicy == "" {
+		sp.DeletionPolicy = "restrict"
+	}
 	return
-}
-
-func ports(sp rt.Spec, prior models.NodePorts) models.NodePorts {
-	out := models.NodePorts{}
-	appendPorts := func(member string, list []rt.Port) {
-		for _, p := range list {
-			port := models.NodePort{ID: identity.NewID("port_"), Name: p.Name, Protocol: p.Protocol, ContainerPort: p.Port, ContainerName: member}
-			for _, old := range prior {
-				if old.Name == p.Name && old.Protocol == p.Protocol && old.ContainerPort == p.Port && old.ContainerName == member {
-					port.ID = old.ID
-					break
-				}
-			}
-			out = append(out, port)
-		}
-	}
-	appendPorts("", sp.Ports)
-	for _, c := range sp.Members() {
-		appendPorts(c.Name, c.Ports)
-	}
-	return out
 }
 
 // Placement is immutable once created. Moving a workload requires a new UID.
@@ -170,17 +201,17 @@ func insert(tx *gorm.DB, n *models.Node) error {
 	if err := tx.Create(n).Error; err != nil {
 		return err
 	}
-	paths := []models.NodeClosure{{AncestorID: n.ID, DescendantID: n.ID}}
+	paths := []models.NodeClosure{{Namespace: n.Namespace, AncestorID: n.ID, DescendantID: n.ID}}
 	if n.ParentNodeID != nil {
 		var parents []models.NodeClosure
-		if err := tx.Where("descendant_id=?", *n.ParentNodeID).Find(&parents).Error; err != nil {
+		if err := tx.Where("namespace=? AND descendant_id=?", n.Namespace, *n.ParentNodeID).Find(&parents).Error; err != nil {
 			return err
 		}
 		if len(parents) == 0 {
 			return errors.New("incomplete parent path")
 		}
 		for _, p := range parents {
-			paths = append(paths, models.NodeClosure{AncestorID: p.AncestorID, DescendantID: n.ID, Depth: p.Depth + 1})
+			paths = append(paths, models.NodeClosure{Namespace: n.Namespace, AncestorID: p.AncestorID, DescendantID: n.ID, Depth: p.Depth + 1})
 		}
 	}
 	return tx.CreateInBatches(paths, 100).Error
@@ -196,8 +227,23 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 	ns := workspace.ID(ctx)
 	defer s.signal()
 	return s.DB.Tx(ctx, func(tx *gorm.DB) error {
-		n := models.Node{ID: identity.NewID("node_"), Name: meta.Name, Namespace: ns, Owner: u.ID, CreatedBy: u.ID, Generation: 1, Phase: "Unknown", CreatedAt: s.Now().Unix()}
+		prefix := sp.Type
+		if sp.Provider == "docker" || sp.Provider == "podman" {
+			prefix = sp.Provider
+		}
+		sn := identity.NewID(prefix + "-")
+		n := models.Node{ID: sn, Name: meta.Name, Namespace: ns, Owner: u.ID, CreatedBy: "human", Status: models.NodeStatus{Generation: 1}, Phase: "Unknown", CreatedAt: s.Now().Unix()}
+		if access.Credential(ctx) != "" {
+			n.CreatedBy = "ai"
+		}
 		action := "create"
+		rebind := false
+		if id == "" {
+			n.Category = router.Category(ctx, "node")
+			if err := router.ValidateCategory(tx, ns, "node", n.Category); err != nil {
+				return err
+			}
+		}
 		if id != "" {
 			var err error
 			n, err = s.get(ctx, tx, u, meta.Name)
@@ -208,7 +254,10 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 				return permission.ErrForbidden
 			}
 			old := Spec(n)
-			if old.Provider != sp.Provider || old.Type != sp.Type || old.ParentRef != sp.ParentRef || old.Management != sp.Management || old.CloudProfileRef != sp.CloudProfileRef {
+			// A pre-provider cloud workload has a pinned external identity but no grant.
+			// Only an administrator can explicitly reconnect that exact target.
+			rebind = n.Controllable && n.ProviderID == nil && n.ParentNodeID == nil && sp.ProviderRef != "" && len(n.Status.CloudIdentity) == 5
+			if old.Provider != sp.Provider || old.Type != sp.Type || old.ParentRef != sp.ParentRef || old.Management != sp.Management || !rebind && (old.ProviderRef != sp.ProviderRef || old.Region != sp.Region) {
 				return errors.New("placement and management are immutable")
 			}
 			if *data(old) == *data(sp) {
@@ -222,7 +271,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			if err := s.free(ctx, tx, n); err != nil {
 				return err
 			}
-			n.Generation++
+			n.Status.Generation++
 			action = "update"
 		}
 		if sp.ParentRef != "" {
@@ -235,10 +284,31 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			}
 			n.ParentNodeID = &parent.ID
 		}
-		n.Management, n.Type, n.Provider, n.DeletionPolicy = sp.Management, sp.Type, sp.Provider, sp.DeletionPolicy
-		n.DesiredState, n.TTLMinutes, n.Spec, n.Ports = sp.DesiredState, sp.TTLMinutes, data(sp), ports(sp, n.Ports)
-		if sp.CloudProfileRef != "" {
-			n.CloudProfileRef = &sp.CloudProfileRef
+		n.Controllable, n.Type, n.Provider = sp.Management == "managed", sp.Type, sp.Provider
+		if err := s.syncPorts(tx, n, sp); err != nil {
+			return err
+		}
+		sp.Management = ""
+		n.Spec = data(sp)
+		if sp.ProviderRef != "" {
+			if id == "" && !n.Controllable {
+				return errors.New("use provider import to enroll an observed cloud node")
+			}
+			if n.Controllable {
+				if !u.IsAdmin() {
+					return permission.ErrForbidden
+				}
+				p, err := provider.Resolve(tx, ns, sp.ProviderRef, sp.Region, true)
+				if err != nil {
+					return err
+				}
+				if p.Spec.Type != sp.Provider || id != "" && !rebind && (n.ProviderID == nil || *n.ProviderID != p.ID) {
+					return database.ErrResourceConflict
+				}
+				n.ProviderID = &p.ID
+			}
+		} else if sp.Region != "" {
+			return errors.New("region requires a provider reference")
 		}
 		if err := meta.Save(tx, ns, permission.Node, n.ID); err != nil {
 			return err
@@ -254,7 +324,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 		if id == "" {
 			return insert(tx, &n)
 		}
-		return tx.Save(&n).Error
+		return saveLifecycle(tx, &n)
 	})
 }
 
@@ -269,11 +339,11 @@ func (s *Service) Link(ctx context.Context, u sdk.User, name, deviceID string, a
 		}
 		if !attach {
 			var children []models.Node
-			if err := tx.Select("runtime").Where("namespace=? AND parent_node_id=? AND management='managed'", n.Namespace, n.ID).Find(&children).Error; err != nil {
+			if err := tx.Select("status").Where("namespace=? AND parent_node_id=? AND controllable=true", n.Namespace, n.ID).Find(&children).Error; err != nil {
 				return err
 			}
 			for _, child := range children {
-				if state(child).DeviceID == deviceID {
+				if child.Status.DeviceID == deviceID {
 					return errors.New("remove managed children before disconnecting their device")
 				}
 			}

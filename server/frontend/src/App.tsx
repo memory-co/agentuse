@@ -26,7 +26,6 @@ import { Agents } from '@/pages/Agents';
 import { Pages } from '@/pages/Pages';
 import { Assets } from '@/pages/Assets';
 import { ConversationView } from '@/pages/Conversations';
-import { Clients } from '@/pages/Clients';
 import { Nodes } from '@/pages/Nodes';
 import { MyDecisions } from '@/pages/MyDecisions';
 import { Explore } from '@/pages/Explore';
@@ -144,9 +143,7 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
       initialView={params.get('view') === 'conversation' ? 'conversation' : 'item'} update={params.get('update') ?? undefined} />; break;
     case 'agents': content = <Agents key={viewKey} viewKey={viewKey} me={me} id={params.get('agent_id') ?? ''} />; break;
     case 'node':
-      content = tail === 'clients'
-        ? <Clients viewKey={viewKey} me={me} id={params.get('device_id') ?? ''} />
-        : <Nodes key={viewKey} viewKey={viewKey} user={me.id} selected={params.get('node_name') ?? ''} />;
+      content = <Nodes viewKey={viewKey} me={me} selected={params.get('node_name') ?? ''} clientID={params.get('device_id') ?? ''} />;
       break;
     case 'models': content = <Models />; break;
     case 'pages': content = <Pages key={viewKey} viewKey={viewKey} name={tail} me={me} />; break;

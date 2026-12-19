@@ -3,6 +3,7 @@ package test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -48,7 +49,7 @@ func TestDeviceSetup(t *testing.T) {
 
 	// 没起名字：用主机名;主机名也没有就用 id
 	reg, err := enrollDevice(t, s, d.SetupToken, "")
-	if err != nil || reg.Name != d.ID || reg.Status != agentuse.DeviceOffline {
+	if err != nil || reg.Name != reg.SN || reg.Status != agentuse.DeviceOffline {
 		t.Fatalf("register: %v %+v", err, reg)
 	}
 	if _, err := enrollDevice(t, s, d.SetupToken, "h"); err != nil {
@@ -78,7 +79,7 @@ func TestDeviceSetup(t *testing.T) {
 	if _, err := s.ClientService.DeviceConnected(ctx, got, nil); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("old heartbeat could reactivate a reset registration: %v", err)
 	}
-	if again, err := enrollDevice(t, s, reset.SetupToken, "other-host"); err != nil || again.Name != d.ID || again.Hostname != "other-host" {
+	if again, err := enrollDevice(t, s, reset.SetupToken, "other-host", reg.SN); err != nil || again.Name != reg.SN || again.Hostname != "other-host" {
 		t.Fatalf("re-register keeps name: %v %+v", err, again)
 	}
 	credentials, err = securews.ImportDeviceKey(reset.SetupToken)
@@ -90,8 +91,11 @@ func TestDeviceSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, next, err := s.ClientService.Authenticate(ctx, policy, proof)
-	if err != nil || next.Generation != peer.Generation+1 {
-		t.Fatal("new registration generation", err)
+	if err != nil || next.PublicKeyHash == "" || next.PublicKeyHash == peer.PublicKeyHash {
+		t.Fatal("expected a new public key", err)
+	}
+	if err := s.ClientService.CheckPeer(ctx, peer); err == nil {
+		t.Fatal("old peer valid after re-enrollment")
 	}
 	if err := s.ClientService.DeleteDevice(ctx, alice, d.ID); err != nil {
 		t.Fatal(err)
@@ -282,5 +286,46 @@ func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {
 	version, err := s.AgentService.GetAgentVersion(ctx, u, a.ID, a.CurrentVersionID)
 	if err != nil || version.Manager.DeviceID != d.ID {
 		t.Fatal("historical device binding was changed", version, err)
+	}
+}
+
+func TestNodeCapabilitySnapshot(t *testing.T) {
+	s := newService(t)
+	ctx := t.Context()
+	u, _, _, _ := s.UserService.CreateUser(ctx, "", "owner", "owner@example.test", agentuse.RoleUser)
+	d := registered(t, s, u, "snapshot")
+	check := func(want ...string) {
+		t.Helper()
+		got, err := s.ClientService.GetDevice(ctx, u, d.ID)
+		if err != nil || !slices.Equal(got.Capabilities, want) {
+			t.Fatal(got.Capabilities, err)
+		}
+	}
+	report := func(names ...string) {
+		t.Helper()
+		if _, err := s.ClientService.DeviceConnected(ctx, d, nil, names); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("node-docker", "client-upgrade", "node-docker")
+	if err := s.ClientService.UpdateNetwork(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	check("client-upgrade", "node-docker")
+	report("node-podman")
+	check("node-podman")
+	report()
+	check()
+	report("node-docker")
+	var n models.Node
+	if err := s.DB.Take(&n, "client_id=?", d.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClientService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	var cleared models.Node
+	if err := s.DB.Take(&cleared, "namespace=? AND id=?", n.Namespace, n.ID).Error; err != nil || cleared.Capabilities != "[]" {
+		t.Fatal(cleared.Capabilities, err)
 	}
 }

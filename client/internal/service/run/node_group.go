@@ -138,6 +138,7 @@ func (g group) start(ctx context.Context) (rt.Report, error) {
 		if c.WorkingDir != "" {
 			args = append(args, "--workdir", c.WorkingDir)
 		}
+		args = append(args, "--env", "AGENTUSE_NODE_SN="+g.cmd.NodeID, "--label", "agentuse.sn="+g.cmd.NodeID)
 		for _, e := range c.Env {
 			args = append(args, "--env", e.Name+"="+e.Value)
 		}

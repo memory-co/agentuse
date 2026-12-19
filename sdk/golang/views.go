@@ -131,7 +131,7 @@ type NodeViewConfig struct {
 }
 
 type NodeFilterCondition struct {
-	Field string `json:"field" enum:"type,management,provider"`
+	Field string `json:"field" enum:"type,management,provider,status,user_id,access"`
 	Value string `json:"value"`
 }
 
@@ -150,6 +150,10 @@ func (groups NodeFilterGroups) Valid() bool {
 				}
 			case "management":
 				if c.Value != "observed" && c.Value != "managed" {
+					return false
+				}
+			case "status", "user_id", "access":
+				if !(DeviceFilterGroups{{{Field: c.Field, Value: c.Value}}}).Valid() {
 					return false
 				}
 			case "provider":

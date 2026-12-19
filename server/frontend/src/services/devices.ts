@@ -9,7 +9,10 @@ import type { Device } from '@/lib/types';
 
 const listKey = ['devices'] as const;
 export const deviceChangeQuery = { queryKey: listKey };
-const refresh = (queryClient: QueryClient) => queryClient.invalidateQueries(deviceChangeQuery);
+const refresh = (queryClient: QueryClient) => Promise.all([
+  queryClient.invalidateQueries(deviceChangeQuery),
+  queryClient.invalidateQueries({ queryKey: ['nodes'] }),
+]);
 
 export const canUpgradeDevice = (device: Device) => device.status === 'online' && device.capabilities.includes('client-upgrade-v1');
 export const isDeviceUpgrading = (device: Device) => device.client_upgrade?.status === 'downloading' || device.client_upgrade?.status === 'restarting';
@@ -82,8 +85,8 @@ async function publishDeviceSetup(queryClient: QueryClient, device: DeviceDTO, r
 export function useCreateDevice(receiveCommand: ReceiveSetupCommand) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, access }: { name: string; access: Grant[] }) => {
-      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), access, category: activeCategory('device') } }));
+    mutationFn: async ({ name, access, targetNodeID }: { name: string; access: Grant[]; targetNodeID?: string }) => {
+      const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), access, target_node_id: targetNodeID, category: activeCategory('node') } }));
       await publishDeviceSetup(queryClient, device, receiveCommand);
     },
     onSuccess: () => { void refresh(queryClient); },

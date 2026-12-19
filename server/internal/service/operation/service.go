@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -45,6 +46,14 @@ var (
 // Begin accepts an authenticated user or an execution credential. Invalid
 // execution credentials must never fall back to the human user's identity.
 func (s *Service) Begin(ctx context.Context, tx *gorm.DB, user sdk.User, in Input) (models.Operation, error) {
+	op, err := s.actor(ctx, tx, user)
+	if err != nil {
+		return models.Operation{}, err
+	}
+	return s.begin(ctx, tx, op, in)
+}
+
+func (s *Service) actor(ctx context.Context, tx *gorm.DB, user sdk.User) (models.Operation, error) {
 	if user.ID == "" {
 		return models.Operation{}, access.ErrAccess
 	}
@@ -71,7 +80,8 @@ func (s *Service) Begin(ctx context.Context, tx *gorm.DB, user sdk.User, in Inpu
 			op.ExecutorConversationID = c.ID
 		}
 	}
-	return s.begin(ctx, tx, op, in)
+	return op, nil
+
 }
 
 // BeginSystem is for server jobs only. component is a server-defined name.
@@ -173,4 +183,38 @@ func (s *Service) History(ctx context.Context, tx *gorm.DB, kind, id string, lim
 	var rows []models.Operation
 	err := tx.WithContext(ctx).Where("namespace=? AND resource_type=? AND resource_id=?", workspace.ID(ctx), kind, id).Order("created_at DESC, id DESC").Limit(limit).Find(&rows).Error
 	return rows, err
+}
+
+// Record persists an already completed synchronous action in the same
+// transaction as its effect. Repeated previews are distinct audit entries.
+// UUIDv7 preserves order when multiple actions share a Unix second.
+func (s *Service) Record(ctx context.Context, tx *gorm.DB, user sdk.User, in Input) error {
+	op, err := s.actor(ctx, tx, user)
+	if err != nil {
+		return err
+	}
+	return s.record(ctx, tx, op, in)
+}
+
+func (s *Service) RecordSystem(ctx context.Context, tx *gorm.DB, component string, in Input) error {
+	if strings.TrimSpace(component) == "" || access.Credential(ctx) != "" {
+		return access.ErrAccess
+	}
+	return s.record(ctx, tx, models.Operation{ActorType: "system", ActorID: component}, in)
+}
+
+func (s *Service) record(ctx context.Context, tx *gorm.DB, op models.Operation, in Input) error {
+	if in.ResourceID == "" || in.ResourceType == "" || in.Action == "" || !json.Valid(in.Request) {
+		return errors.New("invalid completed operation")
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	now := s.Now().Unix()
+	raw := models.JSON(in.Request)
+	op.ID, op.Namespace = "op_"+id.String(), workspace.ID(ctx)
+	op.Action, op.ResourceType, op.ResourceID = in.Action, in.ResourceType, in.ResourceID
+	op.Request, op.Status, op.CreatedAt, op.UpdatedAt, op.FinishedAt = &raw, "succeeded", now, now, &now
+	return tx.WithContext(ctx).Create(&op).Error
 }

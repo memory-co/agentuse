@@ -67,8 +67,24 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		return nil
 	}
 	switch d.Plural {
+	case "providers":
+		if name != "" {
+			v, e := s.service.ProviderService.Get(ctx, name)
+			if e != nil {
+				return nil, e
+			}
+			return []kube.Object{providerResource(v, u.IsAdmin())}, nil
+		}
+		list, e := s.service.ProviderService.List(ctx)
+		if e != nil {
+			return nil, e
+		}
+		for _, v := range list {
+			rows = append(rows, providerResource(v, u.IsAdmin()))
+		}
+		return rows, nil
 	case "nodes":
-		rows, err = s.nodeRows(r, d, name)
+		rows, err = s.nodeRows(r.WithContext(ctx), d, name)
 		if err != nil {
 			return nil, err
 		}
@@ -284,7 +300,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		if r.Header.Get(actAsHeader) != "" {
 			return nil, database.ErrNotFound
 		}
-		list, e := s.service.ClientService.NamespacePorts(ctx, u)
+		list, e := s.service.IngressService.NamespacePorts(ctx, u)
 		if e != nil {
 			return nil, e
 		}

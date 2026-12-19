@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
@@ -52,11 +53,26 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	if err = router.ValidateCategory(tx, d.WorkspaceID, "device", req.Category); err != nil {
+	if err = router.ValidateCategory(tx, d.WorkspaceID, "node", req.Category); err != nil {
 		return agentuse.Device{}, err
 	}
-	err = tx.Create(&models.Client{Category: req.Category, Namespace: d.WorkspaceID, ID: d.ID, UserID: d.UserID, Name: models.Text(d.Name),
-		PublicKeyHash: &keyHash, Status: d.Status, CreatedAt: d.CreatedAt}).Error
+	if len(d.Name) > 253 {
+		return agentuse.Device{}, errors.New("name exceeds 253 bytes")
+	}
+	pending := models.NodePending{ClientPublicKeyHash: keyHash, ClientID: d.ID, Namespace: d.WorkspaceID, Name: d.Name, Category: d.Category, Owner: userID, CreatedAt: d.CreatedAt, ExpiresAt: d.CreatedAt + 86400}
+	if req.TargetNodeID != "" {
+		var n models.Node
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("namespace=? AND id=? AND owner=? AND phase<>?", d.WorkspaceID, req.TargetNodeID, userID, "Deleting").Take(&n).Error; err != nil {
+			return agentuse.Device{}, database.RecordError(err)
+		}
+		if n.ClientID != nil || n.ClientPublicKeyHash != nil {
+			return agentuse.Device{}, database.ErrResourceConflict
+		}
+		pending.TargetNodeID = &n.ID
+		pending.Name, pending.Category = n.Name, n.Category
+		d.Name, d.Category = n.Name, n.Category
+	}
+	err = tx.Create(&pending).Error
 	if err == nil && len(grants) > 0 {
 		err = s.Permissions.Replace(ctx, tx, agentuse.User{ID: userID}, deviceResource(d), grants)
 	}
@@ -72,14 +88,14 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 	return d, err
 }
 
-// resetDeviceSetup replaces the device key and invalidates the previous generation.
+// resetDeviceSetup issues a fresh key and revokes grants tied to the old fingerprint.
 func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	device, err := managedDevice(ctx, tx.Clauses(clause.Locking{Strength: "UPDATE"}), u, id)
+	device, err := managedDevice(ctx, tx, u, id)
 	if err != nil {
 		return agentuse.Device{}, err
 	}
@@ -87,7 +103,8 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err != nil {
 		return agentuse.Device{}, err
 	}
-	if err := s.clearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
+
+	if err := s.Ingress.ClearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
 		return agentuse.Device{}, err
 	}
 	if err = s.ConversationService.RetireDeviceMessages(ctx, tx, id, "device 已重置，请重新发送任务"); err != nil {
@@ -97,10 +114,25 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err != nil {
 		return agentuse.Device{}, err
 	}
-	if err = tx.Model(&models.Client{}).Where("id=?", id).Updates(map[string]any{
-		"public_key_hash": keyHash, "credential_generation": gorm.Expr("credential_generation+1"), "status": agentuse.DevicePending, "client_version": "",
-		"metrics": nil, "sn": "", "hostname": "", "local_ip": "[]", "public_ipv4": "", "public_ipv6": "",
-	}).Error; err != nil {
+	now := s.Now().Unix()
+	pending := models.NodePending{ClientPublicKeyHash: keyHash, ClientID: id, Namespace: device.WorkspaceID, Owner: device.UserID, Category: device.Category, Name: device.Name, CreatedAt: now, ExpiresAt: now + 86400}
+	if device.Status == agentuse.DevicePending {
+		var prev models.NodePending
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("client_id=?", id).Take(&prev).Error; err != nil {
+			return agentuse.Device{}, err
+		}
+		pending.TargetNodeID, pending.TargetLocked = prev.TargetNodeID, prev.TargetLocked
+		if err := tx.Delete(&prev).Error; err != nil {
+			return agentuse.Device{}, err
+		}
+	} else {
+		pending.TargetNodeID = &device.SN
+		pending.TargetLocked = true
+		if err := s.Nodes.ClearClient(tx, device); err != nil {
+			return agentuse.Device{}, err
+		}
+	}
+	if err := tx.Create(&pending).Error; err != nil {
 		return agentuse.Device{}, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -109,7 +141,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if shared {
 		s.Permissions.Publish(ctx, deviceResource(device), namespaceUse())
 	} else {
-		s.publishChange(device)
+		s.PublishChange(device)
 	}
 	d, err := s.GetDevice(ctx, u, id)
 	if err == nil {
@@ -120,7 +152,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Client{}).Where("namespace=?", workspace.ID(ctx)).
-		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
+		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics,capabilities")
 }
 
 func deviceView(row models.Client) (agentuse.Device, error) {
@@ -130,7 +162,16 @@ func deviceView(row models.Client) (agentuse.Device, error) {
 			return agentuse.Device{}, err
 		}
 	}
+	caps := []string{}
+	if row.Capabilities != "" {
+		if err := json.Unmarshal([]byte(row.Capabilities), &caps); err != nil {
+			return agentuse.Device{}, err
+		}
+	}
 	var ips []string
+	if row.LocalIP == "" {
+		row.LocalIP = "[]"
+	}
 	if err := json.Unmarshal([]byte(row.LocalIP), &ips); err != nil {
 		return agentuse.Device{}, err
 	}
@@ -138,7 +179,7 @@ func deviceView(row models.Client) (agentuse.Device, error) {
 		Category: row.Category, Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.Namespace, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion,
-		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
+		Harnesses: []agentuse.DeviceHarness{}, Capabilities: caps,
 	}, nil
 }
 
@@ -177,7 +218,7 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 }
 
 func (s *Service) visibleQuery(ctx context.Context, u agentuse.User) *gorm.DB {
-	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_clients", "user_id", permission.Viewer))
+	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Viewer))
 }
 
 func (s *Service) VisibleIDs(ctx context.Context, u agentuse.User) ([]string, error) {
@@ -191,7 +232,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "device", "v2_clients"))
+	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "node", "v2_client_inventory"))
 	if id != "" {
 		q = q.Where("id=?", id)
 	}
@@ -201,7 +242,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
 				if c.Field == "access" {
-					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "v2_clients", c.Value))
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "v2_client_inventory", c.Value))
 					continue
 				}
 				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
@@ -258,14 +299,10 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 		return err
 	}
 	*d = device
-	var bound int64
-	if err := tx.Model(&models.Client{}).Where("namespace=? AND id=? AND node_id IS NOT NULL", workspace.ID(ctx), d.ID).Count(&bound).Error; err != nil {
+	if err := checkClientChildren(tx, device); err != nil {
 		return err
 	}
-	if bound > 0 {
-		return fmt.Errorf("detach the device from its node before deleting it")
-	}
-	if err := s.clearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
+	if err := s.Ingress.ClearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
 		return err
 	}
 	if err := s.ConversationService.RetireDeviceMessages(ctx, tx, d.ID, "device 已删除"); err != nil {
@@ -276,10 +313,12 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
-		return err
-	}
-	if err := tx.Delete(&models.Client{}, "id=? AND namespace=?", d.ID, d.WorkspaceID).Error; err != nil {
+
+	if d.Status == agentuse.DevicePending {
+		if err := tx.Delete(&models.NodePending{}, "namespace=? AND client_id=?", d.WorkspaceID, d.ID).Error; err != nil {
+			return err
+		}
+	} else if err := s.Nodes.ClearClient(tx, *d); err != nil {
 		return err
 	}
 	grants, err := s.Permissions.Grants(ctx, tx, permission.Device, d.ID)
@@ -302,59 +341,21 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	return nil
 }
 
-// Store the latest sample in the same write as the heartbeat. A Client
-// without telemetry clears stale measurements after a reconnect or downgrade.
-func heartbeatUpdates(metrics *agentuse.DeviceMetrics, now int64) (map[string]any, error) {
-	updates := map[string]any{"last_seen_at": now, "metrics": nil}
-	if metrics != nil {
-		raw, err := json.Marshal(metrics)
-		if err != nil {
-			return nil, err
-		}
-		updates["metrics"] = string(raw)
-	}
-	return updates, nil
-}
-
-func networkUpdates(d agentuse.Device, now int64) (map[string]any, error) {
-	updates, err := heartbeatUpdates(d.Metrics, now)
-	if err != nil {
-		return nil, err
-	}
-	if d.LocalIP == nil {
-		d.LocalIP = []string{}
-	}
-	ips, _ := json.Marshal(d.LocalIP)
-	// A heartbeat can precede the Client's asynchronous hardware lookup.
-	// Missing or placeholder serials must not erase the last valid observation.
-	if d.SN != "" {
-		updates["sn"] = d.SN
-	}
-	updates["hostname"], updates["local_ip"] = d.Hostname, string(ips)
-	updates["public_ipv4"], updates["public_ipv6"] = d.PublicIPv4, d.PublicIPv6
-	return updates, nil
-}
-
 // UpdateNetwork records the startup lookup if it completes after the first heartbeat.
 func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
-	updates, err := networkUpdates(d, s.Now().Unix())
-	if err != nil {
-		return err
-	}
-	if err := s.DB.WithContext(ctx).Model(&models.Client{}).
-		Where("id=? AND namespace=? AND status=?", d.ID, workspace.ID(ctx), agentuse.DeviceOnline).
-		Updates(updates).Error; err != nil {
+	d.WorkspaceID = workspace.ID(ctx)
+	if err := s.Nodes.ReportClient(s.DB.WithContext(ctx), d, s.Now().Unix(), false); err != nil {
 		return err
 	}
 	current, err := managedDevice(ctx, s.DB, agentuse.User{Role: agentuse.RoleAdmin}, d.ID)
 	if err != nil {
 		return err
 	}
-	s.publishChange(current)
+	s.PublishChange(current)
 	return nil
 }
 
-// DeviceConnected 处理 device 连上:标在线，按上报更新 device_harnesses。
+// DeviceConnected 处理 device 连上:标在线，按上报更新 node_harnesses。
 // 重连只更新检测结果，保留每个执行器的权限标识。
 // 这里只记录设备探测结果。执行框架服务管理适配器包和工作区版本选择。
 func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, reported []ReportedHarness, caps ...[]string) (ignored []string, err error) {
@@ -364,29 +365,22 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 	}
 	defer tx.Rollback()
 	var refreshed models.Client
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("namespace,user_id").
+	if err := tx.Select("namespace,user_id").
 		Take(&refreshed, "id=? AND namespace=? AND status<>?", d.ID, workspace.ID(ctx), agentuse.DevicePending).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	d.WorkspaceID, d.UserID = refreshed.Namespace, refreshed.UserID
-	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
-		return nil, err
-	}
+
+	d.Capabilities = []string{}
 	if len(caps) > 0 {
-		for _, c := range caps[0] {
-			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&models.DeviceCapability{Namespace: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
-				return nil, err
-			}
+		d.Capabilities, err = capabilityNames(caps[0])
+		if err != nil {
+			return nil, err
 		}
+		slices.Sort(d.Capabilities)
 	}
 	now := s.Now().Unix()
-	updates, err := networkUpdates(d, now)
-	if err != nil {
-		return nil, err
-	}
-	updates["status"] = agentuse.DeviceOnline
-	updates["client_version"] = d.ClientVersion
-	if err := tx.Model(&models.Client{}).Where("id=?", d.ID).Updates(updates).Error; err != nil {
+	if err := s.Nodes.ReportClient(tx, d, now, true); err != nil {
 		return nil, err
 	}
 	if err := tx.Model(&models.DeviceHarness{}).Where("device_id=?", d.ID).Updates(map[string]any{"available": 0, "updated_at": now}).Error; err != nil {
@@ -441,8 +435,7 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 }
 
 func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
-	err := s.DB.WithContext(ctx).Model(&models.Client{}).Where("id=? AND status=?", id, agentuse.DeviceOnline).
-		Updates(map[string]any{"status": agentuse.DeviceOffline, "last_seen_at": s.Now().Unix()}).Error
+	err := s.Nodes.DisconnectClient(s.DB.WithContext(ctx), id, s.Now().Unix())
 	if err == nil {
 		if d, e := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, id); e == nil {
 			s.publishRuntimeChange(d, nil)
@@ -452,16 +445,12 @@ func (s *Service) DeviceDisconnected(ctx context.Context, id string) error {
 }
 
 func (s *Service) TouchDevice(ctx context.Context, id string, metrics *agentuse.DeviceMetrics) error {
-	updates, err := heartbeatUpdates(metrics, s.Now().Unix())
-	if err != nil {
-		return err
-	}
-	return s.DB.WithContext(ctx).Model(&models.Client{}).Where("namespace=? AND id=? AND status=?", workspace.ID(ctx), id, agentuse.DeviceOnline).Updates(updates).Error
+	return s.Nodes.TouchClient(s.DB.WithContext(ctx), workspace.ID(ctx), id, metrics, s.Now().Unix())
 }
 
 // MarkAllDevicesOffline 在服务启动时调用:上次进程留下的 online 都不作数了。
 func (s *Service) MarkAllDevicesOffline(ctx context.Context) error {
-	return s.DB.WithContext(ctx).Model(&models.Client{}).Where("status=?", agentuse.DeviceOnline).Update("status", agentuse.DeviceOffline).Error
+	return s.Nodes.MarkClientsOffline(s.DB.WithContext(ctx))
 }
 
 func capabilityNames(ids []string) ([]string, error) {
@@ -486,7 +475,7 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 	}
 	defer tx.Rollback()
 	var row models.Client
-	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_clients", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
+	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
 		return database.RecordError(err)
 	}
 	if err = meta.Save(tx, row.Namespace, "devices", id); err != nil {
@@ -506,7 +495,12 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 			return err
 		}
 	}
-	if err = tx.Model(&models.Client{}).Where("id=? AND namespace=?", id, row.Namespace).Update("name", name).Error; err != nil {
+	if row.Status == agentuse.DevicePending {
+		err = tx.Model(&models.NodePending{}).Where("client_id=? AND namespace=?", id, row.Namespace).Update("name", name).Error
+	} else if name != string(row.Name) {
+		err = s.Nodes.RenameClient(tx, row.Namespace, id, name)
+	}
+	if err != nil {
 		return err
 	}
 	for key, scope := range scopes {
@@ -528,10 +522,32 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 
 // SetCategory updates the resource itself without publishing a content revision.
 func (s *Service) SetCategory(ctx context.Context, u agentuse.User, id string, category string) error {
-	return router.Move(ctx, s.DB, "device", category, func(q *gorm.DB) *gorm.DB {
-		if !u.IsAdmin() {
-			q = q.Where("user_id=?", u.ID)
-		}
-		return q.Where("id=?", id)
-	})
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ns := workspace.ID(ctx)
+	var client models.Client
+	q := tx.Where("namespace=? AND id=?", ns, id)
+	if !u.IsAdmin() {
+		q = q.Where("user_id=?", u.ID)
+	}
+	if err := q.Select("node_id").Take(&client).Error; err != nil {
+		return database.RecordError(err)
+	}
+	if client.NodeID != nil {
+		err = s.Nodes.SetCategoryTx(ctx, tx, u, *client.NodeID, category)
+	} else if err = router.ValidateCategory(tx, ns, "node", category); err == nil {
+		err = tx.Model(&models.NodePending{}).Where("namespace=? AND client_id=? AND target_node_id IS NULL", ns, id).UpdateColumn("category", category).Error
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit().Error
+}
+
+// Targeted registrations follow the node even when its category changes before enrollment.
+func (s *Service) SetPendingCategory(tx *gorm.DB, ns, nodeID, category string) error {
+	return tx.Model(&models.NodePending{}).Where("namespace=? AND target_node_id=?", ns, nodeID).UpdateColumn("category", category).Error
 }

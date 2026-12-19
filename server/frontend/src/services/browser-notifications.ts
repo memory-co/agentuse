@@ -35,6 +35,7 @@ function queriesForChange(change: Change): QueryFilters[] {
     case 'assets': return [{ queryKey: ['assets'] }];
     case 'harness_catalog': return [harnessCatalogQuery];
     case 'pages': return [{ queryKey: ['pages'] }];
+    case 'nodes':
     case 'deviceports':
     case 'devices': return [deviceChangeQuery, { queryKey: ['nodes'] }];
     case 'users': return [userChangeQuery];

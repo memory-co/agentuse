@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-> **Proposal.** Migration 0013 creates the schema. Runtime work is pending. The current release still uses the [device port proxy](../agentuse-proxy/readme.en.md). This proposal complements the [node service](../nodeService/readme.en.md).
+> **Implementation status**　The [node service](../nodeService/readme.en.md) owns port targets. The ingress service manages [AgentUse proxy previews](../agentuse-proxy/readme.en.md). The general ingress API, direct routes and cloud drivers below are planned.
 
 **Users choose the access paths for each node port.** Each Ingress targets one named port on one node in the same workspace. A port can have zero or more Ingress resources. Creating a node runs the application. Creating an Ingress offers the selected route. Users can choose direct node access, AgentUse proxy, both, or neither.
 
@@ -103,10 +103,10 @@ The [operation service](../operationService/readme.en.md) distinguishes `user`, 
 
 | Table | Contents |
 | --- | --- |
-| [`ingresses`](../../../server/internal/database/models/ingresses.go) | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
-| [`operations`](../../../server/internal/database/models/operations.go) | History by `resource_type=ingress` and UID. Exclude keys, cookies and tickets |
+| [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | Workspace, UID, unique active name, owner, node UID, port ID, type, driver settings, desired state, activation revision, TTL, deadline and source conversation |
+| [`v2_operations`](../../../server/internal/database/models/operations.go) | History by `resource_type=node_port` and port ID. Exclude keys, cookies and tickets |
 
-`ingresses.binding` stores the current sandbox, mapping, published address and cloud references. Separate columns hold the listener node, device, runtime revision, preview ID and lease. Keep `request.cleanupTarget` on the cleanup operation until revocation is confirmed before reopening. See [node storage](../nodeService/readme.en.md).
+`v2_ingresses.binding` stores the current sandbox, mapping, published address and cloud references. Separate columns hold the listener node, device, runtime revision, preview ID and lease. Keep `request.cleanupTarget` on the cleanup operation until revocation is confirmed before reopening. See [node storage](../nodeService/readme.en.md).
 
 Reuse `resource_metadata` and the permission service. Send observable connection counts and provisioning latency to the [metrics service](../metricService/readme.en.md). Prefix all proposed routes with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI, kubectl and Runs share validation. Support ordinary apply without Watch.
 
@@ -123,8 +123,8 @@ Async actions return `202` and an operation ID. Deduplicate with `Idempotency-Ke
 
 ## 6. Migration and acceptance
 
-Existing [device ports](../../../server/internal/database/models/device_ports.go) cannot prove container ownership. Inventory ports, owners and expiry. Have owners verify replacement nodes and routes. Leave existing host processes running and unmanaged. Freeze legacy writes and revoke old links, tickets and tunnels. Retain `device_port_events` read-only without copying grants.
+The current [proxy implementation](../../../server/internal/service/ingress/service.go) keeps `/devices/{id}/ports`, `/deviceports` and `context port open`. The public preview ID is the ingress ID. The read-only `v2_port_previews` view joins `v2_ingresses` with `v2_node_ports`. Each preview requires a node. Its default lifetime is 60 minutes. A human can request zero for no deadline. An agent may request 1–1440 minutes. Expiry disables a human route and removes an agent route.
 
-Retire standalone `/devices/{id}/ports`, `/deviceports`, conversation port writes and `context port open`. Conversation lists aggregate accessible routes. Manual `--forward` cannot bypass route registration. Clients must advertise node, driver and lease support.
+The general ingress API and additional drivers above are planned. The offline v1 import maps previews through verified Client bindings and moves event snapshots to operations. Remove unbound previews before import.
 
 Test same-device container port reuse, fixed port contention across workspaces, proxy and direct coexistence, independent closure, offline expiry, Server restart, recreation with the same node name, delegation audit and failed cloud cleanup. Confirm old bindings cannot forward to replacement containers.

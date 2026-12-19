@@ -317,6 +317,7 @@ export interface CreateDeviceRequest {
   access?: Array<AccessGrant>;
   category?: string;
   name?: string;
+  target_node_id?: string;
 }
 
 export interface CreateItemCommentRequest {
@@ -486,7 +487,7 @@ export interface DevicePortEvent {
   created_at: number;
   device_id: string;
   expires_at: number;
-  id: number;
+  id: string;
   name: string;
   parent_conversation_id?: string;
   port: number;
@@ -802,7 +803,7 @@ export interface NavigationViewConfig {
 }
 
 export interface NodeFilterCondition {
-  field: "type" | "management" | "provider";
+  field: "type" | "management" | "provider" | "status" | "user_id" | "access";
   value: string;
 }
 
@@ -987,7 +988,7 @@ export interface Route {
   aliases?: Array<string> | null;
   category?: string;
   icon?: string;
-  module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+  module: "explorer" | "item" | "agent" | "node" | "model" | "asset" | "page";
   name?: string;
   path?: string;
   supports_category: boolean;
@@ -996,7 +997,7 @@ export interface Route {
 export interface RouteDefinition {
   category?: string;
   icon?: string;
-  module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+  module: "explorer" | "item" | "agent" | "node" | "model" | "asset" | "page";
   name?: string;
   path?: string;
 }

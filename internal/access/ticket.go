@@ -25,7 +25,7 @@ type Claims struct {
 	WorkspaceID    string `json:"workspace_id,omitempty"`
 	ServerID       string `json:"server_id"`
 	DeviceID       string `json:"device_id"`
-	Generation     int64  `json:"credential_generation"`
+	PublicKeyHash  string `json:"public_key_hash"`
 	ConversationID string `json:"conversation_id"`
 	MessageID      string `json:"message_id"`
 	AgentID        string `json:"agent_id"`
@@ -109,8 +109,9 @@ func (s *Signer) Prepare(c Claims) (Claims, error) {
 }
 
 func (s *Signer) Sign(c Claims) (string, error) {
+	keyHash, hashErr := hex.DecodeString(c.PublicKeyHash)
 	nonce, err := base64.RawURLEncoding.DecodeString(c.Nonce)
-	if err != nil || len(nonce) != 32 || c.ServerID != s.serverID || c.DeviceID == "" || c.Generation < 1 || c.ConversationID == "" || c.MessageID == "" || c.AgentID == "" || c.AgentVersionID == "" || c.BindBefore <= 0 || c.AccessLimit < c.BindBefore {
+	if err != nil || len(nonce) != 32 || c.ServerID != s.serverID || c.DeviceID == "" || hashErr != nil || len(keyHash) != sha256.Size || hex.EncodeToString(keyHash) != c.PublicKeyHash || c.ConversationID == "" || c.MessageID == "" || c.AgentID == "" || c.AgentVersionID == "" || c.BindBefore <= 0 || c.AccessLimit < c.BindBefore {
 		return "", ErrTicket
 	}
 	raw, err := json.Marshal(c)

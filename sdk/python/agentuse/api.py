@@ -360,6 +360,7 @@ class CreateDeviceRequest(TypedDict, total=False):
     access: List[AccessGrant]
     category: str
     name: str
+    target_node_id: str
 
 
 class _CreateItemCommentRequestOptional(TypedDict, total=False):
@@ -546,7 +547,7 @@ class DevicePortEvent(_DevicePortEventOptional):
     created_at: int
     device_id: str
     expires_at: int
-    id: int
+    id: str
     name: str
     port: int
     port_id: str
@@ -905,7 +906,7 @@ class NavigationViewConfig(TypedDict):
 
 
 class NodeFilterCondition(TypedDict):
-    field: Literal["type", "management", "provider"]
+    field: Literal["type", "management", "provider", "status", "user_id", "access"]
     value: str
 
 
@@ -1104,7 +1105,7 @@ class _RouteOptional(TypedDict, total=False):
     path: str
 
 class Route(_RouteOptional):
-    module: Literal["explorer", "item", "agent", "device", "model", "asset", "page"]
+    module: Literal["explorer", "item", "agent", "node", "model", "asset", "page"]
     supports_category: bool
 
 
@@ -1115,7 +1116,7 @@ class _RouteDefinitionOptional(TypedDict, total=False):
     path: str
 
 class RouteDefinition(_RouteDefinitionOptional):
-    module: Literal["explorer", "item", "agent", "device", "model", "asset", "page"]
+    module: Literal["explorer", "item", "agent", "node", "model", "asset", "page"]
 
 
 class _RunOptional(TypedDict, total=False):

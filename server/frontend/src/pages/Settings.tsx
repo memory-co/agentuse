@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { FileArchive, RotateCcw, Plus, Trash2, Pencil, Pin, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { Providers } from './Providers';
+import { Cloud, FileArchive, RotateCcw, Plus, Trash2, Pencil, Pin, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
@@ -21,7 +22,7 @@ import { t as defaultLabel, locales, setLocale, useLocale, useT } from '@/lib/i1
 import { destinations } from '@/lib/navigation';
 import { navigationItemIcon } from '@/lib/item-icons';
 
-export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'harnesses' | 'server' | 'exports' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'providers' | 'harnesses' | 'server' | 'exports' | 'design';
 
 type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
 
@@ -36,6 +37,7 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
       { id: 'general', label: t('v4.general'), icon: Settings2 },
       ...(workspaceAdmin ? [{ id: 'members' as const, label: t('workspace.membersNav'), icon: UsersRound }] : []),
       { id: 'routes', label: t('workspace.menuAliases'), icon: RouteIcon },
+      ...(workspaceAdmin ? [{ id: 'providers' as const, label: t('providers.title'), icon: Cloud }] : []),
     ] },
     { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
     { title: t('v4.platform'), pages: [
@@ -115,6 +117,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
+    : active.id === 'providers' ? <Providers />
     : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} />
     : active.id === 'routes' ? <RouteSettings workspace={workspace} canEdit={me.role === 'admin'} />
     : <div className="grid gap-3">
@@ -185,7 +188,7 @@ function RouteSettings({ workspace, canEdit }: { workspace: Workspace; canEdit: 
         return <section key={root.module} className="grid min-w-0 gap-1 px-4 py-2">
           <RouteRow {...shared} route={root} onAdd={root.supports_category && !creating ? () => setAdding(root.module) : undefined} />
           {(creating || children.length > 0) && <div className="grid min-w-0 gap-1 pb-1">
-            <h3 className="sr-only">{t(root.module === 'device' ? 'router.clientCategories' : 'router.categories')}</h3>
+            <h3 className="sr-only">{t('router.categories')}</h3>
             {creating && <RouteRow {...shared} route={{ module: root.module, supports_category: true }}
               existing={children} onFinish={() => setAdding(undefined)} />}
             {children.map(route => <RouteRow {...shared} key={route.category} route={route} />)}
@@ -207,7 +210,7 @@ function RouteRow({ namespace, root, route, canEdit, label, fallback, existing, 
   const id = route.category || route.path || '';
   const fields = { id, name: route.name ?? '', icon: route.icon ?? '' };
   const [draft, setDraft] = useState(existing ? fields : undefined);
-  const title = route.name || (category ? t(root.module === 'device' ? 'router.clientCategories' : 'router.add') : label);
+  const title = route.name || (category ? t('router.add') : label);
   const Fallback = category && root.icon ? navigationItemIcon(root.icon) : fallback;
   const Icon = route.icon ? navigationItemIcon(route.icon) : Fallback;
   const pending = save.isPending || remove.isPending;
@@ -265,7 +268,7 @@ function RouteRow({ namespace, root, route, canEdit, label, fallback, existing, 
       </div>
       {canEdit && <div className="col-start-2 row-span-2 row-start-1 flex items-center justify-end gap-1 @lg:col-start-3 @lg:row-span-1">
         {onAdd && <Button type="button" variant="ghost" size="sm" className="text-muted-foreground"
-          title={t(root.module === 'device' ? 'router.clientCategories' : 'router.categories')}
+          title={t('router.categories')}
           aria-label={title + ' · ' + t('router.add')} onClick={onAdd}>
           <Plus />{t('router.add')}
         </Button>}

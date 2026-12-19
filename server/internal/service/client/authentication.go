@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -26,50 +25,57 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	var stored models.Client
-	if err = tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("public_key_hash=?", keyHash).Take(&stored).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			err = database.ErrNotFound
+	var pending models.NodePending
+	lock := clause.Locking{Strength: "UPDATE"}
+	err = tx.Clauses(lock).Where("client_public_key_hash=?", keyHash).Take(&pending).Error
+	sn := protocol.CanonicalSN(auth.Enrollment.SN, auth.Enrollment.Container)
+	if sn == "" {
+		return agentuse.Device{}, securews.ErrCredential
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// The enrollment reply may have been lost after commit.
+		var row models.Client
+		if err = tx.Where("public_key_hash=? AND sn=? AND status<>?", keyHash, sn, agentuse.DevicePending).Take(&row).Error; err != nil {
+			return agentuse.Device{}, database.RecordError(err)
 		}
+		if auth.Enrollment.Namespace != "" && row.Namespace != auth.Enrollment.Namespace {
+			return agentuse.Device{}, securews.ErrCredential
+		}
+		return deviceView(row)
+	}
+	if err != nil {
 		return agentuse.Device{}, err
 	}
-	ctx = workspace.WithID(ctx, stored.Namespace)
-	firstEnrollment := stored.Status == agentuse.DevicePending
-	if firstEnrollment {
-		hostname := strings.TrimSpace(auth.Hostname)
-		if !protocol.ValidHostname(hostname) {
-			hostname = ""
-		}
-		name := string(stored.Name)
-		if name == "" {
-			name = hostname
-		}
-		if name == "" || len(name) > 255 {
-			name = stored.ID
-		}
-		if err = tx.WithContext(ctx).Model(&models.Client{}).Where("id=? AND public_key_hash=?", stored.ID, keyHash).
-			Updates(map[string]any{"name": name, "hostname": hostname, "status": agentuse.DeviceOffline}).Error; err != nil {
-			return agentuse.Device{}, err
-		}
+	now := s.Now().Unix()
+	if pending.ExpiresAt <= now || auth.Enrollment.Namespace != "" && auth.Enrollment.Namespace != pending.Namespace {
+		return agentuse.Device{}, securews.ErrCredential
 	}
-
+	ctx = workspace.WithID(ctx, pending.Namespace)
+	if err := s.Nodes.RegisterClient(tx, pending, sn, auth.Hostname, auth.Enrollment.Container, now); err != nil {
+		return agentuse.Device{}, err
+	}
+	res := tx.Delete(&pending)
+	if res.Error != nil {
+		return agentuse.Device{}, res.Error
+	}
+	if res.RowsAffected != 1 {
+		return agentuse.Device{}, database.ErrResourceConflict
+	}
 	if err = tx.Commit().Error; err != nil {
 		return agentuse.Device{}, err
 	}
-	d, err := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, stored.ID)
-	if err == nil && firstEnrollment {
-		s.publishChange(d)
+	d, err := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, pending.ClientID)
+	if err == nil {
+		s.PublishChange(d)
 	}
 	return d, err
 }
 
 // Peer comes exclusively from a verified key and its current registration.
-// Retain the generation for existing voice and Run authorization checks.
 type Peer struct {
-	DeviceID   string
-	Namespace  string
-	Generation int64
-	keyHash    string
+	DeviceID      string
+	Namespace     string
+	PublicKeyHash string `json:"-"`
 }
 
 func (s *Service) Authenticate(ctx context.Context, policy securews.Policy, auth securews.Authentication) (agentuse.Device, Peer, error) {
@@ -85,12 +91,12 @@ func (s *Service) Authenticate(ctx context.Context, policy securews.Policy, auth
 	if err != nil {
 		return agentuse.Device{}, Peer{}, err
 	}
-	return d, Peer{DeviceID: row.ID, Namespace: row.Namespace, Generation: row.CredentialGeneration, keyHash: hash}, nil
+	return d, Peer{DeviceID: row.ID, Namespace: row.Namespace, PublicKeyHash: hash}, nil
 }
 
 // CheckPeer rechecks a live connection without loading harnesses or permissions.
 func (s *Service) CheckPeer(ctx context.Context, p Peer) error {
 	var found int
 	return s.DB.WithContext(ctx).Model(&models.Client{}).Select("1").
-		Where("id=? AND namespace=? AND public_key_hash=? AND credential_generation=? AND status<>?", p.DeviceID, p.Namespace, p.keyHash, p.Generation, agentuse.DevicePending).Row().Scan(&found)
+		Where("id=? AND namespace=? AND public_key_hash=? AND status<>?", p.DeviceID, p.Namespace, p.PublicKeyHash, agentuse.DevicePending).Row().Scan(&found)
 }

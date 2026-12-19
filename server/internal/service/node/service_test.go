@@ -33,6 +33,8 @@ func (d *fakeRuntime) ExecuteNode(_ context.Context, id string, c rt.Command) (r
 	return rt.Report{Phase: "Stopped"}, nil
 }
 
+func (d *fakeRuntime) SetPendingCategory(*gorm.DB, string, string, string) error { return nil }
+
 func (d *fakeRuntime) UnlinkNode(context.Context, *gorm.DB, string) error { return nil }
 
 func (d *fakeRuntime) LinkNode(context.Context, *gorm.DB, string, string, string, bool) error {
@@ -59,12 +61,13 @@ func TestManagedNode(t *testing.T) {
 	check(s.Save(ctx, u, "", rt.Spec{Type: "machine", Provider: "manual"}, &database.ResourceWrite{Name: "worker"}, ""))
 	root, err := s.Get(ctx, u, "worker")
 	check(err)
-	check(db.Connection().Create(&models.Client{ID: "device", NodeID: &root.ID, UserID: u.ID}).Error)
+	check(db.Connection().Model(&root).Updates(map[string]any{"client_id": "device", "client_public_key_hash": "key", "client_status": "online", "schedulable": true}).Error)
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", DeletionPolicy: "cascade", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}
+	sp.Apps[0].Ports = []rt.Port{{Name: "web", Port: 8080}}
 	if s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "task"}, "") == nil {
 		t.Fatal("missing device opt-in")
 	}
-	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "device", Capability: "node-docker"}).Error)
+	check(db.Connection().Model(&root).Update("capabilities", models.JSON(`["node-docker"]`)).Error)
 	check(s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "task"}, ""))
 	task, err := s.Get(ctx, u, "task")
 	check(err)
@@ -80,6 +83,20 @@ func TestManagedNode(t *testing.T) {
 	check(err)
 	if id != again || r.calls[1].Revision != 1 {
 		t.Fatal("duplicate renewal or new runtime")
+	}
+	_, err = s.Action(ctx, u, "task", task.ID, "restart", "restart", nil)
+	check(err)
+	check(s.process(ctx, task.ID))
+	task, err = s.Get(ctx, u, "task")
+	check(err)
+	statuses, err := s.Statuses(ctx, u, []models.Node{task})
+	check(err)
+	ports := statuses[task.ID]["ports"].([]models.NodePort)
+	if len(ports) != 1 || ports[0].Name != "web" || ports[0].Protocol != "TCP" || !ports[0].Ready || ports[0].ContainerName != "app" {
+		t.Fatal("declared ports", ports)
+	}
+	if task.Status.RuntimeRevision != 2 || r.calls[len(r.calls)-1].Revision != 2 || statuses[task.ID]["runtimeRevision"] != int64(2) {
+		t.Fatal("revision mismatch", task.Status, r.calls, statuses)
 	}
 	clock = clock.Add(time.Minute)
 	check(s.process(ctx, task.ID))
@@ -102,7 +119,7 @@ func TestManagedNode(t *testing.T) {
 	r.offline = false
 	clock = clock.Add(20 * time.Second)
 	check(s.process(ctx, task.ID))
-	if r.calls[len(r.calls)-1].Action != "stop" {
+	if last := r.calls[len(r.calls)-1]; last.Action != "stop" || last.Revision != 3 {
 		t.Fatal("expired start replayed")
 	}
 	_, err = s.Action(ctx, u, "worker", root.ID, "delete", "remove", nil)
@@ -120,6 +137,10 @@ func TestManagedNode(t *testing.T) {
 	check(db.Connection().Model(&models.NodeClosure{}).Count(&count).Error)
 	if count != 0 {
 		t.Fatal("orphan paths")
+	}
+	check(db.Connection().Model(&models.NodePort{}).Count(&count).Error)
+	if count != 0 {
+		t.Fatal("orphan ports")
 	}
 }
 
@@ -150,8 +171,8 @@ func TestNodeAgentAttribution(t *testing.T) {
 	check(err)
 	parent, manager := "root", "manager"
 	check(db.Connection().Create(&models.Conversation{ID: "child", Namespace: "default", UserID: u.ID, Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}).Error)
-	check(db.Connection().Create(&models.Client{ID: "other", NodeID: &host.ID, UserID: u.ID}).Error)
-	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "other", Capability: "node-docker"}).Error)
+	check(db.Connection().Model(&host).Updates(map[string]any{"client_id": "other", "client_public_key_hash": "key", "client_status": "online", "schedulable": true}).Error)
+	check(db.Connection().Model(&host).Update("capabilities", models.JSON(`["node-docker"]`)).Error)
 	ctx = access.WithCredential(ctx, "ticket")
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}
 	save := func() error { return s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "new"}, "key") }

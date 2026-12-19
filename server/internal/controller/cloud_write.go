@@ -20,6 +20,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/notification"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 func decodeSpec(spec kube.Map, v any) error {
@@ -292,11 +293,14 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 	id := old.Meta.UID
 	switch o.Kind {
 	case "Node":
-		var spec rt.Spec
+		var spec struct {
+			rt.Spec
+			Category string `json:"category"`
+		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
 		}
-		return s.service.NodeService.Save(ctx, u, id, spec, meta, r.Header.Get("Idempotency-Key"))
+		return s.service.NodeService.Save(router.WithCategory(ctx, "node", spec.Category), u, id, spec.Spec, meta, r.Header.Get("Idempotency-Key"))
 	case "Page":
 		var spec struct {
 			Category, Title, Source string
@@ -377,8 +381,8 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		return err
 	case "Device":
 		var spec struct {
-			Category, DisplayName string
-			Harnesses             map[string]string
+			Category, DisplayName, TargetNodeID string
+			Harnesses                           map[string]string
 		}
 		if err := decodeSpec(o.Spec, &spec); err != nil {
 			return err
@@ -393,8 +397,11 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			if len(spec.Harnesses) > 0 {
 				return errors.New("set harness access after device registration")
 			}
-			_, err := s.service.ClientService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Category: spec.Category, Name: spec.DisplayName, Access: meta.Access}, meta)
+			_, err := s.service.ClientService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{TargetNodeID: spec.TargetNodeID, Category: spec.Category, Name: spec.DisplayName, Access: meta.Access}, meta)
 			return err
+		}
+		if spec.TargetNodeID != "" {
+			return errors.New("targetNodeID is only valid on creation")
 		}
 		prev, _ := old.Spec["harnesses"].(map[string]string)
 		for key, v := range prev {

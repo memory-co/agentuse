@@ -167,9 +167,9 @@ Check that the Client has detected the harness. For another member’s device, a
     zh: topics('zh', [
       ['登记 Client 并绑定节点', `## 从节点开始
 
-1. 打开 **节点 → Client 管理**，点击 **添加 Client**。在目标主机执行复制的注册命令。
-2. 回到 **节点**，选择已有节点或新建主机，绑定已登记的 Client。
-3. 在 Client 详情中检查连接状态，并为需要的执行器设置使用范围。
+1. 在 **节点** 页面，已有节点直接打开详情并点击 **注册 Client**。新机器点击 **添加 Client**，首次连接后按 SN 自动创建节点。
+2. 在目标主机运行复制的注册命令。若详情提示设置 AGENTUSE_NODE_SN，请先按提示设置环境变量。
+3. 在同一详情页查看连接、负载和端口，并为执行框架设置使用范围。
 
 节点可以先创建，再绑定 Client。主机和容器都在节点列表中，按类型、提供方或管理方式筛选后，可将条件保存为个人或公共视图。`],
       ['读取节点并管理 Client', `## 节点和 Client API
@@ -186,14 +186,14 @@ ${apiDocs.zh}`],
       ['节点、Client 和执行器的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
       ['处理 Client 离线和待注册状态', `## 为什么 Client 一直离线？
 
-确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若 Client 显示待注册，打开 Client 详情查看或重新生成注册命令。重置 Client 凭据后，需要在该电脑重新注册。`],
+确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若 Client 显示待注册，打开节点详情查看或重新生成注册命令。重置 Client 凭据后，需要在该电脑重新注册。`],
     ]),
     en: topics('en', [
       ['Enroll a Client and link a node', `## Start with a node
 
-1. Open **Nodes → Clients** and choose **Add client**. Run the copied registration command on the target host.
-2. Return to **Nodes**. Select or create a node, then link the registered Client.
-3. Check connectivity and set harness access in Client details.
+1. Open **Nodes**. For an existing node, select **Register client** in its details. For a new machine, choose **Add client** to create a node by serial on first connection.
+2. Set AGENTUSE_NODE_SN if prompted, then run the copied command on the target.
+3. Check connectivity, metrics and ports and set harness access in node details.
 
 Nodes can exist before enrollment. Filter the node list by type, provider or management mode and save a personal or shared view.`],
       ['List nodes and manage Clients', `## Node and Client APIs

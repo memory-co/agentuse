@@ -16,19 +16,19 @@ func TestNodeClosureAndNamespaceScope(t *testing.T) {
 	}
 	defer store.Close()
 	db := store.db
-	for _, idx := range []string{"v2_node_closure_down", "v2_node_closure_up"} {
+	for _, idx := range []string{"v2_tree_down", "v2_tree_up"} {
 		if !db.Migrator().HasIndex(&models.NodeClosure{}, idx) {
 			t.Fatal("missing index", idx)
 		}
 	}
 	root, child := "machine", "group"
 	host := models.Node{ID: root, Namespace: "dev", Name: "host", Type: "machine", Provider: "aliyun"}
-	if err := db.Create(&host).Error; err != nil || host.DeletionPolicy != "restrict" || host.Management != "observed" {
+	if err := db.Create(&host).Error; err != nil || host.Controllable || host.Schedulable {
 		t.Fatal(host, err)
 	}
 	for _, n := range []models.Node{
 		{ID: "second", Namespace: "ops", Name: "app", Type: "machine", Provider: "aws"},
-		{ID: child, Namespace: "dev", Name: "app", Type: "container", Provider: "docker", ParentNodeID: &root, Management: "managed", DeletionPolicy: "cascade"},
+		{ID: child, Namespace: "dev", Name: "app", Type: "container", Provider: "docker", ParentNodeID: &root, Controllable: true},
 		{ID: "test", Namespace: "dev", Name: "test", Type: "container", Provider: "podman", ParentNodeID: &child},
 	} {
 		if err := db.Create(&n).Error; err != nil {
@@ -36,14 +36,14 @@ func TestNodeClosureAndNamespaceScope(t *testing.T) {
 		}
 	}
 	paths := []models.NodeClosure{
-		{AncestorID: root, DescendantID: root}, {AncestorID: child, DescendantID: child}, {AncestorID: "test", DescendantID: "test"},
-		{AncestorID: root, DescendantID: child, Depth: 1}, {AncestorID: root, DescendantID: "test", Depth: 2}, {AncestorID: child, DescendantID: "test", Depth: 1},
+		{Namespace: "dev", AncestorID: root, DescendantID: root}, {Namespace: "dev", AncestorID: child, DescendantID: child}, {Namespace: "dev", AncestorID: "test", DescendantID: "test"},
+		{Namespace: "dev", AncestorID: root, DescendantID: child, Depth: 1}, {Namespace: "dev", AncestorID: root, DescendantID: "test", Depth: 2}, {Namespace: "dev", AncestorID: child, DescendantID: "test", Depth: 1},
 	}
 	if err := db.Create(&paths).Error; err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
-	if err := db.Table("v2_node_closure AS c").Joins("JOIN v2_nodes AS n ON n.id=c.descendant_id").
+	if err := db.Table("v2_node_closure AS c").Joins("JOIN v2_nodes AS n ON n.namespace=c.namespace AND n.id=c.descendant_id").
 		Where("c.ancestor_id=? AND c.depth>0 AND n.namespace=?", root, "dev").
 		Order("c.depth").Pluck("c.descendant_id", &ids).Error; err != nil || !slices.Equal(ids, []string{child, "test"}) {
 		t.Fatal(ids, err)
@@ -53,10 +53,10 @@ func TestNodeClosureAndNamespaceScope(t *testing.T) {
 		t.Fatal(ids, err)
 	}
 	for _, invalid := range []any{
-		&models.NodeClosure{AncestorID: root, DescendantID: child, Depth: 2},
-		&models.NodeClosure{AncestorID: child, DescendantID: root, Depth: 0},
-		&models.NodeClosure{AncestorID: "bad", DescendantID: "bad", Depth: 1},
-		&models.Node{ID: "invalid", ParentNodeID: &root, DeletionPolicy: "cascade"},
+		&models.NodeClosure{Namespace: "dev", AncestorID: root, DescendantID: child, Depth: 2},
+		&models.NodeClosure{Namespace: "dev", AncestorID: child, DescendantID: root, Depth: 0},
+		&models.NodeClosure{Namespace: "dev", AncestorID: "bad", DescendantID: "bad", Depth: 1},
+		&models.Node{ParentNodeID: &root, ID: "machine", Namespace: "dev"},
 		&models.Node{ID: "duplicate", Namespace: "dev", Name: "app", Type: "machine", Provider: "aws"},
 	} {
 		if db.Create(invalid).Error == nil {
@@ -74,22 +74,27 @@ func TestNodeGroupPortsAndIngressLifetime(t *testing.T) {
 	db := store.db
 	web := models.NodePort{ID: "web", Name: "web", ContainerName: "nginx", Protocol: "TCP", ContainerPort: 80}
 	for _, id := range []string{"one", "two"} {
-		n := models.Node{ID: id, Name: id, Namespace: "dev", Type: "container", Ports: models.NodePorts{web}}
+		n := models.Node{ID: id, Name: id, Namespace: "dev", Type: "container"}
 		if err := db.Create(&n).Error; err != nil {
 			t.Fatal(err)
 		}
-	}
-	var got models.Node
-	if err := db.First(&got, "id=?", "one").Error; err != nil || !slices.Equal(got.Ports, models.NodePorts{web}) {
-		t.Fatal(got, err)
+		p := web
+		p.Namespace, p.NodeID = "dev", id
+		if id == "two" {
+			p.ID = "second"
+		}
+		if err := db.Create(&p).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, p := range []models.NodePort{
 		{ID: "x", Name: "other", ContainerName: "sidecar", ContainerPort: 80},
-		{ID: "x", Name: "web", ContainerPort: 81},
+		{ID: "x", Name: "web", Protocol: "invalid", ContainerPort: 81},
 		{ID: "x", Name: "invalid", ContainerPort: 65536},
 		{ID: "web", Name: "duplicate", ContainerPort: 82},
 	} {
-		if db.Model(&got).Update("ports", models.NodePorts{web, p}).Error == nil {
+		p.Namespace, p.NodeID = "dev", "one"
+		if db.Create(&p).Error == nil {
 			t.Fatalf("invalid port accepted: %+v", p)
 		}
 	}
@@ -110,7 +115,7 @@ func TestNodeGroupPortsAndIngressLifetime(t *testing.T) {
 }
 
 func TestNodeTypeMigration(t *testing.T) {
-	store, err := OpenConfig(backendConfig(t))
+	store, err := openStaging(backendConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +125,7 @@ func TestNodeTypeMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ old, provider string }{{"physical", "manual"}, {"vm", "aws"}, {"service", "gcp"}} {
-		n := models.Node{ID: tc.old, Namespace: "dev", Name: "old-" + tc.old, Type: tc.old, Provider: tc.provider}
+		n := legacyNode{ID: tc.old, Namespace: "dev", Name: "old-" + tc.old, Type: tc.old, Provider: tc.provider}
 		if tc.old != "vm" {
 			spec := models.JSON(`{"type":"` + tc.old + `","extra":"preserved"}`)
 			n.Spec = &spec
@@ -135,11 +140,11 @@ func TestNodeTypeMigration(t *testing.T) {
 		}
 	}
 	for range 2 {
-		if err := migrate(db); err != nil {
+		if err := migrateNodeTypes(db); err != nil {
 			t.Fatal(err)
 		}
 		for old, kind := range map[string]string{"vm": "machine", "physical": "machine", "service": "container"} {
-			var n models.Node
+			var n legacyNode
 			if err := db.Take(&n, "id=?", old).Error; err != nil || n.Type != kind || n.Name != "old-"+old {
 				t.Fatal(n, err)
 			}
@@ -159,4 +164,19 @@ func TestNodeTypeMigration(t *testing.T) {
 			}
 		}
 	}
+}
+
+func openStaging(cfg Config) (*DB, error) {
+	s, err := connect(cfg, false)
+	if err != nil {
+		return nil, err
+	}
+	if err = createSchema(s.db, legacyModels()); err == nil {
+		err = s.db.Exec("CREATE TABLE v2_schema_migrations (id varchar(255) PRIMARY KEY)").Error
+	}
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
 }

@@ -4,6 +4,8 @@
 
 操作服务在一个 namespace 内记录谁对什么资源执行了什么操作、是否完成、结果如何。每次动作一行。资源被删除后仍能按原 UID 查询。服务由 [Server](../../../server/internal/service/services.go) 组装，供业务服务在同一数据库事务中调用。
 
+[供应商服务](../providerService/readme.md) 的授权创建、修改、验证和删除以 `provider` 为资源类型，只记录名称、云平台和账号。选择性导入和刷新以 `node` 为资源类型，动作分别为 `import` 和 `sync`。请求中不记录凭据。
+
 ## 发起者和对话
 
 [Begin](../../../server/internal/service/operation/service.go) 使用已认证用户和当前请求中的 Run 票据。在事务内重新验证票据，按 Run 所属对话的模式和父子关系确定角色。票据过期、尚未受理或用户不匹配时拒绝记录，不能退回人工身份。系统任务单独调用 `BeginSystem`。请求正文无权指定这些字段。
@@ -39,3 +41,7 @@
 4. `History` 按 namespace、类型和资源 UID 查询最近记录，最多返回 100 条。对外展示前由调用方校验权限并筛选公开字段。
 
 v2 保留原操作 ID、来源、协调者和执行者会话。历史来源不明时仍为 `unknown`。见[迁移说明](../../server/database.md#结构版本)。
+
+## 端口预览的同步操作
+
+[入口服务](../../../server/internal/service/ingress/port_events.go)在配置变更的同一事务中调用 `Record` 或 `RecordSystem`，写入已完成的操作。每次操作独立生成 UUIDv7，历史接口返回字符串操作 ID。`resource_type=node_port`，`resource_id` 指向 `v2_node_ports.id`。快照包含 `node_id`、预览入口 ID（`port_id`）、端口号、名称、TTL、截止时间和来源会话。协调者 P 关闭执行者 C 开启的预览时，操作人所属的会话为 P，快照仍保留 C 和 P。删除入口和临时端口后仍可查询记录。

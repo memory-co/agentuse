@@ -5017,6 +5017,8 @@ export interface components {
             category?: string;
             /** @description 设备名称，省略时注册后使用主机名 */
             name?: string;
+            /** @description 已有节点的规范化 SN，指定时只允许绑定该节点 */
+            target_node_id?: string;
         };
         CreatedUser: {
             login_url: string;
@@ -5217,8 +5219,7 @@ export interface components {
             device_id: string;
             /** Format: int64 */
             expires_at: number;
-            /** Format: int64 */
-            id: number;
+            id: string;
             name: string;
             parent_conversation_id?: string;
             /** Format: int64 */
@@ -5565,7 +5566,7 @@ export interface components {
         };
         NodeFilterCondition: {
             /** @enum {string} */
-            field: "type" | "management" | "provider";
+            field: "type" | "management" | "provider" | "status" | "user_id" | "access";
             value: string;
         };
         NodeViewConfig: {
@@ -5770,7 +5771,7 @@ export interface components {
             category?: string;
             icon?: string;
             /** @enum {string} */
-            module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+            module: "explorer" | "item" | "agent" | "node" | "model" | "asset" | "page";
             name?: string;
             path?: string;
             supports_category: boolean;
@@ -5779,7 +5780,7 @@ export interface components {
             category?: string;
             icon?: string;
             /** @enum {string} */
-            module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+            module: "explorer" | "item" | "agent" | "node" | "model" | "asset" | "page";
             name?: string;
             path?: string;
         };

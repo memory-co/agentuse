@@ -4,9 +4,9 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification and harnesses. The [ingress service](../ingressService/readme.en.md) manages proxy previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
 
-Open `/{namespace}/node` to browse nodes and save views. Select a node to inspect linked Clients. `/{namespace}/node/clients` manages registrations, credentials, harnesses and ports. The registration API uses `devices` and stores rows in `v2_clients`.
+Open `/{namespace}/node` for a single list and detail pane. A node has at most one Client. Its details include enrollment, metrics, harnesses and ports. Removing the Client keeps the node and its category.
 
 ### One host, two registrations
 
@@ -17,28 +17,22 @@ One Client reports to two Servers. The host selects both files with `profiles: [
 | `profiles/work.yaml` | `work.example.com / default` | `dev_a` | `worker-01` |
 | `profiles/lab.yaml` | `lab.example.com / research` | `dev_b` | `runner-02` |
 
-Each Server manages its own registrations and nodes. Pass the matching `client-id` as `deviceID` when binding. The link lives in `v2_clients.node_id`. If cloud discovery already imported the host, bind that node directly. The local filename can change without affecting the binding. Switching to `profiles: [work]` and restarting disconnects lab while preserving its registration and node.
+Both profiles can share a serial such as `machine-ab123` and use different node names. Each Server issues its own key. The wire field `deviceID` maps to `nodes.client_id` for dispatch. Renaming a profile leaves the serial unchanged.
 
-Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, keys and registration. The Server uses the separate `node.cloudProfiles` setting for cloud provider APIs.
+Both connections share host execution capacity. Only enroll Servers trusted to execute tasks on this host. See [Client service](../clientService/readme.en.md) for paths, keys and registration.
 
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
-2. In Nodes, create `worker-01` in observed mode. Link your enrolled Client. For cloud VMs sync first and link the imported record to avoid a duplicate. The API is `POST /nodes/worker-01/connections` with `{"deviceID":"dev_…"}` using the original enrollment ID.
+2. Select **Add client** on the Nodes page. Enroll a new machine directly. For an existing node, choose **Register client** in details. To reuse a pending registration, select it there or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
 3. Create a child and review its image and ports, or save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
 4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
 
 Server denies execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` only if you trust running agents to create temporary workloads on their own linked execution device. Tickets can POST a managed child or start, stop, restart and renew a workload created by the executing conversation or its coordinator on that device. They cannot manage grants, profiles, device links or delete nodes.
 
-### Cloud profiles
+### Cloud inventory
 
-Set `AGENTUSE_NODE_CLOUD_DRIVER` on Server to the absolute path of [provider.py](../../../deploy/node/provider.py). Preserve executable permissions. Install Python 3 and the required `aliyun`, `aws` or `gcloud` CLI, and preconfigure the CLI identity for the Server user. `node.cloudProfiles` holds a JSON array and falls back to `AGENTUSE_NODE_CLOUD_PROFILES` when absent. Use a user ID for `owner` and replace the sample values.
-
-```json
-[{"name":"dev","namespace":"default","owner":"user-id","provider":"aws","account":"123456789012","region":"us-east-1","credentialRef":"dev-profile","options":{"cluster":"dev","subnet":"subnet-xxx","securityGroup":"sg-xxx","executionRole":"arn:aws:iam::123456789012:role/ecsTaskExecutionRole"}}]
-```
-
-`POST /cloudprofiles/dev/sync` imports VMs by account, scope and external ID. Missing rows are retained. For managed cloud workloads use `cloudProfileRef` and omit `parentRef`. All three cloud providers use `type: container`. Alibaba requires `options.vSwitch` and `securityGroup`. For GCP use the project ID as account, the gcloud account as credential reference, `options.serviceAccount` and one TCP port. Cloud workloads support one application with a name, image and ports. Deployments can incur costs. Keep profiles stable until cleanup is confirmed.
+Register an authorization in [Provider service](../providerService/readme.en.md). Choose Import from cloud in Nodes, then select the region, machine or container and individual results. Discovery only lists resources. Import rechecks the selection and creates observed nodes. Import again to refresh. Removing the local record never destroys the imported workload.
 
 ### Implementation scope
 
@@ -62,37 +56,34 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | Service | Responsibility | Link |
 | --- | --- | --- |
 | nodeService | Identity, placement, specification, state and ports | `nodes.id` identifies the node. `parent_node_id` identifies its immediate host |
-| [clientService](../clientService/readme.en.md) | Client enrollment, keys, heartbeats and harnesses | `v2_clients.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
+| clientService | Verify proofs and handle registration and heartbeats | nodeService records the verified binding on the node and enrollment consumes the pending row |
 | [ingressService](../ingressService/readme.en.md) | Authorization, addresses and lifetimes for proxy, direct and cloud routes | `node_id + port_id` selects the target. Declared ports require explicit publication |
 
-## 2. Four tables and their responsibilities
+## 2. Storage and identity
 
 | Table | Responsibility |
 | --- | --- |
-| [`nodes`](../../../server/internal/database/models/nodes.go) | Workspace, name, owner, parent, provider, external identity, specification, runtime, components, containers and ports |
-| [`node_closure`](../../../server/internal/database/models/nodes.go) | Ancestor, descendant and relative depth for subtree and reverse traversal |
-| [`ingresses`](../../../server/internal/database/models/ingresses.go) | One row per route, pinned to node and port IDs, including current listener, lease and expiry |
-| [`operations`](../operationService/readme.en.md) | The operation service records action, actor, conversations and outcome by resource type and UID |
+| [`v2_nodes`](../../../server/internal/database/models/nodes.go) | One row per `(namespace, id)`. The ID is the canonical serial. Names are unique within a namespace. |
+| `v2_node_closure` | Namespaced ancestor paths including self at depth zero. |
+| [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | Temporary fingerprints, routing IDs, owner, namespace, name, category, optional target and expiry. |
+| `v2_node_harnesses` | Availability, version and models per registration and harness. |
+| [`v2_node_ports`](../../../server/internal/database/models/node_ports.go) | One TCP or UDP target per `(namespace, node_id, protocol, port)`. |
+| [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | Routes, enablement, leases and conversation bindings. |
+| [`v2_operations`](../../../server/internal/database/models/operations.go) | Actions and the responsible user, agent or system component. |
 
-Indexes support subtree queries, expiry scans and tracing operations by conversation. Components, containers and ports are JSON fields read and written with the node. The existing device, settings, permission, file and metrics services remain shared.
+`status.ports` is projected from declared targets. A local HTTP preview reuses a TCP target or creates a temporary one. Temporary targets stay private to the preview API. Removing the last route releases only temporary targets.
 
 ### Node field reference
 
-| Fields | Purpose |
-| --- | --- |
-| `namespace`, `name`, `owner` | One namespace per node, unique names within it. `nodes.id` is the immutable `metadata.uid` |
-| `type`, `provider`, `cloud_profile_ref` | Resource kind, driver and optional settings reference. Omit the profile for local Docker and Podman |
-| `external_identity`, `identity_hash` | One verified primary identity, deduplicated per workspace. Keep the hash NULL until verification |
-| `spec`, `generation` | Desired configuration and version, including images, init containers, apps and volumes |
-| `runtime`, `runtime_revision` | Current external ID, sandbox and internal mappings. Replacing a group changes its runtime revision |
-| `components`, `containers` | Server and Client installations, and current and previous container states respectively. Archive logs through the [file service](../fileService/readme.en.md) |
-| [`ports`](../../../server/internal/database/models/node_ports.go) | Named ports derived from the spec with stable IDs and readiness. Lock or check the node version, validate IDs, names and protocol/port pairs together and reject removal of referenced ports |
+`owner`, `category` and `created_by` record ownership, grouping and origin (`human` or `ai`). Operations record actors and conversations. `parent_node_id` references the direct host. `type` is `machine` or `container`. `provider` and `provider_id` describe placement.
 
-Use `nodes.id` for `resource_metadata`. [Resource permissions](../permissionService/readme.en.md) distinguish viewing, execution, child creation, lifecycle and publication. Send each sample once across connections to the [metrics service](../metricService/readme.en.md).
+`controllable` and `schedulable` are independent. `client_id` routes work and `client_public_key_hash` verifies the active key. `client_status`, `client_version` and `client_last_seen_at` track connectivity. `capabilities` holds the latest Client capability list. Hostname, network addresses and metrics hold the latest observations.
+
+`spec` holds desired state, container definitions and lease policy. [`status`](../../../server/internal/database/models/node_status.go) holds revisions, cloud identity, pending operations and reports. `phase` tracks lifecycle and `expires_at` tracks resource expiry.
 
 ### One row per action
 
-Node actions target `node` and its UID. Ingress actions target `ingress` and its UID with node, port and revision in the request snapshot. An open by C and close by P are separate rows, both associated with coordinator P. See [operation service](../operationService/readme.en.md).
+Node actions target `node` and its UID. Preview actions target `node_port` and the target port ID. Snapshots include the node serial, ingress ID, port number and source conversation. An open by C and close by P are separate rows, both associated with coordinator P. See [operation service](../operationService/readme.en.md).
 
 ## 3. Discovery and Client enrollment
 
@@ -103,25 +94,15 @@ Node actions target `node` and its UID. Ingress actions target `ingress` and its
 
 `type` accepts only these two values. A Client need not detect virtualization. The provider determines how to manage a workload. Local groups can have multiple containers and init containers. Cloud workloads currently have one application container per node.
 
-The device owner can check the [device serial number](../clientService/readme.en.md) when linking a Client. A linked node reports the latest valid serial in `status.sn` to its managers. A container serial (`container:<device UID>`) identifies one registration, independent of its host and node. A machine serial can be missing or shared by several VMs. It never authorizes a connection or triggers an automatic merge. Cloud discovery can run before a Client is installed, so its identity hash excludes the serial.
+Cloud serials derive from provider, account, scope and resource ID. Manual machines and managed containers receive serials at creation. Docker and Podman inject `AGENTUSE_NODE_SN`. See [Client enrollment](../clientService/readme.en.md) for local serial selection.
 
-Resolve verified external identity within the workspace. Cloud APIs report power, region and shape. The Client reports local metrics, components and execution capabilities. Timestamp sources separately. A sync failure marks observations stale.
-
-| Scenario | Resolution |
-| --- | --- |
-| Cloud first | Generate a one-time enrollment command from the VM detail. Verify credentials and target before linking |
-| Client first | Register locally. Add external identity after cloud verification or administrator confirmation. SN, fingerprint and hostname are hints only |
-| Concurrent cloud imports | Look up and reuse the node by `(namespace, identity_hash)` in the transaction. A unique constraint prevents duplicate inserts |
-| Two existing nodes claim the same identity | Suspend adoption, require review and reassign links. Preserve old UIDs in history. Recheck routes and grants |
-| Same host in multiple workspaces | Keep Nodes and Client registrations separate per namespace. The local Client allocates physical capacity across them |
-
-Assign an immutable UID within a Server. Use provider, account or project, scope (region or zone), resource kind and canonical external ID as the unique cloud key. Multiple profiles observing that key share a UID. Local identities include the host UID, runtime identity and external resource ID. Discover Podman groups by Pod ID and managed Docker groups by verified node UID, revision and sandbox ID. A member ID identifies one container attempt. Import standalone containers without group evidence as single-member nodes. Exclude addresses, ports, image names and reusable names.
+An existing serial cannot be claimed implicitly. Select an unbound target in advance. Enrollment checks namespace, owner, type, serial and deletion state. The transaction binds the verified key and consumes the pending record. A retry with the same key and serial recovers the committed registration.
 
 ### Determining execution readiness
 
-`nodes.components` records each installation of AgentUse Server or Client and the process state. A node can have several installations of either kind. Ordinary processes share their node. Components in a group belong to its node and carry a `containerName` to identify the member. The host records the hosting relationship.
+`controllable` denotes lifecycle control through a driver. `schedulable` indicates an enrolled Client. Immediate execution also needs a live connection, an available and authorized harness and spare capacity. Pending connections cannot receive work.
 
-`status.components` reports installation, process state, version, source and observation time separately for Server and Client. Installation and process state use `True / False / Unknown`. Only trusted local probes or verified component reports establish presence or absence. Cloud inventory alone, stale observations and insufficient privileges yield unknown. `connected` belongs to a connection and can vary by workspace.
+A node returned by the API can look like this.
 
 ```yaml
 apiVersion: agentuse.net/v1
@@ -129,29 +110,28 @@ kind: Node
 metadata:
   namespace: default
   name: worker-01
+  uid: machine-ab123
 spec:
   type: machine
-  provider: aliyun
+  provider: local
   management: observed
 status:
+  sn: machine-ab123
   phase: Running
-  components:
-    - {id: server-1, kind: server, installed: "True", running: "True", version: v0.4.1, source: localProbe, observedAt: "2026-12-16T10:00:00Z"}
-    - {id: client-1, kind: client, installed: "True", running: "True", version: v0.4.1, source: heartbeat, observedAt: "2026-12-16T10:00:00Z"}
+  controllable: false
+  schedulable: true
   connections:
-    - {deviceID: dev-example, connected: true}
+    - {deviceID: dev_example, pending: false, connected: true}
   capabilities:
     docker: true
     podman: true
-    kvm: true
-    harnesses: [codex, claudecode]
+  harnesses:
+    - {deviceID: dev_example, name: codex, available: true}
 ```
-
-This is an example query response. The Server supplies `status`. Apply cannot assert capabilities. Node details show the hosting tree, provenance, components, connections, harnesses, metrics, ports and ingress. Managers and executors select **Node + Harness**. Resolve an authorized connection in the current workspace and verify installation, grants and capacity before dispatch. Choose by installation ID for duplicate names. Pin the node UID, connection ID and installation ID to the Run. Workload availability, Client connectivity, harness availability and ingress reachability are independent.
 
 ## 4. Traversal and deletion
 
-`parent_node_id` records one actual host at most. `created_by_node_id`, `created_by_run_id`, `conversation_id` and `parent_conversation_id` record creation provenance separately. Cloud resources without an observable host can be roots. Leave unknown provenance empty.
+`parent_node_id` records the direct host. See operations for creation provenance and conversations.
 
 ```text
 worker-01  (Aliyun ECS · Client)
@@ -166,7 +146,7 @@ Hosts and children must share a workspace. Lock affected nodes and reject cycles
 
 ### Listing descendants with one query
 
-`nodes.parent_node_id` is authoritative for placement. The rebuildable `node_closure` table stores one path per `(ancestor_id, descendant_id)` primary key. Depth is zero for self, one for a direct child and two for a grandchild. There is no fixed maximum depth. The branch `worker-01 → build-vm → runner` produces six rows.
+The primary key of `v2_node_closure` is `(namespace, ancestor_id, descendant_id)`. The example omits the shared namespace.
 
 | ancestor_id | descendant_id | depth |
 | --- | --- | --- |
@@ -177,13 +157,13 @@ Hosts and children must share a workspace. Lock affected nodes and reject cycles
 | build-vm | runner | 1 |
 | worker-01 | runner | 2 |
 
-Names stand in for internal IDs. `node_closure_down` indexes ancestor, depth and descendant. `node_closure_up` indexes descendant, depth and ancestor. Resolve an authorized starting point in the workspace and fetch descendants in one query. Apply the caller's read permissions before pagination. Paths confer no rights.
+`v2_tree_down` and `v2_tree_up` index descendant and ancestor queries.
 
 ```sql
 SELECT n.id, n.name, n.phase, c.depth
-FROM node_closure c
-JOIN nodes n ON n.id = c.descendant_id
-WHERE c.ancestor_id = ? AND n.namespace = ? AND c.depth > 0
+FROM v2_node_closure c
+JOIN v2_nodes n ON n.namespace = c.namespace AND n.id = c.descendant_id
+WHERE c.ancestor_id = ? AND c.namespace = ? AND c.depth > 0
 ORDER BY c.depth, c.descendant_id;
 ```
 
@@ -277,7 +257,7 @@ spec:
         - {name: site, mountPath: /site}
 ```
 
-Use `kubectl get nodes.agentuse.net -n default` to select the API group explicitly. AgentUse Nodes are namespaced, while core Kubernetes Nodes have cluster scope. Support ordinary apply for managed specs without Watch. Cloud workloads use `cloudProfileRef` and a matching provider and type, with no fictitious parent. Moving to another target requires a new node.
+Use `kubectl get nodes.agentuse.net -n default` to select the API group explicitly. AgentUse Nodes are namespaced, while core Kubernetes Nodes have cluster scope. Support ordinary apply for managed specs without Watch. Cloud workloads use `providerRef` and `region` and a matching provider and type, with no fictitious parent. Moving to another target requires a new node.
 
 ### Docker and Podman container groups
 
@@ -290,7 +270,7 @@ The host Client implements core Kubernetes [Pod lifecycle](https://kubernetes.io
 | `spec.containers[]` | At least one app. Use this array even for one container. Names are unique across both arrays. Each member declares its own `image`, `command`, `args`, `env`, `workingDir`, `resources`, `volumeMounts` and `securityContext`. Local groups reject top-level `image`, `resources` and `ports` |
 | `spec.initContainers[]` | Start in order. Regular init containers must exit successfully and cannot declare probes, lifecycle hooks or ports. Only `restartPolicy: Always` marks a native sidecar. Sidecars support probes, ports and mounts |
 | `spec.volumes[]` | Initially support `emptyDir`. Names must be unique and mounts must reference declared volumes. Support `readOnly` per mount. Preserve data across member restarts within the same revision. Clean up on group destruction. Root filesystems and PID namespaces are separate by default |
-| `containers[].ports[]` and sidecar ports | Share one network namespace, IP and `localhost`. Project named ports into `nodes.ports`. Names and `(protocol, containerPort)` pairs must each be unique within the group. Default to `TCP`. Different groups on the same host can reuse port numbers. Initially expose only HTTP over TCP through ingress. Leave undeclared listeners internal and reject member-level `hostPort` |
+| `containers[].ports[]` and sidecar ports | Share one network namespace, IP and `localhost`. Project named ports into `v2_node_ports`. Names and `(protocol, containerPort)` pairs must each be unique within the group. Default to `TCP`. Different groups on the same host can reuse port numbers. Initially expose only HTTP over TCP through ingress. Leave undeclared listeners internal and reject member-level `hostPort` |
 | `spec.restartPolicy` | Default `Always`. `OnFailure` retries failures only. `Never` disables retries. Native sidecars restart independently while the group is active. Retries cannot extend the node TTL |
 
 Resolve startup commands against each image. `command` overrides the entrypoint and `args` supplies arguments. Specify a shell explicitly for scripts. Start with empty volumes and disable automatic copying from image directories. Members share a trust boundary. Use separate nodes for user isolation. Ephemeral debug containers, persistent volumes and Kubernetes scheduling are outside the initial scope.
@@ -324,9 +304,9 @@ Accept OCI references with a tag or `@sha256:…`. Resolve and validate the imag
 
 Cloud Run may replace the underlying container. Choose another target for multiple HTTP ports or a continuously running process. The initial container design supports stateless workloads. Replacements discard the writable layer. Only targets that support background tasks accept zero ports.
 
-The [settings service](../settingService/readme.en.md) manages profiles scoped to a workspace, provider, account or project, region, network, registry policy, credential references, quotas and authorized users. Configure a vSwitch and security group for ECI, a cluster, subnets, security groups and task execution role for AWS, and project, region, ingress and invocation identity for GCP. Prefer short-lived identities. Separate provisioning, image pull, application runtime and invocation privileges. Store references only in specs, YAML, events and logs. Never pass management credentials to the workload.
+Separate provisioning, image pull, runtime and invocation privileges. Never pass management credentials to a workload.
 
-`nodes.provider` identifies the driver. Cloud nodes can reference a `node.cloudProfiles` entry in `settingService` via `spec.cloudProfileRef`. Store only `cloud_profile_ref` on the node. Local Docker and Podman require no profile.
+`nodes.provider` identifies the driver. `spec.providerRef` names the authorization in the same namespace. `provider_id` pins its UID. Docker and Podman need no grant.
 
 Check host opt-in, runtime version, architecture, registry access, size, port capabilities, networking and quotas before provisioning. Reject unavailable image sources or unsupported capabilities. No automatic cross-registry copying, target changes or public fallback. Disallow privileged containers, host networking, Docker or Podman socket mounts, arbitrary host directories and Client credentials.
 
@@ -353,7 +333,7 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 | Action | Proposed API |
 | --- | --- |
-| Cloud discovery | `GET /cloudprofiles`, `POST /cloudprofiles/{name}/sync` |
+| Cloud discovery and import | `GET /providers` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
 | Manage nodes | `GET/POST /nodes`, `GET/PUT/PATCH/DELETE /nodes/{name}`. Deleting an observed node only unlinks it |
 | Immediate children, components and connections | `GET /nodes?parentRef={name}`, `GET /nodes/{name}/components`, `GET/POST /nodes/{name}/connections` |
 | Descendants, exact depth or depth limit | `GET /nodes?ancestorRef={name}` with optional `depth=2` or `maxDepth=3` (mutually exclusive positive integers). Excludes self |
@@ -366,11 +346,7 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 ## 8. Migration and acceptance
 
-V2 preserves nodes, hierarchy and ingress in separate tables. First bring v1 to `0013_operations`. [Migration guide](../../server/database.md#结构版本)
-
-Verify node identity before linking existing enrollments. Keep the original harness records. Preserve historical device IDs, credential generations, conversations, Runs and agent versions. Reconcile duplicates after verification. Historical execution records keep their original identities with mappings to current nodes. Enrollment grants no implicit Docker, Podman or cloud management rights. Reauthorize old ports under the [ingress migration plan](../ingressService/readme.en.md).
-
-Test both discovery orders and concurrency, VMs sharing an SN, workspace isolation, independent resets, concurrent Server and Client, nesting and cycle prevention, host outages, cloud cleanup failure and stale route invalidation after name reuse.
+Start with an empty database. Preview v2 tables are not upgraded in place. Verify namespace isolation, retries, expiration, reset, unauthorized binding and rollback.
 
 On both Docker and Podman test failed init gating, sidecar startup and reverse shutdown, shared storage and loopback, port collisions within a group, port reuse across groups, single-member recovery, reconnect deduplication, per-member logs, group expiry cleanup and rejection of unsupported fields.
 

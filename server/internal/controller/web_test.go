@@ -49,8 +49,8 @@ func TestWorkspacePageRefresh(t *testing.T) {
 		"/default/explorer/help/faq",
 		"/default/explorer/conversations/example?round=1",
 		"/79cb9a66-90ee-4c67-b903-80b2e638a3ee/node/help/use",
-		"/default/node/clients",
 		"/default/node",
+		"/default/node?device_id=dev_42",
 		"/default/node?node_name=worker-01",
 	} {
 		t.Run(path, func(t *testing.T) {

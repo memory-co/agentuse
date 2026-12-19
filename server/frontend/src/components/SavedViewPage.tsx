@@ -23,7 +23,7 @@ const pages = {
   page: { section: undefined, title: 'nav.pages', all: 'v4.allPages', href: pageHref },
   asset: { section: 'assets', title: 'nav.assets', all: 'v4.allAssets', href: assetHref },
   node: { section: 'node', title: 'nav.rail.node', all: 'nodes.all', href: nodeHref },
-  device: { section: 'node', title: 'nodes.clients', all: 'v4.allDevices', href: deviceHref },
+  device: { section: 'node', title: 'nav.rail.node', all: 'v4.allDevices', href: deviceHref },
 } as const;
 
 type ViewDraft = {
@@ -238,7 +238,7 @@ export function SavedViewPage({ state, userID, fields, actions, results, childre
           </> : title}</h1>
           <ResourceCategory kind={kind} scope={state.category} />
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {section && <HelpLink section={section} />}{actions}
+            {section && <HelpLink section={section} iconOnly={kind === 'node' && !!detail.detail} />}{actions}
           </div>
         </header>
         <ViewFilterBar filters={filters} fields={fields} onChange={applyFilters} triggerRef={filterTrigger}

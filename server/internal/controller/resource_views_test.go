@@ -20,6 +20,7 @@ func TestResourceSavedViews(t *testing.T) {
 		{"asset", "kind", "skill", "harness"},
 		{"page", "status", "published", "kind"},
 		{"device", "status", "online", "kind"},
+		{"node", "status", "pending", "kind"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			path := base + "?kind=" + tc.kind

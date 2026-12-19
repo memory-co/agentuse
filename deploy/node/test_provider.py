@@ -1,16 +1,20 @@
 import unittest
+import os
+import tempfile
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 from provider import Driver
 
 
 def request(provider, action="list"):
-    profile = dict(provider=provider, account="acct", region="example-1", credentialRef="profile",
+    profile = dict(provider=provider, account="acct", region="example-1", authType="ambient",
                    options=dict(vSwitch="vpc", securityGroup="sg", cluster="cluster", subnet="subnet",
                                 executionRole="execution", serviceAccount="app"))
     app = dict(name="web", image="registry/web", ports=[dict(containerPort=8080, protocol="TCP")])
     return dict(profile=profile, command=dict(action=action, nodeID="node_123", revision=2,
-                                              spec=dict(containers=[app])))
+                                              spec=dict(type="machine", containers=[app])))
 
 
 class Providers(unittest.TestCase):
@@ -22,7 +26,7 @@ class Providers(unittest.TestCase):
         call.side_effect = [{"AccountId": "acct"}, {"TotalCount": 1, "Instances": {"Instance": [
             {"InstanceId": "vm", "Status": "Stopped"}]}}]
         self.assertEqual(Driver(request("aliyun")).execute()[0]["phase"], "Stopped")
-        call.side_effect = [[{"id": "vm", "zone": "zones/example-1-a", "status": "RUNNING"}]]
+        call.side_effect = [{"projectId": "acct"}, [{"id": "vm", "zone": "zones/example-1-a", "status": "RUNNING"}]]
         self.assertEqual(Driver(request("gcp")).execute()[0]["scope"], "example-1-a")
 
     @patch("provider.call")
@@ -36,7 +40,7 @@ class Providers(unittest.TestCase):
                             {"ContainerGroups": [{"ContainerGroupId": "g", "ContainerGroupName": driver.name,
                                                   "Status": "Running"}]}]
         self.assertEqual(driver.execute()["externalID"], "g")
-        call.side_effect = [[], {}]
+        call.side_effect = [{"projectId": "acct"}, [], {}]
         self.assertEqual(Driver(request("gcp", "start")).execute()["phase"], "Running")
         self.assertIn("--ingress=internal", call.call_args.args)
 
@@ -46,6 +50,43 @@ class Providers(unittest.TestCase):
         with self.assertRaises(ValueError):
             Driver(request("aws", "start")).execute()
         driver = Driver(request("gcp", "delete"))
-        call.side_effect = [[{"metadata": {"name": driver.key}}]]
+        call.side_effect = [{"projectId": "acct"}, [{"metadata": {"name": driver.key}}]]
         with self.assertRaises(ValueError):
             driver.execute()
+
+    @patch("provider.call")
+    def test_container_inventory(self, call):
+        for cloud, responses in [
+            ("aws", [{"Account": "acct"}, {"taskArns": ["t"]},
+                     {"tasks": [{"taskArn": "t", "lastStatus": "RUNNING"}]}]),
+            ("aliyun", [{"AccountId": "acct"}, {"ContainerGroups": [], "NextToken": "next"},
+                        {"ContainerGroups": [{"ContainerGroupId": "g", "ContainerGroupName": "web", "Status": "Running"}]}]),
+            ("gcp", [{"projectId": "acct"}, [{"metadata": {"name": "web"},
+                                            "status": {"conditions": [{"type": "Ready", "status": "True"}]}}]])]:
+            req = request(cloud)
+            req["command"]["spec"]["type"] = "container"
+            call.side_effect = responses
+            self.assertEqual(Driver(req).execute()[0]["phase"], "Running")
+
+    @patch.dict(os.environ)
+    @patch("provider.call")
+    def test_credentials(self, call):
+        with tempfile.TemporaryDirectory() as home:
+            os.environ["HOME"] = home
+            req = request("aws", "verify")
+            req["profile"].update(authType="assume_role", credentials=dict(
+                accessKey="key", secretKey="private", roleArn="arn:role"))
+            call.side_effect = [{"Credentials": {"AccessKeyId": "issued", "SecretAccessKey": "sk",
+                                                "SessionToken": "sts"}}, {"Account": "acct"}]
+            self.assertEqual(Driver(req).execute()["account"], "acct")
+            self.assertEqual(os.environ["AWS_SESSION_TOKEN"], "sts")
+            req["profile"]["provider"] = "aliyun"
+            call.side_effect = [{"AccountId": "acct"}]
+            Driver(req).execute()
+            profile = json.loads((Path(home) / ".aliyun/config.json").read_text())
+            self.assertEqual(profile["profiles"][0]["mode"], "RamRoleArn")
+            self.assertNotIn("private", str(call.call_args_list))
+            req["profile"].update(provider="gcp", authType="service_account",
+                                  credentials={"serviceAccount": '{"type":"service_account","token_uri":"https://example.test"}'})
+            with self.assertRaises(ValueError):
+                Driver(req).execute()

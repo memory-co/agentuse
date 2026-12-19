@@ -70,9 +70,10 @@ type CreateAgentRequest struct {
 }
 
 type CreateDeviceRequest struct {
-	Category string        `json:"category,omitempty" maxLength:"32"`
-	Access   []AccessGrant `json:"access,omitempty" nullable:"false"`
-	Name     string        `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
+	TargetNodeID string        `json:"target_node_id,omitempty" maxLength:"128" doc:"已有节点的规范化 SN，指定时只允许绑定该节点"`
+	Category     string        `json:"category,omitempty" maxLength:"32"`
+	Access       []AccessGrant `json:"access,omitempty" nullable:"false"`
+	Name         string        `json:"name,omitempty" doc:"设备名称，省略时注册后使用主机名"`
 }
 
 // DeviceMetrics is the latest Client sample. Missing measurements are unavailable.

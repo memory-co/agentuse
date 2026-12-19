@@ -29,7 +29,7 @@ func (s *Service) accessTarget(ctx context.Context, q *gorm.DB, message, agent s
 		return MessageTarget{}, err
 	}
 	t, ok := targets[agent]
-	if !ok || t.Dispatch == nil || t.AccessClaims == nil {
+	if !ok || t.Dispatch == nil || t.AccessClaims == nil || !access.MatchesClientKey(ctx, t.AccessClaims.PublicKeyHash) {
 		return t, ErrAccess
 	}
 	return t, nil
@@ -54,11 +54,11 @@ func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token stri
 	if workspaceID != workspace.ID(ctx) {
 		return access.Principal{}, t, ErrAccess
 	}
-	var generation int64
+	var keyHash string
 	p := access.Principal{Claims: c, DeviceID: c.DeviceID}
-	if err = q.WithContext(ctx).Table("v2_clients d").Select("d.credential_generation,d.user_id,conv.user_id").
+	if err = q.WithContext(ctx).Table("v2_client_inventory d").Select("d.public_key_hash,d.user_id,conv.user_id").
 		Joins("JOIN v2_conversations conv ON conv.namespace=d.namespace AND conv.id=?", c.ConversationID).
-		Where("d.id=? AND d.namespace=?", c.DeviceID, workspaceID).Row().Scan(&generation, &p.DeviceUserID, &p.UserID); err != nil || generation != c.Generation {
+		Where("d.id=? AND d.namespace=?", c.DeviceID, workspaceID).Row().Scan(&keyHash, &p.DeviceUserID, &p.UserID); err != nil || keyHash != c.PublicKeyHash {
 		return access.Principal{}, t, ErrAccess
 	}
 	return p, t, nil

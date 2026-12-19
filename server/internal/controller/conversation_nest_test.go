@@ -13,6 +13,7 @@ import (
 
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
@@ -132,6 +133,13 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 				actor, run, dev = pid, parentClient.Source.RunID, d.ID
 			}
 			ev := events[i]
+			var op models.Operation
+			if err := e.st.DB.Take(&op, "id=?", ev.ID).Error; err != nil || op.ResourceType != "node_port" || op.ActorType != "agent" || op.ActorID != a.ID || op.RunID != run || op.CoordinatorConversationID != pid || op.Status != "succeeded" || op.FinishedAt == nil {
+				t.Fatal("port operation", op, err)
+			}
+			if (i == 0 && op.ExecutorConversationID != "") || (i > 0 && op.ExecutorConversationID != cid) {
+				t.Fatal("operator roles", op)
+			}
 			if ev.Action != action || ev.ActorType != "ai" || ev.ActorConversationID != actor || ev.RunID != run || ev.ActorDeviceID != dev || ev.ConversationID != cid || ev.ParentConversationID != pid || ev.DeviceID != other.ID || ev.AgentID != a.ID || ev.UserID != u.ID {
 				t.Fatal(ev)
 			}
@@ -141,7 +149,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ds := e.st.ClientService
+		ds := e.st.IngressService
 		clock := ds.Now
 		ds.Now = func() time.Time { return time.Unix(temporary.ExpiresAt, 0) }
 		err = ds.ExpirePorts(ctx)

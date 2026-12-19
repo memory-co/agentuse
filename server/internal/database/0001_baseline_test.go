@@ -20,6 +20,16 @@ func TestInitialSchema(t *testing.T) {
 		t.Fatalf("expected migrations starting with the baseline, got %v: %v", ids, err)
 	}
 	m := db.db.Migrator()
+	for _, retired := range []string{"v2_device_ports", "v2_device_port_events", "v2_device_capabilities", "v2_clients", "v2_devices", "v2_device_harnesses", "v2_import_clients", "v2_import_nodes", "v2_import_node_closure"} {
+		if m.HasTable(retired) {
+			t.Errorf("unexpected table %s", retired)
+		}
+	}
+	for _, retired := range []string{"sn", "identity_hash", "credential_generation", "containers", "management", "runtime_revision"} {
+		if m.HasColumn(&models.Node{}, retired) {
+			t.Errorf("unexpected column %s", retired)
+		}
+	}
 	tables, err := m.GetTables()
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +39,7 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("unexpected unversioned table %s", table)
 		}
 	}
-	for _, model := range []any{&models.Item{}, &models.Agent{}, &models.Client{}, &models.Asset{}, &models.Page{}, &models.View{}} {
+	for _, model := range []any{&models.Item{}, &models.Agent{}, &models.Node{}, &models.NodePending{}, &models.Asset{}, &models.Page{}, &models.View{}} {
 		if !m.HasColumn(model, "category") {
 			t.Fatalf("missing category column for %T", model)
 		}
@@ -77,8 +87,8 @@ func TestInitialSchema(t *testing.T) {
 		model any
 		name  string
 	}{
-		{&models.DevicePort{}, "v2_device_ports_target"},
-		{&models.DeviceHarness{}, "v2_device_harnesses_id"},
+		{&models.NodePort{}, "v2_node_ports_target"},
+		{&models.DeviceHarness{}, "v2_node_harnesses_id"},
 		{&models.Inbox{}, "v2_inbox_activity"},
 		{&models.InboxNotification{}, "v2_inbox_notification_resource"},
 		{&models.Page{}, "ConversationID"},
@@ -93,7 +103,7 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("missing index %s on %T", idx.name, idx.model)
 		}
 	}
-	for _, table := range []string{"v2_agents", "v2_clients", "v2_asset", "v2_pages", "v2_device_ports", "v2_device_port_events"} {
+	for _, table := range []string{"v2_agents", "v2_nodes", "v2_node_pendings", "v2_asset", "v2_pages", "v2_node_ports", "v2_ingresses", "v2_operations"} {
 		if !m.HasTable(table) || m.HasColumn(table, "visibility") {
 			t.Errorf("unexpected schema for %s", table)
 		}
@@ -113,11 +123,11 @@ func TestInitialDefaults(t *testing.T) {
 	if err = db.db.Take(&models.TransactionLock{}, "id=?", 1).Error; err != nil {
 		t.Fatal(err)
 	}
-	device := models.Client{ID: "device", UserID: "owner", Name: "not-a-hostname", CreatedAt: 1}
+	device := models.Node{ID: "device", Namespace: "default", Owner: "owner", Name: "not-a-hostname", CreatedAt: 1}
 	if err = db.db.Create(&device).Error; err != nil {
 		t.Fatal(err)
 	}
-	var got models.Client
+	var got models.Node
 	if err = db.db.First(&got, "id=?", device.ID).Error; err != nil || got.Metrics != nil || got.Hostname != "" || got.LocalIP != "[]" || got.PublicIPv4 != "" || got.PublicIPv6 != "" {
 		t.Fatal("network fields must start empty", err)
 	}

@@ -15,11 +15,8 @@ func (ServerUpgrade) TableName() string         { return TablePrefix + "server_u
 func (ResourceMetadata) TableName() string      { return TablePrefix + "resource_metadata" }
 func (ResourcePermission) TableName() string    { return TablePrefix + "resource_permissions" }
 func (View) TableName() string                  { return TablePrefix + "views" }
-func (Client) TableName() string                { return TablePrefix + "clients" }
-func (DeviceHarness) TableName() string         { return TablePrefix + "device_harnesses" }
-func (DeviceCapability) TableName() string      { return TablePrefix + "device_capabilities" }
-func (DevicePort) TableName() string            { return TablePrefix + "device_ports" }
-func (DevicePortEvent) TableName() string       { return TablePrefix + "device_port_events" }
+func (Client) TableName() string                { return TablePrefix + "client_inventory" }
+func (DeviceHarness) TableName() string         { return TablePrefix + "node_harnesses" }
 func (Harness) TableName() string               { return TablePrefix + "harnesses" }
 func (HarnessVersion) TableName() string        { return TablePrefix + "harness_versions" }
 func (Agent) TableName() string                 { return TablePrefix + "agents" }
@@ -60,6 +57,7 @@ func (ItemRelation) TableName() string      { return TablePrefix + "item_relatio
 func (ItemFollower) TableName() string      { return TablePrefix + "item_followers" }
 func (ItemTag) TableName() string           { return TablePrefix + "item_tags" }
 func (ItemTagAssignment) TableName() string { return TablePrefix + "item_tag_assignments" }
+func (Provider) TableName() string          { return TablePrefix + "providers" }
 func (Node) TableName() string              { return TablePrefix + "nodes" }
 func (NodeClosure) TableName() string       { return TablePrefix + "node_closure" }
 func (Ingress) TableName() string           { return TablePrefix + "ingresses" }

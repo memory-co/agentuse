@@ -46,7 +46,7 @@ func (h *Hub) StartVoice(ctx context.Context, actor sdk.User, run sdk.Run) (*Voi
 		return nil, errors.New("voice unavailable")
 	}
 	v := &VoiceCall{device: c, session: run.SessionID, id: uuid.NewString(), events: make(chan protocol.Voice, 20)}
-	if err := h.service.ConversationService.RegisterVoiceCall(ctx, v.id, actor, run, c.peer.Generation); err != nil {
+	if err := h.service.ConversationService.RegisterVoiceCall(ctx, v.id, actor, run, c.peer.PublicKeyHash); err != nil {
 		return nil, err
 	}
 	c.voiceCalls.Store(v.id, v)
@@ -79,7 +79,7 @@ func (h *Hub) deliverVoice(ctx context.Context, c *deviceConn, m protocol.Messag
 		h.commitVoiceEvent(ctx, c, m.ID, v)
 		return
 	case "voice.task":
-		dispatch, err := h.service.ConversationService.BindVoiceTask(ctx, m.ID, c.d.ID, c.peer.Generation, v)
+		dispatch, err := h.service.ConversationService.BindVoiceTask(ctx, m.ID, c.d.ID, c.peer.PublicKeyHash, v)
 		if err != nil {
 			h.log.Printf("voice task binding: %v", err)
 			v = protocol.Voice{Type: "voice.error", Message: "Could not bind native task"}
@@ -130,9 +130,9 @@ func (h *Hub) commitVoiceEvent(ctx context.Context, c *deviceConn, id string, v 
 	}
 	var err error
 	if v.Type == "voice.drained" {
-		err = h.service.ConversationService.FinishVoiceCall(ctx, id, c.d.ID, c.peer.Generation)
+		err = h.service.ConversationService.FinishVoiceCall(ctx, id, c.d.ID, c.peer.PublicKeyHash)
 	} else {
-		err = h.service.ConversationService.RecordVoiceTranscript(ctx, id, c.d.ID, c.peer.Generation, v)
+		err = h.service.ConversationService.RecordVoiceTranscript(ctx, id, c.d.ID, c.peer.PublicKeyHash, v)
 	}
 	if err != nil {
 		h.log.Printf("voice journal %s: %v", v.Type, err)

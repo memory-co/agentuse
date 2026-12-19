@@ -82,9 +82,12 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 		return fmt.Errorf("message dispatch is already fixed")
 	}
 	if s.AccessSigner != nil {
-		var generation int64
-		if err = tx.Model(&models.Client{}).Select("credential_generation").Where("id=? AND namespace=?", target.DeviceID, workspace.ID(ctx)).Row().Scan(&generation); err != nil {
+		var keyHash string
+		if err = tx.Model(&models.Client{}).Select("public_key_hash").Where("id=? AND namespace=? AND status<>?", target.DeviceID, workspace.ID(ctx), agentuse.DevicePending).Row().Scan(&keyHash); err != nil {
 			return err
+		}
+		if !access.MatchesClientKey(ctx, keyHash) {
+			return run.ErrAccess
 		}
 		prepare := s.PrepareTimeout
 		if prepare <= 0 {
@@ -99,7 +102,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 		if limit == 0 {
 			limit = now + int64((prepare+window)/time.Second)
 		}
-		claims, e := s.AccessSigner.Prepare(access.Claims{WorkspaceID: workspace.ID(ctx), DeviceID: target.DeviceID, Generation: generation, ConversationID: dispatch.ConversationID, MessageID: message, AgentID: agent, AgentVersionID: target.AgentVersionID, BindBefore: min(now+int64(prepare/time.Second), limit), AccessLimit: limit})
+		claims, e := s.AccessSigner.Prepare(access.Claims{WorkspaceID: workspace.ID(ctx), DeviceID: target.DeviceID, PublicKeyHash: keyHash, ConversationID: dispatch.ConversationID, MessageID: message, AgentID: agent, AgentVersionID: target.AgentVersionID, BindBefore: min(now+int64(prepare/time.Second), limit), AccessLimit: limit})
 		if e != nil {
 			return e
 		}

@@ -26,6 +26,7 @@ The service documents use logical names. Database v2 prefixes each physical tabl
 | `metricService` | [指标服务](metricService/readme.md) | [Metric service](metricService/readme.en.md) |
 | `clientService` | [客户端服务](clientService/readme.md) | [Client service](clientService/readme.en.md) |
 | `operationService` | [操作服务](operationService/readme.md) | [Operation service](operationService/readme.en.md) |
+| `providerService` | [供应商服务](providerService/readme.md) | [Provider service](providerService/readme.en.md) |
 | `nodeService` | [节点服务](nodeService/readme.md) | [Node service](nodeService/readme.en.md) |
 | `ingressService` | [入口服务（设计草案）](ingressService/readme.md) | [Ingress service (proposal)](ingressService/readme.en.md) |
 | `harnessService` | [执行框架服务](harnessService/readme.md) | [Harness service](harnessService/readme.en.md) |

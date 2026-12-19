@@ -18,13 +18,14 @@ import (
 // Build a minimal legacy fixture without shipping the retired v1 migrator.
 func legacyFixture(t *testing.T, cfg Config) {
 	t.Helper()
-	s, err := OpenConfig(cfg)
+	s, err := openStaging(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	db := s.db
 	hash := "test-hash"
+	declared := models.JSON(`[{"id":"web","name":"http","protocol":"TCP","containerPort":8080}]`)
 
 	for _, record := range []any{
 		&models.Namespace{ID: "other", Name: "Other"},
@@ -35,8 +36,12 @@ func legacyFixture(t *testing.T, cfg Config) {
 		&models.ItemVersion{ItemID: 12345678, Namespace: "other", Version: 1, Body: "body"},
 		&models.View{Namespace: "other", Kind: "issue", ViewKey: "test", Owner: "u", Config: `{"layout":"list","filters":[]}`},
 		&models.View{Namespace: "other", Kind: "navigation", ViewKey: "mobile", Owner: "u", Config: `{"items":["issues"]}`},
-		&models.Client{ID: "d", Namespace: "other", UserID: "u", PublicKeyHash: &hash, CredentialGeneration: 2},
-		&models.Node{ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
+		&legacyClient{ID: "d", Status: "offline", SN: "host-d", Namespace: "other", UserID: "u", PublicKeyHash: &hash},
+		&legacyDeviceCapability{DeviceID: "d", Namespace: "other", Capability: "node-docker"},
+		&legacyDevicePort{ID: "preview", Namespace: "other", DeviceID: "d", Port: 8080, Name: "site", Enabled: true, TTLMinutes: 30},
+		&legacyDevicePortEvent{Namespace: "other", DeviceID: "d", PortID: "preview", Port: 8080, Action: "open", ActorType: "ai", AgentID: "bot", ActorConversationID: "child", ParentConversationID: "parent", ConversationID: "child"},
+		&legacyNode{Ports: &declared, ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
+		&models.ConversationVoiceCall{ID: "voice", Namespace: "other", DeviceID: "d", Messages: "{}"},
 		&models.Harness{ID: "h", Name: "team", Namespace: "other"},
 		&models.ConversationRound{Namespace: "other", ConversationID: "c", Seq: 1, StartMessageSeq: 1},
 		&models.Setting{Key: models.ServerSecuritySettingKey, Value: []byte{0, 1, 255, 0}},
@@ -66,8 +71,19 @@ func legacyFixture(t *testing.T, cfg Config) {
 		if table.source == "workspaces" {
 			cols = []string{"id", "name", "'ticket' AS item_code", "'工单' AS item_name", "'list-checks' AS item_icon", `'[{"id":"devices","code":"hosts","name":"devices"}]' AS navigation`, "created_by", "created_at"}
 		} else {
-			for i, col := range table.columns {
-				cols = append(cols, stmt.Quote(col)+" AS "+stmt.Quote(table.oldColumns[i]))
+			for _, col := range table.columns {
+				if table.source == "devices" && col == "id" {
+					cols = append(cols, "2 AS credential_generation")
+				}
+				if table.source == "conversation_voice_calls" && col == "public_key_hash" {
+					cols = append(cols, "2 AS generation")
+					continue
+				}
+				if table.source == "nodes" && col == "status" {
+					cols = append(cols, "7 AS runtime_revision", `'{"operationID":"in-flight"}' AS runtime`)
+					continue
+				}
+				cols = append(cols, stmt.Quote(col)+" AS "+stmt.Quote(table.oldColumns[len(cols)]))
 			}
 		}
 		do("CREATE TABLE " + stmt.Quote(table.source) + " AS SELECT " + strings.Join(cols, ",") + " FROM " + stmt.Quote(table.target))
@@ -154,8 +170,37 @@ func TestOfflineV1Transfer(t *testing.T) {
 	}
 	defer s.Close()
 	db := s.db
+	for _, stage := range []string{"v2_import_clients", "v2_import_nodes", "v2_import_node_closure"} {
+		if db.Migrator().HasTable(stage) {
+			t.Fatalf("staging table left behind: %s", stage)
+		}
+	}
+	var voice models.ConversationVoiceCall
+	if err := db.Take(&voice, "id=?", "voice").Error; err != nil || voice.PublicKeyHash != "test-hash" {
+		t.Fatal("voice key binding", voice, err)
+	}
+	var node models.Node
+	if err := db.Take(&node, "id=?", "imported-vm").Error; err != nil || node.Status.RuntimeRevision != 7 || node.Status.OperationID != "in-flight" {
+		t.Fatal("node status", node.Status, err)
+	}
+	var preview models.PortPreview
+	if err := db.Take(&preview, "id=?", "preview").Error; err != nil || preview.NodeID != "machine-host-d" || preview.TTLMinutes != 30 || !preview.Enabled {
+		t.Fatal(preview, err)
+	}
+	var target models.NodePort
+	if err := db.Take(&target, "id=?", "web").Error; err != nil || !target.Declared || target.NodeID != node.ID {
+		t.Fatal(target, err)
+	}
+	var op models.Operation
+	if err := db.Take(&op, "resource_type=?", "node_port").Error; err != nil || op.ResourceID != preview.TargetID || op.ActorType != "agent" || op.ExecutorConversationID != "child" || op.CoordinatorConversationID != "parent" {
+		t.Fatal(op, err)
+	}
+	var client models.Client
+	if err := db.Take(&client, "id=?", "d").Error; err != nil || client.Capabilities != `["node-docker"]` {
+		t.Fatal(client, err)
+	}
 	var nodeMenu models.Router
-	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "device").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {
+	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "node").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {
 		t.Fatal("namespace alias", nodeMenu, err)
 	}
 	var desktop models.View
@@ -165,9 +210,9 @@ func TestOfflineV1Transfer(t *testing.T) {
 	var count int
 	if err := db.Raw(`SELECT count(*) FROM workspace_members old JOIN v2_namespace_members m ON m.namespace=old.workspace_id AND m.user_id=old.user_id
  JOIN v2_nodes n ON n.namespace=m.namespace AND n.type='machine' JOIN nodes legacy ON legacy.id=n.id AND legacy.type='vm'
- JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_clients d ON d.namespace=m.namespace
+ JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_client_inventory d ON d.namespace=m.namespace
  JOIN v2_users u ON u.id=m.user_id JOIN v2_conversation_rounds r ON r.namespace=m.namespace
- WHERE m.namespace='other' AND d.public_key_hash='test-hash' AND d.credential_generation=2 AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
+ WHERE m.namespace='other' AND d.public_key_hash='test-hash' AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 	var route models.Router

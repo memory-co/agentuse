@@ -2,6 +2,8 @@
 """Optional server-side node provider. Reads one JSON command on stdin."""
 import hashlib
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -12,9 +14,9 @@ def call(*args):
     return json.loads(result.stdout or b"{}")
 
 
-def machine(identity, scope, state):
+def candidate(identity, scope, state, name=""):
     phase = {"running": "Running", "stopped": "Stopped", "terminated": "Stopped"}
-    return dict(id=identity, scope=scope, phase=phase.get(state.lower(), "Unknown"))
+    return dict(id=str(identity), scope=scope, name=name or str(identity), phase=phase.get(state.lower(), "Unknown"))
 
 
 def wait(check):
@@ -32,18 +34,53 @@ class Driver:
         self.options = self.profile.get("options") or {}
         self.region = self.profile["region"]
         self.account = self.profile["account"]
-        self.credential = self.profile["credentialRef"]
+        self.auth = self.profile["authType"]
+        self.secret = self.profile.get("credentials") or {}
         self.cmd = request["command"]
         self.action = self.cmd["action"]
         self.previous = request.get("externalID")
-        self.key = "au-" + hashlib.sha256(self.cmd["nodeID"].encode()).hexdigest()[:24]
-        self.revision = str(self.cmd["revision"])
+        self.key = "au-" + hashlib.sha256(self.cmd.get("nodeID", "").encode()).hexdigest()[:24]
+        self.revision = str(self.cmd.get("revision", 0))
         self.name = self.key + "-" + self.revision
         self.stop = self.action in ("stop", "delete")
 
+    def configure(self):
+        # Server supplies an empty, per-invocation HOME for stored credentials.
+        if self.auth == "ambient":
+            return
+        secret = self.secret
+        home = Path(os.environ["HOME"])
+        if self.profile["provider"] == "aws":
+            os.environ.update(AWS_ACCESS_KEY_ID=secret["accessKey"],
+                              AWS_SECRET_ACCESS_KEY=secret["secretKey"],
+                              AWS_EC2_METADATA_DISABLED="true")
+            if self.auth == "token":
+                os.environ["AWS_SESSION_TOKEN"] = secret["token"]
+        elif self.profile["provider"] == "aliyun":
+            mode = {"access_key": "AK", "token": "StsToken", "assume_role": "RamRoleArn"}[self.auth]
+            config = dict(name="agentuse", mode=mode, region_id=self.region,
+                          access_key_id=secret["accessKey"], access_key_secret=secret["secretKey"],
+                          sts_token=secret.get("token", ""), ram_role_arn=secret.get("roleArn", ""),
+                          ram_session_name="agentuse", output_format="json", language="en")
+            directory = home / ".aliyun"
+            directory.mkdir(mode=0o700)
+            (directory / "config.json").write_text(json.dumps(dict(current="agentuse", profiles=[config])))
+        else:
+            # Never accept arbitrary credential types, external commands or endpoints.
+            raw = json.loads(secret["serviceAccount"])
+            if (raw["type"] != "service_account" or raw["token_uri"] != "https://oauth2.googleapis.com/token"
+                    or raw.get("universe_domain", "googleapis.com") != "googleapis.com"):
+                raise ValueError("invalid service account key")
+            key = {k: raw[k] for k in ("type", "private_key", "private_key_id", "client_email",
+                                       "client_id", "project_id", "token_uri")}
+            path = home / "account.json"
+            path.write_text(json.dumps(key))
+            os.environ["CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE"] = str(path)
+
     def execute(self):
+        self.configure()
         provider = {"aws": self.aws, "aliyun": self.aliyun, "gcp": self.gcp}[self.profile["provider"]]
-        if self.action == "list":
+        if self.action in ("list", "verify"):
             return provider()
         if self.action not in ("stop", "delete", "start", "renew"):
             raise ValueError("unsupported cloud action")
@@ -63,13 +100,34 @@ class Driver:
 
     def aws(self):
         def aws(*args):
-            return call("aws", "--region", self.region, "--profile", self.credential,
+            return call("aws", "--region", self.region,
                         "--output", "json", "--no-cli-pager", *args)
 
+        if self.auth == "assume_role":
+            creds = aws("sts", "assume-role", "--role-arn", self.secret["roleArn"],
+                        "--role-session-name", "agentuse")["Credentials"]
+            os.environ.update(AWS_ACCESS_KEY_ID=creds["AccessKeyId"],
+                              AWS_SECRET_ACCESS_KEY=creds["SecretAccessKey"],
+                              AWS_SESSION_TOKEN=creds["SessionToken"])
         if aws("sts", "get-caller-identity")["Account"] != self.account:
             raise ValueError("account mismatch")
+        if self.action == "verify":
+            return {"account": self.account}
         if self.action == "list":
-            return [machine(vm["InstanceId"], self.region, vm["State"]["Name"])
+            if self.cmd["spec"]["type"] == "container":
+                result = []
+                clusters = ([self.options["cluster"]] if self.options.get("cluster")
+                            else aws("ecs", "list-clusters")["clusterArns"])
+                for cluster in clusters:
+                    tasks = aws("ecs", "list-tasks", "--cluster", cluster)["taskArns"]
+                    for start in range(0, len(tasks), 100):
+                        batch = aws("ecs", "describe-tasks", "--cluster", cluster,
+                                    "--tasks", *tasks[start:start + 100])
+                        result.extend(candidate(t["taskArn"], self.region, t["lastStatus"], t.get("group"))
+                                      for t in batch["tasks"])
+                return result
+            return [candidate(vm["InstanceId"], self.region, vm["State"]["Name"],
+                              next((t["Value"] for t in vm.get("Tags", []) if t["Key"] == "Name"), ""))
                     for r in aws("ec2", "describe-instances")["Reservations"]
                     for vm in r["Instances"] if vm["State"]["Name"] != "terminated"]
         opt = self.options
@@ -114,17 +172,28 @@ class Driver:
 
     def aliyun(self):
         def api(service, action, *args):
-            return call("aliyun", service, action, "--profile", self.credential,
+            return call("aliyun", service, action,
                         "--RegionId", self.region, *args)
 
-        if call("aliyun", "sts", "GetCallerIdentity", "--profile", self.credential)["AccountId"] != self.account:
+        if call("aliyun", "sts", "GetCallerIdentity", "--region", self.region)["AccountId"] != self.account:
             raise ValueError("account mismatch")
+        if self.action == "verify":
+            return {"account": self.account}
         if self.action == "list":
             result = []
+            if self.cmd["spec"]["type"] == "container":
+                args = []
+                while True:
+                    rows = api("eci", "DescribeContainerGroups", *args)
+                    result.extend(candidate(g["ContainerGroupId"], self.region, g["Status"],
+                                            g["ContainerGroupName"]) for g in rows["ContainerGroups"])
+                    if not rows.get("NextToken"):
+                        return result
+                    args = ["--NextToken", rows["NextToken"]]
             page = 1
             while True:
                 rows = api("ecs", "DescribeInstances", "--PageNumber", str(page), "--PageSize", "100")
-                result.extend(machine(vm["InstanceId"], self.region, vm["Status"])
+                result.extend(candidate(vm["InstanceId"], self.region, vm["Status"], vm.get("InstanceName"))
                               for vm in rows["Instances"]["Instance"])
                 if page * 100 >= rows["TotalCount"]:
                     return result
@@ -163,12 +232,24 @@ class Driver:
 
     def gcp(self):
         def google(*args):
-            return call("gcloud", "--project=" + self.account, "--account=" + self.credential,
+            return call("gcloud", "--project=" + self.account,
                         "--quiet", "--format=json", *args)
 
+        if google("projects", "describe", self.account)["projectId"] != self.account:
+            raise ValueError("project mismatch")
+        if self.action == "verify":
+            return {"account": self.account}
         if self.action == "list":
+            if self.cmd["spec"]["type"] == "container":
+                result = []
+                for service in google("run", "services", "list", "--region=" + self.region):
+                    conditions = service.get("status", {}).get("conditions", [])
+                    ready = any(c["type"] == "Ready" and c["status"] == "True" for c in conditions)
+                    result.append(candidate(service["metadata"]["name"], self.region,
+                                            "running" if ready else "unknown"))
+                return result
             rows = google("compute", "instances", "list", "--filter=zone:" + self.region + "-*")
-            return [machine(vm["id"], vm["zone"].split("/")[-1], vm["status"]) for vm in rows
+            return [candidate(vm["id"], vm["zone"].split("/")[-1], vm["status"], vm.get("name")) for vm in rows
                     if vm["zone"].split("/")[-1].startswith(self.region + "-")]
         region = "--region=" + self.region
         rows = google("run", "services", "list", region)
@@ -197,4 +278,8 @@ class Driver:
 
 
 if __name__ == "__main__":
-    print(json.dumps(Driver(json.load(sys.stdin)).execute()))
+    os.umask(0o077)
+    try:
+        print(json.dumps(Driver(json.load(sys.stdin)).execute()))
+    except Exception:
+        sys.exit("cloud driver request failed")

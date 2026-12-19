@@ -6,10 +6,11 @@
 
 ### 注册分类
 
-条目、智能体、Client 登记、资产和页面支持二级分类。点击模块旁的「添加分类」，填写名称和 ID。分类 ID 保存后固定，图标默认沿用模块图标。
+条目、智能体、节点、资产和页面支持二级分类。点击模块旁的「添加分类」，填写名称和 ID。分类 ID 保存后固定，图标默认沿用模块图标。
 
 - 新分类可以在模块列表中筛选。点击分类行的图钉即可将分类添加到导航栏，入口自动使用分类 ID。再次点击会移除入口并保留分类和数据。
-- 节点菜单的内部模块名为 `device`，分类仅适用于 Client 登记。修改节点 ID 会同时移动其下的 `/clients` 入口。
+
+`node` 模块下的分类适用于所有节点，包括未安装 Client 的节点。独立分类路径和 `/{namespace}/node?category=qa` 打开同一节点列表。新建时可传 `spec.category`，也可用 `PUT /nodes/{name}/category` 提交 `{"category":"qa"}`，传空字符串即可移出分类。
 
 接口用 `path` 保存模块 ID，分类用 `category` 保存 ID。将分类加入导航栏时，`path` 取分类 ID。移除入口时留空。
 
@@ -38,7 +39,7 @@
 - [`v2_routers`](../../../server/internal/database/models/routers.go) 以 `(namespace, module, category)` 为主键。模块行的 `category` 为空字符串。未配置的模块使用内置默认值。分类记录的 `path` 允许为 NULL，同一空间的非空路径唯一。
 - 分类标识保存后固定。同一标识可以在不同模块或空间复用。标识和路径最长 32 个字符，以小写字母开头，可用小写字母、数字和分隔用的连字符。显示名称最多 40 个字符。
 - 默认路径和已有别名会保留。访问 `/default/item/12345678` 或之前的路径时，网页会改用当前路径，保留后续路径、查询参数和锚点。清空分类路径后，历史链接落到带分类筛选的主模块。系统路径和其他路由占用的路径不可分配。
-- `v2_items`、`v2_agents`、`v2_clients`、`v2_asset`、`v2_pages` 存储分类标识。创建或移动时在事务中校验注册记录。列表在原有权限条件上按分类等值筛选，再应用视图和分页。分类不授予任何访问权限。
+- `v2_items`、`v2_agents`、`v2_nodes`、`v2_asset`、`v2_pages` 存储分类标识。创建或移动时在事务中校验注册记录。列表在原有权限条件上按分类等值筛选，再应用视图和分页。分类不授予任何访问权限。
 - [保存视图](../viewService/readme.md)也按分类区分。在分类内清空筛选或选择多个「或」条件时，列表仍限定在当前分类。网页改名不改变资源 ID、视图或 SDK 使用的资源名。
 
 ### 接口
@@ -51,4 +52,4 @@
 | 按分类列出资源 | `GET /apis/agentuse.net/v1/namespaces/{namespace}/items?category=bug` |
 | 调整已有资源的分类 | `PUT /apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/category`，请求体为 `{"category":"bug"}` 或 `{"category":""}` |
 
-其他模块使用 `agents`、`devices`、`assets` 和 `pages`。资源创建请求可直接传 `category`，上传资产时使用同名表单字段。使用普通 JSON 业务接口时发送 `Accept: application/vnd.agentuse.dto+json`。kubectl 读取资源时可从 `spec.category` 查看分类。
+其他模块使用 `agents`、`nodes`、`assets` 和 `pages`。资源创建请求可直接传 `category`，上传资产时使用同名表单字段。使用普通 JSON 业务接口时发送 `Accept: application/vnd.agentuse.dto+json`。kubectl 读取资源时可从 `spec.category` 查看分类。

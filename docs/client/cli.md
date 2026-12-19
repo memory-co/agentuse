@@ -6,7 +6,7 @@
 
 ### 接入 Server
 
-登录 Server 管理页面，进入「节点 → Client 管理」添加 Client，在对应卡片中点击「复制注册命令」。在目标电脑的终端粘贴并运行。命令会用 `curl` 下载 `setup.sh` 并交给 Bash 执行。脚本会用 `agentuse --protocol` 和 `agentuse-proxy --protocol` 分别检查执行通道和端口代理的协议版本。程序缺失或协议不匹配时会重新安装，然后完成注册并启动后台服务。
+登录 Server 管理页面，进入「节点」添加 Client，在对应卡片中点击「复制注册命令」。在目标电脑的终端粘贴并运行。命令会用 `curl` 下载 `setup.sh` 并交给 Bash 执行。脚本会用 `agentuse --protocol` 和 `agentuse-proxy --protocol` 分别检查执行通道和端口代理的协议版本。程序缺失或协议不匹配时会重新安装，然后完成注册并启动后台服务。
 
 每台待注册设备独立显示自己的命令，注册成功后自动移除。命令只在本次页面中保留；刷新或离开页面后，若未保存命令，可在对应 Client 卡片中点击「重新生成注册命令」。重新生成会使旧命令失效。
 
@@ -22,7 +22,7 @@ agentuse ui --open
 
 回到 Server 管理页面，在 Client 详情确认已检测到所需执行器，再创建 Agent、发送消息。执行器默认仅自己可用。
 
-Client 管理页会显示 Client 上报的版本。支持远程升级的设备在线且有新版时，点击「升级到 …」即可下载安装并自动重连。运行中的会话会阻止重启，可以在会话结束后重试。未上报版本的旧版 Client 需先在目标电脑上手动更新一次。可从 Server 下载 `setup.sh`，执行 `bash setup.sh` 安装新版，再用 `bash setup.sh --service` 重启已注册的 Client。
+节点详情页会显示 Client 上报的版本。支持远程升级的设备在线且有新版时，点击「升级到 …」即可下载安装并自动重连。运行中的会话会阻止重启，可以在会话结束后重试。未上报版本的旧版 Client 需先在目标电脑上手动更新一次。可从 Server 下载 `setup.sh`，执行 `bash setup.sh` 安装新版，再用 `bash setup.sh --service` 重启已注册的 Client。
 
 新版 Client 升级时会一并更新同目录的 `agentuse-proxy`。如从旧版升级后缺少该文件，可重新执行新版 `setup.sh` 补齐。
 
@@ -115,7 +115,7 @@ AGENTUSE_UI_ADDR=127.0.0.1:7901 agentuse start
 
 ### 用 Profile 连接多个 Server
 
-一份文件对应一个 Server 下的一个 namespace，文件名去掉 `.yaml` 就是 Profile 名。先在目标 Server 的「节点 → Client 管理」添加 Client，保存注册命令中的私钥和 CA 指纹。以下两种注册方式任选一种。
+一份文件对应一个 Server 下的一个 namespace，文件名去掉 `.yaml` 就是 Profile 名。先在目标 Server 的「节点」添加 Client，保存注册命令中的私钥和 CA 指纹。以下两种注册方式任选一种。
 
 **已知 Server 地址时**，先创建 `~/.agentuse/profiles/work.yaml`，填入登记时使用的 namespace 和地址。
 

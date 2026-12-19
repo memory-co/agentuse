@@ -43,12 +43,12 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		}
 	}
 	owners := map[string]string{
-		"nodes": "node", "node_closure": "node",
+		"providers": "provider", "nodes": "node", "node_closure": "node",
 		"operations":           "operation",
 		"resource_permissions": "permission",
 		"pages":                "page", "page_assets": "page", "page_publications": "page", "metric_series": "metric", "metric_samples": "metric",
-		"users":   "user",
-		"clients": "client", "device_harnesses": "client", "device_capabilities": "client",
+		"users":         "user",
+		"node_pendings": "client", "node_harnesses": "client", "node_ports": "node", "ingresses": "ingress",
 		"agents": "agent", "agent_versions": "agent", "agent_assets": "agent",
 		"conversations": "conversation", "conversation_rounds": "conversation", "messages": "conversation",
 		"conversation_member": "conversation",
@@ -63,11 +63,11 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
-		"Node": "nodes", "NodeClosure": "node_closure",
+		"Provider": "providers", "Node": "nodes", "NodeClosure": "node_closure",
 		"Operation":          "operations",
 		"ResourcePermission": "resource_permissions",
 		"Page":               "pages", "PageAsset": "page_assets", "PagePublication": "page_publications", "MetricSeries": "metric_series", "MetricSample": "metric_samples",
-		"User": "users", "Client": "clients", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
+		"User": "users", "NodePending": "node_pendings", "DeviceHarness": "node_harnesses", "NodePort": "node_ports", "Ingress": "ingresses",
 		"Agent": "agents", "AgentVersion": "agent_versions", "AgentAsset": "agent_assets",
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages",
 		"ConversationMember": "conversation_member",
@@ -205,8 +205,9 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
-		"node":      {"permission": true, "operation": true, "setting": true},
-		"operation": {}, "router": {},
+		"provider": {"operation": true, "permission": true},
+		"node":     {"router": true, "permission": true, "operation": true, "provider": true},
+		"ingress":  {"operation": true, "permission": true}, "operation": {}, "router": {},
 		"export": {"file": true}, "permission": {}, "user": {}, "client": {"router": true, "permission": true}, "agent": {"router": true, "asset": true, "permission": true},
 		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "client": true, "inbox": true},
 		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"router": true, "conversation": true, "run": true},

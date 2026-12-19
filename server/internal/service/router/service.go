@@ -36,9 +36,7 @@ var modules = []module{
 	{"explorer", "explore", "explorer", false},
 	{"item", "items", workspace.DefaultItemCode, true},
 	{"agent", "agents", "agent", true},
-	// The node menu contains Client registrations. Their API and saved
-	// views use "device", and only registrations belong to categories.
-	{"device", "node", "node", true},
+	{"node", "node", "node", true},
 	{"model", "models", "model", false},
 	{"asset", "assets", "asset", true},
 	{"page", "pages", "page", true},
@@ -310,7 +308,11 @@ func (s *Service) Delete(ctx context.Context, actor, mod, category string) error
 			return err
 		}
 		q = q.Where("category=?", category)
-		for _, q := range []*gorm.DB{q, tx.Model(&models.View{}).Where("namespace=? AND kind=? AND category=?", ns, mod, category)} {
+		checks := []*gorm.DB{q, tx.Model(&models.View{}).Where("namespace=? AND kind=? AND category=?", ns, mod, category)}
+		if mod == "node" {
+			checks = append(checks, tx.Model(&models.NodePending{}).Where("namespace=? AND category=?", ns, category))
+		}
+		for _, q := range checks {
 			var found int
 			if err := q.Select("1").Limit(1).Scan(&found).Error; err != nil {
 				return err
@@ -358,8 +360,8 @@ func Filter(ctx context.Context, moduleID, table string) func(*gorm.DB) *gorm.DB
 func resources(tx *gorm.DB, ns, mod string) (*gorm.DB, error) {
 	q := tx.Where("namespace=?", ns)
 	switch mod {
-	case "device":
-		return q.Model(&models.Client{}), nil
+	case "node":
+		return q.Model(&models.Node{}), nil
 	case "item":
 		q = q.Model(&models.Item{})
 	case "agent":
