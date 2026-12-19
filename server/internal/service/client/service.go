@@ -14,6 +14,7 @@ import (
 // Service owns Client registrations, authentication and connections. Peers are explicit contracts.
 type Service struct {
 	Nodes interface {
+		SetCategoryTx(context.Context, *gorm.DB, agentuse.User, string, string) error
 		RegisterClient(tx *gorm.DB, pending models.NodePending, sn, hostname string, container bool, now int64) error
 		ClearClient(tx *gorm.DB, d agentuse.Device) error
 		ReportClient(tx *gorm.DB, d agentuse.Device, now int64, connect bool) error

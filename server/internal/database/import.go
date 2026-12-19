@@ -261,6 +261,8 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 		if t.source == "views" {
 			kind := args[slices.Index(t.columns, "kind")]
 			switch kind {
+			case "device":
+				args[slices.Index(t.columns, "kind")] = "node"
 			case "issue":
 				args[slices.Index(t.columns, "kind")] = "item"
 			case "navigation":
@@ -343,7 +345,7 @@ func importRoutes(tx *gorm.DB, cells []json.RawMessage) error {
 		case "explore":
 			module, base = "explorer", "explorer"
 		case "devices":
-			module, base = "device", "node"
+			module, base = "node", "node"
 		}
 		if entry.Code == "" {
 			entry.Code = base

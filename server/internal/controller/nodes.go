@@ -53,6 +53,7 @@ func (s *Server) nodeRows(r *http.Request, d kube.Resource, name string) ([]kube
 		if err := json.Unmarshal(raw, &spec); err != nil {
 			return nil, err
 		}
+		spec["category"] = n.Category
 		managed := n.Owner == u.ID || u.IsAdmin()
 		if !managed {
 			for _, k := range []string{"containers", "initContainers", "cloudProfileRef", "volumes"} {
@@ -149,6 +150,10 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request, name, action
 	}
 	parts := strings.Split(action, "/")
 	switch {
+	case r.Method == "PUT" && action == "category":
+		r.SetPathValue("id", n.ID)
+		s.handleSetCategory("node", "id")(w, r)
+		return
 	case r.Method == "POST" && action == "connections":
 		var req struct {
 			DeviceID string `json:"deviceID"`

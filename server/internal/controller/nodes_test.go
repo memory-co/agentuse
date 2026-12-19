@@ -16,6 +16,51 @@ import (
 	"github.com/memory-co/agentuse/server/internal/controller/kube"
 )
 
+func TestNodeCategoryBeforeEnrollment(t *testing.T) {
+	f := attachmentEnv(t, 1<<20, 2<<20)
+	_, admin := f.e.user("route-owner", sdk.RoleAdmin)
+	_, other := f.e.user("other", sdk.RoleUser)
+	routes := sdk.UpdateRoutes{Routes: []sdk.RouteDefinition{{Module: "node", Category: "lab", Name: "Lab", Path: "lab"}}}
+	if got := f.e.code(admin, "PUT", routeEndpoint, routes); got != 200 {
+		t.Fatal(got)
+	}
+	root := kube.Prefix + "/namespaces/default/nodes"
+	body := `{"apiVersion":"agentuse.net/v1","kind":"Node","metadata":{"name":"lab-host"},"spec":{"type":"machine","provider":"manual","category":"lab"}}`
+	var n kube.Object
+	if got := f.e.req(f.token, "POST", root, body, &n).StatusCode; got != 201 || n.Spec["category"] != "lab" {
+		t.Fatal(got, n.Spec)
+	}
+	check := func(want int) {
+		t.Helper()
+		var result struct{ Items []kube.Object }
+		if got := f.e.req(f.token, "GET", root+"?category=lab", nil, &result).StatusCode; got != 200 || len(result.Items) != want {
+			t.Fatal(got, result)
+		}
+	}
+	check(1)
+	path := root + "/lab-host/category"
+	if got := f.e.code(other, "PUT", path, sdk.SetCategory{}); got != 404 {
+		t.Fatal(got)
+	}
+	if got := f.e.code(f.token, "PUT", path, sdk.SetCategory{Category: "missing"}); got == 204 {
+		t.Fatal("invalid category accepted")
+	}
+	if got := f.e.code(admin, "DELETE", routeEndpoint+"/node/lab", nil); got != 409 {
+		t.Fatal(got)
+	}
+	d, err := f.e.st.ClientService.CreateConfiguredDevice(t.Context(), f.u.ID, sdk.CreateDeviceRequest{TargetNodeID: n.Meta.UID})
+	if err != nil || d.Category != "lab" {
+		t.Fatal(err, d.Category)
+	}
+	if got := f.e.code(f.token, "PUT", path, sdk.SetCategory{}); got != 204 {
+		t.Fatal(got)
+	}
+	check(0)
+	if got := f.e.code(admin, "DELETE", routeEndpoint+"/node/lab", nil); got != 204 {
+		t.Fatal(got)
+	}
+}
+
 func TestNodeAPI(t *testing.T) {
 	f := attachmentEnv(t, 1<<20, 2<<20)
 	root := kube.Prefix + "/namespaces/default/nodes"
@@ -42,9 +87,11 @@ func TestNodeAPI(t *testing.T) {
 		}
 	}
 	for filters, want := range map[string]int{
-		`[[{"field":"type","value":"machine"},{"field":"provider","value":"manual"}]]`:         3,
-		`[[{"field":"type","value":"container"}],[{"field":"management","value":"observed"}]]`: 4,
-		`[[{"field":"type","value":"container"}]]`:                                             0,
+		`[[{"field":"type","value":"machine"},{"field":"provider","value":"manual"}]]`:           3,
+		`[[{"field":"type","value":"container"}],[{"field":"management","value":"observed"}]]`:   4,
+		`[[{"field":"status","value":"online"},{"field":"access","value":"private"}]]`:           1,
+		`[[{"field":"user_id","value":"` + f.u.ID + `"},{"field":"provider","value":"manual"}]]`: 3,
+		`[[{"field":"type","value":"container"}]]`:                                               0,
 	} {
 		var result struct{ Items []kube.Object }
 		if code := f.e.req(f.token, "GET", root+"?filters="+url.QueryEscape(filters), nil, &result).StatusCode; code != 200 || len(result.Items) != want {

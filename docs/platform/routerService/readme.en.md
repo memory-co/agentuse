@@ -4,9 +4,9 @@ Namespace administrators can rename Explore, Items, Agents, Nodes, Models, Asset
 
 ### Register a category
 
-Items, Agents, Client registrations, Assets and Pages support one level of categories. Explore and Models support module settings only.
+Items, Agents, Nodes, Assets and Pages support one level of categories. Explore and Models support module settings only.
 
-The Nodes menu retains the `device` route ID. Renaming its web path also moves the `/clients` subpage. Categories under this menu filter Client registrations independently of the node list and its saved views.
+The `node` module covers all nodes, including those without a Client. Category paths and `/{namespace}/node?category=qa` open the same node list. Set `spec.category` at creation or use `PUT /nodes/{name}/category` with `{"category":"qa"}`. Use an empty string to clear it.
 
 Under **Subcategories**, select **Add category** for the desired module. Enter a name and a stable category key, then optionally choose an icon and a web path. Leave the path blank to use the category as a filter without adding a navigation entry.
 
@@ -48,4 +48,4 @@ Requests has no dedicated path. Select it from the Tickets list. Giving it a pat
 | List by category | `GET /apis/agentuse.net/v1/namespaces/{namespace}/items?category=bug` |
 | Move or clear | `PUT /apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/category` with `{"category":"bug"}` or `{"category":""}` |
 
-Use the corresponding collection for `agents`, `devices`, `assets` and `pages`. Set `category` on creation, including as a form field for asset uploads. For the typed JSON API, send `Accept: application/vnd.agentuse.dto+json`. In kubectl output, look for `spec.category`.
+Use the corresponding collection for `agents`, `nodes`, `assets` and `pages`. Set `category` on creation, including as a form field for asset uploads. For the typed JSON API, send `Accept: application/vnd.agentuse.dto+json`. In kubectl output, look for `spec.category`.

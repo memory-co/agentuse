@@ -35,7 +35,7 @@ func portView(row models.PortPreview, now int64) agentuse.DevicePort {
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TTLMinutes: row.TTLMinutes, ExpiresAt: row.ExpiresAt, ConversationID: row.ConversationID,
 		ParentConversationID: row.ParentConversationID, AgentID: row.AgentID,
-		DevicePath: "/" + url.PathEscape(row.Namespace) + "/node/clients?device_id=" + url.QueryEscape(row.DeviceID),
+		DevicePath: "/" + url.PathEscape(row.Namespace) + "/node?device_id=" + url.QueryEscape(row.DeviceID),
 	}
 }
 

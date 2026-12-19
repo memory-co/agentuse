@@ -14,11 +14,11 @@ import { workspaceAPIPath, workspaceHref } from '@/lib/workspace';
 import { type DevicePort, useChangeDevicePort, useDevicePorts, usePortHistory } from '@/services/devices';
 
 // A member can receive a port grant without seeing the underlying device.
-export function SharedPorts({ names }: { names: Map<string, string> }) {
+export function SharedPorts({ names, compact }: { names: Map<string, string>; compact: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger render={<Button variant="outline" size="sm" aria-label={t('ports.shared')} />}><Network /><span className="hidden sm:inline">{t('ports.shared')}</span></DialogTrigger>
+    <DialogTrigger render={<Button variant={compact ? 'ghost' : 'outline'} size={compact ? 'icon-sm' : 'sm'} title={t('ports.shared')} aria-label={t('ports.shared')} />}><Network />{!compact && <span className="hidden sm:inline">{t('ports.shared')}</span>}</DialogTrigger>
     {open && <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader><DialogTitle>{t('ports.shared')}</DialogTitle><DialogDescription>{t('access.deviceports')}</DialogDescription></DialogHeader>
       <SharedPortList names={names} />
@@ -199,7 +199,7 @@ function PortHistory({ deviceID, names }: { deviceID: string; names: Map<string,
             {event.parent_conversation_id && link(event.parent_conversation_id, t('ports.parent'), event.actor_conversation_id)}
             {link(event.conversation_id, t('ports.source'), event.actor_conversation_id)}
             {event.actor_device_id && event.actor_device_id !== deviceID && <a className="ui-link" target="_blank" rel="noopener noreferrer"
-              href={workspaceHref('/node/clients?device_id=' + encodeURIComponent(event.actor_device_id))}>{event.actor_device_id} ↗</a>}
+              href={workspaceHref('/node?device_id=' + encodeURIComponent(event.actor_device_id))}>{event.actor_device_id} ↗</a>}
             {event.run_id && <span title={event.run_id}>Run · {event.run_id.slice(0, 8)}</span>}
           </div>}
         </li>)}

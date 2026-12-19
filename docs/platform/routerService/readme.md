@@ -4,9 +4,9 @@
 
 ### 注册分类
 
-条目、智能体、Client 登记、资产、页面支持一级模块下的一层分类。探索和模型只提供模块设置。
+条目、智能体、节点、资产、页面支持一级模块下的一层分类。探索和模型只提供模块设置。
 
-节点菜单沿用路由标识 `device`。修改菜单路径时，Client 管理的 `/clients` 入口也会随之迁移。该菜单下的分类仅用于 Client 登记，节点列表及其保存视图保持独立。
+`node` 模块下的分类适用于所有节点，包括未安装 Client 的节点。独立分类路径和 `/{namespace}/node?category=qa` 打开同一节点列表。新建时可传 `spec.category`，也可用 `PUT /nodes/{name}/category` 提交 `{"category":"qa"}`，传空字符串即可移出分类。
 
 在目标模块的「二级分类」下点击「添加分类」，填写名称和分类标识，按需选择图标和网页路径。路径留空时可以在主模块中按分类筛选，导航栏不会新增入口。
 
@@ -48,4 +48,4 @@
 | 按分类列出资源 | `GET /apis/agentuse.net/v1/namespaces/{namespace}/items?category=bug` |
 | 调整已有资源的分类 | `PUT /apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/category`，请求体为 `{"category":"bug"}` 或 `{"category":""}` |
 
-其他模块使用 `agents`、`devices`、`assets` 和 `pages`。资源创建请求可直接传 `category`，上传资产时使用同名表单字段。使用普通 JSON 业务接口时发送 `Accept: application/vnd.agentuse.dto+json`。kubectl 读取资源时可从 `spec.category` 查看分类。
+其他模块使用 `agents`、`nodes`、`assets` 和 `pages`。资源创建请求可直接传 `category`，上传资产时使用同名表单字段。使用普通 JSON 业务接口时发送 `Accept: application/vnd.agentuse.dto+json`。kubectl 读取资源时可从 `spec.category` 查看分类。

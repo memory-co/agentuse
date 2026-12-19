@@ -5566,7 +5566,7 @@ export interface components {
         };
         NodeFilterCondition: {
             /** @enum {string} */
-            field: "type" | "management" | "provider";
+            field: "type" | "management" | "provider" | "status" | "user_id" | "access";
             value: string;
         };
         NodeViewConfig: {
@@ -5771,7 +5771,7 @@ export interface components {
             category?: string;
             icon?: string;
             /** @enum {string} */
-            module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+            module: "explorer" | "item" | "agent" | "node" | "model" | "asset" | "page";
             name?: string;
             path?: string;
             supports_category: boolean;
@@ -5780,7 +5780,7 @@ export interface components {
             category?: string;
             icon?: string;
             /** @enum {string} */
-            module: "explorer" | "item" | "agent" | "device" | "model" | "asset" | "page";
+            module: "explorer" | "item" | "agent" | "node" | "model" | "asset" | "page";
             name?: string;
             path?: string;
         };

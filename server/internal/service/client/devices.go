@@ -53,7 +53,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		return agentuse.Device{}, err
 	}
 	defer tx.Rollback()
-	if err = router.ValidateCategory(tx, d.WorkspaceID, "device", req.Category); err != nil {
+	if err = router.ValidateCategory(tx, d.WorkspaceID, "node", req.Category); err != nil {
 		return agentuse.Device{}, err
 	}
 	if len(d.Name) > 253 {
@@ -232,7 +232,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "device", "v2_client_inventory"))
+	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "node", "v2_client_inventory"))
 	if id != "" {
 		q = q.Where("id=?", id)
 	}
@@ -522,10 +522,32 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 
 // SetCategory updates the resource itself without publishing a content revision.
 func (s *Service) SetCategory(ctx context.Context, u agentuse.User, id string, category string) error {
-	return router.Move(ctx, s.DB, "device", category, func(q *gorm.DB) *gorm.DB {
-		if !u.IsAdmin() {
-			q = q.Where("owner=?", u.ID)
-		}
-		return q.Where("client_id=?", id)
-	})
+	tx, err := database.Begin(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ns := workspace.ID(ctx)
+	var client models.Client
+	q := tx.Where("namespace=? AND id=?", ns, id)
+	if !u.IsAdmin() {
+		q = q.Where("user_id=?", u.ID)
+	}
+	if err := q.Select("node_id").Take(&client).Error; err != nil {
+		return database.RecordError(err)
+	}
+	if client.NodeID != nil {
+		err = s.Nodes.SetCategoryTx(ctx, tx, u, *client.NodeID, category)
+	} else if err = router.ValidateCategory(tx, ns, "node", category); err == nil {
+		err = tx.Model(&models.NodePending{}).Where("namespace=? AND client_id=? AND target_node_id IS NULL", ns, id).UpdateColumn("category", category).Error
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit().Error
+}
+
+// Targeted registrations follow the node even when its category changes before enrollment.
+func (s *Service) SetPendingCategory(tx *gorm.DB, ns, nodeID, category string) error {
+	return tx.Model(&models.NodePending{}).Where("namespace=? AND target_node_id=?", ns, nodeID).UpdateColumn("category", category).Error
 }

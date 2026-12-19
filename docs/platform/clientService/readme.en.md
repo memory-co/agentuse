@@ -46,7 +46,7 @@ These are the main paths for a default installation. Registration, the local UI 
 
 ### Enrolling a profile
 
-Create a Client under **Nodes → Clients** on the target Server. Write `profiles/work.yaml` as shown below and run `agentuse register --profile work`. Enter the registration's Ed25519 private key when prompted. To create the file during enrollment, run `agentuse register --profile work --server https://work.example.com`. Initial HTTP enrollment requires the trusted `--server-pin` from the Server UI if the profile has no fingerprint.
+Create a Client under **Nodes** on the target Server. Write `profiles/work.yaml` as shown below and run `agentuse register --profile work`. Enter the registration's Ed25519 private key when prompted. To create the file during enrollment, run `agentuse register --profile work --server https://work.example.com`. Initial HTTP enrollment requires the trusted `--server-pin` from the Server UI if the profile has no fingerprint.
 
 ```yaml
 server: https://work.example.com

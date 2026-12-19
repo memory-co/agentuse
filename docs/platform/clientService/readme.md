@@ -46,7 +46,7 @@
 
 ### 从登记到一份完整的 Profile
 
-在目标 Server 的「节点 → Client 管理」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
+在目标 Server 的「节点」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
 
 ```yaml
 server: https://work.example.com

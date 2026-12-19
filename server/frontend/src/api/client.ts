@@ -117,7 +117,7 @@ export function saveDownload(blob: Blob, filename: string) {
 
 // Kubernetes-style resource operations may return either a resource, Status,
 // or an empty acknowledgement. Refetch the object after the write.
-export async function writeResource(path: string, method: 'POST' | 'DELETE', body?: unknown) {
+export async function writeResource(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown) {
   const response = await fetch(workspaceAPIPath(path), {
     method, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),

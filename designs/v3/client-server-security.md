@@ -43,7 +43,7 @@ Client 不增加第二个独立开关。Server 通过签名的握手策略声明
 
 ## 设备身份与首次信任
 
-在「节点 → Client 管理」创建或重置登记时，Server 生成 Ed25519 密钥对，向有权限的用户一次性返回 OpenSSH 私钥正文。`v2_node_pendings.client_public_key_hash` 保存公钥 PKIX DER 的 SHA-256 指纹。仅凭 Server 地址和 namespace 无法注册。
+在「节点」创建或重置登记时，Server 生成 Ed25519 密钥对，向有权限的用户一次性返回 OpenSSH 私钥正文。`v2_node_pendings.client_public_key_hash` 保存公钥 PKIX DER 的 SHA-256 指纹。仅凭 Server 地址和 namespace 无法注册。
 
 Client 先验证 Server 的签名策略和通道证书。首次登记通过注册命令传入可信 CA 指纹，也可以从经验证的 WSS 建立首次信任。HTTP 首次登记必须预置指纹，安装脚本和二进制也应通过可信渠道取得。登记成功后将 Server 指纹和私钥保存在 [Profile](../../docs/platform/clientService/readme.md) 中，文件权限为 `0600`。每次重连均校验已固定的指纹。
 

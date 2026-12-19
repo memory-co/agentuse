@@ -68,7 +68,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 	}
 	switch d.Plural {
 	case "nodes":
-		rows, err = s.nodeRows(r, d, name)
+		rows, err = s.nodeRows(r.WithContext(ctx), d, name)
 		if err != nil {
 			return nil, err
 		}

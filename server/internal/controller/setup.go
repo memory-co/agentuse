@@ -100,7 +100,7 @@ case "${1:-}" in
     install_client
     exit 0 ;;
   --register)
-    [ -n "$device_key" ] || die "缺少 TOKEN，请在节点页面的 Client 管理中复制完整的注册命令"
+    [ -n "$device_key" ] || die "缺少 TOKEN，请在节点页面中复制完整的注册命令"
     if ! compatible_client || ! compatible_proxy; then install_client; fi
     register_args=(--server "$SERVER" --server-pin "${SERVER_PIN:-}")
     if [ -n "${WORKSPACE_ID:-}" ]; then

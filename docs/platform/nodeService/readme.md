@@ -6,7 +6,7 @@
 
 [节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)验证 Client 公钥签名，管理执行框架。[入口服务](../ingressService/readme.md)管理代理预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
 
-在 `/{namespace}/node` 查看节点，在 `/{namespace}/node/clients` 管理注册密钥、执行框架和端口。每个节点可以绑定一个 Client。
+`/{namespace}/node` 统一展示节点。每个节点最多有一个 Client，直接在节点详情中注册、查看负载、设置执行框架和管理端口。移除 Client 会保留节点和节点分类。
 
 ### 一台主机、两份登记
 
@@ -24,7 +24,7 @@
 ### 先跑通一台主机
 
 1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
-2. 在 Client 管理中添加待注册项。新机器运行注册命令即可创建节点。对已存在的节点，先在节点详情选择待注册项，或提交 `POST /nodes/worker-01/connections` 和 `{"deviceID":"dev_…"}`。在目标机设置 `AGENTUSE_NODE_SN` 为节点 UID 后执行注册。
+2. 在节点页点击「添加 Client」。新机器运行注册命令即可创建节点。对已存在的节点，直接在详情点击「注册 Client」。如已有待注册项，可选择它或提交 `POST /nodes/worker-01/connections` 和 `{"deviceID":"dev_…"}`。在目标机设置 `AGENTUSE_NODE_SN` 为节点 UID 后执行注册。
 3. 在该节点上新建子节点，检查镜像与端口后提交。也可以将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
 4. 临时节点默认运行 120 分钟。`POST /nodes/pr-17/renew` 可带 `{"ttlMinutes":30}`，从受理时重新计时。零表示永久，AI 必须使用有限期限。到期后停止并保留规格。断线期间 Server 保留回收请求，Client 进程仍在时也执行本地计时。Client 进程退出后需重新连接才能确认清理。
 

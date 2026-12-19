@@ -3,7 +3,7 @@ package agentuse
 // RouteDefinition identifies one module or one registered category.
 // For categories a blank path deliberately creates no navigation entry.
 type RouteDefinition struct {
-	Module   string `json:"module" enum:"explorer,item,agent,device,model,asset,page"`
+	Module   string `json:"module" enum:"explorer,item,agent,node,model,asset,page"`
 	Category string `json:"category,omitempty" maxLength:"32"`
 	Path     string `json:"path,omitempty" maxLength:"32"`
 	Name     string `json:"name,omitempty" maxLength:"40"`

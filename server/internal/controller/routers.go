@@ -62,6 +62,9 @@ func listContext(r *http.Request, module string) (context.Context, error) {
 	if module == "view" {
 		module = q.Get("kind")
 	}
+	if module == "device" {
+		module = "node"
+	}
 	values, ok := q["category"]
 	if !ok {
 		return r.Context(), nil
@@ -91,6 +94,8 @@ func (s *Server) handleSetCategory(module, param string) http.HandlerFunc {
 			}
 		case "agent":
 			err = s.service.AgentService.SetCategory(ctx, u, id, category)
+		case "node":
+			err = s.service.NodeService.SetCategory(ctx, u, id, category)
 		case "device":
 			err = s.service.ClientService.SetCategory(ctx, u, id, category)
 		case "asset":

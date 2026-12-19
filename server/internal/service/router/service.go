@@ -36,9 +36,7 @@ var modules = []module{
 	{"explorer", "explore", "explorer", false},
 	{"item", "items", workspace.DefaultItemCode, true},
 	{"agent", "agents", "agents", true},
-	// The node menu contains Client registrations. Their API and saved
-	// views use "device", and only registrations belong to categories.
-	{"device", "node", "node", true},
+	{"node", "node", "node", true},
 	{"model", "models", "models", false},
 	{"asset", "assets", "assets", true},
 	{"page", "pages", "pages", true},
@@ -106,10 +104,7 @@ func ListIn(tx *gorm.DB, ids ...string) (map[string][]sdk.Route, error) {
 	for _, id := range ids {
 		for i, m := range modules {
 			r := &result[id][i]
-			paths := []string{m.path, m.menu}
-			if m.id != "device" {
-				paths = append(paths, m.id)
-			}
+			paths := []string{m.path, m.menu, m.id}
 			if m.id == "item" {
 				paths = append(paths, "issues")
 			}
@@ -170,7 +165,7 @@ func validate(input *sdk.RouteDefinition) error {
 		if input.Path == "" {
 			input.Path = m.path
 		}
-		if input.Path == m.path || (input.Path == m.id && m.id != "device") || input.Path == m.menu {
+		if input.Path == m.path || input.Path == m.id || input.Path == m.menu {
 			return nil
 		}
 	}
@@ -311,7 +306,7 @@ func (s *Service) Delete(ctx context.Context, actor, mod, category string) error
 		}
 		q = q.Where("category=?", category)
 		checks := []*gorm.DB{q, tx.Model(&models.View{}).Where("namespace=? AND kind=? AND category=?", ns, mod, category)}
-		if mod == "device" {
+		if mod == "node" {
 			checks = append(checks, tx.Model(&models.NodePending{}).Where("namespace=? AND category=?", ns, category))
 		}
 		for _, q := range checks {
@@ -362,7 +357,7 @@ func Filter(ctx context.Context, moduleID, table string) func(*gorm.DB) *gorm.DB
 func resources(tx *gorm.DB, ns, mod string) (*gorm.DB, error) {
 	q := tx.Where("namespace=?", ns)
 	switch mod {
-	case "device":
+	case "node":
 		return q.Model(&models.Node{}), nil
 	case "item":
 		q = q.Model(&models.Item{})
@@ -396,13 +391,7 @@ func Move(ctx context.Context, db *gorm.DB, moduleID, category string, target fu
 	}
 	q = target(q).Session(&gorm.Session{})
 	var found int
-	lock := clause.Locking{Strength: "UPDATE"}
-	err = q.Clauses(lock).Select("1").Take(&found).Error
-	if moduleID == "device" && errors.Is(err, gorm.ErrRecordNotFound) {
-		q = target(tx.Model(&models.NodePending{}).Where("namespace=?", ns)).Session(&gorm.Session{})
-		err = q.Clauses(lock).Select("1").Take(&found).Error
-	}
-	if err != nil {
+	if err = q.Clauses(clause.Locking{Strength: "UPDATE"}).Select("1").Take(&found).Error; err != nil {
 		return database.RecordError(err)
 	}
 	if err = q.UpdateColumn("category", category).Error; err != nil {

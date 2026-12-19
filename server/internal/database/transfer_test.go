@@ -200,7 +200,7 @@ func TestOfflineV1Transfer(t *testing.T) {
 		t.Fatal(client, err)
 	}
 	var nodeMenu models.Router
-	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "device").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {
+	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "node").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {
 		t.Fatal("namespace alias", nodeMenu, err)
 	}
 	var desktop models.View

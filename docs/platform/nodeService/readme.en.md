@@ -6,7 +6,7 @@
 
 The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification and harnesses. The [ingress service](../ingressService/readme.en.md) manages proxy previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
 
-Browse nodes at `/{namespace}/node` and manage enrollment, harnesses and ports at `/{namespace}/node/clients`. Each node can have one Client.
+Open `/{namespace}/node` for a single list and detail pane. A node has at most one Client. Its details include enrollment, metrics, harnesses and ports. Removing the Client keeps the node and its category.
 
 ### One host, two registrations
 
@@ -24,7 +24,7 @@ Both connections share host execution capacity. Only enroll Servers trusted to e
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
-2. Create a pending registration in Clients. Enroll a new machine directly. For an existing node, first select the pending registration on its detail page or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
+2. Select **Add client** on the Nodes page. Enroll a new machine directly. For an existing node, choose **Register client** in details. To reuse a pending registration, select it there or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
 3. Create a child and review its image and ports, or save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
 4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
 

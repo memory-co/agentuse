@@ -205,7 +205,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
-		"node":    {"permission": true, "operation": true, "setting": true},
+		"node":    {"router": true, "permission": true, "operation": true, "setting": true},
 		"ingress": {"operation": true, "permission": true}, "operation": {}, "router": {},
 		"export": {"file": true}, "permission": {}, "user": {}, "client": {"router": true, "permission": true}, "agent": {"router": true, "asset": true, "permission": true},
 		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "client": true, "inbox": true},

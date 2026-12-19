@@ -15,6 +15,12 @@ import (
 func migrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		{ID: InitialMigration, Migrate: createInitialSchema},
+		{ID: "0002_node_routes", Migrate: func(tx *gorm.DB) error {
+			if err := tx.Table("v2_views").Where("kind=?", "device").Update("kind", "node").Error; err != nil {
+				return err
+			}
+			return tx.Table("v2_routers").Where("module=?", "device").Update("module", "node").Error
+		}},
 	}
 }
 

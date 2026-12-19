@@ -29,7 +29,7 @@ func TestNamespaceRoutes(t *testing.T) {
 		t.Fatal(got, roots)
 	}
 	for _, r := range roots {
-		if r.Module == "device" && (r.Path != "node" || slices.Contains(r.Aliases, "device")) {
+		if r.Module == "node" && (r.Path != "node" || slices.Contains(r.Aliases, "device")) {
 			t.Fatal(r)
 		}
 		if r.SupportsCategory != (r.Module != "explorer" && r.Module != "model") || r.Path == "" {
@@ -46,7 +46,7 @@ func TestNamespaceRoutes(t *testing.T) {
 	for _, bad := range []sdk.RouteDefinition{
 		{Module: "model", Category: "bug", Name: "Bug"}, {Module: "explorer", Category: "bug", Name: "Bug"},
 		{Module: "page", Category: "a/b", Name: "Bug"}, {Module: "item", Category: "unnamed"},
-		{Module: "device", Icon: "invalid-icon-id"}, {Module: "device", Path: "ticket"}, {Module: "asset", Path: "item"}, {Module: "agent", Path: "settings"},
+		{Module: "node", Icon: "invalid-icon-id"}, {Module: "node", Path: "ticket"}, {Module: "asset", Path: "item"}, {Module: "agent", Path: "settings"},
 	} {
 		change(400, bad)
 	}
@@ -56,8 +56,8 @@ func TestNamespaceRoutes(t *testing.T) {
 	bug.Path = "defects"
 	change(200, bug)
 	change(400, sdk.RouteDefinition{Module: "agent", Path: "ticket"})
-	change(400, sdk.RouteDefinition{Module: "device", Path: "bugs"})
-	change(400, sdk.RouteDefinition{Module: "device", Path: "hosts"}, sdk.RouteDefinition{Module: "agent", Path: "hosts"})
+	change(400, sdk.RouteDefinition{Module: "node", Path: "bugs"})
+	change(400, sdk.RouteDefinition{Module: "node", Path: "hosts"}, sdk.RouteDefinition{Module: "agent", Path: "hosts"})
 	service := e.st.RouterService
 	ctx := context.Background()
 	for _, path := range []string{"items", "item", "issue", "issues", "ticket", "tasks"} {
@@ -160,7 +160,7 @@ func TestResourceCategories(t *testing.T) {
 	_, other := e.user("other", sdk.RoleUser)
 	const base = "/api/workspaces/default/"
 	var routes []sdk.RouteDefinition
-	for _, k := range []string{"device", "agent", "asset", "page"} {
+	for _, k := range []string{"node", "agent", "asset", "page"} {
 		routes = append(routes, sdk.RouteDefinition{Module: k, Category: "qa", Name: "QA"})
 	}
 	if got := e.code(admin, "PUT", routeEndpoint, sdk.UpdateRoutes{Routes: routes}); got != 200 {
@@ -183,6 +183,10 @@ func TestResourceCategories(t *testing.T) {
 	for _, r := range []struct{ module, id string }{{"asset", asset.ID}, {"device", f.d.ID}, {"agent", f.agent}, {"page", "report"}} {
 		t.Run(r.module, func(t *testing.T) {
 			root := base + r.module + "s"
+			module := r.module
+			if module == "device" {
+				module = "node"
+			}
 			path := root + "/" + r.id + "/category"
 			if r.module == "device" || r.module == "agent" {
 				if got := e.code(f.token, "PUT", path, sdk.SetCategory{Category: "qa"}); got != 204 {
@@ -201,14 +205,14 @@ func TestResourceCategories(t *testing.T) {
 			}
 			list(f.token, 1)
 			list(other, 0)
-			if got := e.code(admin, "DELETE", routeEndpoint+"/"+r.module+"/qa", nil); got != 409 {
+			if got := e.code(admin, "DELETE", routeEndpoint+"/"+module+"/qa", nil); got != 409 {
 				t.Fatal(got)
 			}
 			if got := e.code(f.token, "PUT", path, sdk.SetCategory{}); got != 204 {
 				t.Fatal(got)
 			}
 			list(f.token, 0)
-			if got := e.code(admin, "DELETE", routeEndpoint+"/"+r.module+"/qa", nil); got != 204 {
+			if got := e.code(admin, "DELETE", routeEndpoint+"/"+module+"/qa", nil); got != 204 {
 				t.Fatal(got)
 			}
 		})

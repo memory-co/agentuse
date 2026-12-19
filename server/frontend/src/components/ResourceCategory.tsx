@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, apiData } from '@/api/client';
+import { api, apiData, writeResource } from '@/api/client';
 import { ErrorState } from '@/components/Shared';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useT } from '@/lib/i18n';
@@ -13,6 +13,7 @@ export type CategoryResource = {
   id: string;
   category?: string;
   editable: boolean;
+  pendingClientID?: string;
 };
 
 function assign(kind: ListKind, id: string, category: string) {
@@ -21,6 +22,7 @@ function assign(kind: ListKind, id: string, category: string) {
   switch (kind) {
     case 'item': return apiData(api.PUT('/api/items/{item_id}/category', { params: { path: { item_id: id } }, body }));
     case 'agent': return apiData(api.PUT('/api/agents/{id}/category', { params, body }));
+    case 'node': return writeResource('/api/nodes/' + encodeURIComponent(id) + '/category', 'PUT', body);
     case 'device': return apiData(api.PUT('/api/devices/{id}/category', { params, body }));
     case 'asset': return apiData(api.PUT('/api/assets/{id}/category', { params, body }));
     case 'page': return apiData(api.PUT('/api/pages/{name}/category', { params: { path: { name: id } }, body }));
@@ -35,10 +37,11 @@ export function ResourceCategory({ kind, scope, resource, onMoved }: {
   const routes = useContext(NavigationContext)?.routes ?? [];
   const client = useQueryClient();
   const move = useMutation({
-    mutationFn: (code: string) => assign(kind, resource!.id, code),
+    mutationFn: (code: string) => resource?.pendingClientID ? assign('device', resource.pendingClientID, code) : assign(kind, resource!.id, code),
     onSuccess: async (_, code) => {
       if (scope && scope !== code) onMoved?.();
       await client.invalidateQueries({ queryKey: [kind + 's'] });
+      if (kind === 'node') await client.invalidateQueries({ queryKey: ['devices'] });
       if (kind === 'agent') await client.invalidateQueries({ queryKey: ['agent', resource!.id] });
     },
   });

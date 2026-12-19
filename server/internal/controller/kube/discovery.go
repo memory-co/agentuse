@@ -67,6 +67,7 @@ var subresources = []struct{ path, kind, verbs string }{
 	{"items/category", "ResourceCategory", "update"},
 	{"agents/category", "ResourceCategory", "update"},
 	{"assets/category", "ResourceCategory", "update"},
+	{"nodes/category", "ResourceCategory", "update"},
 	{"devices/category", "ResourceCategory", "update"},
 	{"pages/category", "ResourceCategory", "update"},
 	{"agents/access", "ResourceAccess", "get update"},

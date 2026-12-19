@@ -76,6 +76,38 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	}
 }
 
+func TestNodeRoutesPreserveCategoriesAndViews(t *testing.T) {
+	config := backendConfig(t)
+	db, err := OpenConfig(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	path := "lab"
+	route := models.Router{Namespace: "default", Module: "device", Category: "lab", Path: &path, Aliases: "[]", Name: "Lab"}
+	view := models.View{Namespace: "default", Kind: "device", Category: "lab", ViewKey: "pending", Owner: "owner", Config: `{"filters":[[{"field":"status","value":"pending"}]]}`}
+	if err := db.db.Create(&route).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Create(&view).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Exec("DELETE FROM v2_schema_migrations WHERE id=?", "0002_node_routes").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db.db); err != nil {
+		t.Fatal(err)
+	}
+	var saved models.View
+	if err := db.db.Take(&saved, "kind=? AND category=?", "node", "lab").Error; err != nil || saved.ViewKey != view.ViewKey || saved.Owner != view.Owner {
+		t.Fatal(err, saved)
+	}
+	var category models.Router
+	if err := db.db.Take(&category, "module=? AND category=?", "node", "lab").Error; err != nil || category.Path == nil || *category.Path != path {
+		t.Fatal(err, category)
+	}
+}
+
 func TestVersionedMigrationPreservesDataAndRejectsUnknownVersions(t *testing.T) {
 	config := backendConfig(t)
 	db, err := OpenConfig(config)

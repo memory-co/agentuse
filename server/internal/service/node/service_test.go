@@ -33,6 +33,8 @@ func (d *fakeRuntime) ExecuteNode(_ context.Context, id string, c rt.Command) (r
 	return rt.Report{Phase: "Stopped"}, nil
 }
 
+func (d *fakeRuntime) SetPendingCategory(*gorm.DB, string, string, string) error { return nil }
+
 func (d *fakeRuntime) UnlinkNode(context.Context, *gorm.DB, string) error { return nil }
 
 func (d *fakeRuntime) LinkNode(context.Context, *gorm.DB, string, string, string, bool) error {

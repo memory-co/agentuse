@@ -20,9 +20,11 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"github.com/memory-co/agentuse/server/internal/service/router"
 )
 
 type Clients interface {
+	SetPendingCategory(tx *gorm.DB, namespace, nodeID, category string) error
 	LinkNode(context.Context, *gorm.DB, string, string, string, bool) error
 	UnlinkNode(context.Context, *gorm.DB, string) error
 }
@@ -62,6 +64,31 @@ func (s *Service) Get(ctx context.Context, u sdk.User, name string) (models.Node
 	return s.get(ctx, s.DB.Connection(), u, name)
 }
 
+func (s *Service) SetCategory(ctx context.Context, u sdk.User, id, category string) error {
+	return s.DB.Tx(ctx, func(tx *gorm.DB) error {
+		return s.SetCategoryTx(ctx, tx, u, id, category)
+	})
+}
+
+// SetCategoryTx also handles assignments made through a Client registration.
+func (s *Service) SetCategoryTx(ctx context.Context, tx *gorm.DB, u sdk.User, id, category string) error {
+	ns := workspace.ID(ctx)
+	if err := router.ValidateCategory(tx, ns, "node", category); err != nil {
+		return err
+	}
+	var n models.Node
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("owner").Where("namespace=? AND id=?", ns, id).Take(&n).Error; err != nil {
+		return database.RecordError(err)
+	}
+	if !resource(n).Manage(u) {
+		return permission.ErrForbidden
+	}
+	if err := tx.Model(&models.Node{}).Where("namespace=? AND id=?", ns, id).UpdateColumn("category", category).Error; err != nil {
+		return err
+	}
+	return s.Clients.SetPendingCategory(tx, ns, id, category)
+}
+
 type Filter struct {
 	Groups                              sdk.NodeFilterGroups
 	Name, Parent, Ancestor, AncestorsOf string
@@ -75,13 +102,29 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 	if !f.Groups.Valid() {
 		return nil, errors.New("invalid node filters")
 	}
-	q := s.visible(ctx, s.DB.Connection(), u)
+	q := s.visible(ctx, s.DB.Connection(), u).Scopes(router.Filter(ctx, "node", "v2_nodes"))
 	if len(f.Groups) > 0 {
 		var groups []clause.Expression
 		for _, group := range f.Groups {
 			var conditions []clause.Expression
 			for _, c := range group {
-				if c.Field == "management" {
+				switch c.Field {
+				case "user_id":
+					conditions = append(conditions, clause.Eq{Column: "v2_nodes.owner", Value: c.Value})
+					continue
+				case "status", "access":
+					// Client grants can be narrower than node visibility.
+					db := s.DB.Connection().WithContext(ctx)
+					clients := db.Model(&models.Client{}).Select("node_id").
+						Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Viewer))
+					if c.Field == "access" {
+						clients = clients.Where(permission.AccessFilter(db, permission.Device, "v2_client_inventory", c.Value))
+					} else {
+						clients = clients.Where("status=?", c.Value)
+					}
+					conditions = append(conditions, clause.Expr{SQL: "v2_nodes.id IN (?)", Vars: []any{clients}})
+					continue
+				case "management":
 					conditions = append(conditions, clause.Eq{Column: "controllable", Value: c.Value == "managed"})
 					continue
 				}
@@ -195,6 +238,12 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			n.CreatedBy = "ai"
 		}
 		action := "create"
+		if id == "" {
+			n.Category = router.Category(ctx, "node")
+			if err := router.ValidateCategory(tx, ns, "node", n.Category); err != nil {
+				return err
+			}
+		}
 		if id != "" {
 			var err error
 			n, err = s.get(ctx, tx, u, meta.Name)

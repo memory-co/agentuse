@@ -115,7 +115,7 @@ func runRegister(args []string) error {
 func loadDaemonConfig(path string) (runservice.Config, error) {
 	cfg, err := services.LoadConfig(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return cfg, fmt.Errorf("这台电脑还没注册(%s 不存在):请在节点页面的 Client 管理中添加 Client,复制安装命令运行", path)
+		return cfg, fmt.Errorf("这台电脑还没注册(%s 不存在):请在节点页面中添加 Client,复制安装命令运行", path)
 	}
 	return cfg, err
 }
@@ -180,7 +180,7 @@ func serveClient(args []string, allowLocal bool, restart func(*clientUpgrade)) e
 			if err != nil {
 				return err
 			}
-			return fmt.Errorf("这台电脑还没注册，请在节点页面的 Client 管理中添加 Client")
+			return fmt.Errorf("这台电脑还没注册，请在节点页面中添加 Client")
 		}
 	}
 	if clientUpgradeSupported() {
