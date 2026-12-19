@@ -12,6 +12,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
@@ -44,8 +45,8 @@ func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User
 
 // Only a coordinating agent can also manage its direct children's previews.
 func runPorts(tx *gorm.DB, actor portActor, source models.Conversation) *gorm.DB {
-	devices := tx.Model(&models.Client{}).Select("id").Where("namespace=? AND user_id=?", actor.Namespace, actor.UserID)
-	q := tx.Model(&models.PortPreview{}).Where("namespace=? AND device_id IN (?)", actor.Namespace, devices)
+	devices := nodequery.Clients(tx, actor.Namespace).Select("id").Where("user_id=?", actor.UserID)
+	q := nodequery.Previews(tx).Where("namespace=? AND device_id IN (?)", actor.Namespace, devices)
 	if source.Mode == "collaborative" && source.ParentConversationID == nil {
 		return q.Where("((conversation_id=? AND agent_id=?) OR (parent_conversation_id=? AND parent_agent_id=?))", source.ID, actor.AgentID, source.ID, actor.AgentID)
 	}
@@ -111,9 +112,9 @@ func (s *Service) writePortEvent(ctx context.Context, tx *gorm.DB, row models.Po
 }
 
 func (s *Service) PortHistory(ctx context.Context, u agentuse.User, deviceID string) ([]agentuse.DevicePortEvent, error) {
-	var d models.Client
+	var d nodequery.Client
 	db := s.DB.WithContext(ctx)
-	if err := db.Where("namespace=? AND id=? AND user_id=?", workspace.ID(ctx), deviceID, u.ID).Take(&d).Error; err != nil {
+	if err := nodequery.Clients(db, workspace.ID(ctx)).Where("id=? AND user_id=?", deviceID, u.ID).Take(&d).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	events := []agentuse.DevicePortEvent{}
@@ -162,11 +163,11 @@ func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id str
 	defer tx.Rollback()
 	var row models.PortPreview
 	now := s.Now().Unix()
-	if err := activePorts(tx.Model(&models.PortPreview{}), now).Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
+	if err := activePorts(nodequery.Previews(tx), now).Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
 		return database.RecordError(err)
 	}
 	var owner string
-	if err = tx.Model(&models.Client{}).Select("user_id").Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&owner).Error; err != nil {
+	if err = nodequery.Clients(tx, row.Namespace).Select("user_id").Where("id=?", row.DeviceID).Take(&owner).Error; err != nil {
 		return database.RecordError(err)
 	}
 	ok, err := s.Permissions.Can(ctx, tx, u.ID, permission.Resource{Kind: permission.Port, ID: id, Owner: owner}, permission.Use)
@@ -206,7 +207,7 @@ func (s *Service) ClearPorts(ctx context.Context, tx *gorm.DB, userID, deviceID,
 func (s *Service) ExpirePorts(ctx context.Context) error {
 	now := s.Now().Unix()
 	due := func(db *gorm.DB) *gorm.DB {
-		return db.Model(&models.PortPreview{}).Where("enabled=? AND expires_at>0 AND expires_at<=?", true, now)
+		return nodequery.Previews(db).Where("enabled=? AND expires_at>0 AND expires_at<=?", true, now)
 	}
 	var ids []string
 	if err := due(s.DB.WithContext(ctx)).Limit(256).Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
@@ -238,8 +239,8 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 			return err
 		}
 		if _, ok := devices[row.DeviceID]; !ok {
-			var d models.Client
-			if err := tx.Where("namespace=? AND id=?", row.Namespace, row.DeviceID).Take(&d).Error; err != nil {
+			var d nodequery.Client
+			if err := nodequery.Clients(tx, row.Namespace).Where("id=?", row.DeviceID).Take(&d).Error; err != nil {
 				return err
 			}
 			devices[row.DeviceID] = agentuse.Device{ID: d.ID, WorkspaceID: d.Namespace, UserID: d.UserID}

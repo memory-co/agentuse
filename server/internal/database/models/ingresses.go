@@ -46,8 +46,6 @@ type PortPreview struct {
 	ConversationID, ParentConversationID, AgentID, ParentAgentID string
 }
 
-func (PortPreview) TableName() string { return TablePrefix + "port_previews" }
-
 // PortSnapshot is the immutable operation payload, never a separate table.
 type PortSnapshot struct {
 	NodeID               string `json:"node_id"`

@@ -71,6 +71,8 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | Routes, enablement, leases and conversation bindings. |
 | [`v2_operations`](../../../server/internal/database/models/operations.go) | Actions and the responsible user, agent or system component. |
 
+The [Go service queries](../../../server/internal/service/nodequery/queries.go) read these tables directly. The [client inventory](../clientService/readme.en.md) includes pending requests, while [port previews](../ingressService/readme.en.md) resolve each proxy route to its target. Neither query needs a SQL view.
+
 `status.ports` is projected from declared targets. A local HTTP preview reuses a TCP target or creates a temporary one. Temporary targets stay private to the preview API. Removing the last route releases only temporary targets.
 
 ### Node field reference

@@ -19,11 +19,12 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func portQuery(ctx context.Context, db *gorm.DB, deviceID string) *gorm.DB {
-	return db.WithContext(ctx).Model(&models.PortPreview{}).Where("namespace = ? AND device_id = ?", workspace.ID(ctx), deviceID)
+	return nodequery.Previews(db.WithContext(ctx)).Where("namespace = ? AND device_id = ?", workspace.ID(ctx), deviceID)
 }
 
 func portView(row models.PortPreview, now int64) agentuse.DevicePort {
@@ -87,8 +88,8 @@ func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID st
 		models.PortPreview
 		Owner string
 	}
-	q := s.DB.WithContext(ctx).Table("v2_port_previews dp").Select("dp.*, d.user_id AS owner").
-		Joins("JOIN v2_client_inventory d ON d.namespace=dp.namespace AND d.id=dp.device_id").
+	q := nodequery.Previews(s.DB.WithContext(ctx)).Select("dp.*, d.user_id AS owner").
+		Joins("JOIN (?) d ON d.namespace=dp.namespace AND d.id=dp.device_id", nodequery.Clients(s.DB, workspace.ID(ctx)).Select("id,user_id,namespace")).
 		Where("dp.namespace=?", workspace.ID(ctx)).
 		Where(clause.Or(
 			clause.Eq{Column: "d.user_id", Value: u.ID},
@@ -152,8 +153,8 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 			deviceID = actor.ActorDeviceID
 		}
 	}
-	var record models.Client
-	if err := tx.Where("namespace=? AND id=?", workspace.ID(ctx), deviceID).Take(&record).Error; err != nil {
+	var record nodequery.Client
+	if err := nodequery.Clients(tx, workspace.ID(ctx)).Where("id=?", deviceID).Take(&record).Error; err != nil {
 		return out, database.RecordError(err)
 	}
 	if record.NodeID == nil || !record.TargetLocked {

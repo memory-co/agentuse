@@ -71,6 +71,8 @@ Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体�
 | [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | 访问入口、开关、有效期和会话绑定。 |
 | [`v2_operations`](../../../server/internal/database/models/operations.go) | 记录用户、智能体和系统执行的操作及其结果。 |
 
+[Go 服务层](../../../server/internal/service/nodequery/queries.go)直接查询这些表。[客户端清单](../clientService/readme.md)合并已登记和待注册记录，[端口预览](../ingressService/readme.md)按代理入口查找对应的节点端口。两种查询都不依赖 SQL 视图。
+
 `status.ports` 由节点声明的端口生成。创建本机 HTTP 预览时复用同一节点的 TCP 端口，缺少声明时建立临时端口。临时端口只通过有权限的预览接口展示。删除最后一个入口时只回收临时端口，规格声明的端口继续保留。
 
 ### 节点字段速查

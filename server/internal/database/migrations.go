@@ -50,6 +50,13 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0005_remove_sql_views", Migrate: func(tx *gorm.DB) error {
+			// These were projections only. Leave their source tables and saved UI views intact.
+			if err := tx.Exec("DROP VIEW IF EXISTS v2_port_previews").Error; err != nil {
+				return err
+			}
+			return tx.Exec("DROP VIEW IF EXISTS v2_client_inventory").Error
+		}},
 	}
 }
 

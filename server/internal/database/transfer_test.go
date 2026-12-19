@@ -183,8 +183,8 @@ func TestOfflineV1Transfer(t *testing.T) {
 	if err := db.Take(&node, "id=?", "imported-vm").Error; err != nil || node.Status.RuntimeRevision != 7 || node.Status.OperationID != "in-flight" {
 		t.Fatal("node status", node.Status, err)
 	}
-	var preview models.PortPreview
-	if err := db.Take(&preview, "id=?", "preview").Error; err != nil || preview.NodeID != "machine-host-d" || preview.TTLMinutes != 30 || !preview.Enabled {
+	var preview models.Ingress
+	if err := db.Take(&preview, "id=?", "preview").Error; err != nil || preview.NodeID != "machine-host-d" || preview.TTLMinutes == nil || *preview.TTLMinutes != 30 || preview.DesiredState != "Open" || preview.PreviewID == nil || *preview.PreviewID != preview.ID {
 		t.Fatal(preview, err)
 	}
 	var target models.NodePort
@@ -192,11 +192,11 @@ func TestOfflineV1Transfer(t *testing.T) {
 		t.Fatal(target, err)
 	}
 	var op models.Operation
-	if err := db.Take(&op, "resource_type=?", "node_port").Error; err != nil || op.ResourceID != preview.TargetID || op.ActorType != "agent" || op.ExecutorConversationID != "child" || op.CoordinatorConversationID != "parent" {
+	if err := db.Take(&op, "resource_type=?", "node_port").Error; err != nil || op.ResourceID != preview.PortID || op.ActorType != "agent" || op.ExecutorConversationID != "child" || op.CoordinatorConversationID != "parent" {
 		t.Fatal(op, err)
 	}
-	var client models.Client
-	if err := db.Take(&client, "id=?", "d").Error; err != nil || client.Capabilities != `["node-docker"]` {
+	var client models.Node
+	if err := db.Take(&client, "client_id=?", "d").Error; err != nil || client.Capabilities != `["node-docker"]` {
 		t.Fatal(client, err)
 	}
 	var nodeMenu models.Router
@@ -210,9 +210,9 @@ func TestOfflineV1Transfer(t *testing.T) {
 	var count int
 	if err := db.Raw(`SELECT count(*) FROM workspace_members old JOIN v2_namespace_members m ON m.namespace=old.workspace_id AND m.user_id=old.user_id
  JOIN v2_nodes n ON n.namespace=m.namespace AND n.type='machine' JOIN nodes legacy ON legacy.id=n.id AND legacy.type='vm'
- JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_client_inventory d ON d.namespace=m.namespace
+ JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_nodes d ON d.namespace=m.namespace
  JOIN v2_users u ON u.id=m.user_id JOIN v2_conversation_rounds r ON r.namespace=m.namespace
- WHERE m.namespace='other' AND d.public_key_hash='test-hash' AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
+ WHERE m.namespace='other' AND d.client_public_key_hash='test-hash' AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 	var route models.Router

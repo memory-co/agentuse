@@ -205,12 +205,13 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal", "service")
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
-		"provider": {"operation": true, "permission": true},
-		"node":     {"router": true, "permission": true, "operation": true, "provider": true},
-		"ingress":  {"operation": true, "permission": true}, "operation": {}, "router": {},
-		"export": {"file": true}, "permission": {}, "user": {}, "client": {"router": true, "permission": true}, "agent": {"router": true, "asset": true, "permission": true},
-		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "client": true, "inbox": true},
-		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"router": true, "conversation": true, "run": true},
+		"nodequery": {},
+		"provider":  {"operation": true, "permission": true},
+		"node":      {"nodequery": true, "router": true, "permission": true, "operation": true, "provider": true},
+		"ingress":   {"nodequery": true, "operation": true, "permission": true}, "operation": {}, "router": {},
+		"export": {"file": true}, "permission": {"nodequery": true}, "user": {}, "client": {"nodequery": true, "router": true, "permission": true}, "agent": {"router": true, "asset": true, "permission": true},
+		"decision": {"inbox": true}, "inbox": {}, "conversation": {"nodequery": true, "permission": true, "run": true, "file": true, "client": true, "inbox": true},
+		"run": {"nodequery": true, "decision": true, "asset": true, "permission": true, "file": true}, "item": {"router": true, "conversation": true, "run": true},
 		"page": {"router": true, "permission": true, "file": true, "asset": true}, "asset": {"router": true, "permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"router": true, "permission": true}, "catalog": {}, "view": {"router": true}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

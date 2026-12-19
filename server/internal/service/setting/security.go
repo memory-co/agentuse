@@ -74,7 +74,9 @@ func (s Service) LoadSecurity(ctx context.Context, now time.Time, options Securi
 
 func initialSecurity(tx *gorm.DB, now time.Time, options SecurityOptions) (security.Material, error) {
 	var existing bool
-	if err := tx.Raw("SELECT EXISTS (SELECT 1 FROM v2_users) OR EXISTS (SELECT 1 FROM v2_client_inventory)").Row().Scan(&existing); err != nil {
+	if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM v2_users)
+ OR EXISTS (SELECT 1 FROM v2_nodes WHERE client_id IS NOT NULL AND client_public_key_hash IS NOT NULL)
+ OR EXISTS (SELECT 1 FROM v2_node_pendings)`).Row().Scan(&existing); err != nil {
 		return security.Material{}, err
 	}
 	var material security.Material

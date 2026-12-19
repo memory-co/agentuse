@@ -15,7 +15,6 @@ func (ServerUpgrade) TableName() string         { return TablePrefix + "server_u
 func (ResourceMetadata) TableName() string      { return TablePrefix + "resource_metadata" }
 func (ResourcePermission) TableName() string    { return TablePrefix + "resource_permissions" }
 func (View) TableName() string                  { return TablePrefix + "views" }
-func (Client) TableName() string                { return TablePrefix + "client_inventory" }
 func (DeviceHarness) TableName() string         { return TablePrefix + "node_harnesses" }
 func (Harness) TableName() string               { return TablePrefix + "harnesses" }
 func (HarnessVersion) TableName() string        { return TablePrefix + "harness_versions" }

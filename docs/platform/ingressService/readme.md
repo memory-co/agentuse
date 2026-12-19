@@ -123,7 +123,7 @@ Client 在现有 `/api/client/ws` 控制通道上接收配置，独立的本地�
 
 ## 6. 迁移与验收
 
-当前[预览实现](../../../server/internal/service/ingress/service.go)保留 `/devices/{id}/ports`、`/deviceports` 和 `context port open`。对外的预览 ID 是入口 ID。只读视图 `v2_port_previews` 关联 `v2_ingresses` 和 `v2_node_ports`。开启预览必须有对应节点。入口默认有效 60 分钟，用户可显式指定 0 表示永久，智能体只能指定 1 至 1440 分钟。到期后停用人工入口，删除智能体临时入口。
+当前[预览实现](../../../server/internal/service/ingress/service.go)保留 `/devices/{id}/ports`、`/deviceports` 和 `context port open`。对外的预览 ID 是入口 ID。[Go 服务层](../../../server/internal/service/nodequery/queries.go)按 namespace、节点 ID 和端口 ID 关联 `v2_ingresses` 与 `v2_node_ports`，只查询 `preview_id = id` 且目标为 TCP 的 `agentuse-proxy` 入口。开关和有效期取自入口，端口号取自节点端口。开启预览必须有对应节点。入口默认有效 60 分钟，用户可显式指定 0 表示永久，智能体只能指定 1 至 1440 分钟。到期后停用人工入口，删除智能体临时入口。
 
 上文的通用入口 API 和其他驱动属于规划。v1 离线导入通过已验证的 Client 绑定确定预览所属节点，并将历史事件转为操作记录。导入前需先清理无绑定的预览。
 

@@ -8,6 +8,7 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 )
 
 // Project current Device observations without duplicating credentials or
@@ -71,8 +72,8 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	}
 	for len(ids) > 0 {
 		take := min(300, len(ids))
-		var devices []models.Client
-		if err := db.Select("id,node_id,status,target_locked,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("namespace=? AND node_id IN ?", ns, ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
+		var devices []nodequery.Client
+		if err := nodequery.Clients(db, ns).Select("id,node_id,status,target_locked,client_version,hostname,sn,local_ip,public_ipv4,public_ipv6,last_seen_at,metrics").Where("node_id IN ?", ids[:take]).Order("last_seen_at ASC,id").Find(&devices).Error; err != nil {
 			return nil, err
 		}
 		ids = ids[take:]
@@ -118,7 +119,7 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 
 func (s *Service) Connected(ctx context.Context, n models.Node, id string) error {
 	var count int64
-	err := s.DB.Connection().WithContext(ctx).Model(&models.Client{}).Where("namespace=? AND id=? AND node_id=?", workspace.ID(ctx), id, n.ID).Count(&count).Error
+	err := nodequery.Clients(s.DB.Connection().WithContext(ctx), workspace.ID(ctx)).Where("id=? AND node_id=?", id, n.ID).Count(&count).Error
 	if err != nil {
 		return err
 	}

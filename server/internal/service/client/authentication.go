@@ -13,6 +13,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 )
 
 func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth securews.Authentication) (agentuse.Device, error) {
@@ -34,8 +35,8 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		// The enrollment reply may have been lost after commit.
-		var row models.Client
-		if err = tx.Where("public_key_hash=? AND sn=? AND status<>?", keyHash, sn, agentuse.DevicePending).Take(&row).Error; err != nil {
+		var row nodequery.Client
+		if err = nodequery.RegisteredClient(tx).Where("client_public_key_hash=? AND id=? AND client_status<>?", keyHash, sn, agentuse.DevicePending).Take(&row).Error; err != nil {
 			return agentuse.Device{}, database.RecordError(err)
 		}
 		if auth.Enrollment.Namespace != "" && row.Namespace != auth.Enrollment.Namespace {
@@ -83,8 +84,8 @@ func (s *Service) Authenticate(ctx context.Context, policy securews.Policy, auth
 	if err != nil {
 		return agentuse.Device{}, Peer{}, err
 	}
-	var row models.Client
-	if err = s.DB.WithContext(ctx).Where("public_key_hash=? AND status<>?", hash, agentuse.DevicePending).Take(&row).Error; err != nil {
+	var row nodequery.Client
+	if err = nodequery.RegisteredClient(s.DB.WithContext(ctx)).Where("client_public_key_hash=? AND client_status<>?", hash, agentuse.DevicePending).Take(&row).Error; err != nil {
 		return agentuse.Device{}, Peer{}, database.RecordError(err)
 	}
 	d, err := deviceView(row)
@@ -97,6 +98,6 @@ func (s *Service) Authenticate(ctx context.Context, policy securews.Policy, auth
 // CheckPeer rechecks a live connection without loading harnesses or permissions.
 func (s *Service) CheckPeer(ctx context.Context, p Peer) error {
 	var found int
-	return s.DB.WithContext(ctx).Model(&models.Client{}).Select("1").
-		Where("id=? AND namespace=? AND public_key_hash=? AND status<>?", p.DeviceID, p.Namespace, p.PublicKeyHash, agentuse.DevicePending).Row().Scan(&found)
+	return nodequery.Registered(s.DB.WithContext(ctx)).Select("1").
+		Where("client_id=? AND namespace=? AND client_public_key_hash=? AND client_status<>?", p.DeviceID, p.Namespace, p.PublicKeyHash, agentuse.DevicePending).Row().Scan(&found)
 }

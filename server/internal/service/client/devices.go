@@ -18,6 +18,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/router"
 )
@@ -151,11 +152,11 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 }
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
-	return db.WithContext(ctx).Model(&models.Client{}).Where("namespace=?", workspace.ID(ctx)).
+	return nodequery.Clients(db.WithContext(ctx), workspace.ID(ctx)).
 		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics,capabilities")
 }
 
-func deviceView(row models.Client) (agentuse.Device, error) {
+func deviceView(row nodequery.Client) (agentuse.Device, error) {
 	var metrics *agentuse.DeviceMetrics
 	if row.Metrics != nil {
 		if err := json.Unmarshal([]byte(*row.Metrics), &metrics); err != nil {
@@ -188,7 +189,7 @@ func managedDevice(ctx context.Context, db *gorm.DB, u agentuse.User, id string)
 	if !u.IsAdmin() {
 		q = q.Where("user_id=?", u.ID)
 	}
-	var row models.Client
+	var row nodequery.Client
 	if err := q.Take(&row).Error; err != nil {
 		return agentuse.Device{}, database.RecordError(err)
 	}
@@ -218,7 +219,7 @@ func (s *Service) ListDevices(ctx context.Context, u agentuse.User) ([]agentuse.
 }
 
 func (s *Service) visibleQuery(ctx context.Context, u agentuse.User) *gorm.DB {
-	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Viewer))
+	return deviceQuery(ctx, s.DB).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "clients", "user_id", permission.Viewer))
 }
 
 func (s *Service) VisibleIDs(ctx context.Context, u agentuse.User) ([]string, error) {
@@ -232,7 +233,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 	if !filters.Valid() {
 		return nil, errors.New("invalid device filter groups")
 	}
-	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "node", "v2_client_inventory"))
+	q := s.visibleQuery(ctx, u).Scopes(router.Filter(ctx, "node", "clients"))
 	if id != "" {
 		q = q.Where("id=?", id)
 	}
@@ -242,7 +243,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 			terms := make([]clause.Expression, 0, len(group))
 			for _, c := range group {
 				if c.Field == "access" {
-					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "v2_client_inventory", c.Value))
+					terms = append(terms, permission.AccessFilter(s.DB, permission.Device, "clients", c.Value))
 					continue
 				}
 				terms = append(terms, clause.Eq{Column: clause.Column{Name: c.Field}, Value: c.Value})
@@ -251,7 +252,7 @@ func (s *Service) VisibleDevices(ctx context.Context, u agentuse.User, id string
 		}
 		q = q.Where(clause.And(clause.Or(groups...)))
 	}
-	var rows []models.Client
+	var rows []nodequery.Client
 	if err := q.Order("created_at,id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -364,9 +365,9 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		return nil, err
 	}
 	defer tx.Rollback()
-	var refreshed models.Client
-	if err := tx.Select("namespace,user_id").
-		Take(&refreshed, "id=? AND namespace=? AND status<>?", d.ID, workspace.ID(ctx), agentuse.DevicePending).Error; err != nil {
+	var refreshed nodequery.Client
+	if err := nodequery.Registered(tx).Select("namespace,owner AS user_id").
+		Take(&refreshed, "client_id=? AND namespace=? AND client_status<>?", d.ID, workspace.ID(ctx), agentuse.DevicePending).Error; err != nil {
 		return nil, database.RecordError(err)
 	}
 	d.WorkspaceID, d.UserID = refreshed.Namespace, refreshed.UserID
@@ -474,8 +475,8 @@ func (s *Service) UpdateDeviceResource(ctx context.Context, u agentuse.User, id,
 		return err
 	}
 	defer tx.Rollback()
-	var row models.Client
-	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
+	var row nodequery.Client
+	if err = deviceQuery(ctx, tx).Scopes(s.Permissions.Scope(ctx, u, permission.Device, "clients", "user_id", permission.Editor)).Take(&row, "id=?", id).Error; err != nil {
 		return database.RecordError(err)
 	}
 	if err = meta.Save(tx, row.Namespace, "devices", id); err != nil {
@@ -528,8 +529,8 @@ func (s *Service) SetCategory(ctx context.Context, u agentuse.User, id string, c
 	}
 	defer tx.Rollback()
 	ns := workspace.ID(ctx)
-	var client models.Client
-	q := tx.Where("namespace=? AND id=?", ns, id)
+	var client nodequery.Client
+	q := nodequery.Clients(tx, ns).Where("id=?", id)
 	if !u.IsAdmin() {
 		q = q.Where("user_id=?", u.ID)
 	}

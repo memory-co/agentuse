@@ -14,6 +14,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/run"
 )
@@ -83,7 +84,7 @@ func (s *Service) SaveMessageDispatch(ctx context.Context, tx *gorm.DB, message,
 	}
 	if s.AccessSigner != nil {
 		var keyHash string
-		if err = tx.Model(&models.Client{}).Select("public_key_hash").Where("id=? AND namespace=? AND status<>?", target.DeviceID, workspace.ID(ctx), agentuse.DevicePending).Row().Scan(&keyHash); err != nil {
+		if err = nodequery.Registered(tx).Select("client_public_key_hash").Where("client_id=? AND namespace=? AND client_status<>?", target.DeviceID, workspace.ID(ctx), agentuse.DevicePending).Row().Scan(&keyHash); err != nil {
 			return err
 		}
 		if !access.MatchesClientKey(ctx, keyHash) {

@@ -421,3 +421,46 @@ func TestProviderMigrationDoesNotGrantLegacyProfile(t *testing.T) {
 		t.Fatal(err, got)
 	}
 }
+
+func TestRemoveSQLViews(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	q := db.db
+	views := map[string]string{
+		"sqlite":   "SELECT name FROM sqlite_master WHERE type='view'",
+		"postgres": "SELECT table_name FROM information_schema.views WHERE table_schema=current_schema()",
+		"mysql":    "SELECT table_name FROM information_schema.views WHERE table_schema=DATABASE()",
+	}[q.Dialector.Name()]
+	var names []string
+	if err := q.Raw(views).Scan(&names).Error; err != nil || len(names) != 0 {
+		t.Fatalf("fresh schema views %v, error %v", names, err)
+	}
+
+	saved := models.View{Namespace: "default", Kind: "node", ViewKey: "active", Owner: "user", Config: "{}"}
+	if err := q.Create(&saved).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"CREATE VIEW v2_client_inventory AS SELECT client_id FROM v2_nodes",
+		"CREATE VIEW v2_port_previews AS SELECT id FROM v2_ingresses",
+		"CREATE VIEW unrelated_view AS SELECT view_key FROM v2_views",
+		"DELETE FROM v2_schema_migrations WHERE id='0005_remove_sql_views'",
+	} {
+		if err := q.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(q); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Raw(views).Scan(&names).Error; err != nil || len(names) != 1 || names[0] != "unrelated_view" {
+		t.Fatalf("upgraded schema views %v, error %v", names, err)
+	}
+	var key string
+	if err := q.Table("unrelated_view").Select("view_key").Row().Scan(&key); err != nil || key != saved.ViewKey {
+		t.Fatal(key, err)
+	}
+}

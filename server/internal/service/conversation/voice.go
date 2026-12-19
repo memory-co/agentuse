@@ -15,6 +15,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
 
@@ -36,7 +37,7 @@ func (s *Service) FinishVoiceCall(ctx context.Context, id, device string, keyHas
 // Check both the original call and the current registration. A reset revokes
 // old peers and prevents the replacement peer from inheriting an open call.
 func voiceCallQuery(ctx context.Context, tx *gorm.DB, id, device, keyHash string) *gorm.DB {
-	current := tx.Model(&models.Client{}).Select("1").Where("namespace=? AND id=? AND public_key_hash=? AND status<>?", workspace.ID(ctx), device, keyHash, agentuse.DevicePending)
+	current := nodequery.Registered(tx).Select("1").Where("namespace=? AND client_id=? AND client_public_key_hash=? AND client_status<>?", workspace.ID(ctx), device, keyHash, agentuse.DevicePending)
 	return tx.WithContext(ctx).Where("namespace=? AND id=? AND device_id=? AND public_key_hash=?", workspace.ID(ctx), id, device, keyHash).Where("EXISTS (?)", current)
 }
 

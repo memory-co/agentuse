@@ -31,7 +31,7 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 	}
 	id := uuid.NewString()
 	var keyHash string
-	if err := s.DB.Table("v2_client_inventory").Select("public_key_hash").Where("id=?", d.ID).Row().Scan(&keyHash); err != nil {
+	if err := s.DB.Table("v2_nodes").Select("client_public_key_hash").Where("client_id=?", d.ID).Row().Scan(&keyHash); err != nil {
 		t.Fatal(err)
 	}
 	if err = svc.RegisterVoiceCall(ctx, id, u, source, keyHash); err != nil {
@@ -156,7 +156,7 @@ func TestVoiceTaskBindingSurvivesMediaAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var newKey string
-	if err := s.DB.Table("v2_client_inventory").Select("public_key_hash").Where("id=?", d.ID).Row().Scan(&newKey); err != nil {
+	if err := s.DB.Table("v2_nodes").Select("client_public_key_hash").Where("client_id=?", d.ID).Row().Scan(&newKey); err != nil {
 		t.Fatal(err)
 	}
 	for _, hash := range []string{keyHash, newKey} {

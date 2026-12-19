@@ -170,8 +170,9 @@ These are the core database v2 tables. Each table name links to its Go definitio
 | --- | --- | --- |
 | [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | `client_public_key_hash` | Pending enrollment, target and 24-hour expiry |
 | [`v2_nodes`](../../../server/internal/database/models/nodes.go) | `(namespace, id)` | Node and verified Client binding |
-| `v2_client_inventory` (read-only view) | `client_id` | Combined pending and registered inventory without a second copy |
 | [`v2_node_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
+
+The [Go query](../../../server/internal/service/nodequery/queries.go) combines registered clients and pending requests within the requested namespace using `UNION ALL`. The caller applies permission and list filters. Authentication and dispatch query `v2_nodes` directly and require both `client_id` and `client_public_key_hash`. Pending credentials cannot authorize a task.
 
 The Client replaces `v2_nodes.capabilities` on each connection. An empty report, key reset or unbinding clears the snapshot. Heartbeats retain it. Scheduling checks the selected host for `node-docker` or `node-podman`. Per-harness capabilities and model lists remain in `v2_node_harnesses`. See [node storage](../nodeService/readme.en.md) for ports, routes and audit history.
 

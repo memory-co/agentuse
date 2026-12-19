@@ -2,7 +2,9 @@
 
 Server 使用 GORM 访问元数据数据库，用 gormigrate 管理有版本的结构变更。默认仍为 SQLite，数据库文件是 `~/.agentuse/server.db`。Client 继续使用自己的文件存储。
 
-本版在空库上直接创建 `v2_nodes`、`v2_node_pendings`、`v2_node_closure`、`v2_node_harnesses`、`v2_node_ports`、`v2_ingresses` 和 `v2_operations`。`v2_client_inventory` 和 `v2_port_previews` 为只读视图。Server 不会自动清空数据库或迁移旧版 v2 预览表。
+本版在空库上直接创建 `v2_nodes`、`v2_node_pendings`、`v2_node_closure`、`v2_node_harnesses`、`v2_node_ports`、`v2_ingresses` 和 `v2_operations`。[Go 服务层](../../server/internal/service/nodequery/queries.go)直接查询客户端清单和端口预览，新库不创建 SQL 视图。`v2_views` 是保存用户筛选和布局的普通表。
+
+升级已有 v2 库前，请先备份并停掉依赖旧视图的 Server 副本。新版首次启动时，迁移 `0005_remove_sql_views` 只删除旧 SQL 视图 `v2_client_inventory` 和 `v2_port_previews`，保留底层表、用户保存的视图和其他自建视图。Server 不会自动清空数据库或迁移旧版 v2 预览表。
 
 ## 选择数据库
 
@@ -82,7 +84,14 @@ MySQL 和 PostgreSQL 可沿用部署环境中的 `AGENTUSE_DB_DRIVER`、`AGENTUS
 SELECT id FROM v2_schema_migrations;
 SELECT (SELECT COUNT(*) FROM workspace_members) AS old_members,
        (SELECT COUNT(*) FROM v2_namespace_members) AS new_members;
-SELECT namespace, COUNT(*) FROM v2_client_inventory GROUP BY namespace;
+SELECT namespace, COUNT(*)
+FROM (
+    SELECT namespace FROM v2_nodes
+    WHERE client_id IS NOT NULL AND client_public_key_hash IS NOT NULL
+    UNION ALL
+    SELECT namespace FROM v2_node_pendings
+) AS clients
+GROUP BY namespace;
 ```
 
 5. v1 导入会把已绑定 Client 的能力写入节点，把端口和预览配置拆分，并将端口历史写入操作表。源库有未绑定节点的预览时，需先移除这些预览并重新导出。

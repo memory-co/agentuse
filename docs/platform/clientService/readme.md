@@ -172,8 +172,9 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 | --- | --- | --- |
 | [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | `client_public_key_hash` | 待注册凭据和目标，有效期 24 小时 |
 | [`v2_nodes`](../../../server/internal/database/models/nodes.go) | `(namespace, id)` | 节点与已验证的 Client 绑定 |
-| `v2_client_inventory`（只读视图） | `client_id` | 合并待注册和已登记列表，不复制节点数据 |
 | [`v2_node_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
+
+[Go 服务层](../../../server/internal/service/nodequery/queries.go)在当前 namespace 内用 `UNION ALL` 合并已登记的 Client 和待注册记录，由调用方应用权限和列表筛选条件。身份校验和任务调度直接查询 `v2_nodes`，要求 `client_id` 和 `client_public_key_hash` 均非空。待注册凭据不能用于执行任务。
 
 每次连接时，Client 重新上报完整能力列表，替换 `v2_nodes.capabilities`。上报空列表、重置密钥或解除绑定都会清空快照，心跳保留快照。调度时检查目标宿主是否支持 `node-docker` 或 `node-podman`。各执行框架的能力和模型列表仍保存在 `v2_node_harnesses`。端口、入口和操作记录见[节点存储](../nodeService/readme.md)。
 

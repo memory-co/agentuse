@@ -14,6 +14,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	runservice "github.com/memory-co/agentuse/server/internal/service/run"
 )
@@ -83,7 +84,7 @@ func (s *Service) executorAvailability(ctx context.Context, tx *gorm.DB, owner s
 		return "", false, err
 	}
 	var name, status string
-	err := tx.Model(&models.Client{}).Select("name,status").Where("namespace=? AND id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
+	err := nodequery.Registered(tx).Select("name,client_status").Where("namespace=? AND client_id=?", workspace.ID(ctx), runtime.DeviceID).Row().Scan(&name, &status)
 	return name, status == sdk.DeviceOnline, err
 }
 

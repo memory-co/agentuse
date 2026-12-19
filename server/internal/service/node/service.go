@@ -18,6 +18,7 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/provider"
@@ -117,10 +118,10 @@ func (s *Service) List(ctx context.Context, u sdk.User, f Filter) ([]models.Node
 				case "status", "access":
 					// Client grants can be narrower than node visibility.
 					db := s.DB.Connection().WithContext(ctx)
-					clients := db.Model(&models.Client{}).Select("node_id").
-						Scopes(s.Permissions.Scope(ctx, u, permission.Device, "v2_client_inventory", "user_id", permission.Viewer))
+					clients := nodequery.Clients(db, workspace.ID(ctx)).Select("node_id").
+						Scopes(s.Permissions.Scope(ctx, u, permission.Device, "clients", "user_id", permission.Viewer))
 					if c.Field == "access" {
-						clients = clients.Where(permission.AccessFilter(db, permission.Device, "v2_client_inventory", c.Value))
+						clients = clients.Where(permission.AccessFilter(db, permission.Device, "clients", c.Value))
 					} else {
 						clients = clients.Where("status=?", c.Value)
 					}

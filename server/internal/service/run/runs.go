@@ -15,6 +15,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/file"
+	"github.com/memory-co/agentuse/server/internal/service/nodequery"
 )
 
 func runView(row models.Run, summary bool) (agentuse.Run, error) {
@@ -83,7 +84,7 @@ func (s *Service) ExecutionSource(ctx context.Context, device, conversation, age
 		return out, err
 	}
 	var owner string
-	if err := s.DB.WithContext(ctx).Model(&models.Client{}).Select("user_id").Where("id=? AND namespace=?", device, workspace.ID(ctx)).Row().Scan(&owner); err != nil {
+	if err := nodequery.Registered(s.DB.WithContext(ctx)).Select("owner").Where("client_id=? AND namespace=?", device, workspace.ID(ctx)).Row().Scan(&owner); err != nil {
 		return out, err
 	}
 	return AgentSource{DeviceID: device, DeviceUserID: owner, ConversationID: r.ConversationID, AgentID: r.AgentID, AgentVersionID: r.AgentVersionID, SessionID: r.SessionID, RunID: r.ID}, nil

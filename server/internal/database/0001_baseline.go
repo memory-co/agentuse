@@ -14,13 +14,7 @@ const InitialMigration = "0001_namespace_node_ports"
 
 // createInitialSchema creates only v2 tables, under the migration lock.
 func createInitialSchema(db *gorm.DB) error {
-	if err := createSchema(db, DataModels()); err != nil {
-		return err
-	}
-	if err := db.Exec(inventorySQL).Error; err != nil {
-		return err
-	}
-	return db.Exec(previewsSQL).Error
+	return createSchema(db, DataModels())
 }
 func createSchema(db *gorm.DB, list []any) error {
 	schema := db.Session(&gorm.Session{NewDB: true})
@@ -82,25 +76,3 @@ func DataModels() []any {
 		&models.Provider{}, &models.Node{}, &models.NodeClosure{}, &models.Ingress{},
 	}
 }
-
-// This read-only projection keeps existing dispatch handles distinct across
-// namespaces. Only a node with a verified key can appear as registered.
-const inventorySQL = `CREATE VIEW v2_client_inventory AS
- SELECT client_id AS id, namespace, owner AS user_id, name, category, id AS node_id,
- client_public_key_hash AS public_key_hash, client_status AS status, client_version,
- client_last_seen_at AS last_seen_at, created_at, id AS sn, hostname, local_ip, public_ipv4, public_ipv6, metrics, capabilities, TRUE AS target_locked
- FROM v2_nodes WHERE client_id IS NOT NULL AND client_public_key_hash IS NOT NULL
- UNION ALL
- SELECT client_id, namespace, owner, name, category, target_node_id,
- client_public_key_hash,'pending','',NULL,created_at,'','',NULL,'','',NULL,NULL,target_locked
- FROM v2_node_pendings`
-
-// Only the proxy route pinned to this Client may be sent down its tunnel.
-const previewsSQL = `CREATE VIEW v2_port_previews AS
- SELECT i.id, i.namespace, i.node_id, i.device_id, i.port_id AS target_id, p.port,
- i.display_name AS name, (i.desired_state='Open') AS enabled, i.ttl_minutes,
- COALESCE(i.expires_at,0) AS expires_at, i.conversation_id, i.parent_conversation_id,
- i.agent_id, i.parent_agent_id, i.created_at, i.updated_at
- FROM v2_ingresses i JOIN v2_node_ports p
- ON p.namespace=i.namespace AND p.node_id=i.node_id AND p.id=i.port_id
- WHERE i.type='agentuse-proxy' AND i.preview_id=i.id AND p.protocol='TCP'`

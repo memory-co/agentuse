@@ -56,9 +56,9 @@ func (s *Service) verifyAccessSource(ctx context.Context, q *gorm.DB, token stri
 	}
 	var keyHash string
 	p := access.Principal{Claims: c, DeviceID: c.DeviceID}
-	if err = q.WithContext(ctx).Table("v2_client_inventory d").Select("d.public_key_hash,d.user_id,conv.user_id").
+	if err = q.WithContext(ctx).Table("v2_nodes d").Select("d.client_public_key_hash,d.owner,conv.user_id").
 		Joins("JOIN v2_conversations conv ON conv.namespace=d.namespace AND conv.id=?", c.ConversationID).
-		Where("d.id=? AND d.namespace=?", c.DeviceID, workspaceID).Row().Scan(&keyHash, &p.DeviceUserID, &p.UserID); err != nil || keyHash != c.PublicKeyHash {
+		Where("d.client_id=? AND d.namespace=? AND d.client_public_key_hash IS NOT NULL", c.DeviceID, workspaceID).Row().Scan(&keyHash, &p.DeviceUserID, &p.UserID); err != nil || keyHash != c.PublicKeyHash {
 		return access.Principal{}, t, ErrAccess
 	}
 	return p, t, nil
