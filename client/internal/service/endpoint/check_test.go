@@ -13,7 +13,7 @@ import (
 
 func TestCheckKey(t *testing.T) {
 	peer := securewstest.New(t)
-	svc := Service{Path: filepath.Join(t.TempDir(), "endpoints.yaml")}
+	svc := Service{Path: filepath.Join(t.TempDir(), "profiles")}
 	ep, err := svc.Register(context.Background(), peer.URL, peer.Pin, peer.Code)
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestCheckKey(t *testing.T) {
 	if _, err = CheckKey(context.Background(), ep); err == nil {
 		t.Fatal("revoked certificate accepted")
 	}
-	if _, err = CheckKey(context.Background(), Endpoint{ServerURL: peer.URL, DeviceKey: "dk_legacy"}); !errors.Is(err, ErrUnauthorized) {
+	if _, err = CheckKey(context.Background(), Profile{ServerURL: peer.URL, DeviceKey: "dk_legacy"}); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("legacy bearer accepted", err)
 	}
 	if _, err = svc.Register(context.Background(), peer.URL, peer.Pin, "st_good"); err == nil {
@@ -34,16 +34,26 @@ func TestCheckKey(t *testing.T) {
 	}
 }
 
-func TestRegistrationReplacesLegacyKeyWithoutPersistingPrivateMaterial(t *testing.T) {
+func TestProfileRejectsPlaintextKey(t *testing.T) {
 	peer := securewstest.New(t)
-	path := filepath.Join(t.TempDir(), "endpoints.yaml")
-	legacy := fmt.Sprintf("endpoints:\n  - name: old\n    server_url: %s\n    enabled: true\n    device_id: old-device\n    device_key: dk_legacy\n", peer.URL)
-	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+	path := filepath.Join(t.TempDir(), "profiles")
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(path, "old.yaml")
+	legacy := fmt.Sprintf("server_url: %s\nenabled: true\ndevice_id: old-device\ndevice_key: dk_legacy\n", peer.URL)
+	if err := os.WriteFile(bad, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
 	svc := Service{Path: path}
 	if _, err := svc.Registrations(); err == nil {
 		t.Fatal("legacy key enabled runtime fallback")
+	}
+	if _, err := svc.Register(context.Background(), peer.URL, peer.Pin, peer.Code); err == nil {
+		t.Fatal("rewrote invalid profile file")
+	}
+	if err := os.Remove(bad); err != nil {
+		t.Fatal(err)
 	}
 	ep, err := svc.Register(context.Background(), peer.URL, peer.Pin, peer.Code)
 	if err != nil {
@@ -52,7 +62,7 @@ func TestRegistrationReplacesLegacyKeyWithoutPersistingPrivateMaterial(t *testin
 	if _, err = svc.Registrations(); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(svc.path(ep.Name))
 	if err != nil {
 		t.Fatal(err)
 	}

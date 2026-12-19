@@ -1,10 +1,16 @@
-# deviceService · 设备认证服务
+# clientService · 客户端服务
 
 [English](readme.en.md)
 
-设备服务继续负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [`devices.node_id`](../../../server/internal/database/models/devices.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
+客户端服务负责登记、证书签发与撤销、控制连接认证、心跳和执行器上报。[节点服务](../nodeService/readme.md)负责计算资源与承载关系。节点服务通过 [`v2_clients.node_id`](../../../server/internal/database/models/clients.go) 关联已有 Device，复用设备 ID、证书代次和执行器权限。一个工作区内重置登记只影响这条连接。端口发布的目标设计见[入口服务](../ingressService/readme.md)。
 
 **设备（Device）是 Client 在一个工作区里的执行身份。** 一台电脑可以只运行一个 Client，同时接入多个工作区。每个工作区有独立的设备 ID、凭据和 WebSocket，执行容量由本机 Client 统一分配。
+
+### 一个进程，多个 Profile
+
+在「节点 → Client 管理」登记 Client。`agentuse register --profile work --server URL` 写入 `~/.agentuse/profiles/work.yaml`。文件名就是 Profile 名，凭据另存为私有文件。一个 Server 与 namespace 组合只登记一次。`agentuse profile list` 可查看登记，重启时并行连接所有已启用的 Profile。改名保留原凭据和会话，所有连接共用本机并发额度。[多 Server 配置示例](../../client/cli.md)
+
+`start` 和 `daemon` 在建立连接前争用同一把系统锁，切换用户目录、配置目录或本机页面端口不会绕过锁。Linux 使用网络命名空间内的抽象 Unix 套接字，容器独享网络时可各自运行一个 Client，使用宿主网络时与宿主共用锁。macOS 使用 `/tmp` 下的共享文件锁，Windows 使用全局命名互斥量。进程退出后系统释放锁。
 
 ## 1. 从登记到执行
 
@@ -41,7 +47,7 @@ spec:
 
 ### 设备序列号（SN）如何确定
 
-同一台主机上运行两个 Client 容器时，即使它们都能读取同一个宿主机序列号，也要能独立登记、下发任务和重置凭据。**每个副本单独创建设备，独立保存凭据。** 同一 Server 内，`v2_devices.id` 的主键约束保证每条登记都有唯一的 `metadata.uid`。按设备关联数据时使用完整 UID。跨 Server 汇总时再带上 ServerID。
+同一台主机上运行两个 Client 容器时，即使它们都能读取同一个宿主机序列号，也要能独立登记、下发任务和重置凭据。**每个副本单独创建设备，独立保存凭据。** 同一 Server 内，`v2_clients.id` 的主键约束保证每条登记都有唯一的 `metadata.uid`。按设备关联数据时使用完整 UID。跨 Server 汇总时再带上 ServerID。
 
 | 层次 | 如何筛选 | 结果 |
 | --- | --- | --- |
@@ -49,7 +55,7 @@ spec:
 | 2. 容器隔离 | 不读取宿主机固件，也不采用 `AGENTUSE_DEVICE_SN`。Client 心跳带 `containerized: true` | Server 忽略随包传来的 SN，取当前已认证的设备 UID，生成 `container:<完整 UID>` |
 | 3. 机器采集 | Linux 依次读 `/sys/class/dmi/id/product_serial`、`/sys/firmware/devicetree/base/serial-number`、`/proc/device-tree/serial-number`。macOS 从 ioreg 取 `IOPlatformSerialNumber`。Windows 查 `Win32_BIOS.SerialNumber` | 使用 Client 当前权限。每个候选先校验，取第一个有效值。物理机和虚拟机共用这套规则 |
 | 4. 机器补录 | 自动采集无有效值时，尝试 Client 服务环境变量 `AGENTUSE_DEVICE_SN`，只填真实机器序列号 | 仍无有效值就留空。主机名、IP、MAC、磁盘号和 `machine-id` 都可能重复或变化，不用它们补造 SN |
-| 5. 校验并保存 | Server 校验机器上报，保留 `container:` 前缀供 Server 专用。首次心跳可早于后台采集，后续心跳补报 | `v2_devices.sn` 保存最近的有效值，设备详情和[操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 按设备权限展示。空值、无效值不会清掉历史值。重置凭据时清空，重新连接后再获取 |
+| 5. 校验并保存 | Server 校验机器上报，保留 `container:` 前缀供 Server 专用。首次心跳可早于后台采集，后续心跳补报 | `v2_clients.sn` 保存最近的有效值，设备详情和[操作平面](../cloudNativeControlPlane/readme.md)的 `status.sn` 按设备权限展示。空值、无效值不会清掉历史值。重置凭据时清空，重新连接后再获取 |
 
 [校验规则](../../../internal/protocol/device.go)去除首尾空白，设备树数据还会去掉末尾的 NUL。拒绝空串、超过 128 字节、非法 UTF-8、控制字符、全零或全 F 等无效值，以及 `Unknown`、`System Serial Number`、`To be filled by O.E.M.` 等占位符。校验能过滤坏值，无法保证厂商不会重复发号。两台克隆 VM 即使 SN 相同，也保留两条登记。`sn` 不设唯一约束，不能据此自动合并节点、绑定凭据或接管连接。[云资源发现](../nodeService/readme.md)按命名空间和云资源身份去重。
 
@@ -109,14 +115,14 @@ Server 重启、升级或重建 Pod 时，从同一个数据库加载安全材�
 
 ## 4. 数据库表
 
-以下是 v4 中的核心表。点击表名可查看 Go 定义。
+以下是数据库 v2 中的核心表。点击表名可查看 Go 定义。
 
 | 表 | 主键与关联 | 职责 |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`，关联 `namespace`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
-| [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
+| [`v2_clients`](../../../server/internal/database/models/clients.go) | `id`，关联 `namespace`、`user_id` | 登记身份、`public_key_hash`、`credential_generation`、连接状态、主机名、IP 和 Client 版本 |
+| [`v2_device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`，关联 `device_id` | 证书代次、有效期与撤销记录 |
+| [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
+| [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
 

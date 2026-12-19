@@ -1,5 +1,5 @@
 // Device capabilities are snapshots of the connected Client and its harnesses.
-package device
+package client
 
 import (
 	"context"

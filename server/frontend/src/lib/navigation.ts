@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
-import { Box, PanelsTopLeft, Cpu, createLucideIcon, ListChecks, MonitorSmartphone, Orbit } from 'lucide-react';
+import { Box, PanelsTopLeft, Cpu, createLucideIcon, ListChecks, Server, Orbit } from 'lucide-react';
 import type { Workspace } from '@/services/workspaces';
 import { navigationItemIcon } from '@/lib/item-icons';
 
@@ -12,7 +12,7 @@ export const destinations = [
   { id: 'explore', icon: Orbit, label: 'nav.explore' },
   { id: 'issues', icon: ListChecks, label: 'nav.rail.issues' },
   { id: 'agents', icon: AgentIcon, label: 'nav.rail.agents' },
-  { id: 'devices', icon: MonitorSmartphone, label: 'nav.rail.devices' },
+  { id: 'node', icon: Server, label: 'nav.rail.node' },
   { id: 'models', icon: Cpu, label: 'nav.models' },
   { id: 'assets', icon: Box, label: 'nav.assets' },
   { id: 'pages', icon: PanelsTopLeft, label: 'nav.pages' },

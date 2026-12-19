@@ -78,6 +78,9 @@ func runMigrations(db *gorm.DB) error {
 		if pending > 0 {
 			return fmt.Errorf("incomplete v2 import: retry agentuse-server database import-v2 before starting")
 		}
+		if !db.Migrator().HasTable("v2_clients") && db.Migrator().HasTable("v2_devices") {
+			return fmt.Errorf("unsupported preview v2 schema: preserve the database and use an empty database or import the v1 export into a new database")
+		}
 	} else {
 		if db.Migrator().HasTable("schema_migrations") || db.Migrator().HasTable("workspaces") {
 			return fmt.Errorf("database v1 detected: stop all servers and run agentuse-server database export-v1 and database import-v2 before starting v2")

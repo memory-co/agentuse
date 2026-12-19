@@ -6,26 +6,26 @@ import (
 	"time"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func TestHarnessIdentitiesComeOnlyFromDeviceReports(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
-	hs, err := s.DeviceService.ListHarnesses(ctx, agentuse.User{})
+	hs, err := s.ClientService.ListHarnesses(ctx, agentuse.User{})
 	if err != nil || len(hs) != 0 {
 		t.Fatal("server seeded native adapters", hs, err)
 	}
 	u, _, _, _ := s.UserService.CreateUser(ctx, "u", "user", "user@example.test", agentuse.RoleUser)
 	d := registered(t, s, u, "device", "anything-local")
-	if _, err = s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "another-adapter", Version: "v42", Revision: "local-revision"}}); err != nil {
+	if _, err = s.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "another-adapter", Version: "v42", Revision: "local-revision"}}); err != nil {
 		t.Fatal(err)
 	}
-	hs, err = s.DeviceService.ListHarnesses(ctx, u)
+	hs, err = s.ClientService.ListHarnesses(ctx, u)
 	if err != nil || len(hs) != 1 || hs[0].Name != "another-adapter" {
 		t.Fatal(hs, err)
 	}
-	got, _ := s.DeviceService.GetDevice(ctx, u, d.ID)
+	got, _ := s.ClientService.GetDevice(ctx, u, d.ID)
 	found := false
 	for _, h := range got.Harnesses {
 		if h.Harness == "another-adapter" {
@@ -44,17 +44,17 @@ func TestRuntimeModelsSurviveReconnectAndOffline(t *testing.T) {
 	d := registered(t, s, u, "device", "codex")
 	report := func(catalog *agentuse.RuntimeModels) {
 		t.Helper()
-		if _, err := s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex", Catalog: catalog}}); err != nil {
+		if _, err := s.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "codex", Catalog: catalog}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	id := "provider/fast"
 	report(&agentuse.RuntimeModels{Models: []agentuse.RuntimeModel{{ID: id, Name: "Fast"}}, DefaultModel: &id})
 	report(nil)
-	if err := s.DeviceService.DeviceDisconnected(ctx, d.ID); err != nil {
+	if err := s.ClientService.DeviceDisconnected(ctx, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	devices, err := s.DeviceService.ListRuntimeDevices(ctx, u)
+	devices, err := s.ClientService.ListRuntimeDevices(ctx, u)
 	if err != nil || len(devices) != 1 || devices[0].Status != "offline" || len(devices[0].Harnesses) != 1 {
 		t.Fatal(devices, err)
 	}
@@ -63,7 +63,7 @@ func TestRuntimeModelsSurviveReconnectAndOffline(t *testing.T) {
 		t.Fatal(h)
 	}
 	report(&agentuse.RuntimeModels{Models: []agentuse.RuntimeModel{}})
-	devices, err = s.DeviceService.ListRuntimeDevices(ctx, u)
+	devices, err = s.ClientService.ListRuntimeDevices(ctx, u)
 	if err != nil || len(devices) != 1 || len(devices[0].Harnesses) != 1 {
 		t.Fatal(devices, err)
 	}
@@ -80,11 +80,11 @@ func TestHarnessQuotaSnapshots(t *testing.T) {
 	d := registered(t, s, u, "device", "codex")
 	report := func(now int64, usage *agentuse.HarnessUsage) agentuse.DeviceHarness {
 		t.Helper()
-		s.DeviceService.Now = func() time.Time { return time.Unix(now, 0) }
-		if _, err := s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex", Usage: usage}}); err != nil {
+		s.ClientService.Now = func() time.Time { return time.Unix(now, 0) }
+		if _, err := s.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "codex", Usage: usage}}); err != nil {
 			t.Fatal(err)
 		}
-		device, err := s.DeviceService.GetDevice(ctx, u, d.ID)
+		device, err := s.ClientService.GetDevice(ctx, u, d.ID)
 		if err != nil || len(device.Harnesses) != 1 {
 			t.Fatal(device, err)
 		}

@@ -5375,11 +5375,19 @@ export interface components {
             code?: string;
             icon?: string;
             /** @enum {string} */
-            id: "explore" | "agents" | "devices" | "models" | "assets" | "pages";
+            id: "explore" | "agents" | "node" | "models" | "assets" | "pages";
             name?: string;
         };
         NavigationViewConfig: {
             items: string[];
+        };
+        NodeFilterCondition: {
+            /** @enum {string} */
+            field: "type" | "management" | "provider";
+            value: string;
+        };
+        NodeViewConfig: {
+            filters: components["schemas"]["NodeFilterCondition"][][];
         };
         OpenRunPortRequest: {
             name?: string;
@@ -5673,10 +5681,10 @@ export interface components {
             name: string;
         };
         SaveView: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["NodeViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key?: string;
             /** @enum {string} */
-            kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+            kind: "issue" | "agent" | "asset" | "device" | "node" | "page" | "decision" | "navigation";
             name?: string;
             public?: boolean;
         };
@@ -5774,7 +5782,7 @@ export interface components {
             navigation?: components["schemas"]["NavigationAlias"][];
         };
         UpdateViewFilters: {
-            filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][] | components["schemas"]["DecisionFilterCondition"][][];
+            filters: components["schemas"]["IssueFilterCondition"][][] | components["schemas"]["AgentFilterCondition"][][] | components["schemas"]["AssetFilterCondition"][][] | components["schemas"]["PageFilterCondition"][][] | components["schemas"]["NodeFilterCondition"][][] | components["schemas"]["DeviceFilterCondition"][][] | components["schemas"]["DecisionFilterCondition"][][];
         };
         User: {
             /** Format: int64 */
@@ -5796,10 +5804,10 @@ export interface components {
             user: components["schemas"]["User"];
         };
         View: {
-            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
+            config: components["schemas"]["IssueViewConfig"] | components["schemas"]["AgentViewConfig"] | components["schemas"]["AssetViewConfig"] | components["schemas"]["PageViewConfig"] | components["schemas"]["NodeViewConfig"] | components["schemas"]["DeviceViewConfig"] | components["schemas"]["DecisionViewConfig"] | components["schemas"]["NavigationViewConfig"];
             key: string;
             /** @enum {string} */
-            kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+            kind: "issue" | "agent" | "asset" | "device" | "node" | "page" | "decision" | "navigation";
             name: string;
             owner: string;
             public: boolean;
@@ -19082,7 +19090,7 @@ export interface operations {
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
+                kind: "issue" | "agent" | "asset" | "page" | "device" | "node" | "decision" | "navigation";
             };
             header?: {
                 /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */
@@ -32275,7 +32283,7 @@ export interface operations {
                 /** @description 可选视图键，例如 mobile 或 desktop */
                 key?: string;
                 /** @description 视图类型 */
-                kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation";
+                kind: "issue" | "agent" | "asset" | "page" | "device" | "node" | "decision" | "navigation";
             };
             header?: {
                 /** @description 工作区管理员可代为成员操作问题、智能体、设备、资产和页面视图。决策和导航视图仅限当前登录者。 */

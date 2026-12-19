@@ -146,7 +146,7 @@ func (s *Server) writeResource(w http.ResponseWriter, r *http.Request, d kube.Re
 			case "agents":
 				err = s.service.AgentService.DeleteAgent(ctx, u, id)
 			case "devices":
-				err = s.service.DeviceService.DeleteDevice(ctx, u, id)
+				err = s.service.ClientService.DeleteDevice(ctx, u, id)
 				if err == nil && s.cfg.Proxy != nil {
 					s.cfg.Proxy.DropDevice(workspace.ID(ctx), id, true)
 				}
@@ -388,7 +388,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 			if len(spec.Harnesses) > 0 {
 				return errors.New("set harness access after device registration")
 			}
-			_, err := s.service.DeviceService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Name: spec.DisplayName, Access: meta.Access}, meta)
+			_, err := s.service.ClientService.CreateDeviceResource(ctx, u.ID, sdk.CreateDeviceRequest{Name: spec.DisplayName, Access: meta.Access}, meta)
 			return err
 		}
 		prev, _ := old.Spec["harnesses"].(map[string]string)
@@ -400,7 +400,7 @@ func (s *Server) saveResource(r *http.Request, o, old kube.Object, meta *databas
 		if len(spec.Harnesses) > 0 && (old.Status["user_id"] != u.ID || !s.directUser(r)) {
 			return permission.ErrForbidden
 		}
-		return s.service.DeviceService.UpdateDeviceResource(ctx, u, id, spec.DisplayName, spec.Harnesses, meta)
+		return s.service.ClientService.UpdateDeviceResource(ctx, u, id, spec.DisplayName, spec.Harnesses, meta)
 	case "Item":
 		var spec struct{ Title, Body, Conversation string }
 		if err := decodeSpec(o.Spec, &spec); err != nil {

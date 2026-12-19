@@ -12,6 +12,7 @@ import (
 
 // Config is an in-memory endpoint execution context, loaded from YAML files.
 type Config struct {
+	ProfileName        string                `json:"-"`
 	DisableDevicePorts bool                  `json:"-"`
 	WorkspaceID        string                `json:"-"`
 	Harness            *harness.Service      `json:"-"`

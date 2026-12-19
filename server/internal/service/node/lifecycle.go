@@ -121,12 +121,12 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 		}
 	}
 	if n.Management == "managed" && n.ParentNodeID != nil && st.DeviceID == "" {
-		var device models.Device
-		q := tx.Model(&models.Device{}).Joins("JOIN v2_device_capabilities cap ON cap.device_id=v2_devices.id AND cap.namespace=v2_devices.namespace").Where("v2_devices.namespace=? AND v2_devices.node_id=? AND v2_devices.user_id=? AND cap.capability=?", n.Namespace, *n.ParentNodeID, n.Owner, "node-"+n.Provider)
+		var device models.Client
+		q := tx.Model(&models.Client{}).Joins("JOIN v2_device_capabilities cap ON cap.device_id=v2_clients.id AND cap.namespace=v2_clients.namespace").Where("v2_clients.namespace=? AND v2_clients.node_id=? AND v2_clients.user_id=? AND cap.capability=?", n.Namespace, *n.ParentNodeID, n.Owner, "node-"+n.Provider)
 		if pinned != "" {
-			q = q.Where("v2_devices.id=?", pinned)
+			q = q.Where("v2_clients.id=?", pinned)
 		}
-		err := q.Order("v2_devices.status = 'online' DESC, v2_devices.id").Take(&device).Error
+		err := q.Order("v2_clients.status = 'online' DESC, v2_clients.id").Take(&device).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("host requires a linked device with this runtime explicitly enabled")
 		}
@@ -273,7 +273,7 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 }
 
 func (s *Service) remove(ctx context.Context, tx *gorm.DB, n models.Node) error {
-	if err := s.Devices.UnlinkNode(ctx, tx, n.ID); err != nil {
+	if err := s.Clients.UnlinkNode(ctx, tx, n.ID); err != nil {
 		return err
 	}
 	if err := s.Permissions.DeleteAccess(ctx, tx, permission.Node, n.ID); err != nil {

@@ -11,7 +11,7 @@ import (
 
 var ErrUnauthorized = errors.New("device certificate is unavailable or expired; register this endpoint again")
 
-func (e Endpoint) Credentials() (*securews.Credentials, error) {
+func (e Profile) Credentials() (*securews.Credentials, error) {
 	if e.CredentialsFile == "" {
 		return nil, ErrUnauthorized
 	}
@@ -20,7 +20,7 @@ func (e Endpoint) Credentials() (*securews.Credentials, error) {
 
 // CheckKey validates the certificate without publishing a heartbeat or replacing
 // a running device connection.
-func CheckKey(ctx context.Context, cfg Endpoint) (protocol.MeResponse, error) {
+func CheckKey(ctx context.Context, cfg Profile) (protocol.MeResponse, error) {
 	credentials, err := cfg.Credentials()
 	if err != nil {
 		return protocol.MeResponse{}, err

@@ -19,6 +19,11 @@ func (s *Server) nodeRows(r *http.Request, d kube.Resource, name string) ([]kube
 	f := node.Filter{Name: name}
 	if name == "" {
 		q := r.URL.Query()
+		if raw := q.Get("filters"); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &f.Groups); err != nil {
+				return nil, errors.New("invalid node filters")
+			}
+		}
 		f.Parent, f.Ancestor = q.Get("parentRef"), q.Get("ancestorRef")
 		for key, dst := range map[string]*int{"depth": &f.Depth, "maxDepth": &f.MaxDepth} {
 			if q.Has(key) {

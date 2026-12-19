@@ -210,7 +210,7 @@ func TestAccessBindingRollsBackWithAcceptedAndRecoversAcrossInstances(t *testing
 	if err != nil || grant.Token != p.Access.Token {
 		t.Fatal("persistent keys failed across instances", grant, err)
 	}
-	if _, err = s.DeviceService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
+	if _, err = s.ClientService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = other.RunService.AccessForRequest(ctx, p.Access.Token); err == nil {

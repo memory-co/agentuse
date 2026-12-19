@@ -889,11 +889,20 @@ class _NavigationAliasOptional(TypedDict, total=False):
     name: str
 
 class NavigationAlias(_NavigationAliasOptional):
-    id: Literal["explore", "agents", "devices", "models", "assets", "pages"]
+    id: Literal["explore", "agents", "node", "models", "assets", "pages"]
 
 
 class NavigationViewConfig(TypedDict):
     items: List[str]
+
+
+class NodeFilterCondition(TypedDict):
+    field: Literal["type", "management", "provider"]
+    value: str
+
+
+class NodeViewConfig(TypedDict):
+    filters: List[List[NodeFilterCondition]]
 
 
 class _OpenRunPortRequestOptional(TypedDict, total=False):
@@ -1175,8 +1184,8 @@ class _SaveViewOptional(TypedDict, total=False):
     public: bool
 
 class SaveView(_SaveViewOptional):
-    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
-    kind: Literal["issue", "agent", "asset", "device", "page", "decision", "navigation"]
+    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, NodeViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
+    kind: Literal["issue", "agent", "asset", "device", "node", "page", "decision", "navigation"]
 
 
 class SelectHarnessVersionRequest(TypedDict):
@@ -1267,7 +1276,7 @@ class UpdateItemDefinitionRequest(_UpdateItemDefinitionRequestOptional):
 
 
 class UpdateViewFilters(TypedDict):
-    filters: Union[List[List[IssueFilterCondition]], List[List[AgentFilterCondition]], List[List[AssetFilterCondition]], List[List[PageFilterCondition]], List[List[DeviceFilterCondition]], List[List[DecisionFilterCondition]]]
+    filters: Union[List[List[IssueFilterCondition]], List[List[AgentFilterCondition]], List[List[AssetFilterCondition]], List[List[PageFilterCondition]], List[List[NodeFilterCondition]], List[List[DeviceFilterCondition]], List[List[DecisionFilterCondition]]]
 
 
 class User(TypedDict):
@@ -1290,9 +1299,9 @@ class UserToken(TypedDict):
 
 
 class View(TypedDict):
-    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
+    config: Union[IssueViewConfig, AgentViewConfig, AssetViewConfig, PageViewConfig, NodeViewConfig, DeviceViewConfig, DecisionViewConfig, NavigationViewConfig]
     key: str
-    kind: Literal["issue", "agent", "asset", "device", "page", "decision", "navigation"]
+    kind: Literal["issue", "agent", "asset", "device", "node", "page", "decision", "navigation"]
     name: str
     owner: str
     public: bool
@@ -1753,7 +1762,7 @@ class API:
         "列出用户"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/users")
 
-    def list_views(self, *, kind: Literal["issue", "agent", "asset", "page", "device", "decision", "navigation"], key: Optional[str] = None) -> List[View]:
+    def list_views(self, *, kind: Literal["issue", "agent", "asset", "page", "device", "node", "decision", "navigation"], key: Optional[str] = None) -> List[View]:
         "按类型读取工作区视图"
         return self._call("GET", "/apis/agentuse.net/v1/namespaces/{namespace}/views", query={"kind": kind, "key": key})
 

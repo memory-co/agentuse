@@ -785,12 +785,21 @@ export interface ModelUsage {
 export interface NavigationAlias {
   code?: string;
   icon?: string;
-  id: "explore" | "agents" | "devices" | "models" | "assets" | "pages";
+  id: "explore" | "agents" | "node" | "models" | "assets" | "pages";
   name?: string;
 }
 
 export interface NavigationViewConfig {
   items: Array<string>;
+}
+
+export interface NodeFilterCondition {
+  field: "type" | "management" | "provider";
+  value: string;
+}
+
+export interface NodeViewConfig {
+  filters: Array<Array<NodeFilterCondition>>;
 }
 
 export interface OpenRunPortRequest {
@@ -1049,9 +1058,9 @@ export interface SavePreview {
 }
 
 export interface SaveView {
-  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
+  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | NodeViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
   key?: string;
-  kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+  kind: "issue" | "agent" | "asset" | "device" | "node" | "page" | "decision" | "navigation";
   name?: string;
   public?: boolean;
 }
@@ -1140,7 +1149,7 @@ export interface UpdateItemDefinitionRequest {
 }
 
 export interface UpdateViewFilters {
-  filters: Array<Array<IssueFilterCondition>> | Array<Array<AgentFilterCondition>> | Array<Array<AssetFilterCondition>> | Array<Array<PageFilterCondition>> | Array<Array<DeviceFilterCondition>> | Array<Array<DecisionFilterCondition>>;
+  filters: Array<Array<IssueFilterCondition>> | Array<Array<AgentFilterCondition>> | Array<Array<AssetFilterCondition>> | Array<Array<PageFilterCondition>> | Array<Array<NodeFilterCondition>> | Array<Array<DeviceFilterCondition>> | Array<Array<DecisionFilterCondition>>;
 }
 
 export interface User {
@@ -1163,9 +1172,9 @@ export interface UserToken {
 }
 
 export interface View {
-  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
+  config: IssueViewConfig | AgentViewConfig | AssetViewConfig | PageViewConfig | NodeViewConfig | DeviceViewConfig | DecisionViewConfig | NavigationViewConfig;
   key: string;
-  kind: "issue" | "agent" | "asset" | "device" | "page" | "decision" | "navigation";
+  kind: "issue" | "agent" | "asset" | "device" | "node" | "page" | "decision" | "navigation";
   name: string;
   owner: string;
   public: boolean;
@@ -1411,7 +1420,7 @@ export declare class API {
   /** 列出用户 */
   listUsers(): Promise<Array<User>>;
   /** 按类型读取工作区视图 */
-  listViews(options: { kind: "issue" | "agent" | "asset" | "page" | "device" | "decision" | "navigation"; key?: string }): Promise<Array<View>>;
+  listViews(options: { kind: "issue" | "agent" | "asset" | "page" | "device" | "node" | "decision" | "navigation"; key?: string }): Promise<Array<View>>;
   /** 列出账号加入的工作区 */
   listWorkspaces(): Promise<Array<Workspace>>;
   /** 清除登录 cookie */

@@ -87,11 +87,11 @@ case "${1:-}" in
     install_client
     exit 0 ;;
   --register)
-    [ -n "$device_key" ] || die "缺少 TOKEN，请从设备页面复制完整的注册命令"
+    [ -n "$device_key" ] || die "缺少 TOKEN，请在节点页面的 Client 管理中复制完整的注册命令"
     if [ ! -x "$BIN" ] || [ ! -x "$PROXY" ]; then install_client; fi
+    if ! "$BIN" register --help 2>&1 | grep -q -- '-profile'; then install_client; fi
     register_args=(--server "$SERVER" --server-pin "${SERVER_PIN:-}")
     if [ -n "${WORKSPACE_ID:-}" ]; then
-      if ! "$BIN" register --help 2>&1 | grep -q -- '-workspace'; then install_client; fi
       "$BIN" register --help 2>&1 | grep -q -- '-workspace' || die "此版本的 Client 不支持工作区注册"
       register_args+=(--workspace "$WORKSPACE_ID")
     fi
@@ -100,7 +100,7 @@ case "${1:-}" in
     ;;
   --service)
     [ -x "$BIN" ] || die "请先运行 bash setup.sh 安装 Client"
-    [ -f "$HOME/.agentuse/endpoints.yaml" ] || die "请先完成 agentuse register"
+    [ -d "$HOME/.agentuse/profiles" ] || die "请先完成 agentuse register"
     ;;
   *) die "用法: bash setup.sh [--register|--service]" ;;
 esac

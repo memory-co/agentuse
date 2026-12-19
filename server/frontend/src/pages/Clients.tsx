@@ -1,6 +1,5 @@
-import { Nodes } from './Nodes';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { ArrowUpCircle, LockKeyhole, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, ArrowUpCircle, LockKeyhole, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
 import { CliIcon } from '@/components/CliIcon';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
@@ -21,7 +20,7 @@ import {
 } from '@/services/devices';
 import type { Device, User } from '@/lib/types';
 import { fmtTime } from '@/lib/utils';
-import { deviceHref } from '@/lib/workspace';
+import { deviceHref, navigate, nodeHref } from '@/lib/workspace';
 import { useT } from '@/lib/i18n';
 
 const TONE = { pending: 'warn', online: 'ok', offline: 'muted' } as const;
@@ -38,7 +37,7 @@ function hasNewerRelease(current: string | undefined, latest: string | undefined
 
 type DevicePageProps = { me: User; id: string; viewKey: string };
 
-export function Devices(props: DevicePageProps) {
+export function Clients(props: DevicePageProps) {
   // Switching views resets draft filters, but must not discard a pending setup command.
   const commands = useState<Record<string, string>>({});
   return <DeviceList key={props.viewKey} {...props} commands={commands} />;
@@ -103,7 +102,7 @@ function DeviceList({ me, id, viewKey, commands }: DevicePageProps & {
         ['private', t('access.private')], ['shared', t('access.shared')], ['namespace', t('access.namespaceUse')],
       ]) },
     ]}
-    actions={<><Nodes user={me.id} /><SharedPorts names={people.names} /><Dialog open={adding} onOpenChange={open => {
+    actions={<><Button size="sm" variant="outline" onClick={() => navigate(nodeHref({ viewKey: '' }))}><ArrowLeft />{t('nav.rail.node')}</Button><SharedPorts names={people.names} /><Dialog open={adding} onOpenChange={open => {
       if (add.isPending) return;
       if (open) {
         setName('');

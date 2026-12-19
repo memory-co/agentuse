@@ -24,7 +24,7 @@ func ValidItemCode(code string) bool {
 	}
 	switch code {
 	case "agents", "assets", "pages", "attachments", "browser", "conversations", "devices", "deviceports", "explore", "explorer",
-		"files", "harnesses", "issues", "item-definition", "members", "metrics", "models", "more", "nodes", "cloudprofiles", "runs", "settings",
+		"files", "harnesses", "issues", "item-definition", "members", "metrics", "models", "more", "node", "nodes", "cloudprofiles", "runs", "settings",
 		"skills", "upgrades", "users", "views":
 		return false
 	}

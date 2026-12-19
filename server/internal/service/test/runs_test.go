@@ -147,7 +147,7 @@ func TestClientRequestReplyCancelAndDisconnectAreAuthoritative(t *testing.T) {
 	if r.Status != "waiting" {
 		t.Fatal("server fabricated cancellation", r)
 	}
-	s.DeviceService.DeviceDisconnected(ctx, d.ID)
+	s.ClientService.DeviceDisconnected(ctx, d.ID)
 
 	r, _ = s.RunService.GetRun(ctx, u, ss.ID, id)
 	if r.Status != "waiting" {

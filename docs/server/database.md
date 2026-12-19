@@ -2,6 +2,8 @@
 
 Server 使用 GORM 访问元数据数据库，用 gormigrate 管理有版本的结构变更。默认仍为 SQLite，数据库文件是 `~/.agentuse/server.db`。Client 继续使用自己的文件存储。
 
+本版使用 `v2_clients` 存储 Client 登记，`node_id` 指向关联的节点。离线导入工具将 v1 的 `devices` 导入 `v2_clients`，并将菜单别名和个人排序里的 `devices` 改为 `node`。旧预览版 `v2_devices` 不做原地转换，请使用全新 v2 库或从 v1 导出后导入。
+
 ## 选择数据库
 
 | 参数 | 环境变量 | 默认值 | 含义 |
@@ -80,7 +82,7 @@ MySQL 和 PostgreSQL 可沿用部署环境中的 `AGENTUSE_DB_DRIVER`、`AGENTUS
 SELECT id FROM v2_schema_migrations;
 SELECT (SELECT COUNT(*) FROM workspace_members) AS old_members,
        (SELECT COUNT(*) FROM v2_namespace_members) AS new_members;
-SELECT namespace, COUNT(*) FROM v2_devices GROUP BY namespace;
+SELECT namespace, COUNT(*) FROM v2_clients GROUP BY namespace;
 ```
 
 5. 确认迁移记录包含 `0001_namespace` 和 `0002_node_types`，启动一个 v2 副本，检查 ServerID、账号登录、空间成员、设备重连、附件下载和历史事件读取。通过后再启动其余副本。

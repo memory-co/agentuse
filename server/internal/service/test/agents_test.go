@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func TestAgents(t *testing.T) {
@@ -62,7 +62,7 @@ func TestAgents(t *testing.T) {
 	if _, err := s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, ag.CurrentVersionID, config); err == nil {
 		t.Fatal("unreported harness accepted")
 	}
-	s.DeviceService.DeviceConnected(ctx, desktop, []deviceservice.ReportedHarness{{Name: "codex"}, {Name: "mine"}})
+	s.ClientService.DeviceConnected(ctx, desktop, []clientservice.ReportedHarness{{Name: "codex"}, {Name: "mine"}})
 	config.Manager.Harness = "mine"
 	if _, err := s.AgentService.PublishAgentVersion(ctx, alice, ag.ID, ag.CurrentVersionID, config); err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestSingleConversationKeepsSelectedExecutorWhenDevicesReconnect(t *testing.
 	ctx := context.Background()
 	offline := registered(t, s, owner, "offline executor", "codex")
 	online := registered(t, s, owner, "online executor", "claude")
-	if err := s.DeviceService.DeviceDisconnected(ctx, offline.ID); err != nil {
+	if err := s.ClientService.DeviceDisconnected(ctx, offline.ID); err != nil {
 		t.Fatal(err)
 	}
 	config := agentuse.AgentConfig{
@@ -108,10 +108,10 @@ func TestSingleConversationKeepsSelectedExecutorWhenDevicesReconnect(t *testing.
 		t.Fatal("message missed the only online executor", first, err)
 	}
 	reportNative(t, s, online, first, "pinned", 1, acceptedEvent(uuid.NewString(), "first", first.Content))
-	if err = s.DeviceService.DeviceDisconnected(ctx, online.ID); err != nil {
+	if err = s.ClientService.DeviceDisconnected(ctx, online.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DeviceService.DeviceConnected(ctx, offline, []deviceservice.ReportedHarness{{Name: "codex"}}); err != nil {
+	if _, err = s.ClientService.DeviceConnected(ctx, offline, []clientservice.ReportedHarness{{Name: "codex"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.ConversationService.SendMessage(ctx, owner, thread.ID, "second", []string{a.ID}, nil, nil, ""); err != nil {
@@ -120,7 +120,7 @@ func TestSingleConversationKeepsSelectedExecutorWhenDevicesReconnect(t *testing.
 	if _, err = s.RunService.DispatchMessage(ctx, offline); !errors.Is(err, database.ErrNotFound) {
 		t.Fatal("an existing conversation switched devices", err)
 	}
-	if _, err = s.DeviceService.DeviceConnected(ctx, online, []deviceservice.ReportedHarness{{Name: "claude"}}); err != nil {
+	if _, err = s.ClientService.DeviceConnected(ctx, online, []clientservice.ReportedHarness{{Name: "claude"}}); err != nil {
 		t.Fatal(err)
 	}
 	second, err := s.RunService.DispatchMessage(ctx, online)

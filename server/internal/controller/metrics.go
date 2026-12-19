@@ -45,7 +45,7 @@ func (s *Server) metricQuery(w http.ResponseWriter, r *http.Request) {
 	}
 	expr := r.Form.Get("query")
 	ctx := r.Context()
-	devices, err := s.service.DeviceService.VisibleIDs(ctx, currentUser(r))
+	devices, err := s.service.ClientService.VisibleIDs(ctx, currentUser(r))
 	if err != nil {
 		s.serviceErr(w, err)
 		return

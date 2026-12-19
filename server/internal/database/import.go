@@ -176,6 +176,11 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 				args[i] = v.Elem().Interface()
 			}
 		}
+		if t.source == "workspaces" || t.source == "views" {
+			if err := t.importNavigation(args); err != nil {
+				return fmt.Errorf("navigation row %d: %w", rows+1, err)
+			}
+		}
 		if _, err := insert.ExecContext(ctx, args...); err != nil {
 			return fmt.Errorf("write row %d: %w", rows+1, err)
 		}
@@ -199,4 +204,45 @@ func (t transferTable) load(ctx context.Context, tx *gorm.DB, file *zip.File, e 
 		}
 	}
 	return nil
+}
+
+// Only the menu ID changes. Keep aliases, custom paths and device view filters intact.
+func (t transferTable) importNavigation(row []any) error {
+	var col int
+	if t.source == "workspaces" {
+		col = slices.Index(t.columns, "navigation")
+		if row[col] == nil {
+			return nil
+		}
+		var aliases []map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(row[col].(models.JSON)), &aliases); err != nil {
+			return err
+		}
+		for _, entry := range aliases {
+			if string(entry["id"]) == `"devices"` {
+				entry["id"] = json.RawMessage(`"node"`)
+			}
+		}
+		raw, err := json.Marshal(aliases)
+		row[col] = models.JSON(raw)
+		return err
+	}
+	if row[slices.Index(t.columns, "kind")] != "navigation" {
+		return nil
+	}
+	col = slices.Index(t.columns, "config")
+	var config struct {
+		Items []string `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(row[col].(models.JSON)), &config); err != nil {
+		return err
+	}
+	for i, id := range config.Items {
+		if id == "devices" {
+			config.Items[i] = "node"
+		}
+	}
+	raw, err := json.Marshal(config)
+	row[col] = models.JSON(raw)
+	return err
 }

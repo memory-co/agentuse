@@ -29,7 +29,7 @@ func LoadConfigs(path string) ([]run.Config, error) {
 	}
 	out := []run.Config{}
 	for _, ep := range registered {
-		out = append(out, run.Config{ConfigPath: path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, CredentialsFile: ep.CredentialsFile, EndpointID: ep.ID(), Enabled: ep.Enabled, Settings: settings.Get()})
+		out = append(out, run.Config{ProfileName: ep.Name, ConfigPath: path, Server: ep.ServerURL, WorkspaceID: ep.WorkspaceID, DeviceID: ep.DeviceID, CredentialsFile: ep.CredentialsFile, EndpointID: ep.ID(), Enabled: ep.Enabled, Settings: settings.Get()})
 	}
 	return out, nil
 }
@@ -50,7 +50,7 @@ func LoadConfig(path string) (run.Config, error) {
 	if len(all) > 0 {
 		return all[0], nil
 	}
-	return run.Config{}, fmt.Errorf("no registered endpoints in %s", path)
+	return run.Config{}, fmt.Errorf("no registered profiles in %s", path)
 }
 func LoadConfigForServer(path, server string) (run.Config, error) {
 	all, e := LoadConfigs(path)

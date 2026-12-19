@@ -69,6 +69,6 @@ kubectl -n default patch deviceport PORT_ID --type=merge -p '{"spec":{"access":[
 - [Scope、Allowed、GetRole 和 Can](../../../server/internal/service/permission/scope.go)负责查询范围和操作检查。先限制空间和授权，再筛选和分页。列表批量加载角色。提交后通知原有和新增的授权对象。
 - 调用智能体不会授予对底层设备或资产的访问。派发时检查智能体所有者能否使用目标设备上的指定执行器。编辑者新增的依赖还须本人可用。已提交的任务及执行凭据受原有版本和时限约束。
 - 收录文件继承来源会话权限，内置 `agentuse` 数据源由系统维护。页面使用访问者本人的[数据源权限](../assetService/readme.md)，只读成员不能访问未发布的源码。
-- [设备上的执行器](../deviceService/readme.md)有独立授权，资源类型为 `deviceharnesses`，授权键为单个安装记录的 `id`。仅登记人可通过 `spec.harnesses` 或设备执行器接口在空授权和 `NamespaceMembers/user` 之间切换。共享设备信息不会授权执行。
+- [设备上的执行器](../clientService/readme.md)有独立授权，资源类型为 `deviceharnesses`，授权键为单个安装记录的 `id`。仅登记人可通过 `spec.harnesses` 或设备执行器接口在空授权和 `NamespaceMembers/user` 之间切换。共享设备信息不会授权执行。
 - 端口和设备独立授权。预览可包含写操作，请仅分享给可信成员。撤销访问会使该成员的票据和预览会话失效并关闭数据流。手动转发的临时预览使用相同的授权格式，仅保存在代理内存中。Run 开启的临时端口由执行凭据和时限约束。
 - [数据库初始化](../../../server/internal/database/0001_baseline.go)直接创建授权表。离线导入保留 v1 的授权数据和筛选条件。

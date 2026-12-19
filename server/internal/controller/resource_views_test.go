@@ -78,7 +78,7 @@ func TestResourceViewFilteringPreservesAccess(t *testing.T) {
 	member, token := e.user("reader", sdk.RoleUser)
 	const base = "/api/workspaces/default/"
 	newDevice := func(user, name string, access []sdk.AccessGrant) sdk.Device {
-		d, err := e.st.DeviceService.CreateConfiguredDevice(ctx, user, sdk.CreateDeviceRequest{Name: name, Access: access})
+		d, err := e.st.ClientService.CreateConfiguredDevice(ctx, user, sdk.CreateDeviceRequest{Name: name, Access: access})
 		if err != nil {
 			t.Fatal(err)
 		}

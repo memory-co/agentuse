@@ -68,7 +68,7 @@ func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id
 	case Agent:
 		q = q.Model(&models.Agent{}).Select("user_id").Where("deleted_at IS NULL")
 	case Device:
-		q = q.Model(&models.Device{}).Select("user_id")
+		q = q.Model(&models.Client{}).Select("user_id")
 	case Page:
 		q = q.Model(&models.Page{}).Select("owner").Where("deleted_at IS NULL")
 	case Port:
@@ -76,7 +76,7 @@ func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id
 		if err := q.Model(&models.DevicePort{}).Select("device_id").Take(&r.DeviceID).Error; err != nil {
 			return r, database.RecordError(err)
 		}
-		q = db.WithContext(ctx).Model(&models.Device{}).Select("user_id").Where("namespace=? AND id=?", workspace.ID(ctx), r.DeviceID)
+		q = db.WithContext(ctx).Model(&models.Client{}).Select("user_id").Where("namespace=? AND id=?", workspace.ID(ctx), r.DeviceID)
 	case Asset:
 		// Conversation attachments inherit their conversation. The built-in
 		// metrics source is system-managed and may not be reassigned.

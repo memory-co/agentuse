@@ -191,7 +191,7 @@ func TestRoundWaitingOfflineAndUnknownAreNotCompletion(t *testing.T) {
 		f := roundSetup(t, true)
 		ctx := context.Background()
 		reportNative(t, f.s, f.d, f.inputs[f.executor.ID], "child-"+f.executor.ID, 2, map[string]any{"type": "request", "run_id": f.runs[f.executor.ID], "request_id": "permission", "state": "pending", "kind": "permission", "message": "Allow?"})
-		f.s.DeviceService.DeviceDisconnected(ctx, f.d.ID)
+		f.s.ClientService.DeviceDisconnected(ctx, f.d.ID)
 		if err := f.s.ConversationService.ReconcileRoundNotifications(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +338,7 @@ func TestRoundDeliveryFailurePreservesLineageAndDeleteGuards(t *testing.T) {
 	if err := s.ConversationService.DeleteTree(ctx, f.u, f.parent.ID); !errors.Is(err, conversationservice.ErrConversationBusy) {
 		t.Fatal(err)
 	}
-	if _, err := s.DeviceService.DeviceConnected(ctx, f.d, nil); err != nil {
+	if _, err := s.ClientService.DeviceConnected(ctx, f.d, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.result(t, f.executor.ID, "completed", "Need a decision; this round is finished")

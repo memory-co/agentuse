@@ -7,6 +7,7 @@ import (
 	rt "github.com/memory-co/agentuse/internal/noderuntime"
 	"github.com/memory-co/agentuse/internal/protocol"
 	"github.com/memory-co/agentuse/internal/securews"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -39,6 +40,19 @@ func TestNodeAPI(t *testing.T) {
 		if f.e.req(f.token, "GET", root+query, nil, &result).StatusCode != 200 || len(result.Items) != 1 || result.Items[0].Meta.Name != want {
 			t.Fatal(query, result)
 		}
+	}
+	for filters, want := range map[string]int{
+		`[[{"field":"type","value":"machine"},{"field":"provider","value":"manual"}]]`:         3,
+		`[[{"field":"type","value":"container"}],[{"field":"management","value":"observed"}]]`: 3,
+		`[[{"field":"type","value":"container"}]]`:                                             0,
+	} {
+		var result struct{ Items []kube.Object }
+		if code := f.e.req(f.token, "GET", root+"?filters="+url.QueryEscape(filters), nil, &result).StatusCode; code != 200 || len(result.Items) != want {
+			t.Fatal(filters, code, result)
+		}
+	}
+	if code := f.e.code(f.token, "GET", root+"?filters="+url.QueryEscape(`[[{"field":"type","value":"vm"}]]`), nil); code != 400 {
+		t.Fatal(code)
 	}
 	path := root + "/worker-01"
 	var ancestors []kube.Map

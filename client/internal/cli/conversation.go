@@ -11,7 +11,6 @@ import (
 
 	services "github.com/memory-co/agentuse/client/internal/service"
 	endpointservice "github.com/memory-co/agentuse/client/internal/service/endpoint"
-	runservice "github.com/memory-co/agentuse/client/internal/service/run"
 	"github.com/memory-co/agentuse/internal/command"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
@@ -32,10 +31,11 @@ func runConversation(args []string) error {
 	}
 	action := args[0]
 	fs := command.NewFlags("agentuse conversation " + action)
+	profile := fs.String("profile", "", "已注册的 Profile 名称")
 	server := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "服务地址")
 	workspaceID := fs.String("workspace", "", "工作区 ID")
 	token := fs.String("token", os.Getenv("AGENTUSE_TOKEN"), "API 令牌")
-	config := fs.String("config", command.EnvOr("AGENTUSE_CONFIG", endpointservice.DefaultPath()), "daemon 配置")
+	config := fs.String("config", command.EnvOr("AGENTUSE_CONFIG", endpointservice.DefaultPath()), "Profile 目录")
 	conversation := fs.String("conversation", os.Getenv("AGENTUSE_CONVERSATION"), "Server conversation ID")
 	agents := fs.String("agents", "", "逗号分隔的 Agent 收件人 ID")
 	users := fs.String("users", "", "逗号分隔的用户收件人 ID")
@@ -65,27 +65,28 @@ func runConversation(args []string) error {
 	if err := command.Parse(fs, flags); err != nil {
 		return err
 	}
+	if *profile != "" {
+		if *server != "" || *workspaceID != "" {
+			return command.UsageErr("使用 --profile 时请清除 AGENTUSE_SERVER，并省略 --server 和 --workspace")
+		}
+		p, err := (endpointservice.Service{Path: *config}).GetProfile(*profile)
+		if err != nil {
+			return err
+		}
+		*server, *workspaceID = p.ServerURL, p.WorkspaceID
+	}
 	if os.Getenv("AGENTUSE_ENDPOINT") == endpointservice.LocalID && *server == "" {
 		return errors.New("本地模式没有 server；请在本地调试页面查看执行和 workspace")
 	}
-	if *server == "" || *token == "" {
-		var cfg runservice.Config
-		var e error
-		if *server != "" {
-			cfg, e = services.LoadConfigForServer(*config, *server)
-		} else {
-			cfg, e = services.LoadConfig(*config)
+	if *server == "" {
+		cfg, err := services.LoadConfig(*config)
+		if err != nil {
+			return err
 		}
-		if e != nil {
-			return e
+		*server = cfg.Server
+		if *workspaceID == "" {
+			*workspaceID = cfg.WorkspaceID
 		}
-		if *server == "" {
-			*server = cfg.Server
-			if *workspaceID == "" {
-				*workspaceID = cfg.WorkspaceID
-			}
-		}
-
 	}
 	if *server == "" || *token == "" {
 		return errors.New("缺少服务地址或用户 token；Agent 执行中请使用 context conversation")

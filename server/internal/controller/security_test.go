@@ -53,14 +53,14 @@ func TestPreparationScopeAndCertificateRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = other
-	if _, err = f.e.st.DeviceService.RenewCertificate(ctx, peer, csr); err == nil {
+	if _, err = f.e.st.ClientService.RenewCertificate(ctx, peer, csr); err == nil {
 		t.Fatal("renewal changed device private key")
 	}
 	csr, err = f.credentials.CSR()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert, err := f.e.st.DeviceService.RenewCertificate(ctx, peer, csr)
+	cert, err := f.e.st.ClientService.RenewCertificate(ctx, peer, csr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,17 +69,17 @@ func TestPreparationScopeAndCertificateRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Lost renewal response does not invalidate the original credential.
-	if _, err = f.e.st.DeviceService.AuthenticateCertificate(ctx, peer); err != nil {
+	if _, err = f.e.st.ClientService.AuthenticateCertificate(ctx, peer); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.e.st.DeviceService.AuthenticateCertificate(ctx, renewed); err != nil {
+	if _, err = f.e.st.ClientService.AuthenticateCertificate(ctx, renewed); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.e.st.DeviceService.ResetDeviceSetup(ctx, f.u, f.d.ID); err != nil {
+	if _, err = f.e.st.ClientService.ResetDeviceSetup(ctx, f.u, f.d.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, cert := range []securews.Peer{peer, renewed} {
-		if _, err = f.e.st.DeviceService.AuthenticateCertificate(ctx, cert); err == nil {
+		if _, err = f.e.st.ClientService.AuthenticateCertificate(ctx, cert); err == nil {
 			t.Fatal("reset certificate stayed valid")
 		}
 	}

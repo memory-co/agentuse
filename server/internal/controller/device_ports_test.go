@@ -12,7 +12,7 @@ func TestDevicePortAccess(t *testing.T) {
 	e := newEnv(t, Config{})
 	owner, token := e.user("owner", agentuse.RoleUser)
 	_, admin := e.user("admin", agentuse.RoleAdmin)
-	device, err := e.st.DeviceService.CreateDevice(context.Background(), owner.ID, "desktop")
+	device, err := e.st.ClientService.CreateDevice(context.Background(), owner.ID, "desktop")
 	if err != nil {
 		t.Fatal(err)
 	}

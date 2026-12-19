@@ -4,12 +4,14 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [device service](../deviceService/readme.en.md) retains certificate verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) retains certificate verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+
+Open `/{namespace}/node` to browse nodes and save views. Select a node to inspect linked Clients. `/{namespace}/node/clients` manages registrations, credentials, harnesses and ports. The registration API uses `devices` and stores rows in `v2_clients`.
 
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
-2. In Devices → Nodes create `worker-01` in observed mode. Link your enrolled device. For cloud VMs sync first and link the imported record to avoid a duplicate. The API is `POST /nodes/worker-01/connections` with `{"deviceID":"dev_…"}` using the original enrollment ID.
+2. In Nodes, create `worker-01` in observed mode. Link your enrolled Client. For cloud VMs sync first and link the imported record to avoid a duplicate. The API is `POST /nodes/worker-01/connections` with `{"deviceID":"dev_…"}` using the original enrollment ID.
 3. Create a child and review its image and ports, or save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
 4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
 
@@ -47,7 +49,7 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | Service | Responsibility | Link |
 | --- | --- | --- |
 | nodeService | Identity, placement, specification, state and ports | `nodes.id` identifies the node. `parent_node_id` identifies its immediate host |
-| [deviceService](../deviceService/readme.en.md) | Client enrollment, certificates, heartbeats and harnesses | `devices.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
+| [clientService](../clientService/readme.en.md) | Client enrollment, certificates, heartbeats and harnesses | `v2_clients.node_id` is nullable. A node may have multiple independent registrations. Reset affects one registration |
 | [ingressService](../ingressService/readme.en.md) | Authorization, addresses and lifetimes for proxy, direct and cloud routes | `node_id + port_id` selects the target. Declared ports require explicit publication |
 
 ## 2. Four tables and their responsibilities
@@ -88,7 +90,7 @@ Node actions target `node` and its UID. Ingress actions target `ingress` and its
 
 `type` accepts only these two values. A Client need not detect virtualization. The provider determines how to manage a workload. Local groups can have multiple containers and init containers. Cloud workloads currently have one application container per node.
 
-The device owner can check the [device serial number](../deviceService/readme.en.md) when linking a Client. A linked node reports the latest valid serial in `status.sn` to its managers. A container serial (`container:<device UID>`) identifies one registration, independent of its host and node. A machine serial can be missing or shared by several VMs. It never authorizes a connection or triggers an automatic merge. Cloud discovery can run before a Client is installed, so its identity hash excludes the serial.
+The device owner can check the [device serial number](../clientService/readme.en.md) when linking a Client. A linked node reports the latest valid serial in `status.sn` to its managers. A container serial (`container:<device UID>`) identifies one registration, independent of its host and node. A machine serial can be missing or shared by several VMs. It never authorizes a connection or triggers an automatic merge. Cloud discovery can run before a Client is installed, so its identity hash excludes the serial.
 
 Resolve verified external identity within the workspace. Cloud APIs report power, region and shape. The Client reports local metrics, components and execution capabilities. Timestamp sources separately. A sync failure marks observations stale.
 

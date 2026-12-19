@@ -18,22 +18,22 @@
 
 `{namespace}` 填工作区标识（如 `default`），数据库也使用 `namespace`。网页读取 Namespace 列表，创建工作区时发送 `Accept: application/vnd.agentuse.dto+json`。
 
-同一 Client 可以用同一 Server 地址接入多个工作空间。每个接入有独立的设备 ID、凭据和 WebSocket，Server 从认证后的设备身份确定空间。本机执行容量由同一个 Client 进程统一管理。[设备服务与多空间接入](../deviceService/readme.md)
+同一 Client 可以用同一 Server 地址接入多个工作空间。每个接入有独立的设备 ID、凭据和 WebSocket，Server 从认证后的设备身份确定空间。本机执行容量由同一个 Client 进程统一管理。[设备服务与多空间接入](../clientService/readme.md)
 
 ### 菜单别名
 
-工作区管理员在「设置 → 常规 → 菜单别名」中配置探索、问题、智能体、设备、模型、资产和页面。每个入口可以单独设置名称、图标和网页路径，留空使用默认值。保存后同一工作区的成员共用配置，个人排序和手机固定项仍以菜单 ID 保存。
+工作区管理员在「设置 → 常规 → 菜单别名」中配置探索、问题、智能体、节点、模型、资产和页面。每个入口可以单独设置名称、图标和网页路径，留空使用默认值。保存后同一工作区的成员共用配置，个人排序和手机固定项仍以菜单 ID 保存。
 
-[条目](../itemService/readme.md)沿用 `item_name`、`item_icon`、`item_code`，代码也用于条目业务 API。其余六项使用 `navigation` 数组，ID 为 `explore`、`agents`、`devices`、`models`、`assets`、`pages`。省略数组会保留已有设置，传入数组会整体替换，传入 `[]` 恢复这六项的默认值。Namespace 的 `spec.navigation` 使用同一格式。
+[条目](../itemService/readme.md)沿用 `item_name`、`item_icon`、`item_code`，代码也用于条目业务 API。其余六项使用 `navigation` 数组，ID 为 `explore`、`agents`、`node`、`models`、`assets`、`pages`。省略数组会保留已有设置，传入数组会整体替换，传入 `[]` 恢复这六项的默认值。Namespace 的 `spec.navigation` 使用同一格式。
 
-例如将设备改为「主机」后，`/default/hosts` 和默认链接 `/default/devices` 均可访问，设备 API 和 kubectl 仍使用 `devices`。再次改名时，之前自定义的路径不保留。名称最多 40 个字符。路径最多 32 个字符，以小写字母开头，允许小写字母、数字和分隔用的连字符，不能与系统路径或其他菜单路径冲突。
+例如将节点改为「主机」后，`/default/hosts` 和默认链接 `/default/node` 均可访问，节点 API 和 kubectl 仍使用 `nodes`。再次改名时，之前自定义的路径不保留。名称最多 40 个字符。路径最多 32 个字符，以小写字母开头，允许小写字母、数字和分隔用的连字符，不能与系统路径或其他菜单路径冲突。
 
 ```json
 {
   "item_name": "工单",
   "item_code": "ticket",
   "navigation": [
-    {"id": "devices", "name": "主机", "icon": "monitor", "code": "hosts"},
+    {"id": "node", "name": "主机", "icon": "monitor", "code": "hosts"},
     {"id": "agents", "name": "助手"}
   ]
 }

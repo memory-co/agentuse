@@ -1,4 +1,4 @@
-package device
+package client
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
-// Service owns the device business operations. Peers are explicit contracts.
+// Service owns Client registrations, authentication and connections. Peers are explicit contracts.
 type Service struct {
 	Permissions *permission.Service
 	Identity    *securews.Identity

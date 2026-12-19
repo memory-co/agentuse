@@ -96,7 +96,7 @@ func (s *Server) ServeData(w http.ResponseWriter, r *http.Request) {
 		case <-tunnel.CloseChan():
 			return
 		case <-ticker.C:
-			if _, err := s.service.DeviceService.AuthenticateCertificate(ctx, cert); err != nil {
+			if _, err := s.service.ClientService.AuthenticateCertificate(ctx, cert); err != nil {
 				s.logger.Printf("device proxy closed for %s: credential validation failed", key.id)
 				return
 			}
@@ -111,14 +111,14 @@ func (s *Server) publishTunnel(ctx context.Context, cert securews.Peer, key devi
 	defer s.registryMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, proxywire.DialTimeout)
 	defer cancel()
-	if _, err := s.service.DeviceService.AuthenticateCertificate(ctx, cert); err != nil {
+	if _, err := s.service.ClientService.AuthenticateCertificate(ctx, cert); err != nil {
 		return nil, err
 	}
 	var ports []agentuse.DevicePort
 	var access map[string][]agentuse.AccessGrant
 	if key.managed {
 		var err error
-		ports, access, err = s.service.DeviceService.ProxyPorts(workspace.WithID(ctx, key.workspace), key.id)
+		ports, access, err = s.service.ClientService.ProxyPorts(workspace.WithID(ctx, key.workspace), key.id)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +156,7 @@ func (s *Server) authenticate(ctx context.Context, c *securews.Channel, p secure
 	if c.TLSPeer == nil || !c.TLSPeer.Equal(cert.Certificate) {
 		return securews.Peer{}, deviceIdentity{}, reg, securews.ErrCredential
 	}
-	device, err := s.service.DeviceService.AuthenticateCertificate(ctx, cert)
+	device, err := s.service.ClientService.AuthenticateCertificate(ctx, cert)
 	if err != nil {
 		_ = c.Write(ctx, securews.AuthResult{Type: "rejected", Error: "invalid or revoked device certificate"})
 		return securews.Peer{}, deviceIdentity{}, reg, err

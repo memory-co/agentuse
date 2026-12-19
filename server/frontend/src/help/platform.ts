@@ -29,15 +29,15 @@ import exportZh from '../../../../docs/platform/exportService/readme.md?raw';
 import exportEn from '../../../../docs/platform/exportService/readme.en.md?raw';
 import metricZh from '../../../../docs/platform/metricService/readme.md?raw';
 import metricEn from '../../../../docs/platform/metricService/readme.en.md?raw';
-import deviceZh from '../../../../docs/platform/deviceService/readme.md?raw';
-import deviceEn from '../../../../docs/platform/deviceService/readme.en.md?raw';
+import deviceZh from '../../../../docs/platform/clientService/readme.md?raw';
+import deviceEn from '../../../../docs/platform/clientService/readme.en.md?raw';
 import operationZh from '../../../../docs/platform/operationService/readme.md?raw';
 import operationEn from '../../../../docs/platform/operationService/readme.en.md?raw';
 import nodeZh from '../../../../docs/platform/nodeService/readme.md?raw';
 import nodeEn from '../../../../docs/platform/nodeService/readme.en.md?raw';
 import nodeArchitecture from '../../../../docs/platform/nodeService/architecture.svg?url';
-import connectionsZh from '../../../../docs/platform/deviceService/connections.svg?url';
-import connectionsEn from '../../../../docs/platform/deviceService/connections.en.svg?url';
+import connectionsZh from '../../../../docs/platform/clientService/connections.svg?url';
+import connectionsEn from '../../../../docs/platform/clientService/connections.en.svg?url';
 import ingressZh from '../../../../docs/platform/ingressService/readme.md?raw';
 import ingressEn from '../../../../docs/platform/ingressService/readme.en.md?raw';
 import ingressRoutes from '../../../../docs/platform/ingressService/routes.svg?url';
@@ -85,7 +85,7 @@ export const platformDocs = {
       images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: '指标服务', body: metricZh, source: 'platform/metricService/readme.md' },
     { id: 'export', icon: FileArchive, title: '导出服务', body: exportZh, source: 'platform/exportService/readme.md' },
-    { id: 'device', icon: MonitorSmartphone, title: '设备认证服务', body: deviceZh, source: 'platform/deviceService/readme.md',
+    { id: 'client', icon: MonitorSmartphone, title: '客户端服务', body: deviceZh, source: 'platform/clientService/readme.md',
       images: new Map([['./connections.svg', connectionsZh]]) },
     { id: 'operation', icon: History, title: '操作服务', body: operationZh, source: 'platform/operationService/readme.md' },
     { id: 'node', icon: Server, title: '节点服务', body: nodeZh, source: 'platform/nodeService/readme.md',
@@ -119,7 +119,7 @@ export const platformDocs = {
       images: new Map([['./architecture.svg', pageArchitecture]]) },
     { id: 'metric', icon: ChartLine, title: 'Metric service', body: metricEn, source: 'platform/metricService/readme.en.md' },
     { id: 'export', icon: FileArchive, title: 'Export service', body: exportEn, source: 'platform/exportService/readme.en.md' },
-    { id: 'device', icon: MonitorSmartphone, title: 'Device authentication service', body: deviceEn, source: 'platform/deviceService/readme.en.md',
+    { id: 'client', icon: MonitorSmartphone, title: 'Client service', body: deviceEn, source: 'platform/clientService/readme.en.md',
       images: new Map([['./connections.en.svg', connectionsEn]]) },
     { id: 'operation', icon: History, title: 'Operation service', body: operationEn, source: 'platform/operationService/readme.md' },
     { id: 'node', icon: Server, title: 'Node service', body: nodeEn, source: 'platform/nodeService/readme.en.md',

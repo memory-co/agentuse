@@ -32,11 +32,11 @@ Deployments can use `AGENTUSE_PROXY_PREVIEW_DOMAIN`, `AGENTUSE_PROXY_STREAM_WIND
 
 Install the Client and its companion with `setup.sh`. In **Devices → device details → Ports**, add an HTTP port such as `3000`. The Client starts a separate Proxy process for the device and reloads enabled ports. Use **Open preview** once the tunnel connects. Only the device owner can manage ports. Workspace sharing lets every member access the service, including endpoints that modify data.
 
-To opt out locally, set `disable_device_ports: true` in the matching entry of `~/.agentuse/endpoints.yaml` and restart the Client. A manually started Proxy can run independently alongside the managed process.
+To opt out locally, set `disable_device_ports: true` in `~/.agentuse/profiles/<name>.yaml` and restart the Client. A manually started Proxy can run independently alongside the managed process.
 
 ## Manual setup
 
-Register the AgentUse Client first. Use the `credentials_file` for this Server and workspace from `~/.agentuse/endpoints.yaml`. Run the proxy under the same operating-system account so it can read the registered credentials.
+Register the AgentUse Client first. Use the `credentials_file` for this Server and workspace from `~/.agentuse/profiles/<name>.yaml`. Run the proxy under the same operating-system account so it can read the registered credentials.
 
 `proxy.yaml`
 

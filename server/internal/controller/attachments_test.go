@@ -18,7 +18,7 @@ import (
 	"github.com/memory-co/agentuse/internal/attachment"
 	"github.com/memory-co/agentuse/internal/protocol"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 type attachmentFixture struct {
@@ -36,7 +36,7 @@ func attachmentEnv(t *testing.T, max, total int64) *attachmentFixture {
 	e := newEnv(t, Config{FilesDir: t.TempDir(), AttachmentMaxBytes: max, AttachmentConversationMaxBytes: total})
 	u, tok := e.user("alice", agentuse.RoleUser)
 	ctx := context.Background()
-	d, err := e.st.DeviceService.CreateDevice(ctx, u.ID, "laptop")
+	d, err := e.st.ClientService.CreateDevice(ctx, u.ID, "laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func attachmentEnv(t *testing.T, max, total int64) *attachmentFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = e.st.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "claude"}}, []string{attachment.Capability, protocol.ExecutionProtocol}); err != nil {
+	if _, err = e.st.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "claude"}}, []string{attachment.Capability, protocol.ExecutionProtocol}); err != nil {
 		t.Fatal(err)
 	}
 	var agent agentuse.Agent

@@ -61,7 +61,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 	cli, fake := e2eutil.Binary(t, "agentuse"), e2eutil.Binary(t, "fakeharness")
 	c := sdk.New(srv.URL, srv.AdminToken)
 	home := t.TempDir()
-	config := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	config := filepath.Join(home, ".agentuse", "profiles")
 	os.MkdirAll(filepath.Dir(config), 0700)
 	writeAdapterConfig(t, config, map[string]any{"harnesses": map[string]any{"fake": map[string]any{"command": fake}, "codex": map[string]any{"command": fake}, "claude": map[string]any{"command": fake}}})
 	user := "context-user"

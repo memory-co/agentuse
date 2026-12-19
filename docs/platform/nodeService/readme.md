@@ -4,12 +4,14 @@
 
 **Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
-[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、设备关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[设备服务](../deviceService/readme.md)继续验证设备证书，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)继续验证设备证书，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+
+从 `/{namespace}/node` 浏览节点、筛选并保存视图。选中节点可查看和绑定 Client。在 `/{namespace}/node/clients` 管理登记、凭据、执行器和端口。节点可以没有 Client，登记资源沿用 API 名 `devices`，登记表为 `v2_clients`。
 
 ### 先跑通一台主机
 
 1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
-2. 在「设备 → 节点」新建 `worker-01`，保留默认观察模式，绑定本人已登记的设备。也可以先同步云清单再绑定到导入的 VM，避免手工重复创建。API 绑定使用 `POST /nodes/worker-01/connections`，正文为 `{"deviceID":"dev_…"}`，填写原始登记 ID。
+2. 在「节点」新建 `worker-01`，保留默认观察模式，绑定本人已登记的 Client。也可以先同步云清单再绑定到导入的 VM，避免手工重复创建。API 绑定使用 `POST /nodes/worker-01/connections`，正文为 `{"deviceID":"dev_…"}`，填写原始登记 ID。
 3. 在该节点上新建子节点，检查镜像与端口后提交。也可以将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
 4. 临时节点默认运行 120 分钟。`POST /nodes/pr-17/renew` 可带 `{"ttlMinutes":30}`，从受理时重新计时。零表示永久，AI 必须使用有限期限。到期后停止并保留规格。断线期间 Server 保留回收请求，Client 进程仍在时也执行本地计时。Client 进程退出后需重新连接才能确认清理。
 
@@ -47,7 +49,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | 服务 | 负责什么 | 如何关联 |
 | --- | --- | --- |
 | nodeService | 管理节点身份、承载关系、规格、状态与端口 | `nodes.id` 标识节点，`parent_node_id` 指向直接宿主 |
-| [deviceService](../deviceService/readme.md) | 管理 Client 登记、证书、心跳和执行框架 | `devices.node_id` 可空。一个节点可有多条独立登记，重置其中一条不影响其余登记 |
+| [clientService](../clientService/readme.md) | 管理 Client 登记、证书、心跳和执行框架 | `v2_clients.node_id` 可空。一个节点可有多条独立登记，重置其中一条不影响其余登记 |
 | [ingressService](../ingressService/readme.md) | 管理代理、直连和云入口的授权、地址及期限 | `node_id + port_id` 指向目标。声明端口后仍需显式创建入口 |
 
 ## 2. 四张表如何分工
@@ -88,7 +90,7 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 
 `type` 只允许这两个值。Client 无需判断主机是否虚拟化。`provider` 决定如何管理负载。本地容器组支持多个容器和初始化容器，云端目前每个节点支持一个应用容器。
 
-绑定 Client 时，设备所有者可以用[设备序列号（SN）](../deviceService/readme.md)核对机器。绑定后，节点管理者可以从 `status.sn` 查看最近一次连接中可用的设备序列号。容器的 `container:<设备 UID>` 标识一条登记，不代表宿主机或节点。机器 SN 可能缺失，多台虚拟机也可能共用一个值，因此只用于核对，不参与认证或自动合并。云端发现可早于 Client 安装，`identity_hash` 的计算不依赖 SN。
+绑定 Client 时，设备所有者可以用[设备序列号（SN）](../clientService/readme.md)核对机器。绑定后，节点管理者可以从 `status.sn` 查看最近一次连接中可用的设备序列号。容器的 `container:<设备 UID>` 标识一条登记，不代表宿主机或节点。机器 SN 可能缺失，多台虚拟机也可能共用一个值，因此只用于核对，不参与认证或自动合并。云端发现可早于 Client 安装，`identity_hash` 的计算不依赖 SN。
 
 在同一工作区内，先按已核验的外部身份找节点。云 API 负责电源、区域和云规格，Client 负责本地采样、组件和执行能力。每个来源独立记录观测时间。一次同步失败只标记数据过时。
 

@@ -2,6 +2,7 @@ package agentuse
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	"github.com/memory-co/agentuse/internal/identity"
@@ -12,13 +13,14 @@ const (
 	ViewKindIssue      = "issue"
 	ViewKindAgent      = "agent"
 	ViewKindDevice     = "device"
+	ViewKindNode       = "node"
 	ViewKindAsset      = "asset"
 	ViewKindPage       = "page"
 	ViewKindNavigation = "navigation"
 )
 
 type View struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,decision,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,node,page,decision,navigation"`
 	Key    string          `json:"key"`
 	Owner  string          `json:"owner"`
 	Name   string          `json:"name"`
@@ -27,7 +29,7 @@ type View struct {
 }
 
 type SaveView struct {
-	Kind   string          `json:"kind" enum:"issue,agent,asset,device,page,decision,navigation"`
+	Kind   string          `json:"kind" enum:"issue,agent,asset,device,node,page,decision,navigation"`
 	Key    string          `json:"key,omitempty"`
 	Name   string          `json:"name,omitempty"`
 	Public bool            `json:"public,omitempty"`
@@ -110,6 +112,46 @@ func (groups AssetFilterGroups) Valid() bool {
 				switch c.Value {
 				case "namespace", "private", "shared", "conversation":
 				default:
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+var nodeProvider = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+type NodeViewConfig struct {
+	Filters NodeFilterGroups `json:"filters" nullable:"false"`
+}
+
+type NodeFilterCondition struct {
+	Field string `json:"field" enum:"type,management,provider"`
+	Value string `json:"value"`
+}
+
+type NodeFilterGroups [][]NodeFilterCondition
+
+func (groups NodeFilterGroups) Valid() bool {
+	for _, group := range groups {
+		if len(group) == 0 {
+			return false
+		}
+		for _, c := range group {
+			switch c.Field {
+			case "type":
+				if c.Value != "machine" && c.Value != "container" {
+					return false
+				}
+			case "management":
+				if c.Value != "observed" && c.Value != "managed" {
+					return false
+				}
+			case "provider":
+				if !nodeProvider.MatchString(c.Value) {
 					return false
 				}
 			default:

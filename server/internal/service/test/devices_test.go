@@ -11,7 +11,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
@@ -21,7 +21,7 @@ func TestDeviceSetup(t *testing.T) {
 	alice, _, _, _ := s.UserService.CreateUser(ctx, "", "alice", "alice@example.test", agentuse.RoleUser)
 	bob, _, _, _ := s.UserService.CreateUser(ctx, "", "bob", "bob@example.test", agentuse.RoleUser)
 
-	d, err := s.DeviceService.CreateDevice(ctx, alice.ID, "  ")
+	d, err := s.ClientService.CreateDevice(ctx, alice.ID, "  ")
 	if err != nil || d.Status != agentuse.DevicePending || d.SetupToken == "" || d.Name != "" {
 		t.Fatalf("create: %v %+v", err, d)
 	}
@@ -45,19 +45,19 @@ func TestDeviceSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.DeviceService.AuthenticateCertificate(ctx, peer); err != nil || got.ID != d.ID || got.SetupToken != "" {
+	if got, err := s.ClientService.AuthenticateCertificate(ctx, peer); err != nil || got.ID != d.ID || got.SetupToken != "" {
 		t.Fatalf("by key: %v %+v", err, got)
 	}
 
 	// 重置：新安装令牌，旧密钥失效;别人重置不了
-	if _, err := s.DeviceService.ResetDeviceSetup(ctx, bob, d.ID); !errors.Is(err, database.ErrNotFound) {
+	if _, err := s.ClientService.ResetDeviceSetup(ctx, bob, d.ID); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("bob reset: %v", err)
 	}
-	reset, err := s.DeviceService.ResetDeviceSetup(ctx, alice, d.ID)
+	reset, err := s.ClientService.ResetDeviceSetup(ctx, alice, d.ID)
 	if err != nil || reset.Status != agentuse.DevicePending || reset.SetupToken == "" || reset.SetupToken == d.SetupToken {
 		t.Fatalf("reset: %v %+v", err, reset)
 	}
-	if _, err := s.DeviceService.AuthenticateCertificate(ctx, peer); err == nil {
+	if _, err := s.ClientService.AuthenticateCertificate(ctx, peer); err == nil {
 		t.Fatal("old key should be invalid after reset")
 	}
 	if again, _, err := enrollDevice(t, s, reset.SetupToken, "other-host"); err != nil || again.Name != d.ID || again.Hostname != "other-host" {
@@ -74,67 +74,67 @@ func TestDeviceStatus(t *testing.T) {
 	d := registered(t, s, alice, "laptop", "claude", "codex")
 	b := registered(t, s, bob, "bob-pc")
 
-	got, err := s.DeviceService.GetDevice(ctx, alice, d.ID)
+	got, err := s.ClientService.GetDevice(ctx, alice, d.ID)
 	if err != nil || got.Status != agentuse.DeviceOnline || got.LastSeenAt == nil || len(got.Harnesses) != 2 {
 		t.Fatalf("online: %v %+v", err, got)
 	}
 	if h := got.Harnesses[0]; h.Harness != "claude" || !h.Available || h.Scope != agentuse.HarnessPrivate || h.UserID != alice.ID {
 		t.Fatalf("reported harness: %+v", h)
 	}
-	if _, err := s.DeviceService.GetDevice(ctx, bob, d.ID); !errors.Is(err, database.ErrNotFound) {
+	if _, err := s.ClientService.GetDevice(ctx, bob, d.ID); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("bob sees alice's device: %v", err)
 	}
-	if _, err := s.DeviceService.GetDevice(ctx, root, d.ID); err != nil {
+	if _, err := s.ClientService.GetDevice(ctx, root, d.ID); err != nil {
 		t.Fatalf("admin sees all: %v", err)
 	}
-	if l, _ := s.DeviceService.ListDevices(ctx, alice); len(l) != 1 || len(l[0].Harnesses) != 2 {
+	if l, _ := s.ClientService.ListDevices(ctx, alice); len(l) != 1 || len(l[0].Harnesses) != 2 {
 		t.Fatalf("alice list: %+v", l)
 	}
-	if l, _ := s.DeviceService.ListDevices(ctx, root); len(l) != 2 || l[1].ID != b.ID || len(l[1].Harnesses) != 0 {
+	if l, _ := s.ClientService.ListDevices(ctx, root); len(l) != 2 || l[1].ID != b.ID || len(l[1].Harnesses) != 0 {
 		t.Fatalf("admin list: %+v", l)
 	}
 
 	// 仅登记人可以共享已上报的执行器。
-	if err := s.DeviceService.SetDeviceHarnessScope(ctx, bob, d.ID, "claude", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
+	if err := s.ClientService.SetDeviceHarnessScope(ctx, bob, d.ID, "claude", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("bob shares: %v", err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessScope(ctx, alice, d.ID, "ghost", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
+	if err := s.ClientService.SetDeviceHarnessScope(ctx, alice, d.ID, "ghost", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("unreported harness: %v", err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessScope(ctx, root, d.ID, "codex", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
+	if err := s.ClientService.SetDeviceHarnessScope(ctx, root, d.ID, "codex", agentuse.HarnessNamespace); !errors.Is(err, database.ErrNotFound) {
 		t.Fatal("admin shared another member's runtime", err)
 	}
-	if err := s.DeviceService.SetDeviceHarnessScope(ctx, alice, d.ID, "codex", agentuse.HarnessNamespace); err != nil {
+	if err := s.ClientService.SetDeviceHarnessScope(ctx, alice, d.ID, "codex", agentuse.HarnessNamespace); err != nil {
 		t.Fatal(err)
 	}
 	// 重连少报了 claude:标不可用，保留 codex 的共享权限
-	s.DeviceService.DeviceConnected(ctx, d, []deviceservice.ReportedHarness{{Name: "codex", Version: "2"}})
-	got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID)
+	s.ClientService.DeviceConnected(ctx, d, []clientservice.ReportedHarness{{Name: "codex", Version: "2"}})
+	got, _ = s.ClientService.GetDevice(ctx, alice, d.ID)
 	if got.Harnesses[0].Available || !got.Harnesses[1].Available || got.Harnesses[1].Scope != agentuse.HarnessNamespace || got.Harnesses[1].Version != "2" {
 		t.Fatalf("after reconnect: %+v", got.Harnesses)
 	}
 
 	seen := *got.LastSeenAt
-	if err := s.DeviceService.TouchDevice(ctx, d.ID, &agentuse.DeviceMetrics{SampledAt: 12345}); err != nil {
+	if err := s.ClientService.TouchDevice(ctx, d.ID, &agentuse.DeviceMetrics{SampledAt: 12345}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID); *got.LastSeenAt <= seen {
+	if got, _ = s.ClientService.GetDevice(ctx, alice, d.ID); *got.LastSeenAt <= seen {
 		t.Fatal("touch should bump last_seen_at")
 	}
-	s.DeviceService.DeviceDisconnected(ctx, d.ID)
-	if got, _ = s.DeviceService.GetDevice(ctx, alice, d.ID); got.Status != agentuse.DeviceOffline || got.Metrics == nil || got.Metrics.SampledAt != 12345 {
+	s.ClientService.DeviceDisconnected(ctx, d.ID)
+	if got, _ = s.ClientService.GetDevice(ctx, alice, d.ID); got.Status != agentuse.DeviceOffline || got.Metrics == nil || got.Metrics.SampledAt != 12345 {
 		t.Fatalf("disconnected: %+v", got)
 	}
 	// pending 的不会被断线改成 offline
-	p, _ := s.DeviceService.CreateDevice(ctx, alice.ID, "new")
-	s.DeviceService.DeviceDisconnected(ctx, p.ID)
-	if got, _ = s.DeviceService.GetDevice(ctx, alice, p.ID); got.Status != agentuse.DevicePending {
+	p, _ := s.ClientService.CreateDevice(ctx, alice.ID, "new")
+	s.ClientService.DeviceDisconnected(ctx, p.ID)
+	if got, _ = s.ClientService.GetDevice(ctx, alice, p.ID); got.Status != agentuse.DevicePending {
 		t.Fatalf("pending after disconnect: %+v", got)
 	}
 
-	s.DeviceService.DeviceConnected(ctx, d, nil)
-	s.DeviceService.MarkAllDevicesOffline(ctx)
-	all, _ := s.DeviceService.ListDevices(ctx, root)
+	s.ClientService.DeviceConnected(ctx, d, nil)
+	s.ClientService.MarkAllDevicesOffline(ctx)
+	all, _ := s.ClientService.ListDevices(ctx, root)
 	for _, d := range all {
 		if d.Status == agentuse.DeviceOnline {
 			t.Fatalf("still online after MarkAllDevicesOffline: %+v", d)
@@ -145,11 +145,11 @@ func TestDeviceStatus(t *testing.T) {
 func TestDeviceReportsKeepScopeAndCapabilities(t *testing.T) {
 	s, u, d, a := runFixture(t)
 	ctx := context.Background()
-	report := []deviceservice.ReportedHarness{{Name: a.Manager.Harness, Version: "2", Revision: "package-v2", Capabilities: []string{"file.read", "file.write", "file.read"}}}
-	if _, err := s.DeviceService.DeviceConnected(ctx, d, report); err != nil {
+	report := []clientservice.ReportedHarness{{Name: a.Manager.Harness, Version: "2", Revision: "package-v2", Capabilities: []string{"file.read", "file.write", "file.read"}}}
+	if _, err := s.ClientService.DeviceConnected(ctx, d, report); err != nil {
 		t.Fatal(err)
 	}
-	current, err := s.DeviceService.GetDevice(ctx, u, d.ID)
+	current, err := s.ClientService.GetDevice(ctx, u, d.ID)
 	if err != nil || len(current.Harnesses) != 1 {
 		t.Fatal(current, err)
 	}
@@ -157,13 +157,13 @@ func TestDeviceReportsKeepScopeAndCapabilities(t *testing.T) {
 	if h.Scope != agentuse.HarnessPrivate || !h.Available || h.HarnessRevision != "package-v2" || len(h.Capabilities) != 2 {
 		t.Fatal("report lost user settings or metadata", h)
 	}
-	if err = s.DeviceService.SetDeviceHarnessScope(ctx, u, d.ID, a.Manager.Harness, agentuse.HarnessNamespace); err != nil {
+	if err = s.ClientService.SetDeviceHarnessScope(ctx, u, d.ID, a.Manager.Harness, agentuse.HarnessNamespace); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DeviceService.DeviceConnected(ctx, d, report); err != nil {
+	if _, err = s.ClientService.DeviceConnected(ctx, d, report); err != nil {
 		t.Fatal(err)
 	}
-	current, err = s.DeviceService.GetDevice(ctx, u, d.ID)
+	current, err = s.ClientService.GetDevice(ctx, u, d.ID)
 	if err != nil || current.Harnesses[0].Scope != agentuse.HarnessNamespace {
 		t.Fatal("reconnect lost namespace grant", current, err)
 	}
@@ -175,7 +175,7 @@ func TestDeviceHarnessGrantsFollowInstallation(t *testing.T) {
 	name := a.Manager.Harness
 	second := registered(t, s, u, "second", name)
 	for _, device := range []agentuse.Device{d, second} {
-		if err := s.DeviceService.SetDeviceHarnessScope(ctx, u, device.ID, name, agentuse.HarnessNamespace); err != nil {
+		if err := s.ClientService.SetDeviceHarnessScope(ctx, u, device.ID, name, agentuse.HarnessNamespace); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -187,17 +187,17 @@ func TestDeviceHarnessGrantsFollowInstallation(t *testing.T) {
 		}
 	}
 	check(2)
-	if _, err := s.DeviceService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
+	if _, err := s.ClientService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
 		t.Fatal(err)
 	}
 	check(1)
-	if err := s.DeviceService.CheckRuntime(ctx, s.DB, u.ID, d.ID, name); !errors.Is(err, deviceservice.ErrRuntimeUnavailable) {
+	if err := s.ClientService.CheckRuntime(ctx, s.DB, u.ID, d.ID, name); !errors.Is(err, clientservice.ErrRuntimeUnavailable) {
 		t.Fatal("reset left runtime available", err)
 	}
-	if err := s.DeviceService.CheckRuntime(ctx, s.DB, u.ID, second.ID, name); err != nil {
+	if err := s.ClientService.CheckRuntime(ctx, s.DB, u.ID, second.ID, name); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeviceService.DeleteDevice(ctx, u, second.ID); err != nil {
+	if err := s.ClientService.DeleteDevice(ctx, u, second.ID); err != nil {
 		t.Fatal(err)
 	}
 	check(0)
@@ -227,7 +227,7 @@ func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.DeviceService.DeleteDevice(ctx, u, d.ID); err != nil {
+	if err = s.ClientService.DeleteDevice(ctx, u, d.ID); err != nil {
 		t.Fatal(err)
 	}
 	actual, err := s.RunService.GetRun(ctx, u, live.ID, run)

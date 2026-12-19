@@ -38,7 +38,7 @@ func setNavigation(record *models.Namespace, changes *[]sdk.NavigationAlias) ([]
 	var nav []sdk.NavigationAlias
 	for _, entry := range entries {
 		switch entry.ID {
-		case "explore", "agents", "devices", "models", "assets", "pages":
+		case "explore", "agents", "node", "models", "assets", "pages":
 		default:
 			return nil, errors.New("未知的导航菜单")
 		}

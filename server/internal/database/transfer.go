@@ -53,6 +53,8 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 		t := transferTable{target: stmt.Schema.Table}
 		t.source = strings.TrimPrefix(t.target, models.TablePrefix)
 		switch t.source {
+		case "clients":
+			t.source = "devices"
 		case "namespaces":
 			t.source = "workspaces"
 		case "namespace_members":

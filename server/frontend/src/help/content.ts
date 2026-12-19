@@ -163,60 +163,54 @@ The Agent ID identifies a recipient. Each AgentVersion records device, harness, 
 Check that the Client has detected the harness. For another member’s device, ask its owner to select **Everyone in this namespace** for that harness.`],
     ]),
   },
-  devices: {
+  node: {
     zh: topics('zh', [
-      ['接入电脑并设置执行器使用范围', `## 注册一台设备
+      ['登记 Client 并绑定节点', `## 从节点开始
 
-1. 打开左侧 **设备**，点击 **添加设备** 并复制注册命令。
-2. 在执行任务的电脑上运行命令。设备在线后会显示 Client 版本和检测到的 Harness。
-3. 在智能体配置中直接选择设备和执行器。默认「仅自己可用」。
+1. 打开 **节点 → Client 管理**，点击 **添加 Client**。在目标主机执行复制的注册命令。
+2. 回到 **节点**，选择已有节点或新建主机，绑定已登记的 Client。
+3. 在 Client 详情中检查连接状态，并为需要的执行器设置使用范围。
 
-在 **执行器使用范围** 中将某个执行器设为「空间内公开」，空间内的成员就能用它在这台电脑上运行自己的智能体。**设备信息权限** 单独控制谁能查看网络地址、监控数据等信息。
-
-## 筛选与保存视图
-
-默认列出你可见的所有设备。按状态、登记人和使用范围添加条件后，点击 **保存视图**。例如选「在线」和「空间可用」，保存为「在线共享设备」。其他成员打开公共视图时，只能看到自己有权查看的设备。`],
-      ['读取设备并管理 Harness', `## 接入设备管理 API
+节点可以先创建，再绑定 Client。主机和容器都在节点列表中，按类型、提供方或管理方式筛选后，可将条件保存为个人或公共视图。`],
+      ['读取节点并管理 Client', `## 节点和 Client API
 
 ${businessApi.zh}
 
-- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 读取工作区的设备列表。
-- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 创建设备并返回注册命令。
-- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes\` 读取可用于智能体的设备及执行器。
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/nodes\` 读取节点列表。
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 读取工作区的 Client 列表。
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` 创建 Client 并返回注册命令。
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes\` 读取可用于智能体的 Client 及执行器。
 - \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` 设置指定执行器的使用范围，取值为 \`private\` 或 \`namespace\`。
 
 ${apiDocs.zh}`],
-      ['设备、Client 和 Harness 的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
-      ['处理设备离线和待注册状态', `## 为什么设备一直离线？
+      ['节点、Client 和执行器的关系', deviceSchemaZh, 'server/devices/schema/readme.md'],
+      ['处理 Client 离线和待注册状态', `## 为什么 Client 一直离线？
 
-确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若设备显示待注册，打开设备详情查看或重新生成注册命令。重置设备凭据后，需要在该电脑重新注册。`],
+确认注册命令在目标电脑执行完成，并检查 Client 后台服务能否连接 Server。若 Client 显示待注册，打开 Client 详情查看或重新生成注册命令。重置 Client 凭据后，需要在该电脑重新注册。`],
     ]),
     en: topics('en', [
-      ['Register a computer and set harness access', `## Register a device
+      ['Enroll a Client and link a node', `## Start with a node
 
-1. Open **Devices** from the sidebar, click **Add device**, and copy its registration command.
-2. Run it on the computer that will execute tasks. The online device reports the Client version and detected harnesses.
-3. Select the device and harness when configuring an agent. Each harness defaults to **Only me**.
+1. Open **Nodes → Clients** and choose **Add client**. Run the copied registration command on the target host.
+2. Return to **Nodes**. Select or create a node, then link the registered Client.
+3. Check connectivity and set harness access in Client details.
 
-Under **Harness access**, select **Everyone in this namespace** to let members run agents with a specific harness on this computer. **Device information access** controls who can view network addresses and metrics.
-
-## Filters and saved views
-
-The page starts with all devices you can see. Filter by status, owner and sharing, then choose **Save view**. For example, combine Online and Namespace access to track shared devices currently online. A shared view respects each viewer’s access.`],
-      ['List devices and manage harnesses', `## Use the Devices API
+Nodes can exist before enrollment. Filter the node list by type, provider or management mode and save a personal or shared view.`],
+      ['List nodes and manage Clients', `## Node and Client APIs
 
 ${businessApi.en}
 
-- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` lists devices.
-- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` creates a device and returns its registration command.
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/nodes\` lists nodes.
+- \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices\` lists Client registrations.
+- \`POST /apis/agentuse.net/v1/namespaces/{namespace}/devices\` creates a Client registration and returns its registration command.
 - \`GET /apis/agentuse.net/v1/namespaces/{namespace}/devices/runtimes\` lists the runtimes you can select for agents.
 - \`PUT /apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/harnesses/{harness}\` sets the harness scope to \`private\` or \`namespace\`.
 
 ${apiDocs.en}`],
-      ['How devices, Clients, and harnesses relate', deviceSchemaEn, 'server/devices/schema/readme.en.md'],
-      ['Troubleshoot offline devices and pending registrations', `## Why is the device offline?
+      ['Nodes, Clients and harnesses', deviceSchemaEn, 'server/devices/schema/readme.en.md'],
+      ['Troubleshoot offline Clients and pending registrations', `## Why is the Client offline?
 
-Check whether registration finished on the target computer and whether its background Client can reach the server. If the device is pending, open its details to find or regenerate the registration command. Run registration again after a credential reset.`],
+Check whether registration finished on the target computer and whether its background Client can reach the server. If the Client is pending, open its details to find or regenerate the registration command. Run registration again after a credential reset.`],
     ]),
   },
   models: {

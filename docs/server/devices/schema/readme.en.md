@@ -1,8 +1,10 @@
-## One Client can connect to multiple workspaces
+## Nodes and Clients
+
+A node represents a compute environment. Enroll a Client in **Nodes → Clients** and link it in node details. A single process can connect to several servers or namespaces through separate profiles.
 
 A **device** is a Client registration in a single workspace. One Client can connect to multiple workspaces from the same computer, with a separate registration and credentials for each. The Client reports local harnesses. They default to **Only me**. A device owner can select **Everyone in this namespace** for a specific harness so members can run their agents on that computer. Device information and ports have separate permissions. Browse the adapters and setup guides in **Settings → Harnesses**.
 
-Device status shows whether the Client is connected. Running work also depends on whether the selected harness is detected, the agent owner’s permission to use it, and the Client’s current execution capacity. [Device design](../../../platform/deviceService/readme.en.md)
+Device status shows whether the Client is connected. Running work also depends on whether the selected harness is detected, the agent owner’s permission to use it, and the Client’s current execution capacity. [Device design](../../../platform/clientService/readme.en.md)
 
 Device details show the serial number (SN) reported at Client startup. Missing permissions, virtual hardware and vendor placeholders may yield a dash. Registration and execution continue normally.
 

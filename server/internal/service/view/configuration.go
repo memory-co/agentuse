@@ -14,12 +14,13 @@ type viewKind struct {
 	normalize func(key, owner string, raw json.RawMessage) (json.RawMessage, error)
 }
 
-var desktopItems = []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
+var desktopItems = []string{"explore", "issues", "agents", "node", "models", "assets", "pages"}
 
 var kinds = map[string]viewKind{
 	sdk.ViewKindDecision: {normalize: listConfig[sdk.DecisionFilterGroups]},
 	sdk.ViewKindIssue:    {shareable: true, normalize: issueConfig},
 	sdk.ViewKindAgent:    {shareable: true, normalize: listConfig[sdk.AgentFilterGroups]},
+	sdk.ViewKindNode:     {shareable: true, normalize: listConfig[sdk.NodeFilterGroups]},
 	sdk.ViewKindDevice:   {shareable: true, normalize: listConfig[sdk.DeviceFilterGroups]},
 	sdk.ViewKindPage:     {shareable: true, normalize: listConfig[sdk.PageFilterGroups]},
 	sdk.ViewKindAsset:    {shareable: true, normalize: listConfig[sdk.AssetFilterGroups]},

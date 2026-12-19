@@ -6,9 +6,9 @@
 
 ### 接入 Server
 
-登录 Server 管理页面，添加设备，在对应设备卡片中点击「复制注册命令」。在目标电脑的终端粘贴并运行。命令会用 `curl` 下载 `setup.sh` 并交给 Bash 执行。脚本会复用或安装 Client，然后完成注册并启动后台服务。
+登录 Server 管理页面，进入「节点 → Client 管理」添加 Client，在对应卡片中点击「复制注册命令」。在目标电脑的终端粘贴并运行。命令会用 `curl` 下载 `setup.sh` 并交给 Bash 执行。脚本会复用或安装 Client，然后完成注册并启动后台服务。
 
-每台待注册设备独立显示自己的命令，注册成功后自动移除。命令只在本次页面中保留；刷新或离开页面后，若未保存命令，可在对应设备卡片中点击「重新生成注册命令」。重新生成会使旧命令失效。
+每台待注册设备独立显示自己的命令，注册成功后自动移除。命令只在本次页面中保留；刷新或离开页面后，若未保存命令，可在对应Client 卡片中点击「重新生成注册命令」。重新生成会使旧命令失效。
 
 使用 Client 内置的框架时，在 Linux 执行设备上安装并登录需要使用的 Codex 或 Claude Code，同时准备 Python 3.9+。其他平台需使用其 manifest 明确支持的平台适配器。
 
@@ -20,9 +20,9 @@ agentuse harnesses
 agentuse ui --open
 ```
 
-回到 Server 管理页面，在设备详情确认已检测到所需执行器，再创建 Agent、发送消息。执行器默认仅自己可用。
+回到 Server 管理页面，在 Client 详情确认已检测到所需执行器，再创建 Agent、发送消息。执行器默认仅自己可用。
 
-设备页会显示 Client 上报的版本。支持远程升级的设备在线且有新版时，点击「升级到 …」即可下载安装并自动重连。运行中的会话会阻止重启，可以在会话结束后重试。未上报版本的旧版 Client 需先在目标电脑上手动更新一次。可从 Server 下载 `setup.sh`，执行 `bash setup.sh` 安装新版，再用 `bash setup.sh --service` 重启已注册的 Client。
+Client 管理页会显示 Client 上报的版本。支持远程升级的设备在线且有新版时，点击「升级到 …」即可下载安装并自动重连。运行中的会话会阻止重启，可以在会话结束后重试。未上报版本的旧版 Client 需先在目标电脑上手动更新一次。可从 Server 下载 `setup.sh`，执行 `bash setup.sh` 安装新版，再用 `bash setup.sh --service` 重启已注册的 Client。
 
 新版 Client 升级时会一并更新同目录的 `agentuse-proxy`。如从旧版升级后缺少该文件，可重新执行新版 `setup.sh` 补齐。
 
@@ -46,6 +46,7 @@ agentuse ui --open
 
 | 命令 | 作用 |
 |---|---|
+| `agentuse profile` | 列出、启用、停用或重命名 Profile |
 | `agentuse register` | 导入设备私钥并注册 Server |
 | `agentuse start` | 启动 Client，连接已启用的 Server，同时支持本地调试 |
 | `agentuse daemon` | 自动安装的后台服务入口，需要已有平台注册信息 |
@@ -65,22 +66,22 @@ agentuse ui --open
 
 | 路径 | 用途 |
 |---|---|
-| `~/.agentuse/endpoints.yaml` | 一个或多个 Server 的注册信息 |
+| `~/.agentuse/profiles/<name>.yaml` | 每份文件保存一项注册 |
 | `~/.agentuse/setting.yaml` | 本机页面和执行目录设置 |
 | `~/.agentuse/harness/` | harnessctl 适配器包 |
 | `~/.agentuse/workspace/` | conversation、原生 session、执行记录和 workspace |
 | `~/.agentuse/ui.addr` | 运行中的本机页面地址 |
 | `~/.agentuse/ui.token` | 本机页面登录令牌 |
 
-`register`、`start`、`daemon`、`status` 和 `harnesses` 用 `--config FILE` 指定注册配置文件，默认 `~/.agentuse/endpoints.yaml`。`setting.yaml` 和 `harness/` 从该配置文件所在目录读取。
+`register`、`start`、`daemon`、`status` 和 `harnesses` 用 `--config DIR` 指定 Profile 目录，默认 `~/.agentuse/profiles`。`setting.yaml` 和 `harness/` 从 Profile 目录的上级目录读取。
 
 例如：
 
 ```bash
-agentuse register --config /opt/agentuse/endpoints.yaml \
+agentuse register --config /opt/agentuse/profiles \
   --server https://agentuse.example.com
-agentuse start --config /opt/agentuse/endpoints.yaml
-agentuse harnesses --config /opt/agentuse/endpoints.yaml
+agentuse start --config /opt/agentuse/profiles
+agentuse harnesses --config /opt/agentuse/profiles
 ```
 
 此时本机设置文件为 `/opt/agentuse/setting.yaml`，适配器目录为 `/opt/agentuse/harness/`。执行目录由设置中的 `session.work_root` 决定；`ui.addr` 和 `ui.token` 仍位于当前用户的 `~/.agentuse/`。
@@ -108,51 +109,67 @@ session:
 AGENTUSE_UI_ADDR=127.0.0.1:7901 agentuse start
 ```
 
-显式设置 `AGENTUSE_UI_ADDR=''` 可关闭页面。本地配置和注册来源变化在重启 Client 后生效。连接中的设备会同步 Server 选定的框架版本。使用同一执行根目录的两个 Client 不能同时运行。
+显式设置 `AGENTUSE_UI_ADDR=''` 可关闭页面。本地配置和注册来源变化在重启 Client 后生效。连接中的设备会同步 Server 选定的框架版本。同一主机上的两个 Client 即使使用不同配置目录也不能同时运行。
 
 需要从其他机器访问本机页面时，显式设置 `local_http.host: 0.0.0.0`，重启后使用主机地址和本机页面令牌访问。
 
-### 多个 Server
+### 用 Profile 连接多个 Server
 
-对不同地址重复执行注册：
+每个 Profile 保存一个 Server 与一个 namespace 的登记。先在各 Server 的「节点 → Client 管理」添加 Client，再分别注册。以下命令会提示输入各自的私钥正文。若使用 HTTP，还要提供注册命令中的 `--server-pin`。
 
 ```bash
-agentuse register --server https://server-a.example.com
-agentuse register --server https://server-b.example.com
+agentuse register --profile work --server https://server-a.example.com
+agentuse register --profile lab --server https://server-b.example.com
+agentuse profile list
 agentuse start
 ```
 
-若要在本机禁止某个工作区通过设备页启用端口预览，在 `~/.agentuse/endpoints.yaml` 的对应登记项添加 `disable_device_ports: true` 并重启 Client。设备的任务执行不受影响。[端口配置与进程管理](../platform/agentuse-proxy/readme.md)
+只启动一次。Client 启动时按文件名读取 `~/.agentuse/profiles/*.yaml`，并行连接所有 `enabled: true` 的 Profile。各连接有独立凭据和会话目录，共用本机的任务并发额度。已经安装后台服务时，重启该服务即可。
 
-`start` 连接配置中所有 `enabled: true` 的来源。可以在 `endpoints.yaml` 中修改显示名称和 `enabled`，再重启 Client。注册写入的字段为 `name`、`server_url`、`enabled`、`device_id`、`credentials_file`；本地调试入口自动存在。
+`work.yaml` 的内容示例如下。名称取自文件名，凭据文件由注册命令生成。不要把私钥粘贴进 YAML。
 
-`status` 默认检查第一个启用的注册来源；设置 `AGENTUSE_SERVER` 可选择另一个已注册的来源：
-
-```bash
-AGENTUSE_SERVER=https://server-b.example.com agentuse status
+```yaml
+server_url: https://server-a.example.com
+namespace: default
+enabled: true
+device_id: dev_0123456789abcdef
+credentials_file: /home/alice/.agentuse/credentials/https---server-a.example.com/device.json
+disable_device_ports: false
 ```
 
-`start` 仍按配置连接全部已启用来源。
+```bash
+agentuse status --profile work
+agentuse profile disable lab
+agentuse profile enable lab
+agentuse profile rename lab staging
+```
+
+修改后重启 Client 生效。改名保留凭据和会话。若只需禁止某个 Server 启用端口预览，在对应文件设置 `disable_device_ports: true`。同一 Server 可注册不同 namespace，每个组合只登一次。省略 `--profile` 时自动生成名称。名称使用小写字母、数字、点、连字符和下划线，以字母或数字开头，最长 96 个字符，保留 `local` 和系统保留文件名。
+
+`status` 默认按文件名顺序选择首个启用的 Profile。`conversation` 也支持 `--profile work`，仍需提供用户 API 令牌，不能同时指定 `--server`、`AGENTUSE_SERVER` 或 `--workspace`。`--config DIR` 指向整个 Profile 目录，管理命令写成 `agentuse profile disable --config /opt/agentuse/profiles lab`。
+
+本次大版本不读取原 `endpoints.yaml`。升级前保留原凭据和会话目录，按新格式逐份配置或重新注册。
 
 ## register
 
 ```bash
-agentuse register --server URL [--server-pin FINGERPRINT] [--config FILE]
+agentuse register --server URL [--profile NAME] [--server-pin FINGERPRINT] [--config DIR]
 ```
 
 | 参数 | 默认值或来源 | 说明 |
 |---|---|---|
 | `--server` | 无，必填 | Server 地址 |
+| `--profile` | 自动生成 | Profile 文件名，不含扩展名 |
 | `--server-pin` | 管理页面提供，HTTP 地址必填 | Server CA PEM 的 SHA-256 指纹 |
-| `--config` | `~/.agentuse/endpoints.yaml` | 写入平台注册信息的文件 |
+| `--config` | `~/.agentuse/profiles` | 保存各 Profile 的目录 |
 
-粘贴 `BEGIN OPENSSH PRIVATE KEY` 与 `END OPENSSH PRIVATE KEY` 之间的 Ed25519 私钥正文。终端输入不回显，自动化可以从标准输入提供正文。注册成功后，Client 将私钥与证书保存到独立的私有文件。在同一 Server 地址重新注册会更新对应来源。随后重启 Client。
+粘贴 `BEGIN OPENSSH PRIVATE KEY` 与 `END OPENSSH PRIVATE KEY` 之间的 Ed25519 私钥正文。终端输入不回显，自动化可以从标准输入提供正文。注册成功后，Client 将私钥与证书保存到独立的私有文件。同一 Server、同一 namespace 重新注册会更新对应 Profile。随后重启 Client。
 
 ## start 和 daemon
 
 ```bash
-agentuse start [--config FILE]
-agentuse daemon [--config FILE]
+agentuse start [--config DIR]
+agentuse daemon [--config DIR]
 ```
 
 两者都在前台持续运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。`start` 允许尚未注册时进行本地调试；`daemon` 是安装脚本使用的后台服务入口，需要已有平台注册信息。
@@ -168,14 +185,14 @@ agentuse ui --open
 
 输出运行中的本机页面登录链接。`--open` 在 Linux 调用 `xdg-open`，在 macOS 调用 `open` 打开浏览器。请先启动 Client，并启用本机页面。
 
-命令读取当前用户的 `~/.agentuse/ui.addr` 和 `ui.token`。它也接受 `--config FILE`，但该参数不会切换这两个文件的位置；使用自定义配置启动的 Client 同样写入这两个文件。
+命令读取当前用户的 `~/.agentuse/ui.addr` 和 `ui.token`。它也接受 `--config DIR`，但该参数不会切换这两个文件的位置；使用自定义配置启动的 Client 同样写入这两个文件。
 
 登录本机页面后，访问该地址下的 `/api/docs` 可查看和调试 Client API；`/api/openapi.json`、`/api/openapi.yaml` 提供 OpenAPI。
 
 ## status
 
 ```bash
-agentuse status [--config FILE]
+agentuse status [--profile NAME] [--config DIR]
 ```
 
 显示所选 Server、设备 ID、配置路径、设备密钥检查结果、安装的后台服务状态和本机页面地址。
@@ -185,12 +202,12 @@ agentuse status [--config FILE]
 ## harnesses
 
 ```bash
-agentuse harnesses [--config FILE] [--json] [--install ZIP]
+agentuse harnesses [--config DIR] [--json] [--install ZIP]
 ```
 
 默认显示 harness 名称、命令路径和版本；未安装或禁用时显示对应状态。`--json` 输出探测结果数组。
 
-内置适配器随 Client 发布，安装或升级 Client 后即可探测。自定义适配器由已认证的 Server 按工作区分发，Client 会同步并上报实际版本。框架探测成功后，登记人即可使用，也可在设备详情逐项设置为「空间内公开」。续接会话时沿用原适配器。 [执行框架服务](../platform/harnessService/readme.md)
+内置适配器随 Client 发布，安装或升级 Client 后即可探测。自定义适配器由已认证的 Server 按工作区分发，Client 会同步并上报实际版本。框架探测成功后，登记人即可使用，也可在 Client 详情逐项设置为「空间内公开」。续接会话时沿用原适配器。 [执行框架服务](../platform/harnessService/readme.md)
 
 联网设备的自定义适配器由工作区管理员在 **设置 → 运行框架** 上传。离线调试可用 `agentuse harnesses --install ./adapter.zip` 导入，或在配置目录下的 `harness/<name>/local/` 放置适配器。包需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
 
@@ -244,7 +261,7 @@ context status
 |---|---|
 | Server 地址 | `--server` → `AGENTUSE_SERVER` → 注册配置中选中的来源 |
 | 请求令牌 | `--token` → `AGENTUSE_TOKEN` → 所选来源的设备密钥 |
-| 注册配置文件 | `--config` → `AGENTUSE_CONFIG` → `~/.agentuse/endpoints.yaml` |
+| Profile 目录 | `--config` → `AGENTUSE_CONFIG` → `~/.agentuse/profiles` |
 | conversation ID | `--conversation` → `AGENTUSE_CONVERSATION`；`conversation` 命令的显式位置参数优先 |
 
 地址可从注册配置补全；远端人类管理命令必须显式提供用户令牌或 `AGENTUSE_TOKEN`，不会使用设备证书或 run 票据兜底。如果同时提供 Server 地址和用户令牌，则无需本机注册即可调用相应的远端命令。
@@ -386,7 +403,7 @@ Client 为远端 Agent 的命令准备相应上下文，便于在执行中调用
 
 实际 run ID 由适配器产生，`AGENTUSE_RUN` 是否已设置取决于适配器的执行上下文。`context` 优先使用进入 shell 时固定的 `AGENTUSE_CONTEXT_RUN`，其次为适配器提供的 `AGENTUSE_RUN`，否则询问原生 status；不依赖启动时的消息环境变量判断当前 run。
 
-用户手动运行远端命令时，可用 `AGENTUSE_TOKEN` 提供用户令牌。`AGENTUSE_CONFIG` 的默认值读取适用于 `conversation`；其他接受配置文件的命令使用显式 `--config`。
+用户手动运行远端命令时，可用 `AGENTUSE_TOKEN` 提供用户令牌。`AGENTUSE_CONFIG` 的默认值读取适用于 `conversation`；其他接受 Profile 目录的命令使用显式 `--config`。
 
 ## 帮助、输出与退出码
 

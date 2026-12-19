@@ -10,7 +10,7 @@ import (
 	"time"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	deviceservice "github.com/memory-co/agentuse/server/internal/service/device"
+	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
 
 func TestAuth(t *testing.T) {
@@ -170,13 +170,13 @@ func TestHarnessesAPIIsOnlyADeviceReportView(t *testing.T) {
 func (e *env) deviceWith(u agentuse.User, harnesses ...string) agentuse.Device {
 	e.t.Helper()
 	ctx := context.Background()
-	d, _ := e.st.DeviceService.CreateDevice(ctx, u.ID, "laptop")
+	d, _ := e.st.ClientService.CreateDevice(ctx, u.ID, "laptop")
 	d, _, _ = enrollDevice(e.t, e.st, d.SetupToken, "")
-	var rep []deviceservice.ReportedHarness
+	var rep []clientservice.ReportedHarness
 	for _, h := range harnesses {
-		rep = append(rep, deviceservice.ReportedHarness{Name: h})
+		rep = append(rep, clientservice.ReportedHarness{Name: h})
 	}
-	e.st.DeviceService.DeviceConnected(ctx, d, rep)
+	e.st.ClientService.DeviceConnected(ctx, d, rep)
 	return d
 }
 
@@ -244,7 +244,7 @@ func enrollDevice(t *testing.T, s *service.Service, token, hostname string) (age
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.DeviceService.Enroll(context.Background(), policy, proof)
+	return s.ClientService.Enroll(context.Background(), policy, proof)
 }
 
 func TestDevicesAPI(t *testing.T) {
@@ -328,8 +328,8 @@ func TestDevicesAPI(t *testing.T) {
 	if c := e.code(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", "x"); c != http.StatusBadRequest {
 		t.Fatalf("scope bad json: %d", c)
 	}
-	d, _ := e.st.DeviceService.GetDevice(context.Background(), agentuse.User{Role: agentuse.RoleAdmin}, reg.DeviceID)
-	e.st.DeviceService.DeviceConnected(context.Background(), d, []deviceservice.ReportedHarness{{Name: "claude"}})
+	d, _ := e.st.ClientService.GetDevice(context.Background(), agentuse.User{Role: agentuse.RoleAdmin}, reg.DeviceID)
+	e.st.ClientService.DeviceConnected(context.Background(), d, []clientservice.ReportedHarness{{Name: "claude"}})
 	if r := e.req(aliceTok, "PUT", "/api/devices/"+v.ID+"/harnesses/claude", harnessScopeBody{Scope: agentuse.HarnessNamespace}, &v); r.StatusCode != 200 || v.Harnesses[0].Scope != agentuse.HarnessNamespace {
 		t.Fatalf("scope: %d %+v", r.StatusCode, v)
 	}

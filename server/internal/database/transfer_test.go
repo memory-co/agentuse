@@ -25,11 +25,13 @@ func legacyFixture(t *testing.T, cfg Config) {
 	defer s.Close()
 	db := s.db
 	hash := "test-hash"
+	aliases := models.JSON(`[{"id":"devices","code":"hosts","name":"devices"}]`)
 	for _, record := range []any{
-		&models.Namespace{ID: "other", Name: "Other"},
+		&models.Namespace{ID: "other", Name: "Other", Navigation: &aliases},
+		&models.View{Kind: "navigation", Owner: "u", Namespace: "other", ViewKey: "desktop", Config: `{"items":["agents","devices"]}`},
 		&models.NamespaceMember{Namespace: "other", UserID: "u", Role: "admin"},
 		&models.User{ID: "u", Name: "user", Email: "user@example.com", PasswordHash: &hash, TokenHash: "token"},
-		&models.Device{ID: "d", Namespace: "other", UserID: "u", KeyHash: &hash, CredentialGeneration: 2},
+		&models.Client{ID: "d", Namespace: "other", UserID: "u", KeyHash: &hash, CredentialGeneration: 2},
 		&models.Node{ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
 		&models.Harness{ID: "h", Name: "team", Namespace: "other"},
 		&models.ConversationRound{Namespace: "other", ConversationID: "c", Seq: 1, StartMessageSeq: 1},
@@ -143,10 +145,18 @@ func TestOfflineV1Transfer(t *testing.T) {
 	}
 	defer s.Close()
 	db := s.db
+	var ns models.Namespace
+	var view models.View
+	if err := db.Take(&ns, "id=?", "other").Error; err != nil || ns.Navigation == nil || !strings.Contains(strings.ReplaceAll(string(*ns.Navigation), " ", ""), `"id":"node"`) || !strings.Contains(string(*ns.Navigation), "devices") {
+		t.Fatal("namespace alias", ns, err)
+	}
+	if err := db.Take(&view, "kind=?", "navigation").Error; err != nil || strings.ReplaceAll(string(view.Config), " ", "") != `{"items":["agents","node"]}` {
+		t.Fatal("user navigation", view, err)
+	}
 	var count int
 	if err := db.Raw(`SELECT count(*) FROM workspace_members old JOIN v2_namespace_members m ON m.namespace=old.workspace_id AND m.user_id=old.user_id
  JOIN v2_nodes n ON n.namespace=m.namespace AND n.type='machine' JOIN nodes legacy ON legacy.id=n.id AND legacy.type='vm'
- JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_devices d ON d.namespace=m.namespace
+ JOIN v2_harnesses h ON h.namespace=m.namespace JOIN v2_clients d ON d.namespace=m.namespace
  JOIN v2_users u ON u.id=m.user_id JOIN v2_conversation_rounds r ON r.namespace=m.namespace
  WHERE m.namespace='other' AND d.key_hash='test-hash' AND d.credential_generation=2 AND d.setup_token IS NULL AND u.password_hash='test-hash' AND u.token_hash='token' AND r.active_marker=1`).Row().Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)

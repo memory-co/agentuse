@@ -471,7 +471,7 @@ func startPortServer(t *testing.T, bin string, flags ...string) (string, string)
 func registerPreviewDevice(t *testing.T, ctx context.Context, address string, device *sdk.Device) string {
 	t.Helper()
 	home := t.TempDir()
-	config := filepath.Join(home, "endpoints.yaml")
+	config := filepath.Join(home, "profiles")
 	cmd := exec.CommandContext(ctx, e2eutil.Binary(t, "agentuse"), "register", "--config", config,
 		"--server", address, "--server-pin", device.SetupServerPin)
 	cmd.Env = e2eutil.Env(home)

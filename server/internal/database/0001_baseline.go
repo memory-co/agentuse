@@ -48,7 +48,7 @@ func DataModels() []any {
 		&models.Operation{}, &models.Setting{}, &models.ServerUpgrade{},
 		&models.ResourceMetadata{}, &models.ResourcePermission{}, &models.View{},
 
-		&models.Device{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
+		&models.Client{}, &models.DeviceHarness{}, &models.DeviceCapability{}, &models.DeviceCertificate{},
 		&models.DevicePort{}, &models.DevicePortEvent{}, &models.Harness{}, &models.HarnessVersion{},
 		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
 

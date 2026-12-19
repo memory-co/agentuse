@@ -18,22 +18,22 @@ The browser loads memberships from `GET /api/v1/namespaces`. Deep links use `/{n
 
 Use the workspace ID (for example, `default`) as `{namespace}`. The database also uses `namespace`. The web app reads a Namespace list and sends `Accept: application/vnd.agentuse.dto+json` when creating a workspace.
 
-One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../deviceService/readme.en.md)
+One Client can register with multiple workspaces on the same Server URL. Each registration has its own device ID, credentials, and WebSocket connection. The Server derives the workspace from the authenticated device identity. Local execution capacity is managed by the shared Client process. [Device service and workspace connections](../clientService/readme.en.md)
 
 ### Menu aliases
 
-Under **Settings → General → Menu aliases**, workspace administrators can change the name, icon and web path for Explore, Issue, Agents, Devices, Models, Assets and Pages. Blank fields use defaults. Members share these settings. Personal menu order and mobile pins use stable IDs.
+Under **Settings → General → Menu aliases**, workspace administrators can change the name, icon and web path for Explore, Issue, Agents, Nodes, Models, Assets and Pages. Blank fields use defaults. Members share these settings. Personal menu order and mobile pins use stable IDs.
 
-[Items](../itemService/readme.en.md) keep `item_name`, `item_icon` and `item_code`. The item code also selects the item API path. For the other six entries, use `navigation` with IDs `explore`, `agents`, `devices`, `models`, `assets` and `pages`. Omit the array to preserve existing aliases, send the full array to replace them, or send `[]` to reset all six. Namespace `spec.navigation` uses the same format.
+[Items](../itemService/readme.en.md) keep `item_name`, `item_icon` and `item_code`. The item code also selects the item API path. For the other six entries, use `navigation` with IDs `explore`, `agents`, `node`, `models`, `assets` and `pages`. Omit the array to preserve existing aliases, send the full array to replace them, or send `[]` to reset all six. Namespace `spec.navigation` uses the same format.
 
-For example, the following settings make both `/default/hosts` and the default `/default/devices` open Devices. API and kubectl clients continue to use `devices`. Replacing a custom path removes the previous custom path. Names allow up to 40 characters. Paths allow up to 32 lowercase letters, digits and separating hyphens, must start with a letter and cannot conflict with system paths or other menus.
+For example, the following settings make both `/default/hosts` and the default `/default/node` open Nodes. API and kubectl clients continue to use `nodes`. Replacing a custom path removes the previous custom path. Names allow up to 40 characters. Paths allow up to 32 lowercase letters, digits and separating hyphens, must start with a letter and cannot conflict with system paths or other menus.
 
 ```json
 {
   "item_name": "Ticket",
   "item_code": "ticket",
   "navigation": [
-    {"id": "devices", "name": "Hosts", "icon": "monitor", "code": "hosts"},
+    {"id": "node", "name": "Hosts", "icon": "monitor", "code": "hosts"},
     {"id": "agents", "name": "Assistants"}
   ]
 }

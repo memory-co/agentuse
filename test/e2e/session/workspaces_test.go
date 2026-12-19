@@ -21,7 +21,7 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
 	cli := e2eutil.Binary(t, "agentuse")
 	home := t.TempDir()
-	cfg := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	cfg := filepath.Join(home, ".agentuse", "profiles")
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{
 		"fake": map[string]any{"command": e2eutil.Binary(t, "fakeharness")},
 	}})

@@ -1,10 +1,16 @@
-# deviceService · Device authentication service
+# clientService · Client service
 
 [简体中文](readme.md)
 
-Device service retains enrollment, certificate issuance and revocation, control channel authentication, heartbeat and harness reporting. [Node service](../nodeService/readme.en.md) manages compute resources and placement. It links existing Devices via [`devices.node_id`](../../../server/internal/database/models/devices.go), preserving device IDs, credential generations and harness permissions. Reset affects only that registration. See [Ingress service](../ingressService/readme.en.md) for the proposed publication design.
+Client service handles enrollment, certificate issuance and revocation, control channel authentication, heartbeat and harness reporting. [Node service](../nodeService/readme.en.md) manages compute resources and placement. It links existing Devices via [`v2_clients.node_id`](../../../server/internal/database/models/clients.go), preserving device IDs, credential generations and harness permissions. Reset affects only that registration. See [Ingress service](../ingressService/readme.en.md) for the proposed publication design.
 
 **A Device is a Client's execution identity in one workspace.** One Client process on a computer can connect to multiple workspaces. Each registration has its own device ID, credentials, and WebSocket connection. The Client manages one shared pool of local execution capacity.
+
+### One process, multiple profiles
+
+In **Nodes → Clients**, enroll one Client per Server and namespace. `agentuse register --profile work --server URL` writes `~/.agentuse/profiles/work.yaml`. The filename names the profile. Credentials stay in a separate private file. `agentuse profile list` displays the registrations. Restart the Client after edits. Each enabled profile gets a connection. Renaming a profile preserves its sessions. All connections share the same execution capacity.
+
+Both `start` and `daemon` acquire a system lock before opening any connections. Linux uses an abstract Unix socket per network namespace, macOS uses a shared file lock under `/tmp`, and Windows uses a global named mutex. Linux containers with isolated networks can run their own Client. Containers sharing the host network share its lock. Process exit releases the lock.
 
 ## 1. From registration to execution
 
@@ -20,7 +26,7 @@ A device is `pending` before registration, `online` while connected, and `offlin
 
 ### How device serial numbers (SNs) are selected
 
-Two Client containers on one machine may see identical firmware. **Register each replica separately and keep its credentials private.** The `v2_devices.id` primary key guarantees unique `metadata.uid` values within a Server. Use the full UID for device joins and include the ServerID when combining inventories across Servers.
+Two Client containers on one machine may see identical firmware. **Register each replica separately and keep its credentials private.** The `v2_clients.id` primary key guarantees unique `metadata.uid` values within a Server. Use the full UID for device joins and include the ServerID when combining inventories across Servers.
 
 | Step | Selection | Result |
 | --- | --- | --- |
@@ -28,7 +34,7 @@ Two Client containers on one machine may see identical firmware. **Register each
 | 2. Isolate containers | Skip host firmware and `AGENTUSE_DEVICE_SN`. Send `containerized: true` in the heartbeat | The Server ignores any reported SN and generates `container:<full UID>` from the authenticated registration |
 | 3. Probe machines | On Linux, try `/sys/class/dmi/id/product_serial`, `/sys/firmware/devicetree/base/serial-number` and `/proc/device-tree/serial-number` in order. macOS uses ioreg's `IOPlatformSerialNumber`. Windows queries `Win32_BIOS.SerialNumber` | Accept the first valid candidate with existing privileges. Physical and virtual machines follow the same rules |
 | 4. Machine fallback | If probes fail, read the real machine serial from the Client service environment variable `AGENTUSE_DEVICE_SN` | Leave empty if unavailable. Hostnames, IPs, MACs, disk IDs and `machine-id` can change or repeat |
-| 5. Validate and store | The Server rechecks machine reports and reserves the `container:` prefix. If the first heartbeat precedes the background lookup, a subsequent heartbeat sends the result | `v2_devices.sn` stores the last valid value. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. Empty and invalid values preserve it. Resetting credentials clears it until a new report |
+| 5. Validate and store | The Server rechecks machine reports and reserves the `container:` prefix. If the first heartbeat precedes the background lookup, a subsequent heartbeat sends the result | `v2_clients.sn` stores the last valid value. Device details and [control plane](../cloudNativeControlPlane/readme.en.md) `status.sn` follow device visibility. Empty and invalid values preserve it. Resetting credentials clears it until a new report |
 
 [Validation](../../../internal/protocol/device.go) trims surrounding whitespace and strips trailing NULs from device tree data. Reject empty values, values over 128 bytes, invalid UTF-8, control characters, all zeros or Fs, and placeholders such as `Unknown`, `System Serial Number` and `To be filled by O.E.M.`. Manufacturers can reuse serials. Two cloned VMs with the same SN keep separate registrations. There is no unique constraint on `sn`. Never merge nodes, bind credentials or claim connections based on it. [Cloud discovery](../nodeService/readme.en.md) deduplicates by namespace and cloud resource identity.
 
@@ -107,14 +113,14 @@ The import retains registrations, certificates and credential generations. Keep 
 
 ## 4. Database tables
 
-These are the core v4 tables. Each table name links to its Go definition.
+These are the core database v2 tables. Each table name links to its Go definition.
 
 | Table | Keys and relationships | Responsibility |
 | --- | --- | --- |
-| [`devices`](../../../server/internal/database/models/devices.go) | `id`, linked to `namespace` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
-| [`device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
-| [`device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
-| [`device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
+| [`v2_clients`](../../../server/internal/database/models/clients.go) | `id`, linked to `namespace` and `user_id` | Registration identity, `public_key_hash`, `credential_generation`, connection state, hostname, IP addresses, and Client version |
+| [`v2_device_certificates`](../../../server/internal/database/models/device_certificates.go) | `serial`, linked by `device_id` | Certificate generation, validity, and revocation |
+| [`v2_device_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
+| [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
 | [`device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
 | [`device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
 

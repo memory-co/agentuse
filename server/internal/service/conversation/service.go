@@ -39,7 +39,7 @@ type Service struct {
 	AgentService interface {
 		ReadVersion(context.Context, *gorm.DB, string) (agentuse.AgentVersion, error)
 	}
-	DeviceService interface {
+	ClientService interface {
 		CheckRuntime(ctx context.Context, q *gorm.DB, ownerID, deviceID, harness string) error
 	}
 	AssetReferences interface {

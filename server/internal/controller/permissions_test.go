@@ -377,7 +377,7 @@ func TestResourceAccessPort(t *testing.T) {
 	_, at := e.user("admin", sdk.RoleAdmin)
 	api, member := sdk.New(e.ts.URL, ot), sdk.New(e.ts.URL, bt)
 	d := e.deviceWith(owner, "claude")
-	svc := e.st.DeviceService
+	svc := e.st.ClientService
 	p, err := svc.ChangePort(ctx, owner, d.ID, "", &sdk.DevicePortRequest{Port: 3500})
 	if err != nil {
 		t.Fatal(err)

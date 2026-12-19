@@ -112,5 +112,5 @@ Server 核验会话和设备所有者后，按已完成的 Run 固定本次通�
 
 - [探索使用说明](../../server/explorer/use/readme.md) · [探索的数据结构](../../server/explorer/schema/readme.md) · [问题使用说明](../../server/issues/use/readme.md)
 - [会话 API、SDK 和字段手册](../../server/conversations.md) · [会话文件](../../server/conversation-files.md)
-- [设备设计与 Harness](../deviceService/readme.md)
+- [设备设计与 Harness](../clientService/readme.md)
 - [历史设计 · 共享会话](../../../designs/v3/server-conversation.md) · [历史设计 · 嵌套协作](../../../designs/v3/server-conversation-nest.md)

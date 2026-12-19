@@ -48,7 +48,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"resource_permissions": "permission",
 		"pages":                "page", "page_assets": "page", "page_publications": "page", "metric_series": "metric", "metric_samples": "metric",
 		"users":   "user",
-		"devices": "device", "device_certificates": "device", "device_harnesses": "device", "device_capabilities": "device",
+		"clients": "client", "device_certificates": "client", "device_harnesses": "client", "device_capabilities": "client",
 		"agents": "agent", "agent_versions": "agent", "agent_assets": "agent",
 		"conversations": "conversation", "conversation_rounds": "conversation", "messages": "conversation",
 		"conversation_member": "conversation",
@@ -67,7 +67,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		"Operation":          "operations",
 		"ResourcePermission": "resource_permissions",
 		"Page":               "pages", "PageAsset": "page_assets", "PagePublication": "page_publications", "MetricSeries": "metric_series", "MetricSample": "metric_samples",
-		"DeviceCertificate": "device_certificates", "User": "users", "Device": "devices", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
+		"DeviceCertificate": "device_certificates", "User": "users", "Client": "clients", "DeviceHarness": "device_harnesses", "DeviceCapability": "device_capabilities",
 		"Agent": "agents", "AgentVersion": "agent_versions", "AgentAsset": "agent_assets",
 		"Conversation": "conversations", "ConversationRound": "conversation_rounds", "Message": "messages",
 		"ConversationMember": "conversation_member",
@@ -207,8 +207,8 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"node":      {"permission": true, "operation": true, "setting": true},
 		"operation": {},
-		"export":    {"file": true}, "permission": {}, "user": {}, "device": {"permission": true}, "agent": {"asset": true, "permission": true},
-		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "device": true, "inbox": true},
+		"export":    {"file": true}, "permission": {}, "user": {}, "client": {"permission": true}, "agent": {"asset": true, "permission": true},
+		"decision": {"inbox": true}, "inbox": {}, "conversation": {"permission": true, "run": true, "file": true, "client": true, "inbox": true},
 		"run": {"decision": true, "asset": true, "permission": true, "file": true}, "item": {"conversation": true, "run": true},
 		"page": {"permission": true, "file": true, "asset": true}, "asset": {"permission": true, "file": true, "metric": true}, "harness": {"file": true}, "file": {}, "upgrade": {}, "workspace": {"permission": true}, "catalog": {}, "view": {}, "metric": {}, "setting": {"asset": true, "file": true, "metric": true},
 	}
@@ -268,7 +268,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 // dependency container would recreate the removed core layer under another name.
 func TestServerServicesUseDirectModelsAndExplicitDependencies(t *testing.T) {
 	root := filepath.Join("..", "..", "server", "internal")
-	business := map[string]bool{"decision": true, "inbox": true, "page": true, "metric": true, "user": true, "device": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
+	business := map[string]bool{"decision": true, "inbox": true, "page": true, "metric": true, "user": true, "client": true, "agent": true, "asset": true, "conversation": true, "run": true, "upgrade": true, "item": true, "view": true}
 	for _, directory := range []string{"service", "database"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

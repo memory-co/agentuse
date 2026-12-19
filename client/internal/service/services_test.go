@@ -15,7 +15,7 @@ import (
 )
 
 func TestConfigRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sub", "endpoints.yaml")
+	path := filepath.Join(t.TempDir(), "sub", "profiles")
 	if _, err := LoadConfig(path); !os.IsNotExist(err) {
 		t.Fatalf("missing: %v", err)
 	}
@@ -24,7 +24,7 @@ func TestConfigRoundTrip(t *testing.T) {
 	if err := saveExecutionConfig(path, c); err != nil {
 		t.Fatal(err)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(filepath.Join(path, "x.yaml")); st.Mode().Perm() != 0o600 {
 		t.Fatalf("密钥文件权限应为 0600: %v", st.Mode())
 	}
 	c.ConfigPath = path
@@ -32,7 +32,7 @@ func TestConfigRoundTrip(t *testing.T) {
 	if err != nil || got.Server != c.Server || got.DeviceID != c.DeviceID || got.CredentialsFile != c.CredentialsFile || got.EndpointID != "http---x" {
 		t.Fatalf("%v %+v", err, got)
 	}
-	os.WriteFile(path, []byte("{"), 0o600)
+	os.WriteFile(filepath.Join(path, "x.yaml"), []byte("{"), 0o600)
 	if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("bad json: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestConfigRoundTrip(t *testing.T) {
 
 func TestRegister(t *testing.T) {
 	peer := securewstest.New(t)
-	path := filepath.Join(t.TempDir(), "endpoints.yaml")
+	path := filepath.Join(t.TempDir(), "profiles")
 	cfg, err := Register(context.Background(), peer.URL, peer.Pin, peer.Code, path)
 	if err != nil || cfg.DeviceID != "dm_test" || cfg.CredentialsFile == "" {
 		t.Fatal(cfg, err)
@@ -61,14 +61,14 @@ func saveExecutionConfig(path string, c run.Config) error {
 	if c.Server == "" {
 		return nil
 	}
-	return (endpoint.Service{Path: path}).Save(endpoint.Endpoint{Name: c.Server, ServerURL: c.Server, Enabled: true, DeviceID: c.DeviceID, CredentialsFile: c.CredentialsFile})
+	return (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: c.Server, Enabled: true, DeviceID: c.DeviceID, CredentialsFile: c.CredentialsFile})
 }
 
 func TestUnknownServerNeverFallsBackToAnotherEndpointsKey(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".agentuse", "endpoints.yaml")
-	if e := (endpoint.Service{Path: path}).Save(endpoint.Endpoint{ServerURL: "https://one.example", Enabled: true, DeviceID: "d1", CredentialsFile: "key1"}); e != nil {
+	path := filepath.Join(home, ".agentuse", "profiles")
+	if e := (endpoint.Service{Path: path}).Save(endpoint.Profile{ServerURL: "https://one.example", Enabled: true, DeviceID: "d1", CredentialsFile: "key1"}); e != nil {
 		t.Fatal(e)
 	}
 	t.Setenv("AGENTUSE_SERVER", "https://other.example")
@@ -83,7 +83,7 @@ func TestUnknownServerNeverFallsBackToAnotherEndpointsKey(t *testing.T) {
 func TestRunningClientUsesStartupConfiguration(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	path := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	path := filepath.Join(home, ".agentuse", "profiles")
 	root := filepath.Join(home, ".agentuse", "workspace")
 	files, err := session.New(root)
 	if err != nil {
@@ -112,7 +112,7 @@ func TestRunningClientUsesStartupConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer := endpoint.Service{Path: path}
-	if err = writer.Save(endpoint.Endpoint{Name: "new", ServerURL: "https://new.example", Enabled: true, DeviceID: "device", CredentialsFile: "key"}); err != nil {
+	if err = writer.Save(endpoint.Profile{Name: "new", ServerURL: "https://new.example", Enabled: true, DeviceID: "device", CredentialsFile: "key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err = harness.SaveCommandAdapters(adapterRoot, map[string]harness.HarnessConfig{"custom": {Command: "/bin/false"}, "added": {Command: "/bin/true"}}); err != nil {

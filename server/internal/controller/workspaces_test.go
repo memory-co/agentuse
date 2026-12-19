@@ -298,7 +298,7 @@ func TestWorkspaceNavigationAliases(t *testing.T) {
 	entries := []agentuse.NavigationAlias{
 		{ID: "explore", Code: "chat", Name: "对话"},
 		{ID: "agents", Code: "team", Name: "助手", Icon: "rocket"},
-		{ID: "devices", Code: "hosts"},
+		{ID: "node", Code: "hosts"},
 		{ID: "models", Name: "模型仓库"},
 		{ID: "assets", Icon: "folder"},
 		{ID: "pages", Code: "reports"},
@@ -311,7 +311,7 @@ func TestWorkspaceNavigationAliases(t *testing.T) {
 		t.Fatal(status)
 	}
 	for _, bad := range [][]agentuse.NavigationAlias{
-		{{ID: "settings"}}, {{ID: "issues"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
+		{{ID: "settings"}}, {{ID: "models", Code: "node"}}, {{ID: "issues"}}, {{ID: "assets", Code: "settings"}}, {{ID: "assets", Code: "agents"}},
 		{{ID: "assets", Code: "issue"}}, {{ID: "assets", Code: "ticket"}}, {{ID: "assets", Code: "a/b"}},
 		{{ID: "agents", Icon: "not-an-icon"}}, {{ID: "agents", Name: "bad\nname"}},
 		{{ID: "models"}, {ID: "models"}}, {{ID: "pages", Code: "a"}, {ID: "assets", Code: "a"}},

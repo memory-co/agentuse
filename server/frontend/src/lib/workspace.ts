@@ -8,8 +8,8 @@ export const defaultItemName = '问题';
 const lastWorkspaceKey = 'agentuse.workspace';
 const businessResource = /^\/api\/(nodes|cloudprofiles|agents|assets|pages|browser|conversations|devices|deviceports|explore|harnesses|issues|metrics|models|users|views)(?=[/?]|$)/;
 const workspacePrefix = /^\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?=\/|$)/;
-const workspacePage = /^(?:explorer?|conversations|issues|agents|devices|models|assets|pages|more|settings|users|harnesses|upgrades)(?:\/|$)/;
-const helpSections = ['explorer', 'issues', 'agents', 'devices', 'models', 'assets', 'harnesses'] as const;
+const workspacePage = /^(?:explorer?|conversations|issues|agents|node|models|assets|pages|more|settings|users|harnesses|upgrades)(?:\/|$)/;
+const helpSections = ['explorer', 'issues', 'agents', 'node', 'models', 'assets', 'harnesses'] as const;
 export type HelpSection = typeof helpSections[number];
 export const helpTopics = ['use', 'api', 'schema', 'faq'] as const;
 export const harnessHelpTopics = ['use', 'claude-code'] as const;
@@ -114,11 +114,12 @@ export function issueHref({ id, update, viewKey = new URLSearchParams(location.s
 
 type ListLocation = { id?: string; viewKey: string };
 
-function listHref(kind: 'agent' | 'asset' | 'device', { id, viewKey }: ListLocation) {
+function listHref(kind: 'agent' | 'asset' | 'device' | 'node', { id, viewKey }: ListLocation) {
   const query = new URLSearchParams();
   if (viewKey) query.set('view_key', viewKey);
-  if (id) query.set(kind + '_id', id);
-  return workspaceHref('/' + kind + 's' + (query.size ? '?' + query : ''));
+  if (id) query.set(kind === 'node' ? 'node_name' : kind + '_id', id);
+  const path = kind === 'node' ? '/node' : kind === 'device' ? '/node/clients' : '/' + kind + 's';
+  return workspaceHref(path + (query.size ? '?' + query : ''));
 }
 
 export function pageHref({ id, viewKey }: ListLocation) {
@@ -129,12 +130,13 @@ export function pageHref({ id, viewKey }: ListLocation) {
 
 export const agentHref = (location: ListLocation) => listHref('agent', location);
 export const assetHref = (location: ListLocation) => listHref('asset', location);
+export const nodeHref = (location: ListLocation) => listHref('node', location);
 export const deviceHref = (location: ListLocation) => listHref('device', location);
 
 export function canonicalWorkspaceHref(path: string) {
   const id = workspacePrefix.exec(path)?.[1];
   const route = workspaceRoute(path);
-  if (id && /^(?:issues|explorer?|agents|assets|devices|models|pages)(?=\/|\?|$)/.test(route)) return workspaceHref('/' + route, id);
+  if (id && /^(?:issues|explorer?|agents|assets|node|models|pages)(?=\/|\?|$)/.test(route)) return workspaceHref('/' + route, id);
   return path;
 }
 

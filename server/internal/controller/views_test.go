@@ -24,7 +24,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	desktop := path + "?kind=navigation&key=desktop"
 	issuePath := path + "?kind=issue"
 	defaultMobile := []string{"explore", "agents"}
-	defaultDesktop := []string{"explore", "issues", "agents", "devices", "models", "assets", "pages"}
+	defaultDesktop := []string{"explore", "issues", "agents", "node", "models", "assets", "pages"}
 
 	assertNavigation := func(got sdk.View, surface string, want []string) {
 		t.Helper()
@@ -60,7 +60,7 @@ func TestSavedViewsShareStorageAndKeepTheirScopes(t *testing.T) {
 	listNavigation(adminToken, mobile, "mobile", defaultMobile)
 	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	pinned := []string{"agents", "explore", "assets"}
-	reordered := []string{"agents", "explore", "issues", "devices", "models", "assets", "pages"}
+	reordered := []string{"agents", "explore", "issues", "node", "models", "assets", "pages"}
 	saveNavigation("mobile", pinned)
 	listNavigation(adminToken, desktop, "desktop", defaultDesktop)
 	saveNavigation("desktop", reordered)
@@ -301,4 +301,25 @@ func TestAgentViews(t *testing.T) {
 	}
 	assertViews(other, "agent")
 	assertViews(token, "agent", private)
+}
+
+func TestNodeSavedViews(t *testing.T) {
+	e := newEnv(t, Config{})
+	_, token := e.user("node-views", sdk.RoleAdmin)
+	for _, tc := range []struct {
+		field, value string
+		want         int
+	}{
+		{"type", "machine", http.StatusCreated}, {"type", "vm", http.StatusBadRequest}, {"other", "machine", http.StatusBadRequest},
+	} {
+		config, err := json.Marshal(sdk.NodeViewConfig{Filters: sdk.NodeFilterGroups{{{Field: tc.field, Value: tc.value}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v sdk.View
+		res := e.req(token, "POST", "/api/workspaces/default/views", sdk.SaveView{Kind: sdk.ViewKindNode, Name: "Hosts", Config: config}, &v)
+		if res.StatusCode != tc.want || tc.want == http.StatusCreated && v.Key == "" {
+			t.Fatalf("%+v: %d %+v", tc, res.StatusCode, v)
+		}
+	}
 }

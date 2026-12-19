@@ -14,7 +14,7 @@ func TestAgentuseCommands(t *testing.T) {
 	t.Setenv("AGENTUSE_UI_ADDR", "")
 	peer := securewstest.New(t)
 	d := struct{ ID, SetupToken string }{"dm_test", peer.Code}
-	cfg := filepath.Join(t.TempDir(), "endpoints.yaml")
+	cfg := filepath.Join(t.TempDir(), "profiles")
 	t.Setenv("PATH", t.TempDir()) // 本机没有 claude / codex
 	run := func(args ...string) (int, string, string) {
 		var code int

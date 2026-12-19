@@ -310,18 +310,20 @@ func testManagedPorts(t *testing.T, domain bool) {
 		t.Fatal("deleted port still listed", err)
 	}
 	daemon.Stop()
-	config := filepath.Join(home, ".agentuse", "endpoints.yaml")
+	files, err := filepath.Glob(filepath.Join(home, ".agentuse", "profiles", "*.yaml"))
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	config := files[0]
 	content, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var saved struct {
-		Endpoints []map[string]any `yaml:"endpoints"`
+	var saved map[string]any
+	if err := yaml.Unmarshal(content, &saved); err != nil {
+		t.Fatal(err)
 	}
-	if err := yaml.Unmarshal(content, &saved); err != nil || len(saved.Endpoints) != 1 {
-		t.Fatal("invalid endpoints", err)
-	}
-	saved.Endpoints[0]["disable_device_ports"] = true
+	saved["disable_device_ports"] = true
 	raw, err := yaml.Marshal(saved)
 	if err != nil {
 		t.Fatal(err)

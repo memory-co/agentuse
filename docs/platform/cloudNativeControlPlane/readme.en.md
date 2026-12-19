@@ -86,7 +86,7 @@ Applying the same configuration preserves the version. Changing instructions pub
 | DevicePort | List and get ports. Device owners can update `spec.access` on existing ports |
 | Run, Harness, Model | List and get run summaries, reported harnesses and observed model usage |
 
-Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Identify registrations by `metadata.uid`. Machine serial numbers can be missing or duplicated. Containers use `container:<registration UID>`. See [device service](../deviceService/readme.en.md).
+Registered device names map `dev_…` to `dev-…`. Credentials and internal references keep their original IDs. Declarative device and item names resolve to the underlying records. Use the names returned by the server for opaque IDs. Identify registrations by `metadata.uid`. Machine serial numbers can be missing or duplicated. Containers use `container:<registration UID>`. See [device service](../clientService/readme.en.md).
 
 The following paths are relative to `/apis/agentuse.net/v1/namespaces/{namespace}`. Explicit actions are independent of apply.
 

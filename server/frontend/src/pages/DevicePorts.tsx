@@ -199,7 +199,7 @@ function PortHistory({ deviceID, names }: { deviceID: string; names: Map<string,
             {event.parent_conversation_id && link(event.parent_conversation_id, t('ports.parent'), event.actor_conversation_id)}
             {link(event.conversation_id, t('ports.source'), event.actor_conversation_id)}
             {event.actor_device_id && event.actor_device_id !== deviceID && <a className="ui-link" target="_blank" rel="noopener noreferrer"
-              href={workspaceHref('/devices?device_id=' + encodeURIComponent(event.actor_device_id))}>{event.actor_device_id} ↗</a>}
+              href={workspaceHref('/node/clients?device_id=' + encodeURIComponent(event.actor_device_id))}>{event.actor_device_id} ↗</a>}
             {event.run_id && <span title={event.run_id}>Run · {event.run_id.slice(0, 8)}</span>}
           </div>}
         </li>)}
