@@ -6,12 +6,18 @@ A Provider grants one namespace access to a cloud account or project. For exampl
 
 ## Import an existing instance
 
-1. In Settings → Workspace → Providers, add the account, regions and authorization. Save checks the target account using STS for AWS and Alibaba Cloud or `projects describe` for Google Cloud. Inventory and provisioning permissions are checked when used.
-2. In Nodes → Import from cloud, select the provider, region and machine or container. Discover requests a read-only inventory. Discovery creates no nodes.
-3. Select resources and import. Server fetches inventory again, rejects missing selections and records observed nodes in the current category. Reimport refreshes the phase without changing ownership or category. Other authorizations, conflicting identities and managed workloads are skipped. There is no background scan or automatic removal of missing resources.
+1. Open Settings → Workspace → Providers. For AWS and Alibaba Cloud, select the platform and enter a grant name and key pair. STS identifies the account. GCP requires a project ID. Ambient grants require an explicit account or project. Saving checks identity only.
+2. Select the grant and click Refresh resources. The default covers machines and containers in all allowed regions. To narrow the refresh, specify a region or type. Expand a resource for its ID, IPs, serial, collection time and a link to its node when available.
+3. In Nodes → Import from cloud, choose the provider and select entries from the saved inventory. Missing serials reject the batch. The Server creates observed nodes in the current category. To update their phase, refresh in Settings and import again. Ownership and category stay intact. Conflicting identities and managed workloads are skipped.
 4. Removing an observed node leaves the cloud resource intact. Only newly created managed containers can use a deployment grant.
 
-`nodeService` owns inventory mapping, serials, lifecycle and import. `providerService` resolves grants, verifies identity and passes credentials to trusted drivers. Other services build commands server-side. Stored credentials never go to the browser, agents, Clients or workloads.
+## Manual inventory
+
+`providerService` stores each grant’s snapshot directly in `v2_providers.inventory`. **Snapshots never expire.** Only Refresh resources or an explicit `discover` request lists cloud resources. Viewing, filtering, restarting the Server and importing reuse the stored snapshot. A deleted cloud resource may still be imported until the next refresh. `nodeService` derives serials, import status and links when reading the snapshot.
+
+- With no `spec.regions` restriction, full scans require AWS EC2 or Alibaba ECS `DescribeRegions`, or GCP `compute.regions.list`. Specify a single region to skip region enumeration. Explicit region lists restrict placement and discovery.
+- Each region and resource type has a collection time. Successful results replace the previous scope, including empty lists. Failed scopes keep their last data and timestamp with a failure flag. A total failure leaves the snapshot intact. At most four list calls run concurrently per Server. Snapshots are limited to 32 MiB.
+- Credential rotation and changes to the authorization method, allowed regions or cluster clear the snapshot. Verification preserves it. Concurrent writes check the grant version. Saved credentials never go to browsers, agents, Clients or workloads.
 
 ## Deployment
 
@@ -55,7 +61,8 @@ Prefix all requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. Members
 | `PUT /providers/{name}` | Require `metadata.resourceVersion`. Omit credentials to keep the same authorization or submit a replacement. Verification failure retains the current grant |
 | `POST /providers/{name}/verify` | Record Ready or Failed and verification time |
 | `DELETE /providers/{name}` | Optional `preconditions.uid`. Referenced grants return 409 |
-| `POST /providers/{name}/discover` | Submit `{"type":"machine","region":"us-east-1"}`. Items include id, name, sn, scope, phase and imported |
-| `POST /providers/{name}/import` | Add `"ids":["<sn>"]` with 1–500 serials and optional category. Returns added, updated and skipped counts |
+| `GET /providers/{name}/inventory` | Administrators read saved items, fetchedAt and scopes. Before the first refresh, fetchedAt is zero |
+| `POST /providers/{name}/discover` | Refresh all with `{}` or limit by region and type. Returns the selected scopes and items |
+| `POST /providers/{name}/import` | Supply `{"ids":["<sn>"]}` with 1–500 saved serials across regions and types, plus an optional category. Returns added, updated and skipped counts |
 
 `v2_providers` stores a stable ID, unique `(namespace,name)`, immutable type and account, auth_type, encrypted credentials, spec, verification status, creator and timestamps. AES-256-GCM binds each secret to the namespace, ID, cloud, account and auth type. Nodes reference `provider_id`. While referenced, placement changes and deletion are blocked. Credentials can still rotate. [Operations](../operationService/readme.en.md) record changes, verification, imports and refreshes. Export ZIPs omit credentials. Review legacy managed workloads before upgrading. Register authorizations explicitly and reimport existing inventory. For legacy managed cloud containers, an administrator can explicitly resubmit the original node spec with `providerRef` and `region` for the same pinned cloud target. Review potential redeployment costs and data loss first.

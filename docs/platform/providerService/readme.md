@@ -6,12 +6,18 @@
 
 ## 导入一台已有主机
 
-1. 管理员在「设置 → 空间 → 供应商」添加授权，填写目标账号、区域和凭据，点击「验证并保存」。AWS 和阿里云用 STS 核对目标账号，GCP 用 `projects describe` 核对项目 ID。验证只确认身份，列举和创建权限由云端在执行时校验。
-2. 打开「节点 → 从云端导入」，选择授权、区域和主机或容器。点击「发现资源」只读云清单，不写节点。
-3. 勾选资源，确认导入。Server 使用同一授权重新查清单，按 SN 匹配所选项。任一项消失则整批拒绝。新节点归入当前分类，状态来自云端，管理方式为 `observed`。已有节点保留原分类和所有者。
-4. 同一授权再次导入会刷新匹配节点的状态。其他授权已经导入、已有 Client 节点身份冲突或资源已受管时跳过。不会定时扫描，也不会因某次清单缺失而删除节点。移除观察节点只删除本地登记。
+1. 管理员在「设置 → 空间 → 供应商」点击「新增供应商」。AWS 和阿里云选好平台、填入授权名称和 AK/SK 后即可保存，Server 通过 STS 获取账号。GCP 需指定项目 ID，使用 Server 预配置身份时也要指定目标账号或项目。保存时只验证身份，尚未采集资源。
+2. 点击供应商，在右侧点击「刷新资源」。默认盘点授权范围内所有区域的主机和容器，也能指定区域或类型。点击资源可查看云资源 ID、规格、IP、SN 和采集时间。已导入的资源可跳转到节点。
+3. 打开「节点 → 从云端导入」，选供应商，从同一份清单中筛选并勾选资源。Server 只按已保存的 SN 匹配，任一项缺失则拒绝整批导入。新节点归入当前分类，初始状态来自清单，管理方式为 `observed`。已有节点保留原分类和所有者。
+4. 云端有变化时，先在设置中刷新清单，再次导入以更新节点状态。其他授权已经导入、已有 Client 节点身份冲突或资源已受管时跳过。清单中的资源消失不会删除节点，移除观察节点只删除本地登记。
 
-`nodeService` 负责资源归属、SN、节点生命周期和选择性导入。`providerService` 负责授权解析、身份验证、凭据保护和驱动调用。新服务可在当前命名空间内解析授权并提交由服务端构造的命令。浏览器、Agent、Client 和工作负载均拿不到已保存的凭据。
+## 手动盘点
+
+`providerService` 把清单和时间直接写在该授权的 `v2_providers.inventory` JSON 列中。**清单没有有效期**，Server 重启、查看详情、筛选、导入均使用已保存的数据。只有点击「刷新资源」或显式调用 `discover` 才会请求云端清单。云端已删除的资源在刷新前仍可能被导入。`nodeService` 读取时计算 SN、是否已导入以及节点链接，导入后立即可见。
+
+- 未限制 `spec.regions` 时，全量盘点通过 AWS EC2 或阿里云 ECS 的 `DescribeRegions`、GCP 的 `compute.regions.list` 获取区域。缺少列举区域的权限时可以直接指定区域。显式配置的区域列表限制可用范围。
+- 每个区域和资源类型独立记录采集时间。查询成功就替换该范围，空结果会移除旧条目。局部失败沿用上次成功的条目和时间并标记失败。全部失败时保留原清单。单次盘点最多并发执行 4 个资源查询，整份清单上限 32 MiB。
+- 更换凭据、授权方式、区域范围或集群后清空旧清单。单独验证身份保留清单。刷新时校验授权版本，避免旧任务覆盖更新后的授权。浏览器、Agent、Client 和工作负载均拿不到已保存的凭据。
 
 ## Server 部署
 
@@ -29,7 +35,7 @@ openssl rand -base64 32
 | --- | --- | --- |
 | `access_key` | AWS、阿里云 | `accessKey`、`secretKey` |
 | `token` | AWS、阿里云临时身份 | 上述两项加 `token`，过期前手工轮换 |
-| `assume_role` | AWS IAM、阿里云 RAM | 基础密钥对加 `roleArn`，账号填写目标账号 |
+| `assume_role` | AWS IAM、阿里云 RAM | 基础密钥对加 `roleArn`，通过 STS 识别目标账号 |
 | `service_account` | Google Cloud | `serviceAccount` 为完整服务账号密钥 JSON 字符串 |
 | `ambient` | Server 预配置的 CLI 身份 | 省略 credentials。部署者必须用 `AGENTUSE_PROVIDER_AMBIENT` 明确授权，如 `default/aws/123456789012,dev/gcp/my-project` |
 
@@ -54,8 +60,9 @@ openssl rand -base64 32
 | `PUT /providers/{name}` | 携带上次读取的 `metadata.resourceVersion`。省略 credentials 保留同类型凭据，提供完整新凭据进行轮换。验证失败保留原授权 |
 | `POST /providers/{name}/verify` | 重新验证并记录 `Ready` 或 `Failed` 和时间 |
 | `DELETE /providers/{name}` | 可传 `preconditions.uid`，被节点引用时返回 409 |
-| `POST /providers/{name}/discover` | 提交区域和类型，返回 `items`，每项含 `id`、`name`、`sn`、`scope`、`phase`、`imported` |
-| `POST /providers/{name}/import` | 在发现条件上追加 `ids`，填 1 至 500 个候选 SN，可加 `category`。返回 `added`、`updated`、`skipped` |
+| `GET /providers/{name}/inventory` | 管理员读取已保存的 `items`、`fetchedAt` 和 `scopes`。首次盘点前时间为 0。每项含 `id`、`name`、`sn`、`region`、`type`、`phase` 和 `imported` |
+| `POST /providers/{name}/discover` | 提交 `{}` 刷新全部，或指定 `region`、`type`，返回所选范围的清单 |
+| `POST /providers/{name}/import` | `ids` 填 1 至 500 个候选 SN，可跨区域和类型，可加 `category`。返回 `added`、`updated`、`skipped` |
 
 以下示例使用已获部署者授权的 Server 身份。支持 `kubectl get providers -n default`。授权写入使用 POST 和 PUT，不支持 apply，避免凭据进入 last-applied 注解。
 
@@ -71,7 +78,7 @@ openssl rand -base64 32
 先向 `/providers/aws-inventory/discover` 提交 `{"region":"us-east-1","type":"machine"}`。再向 `/providers/aws-inventory/import` 提交以下请求，将占位值替换成返回的 `items[].sn`。
 
 ```json
-{"region":"us-east-1","type":"machine","ids":["<sn>"]}
+{"ids":["<sn>"]}
 ```
 
 ## 数据和升级

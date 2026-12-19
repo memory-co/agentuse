@@ -4,7 +4,7 @@
 
 操作服务在一个 namespace 内记录谁对什么资源执行了什么操作、是否完成、结果如何。每次动作一行。资源被删除后仍能按原 UID 查询。服务由 [Server](../../../server/internal/service/services.go) 组装，供业务服务在同一数据库事务中调用。
 
-[供应商服务](../providerService/readme.md) 的授权创建、修改、验证和删除以 `provider` 为资源类型，只记录名称、云平台和账号。选择性导入和刷新以 `node` 为资源类型，动作分别为 `import` 和 `sync`。请求中不记录凭据。
+[供应商服务](../providerService/readme.md) 的授权创建、修改、验证、清单刷新（`refresh`）和删除以 `provider` 为资源类型，只记录名称、云平台和账号。选择性导入和刷新以 `node` 为资源类型，动作分别为 `import` 和 `sync`。请求中不记录凭据。
 
 ## 发起者和对话
 

@@ -32,7 +32,7 @@ Server denies execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` 
 
 ### Cloud inventory
 
-Register an authorization in [Provider service](../providerService/readme.en.md). Choose Import from cloud in Nodes, then select the region, machine or container and individual results. Discovery only lists resources. Import rechecks the selection and creates observed nodes. Import again to refresh. Removing the local record never destroys the imported workload.
+Register a [provider](../providerService/readme.en.md) in Settings → Workspace → Providers and click Refresh resources. In Nodes → Import from cloud, select machines or containers from the saved snapshot. Import makes no cloud requests. Snapshots never expire. Refresh before reimporting to obtain current state. Removing an observed node leaves the cloud resource intact.
 
 ### Implementation scope
 
@@ -333,7 +333,7 @@ Use the [control plane](../cloudNativeControlPlane/readme.en.md) prefix `/apis/a
 
 | Action | Proposed API |
 | --- | --- |
-| Cloud discovery and import | `GET /providers` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
+| Cloud discovery and import | `GET /providers` · `GET /providers/{name}/inventory` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
 | Manage nodes | `GET/POST /nodes`, `GET/PUT/PATCH/DELETE /nodes/{name}`. Deleting an observed node only unlinks it |
 | Immediate children, components and connections | `GET /nodes?parentRef={name}`, `GET /nodes/{name}/components`, `GET/POST /nodes/{name}/connections` |
 | Descendants, exact depth or depth limit | `GET /nodes?ancestorRef={name}` with optional `depth=2` or `maxDepth=3` (mutually exclusive positive integers). Excludes self |

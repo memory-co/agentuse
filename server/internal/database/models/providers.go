@@ -10,6 +10,7 @@ type Provider struct {
 	Account     string `gorm:"size:128;not null"`
 	AuthType    string `gorm:"size:32;not null"`
 	Credentials []byte `json:"-"`
+	Inventory   *JSON  `json:"-"`
 	Spec        JSON   `gorm:"not null"`
 	Status      JSON   `gorm:"not null"`
 	CreatedBy   string `gorm:"size:128;not null"`

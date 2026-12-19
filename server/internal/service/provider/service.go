@@ -77,7 +77,8 @@ var optionKeys = map[string][]string{
 
 func validate(name string, sp Spec, c *Secret) error {
 	keys, ok := optionKeys[sp.Type]
-	if !ok || !label.MatchString(name) || !identifier.MatchString(sp.Account) || len(sp.Regions) == 0 || len(sp.Regions) > 64 {
+	autoAccount := sp.Account == "" && sp.Type != "gcp" && sp.AuthType != "ambient"
+	if !ok || !label.MatchString(name) || (!autoAccount && !identifier.MatchString(sp.Account)) || len(sp.Regions) > 64 {
 		return errors.New("invalid provider name, type, account or regions")
 	}
 	for i, r := range sp.Regions {
@@ -153,7 +154,7 @@ func lookup(db *gorm.DB, ns, name string) (models.Provider, error) {
 }
 func (s *Service) List(ctx context.Context) ([]Provider, error) {
 	var rows []models.Provider
-	if err := s.DB.Connection().WithContext(ctx).Omit("credentials").Where("namespace=?", workspace.ID(ctx)).Order("name").Find(&rows).Error; err != nil {
+	if err := s.DB.Connection().WithContext(ctx).Omit("credentials", "inventory").Where("namespace=?", workspace.ID(ctx)).Order("name").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]Provider, 0, len(rows))
@@ -167,7 +168,7 @@ func (s *Service) List(ctx context.Context) ([]Provider, error) {
 	return out, nil
 }
 func (s *Service) Get(ctx context.Context, name string) (Provider, error) {
-	p, err := lookup(s.DB.Connection().WithContext(ctx).Omit("credentials"), workspace.ID(ctx), name)
+	p, err := lookup(s.DB.Connection().WithContext(ctx).Omit("credentials", "inventory"), workspace.ID(ctx), name)
 	if err != nil {
 		return Provider{}, err
 	}
@@ -203,13 +204,17 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 	ns, now := workspace.ID(ctx), s.Now().Unix()
 	p := models.Provider{ID: identity.NewID("pvd-"), Namespace: ns, Name: name, CreatedBy: u.ID, CreatedAt: now}
 	action := "create"
+	resetInventory := input.Credentials != nil
 	if !create {
-		old, err := lookup(s.DB.Connection().WithContext(ctx), ns, name)
+		old, err := lookup(s.DB.Connection().WithContext(ctx).Omit("inventory"), ns, name)
 		if err != nil {
 			return Provider{}, err
 		}
 		if version != old.UpdatedAt {
 			return Provider{}, database.ErrResourceConflict
+		}
+		if input.Account == "" {
+			input.Account = old.Account
 		}
 		if input.Type != old.Type || input.Account != old.Account {
 			return Provider{}, errors.New("provider type and account are immutable")
@@ -233,25 +238,40 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 	if err := validate(name, input.Spec, input.Credentials); err != nil {
 		return Provider{}, err
 	}
+	config, _ := json.Marshal(input.Config)
+	p.Spec = models.JSON(config)
 	if input.Credentials != nil {
 		a, err := encryption()
 		if err != nil {
 			return Provider{}, err
 		}
+		// Discover the account before sealing. The immutable account is part of the AAD.
+		if p.Account == "" {
+			var result struct {
+				Account string `json:"account"`
+			}
+			if err := runDriver(ctx, p, initialRegion(input.Spec), map[string]string{"action": "verify"}, "", &result, input.Credentials); err != nil {
+				return Provider{}, err
+			}
+			if !identifier.MatchString(result.Account) {
+				return Provider{}, ErrVerification
+			}
+			p.Account = result.Account
+		}
 		raw, _ := json.Marshal(input.Credentials)
 		p.Credentials = a.Seal(nil, nil, raw, aad(p))
 	}
-	config, _ := json.Marshal(input.Config)
-	p.Spec = models.JSON(config)
-	if err := verify(ctx, p, input.Regions[0]); err != nil {
-		return Provider{}, err
+	if input.Account != "" {
+		if err := verify(ctx, p, initialRegion(input.Spec)); err != nil {
+			return Provider{}, err
+		}
 	}
 	p.UpdatedAt = max(s.Now().UnixMilli(), version+1)
 	st, _ := json.Marshal(Status{State: "Ready", VerifiedAt: s.Now().Unix()})
 	p.Status = models.JSON(st)
 	err := s.DB.Tx(ctx, func(tx *gorm.DB) error {
 		if create {
-			if _, err := lookup(tx, ns, name); err == nil {
+			if _, err := lookup(tx.Omit("inventory", "credentials"), ns, name); err == nil {
 				return database.ErrResourceConflict
 			} else if !errors.Is(err, database.ErrNotFound) {
 				return err
@@ -260,7 +280,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 				return err
 			}
 		} else {
-			old, err := lookup(tx, ns, name)
+			old, err := lookup(tx.Omit("inventory", "credentials"), ns, name)
 			if err != nil {
 				return err
 			}
@@ -272,6 +292,10 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 			if err != nil {
 				return err
 			}
+			updates := map[string]any{"credentials": p.Credentials, "auth_type": p.AuthType, "spec": p.Spec, "status": p.Status, "updated_at": p.UpdatedAt}
+			if resetInventory || old.AuthType != p.AuthType || !slices.Equal(prior.Spec.Regions, input.Regions) || prior.Spec.Options["cluster"] != input.Options["cluster"] {
+				updates["inventory"] = nil
+			}
 			if prior.Spec.Manage != input.Manage || !slices.Equal(prior.Spec.Regions, input.Regions) || !maps.Equal(prior.Spec.Options, input.Options) {
 				inUse, err := referenced(tx, p)
 				if err != nil {
@@ -281,8 +305,12 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 					return ErrInUse
 				}
 			}
-			if err := tx.Save(&p).Error; err != nil {
-				return err
+			result := tx.Model(&p).Where("updated_at=?", version).Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return database.ErrResourceConflict
 			}
 		}
 		return s.record(ctx, tx, u, p, action, false)
@@ -296,7 +324,7 @@ func (s *Service) Verify(ctx context.Context, u sdk.User, name string) (Provider
 	if !u.IsAdmin() {
 		return Provider{}, permission.ErrForbidden
 	}
-	p, err := lookup(s.DB.Connection().WithContext(ctx), workspace.ID(ctx), name)
+	p, err := lookup(s.DB.Connection().WithContext(ctx).Omit("inventory"), workspace.ID(ctx), name)
 	if err != nil {
 		return Provider{}, err
 	}
@@ -304,7 +332,7 @@ func (s *Service) Verify(ctx context.Context, u sdk.User, name string) (Provider
 	if err != nil {
 		return Provider{}, err
 	}
-	check := verify(ctx, p, v.Spec.Regions[0])
+	check := verify(ctx, p, initialRegion(v.Spec))
 	state := "Ready"
 	if check != nil {
 		state = "Failed"
@@ -336,7 +364,7 @@ func (s *Service) Delete(ctx context.Context, u sdk.User, name, id string) error
 		return permission.ErrForbidden
 	}
 	return s.DB.Tx(ctx, func(tx *gorm.DB) error {
-		p, err := lookup(tx, workspace.ID(ctx), name)
+		p, err := lookup(tx.Omit("inventory", "credentials"), workspace.ID(ctx), name)
 		if err != nil {
 			return err
 		}

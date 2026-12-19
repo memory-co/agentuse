@@ -4,7 +4,7 @@
 
 Each action has one persistent row identifying its caller, resource and outcome within a namespace. The [Server](../../../server/internal/service/services.go) wires this internal service into domain transactions. Resource deletion preserves history by original UID.
 
-[Provider service](../providerService/readme.en.md) uses the `provider` resource type for creation, updates, verification and deletion. Audit requests contain the grant name, cloud and account only. Selected imports and refreshes use `node` with the actions `import` and `sync`.
+[Provider service](../providerService/readme.en.md) uses the `provider` resource type for creation, updates, verification, inventory refresh (`refresh`) and deletion. Audit requests contain the grant name, cloud and account only. Selected imports and refreshes use `node` with the actions `import` and `sync`.
 
 ## Attribution
 

@@ -50,6 +50,7 @@ var Resources = []Resource{
 // Discovery advertises a subresource separately from the parent resource.
 // Nested operations accepting another identifier remain documented in the application API.
 var subresources = []struct{ path, kind, verbs string }{
+	{"providers/inventory", "ProviderInventory", "get"},
 	{"providers/verify", "Provider", "create"},
 	{"providers/discover", "ProviderInventory", "create"},
 	{"providers/import", "ProviderImport", "create"},

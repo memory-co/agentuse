@@ -32,7 +32,7 @@ Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体�
 
 ### 云资源导入
 
-先在[供应商服务](../providerService/readme.md)登记授权。打开「节点 → 从云端导入」，选择供应商、区域和主机或容器，点击「发现资源」。勾选后再导入，Server 重新核对清单，只将选中项记为观察节点。再次导入可以刷新状态。移除观察节点不会删除云资源。
+管理员在「设置 → 空间 → 供应商」登记[授权](../providerService/readme.md)，选中供应商并点击「刷新资源」。在「节点 → 从云端导入」勾选清单中的主机或容器。导入直接使用该授权持久保存的清单，不会再次访问云端。清单没有过期时间，若需最新状态，请先手动刷新再导入。移除观察节点不会删除云资源。
 
 ### 当前实现与规划的边界
 
@@ -342,7 +342,7 @@ Cloud Run 的一个节点代表一项逻辑服务，平台可能更换底层容�
 
 | 操作 | 方法与路径 |
 | --- | --- |
-| 云资源发现和导入 | `GET /providers` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
+| 云资源发现和导入 | `GET /providers` · `GET /providers/{name}/inventory` · `POST /providers/{name}/discover` · `POST /providers/{name}/import` |
 | 节点管理 | `GET/POST /nodes`、`GET/PUT/PATCH/DELETE /nodes/{name}`。删除观察节点仅解除关联 |
 | 直接子节点、组件与连接 | `GET /nodes?parentRef={name}`、`GET /nodes/{name}/components`、`GET/POST /nodes/{name}/connections` |
 | 全部后代、指定层、深度上限 | `GET /nodes?ancestorRef={name}`，可选 `depth=2` 或 `maxDepth=3`（互斥，正整数）。不包含起点 |

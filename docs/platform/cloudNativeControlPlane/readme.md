@@ -1,6 +1,6 @@
 # 云原生操作平面
 
-> [供应商服务](../providerService/readme.md) 使用命名空间资源 `providers`，支持 GET、POST、PUT、DELETE 和 `verify`、`discover`、`import` 三个子资源。凭据只写，禁用 apply。
+> [供应商服务](../providerService/readme.md) 使用命名空间资源 `providers`，支持 GET、POST、PUT、DELETE 和 `verify`、`inventory`、`discover`、`import` 四个子资源。凭据只写，禁用 apply。
 
 > [Node](../nodeService/readme.md) 已接入命名空间资源 API。使用 `kubectl get nodes.agentuse.net -n default` 与 Kubernetes 核心 Node 区分。`spec.parentRef` 表示运行宿主，允许级联删除时通过只读 `metadata.ownerReferences` 展示直接所有者及 UID。[Ingress](../ingressService/readme.md) 仍是独立设计。
 

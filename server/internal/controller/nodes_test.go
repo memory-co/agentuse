@@ -229,6 +229,9 @@ esac
 				t.Fatal(code)
 			}
 			path = root + "providers/another"
+			if code := f.e.code(admin, "POST", path+"/discover", in); code != 200 {
+				t.Fatal(code)
+			}
 		}
 		var reply kube.Map
 		if code := f.e.req(admin, "POST", path+"/import", in, &reply).StatusCode; code != 200 || reply[key] != float64(1) {

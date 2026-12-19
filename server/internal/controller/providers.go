@@ -39,6 +39,8 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request, name, action 
 	var err error
 	code := 200
 	switch {
+	case r.Method == "GET" && name != "" && action == "inventory":
+		result, err = s.service.NodeService.Inventory(ctx, u, name, node.Selection{})
 	case r.Method == "POST" && name != "" && (action == "discover" || action == "import"):
 		var in node.Selection
 		if readMessageJSON(r, &in) != nil {
@@ -48,9 +50,10 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request, name, action 
 		if action == "import" {
 			result, err = s.service.NodeService.Import(ctx, u, name, in)
 		} else {
-			var rows []node.Candidate
-			rows, err = s.service.NodeService.Discover(ctx, u, name, in)
-			result = kube.Map{"items": rows}
+			err = svc.Refresh(ctx, u, name, in.Region, in.Type)
+			if err == nil {
+				result, err = s.service.NodeService.Inventory(ctx, u, name, in)
+			}
 		}
 	case r.Method == "POST" && name != "" && action == "verify":
 		var v provider.Provider

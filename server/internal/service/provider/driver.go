@@ -41,9 +41,20 @@ func openSecret(p models.Provider) (*Secret, error) {
 	return &c, nil
 }
 
-// Resolve binds a reference to the namespace and a particular authorized region.
+// initialRegion selects an endpoint for identity operations only.
+func initialRegion(sp Spec) string {
+	if len(sp.Regions) > 0 {
+		return sp.Regions[0]
+	}
+	return map[string]string{"aliyun": "cn-hangzhou", "aws": "us-east-1", "gcp": "us-central1"}[sp.Type]
+}
+func permitsRegion(sp Spec, region string) bool {
+	return label.MatchString(region) && (len(sp.Regions) == 0 || slices.Contains(sp.Regions, region))
+}
+
+// Resolve looks up a grant in the target namespace and checks placement.
 func Resolve(tx *gorm.DB, ns, name, region string, manage bool) (Provider, error) {
-	p, err := lookup(tx.Omit("credentials"), ns, name)
+	p, err := lookup(tx.Omit("credentials", "inventory"), ns, name)
 	if err != nil {
 		return Provider{}, err
 	}
@@ -51,7 +62,7 @@ func Resolve(tx *gorm.DB, ns, name, region string, manage bool) (Provider, error
 	if err != nil {
 		return Provider{}, err
 	}
-	if !slices.Contains(v.Spec.Regions, region) || manage && !v.Spec.Manage {
+	if !permitsRegion(v.Spec, region) || manage && !v.Spec.Manage {
 		return Provider{}, permission.ErrForbidden
 	}
 	return v, nil
@@ -77,7 +88,7 @@ func (s *Service) Call(ctx context.Context, v Provider, region string, manage bo
 	if workspace.ID(ctx) != v.Namespace {
 		return permission.ErrForbidden
 	}
-	p, err := lookup(s.DB.Connection().WithContext(ctx), v.Namespace, v.Name)
+	p, err := lookup(s.DB.Connection().WithContext(ctx).Omit("inventory"), v.Namespace, v.Name)
 	if err != nil {
 		return err
 	}
@@ -88,20 +99,24 @@ func (s *Service) Call(ctx context.Context, v Provider, region string, manage bo
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(current.Spec.Regions, region) || manage && !current.Spec.Manage {
+	if !permitsRegion(current.Spec, region) || manage && !current.Spec.Manage {
 		return permission.ErrForbidden
 	}
 	return invoke(ctx, p, region, cmd, previous, out)
 }
 
 func invoke(ctx context.Context, p models.Provider, region string, cmd any, previous string, out any) error {
-	path := os.Getenv("AGENTUSE_NODE_CLOUD_DRIVER")
-	if !filepath.IsAbs(path) {
-		return errors.New("configure AGENTUSE_NODE_CLOUD_DRIVER with an absolute path")
-	}
 	c, err := openSecret(p)
 	if err != nil {
 		return err
+	}
+	return runDriver(ctx, p, region, cmd, previous, out, c)
+}
+
+func runDriver(ctx context.Context, p models.Provider, region string, cmd any, previous string, out any, c *Secret) error {
+	path := os.Getenv("AGENTUSE_NODE_CLOUD_DRIVER")
+	if !filepath.IsAbs(path) {
+		return errors.New("configure AGENTUSE_NODE_CLOUD_DRIVER with an absolute path")
 	}
 	var cfg Config
 	if json.Unmarshal([]byte(p.Spec), &cfg) != nil {

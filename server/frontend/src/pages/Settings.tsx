@@ -117,7 +117,6 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
     : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />
     : active.id === 'navigation' ? <NavigationSettings />
-    : active.id === 'providers' ? <Providers />
     : active.id === 'general' ? <WorkspaceGeneral workspace={workspace} />
     : active.id === 'routes' ? <RouteSettings workspace={workspace} canEdit={me.role === 'admin'} />
     : <div className="grid gap-3">
@@ -134,13 +133,13 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
       <div className="p-2.5 sm:pt-4"><SettingsLinks groups={groups} active={active.id} onSelect={onSelect} /></div>
     </>}</WorkspaceSidebar>
     <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <LoadingScope>
+      {active.id === 'providers' ? <Providers selected={designTopic} /> : <LoadingScope>
         <SettingsHeader title={isMembers ? t('workspace.members') : active.label} icon={active.icon}
           action={isMembers ? <AddMember /> : active.id === 'harnesses' ? <HelpLink section="harnesses" iconOnly /> : undefined} />
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="mx-auto max-w-5xl p-4 sm:px-8 sm:py-7">{content}</div>
         </div>
-      </LoadingScope>
+      </LoadingScope>}
     </section>
   </div>;
 }

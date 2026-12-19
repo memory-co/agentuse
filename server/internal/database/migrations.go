@@ -43,6 +43,13 @@ func migrations() []*gormigrate.Migration {
 			}
 			return nil
 		}},
+		{ID: "0004_provider_inventory", Migrate: func(tx *gorm.DB) error {
+			m := tx.Migrator()
+			if !m.HasColumn(&models.Provider{}, "Inventory") {
+				return m.AddColumn(&models.Provider{}, "Inventory")
+			}
+			return nil
+		}},
 	}
 }
 

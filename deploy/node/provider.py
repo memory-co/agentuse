@@ -14,9 +14,9 @@ def call(*args):
     return json.loads(result.stdout or b"{}")
 
 
-def candidate(identity, scope, state, name=""):
+def candidate(identity, scope, state, name="", **details):
     phase = {"running": "Running", "stopped": "Stopped", "terminated": "Stopped"}
-    return dict(id=str(identity), scope=scope, name=name or str(identity), phase=phase.get(state.lower(), "Unknown"))
+    return dict(id=str(identity), scope=scope, name=name or str(identity), phase=phase.get(state.lower(), "Unknown"), **details)
 
 
 def wait(check):
@@ -80,7 +80,7 @@ class Driver:
     def execute(self):
         self.configure()
         provider = {"aws": self.aws, "aliyun": self.aliyun, "gcp": self.gcp}[self.profile["provider"]]
-        if self.action in ("list", "verify"):
+        if self.action in ("list", "verify", "regions"):
             return provider()
         if self.action not in ("stop", "delete", "start", "renew"):
             raise ValueError("unsupported cloud action")
@@ -109,10 +109,13 @@ class Driver:
             os.environ.update(AWS_ACCESS_KEY_ID=creds["AccessKeyId"],
                               AWS_SECRET_ACCESS_KEY=creds["SecretAccessKey"],
                               AWS_SESSION_TOKEN=creds["SessionToken"])
-        if aws("sts", "get-caller-identity")["Account"] != self.account:
-            raise ValueError("account mismatch")
+        account = aws("sts", "get-caller-identity")["Account"]
         if self.action == "verify":
-            return {"account": self.account}
+            return {"account": account}
+        if not self.account or account != self.account:
+            raise ValueError("account mismatch")
+        if self.action == "regions":
+            return [r["RegionName"] for r in aws("ec2", "describe-regions")["Regions"]]
         if self.action == "list":
             if self.cmd["spec"]["type"] == "container":
                 result = []
@@ -123,11 +126,14 @@ class Driver:
                     for start in range(0, len(tasks), 100):
                         batch = aws("ecs", "describe-tasks", "--cluster", cluster,
                                     "--tasks", *tasks[start:start + 100])
-                        result.extend(candidate(t["taskArn"], self.region, t["lastStatus"], t.get("group"))
+                        result.extend(candidate(t["taskArn"], self.region, t["lastStatus"], t.get("group"),
+                                                zone=t.get("availabilityZone"), model=t.get("launchType"))
                                       for t in batch["tasks"])
                 return result
             return [candidate(vm["InstanceId"], self.region, vm["State"]["Name"],
-                              next((t["Value"] for t in vm.get("Tags", []) if t["Key"] == "Name"), ""))
+                              next((t["Value"] for t in vm.get("Tags", []) if t["Key"] == "Name"), ""),
+                              zone=vm.get("Placement", {}).get("AvailabilityZone"), model=vm.get("InstanceType"),
+                              privateIP=vm.get("PrivateIpAddress"), publicIP=vm.get("PublicIpAddress"))
                     for r in aws("ec2", "describe-instances")["Reservations"]
                     for vm in r["Instances"] if vm["State"]["Name"] != "terminated"]
         opt = self.options
@@ -175,10 +181,14 @@ class Driver:
             return call("aliyun", service, action,
                         "--RegionId", self.region, *args)
 
-        if call("aliyun", "sts", "GetCallerIdentity", "--region", self.region)["AccountId"] != self.account:
-            raise ValueError("account mismatch")
+        account = str(call("aliyun", "sts", "GetCallerIdentity", "--region", self.region)["AccountId"])
         if self.action == "verify":
-            return {"account": self.account}
+            return {"account": account}
+        if not self.account or account != self.account:
+            raise ValueError("account mismatch")
+        if self.action == "regions":
+            regions = call("aliyun", "ecs", "DescribeRegions", "--region", self.region)
+            return [r["RegionId"] for r in regions["Regions"]["Region"]]
         if self.action == "list":
             result = []
             if self.cmd["spec"]["type"] == "container":
@@ -186,14 +196,20 @@ class Driver:
                 while True:
                     rows = api("eci", "DescribeContainerGroups", *args)
                     result.extend(candidate(g["ContainerGroupId"], self.region, g["Status"],
-                                            g["ContainerGroupName"]) for g in rows["ContainerGroups"])
+                                            g["ContainerGroupName"], zone=g.get("ZoneId"),
+                                            privateIP=g.get("IntranetIp"), publicIP=g.get("InternetIp"))
+                                  for g in rows["ContainerGroups"])
                     if not rows.get("NextToken"):
                         return result
                     args = ["--NextToken", rows["NextToken"]]
             page = 1
             while True:
                 rows = api("ecs", "DescribeInstances", "--PageNumber", str(page), "--PageSize", "100")
-                result.extend(candidate(vm["InstanceId"], self.region, vm["Status"], vm.get("InstanceName"))
+                result.extend(candidate(vm["InstanceId"], self.region, vm["Status"], vm.get("InstanceName"),
+                                      model=vm.get("InstanceType"), zone=vm.get("ZoneId"),
+                                      privateIP=(vm.get("VpcAttributes", {}).get("PrivateIpAddress", {}).get("IpAddress") or [None])[0],
+                                      publicIP=vm.get("EipAddress", {}).get("IpAddress") or
+                                      (vm.get("PublicIpAddress", {}).get("IpAddress") or [None])[0])
                               for vm in rows["Instances"]["Instance"])
                 if page * 100 >= rows["TotalCount"]:
                     return result
@@ -239,6 +255,8 @@ class Driver:
             raise ValueError("project mismatch")
         if self.action == "verify":
             return {"account": self.account}
+        if self.action == "regions":
+            return [r["name"] for r in google("compute", "regions", "list") if r.get("status") == "UP"]
         if self.action == "list":
             if self.cmd["spec"]["type"] == "container":
                 result = []
@@ -249,7 +267,11 @@ class Driver:
                                             "running" if ready else "unknown"))
                 return result
             rows = google("compute", "instances", "list", "--filter=zone:" + self.region + "-*")
-            return [candidate(vm["id"], vm["zone"].split("/")[-1], vm["status"], vm.get("name")) for vm in rows
+            return [candidate(vm["id"], vm["zone"].split("/")[-1], vm["status"], vm.get("name"),
+                              model=vm.get("machineType", "").split("/")[-1], zone=vm["zone"].split("/")[-1],
+                              privateIP=(vm.get("networkInterfaces") or [{}])[0].get("networkIP"),
+                              publicIP=next((a.get("natIP") for nic in vm.get("networkInterfaces", [])
+                                             for a in nic.get("accessConfigs", []) if a.get("natIP")), None)) for vm in rows
                     if vm["zone"].split("/")[-1].startswith(self.region + "-")]
         region = "--region=" + self.region
         rows = google("run", "services", "list", region)

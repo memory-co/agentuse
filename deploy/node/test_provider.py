@@ -19,6 +19,21 @@ def request(provider, action="list"):
 
 class Providers(unittest.TestCase):
     @patch("provider.call")
+    def test_account_and_region_discovery(self, call):
+        for platform, identity, regions in [
+            ("aws", {"Account": "acct"}, {"Regions": [{"RegionName": "example-1"}]}),
+            ("aliyun", {"AccountId": "acct"}, {"Regions": {"Region": [{"RegionId": "example-1"}]}}),
+            ("gcp", {"projectId": "acct"}, [{"name": "example-1", "status": "UP"}]),
+        ]:
+            if platform != "gcp":
+                req = request(platform, "verify")
+                req["profile"]["account"] = ""
+                call.side_effect = [identity]
+                self.assertEqual(Driver(req).execute(), {"account": "acct"})
+            call.side_effect = [identity, regions]
+            self.assertEqual(Driver(request(platform, "regions")).execute(), ["example-1"])
+
+    @patch("provider.call")
     def test_inventory(self, call):
         call.side_effect = [{"Account": "acct"}, {"Reservations": [{"Instances": [
             {"InstanceId": "vm", "State": {"Name": "running"}}]}]}]

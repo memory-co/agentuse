@@ -1,6 +1,6 @@
 # Cloud-native control plane
 
-> [Provider](../providerService/readme.en.md) is namespace-scoped. Use GET, POST, PUT and DELETE plus the `verify`, `discover` and `import` subresources. Credentials are write-only. Apply is disabled for this resource.
+> [Provider](../providerService/readme.en.md) is namespace-scoped. Use GET, POST, PUT and DELETE plus the `verify`, `inventory`, `discover` and `import` subresources. Credentials are write-only. Apply is disabled for this resource.
 
 > [Node](../nodeService/readme.en.md) is a namespaced resource. Use `kubectl get nodes.agentuse.net -n default` to distinguish it from Kubernetes core Nodes. Placement uses `spec.parentRef`. Cascade ownership is projected as a read-only, UID-pinned `metadata.ownerReferences` entry. [Ingress](../ingressService/readme.en.md) remains a separate design.
 

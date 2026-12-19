@@ -76,6 +76,31 @@ func TestConcurrentOpenMigratesOnceAndReopenPreservesData(t *testing.T) {
 	}
 }
 
+func TestProviderInventoryMigration(t *testing.T) {
+	db, err := OpenConfig(backendConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	row := models.Provider{ID: "test", Name: "test", Namespace: "default", Type: "aws", Account: "12345", AuthType: "ambient", Spec: "{}", Status: "{}"}
+	if err := db.db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Migrator().DropColumn(&models.Provider{}, "Inventory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.Exec("DELETE FROM v2_schema_migrations WHERE id=?", "0004_provider_inventory").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(db.db); err != nil {
+		t.Fatal(err)
+	}
+	var got models.Provider
+	if err := db.db.Select("account", "inventory").Where("id=?", row.ID).Take(&got).Error; err != nil || got.Inventory != nil || got.Account != row.Account {
+		t.Fatal(err, got)
+	}
+}
+
 func TestNodeRoutesPreserveCategoriesAndViews(t *testing.T) {
 	config := backendConfig(t)
 	db, err := OpenConfig(config)
