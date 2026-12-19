@@ -139,7 +139,7 @@ Client 通过安全 WS 提交 Ed25519 公钥和当前连接的签名。Server �
 - 历史事件含 `actor_type`（`human`、`ai`、`system`）、`action`、`user_id`、`agent_id`、`run_id`、`actor_device_id` 与 `actor_conversation_id`。`device_id`、`port_id`、`conversation_id` 和 `parent_conversation_id` 标识被操作的端口和所属会话。详见[端口生命周期](../platform/agentuse-proxy/readme.md)。
 - 端口与设备独立授权。仅查看能读取活动端口信息，可使用能打开预览，可编辑可启停、改名和续期。
 - `available` 表示 Server 已提供预览服务，`enabled` 表示用户设置，`online` 表示独立代理已登记对应端口。本机应用的可用性以实际请求为准。
-- 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 默认为主站的 `/proxy/<port_id>/`，配置独立预览域名后为 `https://<port_id>.<preview_domain>/`，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `device_ports`。
+- 登录用户从主站向 `POST /apis/agentuse.net/v1/namespaces/{namespace}/devices/proxy/previews/{port_id}/open` 提交表单即可打开预览。`url` 默认为主站的 `/proxy/<port_id>/`，配置独立预览域名后为 `https://<port_id>.<preview_domain>/`，首次访问需要通过主站签发票据。临时票据和浏览器会话不会写入 `v2_ingresses` 或 `v2_operations`。
 
 [预览模式、进程管理和访问控制](../platform/agentuse-proxy/readme.md)
 

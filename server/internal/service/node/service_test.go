@@ -61,10 +61,11 @@ func TestManagedNode(t *testing.T) {
 	check(err)
 	check(db.Connection().Model(&root).Updates(map[string]any{"client_id": "device", "client_public_key_hash": "key", "client_status": "online", "schedulable": true}).Error)
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", DeletionPolicy: "cascade", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}
+	sp.Apps[0].Ports = []rt.Port{{Name: "web", Port: 8080}}
 	if s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "task"}, "") == nil {
 		t.Fatal("missing device opt-in")
 	}
-	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "device", Capability: "node-docker"}).Error)
+	check(db.Connection().Model(&root).Update("capabilities", models.JSON(`["node-docker"]`)).Error)
 	check(s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "task"}, ""))
 	task, err := s.Get(ctx, u, "task")
 	check(err)
@@ -88,6 +89,10 @@ func TestManagedNode(t *testing.T) {
 	check(err)
 	statuses, err := s.Statuses(ctx, u, []models.Node{task})
 	check(err)
+	ports := statuses[task.ID]["ports"].([]models.NodePort)
+	if len(ports) != 1 || ports[0].Name != "web" || ports[0].Protocol != "TCP" || !ports[0].Ready || ports[0].ContainerName != "app" {
+		t.Fatal("declared ports", ports)
+	}
 	if task.Status.RuntimeRevision != 2 || r.calls[len(r.calls)-1].Revision != 2 || statuses[task.ID]["runtimeRevision"] != int64(2) {
 		t.Fatal("revision mismatch", task.Status, r.calls, statuses)
 	}
@@ -131,6 +136,10 @@ func TestManagedNode(t *testing.T) {
 	if count != 0 {
 		t.Fatal("orphan paths")
 	}
+	check(db.Connection().Model(&models.NodePort{}).Count(&count).Error)
+	if count != 0 {
+		t.Fatal("orphan ports")
+	}
 }
 
 type runTicket struct{ access.Principal }
@@ -161,7 +170,7 @@ func TestNodeAgentAttribution(t *testing.T) {
 	parent, manager := "root", "manager"
 	check(db.Connection().Create(&models.Conversation{ID: "child", Namespace: "default", UserID: u.ID, Mode: "single", ParentConversationID: &parent, ParentAgentID: &manager}).Error)
 	check(db.Connection().Model(&host).Updates(map[string]any{"client_id": "other", "client_public_key_hash": "key", "client_status": "online", "schedulable": true}).Error)
-	check(db.Connection().Create(&models.DeviceCapability{DeviceID: "other", Capability: "node-docker"}).Error)
+	check(db.Connection().Model(&host).Update("capabilities", models.JSON(`["node-docker"]`)).Error)
 	ctx = access.WithCredential(ctx, "ticket")
 	sp := rt.Spec{Type: "container", Provider: "docker", Management: "managed", ParentRef: "worker", Apps: []rt.Container{{Name: "app", Image: "alpine"}}}
 	save := func() error { return s.Save(ctx, u, "", sp, &database.ResourceWrite{Name: "new"}, "key") }

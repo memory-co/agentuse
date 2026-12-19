@@ -22,7 +22,7 @@ func (h *Hub) NotifyPorts(deviceID string) {
 }
 
 func (h *Hub) sendPorts(ctx context.Context, c *deviceConn) error {
-	ports, err := h.service.ClientService.EnabledPorts(ctx, c.d.ID)
+	ports, err := h.service.IngressService.EnabledPorts(ctx, c.d.ID)
 	if err != nil {
 		h.log.Printf("device ports for %s: %v", c.d.ID, err)
 		// Fail closed without taking down the control connection.

@@ -1,4 +1,4 @@
-package client
+package ingress
 
 import (
 	"context"
@@ -23,10 +23,10 @@ import (
 )
 
 func portQuery(ctx context.Context, db *gorm.DB, deviceID string) *gorm.DB {
-	return db.WithContext(ctx).Model(&models.DevicePort{}).Where("namespace = ? AND device_id = ?", workspace.ID(ctx), deviceID)
+	return db.WithContext(ctx).Model(&models.PortPreview{}).Where("namespace = ? AND device_id = ?", workspace.ID(ctx), deviceID)
 }
 
-func portView(row models.DevicePort, now int64) agentuse.DevicePort {
+func portView(row models.PortPreview, now int64) agentuse.DevicePort {
 	if row.ExpiresAt > 0 && row.ExpiresAt <= now {
 		row.Enabled = false
 	}
@@ -44,7 +44,7 @@ func activePorts(q *gorm.DB, now int64) *gorm.DB {
 }
 
 func listPorts(q *gorm.DB, now int64) ([]agentuse.DevicePort, error) {
-	var rows []models.DevicePort
+	var rows []models.PortPreview
 	if err := q.Order("port").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -84,10 +84,10 @@ func (s *Service) NamespacePorts(ctx context.Context, u agentuse.User) ([]agentu
 func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID string) ([]agentuse.DevicePort, error) {
 	now := s.Now().Unix()
 	var rows []struct {
-		models.DevicePort
+		models.PortPreview
 		Owner string
 	}
-	q := s.DB.WithContext(ctx).Table("v2_device_ports dp").Select("dp.*, d.user_id AS owner").
+	q := s.DB.WithContext(ctx).Table("v2_port_previews dp").Select("dp.*, d.user_id AS owner").
 		Joins("JOIN v2_client_inventory d ON d.namespace=dp.namespace AND d.id=dp.device_id").
 		Where("dp.namespace=?", workspace.ID(ctx)).
 		Where(clause.Or(
@@ -111,7 +111,7 @@ func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID st
 	}
 	ports := make([]agentuse.DevicePort, 0, len(rows))
 	for _, row := range rows {
-		p := portView(row.DevicePort, now)
+		p := portView(row.PortPreview, now)
 		p.AccessInfo = permission.Info(grants[row.ID], u.ID, row.Owner)
 		if p.AccessRole == "" {
 			continue
@@ -134,7 +134,7 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 		return out, err
 	}
 	defer tx.Rollback()
-	actor := models.DevicePortEvent{ActorType: "human", UserID: u.ID}
+	actor := portActor{ActorType: "human", UserID: u.ID}
 	var source models.Conversation
 	now := s.Now().Unix()
 	if conversation != "" {
@@ -143,7 +143,7 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 			return out, err
 		}
 		if req == nil {
-			var target models.DevicePort
+			var target models.PortPreview
 			if err := activePorts(runPorts(tx, actor, source), now).Where("id=?", id).Take(&target).Error; err != nil {
 				return out, database.RecordError(err)
 			}
@@ -153,15 +153,18 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 		}
 	}
 	var record models.Client
-	if err := deviceQuery(ctx, tx).Where("id=?", deviceID).Take(&record).Error; err != nil {
+	if err := tx.Where("namespace=? AND id=?", workspace.ID(ctx), deviceID).Take(&record).Error; err != nil {
 		return out, database.RecordError(err)
+	}
+	if record.NodeID == nil || !record.TargetLocked {
+		return out, database.ErrNotFound
 	}
 	device := agentuse.Device{ID: record.ID, WorkspaceID: record.Namespace, UserID: record.UserID}
 	owner := device.UserID == u.ID
 	if !owner && (id == "" || req == nil || conversation != "" || req.Access != nil) {
 		return out, database.ErrNotFound
 	}
-	row := models.DevicePort{TTLMinutes: 60, Namespace: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true}
+	row := models.PortPreview{NodeID: *record.NodeID, TTLMinutes: 60, Namespace: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true}
 	q := portQuery(ctx, tx, deviceID)
 	if id != "" {
 		if err := q.Where("id=?", id).Take(&row).Error; err != nil {
@@ -175,6 +178,9 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return out, err
 		}
+	}
+	if row.NodeID != *record.NodeID {
+		return out, database.ErrNotFound
 	}
 	var previous []agentuse.AccessGrant
 	if row.ID != "" {
@@ -190,7 +196,7 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 	}
 	var action string
 	if row.Enabled && row.ExpiresAt > 0 && row.ExpiresAt <= now {
-		if err := writePortEvent(tx, row, "expire", models.DevicePortEvent{ActorType: "system"}, now); err != nil {
+		if err := s.writePortEvent(ctx, tx, row, "expire", portActor{ActorType: "system"}); err != nil {
 			return out, err
 		}
 		row.Enabled = false
@@ -205,13 +211,13 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 			action = "close"
 		}
 		row.Enabled = false
-		err = tx.Delete(&row).Error
+		err = s.remove(tx, row)
 	} else {
 		action, err = configurePort(ctx, tx, &row, *req, source, actor.AgentID, now)
 		if err != nil {
 			return out, err
 		}
-		err = tx.Save(&row).Error
+		err = s.save(tx, &row, device.UserID, actor.RunID)
 	}
 	if err != nil {
 		return out, err
@@ -228,7 +234,7 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 	if err != nil {
 		return out, err
 	}
-	if err = writePortEvent(tx, row, action, actor, now); err != nil {
+	if err = s.writePortEvent(ctx, tx, row, action, actor); err != nil {
 		return out, err
 	}
 	if err = tx.Commit().Error; err != nil {
@@ -241,7 +247,7 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 	return out, nil
 }
 
-func configurePort(ctx context.Context, tx *gorm.DB, row *models.DevicePort, req agentuse.DevicePortRequest, source models.Conversation, agentID string, now int64) (string, error) {
+func configurePort(ctx context.Context, tx *gorm.DB, row *models.PortPreview, req agentuse.DevicePortRequest, source models.Conversation, agentID string, now int64) (string, error) {
 	id := row.ID
 	action := "update"
 	if req.Port < 1 || req.Port > 65535 {
@@ -264,7 +270,7 @@ func configurePort(ctx context.Context, tx *gorm.DB, row *models.DevicePort, req
 	}
 	if source.ID != "" {
 		row.ConversationID, row.AgentID = source.ID, agentID
-		if source.ParentConversationID != nil {
+		if source.ParentConversationID != nil && source.ParentAgentID != nil {
 			row.ParentConversationID = *source.ParentConversationID
 			row.ParentAgentID = *source.ParentAgentID
 		}

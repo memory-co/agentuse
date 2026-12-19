@@ -1,6 +1,6 @@
 # agentuse-proxy · Device port proxy
 
-> The [node service](../nodeService/readme.en.md) proposal defines application ports. The [ingress service](../ingressService/readme.en.md) proposal manages the routes users select. This document describes current device ports.
+> The [node service](../nodeService/readme.en.md) owns ports. The [ingress service](../ingressService/readme.en.md) controls preview availability and expiry.
 
 [简体中文](readme.md)
 
@@ -27,7 +27,7 @@ The tunnel requires inner TLS 1.3. Signatures bind to the proxy protocol, connec
 
 ### Device page
 
-The device owner adds a local HTTP port under **Devices → device details → Ports**. Server persists the configuration in `device_ports`. Ports start with owner access. [Resource permissions](../permissionService/readme.en.md) let viewers see port details, users access the application including writes, and editors toggle, rename or renew the same target. Resetting a device key or deleting the device removes its port configuration.
+The device owner adds a local HTTP port in node details. Server stores the target in `v2_node_ports` and the preview in `v2_ingresses`. Ports start with owner access. [Resource permissions](../permissionService/readme.en.md) let viewers see port details, users access the application including writes, and editors toggle, rename or renew the same target. Resetting a device key or deleting the device removes its port configuration.
 
 The execution connection carries the [enabled port list](../../../designs/v3/protocol.md) after each reconnect and each change. Client manages one separate `agentuse-proxy` process per registered device. It starts on the first enabled port, reloads an atomically written configuration, and stops when no ports remain enabled or the execution connection closes. Client retries an unexpected exit with exponential backoff from 1 to 30 seconds. If Client dies, Proxy detects EOF on its input pipe and exits. To disable managed ports locally, set `disable_device_ports: [work]` in `~/.agentuse/setting.yaml` and restart Client. This affects only `work`. For manual use, `agentuse-proxy --profile work --forward web=3000` reads the address and credentials from the [same profile](../clientService/readme.en.md).
 
@@ -39,7 +39,7 @@ Managed ports default to **60 minutes**. Device owners can set a lifetime in min
 
 An active Run can use `context port open 7788 --name demo --ttl 60` on its own execution device when the conversation owner owns that device. The port is private for 1 to 1440 minutes. Only the same agent in the same conversation can renew it. Editing it in the device page transfers control to the owner. The preview can outlive the Run. Use `device_path` to direct the user to the device page for authorized launch.
 
-Suppose child C opens a port on device B. Its creating coordinator in parent P can run `context port list` on device A and `context port close "$PORT_ID"` to close that port on B. The [port service](../../../server/internal/service/client/port_events.go) derives identity from the authenticated user or accepted Run. It writes `device_port_events` in the same transaction as the change. The close event identifies P, A and the acting Run separately from the target C, P and B. The port ID connects the events even after deletion. Actor types are `human`, `ai` and `system`. A `preview` event records issuing a launch page separately from opening the mapping. Owners can view the latest 100 events. No tickets, cookies or traffic content enter this log.
+Suppose child C opens a port on device B. Its creating coordinator in parent P can run `context port list` on device A and `context port close "$PORT_ID"` to close that port on B. The [port service](../../../server/internal/service/ingress/port_events.go) derives identity from the authenticated user or accepted Run. It writes `v2_operations` in the same transaction as the change. The close event identifies P, A and the acting Run separately from the target C, P and B. The port ID connects the events even after deletion. The history API maps `user`, `agent` and `system` to `human`, `ai` and `system`. A `preview` event records issuing a launch page separately from opening the mapping. Owners can view the latest 100 events. No tickets, cookies or traffic content enter this log.
 
 ## 2. Ports and preview access
 

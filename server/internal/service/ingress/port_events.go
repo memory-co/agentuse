@@ -1,7 +1,9 @@
-package client
+package ingress
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 
 	"gorm.io/gorm"
 
@@ -10,11 +12,12 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
+	"github.com/memory-co/agentuse/server/internal/service/operation"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
 func (s *Service) portChanged(d agentuse.Device) {
-	s.publishChange(d)
+	s.PublishChange(d)
 	if s.PortsChanged != nil {
 		s.PortsChanged(d.WorkspaceID, d.ID)
 	}
@@ -22,17 +25,17 @@ func (s *Service) portChanged(d agentuse.Device) {
 
 // Revalidate the accepted Run inside the mutation transaction. Neither a CLI
 // flag nor a user-supplied conversation ID can establish an execution identity.
-func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User, conversation string) (models.DevicePortEvent, models.Conversation, error) {
-	var actor models.DevicePortEvent
+func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User, conversation string) (portActor, models.Conversation, error) {
+	var actor portActor
 	var source models.Conversation
-	p, err := s.Runs.AccessForRequestIn(ctx, tx, access.Credential(ctx))
-	if err != nil || p.Preparing || p.RunID == "" || p.Claims.ConversationID != conversation || p.UserID != u.ID {
+	p, err := s.Operations.Runs.AccessForRequestIn(ctx, tx, access.Credential(ctx))
+	if err != nil || p.Preparing || p.Claims.AgentID == "" || workspace.OrDefault(p.Claims.WorkspaceID) != workspace.ID(ctx) || p.RunID == "" || p.Claims.ConversationID != conversation || p.UserID != u.ID {
 		return actor, source, access.ErrAccess
 	}
 	if err := tx.Where("namespace=? AND id=? AND user_id=?", workspace.ID(ctx), conversation, u.ID).Take(&source).Error; err != nil {
 		return actor, source, database.RecordError(err)
 	}
-	actor = models.DevicePortEvent{
+	actor = portActor{
 		Namespace: workspace.ID(ctx), ActorType: "ai", UserID: u.ID, AgentID: p.Claims.AgentID,
 		ActorDeviceID: p.DeviceID, ActorConversationID: conversation, RunID: p.RunID,
 	}
@@ -40,9 +43,9 @@ func (s *Service) runPortActor(ctx context.Context, tx *gorm.DB, u agentuse.User
 }
 
 // Only a coordinating agent can also manage its direct children's previews.
-func runPorts(tx *gorm.DB, actor models.DevicePortEvent, source models.Conversation) *gorm.DB {
+func runPorts(tx *gorm.DB, actor portActor, source models.Conversation) *gorm.DB {
 	devices := tx.Model(&models.Client{}).Select("id").Where("namespace=? AND user_id=?", actor.Namespace, actor.UserID)
-	q := tx.Model(&models.DevicePort{}).Where("namespace=? AND device_id IN (?)", actor.Namespace, devices)
+	q := tx.Model(&models.PortPreview{}).Where("namespace=? AND device_id IN (?)", actor.Namespace, devices)
 	if source.Mode == "collaborative" && source.ParentConversationID == nil {
 		return q.Where("((conversation_id=? AND agent_id=?) OR (parent_conversation_id=? AND parent_agent_id=?))", source.ID, actor.AgentID, source.ID, actor.AgentID)
 	}
@@ -74,27 +77,81 @@ func (s *Service) CloseRunPort(ctx context.Context, u agentuse.User, conversatio
 	return s.changePort(ctx, u, "", id, nil, conversation)
 }
 
-func writePortEvent(tx *gorm.DB, row models.DevicePort, action string, event models.DevicePortEvent, now int64) error {
-	event.Namespace, event.DeviceID, event.PortID = row.Namespace, row.DeviceID, row.ID
-	event.Name, event.Port = row.Name, row.Port
-	event.Action, event.CreatedAt, event.TTLMinutes, event.ExpiresAt = action, now, row.TTLMinutes, row.ExpiresAt
+type portActor struct {
+	Namespace, ActorType, UserID, AgentID, RunID, ActorDeviceID, ActorConversationID string
+	ConversationID, ParentConversationID                                             string
+}
+
+// Keep the target's provenance even if the operator is its coordinator or
+// a human who takes over and clears the automation binding.
+func (s *Service) writePortEvent(ctx context.Context, tx *gorm.DB, row models.PortPreview, action string, actor portActor) error {
 	if row.ConversationID != "" {
-		event.ConversationID, event.ParentConversationID = row.ConversationID, row.ParentConversationID
+		actor.ConversationID, actor.ParentConversationID = row.ConversationID, row.ParentConversationID
 	}
-	return tx.Create(&event).Error
+	snapshot := models.PortSnapshot{
+		NodeID: row.NodeID, DeviceID: row.DeviceID, PortID: row.ID, Name: row.Name, Port: row.Port,
+		TTLMinutes: row.TTLMinutes, ExpiresAt: row.ExpiresAt, UserID: actor.UserID,
+		ActorDeviceID: actor.ActorDeviceID, ActorConversationID: actor.ActorConversationID,
+		ConversationID: actor.ConversationID, ParentConversationID: actor.ParentConversationID,
+	}
+	raw, err := json.Marshal(snapshot)
+	if err != nil {
+		return err
+	}
+	in := operation.Input{ResourceType: "node_port", ResourceID: row.TargetID, Action: action, Request: raw}
+	// The implicit expiry that precedes a renewal belongs to the system,
+	// independently of the caller who triggered the deadline check.
+	if actor.ActorType == "system" {
+		return s.Operations.RecordSystem(workspace.WithID(access.WithCredential(ctx, ""), row.Namespace), tx, "ingress-expiry", in)
+	}
+	if (actor.ActorType == "ai") != (access.Credential(ctx) != "") {
+		return access.ErrAccess
+	}
+	return s.Operations.Record(ctx, tx, agentuse.User{ID: actor.UserID}, in)
 }
 
 func (s *Service) PortHistory(ctx context.Context, u agentuse.User, deviceID string) ([]agentuse.DevicePortEvent, error) {
-	d, err := managedDevice(ctx, s.DB, u, deviceID)
-	if err != nil {
-		return nil, err
-	}
-	if d.UserID != u.ID {
-		return nil, database.ErrNotFound
+	var d models.Client
+	db := s.DB.WithContext(ctx)
+	if err := db.Where("namespace=? AND id=? AND user_id=?", workspace.ID(ctx), deviceID, u.ID).Take(&d).Error; err != nil {
+		return nil, database.RecordError(err)
 	}
 	events := []agentuse.DevicePortEvent{}
-	err = s.DB.WithContext(ctx).Model(&models.DevicePortEvent{}).Where("namespace=? AND device_id=?", workspace.ID(ctx), deviceID).Order("id DESC").Limit(100).Find(&events).Error
-	return events, err
+	if d.NodeID == nil || !d.TargetLocked {
+		return events, nil
+	}
+	// No join to a live port: closed and deleted targets remain auditable.
+	expr := "json_extract(request,'$.node_id')"
+	switch db.Dialector.Name() {
+	case "postgres":
+		expr = "request->>'node_id'"
+	case "mysql":
+		expr = "JSON_UNQUOTE(JSON_EXTRACT(request,'$.node_id'))"
+	}
+	var ops []models.Operation
+	if err := db.Where("namespace=? AND resource_type=?", workspace.ID(ctx), "node_port").Where(expr+" = ?", *d.NodeID).Order("created_at DESC,id DESC").Limit(100).Find(&ops).Error; err != nil {
+		return nil, err
+	}
+	for _, op := range ops {
+		if op.Request == nil {
+			return nil, errors.New("missing port operation snapshot")
+		}
+		var event agentuse.DevicePortEvent
+		if err := json.Unmarshal([]byte(*op.Request), &event); err != nil {
+			return nil, err
+		}
+		event.ID, event.Action, event.CreatedAt = op.ID, op.Action, op.CreatedAt
+		switch op.ActorType {
+		case "agent":
+			event.ActorType, event.AgentID, event.RunID = "ai", op.ActorID, op.RunID
+		case "user":
+			event.ActorType, event.UserID = "human", op.ActorID
+		case "system":
+			event.ActorType = "system"
+		}
+		events = append(events, event)
+	}
+	return events, nil
 }
 
 func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id string) error {
@@ -103,9 +160,9 @@ func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id str
 		return err
 	}
 	defer tx.Rollback()
-	var row models.DevicePort
+	var row models.PortPreview
 	now := s.Now().Unix()
-	if err := activePorts(tx.Model(&models.DevicePort{}), now).Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
+	if err := activePorts(tx.Model(&models.PortPreview{}), now).Where("namespace=? AND id=?", workspace.ID(ctx), id).Take(&row).Error; err != nil {
 		return database.RecordError(err)
 	}
 	var owner string
@@ -119,14 +176,14 @@ func (s *Service) RecordPortPreview(ctx context.Context, u agentuse.User, id str
 	if !ok {
 		return database.ErrNotFound
 	}
-	if err := writePortEvent(tx, row, "preview", models.DevicePortEvent{ActorType: "human", UserID: u.ID}, now); err != nil {
+	if err := s.writePortEvent(ctx, tx, row, "preview", portActor{ActorType: "human", UserID: u.ID}); err != nil {
 		return err
 	}
 	return tx.Commit().Error
 }
 
-func (s *Service) clearPorts(ctx context.Context, tx *gorm.DB, userID, deviceID, action string) error {
-	var rows []models.DevicePort
+func (s *Service) ClearPorts(ctx context.Context, tx *gorm.DB, userID, deviceID, action string) error {
+	var rows []models.PortPreview
 	if err := portQuery(ctx, tx, deviceID).Find(&rows).Error; err != nil {
 		return err
 	}
@@ -134,11 +191,14 @@ func (s *Service) clearPorts(ctx context.Context, tx *gorm.DB, userID, deviceID,
 		if err := s.Permissions.DeleteAccess(ctx, tx, permission.Port, row.ID); err != nil {
 			return err
 		}
-		if err := writePortEvent(tx, row, action, models.DevicePortEvent{ActorType: "human", UserID: userID}, s.Now().Unix()); err != nil {
+		if err := s.remove(tx, row); err != nil {
+			return err
+		}
+		if err := s.writePortEvent(ctx, tx, row, action, portActor{ActorType: "human", UserID: userID}); err != nil {
 			return err
 		}
 	}
-	return portQuery(ctx, tx, deviceID).Delete(&models.DevicePort{}).Error
+	return nil
 }
 
 // Access checks enforce the deadline independently of this cleanup loop.
@@ -146,7 +206,7 @@ func (s *Service) clearPorts(ctx context.Context, tx *gorm.DB, userID, deviceID,
 func (s *Service) ExpirePorts(ctx context.Context) error {
 	now := s.Now().Unix()
 	due := func(db *gorm.DB) *gorm.DB {
-		return db.Model(&models.DevicePort{}).Where("enabled=? AND expires_at>0 AND expires_at<=?", true, now)
+		return db.Model(&models.PortPreview{}).Where("enabled=? AND expires_at>0 AND expires_at<=?", true, now)
 	}
 	var ids []string
 	if err := due(s.DB.WithContext(ctx)).Limit(256).Pluck("id", &ids).Error; err != nil || len(ids) == 0 {
@@ -157,7 +217,7 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	var rows []models.DevicePort
+	var rows []models.PortPreview
 	if err := due(tx).Where("id IN ?", ids).Find(&rows).Error; err != nil {
 		return err
 	}
@@ -167,14 +227,14 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 			if err = s.Permissions.DeleteAccess(workspace.WithID(ctx, row.Namespace), tx, permission.Port, row.ID); err != nil {
 				return err
 			}
-			err = tx.Delete(&row).Error
+			err = s.remove(tx, row)
 		} else {
-			err = tx.Model(&row).Updates(map[string]any{"enabled": false, "updated_at": now}).Error
+			err = tx.Model(&models.Ingress{}).Where("namespace=? AND id=?", row.Namespace, row.ID).Updates(map[string]any{"desired_state": "Closed", "phase": "Expired", "updated_at": now}).Error
 		}
 		if err != nil {
 			return err
 		}
-		if err := writePortEvent(tx, row, "expire", models.DevicePortEvent{ActorType: "system"}, now); err != nil {
+		if err := s.writePortEvent(ctx, tx, row, "expire", portActor{ActorType: "system"}); err != nil {
 			return err
 		}
 		if _, ok := devices[row.DeviceID]; !ok {

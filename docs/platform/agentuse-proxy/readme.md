@@ -1,6 +1,6 @@
 # agentuse-proxy · 设备端口代理
 
-> 设计草案将应用端口归属到[节点服务](../nodeService/readme.md)，用户选择的访问路径由[入口服务](../ingressService/readme.md)管理。本文描述当前设备端口的实现。
+> [节点服务](../nodeService/readme.md)管理端口，[入口服务](../ingressService/readme.md)管理代理预览的开关和有效期。
 
 [English](readme.en.md)
 
@@ -27,7 +27,7 @@
 
 ### 在设备页配置
 
-设备登记人在「设备 → 设备详情 → 端口」添加本机 HTTP 端口，Server 将配置保存在 `device_ports`。默认仅本人可用。通过[共享设置](../permissionService/readme.md)向指定成员或整个空间授权。「仅查看」显示端口信息，「可使用」能访问应用允许的读写操作，「可编辑」可启停、改名和续期。重置设备私钥或删除设备时会清除端口配置。
+登记人在节点详情中添加本机 HTTP 端口，Server 将端口目标写入 `v2_node_ports`，将预览入口写入 `v2_ingresses`。默认仅本人可用。通过[共享设置](../permissionService/readme.md)向指定成员或整个空间授权。「仅查看」显示端口信息，「可使用」能访问应用允许的读写操作，「可编辑」可启停、改名和续期。重置设备私钥或删除设备时会清除端口配置。
 
 Server 在连接建立和配置变化时通过执行通道下发[已启用端口列表](../../../designs/v3/protocol.md)。Client 按设备登记身份管理独立的 `agentuse-proxy` 子进程。首个端口启用时启动，配置变化时原子替换文件并热更新，全部停用或执行通道断开时退出。进程异常退出后，Client 从 1 秒开始指数退避重试，最长间隔 30 秒。Client 意外退出时，Proxy 通过标准输入管道关闭感知并退出。如需在本机禁止此功能，在 `~/.agentuse/setting.yaml` 中设置 `disable_device_ports: [work]` 并重启 Client，仅对 `work` 生效。手动运行 `agentuse-proxy --profile work --forward web=3000` 时，从[同一份 Profile](../clientService/readme.md) 读取地址和凭据。
 
@@ -45,7 +45,7 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 | 父会话 P 在设备 A 查看 | `context port list` | 列出本智能体在 P 及其直接创建的子会话中管理的有效端口 |
 | 父会话 P 关闭子会话的预览 | `context port close "$PORT_ID"` | 校验协调者身份，关闭 B 的映射并通知 B，记录操作会话 P、执行设备 A 和实际 Run |
 
-[端口服务](../../../server/internal/service/client/port_events.go)从登录身份或当前 Run 票据确定操作者，客户端不能自报身份。`device_port_events` 与配置变更同事务写入，按 `port_id` 关联，删除配置后保留。`actor_type` 区分登录用户、AI 执行身份和系统。`actor_conversation_id` 记录谁在操作，`conversation_id` 和 `parent_conversation_id` 保留目标会话 C 和 P。`preview` 表示签发一次性启动页，独立于 `open` 开启映射。每个 HTTP 子请求无需重复记录。设备登记人可在设备页查看最近 100 条记录。审计表不保存票据、Cookie 或预览内容。
+[端口服务](../../../server/internal/service/ingress/port_events.go)从登录身份或当前 Run 票据确定操作者，客户端不能自报身份。`v2_operations` 与配置变更同事务写入，按目标端口 ID 关联，删除配置后保留。`actor_type` 为 `user`、`agent` 或 `system`，历史接口分别展示为 `human`、`ai` 或 `system`。`actor_conversation_id` 记录谁在操作，`conversation_id` 和 `parent_conversation_id` 保留目标会话 C 和 P。`preview` 表示签发一次性启动页，独立于 `open` 开启映射。每个 HTTP 子请求无需重复记录。设备登记人可在设备页查看最近 100 条记录。审计表不保存票据、Cookie 或预览内容。
 
 ## 2. 端口与预览权限
 

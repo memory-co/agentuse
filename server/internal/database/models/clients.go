@@ -9,6 +9,7 @@ type Client struct {
 	TargetLocked                                                         bool
 	NodeID, PublicKeyHash                                                *string
 	Metrics                                                              *JSON
+	Capabilities                                                         JSON
 	LocalIP                                                              JSON
 	LastSeenAt                                                           *int64
 	CreatedAt                                                            int64

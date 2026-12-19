@@ -65,7 +65,7 @@ type OpenRunPortRequest struct {
 }
 
 type DevicePortEvent struct {
-	ID       int64  `json:"id"`
+	ID       string `json:"id"`
 	DeviceID string `json:"device_id"`
 	PortID   string `json:"port_id"`
 	Port     int    `json:"port"`

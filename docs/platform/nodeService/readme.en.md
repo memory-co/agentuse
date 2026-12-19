@@ -4,7 +4,7 @@
 
 **A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
-The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification, harnesses and existing port previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
+The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification and harnesses. The [ingress service](../ingressService/readme.en.md) manages proxy previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
 
 Browse nodes at `/{namespace}/node` and manage enrollment, harnesses and ports at `/{namespace}/node/clients`. Each node can have one Client.
 
@@ -73,18 +73,23 @@ The second branch illustrates nesting. The `build-vm` virtual machine on `worker
 | `v2_node_closure` | Namespaced ancestor paths including self at depth zero. |
 | [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | Temporary fingerprints, routing IDs, owner, namespace, name, category, optional target and expiry. |
 | `v2_node_harnesses` | Availability, version and models per registration and harness. |
+| [`v2_node_ports`](../../../server/internal/database/models/node_ports.go) | One TCP or UDP target per `(namespace, node_id, protocol, port)`. |
+| [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | Routes, enablement, leases and conversation bindings. |
+| [`v2_operations`](../../../server/internal/database/models/operations.go) | Actions and the responsible user, agent or system component. |
+
+`status.ports` is projected from declared targets. A local HTTP preview reuses a TCP target or creates a temporary one. Temporary targets stay private to the preview API. Removing the last route releases only temporary targets.
 
 ### Node field reference
 
 `owner`, `category` and `created_by` record ownership, grouping and origin (`human` or `ai`). Operations record actors and conversations. `parent_node_id` references the direct host. `type` is `machine` or `container`. `provider` and `cloud_profile_ref` describe placement.
 
-`controllable` and `schedulable` are independent. `client_id` routes work and `client_public_key_hash` verifies the active key. `client_status`, `client_version` and `client_last_seen_at` track connectivity. Hostname, network addresses and metrics hold the latest observations.
+`controllable` and `schedulable` are independent. `client_id` routes work and `client_public_key_hash` verifies the active key. `client_status`, `client_version` and `client_last_seen_at` track connectivity. `capabilities` holds the latest Client capability list. Hostname, network addresses and metrics hold the latest observations.
 
-`spec` holds desired state, container definitions and lease policy. [`status`](../../../server/internal/database/models/node_status.go) holds revisions, cloud identity, ports, pending operations and reports. `phase` tracks lifecycle and `expires_at` tracks resource expiry.
+`spec` holds desired state, container definitions and lease policy. [`status`](../../../server/internal/database/models/node_status.go) holds revisions, cloud identity, pending operations and reports. `phase` tracks lifecycle and `expires_at` tracks resource expiry.
 
 ### One row per action
 
-Node actions target `node` and its UID. Ingress actions target `ingress` and its UID with node, port and revision in the request snapshot. An open by C and close by P are separate rows, both associated with coordinator P. See [operation service](../operationService/readme.en.md).
+Node actions target `node` and its UID. Preview actions target `node_port` and the target port ID. Snapshots include the node serial, ingress ID, port number and source conversation. An open by C and close by P are separate rows, both associated with coordinator P. See [operation service](../operationService/readme.en.md).
 
 ## 3. Discovery and Client enrollment
 
@@ -271,7 +276,7 @@ The host Client implements core Kubernetes [Pod lifecycle](https://kubernetes.io
 | `spec.containers[]` | At least one app. Use this array even for one container. Names are unique across both arrays. Each member declares its own `image`, `command`, `args`, `env`, `workingDir`, `resources`, `volumeMounts` and `securityContext`. Local groups reject top-level `image`, `resources` and `ports` |
 | `spec.initContainers[]` | Start in order. Regular init containers must exit successfully and cannot declare probes, lifecycle hooks or ports. Only `restartPolicy: Always` marks a native sidecar. Sidecars support probes, ports and mounts |
 | `spec.volumes[]` | Initially support `emptyDir`. Names must be unique and mounts must reference declared volumes. Support `readOnly` per mount. Preserve data across member restarts within the same revision. Clean up on group destruction. Root filesystems and PID namespaces are separate by default |
-| `containers[].ports[]` and sidecar ports | Share one network namespace, IP and `localhost`. Project named ports into `nodes.ports`. Names and `(protocol, containerPort)` pairs must each be unique within the group. Default to `TCP`. Different groups on the same host can reuse port numbers. Initially expose only HTTP over TCP through ingress. Leave undeclared listeners internal and reject member-level `hostPort` |
+| `containers[].ports[]` and sidecar ports | Share one network namespace, IP and `localhost`. Project named ports into `v2_node_ports`. Names and `(protocol, containerPort)` pairs must each be unique within the group. Default to `TCP`. Different groups on the same host can reuse port numbers. Initially expose only HTTP over TCP through ingress. Leave undeclared listeners internal and reject member-level `hostPort` |
 | `spec.restartPolicy` | Default `Always`. `OnFailure` retries failures only. `Never` disables retries. Native sidecars restart independently while the group is active. Retries cannot extend the node TTL |
 
 Resolve startup commands against each image. `command` overrides the entrypoint and `args` supplies arguments. Specify a shell explicitly for scripts. Start with empty volumes and disable automatic copying from image directories. Members share a trust boundary. Use separate nodes for user isolation. Ephemeral debug containers, persistent volumes and Kubernetes scheduling are outside the initial scope.

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
@@ -103,10 +103,8 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if err != nil {
 		return agentuse.Device{}, err
 	}
-	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", id).Error; err != nil {
-		return agentuse.Device{}, err
-	}
-	if err := s.clearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
+
+	if err := s.Ingress.ClearPorts(ctx, tx, u.ID, id, "reset"); err != nil {
 		return agentuse.Device{}, err
 	}
 	if err = s.ConversationService.RetireDeviceMessages(ctx, tx, id, "device 已重置，请重新发送任务"); err != nil {
@@ -143,7 +141,7 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 	if shared {
 		s.Permissions.Publish(ctx, deviceResource(device), namespaceUse())
 	} else {
-		s.publishChange(device)
+		s.PublishChange(device)
 	}
 	d, err := s.GetDevice(ctx, u, id)
 	if err == nil {
@@ -154,13 +152,19 @@ func (s *Service) resetDeviceSetup(ctx context.Context, u agentuse.User, id stri
 
 func deviceQuery(ctx context.Context, db *gorm.DB) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Client{}).Where("namespace=?", workspace.ID(ctx)).
-		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics")
+		Select("category,id,user_id,name,status,last_seen_at,created_at,client_version,namespace,sn,hostname,local_ip,public_ipv4,public_ipv6,metrics,capabilities")
 }
 
 func deviceView(row models.Client) (agentuse.Device, error) {
 	var metrics *agentuse.DeviceMetrics
 	if row.Metrics != nil {
 		if err := json.Unmarshal([]byte(*row.Metrics), &metrics); err != nil {
+			return agentuse.Device{}, err
+		}
+	}
+	caps := []string{}
+	if row.Capabilities != "" {
+		if err := json.Unmarshal([]byte(row.Capabilities), &caps); err != nil {
 			return agentuse.Device{}, err
 		}
 	}
@@ -175,7 +179,7 @@ func deviceView(row models.Client) (agentuse.Device, error) {
 		Category: row.Category, Metrics: metrics, SN: row.SN, Hostname: row.Hostname, LocalIP: ips, PublicIPv4: row.PublicIPv4, PublicIPv6: row.PublicIPv6,
 		WorkspaceID: row.Namespace, ID: row.ID, UserID: row.UserID, Name: string(row.Name), Status: row.Status, LastSeenAt: row.LastSeenAt,
 		CreatedAt: row.CreatedAt, ClientVersion: row.ClientVersion,
-		Harnesses: []agentuse.DeviceHarness{}, Capabilities: []string{},
+		Harnesses: []agentuse.DeviceHarness{}, Capabilities: caps,
 	}, nil
 }
 
@@ -298,7 +302,7 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err := checkClientChildren(tx, device); err != nil {
 		return err
 	}
-	if err := s.clearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
+	if err := s.Ingress.ClearPorts(ctx, tx, u.ID, d.ID, "device_deleted"); err != nil {
 		return err
 	}
 	if err := s.ConversationService.RetireDeviceMessages(ctx, tx, d.ID, "device 已删除"); err != nil {
@@ -309,9 +313,7 @@ func (s *Service) deleteDevice(ctx context.Context, u agentuse.User, d *agentuse
 	if err != nil {
 		return err
 	}
-	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
-		return err
-	}
+
 	if d.Status == agentuse.DevicePending {
 		if err := tx.Delete(&models.NodePending{}, "namespace=? AND client_id=?", d.WorkspaceID, d.ID).Error; err != nil {
 			return err
@@ -349,7 +351,7 @@ func (s *Service) UpdateNetwork(ctx context.Context, d agentuse.Device) error {
 	if err != nil {
 		return err
 	}
-	s.publishChange(current)
+	s.PublishChange(current)
 	return nil
 }
 
@@ -368,15 +370,14 @@ func (s *Service) DeviceConnected(ctx context.Context, d agentuse.Device, report
 		return nil, database.RecordError(err)
 	}
 	d.WorkspaceID, d.UserID = refreshed.Namespace, refreshed.UserID
-	if err := tx.Delete(&models.DeviceCapability{}, "device_id=?", d.ID).Error; err != nil {
-		return nil, err
-	}
+
+	d.Capabilities = []string{}
 	if len(caps) > 0 {
-		for _, c := range caps[0] {
-			if err := tx.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&models.DeviceCapability{Namespace: workspace.ID(ctx), DeviceID: d.ID, Capability: c}).Error; err != nil {
-				return nil, err
-			}
+		d.Capabilities, err = capabilityNames(caps[0])
+		if err != nil {
+			return nil, err
 		}
+		slices.Sort(d.Capabilities)
 	}
 	now := s.Now().Unix()
 	if err := s.Nodes.ReportClient(tx, d, now, true); err != nil {

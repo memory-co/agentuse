@@ -320,9 +320,10 @@ type CreateConversationResponse struct {
 }
 
 type CreateDeviceRequest struct {
-	Access   []AccessGrant `json:"access,omitzero"`
-	Category *string       `json:"category,omitzero"`
-	Name     *string       `json:"name,omitzero"`
+	Access       []AccessGrant `json:"access,omitzero"`
+	Category     *string       `json:"category,omitzero"`
+	Name         *string       `json:"name,omitzero"`
+	TargetNodeID *string       `json:"target_node_id,omitzero"`
 }
 
 type CreateItemCommentRequest struct {
@@ -492,7 +493,7 @@ type DevicePortEvent struct {
 	CreatedAt            int64   `json:"created_at"`
 	DeviceID             string  `json:"device_id"`
 	ExpiresAt            int64   `json:"expires_at"`
-	ID                   int64   `json:"id"`
+	ID                   string  `json:"id"`
 	Name                 string  `json:"name"`
 	ParentConversationID *string `json:"parent_conversation_id,omitzero"`
 	Port                 int64   `json:"port"`

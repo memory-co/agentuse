@@ -148,7 +148,7 @@ The [permission service](../permissionService/readme.en.md) keys each installati
 
 Publishing an agent, submitting work and dispatching queued messages all check the agent owner's harness access. Returning a harness to private blocks new submissions for other owners and pauses queued work until sharing resumes. Already dispatched work continues. The device owner can still offer their own [shared agents](../agentService/readme.en.md).
 
-**Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. Port access is independent of device access. Resetting a device key removes all managed ports.
+**Ports.** The device owner configures a [device port](../agentuse-proxy/readme.en.md). Client manages the independent Proxy process. Port access is independent of device access. Resetting a key removes managed previews and retains declared targets.
 
 An accepted Run may also open private previews on its execution device if the conversation owner owns that device. An agent coordinating a parent conversation can list and close previews from direct children it created. Server records both the acting Run and the target conversation pair. See [preview lifecycle](../agentuse-proxy/readme.en.md).
 
@@ -172,9 +172,8 @@ These are the core database v2 tables. Each table name links to its Go definitio
 | [`v2_nodes`](../../../server/internal/database/models/nodes.go) | `(namespace, id)` | Node and verified Client binding |
 | `v2_client_inventory` (read-only view) | `client_id` | Combined pending and registered inventory without a second copy |
 | [`v2_node_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | Permission key `id`, detection state `available`, custom package version, and its `harness_revision`, model catalog `models`, `default_model`, quota snapshot `usage` and last successful report `usage_updated_at` in Unix seconds |
-| [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`, unique `(device_id, port)` | Workspace, HTTP port, name, enabled state and timestamps, TTL, expiry and originating conversations |
-| [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | Action, actor, Run, devices, source and parent conversations, port snapshot |
-| [`v2_device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Device-wide capabilities reported by the Client, such as remote upgrade |
+
+The Client replaces `v2_nodes.capabilities` on each connection. An empty report, key reset or unbinding clears the snapshot. Heartbeats retain it. Scheduling checks the selected host for `node-docker` or `node-podman`. Per-harness capabilities and model lists remain in `v2_node_harnesses`. See [node storage](../nodeService/readme.en.md) for ports, routes and audit history.
 
 ## 5. APIs
 

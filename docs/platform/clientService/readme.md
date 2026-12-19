@@ -150,7 +150,7 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 
 重置会撤销原公钥，通过 `target_locked` 将新密钥的待注册记录锁定在原节点，禁止改绑。删除登记会解除 Client 绑定，节点仍保留。
 
-**端口。** 设备登记人可以在设备页配置[设备端口](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除全部托管端口。
+**端口。** 登记人可以在节点详情配置[端口预览](../agentuse-proxy/readme.md)。Client 负责管理独立的 Proxy 进程，端口访问范围与设备使用范围相互独立。重置设备密钥会移除所有托管预览入口，保留规格声明的端口。
 
 已受理的活动 Run 可在当前执行设备上开启私有临时端口，要求会话所有者与设备登记人一致。父会话协调者能查看、关闭自己创建的直接子会话所开的端口。Server 同时记录实际操作的 Run 和端口所属的父子会话。详见[端口生命周期](../agentuse-proxy/readme.md)。
 
@@ -174,9 +174,8 @@ Server 在更新 `last_seen_at` 时一并覆盖 `devices.metrics`，该字段只
 | [`v2_nodes`](../../../server/internal/database/models/nodes.go) | `(namespace, id)` | 节点与已验证的 Client 绑定 |
 | `v2_client_inventory`（只读视图） | `client_id` | 合并待注册和已登记列表，不复制节点数据 |
 | [`v2_node_harnesses`](../../../server/internal/database/models/device_harnesses.go) | `(device_id, harness)` | 授权键 `id`、检测状态 `available`、自定义框架的发布版本和 `harness_revision`、模型目录 `models`、`default_model` 及额度快照 `usage` 和最后成功上报的 Unix 时间（秒）`usage_updated_at` |
-| [`v2_device_ports`](../../../server/internal/database/models/device_ports.go) | `id`，`(device_id, port)` 唯一 | 工作区、HTTP 端口号、名称、启用状态、时间戳、有效期、到期时间、所属会话与父会话 |
-| [`v2_device_port_events`](../../../server/internal/database/models/device_ports.go) | `id` | 动作、操作身份、Run、执行设备、目标设备、父子会话和端口快照 |
-| [`v2_device_capabilities`](../../../server/internal/database/models/device_capabilities.go) | `(device_id, capability)` | Client 声明的设备级能力，例如远程升级 |
+
+每次连接时，Client 重新上报完整能力列表，替换 `v2_nodes.capabilities`。上报空列表、重置密钥或解除绑定都会清空快照，心跳保留快照。调度时检查目标宿主是否支持 `node-docker` 或 `node-podman`。各执行框架的能力和模型列表仍保存在 `v2_node_harnesses`。端口、入口和操作记录见[节点存储](../nodeService/readme.md)。
 
 ## 5. 接口
 

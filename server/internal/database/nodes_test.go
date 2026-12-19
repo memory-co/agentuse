@@ -74,22 +74,27 @@ func TestNodeGroupPortsAndIngressLifetime(t *testing.T) {
 	db := store.db
 	web := models.NodePort{ID: "web", Name: "web", ContainerName: "nginx", Protocol: "TCP", ContainerPort: 80}
 	for _, id := range []string{"one", "two"} {
-		n := models.Node{ID: id, Name: id, Namespace: "dev", Type: "container", Status: models.NodeStatus{Ports: models.NodePorts{web}}}
+		n := models.Node{ID: id, Name: id, Namespace: "dev", Type: "container"}
 		if err := db.Create(&n).Error; err != nil {
 			t.Fatal(err)
 		}
-	}
-	var got models.Node
-	if err := db.First(&got, "id=?", "one").Error; err != nil || !slices.Equal(got.Status.Ports, models.NodePorts{web}) {
-		t.Fatal(got, err)
+		p := web
+		p.Namespace, p.NodeID = "dev", id
+		if id == "two" {
+			p.ID = "second"
+		}
+		if err := db.Create(&p).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, p := range []models.NodePort{
 		{ID: "x", Name: "other", ContainerName: "sidecar", ContainerPort: 80},
-		{ID: "x", Name: "web", ContainerPort: 81},
+		{ID: "x", Name: "web", Protocol: "invalid", ContainerPort: 81},
 		{ID: "x", Name: "invalid", ContainerPort: 65536},
 		{ID: "web", Name: "duplicate", ContainerPort: 82},
 	} {
-		if db.Model(&got).Update("status", models.NodeStatus{Ports: models.NodePorts{web, p}}).Error == nil {
+		p.Namespace, p.NodeID = "dev", "one"
+		if db.Create(&p).Error == nil {
 			t.Fatalf("invalid port accepted: %+v", p)
 		}
 	}

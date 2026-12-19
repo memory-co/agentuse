@@ -25,6 +25,7 @@ func legacyFixture(t *testing.T, cfg Config) {
 	defer s.Close()
 	db := s.db
 	hash := "test-hash"
+	declared := models.JSON(`[{"id":"web","name":"http","protocol":"TCP","containerPort":8080}]`)
 
 	for _, record := range []any{
 		&models.Namespace{ID: "other", Name: "Other"},
@@ -36,7 +37,10 @@ func legacyFixture(t *testing.T, cfg Config) {
 		&models.View{Namespace: "other", Kind: "issue", ViewKey: "test", Owner: "u", Config: `{"layout":"list","filters":[]}`},
 		&models.View{Namespace: "other", Kind: "navigation", ViewKey: "mobile", Owner: "u", Config: `{"items":["issues"]}`},
 		&legacyClient{ID: "d", Status: "offline", SN: "host-d", Namespace: "other", UserID: "u", PublicKeyHash: &hash},
-		&legacyNode{ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
+		&legacyDeviceCapability{DeviceID: "d", Namespace: "other", Capability: "node-docker"},
+		&legacyDevicePort{ID: "preview", Namespace: "other", DeviceID: "d", Port: 8080, Name: "site", Enabled: true, TTLMinutes: 30},
+		&legacyDevicePortEvent{Namespace: "other", DeviceID: "d", PortID: "preview", Port: 8080, Action: "open", ActorType: "ai", AgentID: "bot", ActorConversationID: "child", ParentConversationID: "parent", ConversationID: "child"},
+		&legacyNode{Ports: &declared, ID: "imported-vm", Namespace: "other", Name: "host", Type: "vm", Provider: "aws"},
 		&models.ConversationVoiceCall{ID: "voice", Namespace: "other", DeviceID: "d", Messages: "{}"},
 		&models.Harness{ID: "h", Name: "team", Namespace: "other"},
 		&models.ConversationRound{Namespace: "other", ConversationID: "c", Seq: 1, StartMessageSeq: 1},
@@ -178,6 +182,22 @@ func TestOfflineV1Transfer(t *testing.T) {
 	var node models.Node
 	if err := db.Take(&node, "id=?", "imported-vm").Error; err != nil || node.Status.RuntimeRevision != 7 || node.Status.OperationID != "in-flight" {
 		t.Fatal("node status", node.Status, err)
+	}
+	var preview models.PortPreview
+	if err := db.Take(&preview, "id=?", "preview").Error; err != nil || preview.NodeID != "machine-host-d" || preview.TTLMinutes != 30 || !preview.Enabled {
+		t.Fatal(preview, err)
+	}
+	var target models.NodePort
+	if err := db.Take(&target, "id=?", "web").Error; err != nil || !target.Declared || target.NodeID != node.ID {
+		t.Fatal(target, err)
+	}
+	var op models.Operation
+	if err := db.Take(&op, "resource_type=?", "node_port").Error; err != nil || op.ResourceID != preview.TargetID || op.ActorType != "agent" || op.ExecutorConversationID != "child" || op.CoordinatorConversationID != "parent" {
+		t.Fatal(op, err)
+	}
+	var client models.Client
+	if err := db.Take(&client, "id=?", "d").Error; err != nil || client.Capabilities != `["node-docker"]` {
+		t.Fatal(client, err)
 	}
 	var nodeMenu models.Router
 	if err := db.Take(&nodeMenu, "namespace=? AND module=?", "other", "device").Error; err != nil || nodeMenu.Name != "devices" || nodeMenu.Path == nil || *nodeMenu.Path != "hosts" {

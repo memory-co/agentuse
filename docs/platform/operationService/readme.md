@@ -39,3 +39,7 @@
 4. `History` 按 namespace、类型和资源 UID 查询最近记录，最多返回 100 条。对外展示前由调用方校验权限并筛选公开字段。
 
 v2 保留原操作 ID、来源、协调者和执行者会话。历史来源不明时仍为 `unknown`。见[迁移说明](../../server/database.md#结构版本)。
+
+## 端口预览的同步操作
+
+[入口服务](../../../server/internal/service/ingress/port_events.go)在配置变更的同一事务中调用 `Record` 或 `RecordSystem`，写入已完成的操作。每次操作独立生成 UUIDv7，历史接口返回字符串操作 ID。`resource_type=node_port`，`resource_id` 指向 `v2_node_ports.id`。快照包含 `node_id`、预览入口 ID（`port_id`）、端口号、名称、TTL、截止时间和来源会话。协调者 P 关闭执行者 C 开启的预览时，操作人所属的会话为 P，快照仍保留 C 和 P。删除入口和临时端口后仍可查询记录。

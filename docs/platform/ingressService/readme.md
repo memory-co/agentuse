@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-> **设计草案，迁移 0013 已建表，尚未接入运行逻辑。** 当前版本仍使用[设备端口代理](../agentuse-proxy/readme.md)。本文与[节点服务](../nodeService/readme.md)共同定义下一版资源模型。
+> **实现范围**　[节点服务](../nodeService/readme.md)提供端口目标，入口服务已接管 [AgentUse 代理预览](../agentuse-proxy/readme.md)。下文的通用入口 API、节点直连和云入口仍在规划中。
 
 **用户为每个节点端口选择访问方式。** 一个 Ingress 只连接同一工作区内的一个具名节点端口。一个端口可绑定零到多个 Ingress。创建节点只运行应用，创建入口才提供选定的访问路径。用户可以只选节点直连、只选 AgentUse 代理、同时使用两者，或保持无入口。
 
@@ -103,10 +103,10 @@ Client 在现有 `/api/client/ws` 控制通道上接收配置，独立的本地�
 
 | 已建表 | 主要内容 |
 | --- | --- |
-| [`ingresses`](../../../server/internal/database/models/ingresses.go) | 工作区、UID、活动名称唯一、所有者、节点 UID、端口 ID、类型、驱动配置、期望状态、开启代次、TTL、截止时间和来源会话 |
-| [`operations`](../../../server/internal/database/models/operations.go) | 以 `resource_type=ingress` 和入口 UID 查询历史。排除密钥、Cookie 和票据 |
+| [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | 工作区、UID、活动名称唯一、所有者、节点 UID、端口 ID、类型、驱动配置、期望状态、开启代次、TTL、截止时间和来源会话 |
+| [`v2_operations`](../../../server/internal/database/models/operations.go) | 以 `resource_type=node_port` 和端口 ID 查询历史。排除密钥、Cookie 和票据 |
 
-`ingresses.binding` 保存当前沙箱、映射、发布地址及云规则引用。监听节点、设备、运行代次、预览 ID 和租约直接存列。旧代次未清理时保留清理任务的 `request.cleanupTarget`，确认撤销后才能重新开启。详见[节点存储](../nodeService/readme.md)。
+`v2_ingresses.binding` 保存当前沙箱、映射、发布地址及云规则引用。监听节点、设备、运行代次、预览 ID 和租约直接存列。旧代次未清理时保留清理任务的 `request.cleanupTarget`，确认撤销后才能重新开启。详见[节点存储](../nodeService/readme.md)。
 
 元数据和共享分别复用 `resource_metadata` 及权限服务。通过[指标服务](../metricService/readme.md)记录可观测的连接量和开通耗时。以下拟议接口使用 `/apis/agentuse.net/v1/namespaces/{namespace}` 前缀。网页、kubectl 和 Run 使用同一套校验，支持普通 apply，不支持 Watch。
 
@@ -123,8 +123,8 @@ Client 在现有 `/api/client/ws` 控制通道上接收配置，独立的本地�
 
 ## 6. 迁移与验收
 
-当前 [device_ports](../../../server/internal/database/models/device_ports.go) 无法证明宿主端口的容器归属。切换前列出受影响的端口、所有者与期限，由所有者建立节点和入口并验证。旧宿主进程不自动停机或接管。冻结旧写入，撤销旧链接、票据和隧道，保留 `device_port_events` 只读历史，不复制旧授权。
+当前[预览实现](../../../server/internal/service/ingress/service.go)保留 `/devices/{id}/ports`、`/deviceports` 和 `context port open`。对外的预览 ID 是入口 ID。只读视图 `v2_port_previews` 关联 `v2_ingresses` 和 `v2_node_ports`。开启预览必须有对应节点。入口默认有效 60 分钟，用户可显式指定 0 表示永久，智能体只能指定 1 至 1440 分钟。到期后停用人工入口，删除智能体临时入口。
 
-下线独立的 `/devices/{id}/ports`、`/deviceports`、会话端口写接口和 `context port open`。会话列表按入口归属聚合。手工 `--forward` 不能绕过入口注册。新客户端需要声明节点、入口驱动和租约能力。
+上文的通用入口 API 和其他驱动属于规划。v1 离线导入通过已验证的 Client 绑定确定预览所属节点，并将历史事件转为操作记录。导入前需先清理无绑定的预览。
 
 验收覆盖同机同容器端口、跨工作区争用固定监听端口、同一个端口同时开代理与直连、关闭一个入口不影响另一个、断线期间到期、Server 重启、同名节点重建、父子会话审计及云端回收失败。切换前确认旧绑定不能转发到新容器。

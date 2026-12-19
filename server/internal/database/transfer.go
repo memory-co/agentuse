@@ -70,7 +70,7 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 		}
 		for _, col := range stmt.Schema.DBNames {
 			field := stmt.Schema.FieldsByDBName[col]
-			if !field.Creatable || col == "category" {
+			if !field.Creatable || col == "category" || (t.source == "ingresses" && (col == "display_name" || col == "agent_id" || col == "parent_agent_id")) {
 				continue
 			} // The database computes generated columns.
 			t.columns = append(t.columns, col)
@@ -84,7 +84,7 @@ func transferTables(db *gorm.DB) ([]transferTable, error) {
 				t.types = append(t.types, reflect.TypeOf(""))
 				continue
 			}
-			if typ == reflect.TypeOf(models.NodePorts{}) {
+			if t.source == "nodes" && col == "ports" {
 				typ = reflect.TypeOf("")
 			}
 			t.types = append(t.types, typ)

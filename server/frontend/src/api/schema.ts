@@ -5219,8 +5219,7 @@ export interface components {
             device_id: string;
             /** Format: int64 */
             expires_at: number;
-            /** Format: int64 */
-            id: number;
+            id: string;
             name: string;
             parent_conversation_id?: string;
             /** Format: int64 */

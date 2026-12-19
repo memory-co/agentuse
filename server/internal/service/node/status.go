@@ -16,9 +16,20 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	out := map[string]map[string]any{}
 	var ids []string
 	for _, n := range nodes {
-		v := map[string]any{"phase": n.Phase, "generation": n.Status.Generation, "observedGeneration": n.Status.ObservedGeneration, "runtimeRevision": n.Status.RuntimeRevision, "ports": n.Status.Ports, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
+		v := map[string]any{"phase": n.Phase, "generation": n.Status.Generation, "observedGeneration": n.Status.ObservedGeneration, "runtimeRevision": n.Status.RuntimeRevision, "ports": []models.NodePort{}, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
 		if resource(n).Manage(u) {
 			ids = append(ids, n.ID)
+			var caps []string
+			if n.Capabilities != "" {
+				if err := json.Unmarshal([]byte(n.Capabilities), &caps); err != nil {
+					return nil, err
+				}
+			}
+			for _, c := range caps {
+				if c == "node-docker" || c == "node-podman" {
+					v["capabilities"].(map[string]bool)[c[5:]] = true
+				}
+			}
 			v["operationID"] = n.Status.OperationID
 			v["owner"] = n.Owner
 			v["sn"] = n.ID
@@ -41,6 +52,23 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	}
 	db := s.DB.Connection().WithContext(ctx)
 	ns := workspace.ID(ctx)
+	for len(nodes) > 0 {
+		take := min(300, len(nodes))
+		batch := make([]string, take)
+		for i, n := range nodes[:take] {
+			batch[i] = n.ID
+		}
+		nodes = nodes[take:]
+		var ports []models.NodePort
+		if err := db.Where("namespace=? AND node_id IN ? AND declared=?", ns, batch, true).Order("node_id, port, protocol").Find(&ports).Error; err != nil {
+			return nil, err
+		}
+		for _, p := range ports {
+			v := out[p.NodeID]
+			p.Ready = v["phase"] == "Running"
+			v["ports"] = append(v["ports"].([]models.NodePort), p)
+		}
+	}
 	for len(ids) > 0 {
 		take := min(300, len(ids))
 		var devices []models.Client
@@ -75,15 +103,6 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 		}
 		if len(dids) == 0 {
 			continue
-		}
-		var caps []models.DeviceCapability
-		if err := db.Where("namespace=? AND device_id IN ?", ns, dids).Find(&caps).Error; err != nil {
-			return nil, err
-		}
-		for _, c := range caps {
-			if c.Capability == "node-docker" || c.Capability == "node-podman" {
-				out[refs[c.DeviceID]]["capabilities"].(map[string]bool)[c.Capability[5:]] = true
-			}
 		}
 		var hs []models.DeviceHarness
 		if err := db.Select("device_id,harness,available").Where("namespace=? AND device_id IN ?", ns, dids).Order("device_id,harness").Find(&hs).Error; err != nil {

@@ -360,6 +360,7 @@ class CreateDeviceRequest(TypedDict, total=False):
     access: List[AccessGrant]
     category: str
     name: str
+    target_node_id: str
 
 
 class _CreateItemCommentRequestOptional(TypedDict, total=False):
@@ -546,7 +547,7 @@ class DevicePortEvent(_DevicePortEventOptional):
     created_at: int
     device_id: str
     expires_at: int
-    id: int
+    id: str
     name: str
     port: int
     port_id: str

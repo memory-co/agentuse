@@ -154,27 +154,6 @@ func Spec(n models.Node) (sp rt.Spec) {
 	return
 }
 
-func ports(sp rt.Spec, prior models.NodePorts) models.NodePorts {
-	out := models.NodePorts{}
-	appendPorts := func(member string, list []rt.Port) {
-		for _, p := range list {
-			port := models.NodePort{ID: identity.NewID("port_"), Name: p.Name, Protocol: p.Protocol, ContainerPort: p.Port, ContainerName: member}
-			for _, old := range prior {
-				if old.Name == p.Name && old.Protocol == p.Protocol && old.ContainerPort == p.Port && old.ContainerName == member {
-					port.ID = old.ID
-					break
-				}
-			}
-			out = append(out, port)
-		}
-	}
-	appendPorts("", sp.Ports)
-	for _, c := range sp.Members() {
-		appendPorts(c.Name, c.Ports)
-	}
-	return out
-}
-
 // Placement is immutable once created. Moving a workload requires a new UID.
 func insert(tx *gorm.DB, n *models.Node) error {
 	if err := tx.Create(n).Error; err != nil {
@@ -254,7 +233,9 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			n.ParentNodeID = &parent.ID
 		}
 		n.Controllable, n.Type, n.Provider = sp.Management == "managed", sp.Type, sp.Provider
-		n.Status.Ports = ports(sp, n.Status.Ports)
+		if err := s.syncPorts(tx, n, sp); err != nil {
+			return err
+		}
 		sp.Management = ""
 		n.Spec = data(sp)
 		if sp.CloudProfileRef != "" {

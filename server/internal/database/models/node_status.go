@@ -15,7 +15,6 @@ import (
 type NodeStatus struct {
 	Generation         int64     `json:"generation"`
 	ObservedGeneration int64     `json:"observedGeneration"`
-	Ports              NodePorts `json:"ports,omitempty"`
 	Conditions         []string  `json:"conditions,omitempty"`
 	CloudIdentity      []string  `json:"cloudIdentity,omitempty"`
 	RuntimeRevision    int64     `json:"runtimeRevision"`
@@ -32,9 +31,6 @@ func (NodeStatus) GormDBDataType(db *gorm.DB, f *schema.Field) string {
 }
 
 func (s NodeStatus) Value() (driver.Value, error) {
-	if _, err := s.Ports.Value(); err != nil {
-		return nil, err
-	}
 	raw, err := json.Marshal(s)
 	return string(raw), err
 }

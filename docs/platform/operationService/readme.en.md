@@ -39,3 +39,7 @@ The [operations model](../../../server/internal/database/models/operations.go) h
 4. `History` returns up to 100 recent rows by namespace, type and resource UID. Owners must authorize access and select public fields before publication.
 
 V2 retains operation IDs, attribution and conversation roles. Unknown actors stay `unknown`. [Migration guide](../../server/database.md#结构版本)
+
+## Synchronous preview operations
+
+[ingressService](../../../server/internal/service/ingress/port_events.go) calls `Record` or `RecordSystem` in the mutation transaction. Each accepted action gets a distinct UUIDv7 operation ID and completes immediately. The history API returns this ID as a string. The target is `resource_type=node_port` and `resource_id=v2_node_ports.id`. The snapshot keeps `node_id`, the public preview ID (`port_id`), port, name, TTL, deadline and source conversations. Closing from coordinator P retains child C in the snapshot while the acting conversation is P. History survives removal of both the route and the target.

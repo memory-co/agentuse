@@ -103,9 +103,8 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	}
 	if n.Controllable && n.ParentNodeID != nil && st.DeviceID == "" {
 		var host models.Node
-		q := tx.Model(&models.Node{}).Select("v2_nodes.client_id").
-			Joins("JOIN v2_device_capabilities cap ON cap.device_id=v2_nodes.client_id AND cap.namespace=v2_nodes.namespace").
-			Where("v2_nodes.namespace=? AND v2_nodes.id=? AND v2_nodes.owner=? AND v2_nodes.schedulable=? AND cap.capability=?", n.Namespace, *n.ParentNodeID, n.Owner, true, "node-"+n.Provider)
+		q := tx.Model(&models.Node{}).Select("client_id, capabilities").
+			Where("v2_nodes.namespace=? AND v2_nodes.id=? AND v2_nodes.owner=? AND v2_nodes.schedulable=?", n.Namespace, *n.ParentNodeID, n.Owner, true)
 		if pinned != "" {
 			q = q.Where("v2_nodes.client_id=?", pinned)
 		}
@@ -115,6 +114,13 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 		}
 		if err != nil {
 			return err
+		}
+		var caps []string
+		if err := json.Unmarshal([]byte(host.Capabilities), &caps); err != nil {
+			return err
+		}
+		if host.ClientID == nil || !slices.Contains(caps, "node-"+n.Provider) {
+			return errors.New("host requires a linked device with this runtime explicitly enabled")
 		}
 		st.DeviceID = *host.ClientID
 	}
@@ -154,9 +160,6 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 	}
 	if st.Pending == "stop" || st.Pending == "delete" {
 		n.ExpiresAt = nil
-	}
-	for i := range n.Status.Ports {
-		n.Status.Ports[i].Ready = false
 	}
 	n.Status.Conditions = nil
 	return nil
@@ -271,6 +274,9 @@ func (s *Service) remove(ctx context.Context, tx *gorm.DB, n models.Node) error 
 		return err
 	}
 	if err := tx.Where("namespace=? AND descendant_id=?", n.Namespace, n.ID).Delete(&models.NodeClosure{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("namespace=? AND node_id=?", n.Namespace, n.ID).Delete(&models.NodePort{}).Error; err != nil {
 		return err
 	}
 	return tx.Delete(&n).Error
@@ -458,9 +464,6 @@ func (s *Service) process(ctx context.Context, id string) error {
 			n.Status.ObservedGeneration = n.Status.Generation
 			n.Status.Conditions = nil
 
-			for i := range n.Status.Ports {
-				n.Status.Ports[i].Ready = report.Phase == "Running"
-			}
 			st.Report = report
 		}
 		if report.Phase == "Failed" && reason == "" {

@@ -66,7 +66,7 @@ func (s *Service) Enroll(ctx context.Context, policy securews.Policy, auth secur
 	}
 	d, err := s.GetDevice(ctx, agentuse.User{Role: agentuse.RoleAdmin}, pending.ClientID)
 	if err == nil {
-		s.publishChange(d)
+		s.PublishChange(d)
 	}
 	return d, err
 }

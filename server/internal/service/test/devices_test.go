@@ -3,6 +3,7 @@ package test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -285,5 +286,46 @@ func TestDeviceDeletionPreservesActualRunsAndFixedVersions(t *testing.T) {
 	version, err := s.AgentService.GetAgentVersion(ctx, u, a.ID, a.CurrentVersionID)
 	if err != nil || version.Manager.DeviceID != d.ID {
 		t.Fatal("historical device binding was changed", version, err)
+	}
+}
+
+func TestNodeCapabilitySnapshot(t *testing.T) {
+	s := newService(t)
+	ctx := t.Context()
+	u, _, _, _ := s.UserService.CreateUser(ctx, "", "owner", "owner@example.test", agentuse.RoleUser)
+	d := registered(t, s, u, "snapshot")
+	check := func(want ...string) {
+		t.Helper()
+		got, err := s.ClientService.GetDevice(ctx, u, d.ID)
+		if err != nil || !slices.Equal(got.Capabilities, want) {
+			t.Fatal(got.Capabilities, err)
+		}
+	}
+	report := func(names ...string) {
+		t.Helper()
+		if _, err := s.ClientService.DeviceConnected(ctx, d, nil, names); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("node-docker", "client-upgrade", "node-docker")
+	if err := s.ClientService.UpdateNetwork(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	check("client-upgrade", "node-docker")
+	report("node-podman")
+	check("node-podman")
+	report()
+	check()
+	report("node-docker")
+	var n models.Node
+	if err := s.DB.Take(&n, "client_id=?", d.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClientService.ResetDeviceSetup(ctx, u, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	var cleared models.Node
+	if err := s.DB.Take(&cleared, "namespace=? AND id=?", n.Namespace, n.ID).Error; err != nil || cleared.Capabilities != "[]" {
+		t.Fatal(cleared.Capabilities, err)
 	}
 }

@@ -20,7 +20,7 @@ func TestInitialSchema(t *testing.T) {
 		t.Fatalf("expected migrations starting with the baseline, got %v: %v", ids, err)
 	}
 	m := db.db.Migrator()
-	for _, retired := range []string{"v2_clients", "v2_devices", "v2_device_harnesses", "v2_import_clients", "v2_import_nodes", "v2_import_node_closure"} {
+	for _, retired := range []string{"v2_device_ports", "v2_device_port_events", "v2_device_capabilities", "v2_clients", "v2_devices", "v2_device_harnesses", "v2_import_clients", "v2_import_nodes", "v2_import_node_closure"} {
 		if m.HasTable(retired) {
 			t.Errorf("unexpected table %s", retired)
 		}
@@ -87,7 +87,7 @@ func TestInitialSchema(t *testing.T) {
 		model any
 		name  string
 	}{
-		{&models.DevicePort{}, "v2_device_ports_target"},
+		{&models.NodePort{}, "v2_node_ports_target"},
 		{&models.DeviceHarness{}, "v2_node_harnesses_id"},
 		{&models.Inbox{}, "v2_inbox_activity"},
 		{&models.InboxNotification{}, "v2_inbox_notification_resource"},
@@ -103,7 +103,7 @@ func TestInitialSchema(t *testing.T) {
 			t.Errorf("missing index %s on %T", idx.name, idx.model)
 		}
 	}
-	for _, table := range []string{"v2_agents", "v2_nodes", "v2_node_pendings", "v2_asset", "v2_pages", "v2_device_ports", "v2_device_port_events"} {
+	for _, table := range []string{"v2_agents", "v2_nodes", "v2_node_pendings", "v2_asset", "v2_pages", "v2_node_ports", "v2_ingresses", "v2_operations"} {
 		if !m.HasTable(table) || m.HasColumn(table, "visibility") {
 			t.Errorf("unexpected schema for %s", table)
 		}

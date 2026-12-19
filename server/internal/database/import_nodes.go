@@ -31,7 +31,7 @@ func mergeRegistrations(tx *gorm.DB) error {
 	names := map[ref]bool{}
 	for _, old := range nodes {
 		st := old.Status
-		st.Generation, st.ObservedGeneration, st.Ports = old.Generation, old.ObservedGeneration, old.Ports
+		st.Generation, st.ObservedGeneration = old.Generation, old.ObservedGeneration
 		if old.ExternalIdentity != nil {
 			if err := json.Unmarshal([]byte(*old.ExternalIdentity), &st.CloudIdentity); err != nil {
 				return err
@@ -72,6 +72,18 @@ func mergeRegistrations(tx *gorm.DB) error {
 		}
 		if old.LocalIP != nil {
 			n.LocalIP = *old.LocalIP
+		}
+		if old.Ports != nil {
+			var ports []models.NodePort
+			if err := json.Unmarshal([]byte(*old.Ports), &ports); err != nil {
+				return err
+			}
+			for _, p := range ports {
+				p.Namespace, p.NodeID, p.Declared = old.Namespace, n.ID, true
+				if err := tx.Create(&p).Error; err != nil {
+					return err
+				}
+			}
 		}
 		original[old.ID] = ref{old.Namespace, old.ID}
 		byID[original[old.ID]] = n
@@ -166,7 +178,7 @@ func mergeRegistrations(tx *gorm.DB) error {
 			return err
 		}
 	}
-	return nil
+	return importPortData(tx)
 }
 
 // Keep provider fields intact, even when this server doesn't recognize them.

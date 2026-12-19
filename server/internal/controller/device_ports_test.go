@@ -39,6 +39,10 @@ func TestDevicePortAccess(t *testing.T) {
 	if code := e.code(token, "POST", path, `{"port":3000,"host":"other.example.test"}`); code != 400 {
 		t.Fatal("destination override accepted", code)
 	}
+	if code := e.req(token, "POST", path, req, nil, "Origin", "https://app.example.test").StatusCode; code != 404 {
+		t.Fatal("unbound registration exposed a port", code)
+	}
+	enrollDevice(t, e.st, device.SetupToken, "")
 	var added agentuse.DevicePort
 	if code := e.req(token, "POST", path, req, &added, "Origin", "https://app.example.test").StatusCode; code != 201 || added.Online || !added.Enabled {
 		t.Fatal("create failed", code)

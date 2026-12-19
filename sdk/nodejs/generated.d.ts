@@ -317,6 +317,7 @@ export interface CreateDeviceRequest {
   access?: Array<AccessGrant>;
   category?: string;
   name?: string;
+  target_node_id?: string;
 }
 
 export interface CreateItemCommentRequest {
@@ -486,7 +487,7 @@ export interface DevicePortEvent {
   created_at: number;
   device_id: string;
   expires_at: number;
-  id: number;
+  id: string;
   name: string;
   parent_conversation_id?: string;
   port: number;

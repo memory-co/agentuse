@@ -2,7 +2,7 @@
 
 Server 使用 GORM 访问元数据数据库，用 gormigrate 管理有版本的结构变更。默认仍为 SQLite，数据库文件是 `~/.agentuse/server.db`。Client 继续使用自己的文件存储。
 
-本版在空库上直接创建 `v2_nodes`、`v2_node_pendings`、`v2_node_closure` 和 `v2_node_harnesses`。`v2_client_inventory` 为只读视图。Server 不会自动清空数据库或迁移旧版 v2 预览表。
+本版在空库上直接创建 `v2_nodes`、`v2_node_pendings`、`v2_node_closure`、`v2_node_harnesses`、`v2_node_ports`、`v2_ingresses` 和 `v2_operations`。`v2_client_inventory` 和 `v2_port_previews` 为只读视图。Server 不会自动清空数据库或迁移旧版 v2 预览表。
 
 ## 选择数据库
 
@@ -47,7 +47,7 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 ## 结构版本
 
-数据库大版本独立于 Server 发布版本、`/apis/agentuse.net/v1` 和 ZIP 格式版本。旧版无前缀的表归入 v1。v2 使用独立的[物理表名](../../server/internal/database/models/tables.go)、索引、约束和 `v2_schema_migrations`，初始迁移为 `0001_namespace_nodes`。同一大版本内，启动时仍在迁移锁下执行 [gormigrate 迁移](../../server/internal/database/migrations.go)。全新部署直接使用空库。
+数据库大版本独立于 Server 发布版本、`/apis/agentuse.net/v1` 和 ZIP 格式版本。旧版无前缀的表归入 v1。v2 使用独立的[物理表名](../../server/internal/database/models/tables.go)、索引、约束和 `v2_schema_migrations`，初始迁移为 `0001_namespace_node_ports`。同一大版本内，启动时仍在迁移锁下执行 [gormigrate 迁移](../../server/internal/database/migrations.go)。全新部署直接使用空库。
 
 当前基线仅接受 `machine` 和 `container` 两种节点类型。下文的 v1 离线工具仅适用于无前缀源表，不能对旧版 v2 数据库原地升级。
 
@@ -85,7 +85,8 @@ SELECT (SELECT COUNT(*) FROM workspace_members) AS old_members,
 SELECT namespace, COUNT(*) FROM v2_client_inventory GROUP BY namespace;
 ```
 
-5. 确认迁移记录包含 `0001_namespace_nodes`，启动一个 v2 副本，检查 ServerID、账号登录、空间成员、设备重连、附件下载和历史事件读取。通过后再启动其余副本。
+5. v1 导入会把已绑定 Client 的能力写入节点，把端口和预览配置拆分，并将端口历史写入操作表。源库有未绑定节点的预览时，需先移除这些预览并重新导出。
+6. 确认迁移记录包含 `0001_namespace_node_ports`，启动一个 v2 副本，检查 ServerID、账号登录、空间成员、设备重连、附件下载和历史事件读取。通过后再启动其余副本。
 
 ### 失败与回退
 
@@ -136,4 +137,4 @@ CGO_ENABLED=0 go test -count=1 ./server/internal/database ./server/internal/serv
 
 测试覆盖并发初始化、迁移重入与未知版本、约束、消息派发、accepted、最终结果、失败回滚、父子会话、文件路径和并发配额。CI 对三种数据库分别执行这些用例及无 CGO 构建。
 
-升级记录表由 `0001_namespace_nodes` 初始化。表结构和约束见 [自升级文档](upgrades.md)。
+升级记录表由 `0001_namespace_node_ports` 初始化。表结构和约束见 [自升级文档](upgrades.md)。

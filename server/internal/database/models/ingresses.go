@@ -29,7 +29,64 @@ type Ingress struct {
 	ExpiresAt            *int64  `gorm:"index"`
 	ConversationID       *string `gorm:"size:128;index"`
 	ParentConversationID *string `gorm:"size:128;index"`
+	DisplayName          string  `gorm:"size:128"`
+	AgentID              string  `gorm:"size:128"`
+	ParentAgentID        string  `gorm:"size:128"`
 	CreatedByRunID       *string `gorm:"size:128"`
 	CreatedAt            int64
 	UpdatedAt            int64
+}
+
+// PortPreview is a read-only projection of an ingress and its TCP target.
+type PortPreview struct {
+	ID, Namespace, NodeID, DeviceID, TargetID, Name              string
+	Port, TTLMinutes                                             int
+	Enabled                                                      bool
+	ExpiresAt, CreatedAt, UpdatedAt                              int64
+	ConversationID, ParentConversationID, AgentID, ParentAgentID string
+}
+
+func (PortPreview) TableName() string { return TablePrefix + "port_previews" }
+
+// PortSnapshot is the immutable operation payload, never a separate table.
+type PortSnapshot struct {
+	NodeID               string `json:"node_id"`
+	DeviceID             string `json:"device_id"`
+	PortID               string `json:"port_id"`
+	Name                 string `json:"name"`
+	Port                 int    `json:"port"`
+	TTLMinutes           int    `json:"ttl_minutes"`
+	ExpiresAt            int64  `json:"expires_at"`
+	UserID               string `json:"user_id,omitempty"`
+	ActorDeviceID        string `json:"actor_device_id,omitempty"`
+	ActorConversationID  string `json:"actor_conversation_id,omitempty"`
+	ConversationID       string `json:"conversation_id,omitempty"`
+	ParentConversationID string `json:"parent_conversation_id,omitempty"`
+}
+
+// Route maps public preview settings to their backing proxy ingress.
+func (row PortPreview) Route(owner, run string) Ingress {
+	route := Ingress{
+		ID: row.ID, Namespace: row.Namespace, Name: "preview-" + row.ID, DisplayName: row.Name, Owner: owner,
+		NodeID: row.NodeID, PortID: row.TargetID, Type: "agentuse-proxy", DeviceID: &row.DeviceID, PreviewID: &row.ID,
+		TTLMinutes: &row.TTLMinutes, DesiredState: "Closed", Phase: "Closed", CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+	}
+	if row.Enabled {
+		route.DesiredState, route.Phase = "Open", "Active"
+	}
+	if row.ExpiresAt > 0 {
+		route.ExpiresAt = &row.ExpiresAt
+	}
+	if row.ConversationID != "" {
+		route.ConversationID = &row.ConversationID
+		route.AgentID = row.AgentID
+		if run != "" {
+			route.CreatedByRunID = &run
+		}
+		if row.ParentConversationID != "" {
+			route.ParentConversationID = &row.ParentConversationID
+			route.ParentAgentID = row.ParentAgentID
+		}
+	}
+	return route
 }

@@ -60,7 +60,7 @@ func (*Service) RegisterClient(tx *gorm.DB, pending models.NodePending, sn, host
 	return nil
 }
 func (*Service) ClearClient(tx *gorm.DB, d agentuse.Device) error {
-	r := tx.Model(&models.Node{}).Where("namespace=? AND id=? AND client_id=?", d.WorkspaceID, d.SN, d.ID).Updates(map[string]any{"client_id": nil, "client_public_key_hash": nil, "client_status": "", "client_version": "", "client_last_seen_at": nil, "schedulable": false, "metrics": nil})
+	r := tx.Model(&models.Node{}).Where("namespace=? AND id=? AND client_id=?", d.WorkspaceID, d.SN, d.ID).Updates(map[string]any{"client_id": nil, "client_public_key_hash": nil, "client_status": "", "client_version": "", "client_last_seen_at": nil, "schedulable": false, "metrics": nil, "capabilities": models.JSON("[]")})
 	if r.Error != nil {
 		return r.Error
 	}
@@ -105,6 +105,8 @@ func (*Service) ReportClient(tx *gorm.DB, d agentuse.Device, now int64, connect 
 	}
 	q := tx.Model(&models.Node{}).Where("namespace=? AND client_id=?", d.WorkspaceID, d.ID)
 	if connect {
+		caps, _ := json.Marshal(d.Capabilities)
+		updates["capabilities"] = models.JSON(caps)
 		updates["client_status"] = agentuse.DeviceOnline
 		updates["client_version"] = d.ClientVersion
 	} else {

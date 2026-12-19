@@ -2,13 +2,12 @@ package client
 
 import (
 	"context"
-	agentuse "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database/models"
 	"time"
 
 	"gorm.io/gorm"
 
-	"github.com/memory-co/agentuse/internal/access"
+	agentuse "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 )
 
@@ -31,10 +30,9 @@ type Service struct {
 		KickUser(string)
 	}
 	ConversationService conversationService
-	Runs                interface {
-		AccessForRequestIn(context.Context, *gorm.DB, string) (access.Principal, error)
+	Ingress             interface {
+		ClearPorts(context.Context, *gorm.DB, string, string, string) error
 	}
-	PortsChanged func(workspaceID, deviceID string)
 }
 
 type conversationService interface {

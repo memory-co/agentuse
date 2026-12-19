@@ -17,9 +17,6 @@ func (ResourcePermission) TableName() string    { return TablePrefix + "resource
 func (View) TableName() string                  { return TablePrefix + "views" }
 func (Client) TableName() string                { return TablePrefix + "client_inventory" }
 func (DeviceHarness) TableName() string         { return TablePrefix + "node_harnesses" }
-func (DeviceCapability) TableName() string      { return TablePrefix + "device_capabilities" }
-func (DevicePort) TableName() string            { return TablePrefix + "device_ports" }
-func (DevicePortEvent) TableName() string       { return TablePrefix + "device_port_events" }
 func (Harness) TableName() string               { return TablePrefix + "harnesses" }
 func (HarnessVersion) TableName() string        { return TablePrefix + "harness_versions" }
 func (Agent) TableName() string                 { return TablePrefix + "agents" }

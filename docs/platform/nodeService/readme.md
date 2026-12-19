@@ -4,7 +4,7 @@
 
 **Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
-[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)验证 Client 公钥签名，提供执行框架和现有的端口预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
+[节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)验证 Client 公钥签名，管理执行框架。[入口服务](../ingressService/readme.md)管理代理预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
 
 在 `/{namespace}/node` 查看节点，在 `/{namespace}/node/clients` 管理注册密钥、执行框架和端口。每个节点可以绑定一个 Client。
 
@@ -73,6 +73,11 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | `v2_node_closure` | 同一 namespace 内祖先和后代的距离，包括深度为零的自身行。 |
 | [`v2_node_pendings`](../../../server/internal/database/models/clients.go) | 临时公钥指纹、登记 ID、namespace、所有者、名称、分类、可选目标节点 ID 和有效期。 |
 | `v2_node_harnesses` | 每个登记及执行框架一行，记录可用性、版本和模型。 |
+| [`v2_node_ports`](../../../server/internal/database/models/node_ports.go) | 每个 `(namespace, node_id, protocol, port)` 对应一个 TCP 或 UDP 端口。 |
+| [`v2_ingresses`](../../../server/internal/database/models/ingresses.go) | 访问入口、开关、有效期和会话绑定。 |
+| [`v2_operations`](../../../server/internal/database/models/operations.go) | 记录用户、智能体和系统执行的操作及其结果。 |
+
+`status.ports` 由节点声明的端口生成。创建本机 HTTP 预览时复用同一节点的 TCP 端口，缺少声明时建立临时端口。临时端口只通过有权限的预览接口展示。删除最后一个入口时只回收临时端口，规格声明的端口继续保留。
 
 ### 节点字段速查
 
@@ -84,13 +89,14 @@ Server 设置 `AGENTUSE_NODE_CLOUD_DRIVER` 为随仓库提供的 [provider.py](.
 | `controllable`、`schedulable` | 是否由平台控制生命周期、是否已绑定可调度的 Client。两者互相独立。 |
 | `client_id`、`client_public_key_hash` | 全局唯一的连接路由标识与当前公钥指纹。未绑定时为空。 |
 | `client_status`、`client_version`、`client_last_seen_at` | 连接状态、版本和最近心跳时间。 |
+| `capabilities` | Client 最近一次连接上报的能力数组，例如 `["node-docker","client-upgrade"]`。 |
 | `hostname`、`local_ip`、`public_ipv4`、`public_ipv6`、`metrics` | 主机和网络信息、最近一次资源采样。 |
-| `spec`、[`status`](../../../server/internal/database/models/node_status.go) | 期望规格含初始化、应用容器和期限策略。状态含运行代次、观察版本、云身份、端口、操作和运行报告。 |
+| `spec`、[`status`](../../../server/internal/database/models/node_status.go) | 期望规格含初始化、应用容器和期限策略。状态含运行代次、观察版本、云身份、操作和运行报告。 |
 | `phase`、`expires_at`、`created_at`、`updated_at` | 生命周期、临时资源回收时间和记录时间。注册密钥有独立有效期。 |
 
 ### 一次操作，一条记录
 
-节点操作以 `node` 和节点 UID 为目标。入口操作以 `ingress` 和入口 UID 为目标，原节点、端口及运行代次保留在请求快照中。子对话 C 开启、父对话 P 关闭分别记录两行，均可按协调者对话 P 查询。详见[操作服务](../operationService/readme.md)。
+节点操作以 `node` 和节点 UID 为目标。代理预览操作以 `node_port` 和目标端口 ID 为对象，快照包含节点 SN、入口 ID、端口号和来源会话。子对话 C 开启、父对话 P 关闭分别记录两行，均可按协调者对话 P 查询。详见[操作服务](../operationService/readme.md)。
 
 ## 3. 发现节点与绑定 Client
 
@@ -277,7 +283,7 @@ spec:
 | `spec.containers[]` | 至少一个应用。单容器也使用该数组。两个数组中的成员名在组内唯一。每个成员独立声明 `image`、`command`、`args`、`env`、`workingDir`、`resources`、`volumeMounts` 和 `securityContext`。本地容器组不接受顶层 `image`、`resources` 或 `ports` |
 | `spec.initContainers[]` | 按声明顺序启动。普通初始化容器须成功退出，不接受探针、生命周期钩子和端口声明。仅 `restartPolicy: Always` 表示常驻 Sidecar，可配置探针、端口和挂载 |
 | `spec.volumes[]` | 首期支持 `emptyDir`。每个卷名唯一，挂载必须引用已声明卷，成员可指定 `readOnly`。同一运行代次内成员重启保留内容，整组销毁后清理。容器根文件系统和 PID 默认独立 |
-| `containers[].ports[]` 与 Sidecar 端口 | 共用网络命名空间、IP 和 `localhost`。具名端口汇总为 `nodes.ports`，名称及 `(protocol, containerPort)` 分别在组内唯一，默认协议 `TCP`。同主机不同组可复用端口。首期入口只发布 HTTP over TCP。未声明的内部监听不发布，拒绝容器级 `hostPort` |
+| `containers[].ports[]` 与 Sidecar 端口 | 共用网络命名空间、IP 和 `localhost`。具名端口汇总为 `v2_node_ports`，名称及 `(protocol, containerPort)` 分别在组内唯一，默认协议 `TCP`。同主机不同组可复用端口。首期入口只发布 HTTP over TCP。未声明的内部监听不发布，拒绝容器级 `hostPort` |
 | `spec.restartPolicy` | 默认 `Always`。`OnFailure` 仅在失败时重试，`Never` 不重试。常驻 Sidecar 在组工作期间独立重启。禁止成员自行延长节点 TTL |
 
 每个成员的启动命令按镜像的入口和默认参数解析。`command` 覆盖入口，`args` 覆盖参数，执行 Shell 脚本时显式指定解释器。卷在组启动时为空，挂载时禁用镜像目录自动复制。容器组内共享信任边界，跨用户隔离需要独立节点。首期不提供临时调试容器、持久卷或 Kubernetes 调度器。

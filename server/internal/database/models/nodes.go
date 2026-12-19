@@ -22,6 +22,7 @@ type Node struct {
 	ClientVersion       string  `gorm:"size:128"`
 	ClientLastSeenAt    *int64
 	Hostname            string `gorm:"size:255"`
+	Capabilities        JSON   `gorm:"not null;default:('[]')"`
 	LocalIP             JSON   `gorm:"not null;default:('[]')"`
 	PublicIPv4          string `gorm:"column:public_ipv4;size:15"`
 	PublicIPv6          string `gorm:"column:public_ipv6;size:45"`

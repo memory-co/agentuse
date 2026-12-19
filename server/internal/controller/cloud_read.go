@@ -284,7 +284,7 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		if r.Header.Get(actAsHeader) != "" {
 			return nil, database.ErrNotFound
 		}
-		list, e := s.service.ClientService.NamespacePorts(ctx, u)
+		list, e := s.service.IngressService.NamespacePorts(ctx, u)
 		if e != nil {
 			return nil, e
 		}

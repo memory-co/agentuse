@@ -107,7 +107,7 @@ func (s *Server) handleOpenPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if launch.Managed {
-		if err := s.service.ClientService.RecordPortPreview(r.Context(), currentUser(r), r.PathValue("id")); err != nil {
+		if err := s.service.IngressService.RecordPortPreview(r.Context(), currentUser(r), r.PathValue("id")); err != nil {
 			s.serviceErr(w, err)
 			return
 		}

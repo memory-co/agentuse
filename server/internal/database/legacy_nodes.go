@@ -36,7 +36,7 @@ type legacyNode struct {
 	Generation         int64  `gorm:"not null;default:1"`
 	ObservedGeneration int64  `gorm:"not null"`
 	Status             models.NodeStatus
-	Ports              models.NodePorts
+	Ports              *models.JSON
 	Phase              string `gorm:"size:32;not null;default:Unknown"`
 	Conditions         *models.JSON
 	// Components stores observed Server/Client installations, never credentials.
@@ -88,16 +88,69 @@ type legacyClient struct {
 }
 
 func legacyModels() []any {
-	list := DataModels()
-	for i, m := range list {
+	var list []any
+	for _, m := range DataModels() {
 		switch m.(type) {
 		case *models.NodePending:
-			list[i] = &legacyClient{}
+			m = &legacyClient{}
 		case *models.Node:
-			list[i] = &legacyNode{}
+			m = &legacyNode{}
 		case *models.NodeClosure:
-			list[i] = &legacyNodeClosure{}
+			m = &legacyNodeClosure{}
+		case *models.NodePort:
+			list = append(list, &legacyDeviceCapability{}, &legacyDevicePort{}, &legacyDevicePortEvent{})
+			continue
 		}
+		list = append(list, m)
 	}
 	return list
 }
+
+type legacyDeviceCapability struct {
+	Namespace  string `gorm:"size:128;not null;default:default;index"`
+	DeviceID   string `gorm:"size:128;primaryKey"`
+	Capability string `gorm:"size:128;primaryKey"`
+}
+
+type legacyDevicePort struct {
+	ID                   string `gorm:"size:32;primaryKey"`
+	Namespace            string `gorm:"size:128;not null;index"`
+	DeviceID             string `gorm:"size:128;not null;uniqueIndex:v2_import_ports_target"`
+	Port                 int    `gorm:"not null;uniqueIndex:v2_import_ports_target"`
+	Name                 string `gorm:"size:128;not null"`
+	Enabled              bool   `gorm:"not null"`
+	TTLMinutes           int    `gorm:"not null;default:0"`
+	ExpiresAt            int64  `gorm:"not null;default:0;index"`
+	ConversationID       string `gorm:"size:128;not null;default:'';index"`
+	ParentConversationID string `gorm:"size:128;not null;default:'';index"`
+	AgentID              string `gorm:"size:128;not null;default:''"`
+	ParentAgentID        string `gorm:"size:128;not null;default:''"`
+	CreatedAt            int64  `gorm:"autoCreateTime:false;not null"`
+	UpdatedAt            int64  `gorm:"autoUpdateTime:false;not null"`
+}
+
+// legacyDevicePortEvent snapshots the target independently of the actor and survives deletion.
+type legacyDevicePortEvent struct {
+	ID                   int64  `gorm:"primaryKey;autoIncrement;index:v2_port_event_device,priority:3"`
+	Namespace            string `gorm:"size:128;not null;index:v2_port_event_device,priority:1"`
+	DeviceID             string `gorm:"size:128;not null;index:v2_port_event_device,priority:2"`
+	PortID               string `gorm:"size:32;not null;index"`
+	Port                 int    `gorm:"not null"`
+	Name                 string `gorm:"size:128;not null"`
+	TTLMinutes           int    `gorm:"not null"`
+	ExpiresAt            int64  `gorm:"not null"`
+	Action               string `gorm:"size:24;not null"`
+	ActorType            string `gorm:"size:16;not null"`
+	UserID               string `gorm:"size:128"`
+	AgentID              string `gorm:"size:128"`
+	RunID                string `gorm:"size:128;index"`
+	ActorDeviceID        string `gorm:"size:128"`
+	ActorConversationID  string `gorm:"size:128"`
+	ConversationID       string `gorm:"size:128;index"`
+	ParentConversationID string `gorm:"size:128;index"`
+	CreatedAt            int64  `gorm:"autoCreateTime:false;not null"`
+}
+
+func (legacyDevicePort) TableName() string       { return "v2_import_device_ports" }
+func (legacyDevicePortEvent) TableName() string  { return "v2_import_device_port_events" }
+func (legacyDeviceCapability) TableName() string { return "v2_import_device_capabilities" }

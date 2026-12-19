@@ -119,7 +119,7 @@ func ImportV2(ctx context.Context, config Config, path string) error {
 		}
 		// Use the connection already pinned by withMigrationLock. The MySQL
 		// migrator's DropTable would try to acquire another connection.
-		for _, stmt := range []string{"DROP TABLE v2_import_node_closure", "DROP TABLE v2_import_nodes", "DROP TABLE v2_import_clients"} {
+		for _, stmt := range []string{"DROP TABLE v2_import_device_ports", "DROP TABLE v2_import_device_port_events", "DROP TABLE v2_import_device_capabilities", "DROP TABLE v2_import_node_closure", "DROP TABLE v2_import_nodes", "DROP TABLE v2_import_clients"} {
 			if err := tx.Exec(stmt).Error; err != nil {
 				return err
 			}
@@ -154,7 +154,7 @@ func prepareImport(db *gorm.DB) error {
 		if err := createInitialSchema(q); err != nil {
 			return err
 		}
-		return q.Migrator().CreateTable(&legacyNode{}, &legacyNodeClosure{}, &legacyClient{})
+		return q.Migrator().CreateTable(&legacyNode{}, &legacyNodeClosure{}, &legacyClient{}, &legacyDeviceCapability{}, &legacyDevicePort{}, &legacyDevicePortEvent{})
 	}}}).Migrate()
 }
 

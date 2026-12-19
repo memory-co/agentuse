@@ -64,7 +64,7 @@ func (s *Server) RefreshPorts(workspaceID, deviceID string) error {
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, proxywire.DialTimeout)
 	defer cancel()
-	ports, access, err := s.service.ClientService.ProxyPorts(workspace.WithID(ctx, workspaceID), deviceID)
+	ports, access, err := s.service.IngressService.ProxyPorts(workspace.WithID(ctx, workspaceID), deviceID)
 	s.mu.Lock()
 	if s.tunnels[key] != d {
 		s.mu.Unlock()
