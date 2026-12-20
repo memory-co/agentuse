@@ -287,6 +287,9 @@ func (s *Service) ConfigureSecurity(config SecurityConfig, material security.Mat
 	if err := s.UserService.ConfigureBrowserJWT(material.BrowserKey); err != nil {
 		return err
 	}
+	if err := s.ProviderService.ConfigureKey(material.ExecutionKey); err != nil {
+		return err
+	}
 	s.Security = &SecurityState{Identity: material.Identity, WSEncryption: encrypted}
 
 	s.ConversationService.AccessSigner = signer

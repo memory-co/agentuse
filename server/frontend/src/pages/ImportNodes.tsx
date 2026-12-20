@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { useLocale, useT } from '@/lib/i18n';
 import { navigate, nodeHref, workspaceHref } from '@/lib/workspace';
 import { useNodes } from '@/services/nodes';
-import { useProviders, type Provider } from '@/services/providers';
+import { useAdapters, useProviders, type Provider } from '@/services/providers';
 import { ProviderInventory } from './ProviderInventory';
 
 type Props = { category?: string; admin: boolean; children: ReactNode; onSetup: (id: string, command: string) => void };
@@ -20,8 +20,10 @@ export function ImportNodes({ category, admin, children, onSetup }: Props) {
   const [name, setName] = useState('');
   const [create, setCreate] = useState(false);
   const list = useProviders(open && admin && step === 'cloud');
+  const adapters = useAdapters(open && admin && step === 'cloud');
   const provider = list.data?.find(p => p.metadata.name === name) ?? list.data?.[0];
   const local = zh ? '自行接入' : 'Connect directly';
+  const adapter = adapters.data?.find(a => a.spec.name === provider?.spec.type);
   const cloud = zh ? '使用供应商' : 'Use a provider';
   const choice = 'flex items-center gap-4 rounded-xl border p-4 text-left enabled:hover:bg-muted/60 disabled:opacity-60';
   return <Dialog open={open} onOpenChange={value => {
@@ -56,17 +58,21 @@ export function ImportNodes({ category, admin, children, onSetup }: Props) {
           {list.data?.map(p => <option key={p.metadata.uid} value={p.metadata.name}>{p.metadata.name} · {p.spec.type} · {p.spec.account}</option>)}
         </select>
         <div className="grid grid-cols-2 rounded-lg bg-muted p-1">
-          <Button variant={create ? 'ghost' : 'outline'} aria-pressed={!create} onClick={() => setCreate(false)}>{zh ? '导入已有资源' : 'Import existing'}</Button>
-          <Button variant={create ? 'outline' : 'ghost'} aria-pressed={create} onClick={() => setCreate(true)}>{zh ? '创建云资源' : 'Create resource'}</Button>
+          <Button disabled={!adapter?.status.available || !adapter.spec.resources.container?.includes('apply')} variant={create ? 'ghost' : 'outline'} aria-pressed={!create} onClick={() => setCreate(false)}>{zh ? '导入已有资源' : 'Import existing'}</Button>
+          <Button disabled={!adapter?.status.available || !adapter.spec.resources.container?.includes('apply')} variant={create ? 'outline' : 'ghost'} aria-pressed={create} onClick={() => setCreate(true)}>{zh ? '创建云资源' : 'Create resource'}</Button>
         </div>
-        {create ? <CloudNode key={provider.metadata.uid} provider={provider} category={category} close={() => setOpen(false)} /> :
-          <ProviderInventory key={provider.metadata.uid} provider={provider} category={category} importing onSetup={onSetup} />}
+        {adapters.error && <ErrorState error={adapters.error} />}
+        {adapter && !adapter.status.available && <p className="text-sm text-muted-foreground">
+          {zh ? '仍可导入已保存的资源。创建云容器前请在 Server 安装' : 'Saved imports remain available. Provisioning requires these tools on Server'} {adapter.status.missing?.join(', ')}
+        </p>}
+        {create && adapter ? <CloudNode defaultRegion={adapter.spec.defaultRegion} key={provider.metadata.uid} provider={provider} category={category} close={() => setOpen(false)} /> :
+          <ProviderInventory adapter={adapter} key={provider.metadata.uid} provider={provider} category={category} importing onSetup={onSetup} />}
       </> : <a className="underline" href={workspaceHref('/settings/providers')}>{zh ? '先到设置中新增供应商' : 'Add a provider in Settings'}</a>}
     </DialogContent>}
   </Dialog>;
 }
 
-function CloudNode({ provider, category, close }: { provider: Provider; category?: string; close: () => void }) {
+function CloudNode({ defaultRegion, provider, category, close }: { defaultRegion: string; provider: Provider; category?: string; close: () => void }) {
   const zh = useLocale() === 'zh';
   const t = useT();
   const { write } = useNodes([], false);
@@ -86,7 +92,7 @@ function CloudNode({ provider, category, close }: { provider: Provider; category
     <label className="grid gap-1.5">{t('nodes.name')}<Input name="name" required maxLength={63} pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" placeholder="demo-web" /></label>
     <label className="grid gap-1.5">{zh ? '区域' : 'Region'}{regions.length ?
       <select required name="region" className="h-9 rounded-md border bg-background px-2">{regions.map(r => <option key={r}>{r}</option>)}</select> :
-      <Input required name="region" placeholder={{ aliyun: 'cn-hangzhou', aws: 'us-east-1', gcp: 'us-central1' }[provider.spec.type]} />}</label>
+      <Input required name="region" placeholder={defaultRegion} />}</label>
     <label className="grid gap-1.5">{zh ? '容器镜像' : 'Container image'}<Input name="image" required placeholder="nginx:alpine" /></label>
     <div className="grid grid-cols-2 gap-3">
       <label className="grid gap-1.5">{zh ? '容器端口' : 'Container port'}<Input name="port" type="number" min={1} max={65535} defaultValue={80} required /></label>

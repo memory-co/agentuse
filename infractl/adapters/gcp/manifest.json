@@ -1,0 +1,45 @@
+{
+  "name": "gcp",
+  "displayName": "Google Cloud",
+  "version": "1.0.0",
+  "protocolVersion": "infra.agentuse.net/v1",
+  "executable": "gcloud",
+  "defaultRegion": "us-central1",
+  "accountRequired": true,
+  "authTypes": [
+    {
+      "name": "service_account",
+      "fields": [
+        "serviceAccount"
+      ]
+    },
+    {
+      "name": "ambient",
+      "fields": []
+    }
+  ],
+  "options": [
+    {
+      "name": "serviceAccount",
+      "required": true,
+      "discovery": false
+    }
+  ],
+  "resources": {
+    "machine": [
+      "list",
+      "get"
+    ],
+    "container": [
+      "list",
+      "get",
+      "apply",
+      "start",
+      "restart",
+      "stop",
+      "delete"
+    ]
+  },
+  "zonalMachines": true,
+  "singleTCPPort": true
+}

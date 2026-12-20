@@ -1,8 +1,8 @@
 package controller
 
 import (
-	"encoding/base64"
 	"os"
+	"path/filepath"
 	"testing"
 
 	sdk "github.com/memory-co/agentuse/sdk/golang"
@@ -17,23 +17,19 @@ func TestProviderManualInventory(t *testing.T) {
 	_, member := f.e.user("cloud-user", sdk.RoleUser)
 	root := kube.Prefix + "/namespaces/default/providers"
 	path := root + "/team"
-	driver := t.TempDir() + "/driver"
-	if err := os.WriteFile(driver, []byte(`#!/bin/sh
-input=$(cat)
-case "$input" in
- *'"action":"verify"'*) echo '{"account":"12345"}';;
- *'"action":"regions"'*) echo '["us-east-1"]';;
- *'"type":"machine"'*)
-    if [ -e "$0.partial" ]; then echo '[]'; else echo '[{"id":"i-1","name":"web","scope":"us-east-1","phase":"Running"}]'; fi;;
- *)
-    if [ -e "$0.partial" ]; then exit 1; fi
-    echo '[{"id":"c-1","name":"api","scope":"us-east-1","phase":"Stopped"}]';;
-esac
-`), 0700); err != nil {
-		t.Fatal(err)
+	driver := fakeAWS(t)
+	t.Setenv("AGENTUSE_PROVIDER_KEY", "")
+	var adapters struct{ Items []kube.Object }
+	if code := f.e.req(admin, "GET", kube.Prefix+"/namespaces/default/provideradapters", nil, &adapters).StatusCode; code != 200 || len(adapters.Items) < 3 {
+		t.Fatal(code, adapters)
 	}
-	t.Setenv("AGENTUSE_NODE_CLOUD_DRIVER", driver)
-	t.Setenv("AGENTUSE_PROVIDER_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	var adapter kube.Object
+	if code := f.e.req(admin, "GET", kube.Prefix+"/namespaces/default/provideradapters/aws", nil, &adapter).StatusCode; code != 200 || adapter.Spec["protocolVersion"] != "infra.agentuse.net/v1" || adapter.Status["available"] != true {
+		t.Fatal(code, adapter)
+	}
+	if code := f.e.code(admin, "DELETE", kube.Prefix+"/namespaces/default/provideradapters/aws", nil); code != 405 {
+		t.Fatal(code)
+	}
 	body := kube.Object{APIVersion: "agentuse.net/v1", Kind: "Provider", Meta: kube.Metadata{Name: "team"},
 		Spec: kube.Map{"type": "aws", "authType": "access_key", "credentials": kube.Map{"accessKey": "example-key", "secretKey": "example-secret"}}}
 	var saved kube.Object
@@ -65,7 +61,7 @@ esac
 	if err := f.e.st.Database.Connection().Take(&row).Error; err != nil || row.Inventory == nil {
 		t.Fatal("missing snapshot", err)
 	}
-	if err := os.Rename(driver, driver+".disabled"); err != nil {
+	if err := os.WriteFile(driver+".disabled", nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	inv := read()
@@ -81,7 +77,7 @@ esac
 	if now := read(); len(now.Items) != 2 || !now.Items[0].Imported || !now.Items[1].Imported || now.FetchedAt != inv.FetchedAt {
 		t.Fatal(now)
 	}
-	if err := os.Rename(driver+".disabled", driver); err != nil {
+	if err := os.Remove(driver + ".disabled"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(driver+".partial", nil, 0600); err != nil {
@@ -101,4 +97,32 @@ esac
 	if now := read(); len(now.Items) != 0 || now.FetchedAt != 0 {
 		t.Fatal(now)
 	}
+}
+
+// Exercise the embedded adapter and its CLI boundary, including credential
+// rotation and partial scans, without contacting AWS.
+func fakeAWS(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	driver := filepath.Join(dir, "aws")
+	if err := os.WriteFile(driver, []byte(`#!/bin/sh
+[ ! -e "$0.disabled" ] || exit 1
+case "$AWS_SECRET_ACCESS_KEY" in example-secret|replacement) ;; *) exit 1;; esac
+case "$*" in
+ *get-caller-identity*) echo '{"Account":"12345"}';;
+ *describe-regions*) echo '{"Regions":[{"RegionName":"us-east-1"}]}';;
+ *describe-instances*)
+  if [ -e "$0.partial" ]; then echo '{"Reservations":[]}'
+  elif [ -e "$0.two" ]; then echo '{"Reservations":[{"Instances":[{"InstanceId":"i-1","State":{"Name":"running"}},{"InstanceId":"i-2","State":{"Name":"stopped"}}]}]}'
+  else echo '{"Reservations":[{"Instances":[{"InstanceId":"i-1","State":{"Name":"running"}}]}]}'; fi;;
+ *list-clusters*) [ ! -e "$0.partial" ] || exit 1; echo '{"clusterArns":["cluster"]}';;
+ *list-tasks*) echo '{"taskArns":["c-1"]}';;
+ *describe-tasks*) echo '{"tasks":[{"taskArn":"c-1","lastStatus":"STOPPED"}]}';;
+ *) exit 1;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return driver
 }

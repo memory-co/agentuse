@@ -12,6 +12,7 @@ web:
 
 # 本机构建 Client、Server 和独立设备端口代理
 build: web
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/infractl ./infractl/cmd/infractl
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse ./client/cmd/agentuse
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse-server ./server/cmd/agentuse-server
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse-proxy ./agentuse-proxy

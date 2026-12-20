@@ -151,21 +151,10 @@ func TestProviderImport(t *testing.T) {
 	_, member := f.e.user("cloud-user", sdk.RoleUser)
 	root := kube.Prefix + "/namespaces/default/"
 	path := root + "providers/test"
-	driver := t.TempDir() + "/driver"
-	if err := os.WriteFile(driver, []byte(`#!/bin/sh
-input=$(cat)
-case "$input" in
- *'"secretKey":"example-secret"'*) ;;
- *) exit 1;;
-esac
-case "$input" in
- *'"action":"verify"'*) echo '{"account":"12345"}';;
- *) echo '[{"id":"i-1","name":"web","scope":"us-east-1","phase":"Running"},{"id":"i-2","name":"db","scope":"us-east-1","phase":"Stopped"}]';;
-esac
-`), 0700); err != nil {
+	driver := fakeAWS(t)
+	if err := os.WriteFile(driver+".two", nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AGENTUSE_NODE_CLOUD_DRIVER", driver)
 	t.Setenv("AGENTUSE_PROVIDER_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	body := kube.Object{APIVersion: "agentuse.net/v1", Kind: "Provider", Meta: kube.Metadata{Name: "test"}, Spec: kube.Map{"type": "aws", "account": "12345", "authType": "access_key", "regions": []string{"us-east-1"}, "credentials": kube.Map{"accessKey": "example-key", "secretKey": "example-secret"}}}
 	if code := f.e.code(member, "POST", root+"providers", body); code != 403 {

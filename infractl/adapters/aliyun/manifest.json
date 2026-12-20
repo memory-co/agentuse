@@ -1,0 +1,75 @@
+{
+  "name": "aliyun",
+  "displayName": "Alibaba Cloud",
+  "version": "1.0.0",
+  "protocolVersion": "infra.agentuse.net/v1",
+  "executable": "aliyun",
+  "defaultRegion": "cn-hangzhou",
+  "accountRequired": false,
+  "authTypes": [
+    {
+      "name": "access_key",
+      "fields": [
+        "accessKey",
+        "secretKey"
+      ]
+    },
+    {
+      "name": "token",
+      "fields": [
+        "accessKey",
+        "secretKey",
+        "token"
+      ]
+    },
+    {
+      "name": "assume_role",
+      "fields": [
+        "accessKey",
+        "secretKey",
+        "roleArn"
+      ]
+    },
+    {
+      "name": "ambient",
+      "fields": []
+    }
+  ],
+  "options": [
+    {
+      "name": "vSwitch",
+      "required": true,
+      "discovery": false
+    },
+    {
+      "name": "securityGroup",
+      "required": true,
+      "discovery": false
+    },
+    {
+      "name": "cpu",
+      "required": false,
+      "discovery": false
+    },
+    {
+      "name": "memory",
+      "required": false,
+      "discovery": false
+    }
+  ],
+  "resources": {
+    "machine": [
+      "list",
+      "get"
+    ],
+    "container": [
+      "list",
+      "get",
+      "apply",
+      "start",
+      "restart",
+      "stop",
+      "delete"
+    ]
+  }
+}

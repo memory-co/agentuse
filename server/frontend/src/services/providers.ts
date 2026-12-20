@@ -2,9 +2,23 @@ import { useQuery } from '@tanstack/react-query';
 import { getResource, sendResource, type Resource } from '@/api/client';
 import { useWorkspaceID } from '@/lib/workspace';
 
-export type Cloud = 'aws' | 'aliyun' | 'gcp';
+export type Adapter = Resource<{
+  name: string; displayName: string; version: string; defaultRegion: string; accountRequired: boolean;
+  authTypes: { name: string; fields: string[] }[];
+  options: { name: string; required: boolean; discovery: boolean }[];
+  resources: Partial<Record<'machine' | 'container', string[]>>;
+}, { available: boolean; missing?: string[] }>;
+
+export function useAdapters(enabled = true) {
+  return useQuery({
+    queryKey: ['provider-adapters', useWorkspaceID()],
+    queryFn: async ({ signal }) => (await getResource<{ items: Adapter[] }>('/api/provideradapters', signal)).items,
+    enabled,
+  });
+}
+
 export type Provider = Resource<{
-  type: Cloud; account: string; regions?: string[]; authType: string;
+  type: string; account: string; regions?: string[]; authType: string;
   options?: Record<string, string>; manage?: boolean;
 }, { state: string; verifiedAt?: number }> & { metadata: { resourceVersion: string } };
 

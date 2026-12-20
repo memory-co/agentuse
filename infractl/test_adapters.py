@@ -5,7 +5,16 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from provider import Driver
+import runtime
+
+
+def Driver(req):
+    name = req["profile"]["provider"]
+    source = Path(__file__).parent / "adapters" / name / "adapter.py"
+    # Load the adapter against the same runtime prelude as the Go runner.
+    exec(source.read_text(), vars(runtime))
+    return runtime.Adapter(req)
+
 
 
 def request(provider, action="list"):
@@ -14,11 +23,11 @@ def request(provider, action="list"):
                                 executionRole="execution", serviceAccount="app"))
     app = dict(name="web", image="registry/web", ports=[dict(containerPort=8080, protocol="TCP")])
     return dict(profile=profile, command=dict(action=action, nodeID="node_123", revision=2,
-                                              spec=dict(type="machine", containers=[app])))
+                                              spec=dict(type="machine" if action=="list" else "container", containers=[app])))
 
 
 class Providers(unittest.TestCase):
-    @patch("provider.call")
+    @patch("runtime.call")
     def test_account_and_region_discovery(self, call):
         for platform, identity, regions in [
             ("aws", {"Account": "acct"}, {"Regions": [{"RegionName": "example-1"}]}),
@@ -33,7 +42,7 @@ class Providers(unittest.TestCase):
             call.side_effect = [identity, regions]
             self.assertEqual(Driver(request(platform, "regions")).execute(), ["example-1"])
 
-    @patch("provider.call")
+    @patch("runtime.call")
     def test_inventory(self, call):
         call.side_effect = [{"Account": "acct"}, {"Reservations": [{"Instances": [
             {"InstanceId": "vm", "State": {"Name": "running"}}]}]}]
@@ -44,7 +53,7 @@ class Providers(unittest.TestCase):
         call.side_effect = [{"projectId": "acct"}, [{"id": "vm", "zone": "zones/example-1-a", "status": "RUNNING"}]]
         self.assertEqual(Driver(request("gcp")).execute()[0]["scope"], "example-1-a")
 
-    @patch("provider.call")
+    @patch("runtime.call")
     def test_managed_launch(self, call):
         call.side_effect = [{"Account": "acct"}, {"taskArns": []},
                             {"taskDefinition": {"taskDefinitionArn": "td"}}, {"tasks": [{"taskArn": "t"}]}, {}]
@@ -59,7 +68,7 @@ class Providers(unittest.TestCase):
         self.assertEqual(Driver(request("gcp", "start")).execute()["phase"], "Running")
         self.assertIn("--ingress=internal", call.call_args.args)
 
-    @patch("provider.call")
+    @patch("runtime.call")
     def test_guard_wrong_account_or_unmanaged_service(self, call):
         call.side_effect = [{"Account": "wrong"}]
         with self.assertRaises(ValueError):
@@ -69,7 +78,7 @@ class Providers(unittest.TestCase):
         with self.assertRaises(ValueError):
             driver.execute()
 
-    @patch("provider.call")
+    @patch("runtime.call")
     def test_container_inventory(self, call):
         for cloud, responses in [
             ("aws", [{"Account": "acct"}, {"taskArns": ["t"]},
@@ -84,7 +93,7 @@ class Providers(unittest.TestCase):
             self.assertEqual(Driver(req).execute()[0]["phase"], "Running")
 
     @patch.dict(os.environ)
-    @patch("provider.call")
+    @patch("runtime.call")
     def test_credentials(self, call):
         with tempfile.TemporaryDirectory() as home:
             os.environ["HOME"] = home

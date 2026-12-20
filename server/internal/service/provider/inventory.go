@@ -10,13 +10,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gorm.io/gorm"
-
+	"github.com/memory-co/agentuse/infractl"
+	rt "github.com/memory-co/agentuse/internal/noderuntime"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/permission"
+	"gorm.io/gorm"
 )
 
 // Keep only the public inventory projection. Node identity and membership are
@@ -75,7 +76,7 @@ func (s *Service) regions(ctx context.Context, p Provider, region string) ([]str
 		return p.Spec.Regions, nil
 	}
 	var rows []string
-	if err := s.Call(ctx, p, initialRegion(p.Spec), false, map[string]string{"action": "regions"}, "", &rows); err != nil {
+	if err := s.Call(ctx, p, initialRegion(p.Spec), rt.Command{Action: "regions"}, "", &rows); err != nil {
 		return nil, err
 	}
 	if len(rows) == 0 || len(rows) > 128 {
@@ -101,15 +102,16 @@ func (s *Service) listScope(ctx context.Context, p Provider, region, kind string
 		return nil, ctx.Err()
 	}
 	var rows []Resource
-	cmd := map[string]any{"action": "list", "spec": map[string]string{"type": kind}}
-	if err := s.Call(ctx, p, region, false, cmd, "", &rows); err != nil {
+	cmd := rt.Command{Action: "list", Spec: rt.Spec{Type: kind}}
+	m, _ := infractl.Lookup(p.Spec.Type)
+	if err := s.Call(ctx, p, region, cmd, "", &rows); err != nil {
 		return nil, err
 	}
 	if rows == nil {
 		return nil, errors.New("expected an inventory array")
 	}
 	for _, r := range rows {
-		if r.ID == "" || strings.ContainsRune(r.ID, 0) || (r.Scope != region && !(p.Spec.Type == "gcp" && kind == "machine" && strings.HasPrefix(r.Scope, region+"-"))) || !slices.Contains([]string{"Running", "Stopped", "Unknown"}, r.Phase) {
+		if r.ID == "" || strings.ContainsRune(r.ID, 0) || (r.Scope != region && !(m.ZonalMachines && kind == "machine" && strings.HasPrefix(r.Scope, region+"-"))) || !slices.Contains([]string{"Running", "Stopped", "Unknown"}, r.Phase) {
 			return nil, errors.New("invalid provider inventory")
 		}
 	}
@@ -123,7 +125,16 @@ func (s *Service) Refresh(ctx context.Context, u sdk.User, name, region, kind st
 	if err != nil {
 		return err
 	}
-	kinds := []string{"machine", "container"}
+	m, ok := infractl.Lookup(p.Spec.Type)
+	var kinds []string
+	for _, k := range []string{"machine", "container"} {
+		if m.Supports(k, "list") {
+			kinds = append(kinds, k)
+		}
+	}
+	if !ok || len(kinds) == 0 {
+		return errors.New("inventory unsupported by adapter")
+	}
 	if kind != "" {
 		if !slices.Contains(kinds, kind) {
 			return errors.New("choose machine or container")

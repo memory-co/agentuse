@@ -160,7 +160,7 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 		s.auth(func(w http.ResponseWriter, r *http.Request) { s.nodeAction(w, r, name, action) })(w, r)
 		return
 	}
-	if plural == "nodes" || plural == "providers" {
+	if plural == "nodes" || plural == "providers" || plural == "provideradapters" {
 		typed = false
 	}
 	if ns != "" && (plural == "runs" && action != "" || plural == "devices" && (action == "status" || action == "harnesses")) {

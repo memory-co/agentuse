@@ -21,7 +21,9 @@ A Provider grants one namespace access to a cloud account or project. For exampl
 
 ## Deployment
 
-Install Python 3, the executable [driver](../../../deploy/node/provider.py) and the applicable AWS CLI v2, Alibaba Cloud CLI or gcloud in Server's PATH. Restrict driver writes to the operator. Set `AGENTUSE_NODE_CLOUD_DRIVER` to its absolute path. Generate a key once with `openssl rand -base64 32` and inject the result as `AGENTUSE_PROVIDER_KEY` on every Server replica. Back it up separately. Losing the key requires entering credentials again. Use HTTPS and disable request body logging.
+Server embeds [infractl](../infractl/readme.en.md) and its trusted adapters. No accounts are seeded and no driver path is required. Install Python 3 and the relevant AWS CLI v2, Alibaba Cloud CLI or gcloud in the Server PATH. Settings lists missing tools. The default scratch image lacks these programs. Use `--build-arg SERVER_BASE=<trusted-image-with-tools>` and grant UID 65532 execution access.
+
+The default key derives from the installation’s persisted execution key using HKDF-SHA256 with label `agentuse/provider-credentials/v1`. The database also holds [Server security material](../settingService/readme.en.md). Protect it with an external `AGENTUSE_SECURITY_KEY` or supply a separate 32-byte base64-encoded `AGENTUSE_PROVIDER_KEY`. An explicit provider key takes precedence and must be valid. Keep the same value across replicas and restarts, including existing installations using a custom key. Back up external keys separately. Losing or replacing the key requires resubmitting credentials. Use HTTPS and disable request body logging.
 
 | authType | Cloud | Write-only credentials |
 | --- | --- | --- |
@@ -56,6 +58,7 @@ Prefix all requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. Members
 
 | Endpoint | Behavior |
 | --- | --- |
+| `GET /provideradapters` and `GET /provideradapters/{name}` | Read-only adapter capabilities and dependencies, with no accounts or credentials |
 | `GET /providers` and `GET /providers/{name}` | Public projection with no credentials |
 | `POST /providers` | Verify and create |
 | `PUT /providers/{name}` | Require `metadata.resourceVersion`. Omit credentials to keep the same authorization or submit a replacement. Verification failure retains the current grant |

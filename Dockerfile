@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# Optional operator image containing python3 and the required cloud CLIs.
+ARG SERVER_BASE=scratch
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
 WORKDIR /src
 COPY client/frontend/package*.json client/frontend/
@@ -35,7 +37,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS fonts
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk
 
-FROM scratch
+FROM ${SERVER_BASE}
 COPY --from=fonts /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /usr/share/fonts/opentype/noto/
 COPY --from=fonts /usr/share/doc/fonts-noto-cjk/copyright /usr/share/doc/fonts-noto-cjk/copyright
 LABEL org.opencontainers.image.source=https://github.com/memory-co/agentuse

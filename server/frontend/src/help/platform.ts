@@ -35,6 +35,8 @@ import deviceZh from '../../../../docs/platform/clientService/readme.md?raw';
 import deviceEn from '../../../../docs/platform/clientService/readme.en.md?raw';
 import operationZh from '../../../../docs/platform/operationService/readme.md?raw';
 import operationEn from '../../../../docs/platform/operationService/readme.en.md?raw';
+import infraZh from '../../../../docs/platform/infractl/readme.md?raw';
+import infraEn from '../../../../docs/platform/infractl/readme.en.md?raw';
 import providerZh from '../../../../docs/platform/providerService/readme.md?raw';
 import providerEn from '../../../../docs/platform/providerService/readme.en.md?raw';
 import nodeZh from '../../../../docs/platform/nodeService/readme.md?raw';
@@ -94,6 +96,7 @@ export const platformDocs = {
       images: new Map([['./connections.svg', connectionsZh]]) },
     { id: 'operation', icon: History, title: '操作服务', body: operationZh, source: 'platform/operationService/readme.md' },
     { id: 'provider', icon: Cloud, title: '供应商服务', body: providerZh, source: 'platform/providerService/readme.md' },
+    { id: 'infractl', icon: Terminal, title: '基础设施适配器', body: infraZh, source: 'platform/infractl/readme.md' },
     { id: 'node', icon: Server, title: '节点服务', body: nodeZh, source: 'platform/nodeService/readme.md',
       images: new Map([['./architecture.svg', nodeArchitecture]]) },
     { id: 'ingress', icon: Network, title: '入口服务（设计草案）', body: ingressZh, source: 'platform/ingressService/readme.md',
@@ -130,6 +133,7 @@ export const platformDocs = {
       images: new Map([['./connections.en.svg', connectionsEn]]) },
     { id: 'operation', icon: History, title: 'Operation service', body: operationEn, source: 'platform/operationService/readme.md' },
     { id: 'provider', icon: Cloud, title: 'Provider service', body: providerEn, source: 'platform/providerService/readme.en.md' },
+    { id: 'infractl', icon: Terminal, title: 'Infrastructure adapters', body: infraEn, source: 'platform/infractl/readme.en.md' },
     { id: 'node', icon: Server, title: 'Node service', body: nodeEn, source: 'platform/nodeService/readme.en.md',
       images: new Map([['./architecture.svg', nodeArchitecture]]) },
     { id: 'ingress', icon: Network, title: 'Ingress service (proposal)', body: ingressEn, source: 'platform/ingressService/readme.en.md',

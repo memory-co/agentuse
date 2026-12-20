@@ -185,16 +185,13 @@ func (s *Spec) Validate() error {
 			if s.ParentRef == "" || s.ProviderRef != "" || s.Region != "" {
 				return errors.New("Docker and Podman require a container node and parentRef")
 			}
-		} else if (s.Provider != "aliyun" && s.Provider != "aws" && s.Provider != "gcp") || s.ParentRef != "" || s.ProviderRef == "" || s.Region == "" || len(s.Apps) != 1 || len(s.Init)+len(s.Volumes) > 0 {
+		} else if s.ParentRef != "" || s.ProviderRef == "" || s.Region == "" || len(s.Apps) != 1 || len(s.Init)+len(s.Volumes) > 0 {
 			return errors.New("unsupported managed cloud specification")
 		}
 		if !local {
 			c := s.Apps[0]
 			if c.Startup != nil || c.Readiness != nil || c.Liveness != nil || len(c.Env)+len(c.Command)+len(c.Args) > 0 || c.WorkingDir != "" || c.Resources != nil || s.Grace != nil || s.RestartPolicy != "" && s.RestartPolicy != "Always" {
 				return errors.New("cloud adapter accepts only image, name and ports")
-			}
-			if s.Provider == "gcp" && (len(c.Ports) != 1 || c.Ports[0].Protocol != "" && c.Ports[0].Protocol != "TCP") {
-				return errors.New("Cloud Run requires one TCP port")
 			}
 		}
 		if len(s.Apps) == 0 || len(s.Apps)+len(s.Init) > 32 || len(s.Ports) > 0 {

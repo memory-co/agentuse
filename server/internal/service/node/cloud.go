@@ -41,8 +41,18 @@ func (s *Service) cloud(ctx context.Context, n models.Node, cmd rt.Command) (rt.
 	if !slices.Equal(n.Status.CloudIdentity, []string{p.Spec.Type, p.Spec.Account, region, n.Type, n.ID}) {
 		return out, errors.New("cloud identity mismatch")
 	}
-	err = s.Providers.Call(ctx, p, region, true, cmd, n.Status.Report.ExternalID, &out)
-	if err == nil && (cmd.Action == "start" || cmd.Action == "renew") && (out.Phase != "Running" || out.ExternalID == "") {
+	// Cloud TTL is enforced by the Server. A renewal must not redeploy.
+	if cmd.Action == "renew" {
+		if n.Status.Report.ExternalID == "" || n.Status.Report.Phase != "Running" {
+			return out, errors.New("no running cloud workload")
+		}
+		return n.Status.Report, nil
+	}
+	if cmd.Action == "start" {
+		cmd.Action = "apply"
+	}
+	err = s.Providers.Call(ctx, p, region, cmd, n.Status.Report.ExternalID, &out)
+	if err == nil && cmd.Action == "apply" && (out.Phase != "Running" || out.ExternalID == "") {
 		return out, errors.New("cloud runtime not confirmed")
 	}
 	if err == nil && (cmd.Action == "stop" || cmd.Action == "delete") && out.Phase != "Stopped" {

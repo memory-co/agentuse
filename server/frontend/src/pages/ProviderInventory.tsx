@@ -8,10 +8,10 @@ import { Input } from '@/components/ui/input';
 import { useLocale, useT } from '@/lib/i18n';
 import { fmtTime } from '@/lib/utils';
 import { nodeHref, useWorkspaceID, workspaceHref } from '@/lib/workspace';
-import { importSelected, refreshInventory, useInventory, type Candidate, type Provider } from '@/services/providers';
+import { importSelected, refreshInventory, useInventory, type Adapter, type Candidate, type Provider } from '@/services/providers';
 
-export function ProviderInventory({ provider, category, importing = false, onSetup }: {
-  provider: Provider; category?: string; importing?: boolean; onSetup?: (id: string, command: string) => void;
+export function ProviderInventory({ adapter, provider, category, importing = false, onSetup }: {
+  adapter?: Adapter; provider: Provider; category?: string; importing?: boolean; onSetup?: (id: string, command: string) => void;
 }) {
   const zh = useLocale() === 'zh';
   const t = useT();
@@ -86,7 +86,7 @@ export function ProviderInventory({ provider, category, importing = false, onSet
       </div>
       {importing ? <a className="inline-flex items-center gap-1 text-muted-foreground hover:underline" href={workspaceHref('/settings/providers/' + name)}>
         {zh ? '前往供应商设置' : 'Provider settings'}<ExternalLink className="size-3.5" /></a> :
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => { reset(); refresh.mutate(); }}>
+        <Button size="sm" variant="outline" disabled={busy || !adapter?.status.available} onClick={() => { reset(); refresh.mutate(); }}>
           <RefreshCw className={refresh.isPending ? 'animate-spin' : ''} />{refresh.isPending ? (zh ? '盘点中…' : 'Refreshing…') : refreshLabel}
         </Button>}
     </header>
@@ -102,7 +102,9 @@ export function ProviderInventory({ provider, category, importing = false, onSet
           <option value="">{allRegions}</option>{regions.map(r => <option key={r}>{r}</option>)}
         </select>}
         <select className={selectClass} aria-label={zh ? '类型' : 'Type'} value={kind} onChange={e => { reset(); setKind(e.target.value); }}>
-          <option value="">{zh ? '全部类型' : 'All types'}</option><option value="machine">{t('nodes.machine')}</option><option value="container">{t('nodes.container')}</option>
+          <option value="">{zh ? '全部类型' : 'All types'}</option>
+          {(['machine', 'container'] as const).filter(type => adapter?.spec.resources[type]?.includes('list') || scopes.some(s => s.type === type))
+            .map(type => <option key={type} value={type}>{label(type)}</option>)}
         </select>
         <Input type="search" className="w-52 min-w-0 flex-auto" placeholder={zh ? '搜索名称、资源 ID 或 IP' : 'Search name, ID or IP'} value={search}
           onChange={e => { reset(); setSearch(e.target.value); }} />

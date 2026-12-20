@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,7 +17,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/memory-co/agentuse/infractl"
 	"github.com/memory-co/agentuse/internal/identity"
+	rt "github.com/memory-co/agentuse/internal/noderuntime"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -26,6 +30,7 @@ import (
 )
 
 type Service struct {
+	key        []byte
 	DB         *database.DB
 	Operations *operation.Service
 	Now        func() time.Time
@@ -35,13 +40,7 @@ type Config struct {
 	Options map[string]string `json:"options,omitempty"`
 	Manage  bool              `json:"manage,omitempty"`
 }
-type Secret struct {
-	AccessKey      string `json:"accessKey,omitempty"`
-	SecretKey      string `json:"secretKey,omitempty"`
-	Token          string `json:"token,omitempty"`
-	RoleARN        string `json:"roleArn,omitempty"`
-	ServiceAccount string `json:"serviceAccount,omitempty"`
-}
+type Secret map[string]string
 type Spec struct {
 	Type     string `json:"type"`
 	Account  string `json:"account"`
@@ -50,7 +49,7 @@ type Spec struct {
 }
 type Input struct {
 	Spec
-	Credentials *Secret `json:"credentials,omitempty"`
+	Credentials Secret `json:"credentials,omitempty"`
 }
 type Status struct {
 	State      string `json:"state"`
@@ -69,66 +68,41 @@ var ErrInUse = errors.New("provider is referenced by nodes; remove dependencies 
 var ErrVerification = errors.New("cloud identity verification failed; check account, credentials and server driver")
 var label = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 var identifier = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,127}$")
-var optionKeys = map[string][]string{
-	"aws":    {"cluster", "subnet", "securityGroup", "executionRole", "cpu", "memory"},
-	"aliyun": {"vSwitch", "securityGroup", "cpu", "memory"},
-	"gcp":    {"serviceAccount"},
-}
 
-func validate(name string, sp Spec, c *Secret) error {
-	keys, ok := optionKeys[sp.Type]
-	autoAccount := sp.Account == "" && sp.Type != "gcp" && sp.AuthType != "ambient"
-	if !ok || !label.MatchString(name) || (!autoAccount && !identifier.MatchString(sp.Account)) || len(sp.Regions) > 64 {
-		return errors.New("invalid provider name, type, account or regions")
+func validate(name string, sp Spec, c Secret) error {
+	m, ok := infractl.Lookup(sp.Type)
+	if !ok || !label.MatchString(name) || len(sp.Regions) > 64 {
+		return errors.New("invalid provider name, type or regions")
 	}
 	for i, r := range sp.Regions {
 		if !label.MatchString(r) || slices.Contains(sp.Regions[:i], r) {
 			return errors.New("invalid or duplicate region")
 		}
 	}
-	for k, v := range sp.Options {
-		if !slices.Contains(keys, k) || !identifier.MatchString(v) {
-			return errors.New("invalid provider option")
-		}
-	}
-	if sp.Manage {
-		for _, key := range keys {
-			if key != "cpu" && key != "memory" && sp.Options[key] == "" {
-				return errors.New("managed containers require option " + key)
-			}
-		}
-	}
-	if sp.AuthType == "ambient" {
-		if c != nil {
-			return errors.New("ambient authorization accepts no credentials")
-		}
-		return nil
-	}
-	if c == nil {
-		return errors.New("credentials required")
-	}
-	switch sp.AuthType {
-	case "access_key", "assume_role", "token":
-		if sp.Type == "gcp" || c.AccessKey == "" || c.SecretKey == "" || c.ServiceAccount != "" || (sp.AuthType == "assume_role") != (c.RoleARN != "") || (sp.AuthType == "token") != (c.Token != "") {
-			return errors.New("invalid access key, token or role configuration")
-		}
-		if c.RoleARN != "" && !identifier.MatchString(c.RoleARN) {
-			return errors.New("invalid role ARN")
-		}
-	case "service_account":
-		if sp.Type != "gcp" || c.AccessKey != "" || c.SecretKey != "" || c.RoleARN != "" || c.Token != "" || !json.Valid([]byte(c.ServiceAccount)) {
-			return errors.New("expected a Google service account JSON key")
-		}
-	default:
-		return errors.New("unsupported authorization method")
-	}
-	return nil
+	return m.ValidateSettings(sp.Account, sp.AuthType, sp.Options, c, sp.Manage)
 }
 
-func encryption() (cipher.AEAD, error) {
-	raw, err := base64.StdEncoding.DecodeString(os.Getenv("AGENTUSE_PROVIDER_KEY"))
-	if err != nil || len(raw) != 32 {
-		return nil, errors.New("configure AGENTUSE_PROVIDER_KEY with a base64-encoded 32-byte key")
+// ConfigureKey derives a distinct key from the installation's persisted
+// security material. Explicit operator keys continue to take precedence.
+func (s *Service) ConfigureKey(root []byte) error {
+	if len(root) != 32 {
+		return errors.New("missing server security material")
+	}
+	key, err := hkdf.Key(sha256.New, root, nil, "agentuse/provider-credentials/v1", 32)
+	if err == nil {
+		s.key = key
+	}
+	return err
+}
+
+func (s *Service) encryption() (cipher.AEAD, error) {
+	raw := s.key
+	if value := os.Getenv("AGENTUSE_PROVIDER_KEY"); value != "" {
+		var err error
+		raw, err = base64.StdEncoding.DecodeString(value)
+		if err != nil || len(raw) != 32 {
+			return nil, errors.New("expected a base64-encoded 32-byte AGENTUSE_PROVIDER_KEY")
+		}
 	}
 	block, err := aes.NewCipher(raw)
 	if err != nil {
@@ -229,7 +203,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 		p.Credentials = nil
 	}
 	if input.Credentials == nil && len(p.Credentials) > 0 {
-		c, err := openSecret(p)
+		c, err := s.openSecret(p)
 		if err != nil {
 			return Provider{}, err
 		}
@@ -241,7 +215,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 	config, _ := json.Marshal(input.Config)
 	p.Spec = models.JSON(config)
 	if input.Credentials != nil {
-		a, err := encryption()
+		a, err := s.encryption()
 		if err != nil {
 			return Provider{}, err
 		}
@@ -250,7 +224,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 			var result struct {
 				Account string `json:"account"`
 			}
-			if err := runDriver(ctx, p, initialRegion(input.Spec), map[string]string{"action": "verify"}, "", &result, input.Credentials); err != nil {
+			if err := runDriver(ctx, p, initialRegion(input.Spec), rt.Command{Action: "verify"}, "", &result, input.Credentials); err != nil {
 				return Provider{}, err
 			}
 			if !identifier.MatchString(result.Account) {
@@ -262,7 +236,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 		p.Credentials = a.Seal(nil, nil, raw, aad(p))
 	}
 	if input.Account != "" {
-		if err := verify(ctx, p, initialRegion(input.Spec)); err != nil {
+		if err := s.verify(ctx, p, initialRegion(input.Spec)); err != nil {
 			return Provider{}, err
 		}
 	}
@@ -293,7 +267,11 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 				return err
 			}
 			updates := map[string]any{"credentials": p.Credentials, "auth_type": p.AuthType, "spec": p.Spec, "status": p.Status, "updated_at": p.UpdatedAt}
-			if resetInventory || old.AuthType != p.AuthType || !slices.Equal(prior.Spec.Regions, input.Regions) || prior.Spec.Options["cluster"] != input.Options["cluster"] {
+			adapter, _ := infractl.Lookup(p.Type)
+			changedScope := slices.ContainsFunc(adapter.Options, func(o infractl.Option) bool {
+				return o.Discovery && prior.Spec.Options[o.Name] != input.Options[o.Name]
+			})
+			if resetInventory || old.AuthType != p.AuthType || !slices.Equal(prior.Spec.Regions, input.Regions) || changedScope {
 				updates["inventory"] = nil
 			}
 			if prior.Spec.Manage != input.Manage || !slices.Equal(prior.Spec.Regions, input.Regions) || !maps.Equal(prior.Spec.Options, input.Options) {
@@ -332,7 +310,7 @@ func (s *Service) Verify(ctx context.Context, u sdk.User, name string) (Provider
 	if err != nil {
 		return Provider{}, err
 	}
-	check := verify(ctx, p, initialRegion(v.Spec))
+	check := s.verify(ctx, p, initialRegion(v.Spec))
 	state := "Ready"
 	if check != nil {
 		state = "Failed"

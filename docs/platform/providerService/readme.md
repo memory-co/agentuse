@@ -21,15 +21,9 @@
 
 ## Server 部署
 
-安装 Python 3 及所用云的 `aws` CLI v2、`aliyun` CLI 或 `gcloud`。将仓库的 [provider.py](../../../deploy/node/provider.py) 安装到 Server 可执行且仅部署者可修改的路径，确保 CLI 在 Server 的 PATH 中。
+[infractl](../infractl/readme.md) 和受信任的适配器已编入 Server。启动时不预置云账号，不需要指定外部驱动路径。按需在 Server 的 PATH 中安装 Python 3 和对应的 AWS CLI v2、阿里云 CLI 或 gcloud。设置页显示缺失的程序。默认精简容器镜像没有这些工具，构建时可用 `--build-arg SERVER_BASE=<包含所需工具的可信镜像>` 指定运行时基础镜像，确保 UID 65532 有执行权限。
 
-```sh
-export AGENTUSE_NODE_CLOUD_DRIVER=/opt/agentuse/provider.py
-# 首次生成一次，放进部署环境的密钥管理系统
-openssl rand -base64 32
-```
-
-把生成值作为 `AGENTUSE_PROVIDER_KEY` 注入 Server。所有副本使用同一个密钥，单独备份，重启时不要重新生成。丢失密钥后须重新提交凭据。通过 HTTPS 登记，关闭代理对请求体的记录。
+默认从 [Server 持久安全材料](../settingService/readme.md)中的执行密钥用 HKDF-SHA256 派生独立的 32 字节供应商密钥，标签为 `agentuse/provider-credentials/v1`。同一安装重启可继续解密。默认安全材料也在数据库中，生产环境建议使用外部 `AGENTUSE_SECURITY_KEY` 保护它，或单独注入 Base64 编码的 32 字节 `AGENTUSE_PROVIDER_KEY`。显式供应商密钥优先，错误时拒绝操作。所有副本使用相同密钥，单独备份。之前已用显式密钥的部署须继续提供原值。丢失或直接切换密钥后需重新提交凭据。使用 HTTPS 并关闭请求体日志。
 
 | 授权方式 | 适用范围 | `spec.credentials` |
 | --- | --- | --- |
@@ -55,6 +49,7 @@ openssl rand -base64 32
 
 | 请求 | 行为 |
 | --- | --- |
+| `GET /provideradapters`、`GET /provideradapters/{name}` | 只读适配器清单、依赖状态和能力，无账号和凭据 |
 | `GET /providers`、`GET /providers/{name}` | 只读元数据、非敏感规格和状态。仅管理员看到 options |
 | `POST /providers` | 创建，验证成功后才入库 |
 | `PUT /providers/{name}` | 携带上次读取的 `metadata.resourceVersion`。省略 credentials 保留同类型凭据，提供完整新凭据进行轮换。验证失败保留原授权 |

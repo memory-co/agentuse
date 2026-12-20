@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/memory-co/agentuse/infractl"
 	"github.com/memory-co/agentuse/internal/workspace"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/controller/kube"
@@ -67,6 +68,23 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 		return nil
 	}
 	switch d.Plural {
+	case "provideradapters":
+		for _, a := range infractl.Adapters() {
+			if name != "" && name != a.Name {
+				continue
+			}
+			raw, err := json.Marshal(a.Manifest)
+			if err != nil {
+				return nil, err
+			}
+			var spec kube.Map
+			if err = json.Unmarshal(raw, &spec); err != nil {
+				return nil, err
+			}
+			ok := len(a.Missing) == 0
+			add(a.Name, 0, spec, kube.Map{"available": ok, "missing": a.Missing}, a.DisplayName, a.Version, ok)
+		}
+		return rows, nil
 	case "providers":
 		if name != "" {
 			v, e := s.service.ProviderService.Get(ctx, name)

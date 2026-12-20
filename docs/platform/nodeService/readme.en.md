@@ -36,6 +36,8 @@ Register a [provider](../providerService/readme.en.md) in Settings → Workspace
 
 Import alone registers inventory. Optionally generate one Client installation command per newly imported node. Run the command on the matching resource. Scheduling requires successful enrollment. A provider with management enabled also offers **Create resource** for cloud containers. Provisioning may incur charges.
 
+Cloud workloads use [infractl](../infractl/readme.en.md) on Server. The grant and adapter must both allow container provisioning. Starts and restarts apply a new runtime revision. Renewal changes Server expiry only. Local Docker and Podman keep their existing Client path. Client integration with infractl is a TODO.
+
 ### Registering a running service from a Run
 
 Use native commands to launch the service on the execution host. Report it when it needs a preview or tracking. Skip one-off builds and tests. The UI has no local Docker creation form. Managed groups can still be declared through the API.

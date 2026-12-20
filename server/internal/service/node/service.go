@@ -8,9 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
-
+	"github.com/memory-co/agentuse/infractl"
 	"github.com/memory-co/agentuse/internal/access"
 	"github.com/memory-co/agentuse/internal/identity"
 	rt "github.com/memory-co/agentuse/internal/noderuntime"
@@ -23,6 +21,8 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/permission"
 	"github.com/memory-co/agentuse/server/internal/service/provider"
 	"github.com/memory-co/agentuse/server/internal/service/router"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Clients interface {
@@ -222,6 +222,11 @@ func insert(tx *gorm.DB, n *models.Node) error {
 func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, meta *database.ResourceWrite, key string) error {
 	if err := sp.Validate(); err != nil {
 		return err
+	}
+	if sp.Management == "managed" && sp.ParentRef == "" {
+		if err := infractl.ValidateWorkload(sp); err != nil {
+			return err
+		}
 	}
 	if access.Credential(ctx) != "" && (id != "" || meta.Access != nil || sp.Management != "managed" || sp.ParentRef == "" || sp.DeletionPolicy != "restrict" || sp.TTLMinutes == nil || *sp.TTLMinutes == 0) {
 		return permission.ErrForbidden
