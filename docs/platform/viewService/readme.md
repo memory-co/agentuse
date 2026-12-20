@@ -18,10 +18,10 @@
 条目、智能体、节点、资产和页面默认展示当前账号可读的全部记录。各页面的个人视图和公共视图分别保存，初始均为空。修改筛选条件后，列表左侧出现「保存视图」。首次保存时确认名称、条件和可见范围。打开自己保存的视图再修改条件，点击「保存视图」直接覆盖原条件，原链接保持有效。
 
 - 条目视图的链接为 `/{namespace}/{item_code}?view_key={key}`。
-- 智能体视图的链接为 `/{namespace}/agents?view_key={key}`。打开智能体详情时保留 `view_key`，并加上 `agent_id`。
+- 智能体视图的链接为 `/{namespace}/agent?view_key={key}`。打开智能体详情时保留 `view_key`，并加上 `agent_id`。
 - 节点视图的链接为 `/{namespace}/node?view_key={key}`，详情增加 `node_name`。
-- 资产视图的链接为 `/{namespace}/assets?view_key={key}`，打开详情时增加 `asset_id`。
-- 页面视图的链接为 `/{namespace}/pages?view_key={key}`，打开页面时保留视图，链接为 `/{namespace}/pages/{name}?view_key={key}`。
+- 资产视图的链接为 `/{namespace}/asset?view_key={key}`，打开详情时增加 `asset_id`。
+- 页面视图的链接为 `/{namespace}/page?view_key={key}`，打开页面时保留视图，链接为 `/{namespace}/page/{name}?view_key={key}`。
 
 公共视图可分享给工作区成员，个人视图仅创建者可见。其他成员可通过菜单复制公共视图。只有创建者可以覆盖筛选条件或删除视图。链接中的 `view_key` 定位已保存的配置，临时修改仅在本页生效。前端读取视图后，把 `filters` 提交给对应列表接口，由对应的服务按查看者权限查询。
 

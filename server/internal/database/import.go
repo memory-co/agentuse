@@ -340,14 +340,15 @@ func importRoutes(tx *gorm.DB, cells []json.RawMessage) error {
 		return err
 	}
 	for _, entry := range menu {
-		module, base := strings.TrimSuffix(entry.ID, "s"), entry.ID
+		module := strings.TrimSuffix(entry.ID, "s")
+		base := module
 		switch entry.ID {
 		case "explore":
 			module, base = "explorer", "explorer"
 		case "devices":
 			module, base = "node", "node"
 		}
-		if entry.Code == "" {
+		if entry.Code == "" || entry.Code == entry.ID {
 			entry.Code = base
 		}
 		if err := add(module, entry.Code, entry.Name, entry.Icon); err != nil {

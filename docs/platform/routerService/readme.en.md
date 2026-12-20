@@ -1,14 +1,18 @@
 ## routerService · Routes and categories
 
-Namespace administrators can rename Explore, Items, Agents, Nodes, Models, Assets and Pages under **Settings → Routes and categories**. Click an icon to search or browse the icon library. These choices apply to everyone in the namespace. Personal menu order still uses module IDs. **Previous paths** lists other addresses that still open the same module or category.
+Namespace administrators can edit the name, ID and icon of each module under **Settings → Routes and categories**. The module ID determines its web address. Settings omit the namespace prefix and show previous IDs in gray below the current ID.
+
+The default IDs are `explorer`, `issue`, `agent`, `node`, `model`, `asset` and `page`. Old bookmarks still work. For example, `/default/agents` opens `/default/agent`. Built-in redirects do not appear in ID history.
 
 ### Register a category
 
-Items, Agents, Nodes, Assets and Pages support one level of categories. Explore and Models support module settings only.
+Items, Agents, Nodes, Assets and Pages support subcategories. Select **Add category** next to a module and enter a name and ID. The ID is permanent. Categories inherit the module icon by default.
+
+- New categories are available as filters. Select the pin to add a navigation entry that uses the category ID. Unpinning removes the shortcut and keeps the category and its data.
 
 The `node` module covers all nodes, including those without a Client. Category paths and `/{namespace}/node?category=qa` open the same node list. Set `spec.category` at creation or use `PUT /nodes/{name}/category` with `{"category":"qa"}`. Use an empty string to clear it.
 
-Under **Subcategories**, select **Add category** for the desired module. Enter a name and a stable category key, then optionally choose an icon and a web path. Leave the path blank to use the category as a filter without adding a navigation entry.
+The API uses `path` for the module ID and `category` for a category ID. For a pinned category, set `path` to the category ID. Clear it to unpin.
 
 To rename Items to Tickets, send this body to `PUT /api/v1/namespaces/default/routers`.
 
@@ -16,7 +20,7 @@ To rename Items to Tickets, send this body to `PUT /api/v1/namespaces/default/ro
 {
   "routes": [
     {"module":"item","name":"Tickets","path":"ticket","icon":"inbox"},
-    {"module":"item","category":"bug","name":"Bugs","path":"bugs","icon":"bug"},
+    {"module":"item","category":"bug","name":"Bugs","path":"bug","icon":"bug"},
     {"module":"item","category":"request","name":"Requests"}
   ]
 }
@@ -25,10 +29,10 @@ To rename Items to Tickets, send this body to `PUT /api/v1/namespaces/default/ro
 | URL | List scope | Category on creation |
 | --- | --- | --- |
 | `/default/ticket` | All readable items | Uncategorized |
-| `/default/bugs` | Bugs | `bug` |
+| `/default/bug` | Bugs | `bug` |
 | `/default/ticket?category=request` | Requests | `request` |
 
-Requests has no dedicated path. Select it from the Tickets list. Giving it a path adds a shortcut to the desktop menu and the mobile More page. A category inherits the module icon unless you choose one. The owner or a namespace administrator can reassign a resource from its detail pane or select **Uncategorized** to remove the assignment. This does not publish a new content version.
+Bugs appears in the navigation menu. Select Requests from the Tickets list. The owner or a namespace administrator can reassign a resource from its detail pane or select **Uncategorized** to remove the assignment. This does not publish a new content version.
 
 ### Links and storage
 

@@ -35,11 +35,11 @@ type module struct {
 var modules = []module{
 	{"explorer", "explore", "explorer", false},
 	{"item", "items", workspace.DefaultItemCode, true},
-	{"agent", "agents", "agents", true},
+	{"agent", "agents", "agent", true},
 	{"node", "node", "node", true},
-	{"model", "models", "models", false},
-	{"asset", "assets", "assets", true},
-	{"page", "pages", "pages", true},
+	{"model", "models", "model", false},
+	{"asset", "assets", "asset", true},
+	{"page", "pages", "page", true},
 }
 
 func lookup(id string) (module, bool) {
@@ -54,6 +54,18 @@ func lookup(id string) (module, bool) {
 func SupportsCategory(id string) bool {
 	m, ok := lookup(id)
 	return ok && m.categories
+}
+
+// Legacy menu keys still resolve bookmarked URLs. They are not ID history.
+func (m module) legacy(path string) bool {
+	return path == m.menu || m.id == "item" && (path == "item" || path == "issues")
+}
+
+func (m module) canonical(path string) string {
+	if path == "" || path == m.menu {
+		return m.path
+	}
+	return path
 }
 
 func reserved(path string) bool {
@@ -96,23 +108,10 @@ func ListIn(tx *gorm.DB, ids ...string) (map[string][]sdk.Route, error) {
 			return nil, err
 		}
 		if row.Category == "" {
+			r.Path = m.canonical(r.Path)
 			result[row.Namespace][slices.Index(modules, m)] = r
 		} else {
 			result[row.Namespace] = append(result[row.Namespace], r)
-		}
-	}
-	for _, id := range ids {
-		for i, m := range modules {
-			r := &result[id][i]
-			paths := []string{m.path, m.menu, m.id}
-			if m.id == "item" {
-				paths = append(paths, "issues")
-			}
-			for _, path := range paths {
-				if path != r.Path && !slices.Contains(r.Aliases, path) {
-					r.Aliases = append(r.Aliases, path)
-				}
-			}
 		}
 	}
 	return result, nil
@@ -135,6 +134,12 @@ func (s *Service) Resolve(ctx context.Context, id, path string) (sdk.Route, bool
 		if r.Path == path || slices.Contains(r.Aliases, path) {
 			return r, true
 		}
+		if r.Category == "" {
+			m, _ := lookup(r.Module)
+			if path == m.path || m.legacy(path) {
+				return r, true
+			}
+		}
 	}
 	return sdk.Route{}, false
 }
@@ -156,21 +161,19 @@ func validate(input *sdk.RouteDefinition) error {
 			return errors.New("此模块不支持分类")
 		}
 		if !workspace.ValidCategory(input.Category) || input.Name == "" {
-			return errors.New("请填写分类名称和有效的分类标识")
+			return errors.New("请填写分类名称和有效的分类 ID")
 		}
 		if input.Path == "" {
 			return nil
 		}
 	} else {
-		if input.Path == "" {
-			input.Path = m.path
-		}
-		if input.Path == m.path || input.Path == m.id || input.Path == m.menu {
+		input.Path = m.canonical(input.Path)
+		if input.Path == m.path || (m.id == "item" && input.Path == "item") {
 			return nil
 		}
 	}
 	if reserved(input.Path) || !workspace.ValidItemCode(input.Path) {
-		return errors.New("路径无效或与系统路径冲突")
+		return errors.New("ID 无效或与系统保留的 ID 冲突")
 	}
 	return nil
 }
@@ -208,7 +211,7 @@ func ApplyIn(tx *gorm.DB, id string, inputs []sdk.RouteDefinition, now int64) ([
 		row := models.Router{Namespace: id, Module: k.module, Category: k.category, Name: input.Name, Icon: input.Icon, CreatedAt: now, UpdatedAt: now}
 		if input.Path != "" {
 			if owner, ok := paths[input.Path]; ok && owner != k {
-				return nil, fmt.Errorf("路径 %s 已被使用或保留为历史路径", input.Path)
+				return nil, fmt.Errorf("ID %s 已被使用或保留为曾用 ID", input.Path)
 			}
 			row.Path = &input.Path
 			paths[input.Path] = k
@@ -216,7 +219,7 @@ func ApplyIn(tx *gorm.DB, id string, inputs []sdk.RouteDefinition, now int64) ([
 		old := current[k]
 		aliases := []string{}
 		for _, a := range append(old.Aliases, old.Path) {
-			if a != "" && a != input.Path && !reserved(a) && !slices.Contains(aliases, a) {
+			if a != "" && a != input.Path && !slices.Contains(aliases, a) {
 				aliases = append(aliases, a)
 			}
 		}

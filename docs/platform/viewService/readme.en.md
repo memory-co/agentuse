@@ -18,10 +18,10 @@ A view describes how to filter and present the resources in a feature. **List** 
 Items, Agents, Nodes, Assets and Pages each start with all accessible records and empty personal and shared view lists. Changing a filter reveals **Save view** on the left. The first save asks for a name and visibility and shows the filters. When editing your own saved view, **Save view** replaces the filters and keeps the same link.
 
 - Item views use `/{namespace}/{item_code}?view_key={key}`.
-- Agent views use `/{namespace}/agents?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
+- Agent views use `/{namespace}/agent?view_key={key}`. Opening an Agent keeps the view key and adds `agent_id`.
 - Node views use `/{namespace}/node?view_key={key}`. Details add `node_name`.
-- Asset views use `/{namespace}/assets?view_key={key}`. Details add `asset_id`.
-- Page views use `/{namespace}/pages?view_key={key}`. Opening a dashboard keeps the view at `/{namespace}/pages/{name}?view_key={key}`.
+- Asset views use `/{namespace}/asset?view_key={key}`. Details add `asset_id`.
+- Page views use `/{namespace}/page?view_key={key}`. Opening a dashboard keeps the view at `/{namespace}/page/{name}?view_key={key}`.
 
 Members can open and copy shared views. Only the owner can open a personal view, replace a view’s filters or delete it. Links resolve to the saved configuration. Unsaved changes stay local to the page. The frontend reads the view and sends its `filters` to the corresponding list endpoint. Each service applies those filters within the viewer’s permissions.
 

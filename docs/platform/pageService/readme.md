@@ -98,6 +98,6 @@ context page save report.jsx --name report --title "周报" --base-version 1 --p
 - `save` 默认创建私有草稿。`--publish` 同时发布该版本。Run 创建页面时可通过 `--access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'` 允许空间成员查看发布版。Run 只能在创建时授予 `viewer`。更新时省略 `--access` 保留原授权，并指定 `list` 返回的最新 `version`。版本冲突返回 409。
 - Server 以对话所有者的普通成员身份操作，按工作区、所有者和会话限制列举与更新范围。仅能操作本会话创建的页面。保存前在渲染沙箱中验证默认参数下的 JSX，按实际查询固定资产版本。包括内置源在内的查询都需要智能体已绑定对应版本。Run 无法读取已保存页面源码或使用 `PageEmbed` 预览其他页面。
 - `pages.conversation_id` 和 `pages.run_id` 由 Server 根据首次创建时的执行身份写入。子会话创建的页面指向实际执行的子会话。编辑、发布和回退保留原始来源。历史页面及网页、普通用户 CLI、kubectl 直接创建的页面来源留空。列表和详情中的「来源对话」在新标签页打开对应对话。
-- `save` 和 `list` 返回 `page_path`，例如 `/default/pages/report`。让智能体将该路径作为可点击链接交付。若只需要文件，运行 `context page render report.jsx --output report.png` 和 `context attachment upload report.png`，临时渲染不创建页面。
+- `save` 和 `list` 返回 `page_path`，例如 `/default/page/report`。让智能体将该路径作为可点击链接交付。若只需要文件，运行 `context page render report.jsx --output report.png` 和 `context attachment upload report.png`，临时渲染不创建页面。
 
 [客户端命令示例](../../client/cli.md#保存和渲染页面)
