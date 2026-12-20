@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover } from '@base-ui/react/popover';
-import { commentAgentIds, editDraft, insertMention, mentionQuery, recipients, replyDraft, type MentionDraft, type Recipient } from '@/lib/mentions';
+import { commentAgentIds, commentMention, editDraft, insertMention, mentionQuery, recipients, replyDraft, type MentionDraft, type Recipient } from '@/lib/mentions';
 import { useT } from '@/lib/i18n';
 import { DraftFiles } from '@/components/MessageFiles';
 import type { DraftFile } from '@/hooks/use-message-files';
@@ -28,8 +28,6 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   const textarea = useRef<HTMLTextAreaElement>(null);
   const commentAnchor = useRef<HTMLDivElement>(null);
   const insertAgent = useRef<(id: string) => void>();
-  const [plainComment, setPlainComment] = useState(false);
-  const richComment = comment && !plainComment;
   const caret = useRef<number | null>(null);
   const listId = useId();
   const targets = comment && allowAgents
@@ -56,14 +54,19 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
 
   const pick = (person: Recipient) => {
     if (!range) return;
-    if (richComment) {
-      insertAgent.current?.(person.id);
-      setRange(null);
-      return;
+    if (comment) {
+      if (textarea.current) {
+        const token = commentMention(text, range.start, person.id);
+        caret.current = range.start + token.length;
+        setEdited({ text: text.slice(0, range.start) + token + text.slice(range.end), mentions: [] });
+      } else {
+        insertAgent.current?.(person.id);
+      }
+    } else {
+      const next = insertMention(draft, range, person);
+      caret.current = range.end + next.text.length - text.length;
+      setEdited(next);
     }
-    const next = insertMention(draft, range, person);
-    caret.current = range.end + next.text.length - text.length;
-    setEdited(next);
     setRange(null);
   };
   const canSend = !busy && (!!files.length || (!!edited && !!text.trim()));
@@ -94,19 +97,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
   }
-  return <form className="relative min-w-0 rounded-xl bg-card p-2.5 shadow-xs ring-1 ring-input/75 transition-shadow focus-within:ring-ring/60 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
-    <DraftFiles files={files} busy={busy} onRemove={onRemoveFile ?? (() => undefined)} />
-    {richComment ? <div ref={commentAnchor}>
-      <MarkdownEditor compact label={placeholder} placeholder={placeholder} value={text} disabled={busy}
-        onLoadError={() => setPlainComment(true)}
-        onChange={(text, plain) => setEdited({ text, plain, mentions: [] })}
-        onMention={(next, insert) => {
-          insertAgent.current = insert;
-          setRange(allowAgents ? next : null);
-          setCursor(0);
-        }}
-        onKeyDown={handleKeyDown} />
-    </div> : <Textarea ref={textarea} value={text} disabled={busy} aria-label={placeholder} placeholder={placeholder} enterKeyHint="send"
+  const plainInput = <Textarea ref={textarea} value={text} disabled={busy} aria-label={placeholder} placeholder={placeholder} enterKeyHint="send"
       className="max-h-60 min-h-[44px] field-sizing-fixed resize-none border-0 bg-transparent p-2 leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent"
       onPaste={event => {
         if (busy || !onFiles) return;
@@ -131,10 +122,23 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
       onSelect={e => {
         if (range && (e.currentTarget.selectionStart !== range.end || e.currentTarget.selectionEnd !== range.end)) setRange(null);
       }}
-      onKeyDown={handleKeyDown} />}
+      onKeyDown={handleKeyDown} />;
+  return <form className="relative min-w-0 rounded-xl bg-card p-2.5 shadow-xs ring-1 ring-input/75 transition-shadow focus-within:ring-ring/60 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
+    <DraftFiles files={files} busy={busy} onRemove={onRemoveFile ?? (() => undefined)} />
+    {comment ? <div ref={commentAnchor}>
+      <MarkdownEditor compact label={placeholder} placeholder={placeholder} value={text} disabled={busy}
+        fallback={plainInput}
+        onChange={(text, plain) => setEdited({ text, plain, mentions: [] })}
+        onMention={(next, insert) => {
+          insertAgent.current = insert;
+          setRange(allowAgents ? next : null);
+          setCursor(0);
+        }}
+        onKeyDown={handleKeyDown} />
+    </div> : plainInput}
     <Popover.Root open={!!range && !busy} onOpenChange={open => { if (!open) setRange(null); }}>
       <Popover.Portal>
-        <Popover.Positioner anchor={richComment ? commentAnchor : textarea} side="top" align="start" sideOffset={6} className="z-50">
+        <Popover.Positioner anchor={comment ? commentAnchor : textarea} side="top" align="start" sideOffset={6} className="z-50">
           <Popover.Popup initialFocus={false} finalFocus={false} className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg"
             onMouseDown={e => e.preventDefault()}>
             <div className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">{heading}</div>

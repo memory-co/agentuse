@@ -6,9 +6,46 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/memory-co/agentuse/server/frontend"
 )
+
+func TestServeBundle(t *testing.T) {
+	const script = "/assets/crepe-jXn0_a-L.js"
+	const style = "/assets/crepe-b1B2c3D4.css"
+	files := http.FS(fstest.MapFS{
+		script[1:]:         {Data: []byte("script")},
+		script[1:] + ".gz": {Data: []byte("compressed")},
+		style[1:]:          {Data: []byte("style")},
+		"assets/plain.js":  {Data: []byte("plain")},
+		"index.html":       {Data: []byte("html")},
+	})
+	for _, test := range []struct{ path, accept, encoding, body string }{
+		{script, "br, gzip", "gzip", "compressed"},
+		{script, "", "", "script"},
+		{script, "br, gzip;q=0", "", "script"},
+		{style, "gzip", "", "style"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, test.path, nil)
+		r.Header.Set("Accept-Encoding", test.accept)
+		w := httptest.NewRecorder()
+		if !serveBundle(w, r, files) || w.Code != http.StatusOK || w.Body.String() != test.body {
+			t.Fatalf("%+v: got %d %q", test, w.Code, w.Body.String())
+		}
+		h := w.Header()
+		if h.Get("Content-Encoding") != test.encoding || h.Get("Vary") != "Accept-Encoding" ||
+			!strings.Contains(h.Get("Cache-Control"), "immutable") || strings.Contains(h.Get("Content-Type"), "gzip") {
+			t.Fatalf("%+v: unexpected headers %v", test, h)
+		}
+	}
+	for _, path := range []string{"/index.html", "/assets/plain.js", "/assets/missing-a1B2c3D4.js"} {
+		w := httptest.NewRecorder()
+		if serveBundle(w, httptest.NewRequest(http.MethodGet, path, nil), files) || w.Header().Get("Cache-Control") != "" {
+			t.Fatalf("unexpected bundle cache for %s", path)
+		}
+	}
+}
 
 func TestWeb(t *testing.T) {
 	e := newEnv(t, Config{})

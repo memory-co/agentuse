@@ -12,7 +12,8 @@ import { blockServiceInstance } from '@milkdown/kit/plugin/block';
 import { listenerConfigCtx } from '@milkdown/kit/plugin/listener';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import type { Node } from '@milkdown/kit/prose/model';
-import { mentionQuery } from '@/lib/mentions';
+import { TextSelection } from '@milkdown/kit/prose/state';
+import { commentMention, mentionQuery } from '@/lib/mentions';
 import type { Locale } from '@/lib/i18n';
 import '@milkdown/crepe/theme/common/prosemirror.css';
 import '@milkdown/crepe/theme/common/reset.css';
@@ -27,7 +28,7 @@ import '@milkdown/crepe/theme/frame.css';
 import './editor.css';
 
 const zh: Partial<CrepeLocale> = {
-  'common.confirm': '确认', 'placeholder.text': '输入 / 打开插入菜单',
+  'common.confirm': '确认',
   'format.bold': '粗体', 'format.italic': '斜体', 'format.strikethrough': '删除线',
   'format.inlineCode': '行内代码', 'format.link': '链接',
   'block.paragraph': '段落', 'block.heading1': '一级标题', 'block.heading2': '二级标题',
@@ -73,9 +74,9 @@ export function createEditor(root: HTMLElement, options: {
   let value = options.value;
   const editor = new CrepeBuilder({
     root, defaultValue: value, preserveSource: true, tabIndent: false,
-    ariaLabel: options.label, locale: options.locale === 'zh' ? zh : { 'placeholder.text': 'Type / to insert a block' },
+    ariaLabel: options.label, locale: options.locale === 'zh' ? zh : undefined,
   }).addFeature(cursor).addFeature(listItem).addFeature(linkTooltip)
-    .addFeature(placeholder, options.compact ? { text: options.hint, mode: 'doc' } : { mode: 'block' })
+    .addFeature(placeholder, { text: options.hint, mode: options.compact ? 'doc' : 'block' })
     .addFeature(toolbar);
   if (!options.compact) editor.addFeature(table);
   editor.addFeature(blockEdit, {
@@ -120,8 +121,7 @@ export function createEditor(root: HTMLElement, options: {
       options.onMention?.(range, id => {
         if (view.isDestroyed || !view.state.selection.eq(selection)) return;
         const start = from - (range.end - range.start);
-        const prefix = range.start && !/\s/.test(before[range.start - 1]) ? ' ' : '';
-        view.dispatch(view.state.tr.insertText(prefix + '@' + id + ' ', start, from).scrollIntoView());
+        view.dispatch(view.state.tr.insertText(commentMention(before, range.start, id), start, from).scrollIntoView());
         view.focus();
       });
     });
@@ -129,6 +129,16 @@ export function createEditor(root: HTMLElement, options: {
   return {
     create: editor.create,
     destroy: editor.destroy,
+    canRestoreCaret(text: string) {
+      const { doc } = editor.editor.ctx.get(editorViewCtx).state;
+      return doc.childCount === 1 && doc.firstChild?.type.name === 'paragraph' && doc.textContent === text;
+    },
+    focusAt(offset: number) {
+      const view = editor.editor.ctx.get(editorViewCtx);
+      const { doc, tr } = view.state;
+      view.dispatch(tr.setSelection(TextSelection.create(doc, offset + 1)));
+      view.focus();
+    },
     sync(markdown: string, disabled: boolean) {
       if (value !== markdown) {
         value = markdown;

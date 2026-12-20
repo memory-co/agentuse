@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { MobileNavigation, MorePage } from '@/components/MobileNavigation';
+import { preloadMarkdownEditor } from '@/components/MarkdownEditor';
 import { InboxIndicator } from '@/components/InboxIndicator';
 import { MobilePageMenu, PageMenuScope } from '@/components/MobilePageMenu';
 import { ProfileMenu } from '@/components/ProfileMenu';
@@ -123,6 +124,9 @@ function Shell({ me, instanceAdmin, workspace, workspaces }: { me: User; instanc
   const root = destinations.find(item => item.id === head)?.id;
   const section: Destination = head === 'settings' || legacySettings[head] ? 'settings'
     : head === 'more' ? 'more' : root ?? 'explore';
+  useEffect(() => {
+    if (section === 'items' || section === 'agents' || section === 'assets') preloadMarkdownEditor();
+  }, [section]);
   const settingsSection = section === 'settings' ? legacySettings[head] ?? tail : undefined;
   const itemId = section === 'items' && /^[1-9]\d{7}$/.test(tail ?? '') ? Number(tail) : undefined;
   const viewKey = params.get('view_key') ?? '';

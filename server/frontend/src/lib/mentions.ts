@@ -60,6 +60,12 @@ export function hasMention(text: string, name: string) {
   return new RegExp(`(?:^|[^a-z0-9_@.+-])@${escaped}(?![a-z0-9_@-])`, 'i').test(text);
 }
 
+// Comments resolve mentions from text, so a pick after prose needs a boundary.
+export function commentMention(text: string, start: number, id: string) {
+  const prefix = start && !/\s/.test(text[start - 1]) ? ' ' : '';
+  return prefix + '@' + id + ' ';
+}
+
 // Match selected and pasted @IDs. Recheck against the available agents on every send.
 export function commentAgentIds(text: string, agents: { id: string }[]) {
   const available = new Set(agents.map(a => a.id));

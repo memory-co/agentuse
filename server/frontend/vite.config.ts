@@ -1,6 +1,7 @@
-import { cpSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
+import { gzipSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -11,6 +12,18 @@ const platformDocs = fileURLToPath(new URL("../../docs/platform/", import.meta.u
 
 export default defineConfig({
   plugins: [react(), {
+    // Compress once at build time, including the editor loaded by dynamic import.
+    name: "compressed-bundles",
+    apply: "build",
+    writeBundle({ dir }, bundle) {
+      if (!dir) return;
+      for (const file of Object.keys(bundle)) {
+        if (!/\.(?:m?js|css)$/.test(file)) continue;
+        const path = join(dir, file);
+        writeFileSync(path + ".gz", gzipSync(readFileSync(path)));
+      }
+    },
+  }, {
     // PDF.js looks up CMaps and decoders by their original names. Serve them
     // from the embedded app on demand, including in offline installations.
     name: "pdfjs-resources",

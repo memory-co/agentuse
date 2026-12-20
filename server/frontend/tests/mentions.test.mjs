@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commentAgentIds, editDraft, hasMention, insertMention, mentionQuery, recipients, replyDraft } from '../src/lib/mentions.ts';
+import { commentAgentIds, commentMention, editDraft, hasMention, insertMention, mentionQuery, recipients, replyDraft } from '../src/lib/mentions.ts';
 
 const agent = { kind: 'agent', id: 'echo', name: '小助手' };
 const user = { kind: 'user', id: 'member-1', name: 'echo' };
@@ -46,6 +46,14 @@ test('mid-message insertion preserves following selections and literal names', (
   assert.deepEqual(recipients(next), { agents: ['echo'], users: ['member-1'] });
   assert.equal(hasMention(next.text, '张三 (QA)'), true);
   assert.equal(hasMention('me@echo.com @echo-test', 'echo'), false);
+});
+
+test('comment picks after Chinese text resolve before and after the editor loads', () => {
+  for (const prefix of ['', '请', '请 ']) {
+    const text = prefix + commentMention(prefix + '@小', prefix.length, agent.id);
+    assert.equal(text, prefix ? '请 @echo ' : '@echo ');
+    assert.deepEqual(commentAgentIds(text, [agent]), [agent.id]);
+  }
 });
 
 test('comments resolve available agent IDs from visible text once, excluding partial IDs and email addresses', () => {
