@@ -7,6 +7,8 @@ import { placeholder } from '@milkdown/crepe/feature/placeholder';
 import { table } from '@milkdown/crepe/feature/table';
 import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { editorViewCtx } from '@milkdown/kit/core';
+import type { Ctx } from '@milkdown/kit/ctx';
+import { blockServiceInstance } from '@milkdown/kit/plugin/block';
 import { listenerConfigCtx } from '@milkdown/kit/plugin/listener';
 import { uploadConfig } from '@milkdown/kit/plugin/upload';
 import type { Node } from '@milkdown/kit/prose/model';
@@ -54,6 +56,16 @@ function commentText(doc: Node) {
   return text;
 }
 
+// Crepe dismisses its handle on keydown. Use its own block lookup at the
+// caret so keyboard edits and pointer hovers target the same draggable node.
+function followCaret(ctx: Ctx) {
+  const view = ctx.get(editorViewCtx);
+  const { selection } = view.state;
+  if (!view.editable || !view.hasFocus() || !selection.empty || view.composing || view.dom.dataset.dragging === 'true') return;
+  const { top, bottom } = view.coordsAtPos(selection.head);
+  ctx.get(blockServiceInstance.key).mousemoveCallback(view, new MouseEvent('pointermove', { clientY: (top + bottom) / 2 }));
+}
+
 export function createEditor(root: HTMLElement, options: {
   value: string; label: string; hint?: string; compact: boolean; locale: Locale;
   onChange: (value: string, plainText?: string) => void; onMention?: MentionHandler;
@@ -64,7 +76,16 @@ export function createEditor(root: HTMLElement, options: {
     ariaLabel: options.label, locale: options.locale === 'zh' ? zh : undefined,
   }).addFeature(cursor).addFeature(listItem).addFeature(linkTooltip)
     .addFeature(placeholder, { text: options.hint, mode: 'doc' }).addFeature(toolbar);
-  if (!options.compact) editor.addFeature(table).addFeature(blockEdit);
+  if (!options.compact) editor.addFeature(table);
+  editor.addFeature(blockEdit, {
+    blockHandle: { getOffset: () => 6 },
+    handleDragIcon: `<svg viewBox="0 0 18 18">
+      <title>${options.locale === 'zh' ? '拖动调整顺序' : 'Drag to reorder'}</title>
+      <path d="M6 4h.01 M12 4h.01 M6 9h.01 M12 9h.01 M6 14h.01 M12 14h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+    </svg>`,
+    // Keep the comment composer's Enter and @ shortcuts independent of the slash menu.
+    ...(options.compact ? { textGroup: null, listGroup: null, advancedGroup: null } : {}),
+  });
   editor.editor.config(ctx => {
     // A submit or mode switch can follow the last keystroke immediately.
     ctx.set(listenerConfigCtx, { debounce: 0 });
@@ -72,6 +93,16 @@ export function createEditor(root: HTMLElement, options: {
     ctx.update(uploadConfig.key, config => ({ ...config, uploader: async () => [] }));
   });
   editor.on(listener => {
+    // Committing the last IME candidate may leave the document unchanged.
+    listener.mounted(ctx => {
+      const { dom } = ctx.get(editorViewCtx);
+      const resume = () => followCaret(ctx);
+      dom.addEventListener('compositionend', resume);
+      listener.destroy(() => dom.removeEventListener('compositionend', resume));
+    });
+    listener.focus(followCaret).stateUpdated((ctx, state, previous) => {
+      if (state.doc !== previous.doc || !state.selection.eq(previous.selection)) followCaret(ctx);
+    });
     listener.markdownUpdated((ctx, markdown) => {
       if (markdown === value) return;
       value = markdown;

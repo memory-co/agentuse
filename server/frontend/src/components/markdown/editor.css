@@ -25,7 +25,30 @@
   overflow-wrap: anywhere;
 }
 
+.markdown-editor .milkdown .milkdown-block-handle {
+  display: flex;
+  z-index: 1;
+  color: var(--muted-foreground);
+  transition: opacity 100ms;
+}
+
+.markdown-editor .milkdown .milkdown-block-handle[data-readonly="true"],
+.markdown-editor:not(:hover, :focus-within) .milkdown .milkdown-block-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.markdown-editor .milkdown .milkdown-block-handle .operation-item:not(.add) {
+  cursor: grab;
+}
+
+.markdown-editor .milkdown .milkdown-block-handle .operation-item:not(.add):active {
+  cursor: grabbing;
+}
+
 .markdown-editor .milkdown .milkdown-block-handle .operation-item {
+  display: grid;
+  place-items: center;
   width: 24px;
   height: 24px;
   padding: 3px;
@@ -36,16 +59,18 @@
   height: 18px;
 }
 
-@media (max-width: 720px) {
-  .markdown-editor .milkdown .ProseMirror { padding: 10px 12px; }
-}
-
 .markdown-editor.compact .milkdown .ProseMirror {
   /* Keep the floating toolbar outside the scrollable comment text. */
   max-height: 15rem;
   overflow-y: auto;
   min-height: 3rem;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 60px;
+}
+
+@media (max-width: 720px) {
+  .markdown-editor .milkdown .milkdown-block-handle .operation-item.add { display: none; }
+  .markdown-editor .milkdown .ProseMirror,
+  .markdown-editor.compact .milkdown .ProseMirror { padding-left: 36px; }
 }
 
 .markdown-editor .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
