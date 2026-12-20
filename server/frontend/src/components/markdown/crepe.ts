@@ -27,13 +27,13 @@ import '@milkdown/crepe/theme/frame.css';
 import './editor.css';
 
 const zh: Partial<CrepeLocale> = {
-  'common.confirm': '确认', 'placeholder.text': '输入内容，或输入 / 插入内容块',
+  'common.confirm': '确认', 'placeholder.text': '输入 / 打开插入菜单',
   'format.bold': '粗体', 'format.italic': '斜体', 'format.strikethrough': '删除线',
   'format.inlineCode': '行内代码', 'format.link': '链接',
   'block.paragraph': '段落', 'block.heading1': '一级标题', 'block.heading2': '二级标题',
   'block.heading3': '三级标题', 'block.heading4': '四级标题', 'block.heading5': '五级标题',
   'block.heading6': '六级标题', 'block.quote': '引用', 'block.divider': '分隔线',
-  'block.table': '表格', 'blockHandle.add': '添加内容块',
+  'block.table': '表格',
   'slashMenu.textGroup': '文本', 'slashMenu.listGroup': '列表',
   'slashMenu.advancedGroup': '高级', 'slashMenu.componentGroup': '组件',
   'slashMenu.text': '正文', 'slashMenu.bulletList': '无序列表', 'slashMenu.orderedList': '有序列表',
@@ -73,9 +73,10 @@ export function createEditor(root: HTMLElement, options: {
   let value = options.value;
   const editor = new CrepeBuilder({
     root, defaultValue: value, preserveSource: true, tabIndent: false,
-    ariaLabel: options.label, locale: options.locale === 'zh' ? zh : undefined,
+    ariaLabel: options.label, locale: options.locale === 'zh' ? zh : { 'placeholder.text': 'Type / to insert a block' },
   }).addFeature(cursor).addFeature(listItem).addFeature(linkTooltip)
-    .addFeature(placeholder, { text: options.hint, mode: 'doc' }).addFeature(toolbar);
+    .addFeature(placeholder, options.compact ? { text: options.hint, mode: 'doc' } : { mode: 'block' })
+    .addFeature(toolbar);
   if (!options.compact) editor.addFeature(table);
   editor.addFeature(blockEdit, {
     blockHandle: { getOffset: () => 6 },
