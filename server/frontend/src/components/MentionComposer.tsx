@@ -1,10 +1,11 @@
+import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { AgentAvatar } from '@/components/AgentAvatar';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover } from '@base-ui/react/popover';
-import { editDraft, insertMention, mentionQuery, recipients, replyDraft, type MentionDraft, type Recipient } from '@/lib/mentions';
+import { commentAgentIds, editDraft, insertMention, mentionQuery, recipients, replyDraft, type MentionDraft, type Recipient } from '@/lib/mentions';
 import { useT } from '@/lib/i18n';
 import { DraftFiles } from '@/components/MessageFiles';
 import type { DraftFile } from '@/hooks/use-message-files';
@@ -17,7 +18,7 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   initialTargets?: string[]; placeholder: string; children?: ReactNode; allowAgents?: boolean; comment?: boolean;
 }) {
   const t = useT();
-  const [edited, setEdited] = useState<MentionDraft | null>(null);
+  const [edited, setEdited] = useState<(MentionDraft & { plain?: string }) | null>(null);
   const [lastSent, setLastSent] = useState<string[]>();
   const draft = edited ?? replyDraft(allowAgents ? lastSent ?? initialTargets : []);
   const { text } = draft;
@@ -25,9 +26,15 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   const [cursor, setCursor] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const commentAnchor = useRef<HTMLDivElement>(null);
+  const insertAgent = useRef<(id: string) => void>();
+  const [plainComment, setPlainComment] = useState(false);
+  const richComment = comment && !plainComment;
   const caret = useRef<number | null>(null);
   const listId = useId();
-  const targets = recipients(draft);
+  const targets = comment && allowAgents
+    ? { agents: commentAgentIds(edited?.plain ?? text, agents), users: [] }
+    : recipients(draft);
   const options: Recipient[] = range ? [
     ...users.map(u => ({ kind: 'user' as const, id: u.user_id, name: u.name })),
     ...(allowAgents ? agents.map(a => ({ kind: 'agent' as const, id: a.id, name: a.name, avatar: a.avatar })) : []),
@@ -49,6 +56,11 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
 
   const pick = (person: Recipient) => {
     if (!range) return;
+    if (richComment) {
+      insertAgent.current?.(person.id);
+      setRange(null);
+      return;
+    }
     const next = insertMention(draft, range, person);
     caret.current = range.end + next.text.length - text.length;
     setEdited(next);
@@ -58,24 +70,43 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
   const submit = () => {
     if (!canSend) return;
     setRange(null);
-    // Comments also support a pasted, exact @agent ID.
-    const ids = new Set(targets.agents);
-    if (comment && allowAgents) {
-      const available = new Set(agents.map(a => a.id));
-      for (const match of text.matchAll(/(?:^|[\s([{，。；：、！？])@([a-z0-9][a-z0-9_-]{0,63})(?![a-z0-9_-])/gi)) {
-        const id = match[1].toLowerCase();
-        if (available.has(id)) ids.add(id);
-      }
-    }
-    const toAgents = allowAgents ? [...ids] : [];
+    const toAgents = allowAgents ? targets.agents : [];
     void onSend(text, toAgents, targets.users).then(() => {
       if (!comment) setLastSent(toAgents);
       setEdited(null);
     }, () => undefined);
   };
+  function handleKeyDown(e: React.KeyboardEvent<HTMLElement>) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (range) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRange(null); return; }
+      if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        setCursor((active + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
+        return;
+      }
+      if (!e.shiftKey && (e.key === 'Enter' || (e.key === 'Tab' && options.length))) {
+        e.preventDefault();
+        if (options.length) pick(options[active]);
+        else setRange(null);
+        return;
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+  }
   return <form className="relative min-w-0 rounded-xl bg-card p-2.5 shadow-xs ring-1 ring-input/75 transition-shadow focus-within:ring-ring/60 sm:p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
     <DraftFiles files={files} busy={busy} onRemove={onRemoveFile ?? (() => undefined)} />
-    <Textarea ref={textarea} value={text} disabled={busy} aria-label={placeholder} placeholder={placeholder} enterKeyHint="send"
+    {richComment ? <div ref={commentAnchor}>
+      <MarkdownEditor compact label={placeholder} placeholder={placeholder} value={text} disabled={busy}
+        onLoadError={() => setPlainComment(true)}
+        onChange={(text, plain) => setEdited({ text, plain, mentions: [] })}
+        onMention={(next, insert) => {
+          insertAgent.current = insert;
+          setRange(allowAgents ? next : null);
+          setCursor(0);
+        }}
+        onKeyDown={handleKeyDown} />
+    </div> : <Textarea ref={textarea} value={text} disabled={busy} aria-label={placeholder} placeholder={placeholder} enterKeyHint="send"
       className="max-h-60 min-h-[44px] field-sizing-fixed resize-none border-0 bg-transparent p-2 leading-6 shadow-none focus-visible:ring-0 dark:bg-transparent"
       onPaste={event => {
         if (busy || !onFiles) return;
@@ -100,27 +131,10 @@ export function MentionComposer({ agents, users = [], busy, onSend, initialTarge
       onSelect={e => {
         if (range && (e.currentTarget.selectionStart !== range.end || e.currentTarget.selectionEnd !== range.end)) setRange(null);
       }}
-      onKeyDown={e => {
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-        if (range) {
-          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRange(null); return; }
-          if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-            e.preventDefault();
-            setCursor((active + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
-            return;
-          }
-          if (!e.shiftKey && (e.key === 'Enter' || (e.key === 'Tab' && options.length))) {
-            e.preventDefault();
-            if (options.length) pick(options[active]);
-            else setRange(null);
-            return;
-          }
-        }
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
-      }} />
+      onKeyDown={handleKeyDown} />}
     <Popover.Root open={!!range && !busy} onOpenChange={open => { if (!open) setRange(null); }}>
       <Popover.Portal>
-        <Popover.Positioner anchor={textarea} side="top" align="start" sideOffset={6} className="z-50">
+        <Popover.Positioner anchor={richComment ? commentAnchor : textarea} side="top" align="start" sideOffset={6} className="z-50">
           <Popover.Popup initialFocus={false} finalFocus={false} className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg"
             onMouseDown={e => e.preventDefault()}>
             <div className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">{heading}</div>

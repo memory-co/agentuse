@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ArrowUpRight, ChevronDown, History, Layers, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
 import { RuntimeModelInput } from '@/components/RuntimeModelInput';
@@ -272,10 +272,8 @@ function AgentEditor({ agent, canManage = true, userID, devices, names, onClose 
             <Plus />{t('agents.addExecutor')}
           </Button>
         </fieldset>
-        <label className="grid gap-1">
-          {t('agents.instructions')}
-          <Textarea rows={6} value={form.instructions} onChange={event => setField('instructions', event.target.value)} />
-        </label>
+        <MarkdownEditor label={t('agents.instructions')} value={form.instructions}
+          disabled={busy} onChange={value => setField('instructions', value)} />
         <Popover>
           <PopoverTrigger render={<Button type="button" variant="outline" className="w-fit justify-start" />}>{t('agents.assetCount', { count: form.assets.length })}</PopoverTrigger>
           <PopoverContent align="start" className="w-96 max-w-[calc(100vw-2rem)]">

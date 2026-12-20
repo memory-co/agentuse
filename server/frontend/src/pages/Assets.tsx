@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Activity, Database, FileText, GitBranch, Sparkles } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { FilePreview } from '@/components/FilePreview';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
@@ -57,7 +58,7 @@ export function Assets({ me, id, viewKey }: { me: User; id: string; viewKey: str
       ]}
       renderDetail={(item, close) => <AssetDetails names={people.names} admin={me.role === 'admin'} onDelete={close} key={item.id} item={item} editable={item.code !== 'agentuse' && (item.owner === me.id || me.role === 'admin')} />}
     />
-    <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-lg">
+    <Dialog open={adding} onOpenChange={setAdding}><DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-2xl">
       <DialogTitle>{t('v4.addAsset')}</DialogTitle>
       {adding && <AddAssetForm names={people.names} owner={me.id} onSaved={() => setAdding(false)} />}
     </DialogContent></Dialog>
@@ -119,6 +120,40 @@ function DataSourcePreview({ item, version, admin }: { item: Asset; version: Ass
   </div>;
 }
 
+const markdownExtension = /\.(?:md|markdown)$/i;
+
+function markdownFile(name: string, text: string) {
+  return new File([text], markdownExtension.test(name) ? name : name + '.md', { type: 'text/markdown' });
+}
+
+function EditDocument({ base, close }: { base: AssetVersion; close: () => void }) {
+  const t = useT();
+  const [draft, setDraft] = useState<string>();
+  const publish = usePublishAssetVersion(base.asset_id);
+  // Get the complete, pinned version. A paged file preview could truncate the next version.
+  const source = useQuery({
+    queryKey: ['assets', 'markdown', base.id],
+    queryFn: async ({ signal }) => {
+      const file = await fetchFile(base.download_path, signal);
+      return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+    },
+    staleTime: Infinity,
+  });
+  const ready = !!draft?.trim() && draft !== source.data && !publish.isPending;
+  return <form className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border p-3" onSubmit={event => {
+    event.preventDefault();
+    if (ready && draft) publish.mutate({ file: markdownFile(base.filename, draft), base_version: base.version }, { onSuccess: close });
+  }}>
+    {source.isPending ? <Loading /> : source.isError ? <ErrorState error={source.error} /> :
+      <MarkdownEditor label={base.filename} value={draft ?? source.data} disabled={publish.isPending} onChange={setDraft} />}
+    <div className="flex justify-end gap-2">
+      <Button type="button" size="sm" variant="ghost" disabled={publish.isPending} onClick={close}>{t('common.cancel')}</Button>
+      <Button type="submit" size="sm" disabled={!ready}>{t('asset.publishVersion')}</Button>
+    </div>
+    {publish.isError && <ErrorState error={publish.error} />}
+  </form>;
+}
+
 function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<string, string>; admin: boolean; item: Asset; editable: boolean; onDelete: () => void }) {
   const t = useT();
   const locale = useLocale();
@@ -129,6 +164,7 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
   const publish = usePublishAssetVersion(item.id);
   const current = versions.data?.find(v => v.version === item.current_version);
   const [base, setBase] = useState<AssetVersion>();
+  const [documentBase, setDocumentBase] = useState<AssetVersion>();
   const [preview, setPreview] = useState<AssetVersion>();
   const [file, setFile] = useState<File>();
   const download = useMutation({
@@ -142,7 +178,11 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
     <div className="flex flex-wrap items-center gap-2">
       {editable && !item.conversation_id && <ResourceAccess kind="assets" owner={item.owner} names={names} resource={item} />}
       {!editable && item.access_role && <RoleLabel resource={item} />}
-      {canEdit && base === undefined && versions.data?.some(v => v.version === item.current_version) && <Button size="sm" onClick={() => { publish.reset(); setBase(versions.data?.find(v => v.version === item.current_version)); }}>{t('asset.publishVersion')}</Button>}
+      {canEdit && !base && !documentBase && current && <>
+        {item.kind === 'file' && markdownExtension.test(current.filename) && current.size_bytes <= 1024 * 1024 &&
+          <Button size="sm" variant="outline" onClick={() => setDocumentBase(current)}>{t('asset.editDocument')}</Button>}
+        <Button size="sm" onClick={() => { publish.reset(); setBase(current); }}>{t('asset.publishVersion')}</Button>
+      </>}
       {item.conversation_id && <a className="ui-link" href={workspaceHref('/explore/conversations/' + encodeURIComponent(item.conversation_id))}>{t('asset.sourceConversation')}</a>}
       {editable && <Confirm title={t('common.delete')} description={t('asset.deleteDescription')}
         action={t('common.delete')} onConfirm={() => remove.mutate(undefined, { onSuccess: onDelete })}><Button variant="ghost" size="sm" disabled={remove.isPending}>{t('common.delete')}</Button></Confirm>}
@@ -150,6 +190,7 @@ function AssetDetails({ item, editable, onDelete, admin, names }: { names: Map<s
     {item.code && <div className="flex flex-wrap items-center gap-2">{t('asset.code')} <code>{item.code}</code>{item.code === 'agentuse' && <StatusBadge tone="muted">{t('asset.system')}</StatusBadge>}</div>}
     {item.description && <p className="whitespace-pre-wrap break-words">{item.description}</p>}
     {item.code && current && <DataSourcePreview key={current.id} item={item} version={current} admin={admin} />}
+    {canEdit && documentBase && <EditDocument base={documentBase} close={() => setDocumentBase(undefined)} />}
     {canEdit && base !== undefined && <form className="grid gap-3 rounded-lg border p-3" onSubmit={event => {
       event.preventDefault();
       if (file) publish.mutate({ file, base_version: base.version }, { onSuccess: () => { setBase(undefined); setFile(undefined); } });
@@ -207,7 +248,8 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
   const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
   const suggestions = useId();
-  const [source, setSource] = useState<'upload' | 'conversation'>('upload');
+  const [source, setSource] = useState<'upload' | 'conversation' | 'markdown'>('upload');
+  const [markdown, setMarkdown] = useState('');
   const [name, setName] = useState('');
   const [conversation, setConversation] = useState('');
   const [attachment, setAttachment] = useState('');
@@ -215,16 +257,19 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
   const collect = useAddAsset();
   const upload = useUploadAsset();
   const fromConversation = source === 'conversation';
+  const writing = source === 'markdown';
   const list = useConversations(fromConversation);
   const files = useAttachments(conversation, fromConversation && !!conversation);
   const pending = collect.isPending || upload.isPending;
+  const ready = fromConversation ? !!attachment : writing ? !!name.trim() && !!markdown.trim() : !!file;
   return <form className="grid grid-cols-1 gap-4" onSubmit={event => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !ready) return;
     if (fromConversation) {
       collect.mutate({ kind: 'file', name, conversation_id: conversation, attachment_id: attachment }, { onSuccess: onSaved });
-    } else if (file) {
-      upload.mutate({ file, name, code: code || undefined, description, kind, access }, { onSuccess: onSaved });
+    } else {
+      const content = writing ? markdownFile(name.trim(), markdown) : file;
+      if (content) upload.mutate({ file: content, name, code: code || undefined, description, kind, access }, { onSuccess: onSaved });
     }
   }}>
     {(list.isLoading || files.isLoading) && <Loading />}
@@ -243,18 +288,19 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
     {kind === 'file' && <div className="grid gap-2">
       <span>{t('asset.source')}</span>
       <Tabs value={source} onValueChange={value => {
-        setSource(value === 'conversation' ? 'conversation' : 'upload');
+        setSource(value === 'conversation' || value === 'markdown' ? value : 'upload');
         setFile(undefined);
         collect.reset();
         upload.reset();
       }}>
         <TabsList className="w-full" aria-label={t('asset.source')}>
           <TabsTrigger value="upload" disabled={pending}>{t('asset.upload')}</TabsTrigger>
+          <TabsTrigger value="markdown" disabled={pending}>{t('asset.markdown')}</TabsTrigger>
           <TabsTrigger value="conversation" disabled={pending}>{t('asset.collect')}</TabsTrigger>
         </TabsList>
       </Tabs>
     </div>}
-    {kind !== 'skill' && <Input required={kind !== 'file'} aria-label={t('v4.assetName')} placeholder={t('v4.assetName')} maxLength={191} value={name} disabled={pending} onChange={event => setName(event.target.value)} />}
+    {kind !== 'skill' && <Input required={kind !== 'file' || writing} aria-label={t('v4.assetName')} placeholder={t('v4.assetName')} maxLength={191} value={name} disabled={pending} onChange={event => setName(event.target.value)} />}
     {(kind === 'database' || kind === 'timeseries') && <Input required aria-label={t('asset.code')} placeholder={t('asset.code') + ' · production-' + (kind === 'database' ? 'db' : 'prometheus')} maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" value={code} disabled={pending} onChange={event => setCode(event.target.value)} />}
     {!fromConversation && <>
       {kind !== 'skill' && <Input placeholder={t('asset.description')} aria-label={t('asset.description')} value={description} disabled={pending} onChange={event => setDescription(event.target.value)} />}
@@ -269,8 +315,9 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
         <option value="">{t('attachment.files')}</option>
         {files.data?.map(item => <option key={item.id} value={item.id}>{item.relative_path}</option>)}
       </select>
-    </> : <AssetContent kind={kind} disabled={pending} onChange={setFile} />}
-    <Button type="submit" disabled={pending || (fromConversation ? !attachment : !file)}>{t('common.create')}</Button>
+    </> : writing ? <MarkdownEditor label={t('asset.document')} disabled={pending} value={markdown} onChange={setMarkdown} />
+      : <AssetContent kind={kind} disabled={pending} onChange={setFile} />}
+    <Button type="submit" disabled={pending || !ready}>{t('common.create')}</Button>
     {(collect.isError || upload.isError) && <ErrorState error={collect.error ?? upload.error} />}
   </form>;
 }

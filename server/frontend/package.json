@@ -16,6 +16,8 @@
     "@base-ui/react": "^1.9.0",
     "@emoji-mart/data": "^1.2.1",
     "@emoji-mart/react": "^1.1.1",
+    "@milkdown/crepe": "^7.26.0",
+    "@milkdown/kit": "^7.26.0",
     "@tanstack/react-query": "^5.59.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",

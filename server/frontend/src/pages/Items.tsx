@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { ItemTagChips } from '@/components/ItemTags';
 import { SavedViewPage, useListView } from '@/components/SavedViewPage';
@@ -54,9 +54,8 @@ function CreateItemForm({ onClose }: { onClose: () => void }) {
     <label className="grid gap-2"><span>{t('item.title')}</span>
       <Input value={title} onChange={e => setTitle(e.target.value)} required autoFocus />
     </label>
-    <label className="grid gap-2"><span>{t('item.body')}</span>
-      <Textarea rows={5} value={body} onChange={e => setBody(e.target.value)} placeholder={t('item.bodyPlaceholder')} />
-    </label>
+    <MarkdownEditor label={t('item.body')} placeholder={t('item.bodyPlaceholder')} value={body}
+      disabled={create.isPending} onChange={setBody} />
     {create.isError && <ErrorState error={create.error} />}
     <div className="flex justify-end gap-2">
       <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>

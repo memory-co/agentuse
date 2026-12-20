@@ -1,0 +1,82 @@
+.markdown-editor .milkdown {
+  --crepe-font-default: var(--font-sans);
+  --crepe-font-title: var(--font-sans);
+  --crepe-font-code: var(--font-mono);
+  --crepe-base-font-size: var(--text-body);
+  --crepe-color-background: var(--card);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--muted);
+  --crepe-color-surface-low: var(--panel);
+  --crepe-color-on-surface: var(--foreground);
+  --crepe-color-on-surface-variant: var(--muted-foreground);
+  --crepe-color-outline: var(--muted-foreground);
+  --crepe-color-primary: var(--foreground);
+  --crepe-color-secondary: var(--accent);
+  --crepe-color-on-secondary: var(--foreground);
+  --crepe-color-inline-code: var(--foreground);
+  --crepe-color-hover: var(--accent);
+  --crepe-color-selected: var(--nav-active);
+  border-radius: var(--radius-lg);
+}
+
+.markdown-editor .milkdown .ProseMirror {
+  min-height: 9rem;
+  padding: 10px 16px 10px 64px;
+  overflow-wrap: anywhere;
+}
+
+.markdown-editor .milkdown .milkdown-block-handle .operation-item {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+}
+
+.markdown-editor .milkdown .milkdown-block-handle .operation-item svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 720px) {
+  .markdown-editor .milkdown .ProseMirror { padding: 10px 12px; }
+}
+
+.markdown-editor.compact .milkdown .ProseMirror {
+  /* Keep the floating toolbar outside the scrollable comment text. */
+  max-height: 15rem;
+  overflow-y: auto;
+  min-height: 3rem;
+  padding: 4px 8px;
+}
+
+.markdown-editor .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0;
+  font-size: 1em;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 8px 0 4px;
+}
+
+.markdown-editor .milkdown .milkdown-slash-menu .menu-groups {
+  max-height: min(18rem, 40dvh);
+}
+
+.markdown-editor .milkdown .milkdown-slash-menu .menu-group :is(li, h6) {
+  padding-block: 6px;
+  gap: 8px;
+}
+
+.markdown-editor .milkdown .milkdown-slash-menu .menu-group li svg {
+  width: 18px;
+  height: 18px;
+}
+
+.markdown-editor .milkdown .milkdown-slash-menu .menu-group li > span {
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.markdown-editor .milkdown .ProseMirror code { font-size: 1em; }
+.markdown-editor .milkdown .crepe-placeholder::before { color: var(--muted-foreground); }
+.markdown-editor .milkdown .ProseMirror pre { overflow-x: auto; }
+.markdown-editor .milkdown .ProseMirror img { max-width: 100%; }
+.markdown-editor[aria-disabled="true"] { opacity: 0.6; }

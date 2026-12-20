@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
+import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { ErrorState, Loading } from '@/components/Shared';
 import { MentionComposer } from '@/components/MentionComposer';
 import { useAgents } from '@/services/agents';
@@ -173,7 +173,8 @@ export function ItemPanel({ detail, selectedUpdate, children, readOnly = false }
         event.preventDefault();
         edit.mutate({ body: editing.body, base_version: editing.base }, { onSuccess: () => setEditing(null) });
       }}>
-        <Textarea aria-label={t('item.body')} rows={6} value={editing.body} onChange={event => setEditing({ ...editing, body: event.target.value })} />
+        <MarkdownEditor label={t('item.body')} placeholder={t('item.bodyPlaceholder')} value={editing.body}
+          disabled={edit.isPending} onChange={body => setEditing({ ...editing, body })} />
         {edit.isError && <ErrorState error={edit.error} />}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" type="button" onClick={() => setEditing(null)}>{t('common.cancel')}</Button>

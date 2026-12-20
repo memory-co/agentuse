@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { editDraft, hasMention, insertMention, mentionQuery, recipients, replyDraft } from '../src/lib/mentions.ts';
+import { commentAgentIds, editDraft, hasMention, insertMention, mentionQuery, recipients, replyDraft } from '../src/lib/mentions.ts';
 
 const agent = { kind: 'agent', id: 'echo', name: '小助手' };
 const user = { kind: 'user', id: 'member-1', name: 'echo' };
@@ -46,4 +46,10 @@ test('mid-message insertion preserves following selections and literal names', (
   assert.deepEqual(recipients(next), { agents: ['echo'], users: ['member-1'] });
   assert.equal(hasMention(next.text, '张三 (QA)'), true);
   assert.equal(hasMention('me@echo.com @echo-test', 'echo'), false);
+});
+
+test('comments resolve available agent IDs from visible text once, excluding partial IDs and email addresses', () => {
+  const agents = [agent, { id: 'echo_bot' }, { id: 'bot-2' }];
+  assert.deepEqual(commentAgentIds('请 @echo_bot 帮忙，@BOT-2！\n@echo_bot @missing', agents), ['echo_bot', 'bot-2']);
+  assert.deepEqual(commentAgentIds('qa@echo @echo-bot @echo_ @echo@other', agents), []);
 });

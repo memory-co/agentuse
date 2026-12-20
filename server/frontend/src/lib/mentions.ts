@@ -59,3 +59,14 @@ export function hasMention(text: string, name: string) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?:^|[^a-z0-9_@.+-])@${escaped}(?![a-z0-9_@-])`, 'i').test(text);
 }
+
+// Match selected and pasted @IDs. Recheck against the available agents on every send.
+export function commentAgentIds(text: string, agents: { id: string }[]) {
+  const available = new Set(agents.map(a => a.id));
+  const ids = new Set<string>();
+  for (const match of text.matchAll(/(?:^|[\s([{，。；：、！？])@([a-z0-9][a-z0-9_-]{0,63})(?![a-z0-9_@-])/gi)) {
+    const id = match[1].toLowerCase();
+    if (available.has(id)) ids.add(id);
+  }
+  return [...ids];
+}
