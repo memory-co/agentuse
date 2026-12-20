@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Box, ChevronRight, ExternalLink, RefreshCw, Server } from 'lucide-react';
-import { ErrorState, Loading, StatusBadge } from '@/components/Shared';
+import { useCreateDevice } from '@/services/devices';
+import { CopyBlock, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLocale, useT } from '@/lib/i18n';
@@ -9,8 +10,8 @@ import { fmtTime } from '@/lib/utils';
 import { nodeHref, useWorkspaceID, workspaceHref } from '@/lib/workspace';
 import { importSelected, refreshInventory, useInventory, type Candidate, type Provider } from '@/services/providers';
 
-export function ProviderInventory({ provider, category, importing = false }: {
-  provider: Provider; category?: string; importing?: boolean;
+export function ProviderInventory({ provider, category, importing = false, onSetup }: {
+  provider: Provider; category?: string; importing?: boolean; onSetup?: (id: string, command: string) => void;
 }) {
   const zh = useLocale() === 'zh';
   const t = useT();
@@ -33,10 +34,27 @@ export function ProviderInventory({ provider, category, importing = false }: {
       await client.invalidateQueries({ queryKey: ['providers', ns] });
     },
   });
+  const [install, setInstall] = useState(false);
+  const [commands, setCommands] = useState<{ name: string; command: string }[]>([]);
+  const [failedSetup, setFailedSetup] = useState<string[]>([]);
+  const setup = useCreateDevice((id, command, name) => {
+    onSetup?.(id, command);
+    setCommands(prev => [...prev, { name: name || id, command }]);
+  });
   const save = useMutation({
     mutationFn: (ids: string[]) => importSelected(name, { category, ids }),
-    onSuccess: async () => {
+    onSuccess: async result => {
       select([]);
+      if (install && onSetup) {
+        setCommands([]);
+        setFailedSetup([]);
+        for (const sn of result.addedIDs ?? []) {
+          const item = query.data?.items.find(r => r.sn === sn);
+          const name = item?.name ? item.name + ' · ' + item.id : item?.id || sn;
+          try { await setup.mutateAsync({ targetNodeID: sn, name, access: [] }); }
+          catch { setFailedSetup(prev => [...prev, name]); }
+        }
+      }
       await Promise.all([
         client.invalidateQueries({ queryKey: ['nodes', ns] }),
         client.invalidateQueries({ queryKey: ['provider-inventory', ns, provider.metadata.uid] }),
@@ -95,6 +113,15 @@ export function ProviderInventory({ provider, category, importing = false }: {
       </details>}
       {save.data && <p role="status">{zh ? '新增 ' + save.data.added + '，更新 ' + save.data.updated + '，跳过 ' + save.data.skipped
         : 'Added ' + save.data.added + ', updated ' + save.data.updated + ', skipped ' + save.data.skipped}</p>}
+      {importing && onSetup && !!rows.length && <label className="flex items-center gap-2">
+        <input type="checkbox" disabled={busy} checked={install} onChange={e => setInstall(e.target.checked)} />
+        {zh ? '为新导入的节点生成 Client 安装命令' : 'Generate Client installation commands for newly imported nodes'}
+      </label>}
+      {commands.length > 0 && <div className="grid min-w-0 gap-3 rounded-lg border p-3">
+        <p>{zh ? '在对应节点上执行命令完成安装。命令含私钥，仅本次显示。' : 'Run each command on its target. It contains a private key and is shown once.'}</p>
+        {commands.map(({ name, command }, i) => <div key={i} className="grid min-w-0 gap-1"><strong>{name}</strong><CopyBlock text={command} copyLabel={t('devices.copySetup')} /></div>)}
+      </div>}
+      {!!failedSetup.length && <p role="alert">{zh ? '请前往节点详情重新登记 Client' : 'Retry registration in node details'} · {failedSetup.join(', ')}</p>}
       {importing && !!rows.length && <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">{zh ? '按清单导入为观察节点，移除节点不会删除云资源。' : 'Imports are read-only. Removing nodes keeps cloud resources.'}</span>
         <Button size="sm" disabled={busy || !ids.length} onClick={() => save.mutate(ids)}>{zh ? '导入所选' : 'Import selected'} · {ids.length}</Button>

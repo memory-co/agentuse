@@ -5,7 +5,7 @@ import { useWorkspaceID } from '@/lib/workspace';
 import type { ViewFilters } from '@/services/views';
 
 export type Node = Resource<{
-  category?: string; providerRef?: string; region?: string; type: 'machine' | 'container'; provider: string; management: 'managed' | 'observed'; parentRef?: string;
+  category?: string; providerRef?: string; region?: string; type: 'machine' | 'container' | 'process'; pid?: number; command?: string; cwd?: string; containerID?: string; provider: string; management: 'managed' | 'observed'; parentRef?: string;
 }, {
   phase: string; owner?: string; sn?: string; expiresAt?: number; conditions?: string[];
   capabilities: Record<string, boolean>; connections: { deviceID: string; pending: boolean; targetLocked: boolean; connected: boolean }[];

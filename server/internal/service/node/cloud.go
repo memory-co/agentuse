@@ -150,9 +150,10 @@ func (s *Service) Inventory(ctx context.Context, u sdk.User, name string, in Sel
 }
 
 type ImportResult struct {
-	Added   int `json:"added"`
-	Updated int `json:"updated"`
-	Skipped int `json:"skipped"`
+	AddedIDs []string `json:"addedIDs,omitempty"`
+	Added    int      `json:"added"`
+	Updated  int      `json:"updated"`
+	Skipped  int      `json:"skipped"`
 }
 
 func (s *Service) Import(ctx context.Context, u sdk.User, name string, in Selection) (ImportResult, error) {
@@ -222,6 +223,7 @@ func (s *Service) Import(ctx context.Context, u sdk.User, name string, in Select
 					return err
 				}
 				result.Added++
+				result.AddedIDs = append(result.AddedIDs, n.ID)
 			case err != nil:
 				return err
 			case n.Controllable || n.ProviderID != nil && *n.ProviderID != p.ID || !slices.Equal(n.Status.CloudIdentity, external) || n.Phase == "Deleting":

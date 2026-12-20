@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Box, MonitorSmartphone, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { Box, Terminal, MonitorSmartphone, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
 import { deviceHref, navigate, nodeHref } from '@/lib/workspace';
-import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n';
 import { fmtTime } from '@/lib/utils';
 import type { Device, User } from '@/lib/types';
@@ -14,12 +12,11 @@ import { canUseInNamespace } from '@/services/permissions';
 import { useFilterPeople } from '@/services/users';
 import { ImportNodes } from './ImportNodes';
 import { DeviceCard, RegisterClient } from './NodeClient';
-import { SharedPorts } from './DevicePorts';
+import { DevicePorts, SharedPorts } from './DevicePorts';
 import { DeviceUsageSummary } from './DeviceMetrics';
 import { useCreateDevice, useDevices } from '@/services/devices';
 import { type Node, useNodeEvents, useNodes } from '@/services/nodes';
 
-const host = { type: 'machine', provider: 'manual', management: 'observed' };
 type Props = { me: User; viewKey: string; selected: string; clientID: string };
 type Row = { id: string; node?: Node; device?: Device; category?: string };
 
@@ -50,9 +47,6 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
   }, [devices.data, setCommands]);
   const href = (id?: string) => id?.startsWith('client:')
     ? deviceHref({ id: id.slice(7), viewKey }) : nodeHref({ id, viewKey });
-  const [spec, edit] = useState('');
-  const [name, rename] = useState('');
-  const [invalid, setInvalid] = useState(false);
   const list = inventory.data ?? [];
   // Pending registrations and clients shared without node access have no visible node.
   const byID = new Map(devices.data?.map(d => [d.id, d]));
@@ -78,23 +72,22 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
   const title = (r: Row) => r.node?.metadata.name || r.device?.name || t('devices.unnamed');
   const current = node?.metadata.name ?? '';
   const status = node?.status;
-  const events = useNodeEvents(status?.owner && !spec ? current : '', status?.phase ?? '');
+  const events = useNodeEvents(status?.owner ? current : '', status?.phase ?? '');
   const path = '/api/nodes/' + encodeURIComponent(current);
   const busy = write.isPending || ['Pending', 'Deleting'].includes(status?.phase ?? '');
   const connection = status?.connections[0];
+  const reported = !!(node?.spec.pid || node?.spec.containerID);
+  const parentDevice = reported && node?.spec.parentRef ? all.find(r => r.node?.metadata.name === node.spec.parentRef)?.device : undefined;
   const available = standalone.filter(d => d.user_id === user && d.status === 'pending');
-  const create = (value: object) => {
-    write.reset(); rename(''); setInvalid(false); edit(JSON.stringify(value, null, 2));
-  };
   const providers = [...new Set(list.map(n => n.spec.provider))].sort();
   const phase = (value: string) => <StatusBadge tone={value === 'Running' ? 'ok' : 'muted'}>{value}</StatusBadge>;
   const compact = !!(selected || clientID);
   const actions = <>
     <Button size="icon-sm" variant="ghost" aria-label={t('nodes.refresh')} title={t('nodes.refresh')} onClick={() => { void refresh(); void devices.refetch(); }}><RefreshCw /></Button>
-    {me.role === 'admin' && <ImportNodes compact={compact} category={state.category} />}
     <SharedPorts compact={compact} names={people.names} />
-    <RegisterClient compact={compact} me={me} names={people.names} commands={commands} onSetup={rememberSetup} />
-    <Button size="sm" onClick={() => create(host)}><Plus />{t('nodes.add')}</Button>
+    <ImportNodes category={state.category} admin={me.role === 'admin'} onSetup={rememberSetup}>
+      <RegisterClient me={me} names={people.names} commands={commands} onSetup={rememberSetup} />
+    </ImportNodes>
   </>;
   const close = () => navigate(href());
   const card = device && <DeviceCard key={device.id} d={device} me={me} names={people.names}
@@ -125,6 +118,8 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
           </div>
           <div className="space-y-1 break-words text-muted-foreground">
             {node.spec.parentRef && <p>{t('nodes.parent')} · <a className="underline" href={href(node.spec.parentRef)}>{node.spec.parentRef}</a></p>}
+            {node.spec.pid && <p className="break-all">PID · {node.spec.pid}　{node.spec.command}　{node.spec.cwd}</p>}
+            {node.spec.containerID && <p className="break-all">ID · {node.spec.containerID}</p>}
             {status.sn && <p className="break-all">SN · {status.sn}</p>}
             {node.spec.providerRef && <p>{t('providers.title')} · {node.spec.providerRef} · {node.spec.region}</p>}
             {(status.externalID || status.externalIdentity) && <p className="break-all">{status.externalID || status.externalIdentity?.slice(-1)[0]}</p>}
@@ -143,7 +138,8 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
             {!connection.targetLocked && <Button size="sm" variant="outline" disabled={busy} onClick={() => write.mutate({ path: path + '/connections/' + connection.deviceID, method: 'DELETE' })}>{t('nodes.detach')}</Button>}
           </div>}
           {card}
-          {status.owner && devices.isSuccess && !device && !connection && <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">
+          {parentDevice && <DevicePorts device={parentDevice} owner={parentDevice.user_id === user} names={people.names} nodeID={node.metadata.uid} />}
+          {status.owner && !reported && devices.isSuccess && !device && !connection && <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">
             <span className="mr-auto text-muted-foreground">{t('nodes.noClients')}</span>
             {status.owner === user && <Button size="sm" variant="outline" disabled={busy || register.isPending}
               onClick={() => register.mutate({ name: current, access: [], targetNodeID: node.metadata.uid })}>
@@ -156,12 +152,6 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
               {available.map(d => <option key={d.id} value={d.id}>{d.name} · {d.id}</option>)}
             </select>}
           </div>}
-          {status.owner === user && !!Object.keys(status.capabilities).length && <div className="flex flex-wrap gap-2">
-            {Object.keys(status.capabilities).map(provider => <Button size="sm" variant="outline" key={provider}
-              onClick={() => create({ type: 'container', management: 'managed', parentRef: current, provider, ttlMinutes: 120,
-                containers: [{ name: 'web', image: 'docker.io/library/nginx:alpine', ports: [{ name: 'web', containerPort: 80 }] }] })}>
-              <Plus />{t('nodes.child')} · {provider}</Button>)}
-          </div>}
           {events.error && <ErrorState error={events.error} />}
           {!!events.data?.length && <div className="grid gap-2 border-t pt-3">
             <strong>{t('nodes.history')}</strong>
@@ -169,7 +159,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
               <span title={o.actorID}>{o.actorType} · {o.action} · {o.status}</span><span>{fmtTime(o.createdAt)}</span>
             </div>)}
           </div>}
-          {!spec && write.error && <ErrorState error={write.error} />}
+          {write.error && <ErrorState error={write.error} />}
       </div>
     </div>;
   return <>
@@ -180,17 +170,17 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
         resource: row && { id: row.id, category: row.category, editable: !!status?.owner || (!node && (device?.user_id === user || me.role === 'admin')),
           pendingClientID: node ? undefined : device?.id } } : undefined}
       name={title} actions={actions} empty={t('nodes.empty')}
-      error={people.error || (!row && !spec ? write.error || devices.error : null)}
+      error={people.error || (!row ? write.error || devices.error : null)}
       renderName={({ node, device }, name) => <>
         <span className="flex items-center gap-2">
           {!node ? <MonitorSmartphone className="size-4 shrink-0 text-muted-foreground" /> : node.spec.type === 'container'
-            ? <Box className="size-4 shrink-0 text-muted-foreground" /> : <Server className="size-4 shrink-0 text-muted-foreground" />}
+            ? <Box className="size-4 shrink-0 text-muted-foreground" /> : node.spec.type === 'process' ? <Terminal className="size-4 shrink-0 text-muted-foreground" /> : <Server className="size-4 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
         </span>
         {device && <DeviceUsageSummary device={device} />}
       </>}
       fields={[
-        { value: 'type', label: t('nodes.type'), choices: new Map([['machine', t('nodes.machine')], ['container', t('nodes.container')]]) },
+        { value: 'type', label: t('nodes.type'), choices: new Map([['machine', t('nodes.machine')], ['container', t('nodes.container')], ['process', t('nodes.process')]]) },
         { value: 'status', label: t('nodes.links'), choices: new Map((['online', 'offline', 'pending'] as const).map(status => [status, t(`devices.status.${status}`)])) },
         { value: 'user_id', label: t('v4.owner'), choices: people.names },
         { value: 'access', label: t('access.scope'), choices: new Map([
@@ -214,28 +204,5 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
         { key: 'version', label: t('nodes.links'), value: ({ device }) => device?.client_version || '—' },
         { key: 'owner', label: t('v4.owner'), wide: true, value: ({ node, device }) => people.names.get(device?.user_id || node?.status.owner || '') || '—' },
       ]} />
-    <Dialog open={!!spec} onOpenChange={open => { if (!open && !write.isPending) { edit(''); write.reset(); } }}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader><DialogTitle>{t('nodes.add')}</DialogTitle></DialogHeader>
-        <form className="grid min-w-0 gap-3" onSubmit={e => {
-          e.preventDefault();
-          let value: unknown;
-          try { value = JSON.parse(spec); } catch { setInvalid(true); return; }
-          write.mutate({ path: '/api/nodes', body: { apiVersion: 'agentuse.net/v1', kind: 'Node', metadata: { name }, spec: { ...value as object, category: state.category } } },
-            { onSuccess: () => { edit(''); navigate(href(name)); } });
-        }}>
-          <Input required placeholder={t('nodes.name')} aria-label={t('nodes.name')} value={name} maxLength={63}
-            pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" onChange={e => rename(e.target.value)} />
-          <label className="grid min-w-0 gap-2">spec · JSON
-            <textarea className="min-h-48 rounded-lg border bg-background p-3 font-mono text-xs" value={spec}
-              onChange={e => { edit(e.target.value || ' '); setInvalid(false); }} />
-          </label>
-          {write.error && <ErrorState error={write.error} />}
-          {invalid && <p className="text-destructive">{t('nodes.invalid')}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={write.isPending} onClick={() => { edit(''); write.reset(); }}>{t('common.cancel')}</Button>
-            <Button type="submit" disabled={write.isPending}>{t('common.create')}</Button></div>
-        </form>
-      </DialogContent>
-    </Dialog>
   </>;
 }

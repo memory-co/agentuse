@@ -783,6 +783,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{id}/nodes/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 登记当前执行节点上的进程或容器
+         * @description 仅活动 Run 可操作，协调者可以查看和关闭直接子会话的临时端口。
+         */
+        post: operations["report-run-node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{id}/plan": {
         parameters: {
             query?: never;
@@ -3106,6 +3126,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/conversations/{id}/nodes/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 登记当前执行节点上的进程或容器
+         * @description 仅活动 Run 可操作，协调者可以查看和关闭直接子会话的临时端口。
+         */
+        post: operations["workspace-report-run-node"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/conversations/{id}/plan": {
         parameters: {
             query?: never;
@@ -5194,6 +5234,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             namespace_role?: "editor" | "user" | "viewer";
+            node_id?: string;
             online: boolean;
             parent_conversation_id?: string;
             /** Format: int64 */
@@ -5207,7 +5248,7 @@ export interface components {
         };
         DevicePortEvent: {
             /** @enum {string} */
-            action: "create" | "open" | "renew" | "update" | "close" | "delete" | "reset" | "device_deleted" | "expire" | "preview";
+            action: "create" | "open" | "renew" | "update" | "close" | "delete" | "reset" | "device_deleted" | "expire" | "preview" | "exit";
             actor_conversation_id?: string;
             actor_device_id?: string;
             /** @enum {string} */
@@ -5221,6 +5262,7 @@ export interface components {
             expires_at: number;
             id: string;
             name: string;
+            node_id?: string;
             parent_conversation_id?: string;
             /** Format: int64 */
             port: number;
@@ -5574,6 +5616,7 @@ export interface components {
         };
         OpenRunPortRequest: {
             name?: string;
+            node_id: string;
             /** Format: int64 */
             port: number;
             /** Format: int64 */
@@ -5762,6 +5805,20 @@ export interface components {
             round?: components["schemas"]["ConversationRound"];
             run_inputs: components["schemas"]["RunInput"][];
             runs: components["schemas"]["Run"][] | null;
+        };
+        ReportedNode: {
+            name: string;
+            node_id: string;
+            parent_node_id: string;
+        };
+        ReportRunNodeRequest: {
+            container_id?: string;
+            name?: string;
+            /** Format: int32 */
+            pid?: number;
+            provider?: string;
+            /** @enum {string} */
+            type: "process" | "container";
         };
         ResourceAccess: {
             access: components["schemas"]["AccessGrant"][];
@@ -11026,6 +11083,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageContext"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "report-run-node": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRunNodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportedNode"];
                 };
             };
             /** @description Bad Request */
@@ -25018,6 +25164,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageContext"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    "workspace-report-run-node": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Agent"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Conversation"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Run"?: string;
+                /** @description 设备对话协作的实际执行来源；资源准备及本会话文件读取可省略 */
+                "X-Agentuse-Session"?: string;
+            };
+            path: {
+                id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRunNodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportedNode"];
                 };
             };
             /** @description Bad Request */

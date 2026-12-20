@@ -273,7 +273,7 @@ type deviceView = agentuse.Device
 
 func (s *Server) writeDeviceSetup(w http.ResponseWriter, status int, device agentuse.Device) {
 	device.SetupServerPin = securews.ServerID(s.service.Security.Identity.CA)
-	device.SetupCommand = deviceSetupCommand(s.cfg.PublicURL, device.SetupServerPin, device.SetupToken, device.WorkspaceID)
+	device.SetupCommand = deviceSetupCommand(s.cfg.PublicURL, device.SetupServerPin, device.SetupToken, device.WorkspaceID, device.SetupNodeSN)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, status, device)
 }

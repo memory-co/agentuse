@@ -11,12 +11,22 @@ import (
 
 	"github.com/google/uuid"
 
+	rt "github.com/memory-co/agentuse/internal/noderuntime"
 	"github.com/memory-co/agentuse/internal/protocol"
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	deviceproxy "github.com/memory-co/agentuse/server/internal/proxy"
 	clientservice "github.com/memory-co/agentuse/server/internal/service/client"
 )
+
+type reportedRuntime struct{ start string }
+
+func (d *reportedRuntime) ExecuteNode(_ context.Context, _ string, c rt.Command) (rt.Report, error) {
+	if c.Action != "inspect" || c.Spec.PID != 88 || (c.InspectPort != 0 && c.InspectPort != 7788) {
+		return rt.Report{Phase: "Stopped"}, nil
+	}
+	return rt.Report{Phase: "Running", StartedAt: d.start, Command: "web"}, nil
+}
 
 func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 	e := newEnv(t, Config{FilesDir: t.TempDir()})
@@ -95,7 +105,32 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		e.srv.cfg.Proxy = proxy
 		defer func() { e.srv.cfg.Proxy = nil }()
 		pid, cid := parent.Conversation.ID, child.Conversation.ID
-		req := sdk.OpenRunPortRequest{Port: 7788, Name: "demo"}
+		driver := &reportedRuntime{start: "first"}
+		e.st.NodeService.Driver = driver
+		report := sdk.ReportRunNodeRequest{Type: "process", PID: 88, Name: "web"}
+		if _, err := human.ReportRunNode(ctx, cid, report); !sdk.IsStatus(err, 403) {
+			t.Fatal("human reported node", err)
+		}
+		if _, err := childClient.ReportRunNode(ctx, pid, report); !sdk.IsStatus(err, 403) {
+			t.Fatal("spoofed node parent", err)
+		}
+		n, err := childClient.ReportRunNode(ctx, cid, report)
+		if err != nil || n.NodeID != other.SN+"-pid-88" || n.ParentNodeID != other.SN {
+			t.Fatal(n, other.SN, err)
+		}
+		if again, err := childClient.ReportRunNode(ctx, cid, report); err != nil || again != n {
+			t.Fatal(again, err)
+		}
+		req := sdk.OpenRunPortRequest{Port: 7788, Name: "demo", NodeID: n.NodeID}
+		if _, err := parentClient.OpenRunPort(ctx, pid, req); err == nil {
+			t.Fatal("cross-host workload used")
+		}
+		if _, err := childClient.OpenRunPort(ctx, cid, sdk.OpenRunPortRequest{Port: 7788}); err == nil {
+			t.Fatal("missing workload")
+		}
+		if _, err := childClient.OpenRunPort(ctx, cid, sdk.OpenRunPortRequest{Port: 7789, NodeID: n.NodeID}); err == nil {
+			t.Fatal("unrelated listener")
+		}
 		if _, err := human.OpenRunPort(ctx, cid, req); !sdk.IsStatus(err, 403) {
 			t.Fatal("human used AI API", err)
 		}
@@ -106,11 +141,11 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 			t.Fatal("AI used human API")
 		}
 		zero := 0
-		if _, err := childClient.OpenRunPort(ctx, cid, sdk.OpenRunPortRequest{Port: 7788, TTLMinutes: &zero}); err == nil {
+		if _, err := childClient.OpenRunPort(ctx, cid, sdk.OpenRunPortRequest{Port: 7788, NodeID: n.NodeID, TTLMinutes: &zero}); err == nil {
 			t.Fatal("permanent AI port")
 		}
 		p, err := childClient.OpenRunPort(ctx, cid, req)
-		if err != nil || p.ParentConversationID != pid || p.ConversationID != cid || p.DeviceID != other.ID || p.TTLMinutes != 60 || p.Shared {
+		if err != nil || p.NodeID != n.NodeID || p.ParentConversationID != pid || p.ConversationID != cid || p.DeviceID != other.ID || p.TTLMinutes != 60 || p.Shared {
 			t.Fatal(p, err)
 		}
 		if _, err := childClient.OpenRunPort(ctx, cid, req); err != nil {
@@ -140,7 +175,7 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 			if (i == 0 && op.ExecutorConversationID != "") || (i > 0 && op.ExecutorConversationID != cid) {
 				t.Fatal("operator roles", op)
 			}
-			if ev.Action != action || ev.ActorType != "ai" || ev.ActorConversationID != actor || ev.RunID != run || ev.ActorDeviceID != dev || ev.ConversationID != cid || ev.ParentConversationID != pid || ev.DeviceID != other.ID || ev.AgentID != a.ID || ev.UserID != u.ID {
+			if ev.NodeID != n.NodeID || ev.Action != action || ev.ActorType != "ai" || ev.ActorConversationID != actor || ev.RunID != run || ev.ActorDeviceID != dev || ev.ConversationID != cid || ev.ParentConversationID != pid || ev.DeviceID != other.ID || ev.AgentID != a.ID || ev.UserID != u.ID {
 				t.Fatal(ev)
 			}
 		}
@@ -160,6 +195,23 @@ func TestNestedConversationAPISourceScopesAndIndependentFiles(t *testing.T) {
 		events, err = human.DevicePortHistory(ctx, other.ID)
 		if err != nil || len(events) != 5 || events[0].Action != "expire" || events[0].ActorType != "system" || events[0].ConversationID != cid || events[0].ParentConversationID != pid {
 			t.Fatal(events, err)
+		}
+		p, err = childClient.OpenRunPort(ctx, cid, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		driver.start = "reused"
+		if ds.VerifyListener(ctx, other.ID, p.ID) == nil {
+			t.Fatal("reused PID retained preview")
+		}
+		if err = e.st.NodeService.ReapReported(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if ports, err = childClient.ListRunPorts(ctx, cid); err != nil || len(ports) != 0 {
+			t.Fatal(ports, err)
+		}
+		if _, err = childClient.ReportRunNode(ctx, cid, report); err != nil {
+			t.Fatal(err)
 		}
 		manual, err := human.CreateDevicePort(ctx, other.ID, sdk.DevicePortRequest{Port: 7788})
 		if err != nil {

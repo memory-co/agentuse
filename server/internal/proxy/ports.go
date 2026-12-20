@@ -24,7 +24,7 @@ func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.
 			continue
 		}
 		port, ok := next[id]
-		if !ok || port.ExpiresAt != p.expiresAt || owner != p.owner || proxywire.PortName(port.Port) != p.key.name {
+		if !ok || port.Workload != p.workload || port.ExpiresAt != p.expiresAt || owner != p.owner || proxywire.PortName(port.Port) != p.key.name {
 			// Cancel streams, cookies and unredeemed tickets before reusing the ID.
 			s.removeLocked(id, p)
 		} else {
@@ -47,7 +47,7 @@ func (s *Server) applyPortsLocked(key deviceKey, owner string, ports []agentuse.
 			ctx, cancel = context.WithCancel(s.ctx)
 		}
 		info := Preview{ID: id, DeviceID: key.id, Name: port.Name, URL: s.portURL(id)}
-		s.previews[id] = &previewEntry{access: access[id], key: forwardKey{key, proxywire.PortName(port.Port)}, owner: owner, info: info, expiresAt: port.ExpiresAt, ctx: ctx, cancel: cancel}
+		s.previews[id] = &previewEntry{workload: port.Workload, access: access[id], key: forwardKey{key, proxywire.PortName(port.Port)}, owner: owner, info: info, expiresAt: port.ExpiresAt, ctx: ctx, cancel: cancel}
 	}
 	return nil
 }

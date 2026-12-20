@@ -123,6 +123,7 @@ type Device struct {
 	CreatedAt      int64           `json:"created_at"`
 	Harnesses      []DeviceHarness `json:"harnesses"`
 	SetupToken     string          `json:"setup_token,omitempty" doc:"OpenSSH private key body returned by device creation and reset."`
+	SetupNodeSN    string          `json:"-"` // Scoped override for a verified cloud registration target.
 	SetupServerPin string          `json:"setup_server_pin,omitempty" doc:"Server CA fingerprint returned with the registration command."`
 	SetupCommand   string          `json:"setup_command,omitempty" doc:"Registration command containing the device key, returned by creation and reset."`
 }

@@ -123,3 +123,21 @@ func (s *Server) handleRunPorts(w http.ResponseWriter, r *http.Request) {
 	s.cfg.Proxy.DescribePort(workspace.ID(ctx), &p)
 	writeJSON(w, http.StatusOK, p)
 }
+
+func (s *Server) handleReportRunNode(w http.ResponseWriter, r *http.Request) {
+	if currentSource(r) == nil {
+		writeErr(w, 403, "active execution required")
+		return
+	}
+	var req agentuse.ReportRunNodeRequest
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	result, err := s.service.NodeService.ReportRunNode(r.Context(), currentUser(r), r.PathValue("id"), req)
+	if err != nil {
+		s.serviceErr(w, err)
+		return
+	}
+	writeJSON(w, 200, result)
+}

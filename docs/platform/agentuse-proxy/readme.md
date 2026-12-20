@@ -39,9 +39,11 @@ Server 在连接建立和配置变化时通过执行通道下发[已启用端口
 
 活动 Run 使用 [Client 的 context 命令](../../client/context.md) 为用户提供私有预览。会话所有者必须是执行设备的登记人。开启和续期仅限当前设备、本会话、本智能体，时长 1 至 1440 分钟。用户在设备页修改配置后接管该端口。Run 结束不关闭预览，后续 Run 可在相同作用域内管理它。
 
+AI 先用 `context node report` [登记进程或容器](../nodeService/readme.md)，将返回的 `node_id` 作为 `NODE_ID`。预览绑定到子节点，父节点的 Client 负责转发。
+
 | 场景 | 命令 | 服务端行为 |
 | --- | --- | --- |
-| 子会话 C 在设备 B 开启预览 | `context port open 7788 --name demo` | 记录 C、父会话 P 和创建 C 的协调智能体，返回端口 `id`、截止时间和 `device_path` |
+| 子会话 C 在设备 B 开启预览 | `context port open 7788 --node "$NODE_ID" --name demo` | 记录 C、父会话 P 和创建 C 的协调智能体，返回端口 `id`、截止时间和 `device_path` |
 | 父会话 P 在设备 A 查看 | `context port list` | 列出本智能体在 P 及其直接创建的子会话中管理的有效端口 |
 | 父会话 P 关闭子会话的预览 | `context port close "$PORT_ID"` | 校验协调者身份，关闭 B 的映射并通知 B，记录操作会话 P、执行设备 A 和实际 Run |
 

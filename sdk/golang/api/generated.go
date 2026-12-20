@@ -474,6 +474,7 @@ type DevicePort struct {
 	ID                   string  `json:"id"`
 	Name                 string  `json:"name"`
 	NamespaceRole        *string `json:"namespace_role,omitzero"`
+	NodeID               *string `json:"node_id,omitzero"`
 	Online               bool    `json:"online"`
 	ParentConversationID *string `json:"parent_conversation_id,omitzero"`
 	Port                 int64   `json:"port"`
@@ -495,6 +496,7 @@ type DevicePortEvent struct {
 	ExpiresAt            int64   `json:"expires_at"`
 	ID                   string  `json:"id"`
 	Name                 string  `json:"name"`
+	NodeID               *string `json:"node_id,omitzero"`
 	ParentConversationID *string `json:"parent_conversation_id,omitzero"`
 	Port                 int64   `json:"port"`
 	PortID               string  `json:"port_id"`
@@ -819,6 +821,7 @@ type NodeViewConfig struct {
 
 type OpenRunPortRequest struct {
 	Name       *string `json:"name,omitzero"`
+	NodeID     string  `json:"node_id"`
 	Port       int64   `json:"port"`
 	TTLMinutes *int64  `json:"ttl_minutes,omitzero"`
 }
@@ -984,6 +987,20 @@ type Reply struct {
 	Round     *ConversationRound `json:"round,omitzero"`
 	RunInputs []RunInput         `json:"run_inputs"`
 	Runs      []Run              `json:"runs"`
+}
+
+type ReportRunNodeRequest struct {
+	ContainerID *string `json:"container_id,omitzero"`
+	Name        *string `json:"name,omitzero"`
+	Pid         *int64  `json:"pid,omitzero"`
+	Provider    *string `json:"provider,omitzero"`
+	Type        string  `json:"type"`
+}
+
+type ReportedNode struct {
+	Name         string `json:"name"`
+	NodeID       string `json:"node_id"`
+	ParentNodeID string `json:"parent_node_id"`
 }
 
 type ResourceAccess struct {
@@ -2552,6 +2569,16 @@ type ReopenItemParams struct {
 // ReopenItem 重开条目
 func (c *Client) ReopenItem(ctx context.Context, p ReopenItemParams) (ItemDetail, error) {
 	return decode[ItemDetail](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/reopen", request{path: map[string]string{"item_id": p.ItemID}})
+}
+
+type ReportRunNodeParams struct {
+	ID   string
+	Body ReportRunNodeRequest
+}
+
+// ReportRunNode 登记当前执行节点上的进程或容器
+func (c *Client) ReportRunNode(ctx context.Context, p ReportRunNodeParams) (ReportedNode, error) {
+	return decode[ReportedNode](ctx, c, "POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report", request{path: map[string]string{"id": p.ID}, body: p.Body})
 }
 
 type ResetDeviceSetupParams struct {

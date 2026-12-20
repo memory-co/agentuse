@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ArrowUpCircle, LockKeyhole, MonitorSmartphone, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
+import { ArrowUpCircle, LockKeyhole, RefreshCw, Trash2, Users } from 'lucide-react';
 import { CliIcon } from '@/components/CliIcon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Confirm, CopyBlock, ErrorState, StatusBadge } from '@/components/Shared';
@@ -33,53 +33,35 @@ function hasNewerRelease(current: string | undefined, latest: string | undefined
 
 type Setup = (id: string, command: string) => void;
 
-export function RegisterClient({ me, names, commands, onSetup, compact }: {
-  compact: boolean;
+export function RegisterClient({ me, names, commands, onSetup }: {
   me: User; names: Map<string, string>; commands: Record<string, string>; onSetup: Setup;
 }) {
   const t = useT();
-  const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [access, setAccess] = useState<Grant[]>([]);
   const [createdId, setCreatedId] = useState<string>();
-  const created = useDevice(adding && createdId ? createdId : '').data;
+  const created = useDevice(createdId ?? '').data;
   const add = useCreateDevice((id, command) => {
     onSetup(id, command);
     setCreatedId(id);
   });
   const label = (device: Device) => device.status in TONE ? t(`devices.status.${device.status}`) : device.status;
   const createdCommand = createdId ? commands[createdId] : undefined;
-  return <Dialog open={adding} onOpenChange={open => {
-      if (add.isPending) return;
-      if (open) {
-        setName('');
-        setAccess([]);
-        setCreatedId(undefined);
-        add.reset();
-      }
-      setAdding(open);
-    }}>
-      <DialogTrigger render={<Button size={compact ? 'icon-sm' : 'sm'} variant="outline" title={t('devices.add')} aria-label={t('devices.add')} />}>
-        {compact ? <MonitorSmartphone /> : <><Plus />{t('devices.add')}</>}</DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t(createdId ? 'devices.setupTitle' : 'devices.addTitle')}</DialogTitle>
-          <DialogDescription>{createdCommand ? t('devices.runSetup') : created ? label(created) : t('devices.addText')}</DialogDescription>
-        </DialogHeader>
-        {createdId ? createdCommand && <CopyBlock text={createdCommand} copyLabel={t('devices.copySetup')} />
-          : <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate({ name, access }); }}>
-            <label className="grid gap-1.5">{t('common.name')}
-              <Input placeholder={t('devices.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
-            </label>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>{t('devices.infoAccess')}</span>
-              <ResourceAccess kind="devices" owner={me.id} names={names} value={access} onChange={setAccess} />
-            </div>
-            {add.isError && <ErrorState error={add.error} />}
-            <Button type="submit" className="justify-self-end" disabled={add.isPending}>{t('devices.add')}</Button>
-          </form>}
-      </DialogContent>
-    </Dialog>;
+  return <div className="grid gap-3">
+    <DialogDescription>{createdCommand ? t('devices.runSetup') : created ? label(created) : t('devices.addText')}</DialogDescription>
+    {createdId ? createdCommand && <CopyBlock text={createdCommand} copyLabel={t('devices.copySetup')} /> :
+      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); if (!add.isPending) add.mutate({ name, access }); }}>
+        <label className="grid gap-1.5">{t('common.name')}
+          <Input placeholder={t('devices.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{t('devices.infoAccess')}</span>
+          <ResourceAccess kind="devices" owner={me.id} names={names} value={access} onChange={setAccess} />
+        </div>
+        {add.isError && <ErrorState error={add.error} />}
+        <Button type="submit" className="justify-self-end" disabled={add.isPending}>{t('devices.add')}</Button>
+      </form>}
+  </div>;
 }
 
 export function DeviceCard({ d, me, names, setupCommand, onSetup, onDelete }: { d: Device; me: User; names: Map<string, string>; setupCommand?: string; onSetup: Setup; onDelete: () => void }) {

@@ -62,7 +62,7 @@ export function useClientRelease(enabled: boolean) {
 }
 
 type DeviceDTO = components['schemas']['Device'];
-type ReceiveSetupCommand = (id: string, command: string) => void;
+type ReceiveSetupCommand = (id: string, command: string, name?: string) => void;
 
 function deviceInfo(dto: DeviceDTO): Device {
   const { setup_command: _command, setup_token: _token, setup_server_pin: _pin, ...device } = dto;
@@ -87,7 +87,7 @@ export function useCreateDevice(receiveCommand: ReceiveSetupCommand) {
   return useMutation({
     mutationFn: async ({ name, access, targetNodeID }: { name: string; access: Grant[]; targetNodeID?: string }) => {
       const device = await apiData(api.POST('/api/devices', { body: { name: name.trim(), access, target_node_id: targetNodeID, category: activeCategory('node') } }));
-      await publishDeviceSetup(queryClient, device, receiveCommand);
+      await publishDeviceSetup(queryClient, device, (id, command) => receiveCommand(id, command, name));
     },
     onSuccess: () => { void refresh(queryClient); },
   });

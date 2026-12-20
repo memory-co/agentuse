@@ -41,7 +41,7 @@ export async function refreshInventory(name: string, region: string, type: strin
 }
 
 export async function importSelected(name: string, selection: { category?: string; ids: string[] }):
-Promise<{ added: number; updated: number; skipped: number }> {
+Promise<{ addedIDs?: string[]; added: number; updated: number; skipped: number }> {
   const res = await sendResource(providerPath(name) + '/import', 'POST', selection);
   return res.json();
 }

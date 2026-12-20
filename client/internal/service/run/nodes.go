@@ -36,7 +36,18 @@ func (d *endpointConnection) nodeCommand(ctx context.Context, m protocol.Message
 	var cmd rt.Command
 	dec := json.NewDecoder(bytes.NewReader(m.NodePayload))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&cmd) != nil || cmd.NodeID == "" || cmd.Spec.Validate() != nil || cmd.Spec.Management != "managed" || !slices.Contains(nodeDrivers(), cmd.Spec.Provider) {
+	if dec.Decode(&cmd) != nil || cmd.NodeID == "" {
+		reply.Error = "invalid node command"
+	} else if cmd.Action == "inspect" {
+		call, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		report, err := inspectWorkload(call, cmd)
+		if err != nil {
+			reply.Error = err.Error()
+		} else {
+			reply.NodePayload, _ = json.Marshal(report)
+		}
+	} else if cmd.Spec.Validate() != nil || cmd.Spec.Management != "managed" || !slices.Contains(nodeDrivers(), cmd.Spec.Provider) {
 		reply.Error = "invalid or disabled node runtime"
 	} else {
 		call, cancel := context.WithTimeout(ctx, 285*time.Second)

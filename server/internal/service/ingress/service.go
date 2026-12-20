@@ -3,6 +3,7 @@
 package ingress
 
 import (
+	"context"
 	"time"
 
 	"gorm.io/gorm"
@@ -17,6 +18,8 @@ type Service struct {
 	DB    *gorm.DB
 	Now   func() time.Time
 	Nodes interface {
+		CheckWorkload(context.Context, models.Node, int) error
+		CheckReportActor(context.Context, *gorm.DB, models.Node) error
 		TargetForPreview(tx *gorm.DB, ns, nodeID, name string, port int) (string, error)
 		ReleasePreviewTarget(tx *gorm.DB, ns, nodeID, id string) error
 	}

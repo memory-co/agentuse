@@ -265,8 +265,12 @@ func testManagedPorts(t *testing.T, domain bool) {
 	await(second)
 	assertControl()
 	preview(token, "second")
-	if !domain {
-		c, err := api.CreateConversation(ctx, "", sdk.CreateConversationRequest{Prompt: fmt.Sprintf("test-preview %d", first), ToAgentIDs: []string{"resilient"}})
+	{
+		prompt := fmt.Sprintf("test-preview %d %d", first, os.Getpid())
+		if domain {
+			prompt += " keep"
+		}
+		c, err := api.CreateConversation(ctx, "", sdk.CreateConversationRequest{Prompt: prompt, ToAgentIDs: []string{"resilient"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -279,12 +283,39 @@ func testManagedPorts(t *testing.T, domain bool) {
 		if len(result.Runs) != 1 {
 			t.Fatal("missing run")
 		}
-		if !strings.Contains(result.Runs[0].Output, "preview closed") {
-			t.Fatalf("context port command failed: %v", result.Runs[0].Output)
-		}
-		events, err := api.DevicePortHistory(ctx, id)
-		if err != nil || len(events) < 2 || events[0].Action != "close" || events[1].Action != "open" || events[1].RunID != result.Runs[0].ID || events[1].ActorType != "ai" || events[1].TTLMinutes != 15 || events[1].ConversationID != c.Conversation.ID {
-			t.Fatal("AI audit", events, err)
+		if domain {
+			if !strings.Contains(result.Runs[0].Output, "preview ready") {
+				t.Fatal(result.Runs[0].Output)
+			}
+			originalPort, originalURL, originalHost := port, wantURL, host
+			e2eutil.WaitFor(t, 5*time.Second, "reported process online", func() bool {
+				list, err := api.ListDevicePorts(ctx, id)
+				if err != nil {
+					return false
+				}
+				for _, p := range list.Ports {
+					if p.Port == first && p.Online && strings.HasSuffix(p.NodeID, fmt.Sprintf("-pid-%d", os.Getpid())) {
+						port = p
+						return true
+					}
+				}
+				return false
+			})
+			host = port.ID + ".preview.example.net"
+			wantURL = "https://" + host + "/"
+			preview(token, "first")
+			if err := api.DeleteDevicePort(ctx, id, port.ID); err != nil {
+				t.Fatal(err)
+			}
+			port, wantURL, host = originalPort, originalURL, originalHost
+		} else {
+			if !strings.Contains(result.Runs[0].Output, "preview closed") {
+				t.Fatalf("context port command failed: %v", result.Runs[0].Output)
+			}
+			events, err := api.DevicePortHistory(ctx, id)
+			if err != nil || len(events) < 2 || events[0].Action != "close" || events[1].Action != "open" || events[1].RunID != result.Runs[0].ID || events[1].ActorType != "ai" || events[1].TTLMinutes != 15 || events[1].ConversationID != c.Conversation.ID {
+				t.Fatal("AI audit", events, err)
+			}
 		}
 	}
 	off := false

@@ -17,7 +17,7 @@ func checkClientChildren(tx *gorm.DB, d agentuse.Device) error {
 		return nil
 	}
 	var count int64
-	if err := tx.Model(&models.Node{}).Where("namespace=? AND parent_node_id=? AND controllable=true", d.WorkspaceID, d.SN).Count(&count).Error; err != nil {
+	if err := tx.Model(&models.Node{}).Where("namespace=? AND parent_node_id=? AND (controllable=true OR created_by='ai')", d.WorkspaceID, d.SN).Count(&count).Error; err != nil {
 		return err
 	}
 	if count != 0 {

@@ -4,6 +4,8 @@
 
 [节点服务](../nodeService/readme.md)管理节点身份与生命周期。Client 服务验证连接并维护执行框架。节点的主键是 `(namespace, id)`，其中 `id` 为规范化 SN。协议的 `deviceID` 使用节点上的 `client_id`，将不同 namespace 的任务投递到各自的连接。
 
+Run 中使用 `context node report` 在执行节点下登记[进程或容器](../nodeService/readme.md)。父节点 Client 核验监听端口并为子节点转发请求，子节点无需再安装 Client 或新增 Profile。
+
 ## 一个进程，多个 Profile
 
 同一台主机只启动一次 `agentuse start` 或一个后台服务。每份 **Profile** 保存一个 Server、一个 namespace 和一套 Client 身份。一个进程可同时连接多个 Server，也可连接同一 Server 的不同 namespace。每条连接独立认证、重连和上报，共享本机执行容量。

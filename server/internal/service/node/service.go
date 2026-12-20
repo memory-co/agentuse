@@ -36,17 +36,18 @@ type Driver interface {
 }
 
 type Service struct {
-	Providers   *provider.Service
-	DB          *database.DB
-	Permissions *permission.Service
-	Operations  *operation.Service
-	Clients     Clients
-	Now         func() time.Time
-	Driver      Driver
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
-	wake        chan struct{}
-	slots       chan struct{}
+	ReportedIngress ReportedIngress
+	Providers       *provider.Service
+	DB              *database.DB
+	Permissions     *permission.Service
+	Operations      *operation.Service
+	Clients         Clients
+	Now             func() time.Time
+	Driver          Driver
+	cancel          context.CancelFunc
+	wg              sync.WaitGroup
+	wake            chan struct{}
+	slots           chan struct{}
 }
 
 func resource(n models.Node) permission.Resource {
@@ -251,7 +252,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			if err != nil {
 				return err
 			}
-			if n.ID != id || !resource(n).Manage(u) {
+			if n.ID != id || !resource(n).Manage(u) || n.Status.Report.StartedAt != "" {
 				return permission.ErrForbidden
 			}
 			old := Spec(n)
@@ -280,7 +281,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			if err != nil {
 				return err
 			}
-			if !resource(parent).Manage(u) || parent.Phase == "Deleting" {
+			if !resource(parent).Manage(u) || parent.Phase == "Deleting" || parent.Status.Report.StartedAt != "" {
 				return permission.ErrForbidden
 			}
 			n.ParentNodeID = &parent.ID
@@ -335,7 +336,7 @@ func (s *Service) Link(ctx context.Context, u sdk.User, name, deviceID string, a
 		if err != nil {
 			return err
 		}
-		if u.ID != n.Owner || n.Phase == "Deleting" {
+		if u.ID != n.Owner || n.Phase == "Deleting" || n.Status.Report.StartedAt != "" {
 			return permission.ErrForbidden
 		}
 		if !attach {

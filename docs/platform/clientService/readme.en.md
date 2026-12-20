@@ -4,6 +4,8 @@
 
 [Node service](../nodeService/readme.en.md) owns node identity and lifecycle. Client service authenticates connections and tracks harnesses. The key is `(namespace, id)` where `id` is the canonical serial. The wire field `deviceID` uses `client_id` to route work to the right connection across namespaces.
 
+During a Run, `context node report` registers a [process or container](../nodeService/readme.en.md) under the current node. Client inspects the listener before preview and continues forwarding for the child. No additional profile or Client is needed.
+
 ## One process, multiple profiles
 
 Start `agentuse start` or the background service once per host. Each **profile** holds one Server, one namespace and one Client identity. The same process can connect to several Servers or several namespaces on one Server. Each connection authenticates, reconnects and reports independently. All share local execution capacity.

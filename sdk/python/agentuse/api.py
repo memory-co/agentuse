@@ -515,6 +515,7 @@ class _DevicePortOptional(TypedDict, total=False):
     conversation_id: str
     device_path: str
     namespace_role: Literal["editor", "user", "viewer"]
+    node_id: str
     parent_conversation_id: str
     shared: bool
     url: str
@@ -537,12 +538,13 @@ class _DevicePortEventOptional(TypedDict, total=False):
     actor_device_id: str
     agent_id: str
     conversation_id: str
+    node_id: str
     parent_conversation_id: str
     run_id: str
     user_id: str
 
 class DevicePortEvent(_DevicePortEventOptional):
-    action: Literal["create", "open", "renew", "update", "close", "delete", "reset", "device_deleted", "expire", "preview"]
+    action: Literal["create", "open", "renew", "update", "close", "delete", "reset", "device_deleted", "expire", "preview", "exit"]
     actor_type: Literal["human", "ai", "system"]
     created_at: int
     device_id: str
@@ -919,6 +921,7 @@ class _OpenRunPortRequestOptional(TypedDict, total=False):
     ttl_minutes: int
 
 class OpenRunPortRequest(_OpenRunPortRequestOptional):
+    node_id: str
     port: int
 
 
@@ -1091,6 +1094,22 @@ class Reply(_ReplyOptional):
     message: Message
     run_inputs: List[RunInput]
     runs: Optional[List[Run]]
+
+
+class _ReportRunNodeRequestOptional(TypedDict, total=False):
+    container_id: str
+    name: str
+    pid: int
+    provider: str
+
+class ReportRunNodeRequest(_ReportRunNodeRequestOptional):
+    type: Literal["process", "container"]
+
+
+class ReportedNode(TypedDict):
+    name: str
+    node_id: str
+    parent_node_id: str
 
 
 class ResourceAccess(TypedDict):
@@ -1947,6 +1966,10 @@ class API:
     def reopen_item(self, *, item_id: str) -> ItemDetail:
         "重开条目"
         return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/reopen", path={"item_id": item_id})
+
+    def report_run_node(self, *, id: str, body: ReportRunNodeRequest) -> ReportedNode:
+        "登记当前执行节点上的进程或容器"
+        return self._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report", path={"id": id}, body=body)
 
     def reset_device_setup(self, *, id: str) -> Device:
         "撤销旧设备凭据并返回新私钥"

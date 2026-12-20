@@ -67,15 +67,33 @@ func (s *Service) OpenRunPort(ctx context.Context, u agentuse.User, conversation
 	if conversation == "" {
 		return agentuse.DevicePort{}, access.ErrAccess
 	}
+	db := s.DB.WithContext(ctx)
+	actor, _, err := s.runPortActor(ctx, db, u, conversation)
+	if err != nil {
+		return agentuse.DevicePort{}, err
+	}
+	if req.NodeID == "" || req.Port < 1 || req.Port > 65535 {
+		return agentuse.DevicePort{}, errors.New("report the workload first and specify node_id and port")
+	}
+	var n models.Node
+	if err := db.Where("namespace=? AND id=? AND owner=?", actor.Namespace, req.NodeID, u.ID).Take(&n).Error; err != nil {
+		return agentuse.DevicePort{}, database.RecordError(err)
+	}
+	if err := s.Nodes.CheckReportActor(ctx, db, n); err != nil {
+		return agentuse.DevicePort{}, err
+	}
+	if err := s.Nodes.CheckWorkload(ctx, n, req.Port); err != nil {
+		return agentuse.DevicePort{}, err
+	}
 	enabled := true
-	return s.changePort(ctx, u, "", "", &agentuse.DevicePortRequest{Port: req.Port, Name: req.Name, TTLMinutes: req.TTLMinutes, Enabled: &enabled}, conversation)
+	return s.changePort(ctx, u, "", "", &agentuse.DevicePortRequest{Port: req.Port, Name: req.Name, TTLMinutes: req.TTLMinutes, Enabled: &enabled}, conversation, &n)
 }
 
 func (s *Service) CloseRunPort(ctx context.Context, u agentuse.User, conversation, id string) (agentuse.DevicePort, error) {
 	if conversation == "" || id == "" {
 		return agentuse.DevicePort{}, access.ErrAccess
 	}
-	return s.changePort(ctx, u, "", id, nil, conversation)
+	return s.changePort(ctx, u, "", id, nil, conversation, nil)
 }
 
 type portActor struct {
@@ -122,15 +140,15 @@ func (s *Service) PortHistory(ctx context.Context, u agentuse.User, deviceID str
 		return events, nil
 	}
 	// No join to a live port: closed and deleted targets remain auditable.
-	expr := "json_extract(request,'$.node_id')"
+	expr := "json_extract(request,'$.device_id')"
 	switch db.Dialector.Name() {
 	case "postgres":
-		expr = "request->>'node_id'"
+		expr = "request->>'device_id'"
 	case "mysql":
-		expr = "JSON_UNQUOTE(JSON_EXTRACT(request,'$.node_id'))"
+		expr = "JSON_UNQUOTE(JSON_EXTRACT(request,'$.device_id'))"
 	}
 	var ops []models.Operation
-	if err := db.Where("namespace=? AND resource_type=?", workspace.ID(ctx), "node_port").Where(expr+" = ?", *d.NodeID).Order("created_at DESC,id DESC").Limit(100).Find(&ops).Error; err != nil {
+	if err := db.Where("namespace=? AND resource_type=?", workspace.ID(ctx), "node_port").Where(expr+" = ?", deviceID).Order("created_at DESC,id DESC").Limit(100).Find(&ops).Error; err != nil {
 		return nil, err
 	}
 	for _, op := range ops {
@@ -253,4 +271,28 @@ func (s *Service) ExpirePorts(ctx context.Context) error {
 		s.portChanged(d)
 	}
 	return nil
+}
+
+// RemoveReportedPorts runs under the same metadata lock as node retirement.
+func (s *Service) RemoveReportedPorts(ctx context.Context, tx *gorm.DB, n models.Node) error {
+	var rows []models.PortPreview
+	if err := portQuery(ctx, tx, n.Status.DeviceID).Where("node_id=?", n.ID).Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if err := s.Permissions.DeleteAccess(ctx, tx, permission.Port, row.ID); err != nil {
+			return err
+		}
+		if err := s.remove(tx, row); err != nil {
+			return err
+		}
+		if err := s.writePortEvent(ctx, tx, row, "exit", portActor{ActorType: "system"}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) ReportedPortsChanged(n models.Node) {
+	s.portChanged(agentuse.Device{ID: n.Status.DeviceID, WorkspaceID: n.Namespace, UserID: n.Owner})
 }

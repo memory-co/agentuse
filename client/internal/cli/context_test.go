@@ -87,14 +87,14 @@ func TestContextConversationRejectsRemovedWaitCommand(t *testing.T) {
 
 func TestContextPortRequiresExecutionAndValidTTL(t *testing.T) {
 	t.Setenv("AGENTUSE_CONTEXT", "")
-	for _, args := range []string{"open 0", "open 7788 --ttl 0", "open 7788 --ttl 1441", "open 7788 --device other", "list --conversation other", "close"} {
+	for _, args := range []string{"open 0 --node id", "open 7788", "open 7788 --node id --ttl 0", "open 7788 --node id --ttl 1441", "open 7788 --device other", "list --conversation other", "close"} {
 		var code int
 		capture(t, func() { code = ContextMain(strings.Fields("port " + args)) })
 		if code != 2 {
 			t.Fatal(args, code)
 		}
 	}
-	for _, args := range []string{"open 7788 --name test --ttl 60", "list", "close id"} {
+	for _, args := range []string{"open 7788 --node id --name test --ttl 60", "list", "close id"} {
 		var code int
 		_, stderr := capture(t, func() { code = ContextMain(strings.Fields("port " + args)) })
 		if code != 1 || !strings.Contains(stderr, "未进入执行上下文") {

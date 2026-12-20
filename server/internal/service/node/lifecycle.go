@@ -332,6 +332,20 @@ func (s *Service) Run() {
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		tick := time.NewTicker(15 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				_ = s.ReapReported(ctx)
+			}
+		}
+	}()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
 		tick := time.NewTicker(3 * time.Second)
 		defer tick.Stop()
 		s.reconcile(ctx)

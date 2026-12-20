@@ -13,10 +13,13 @@ import (
 	"github.com/memory-co/agentuse/internal/workspace"
 )
 
-func deviceSetupCommand(server, pin, key, id string) string {
+func deviceSetupCommand(server, pin, key, id, targetSN string) string {
 	scope := ""
 	if workspace.OrDefault(id) != workspace.DefaultID {
 		scope = " WORKSPACE_ID=" + shellArg(id)
+	}
+	if targetSN != "" {
+		scope += " AGENTUSE_NODE_SN=" + shellArg(targetSN)
 	}
 	return fmt.Sprintf("curl -fsSL %s | TOKEN=%s SERVER_PIN=%s%s bash -s -- --register",
 		shellArg(server+"/setup.sh"), shellArg(key), shellArg(pin), scope)

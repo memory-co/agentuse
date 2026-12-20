@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-**Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
+**Node 是工作区内可独立管理的运行环境。** 一台主机、云虚拟机、已登记的进程或一组共享网络与生命周期的容器都可以是一个节点。能否在它上面再创建节点，取决于运行能力、资源和授权。
 
 [节点服务](../../../server/internal/service/node/service.go)负责节点树、权限、Client 关联和[异步操作](../../../server/internal/service/node/lifecycle.go)。[客户端服务](../clientService/readme.md)验证 Client 公钥签名，管理执行框架。[入口服务](../ingressService/readme.md)管理代理预览。[操作服务](../operationService/readme.md)按资源 UID 记录发起人、AI 所属 Run 和协调者、执行者对话。
 
@@ -24,15 +24,38 @@
 ### 先跑通一台主机
 
 1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
-2. 在节点页点击「添加 Client」。新机器运行注册命令即可创建节点。对已存在的节点，直接在详情点击「注册 Client」。如已有待注册项，可选择它或提交 `POST /nodes/worker-01/connections` 和 `{"deviceID":"dev_…"}`。在目标机设置 `AGENTUSE_NODE_SN` 为节点 UID 后执行注册。
-3. 在该节点上新建子节点，检查镜像与端口后提交。也可以将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
+2. 在节点页点击「新建节点 → 自行接入」。新机器运行注册命令即可创建节点。对已存在的节点，直接在详情点击「注册 Client」。如已有待注册项，可选择它或提交 `POST /nodes/worker-01/connections` 和 `{"deviceID":"dev_…"}`。在目标机设置 `AGENTUSE_NODE_SN` 为节点 UID 后执行注册。
+3. 要创建受管子节点，可将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
 4. 临时节点默认运行 120 分钟。`POST /nodes/pr-17/renew` 可带 `{"ttlMinutes":30}`，从受理时重新计时。零表示永久，AI 必须使用有限期限。到期后停止并保留规格。断线期间 Server 保留回收请求，Client 进程仍在时也执行本地计时。Client 进程退出后需重新连接才能确认清理。
 
-Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体在本人绑定的执行设备上创建临时容器后，再设置 `AGENTUSE_NODE_AGENT_ACTIONS=1`。票据可用 POST 创建受管子节点，执行对话及其协调者在同一设备上可启停、重启或续期该节点。票据不能管理授权、云配置、设备绑定或删除节点。
+Server 默认拒绝 Run 票据控制受管节点的生命周期。确认允许运行中的智能体在本人绑定的执行设备上创建临时容器后，再设置 `AGENTUSE_NODE_AGENT_ACTIONS=1`。票据可用 POST 创建受管子节点，执行对话及其协调者在同一设备上可启停、重启或续期该节点。票据不能管理授权、云配置、设备绑定或删除节点。
 
 ### 云资源导入
 
-管理员在「设置 → 空间 → 供应商」登记[授权](../providerService/readme.md)，选中供应商并点击「刷新资源」。在「节点 → 从云端导入」勾选清单中的主机或容器。导入直接使用该授权持久保存的清单，不会再次访问云端。清单没有过期时间，若需最新状态，请先手动刷新再导入。移除观察节点不会删除云资源。
+管理员在「设置 → 空间 → 供应商」登记[授权](../providerService/readme.md)，选中供应商并点击「刷新资源」。在「节点 → 新建节点 → 使用供应商 → 导入已有资源」勾选清单中的主机或容器。导入直接使用该授权持久保存的清单，不会再次访问云端。清单没有过期时间，若需最新状态，请先手动刷新再导入。移除观察节点不会删除云资源。
+
+默认只导入资源。勾选「为新导入的节点生成 Client 安装命令」后，在每台目标机器上分别执行对应命令，注册成功后才能调度。已开启管理权限的供应商还可以选择「创建云资源」，填写区域、镜像、端口和运行时长来创建云容器。创建可能产生费用。
+
+### 从 Run 登记已启动的服务
+
+AI 在执行机器上用原生命令启动服务。需要预览或跟踪时才登记，构建、测试等一次性命令无需登记。节点页不要求用户填写 Docker 启动参数。需要声明式管理容器组时仍可使用 API。
+
+```sh
+context node report --type process --pid "$PID"
+# Docker / Podman
+context node report --type container --provider docker --container-id "$CONTAINER_ID"
+```
+
+上面两条命令按服务类型二选一。拿到 `node_id` 后执行 `context port open 7788 --node "$NODE_ID" --ttl 60`。[登记接口](../../../server/internal/service/node/reported.go) `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report` 根据当前 Run 确定父节点。会话所有者必须拥有执行机器。同一智能体在同一会话重复登记同一实例会拿到相同的节点。协调者可跨机器查看和关闭直属执行会话的预览。
+
+| 类型 | 节点 ID | Client 的核验方式 |
+| --- | --- | --- |
+| `process` | `<父节点 SN>-pid-<PID>` | 填实际监听的进程 PID。核对 Client 运行账号，记录程序名、工作目录、启动时间，省略命令行参数和环境变量。 |
+| `container` | `<引擎>-<完整容器 ID>` | 用 `AGENTUSE_NODE_RUNTIMES` 启用对应引擎。将 TCP 端口映射到宿主回环地址，预览填宿主端口。 |
+
+开启预览以及代理新建连接时都会检查端口归属。启动时间只用于识别 PID 复用或容器重启，不参与 ID 生成。Server 每 15 秒发起一轮检查，经父节点 Client 确认退出或启动时间改变后，清理子节点和关联预览，保留操作历史。仅 Client 离线时保留记录。重新启动的服务等旧记录清理后重新登记。
+
+上报的子节点只跟踪运行状态，不能绑定独立 Client 或调度任务。关闭预览不会停止服务。服务生命周期由启动它的执行环境负责。
 
 ### 当前实现与规划的边界
 
@@ -81,7 +104,7 @@ Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体�
 | --- | --- |
 | `namespace`、`id`、`name` | `default`、`machine-ab123`、`worker-01`。同一 SN 可出现在不同 namespace。 |
 | `owner`、`category`、`created_by` | 所有者、分类、创建者类型（`human` 或 `ai`）。具体操作人和对话由 operationService 记录。 |
-| `parent_node_id`、`type`、`provider`、`provider_id` | 直接宿主、`machine` 或 `container`、驱动及云配置引用。 |
+| `parent_node_id`、`type`、`provider`、`provider_id` | 直接宿主、`machine`、`container` 或 `process`、驱动及云配置引用。 |
 | `controllable`、`schedulable` | 是否由平台控制生命周期、是否已绑定可调度的 Client。两者互相独立。 |
 | `client_id`、`client_public_key_hash` | 全局唯一的连接路由标识与当前公钥指纹。未绑定时为空。 |
 | `client_status`、`client_version`、`client_last_seen_at` | 连接状态、版本和最近心跳时间。 |
@@ -100,6 +123,7 @@ Server 默认拒绝 Run 票据管理节点。确认允许运行中的智能体�
 | --- | --- | --- |
 | `machine` | `manual`、`aliyun`、`aws`、`gcp`、`kvm` | 一台物理机或虚拟机，包括 ECS、EC2 和 Compute Engine 实例 |
 | `container` | `docker`、`podman`、`aliyun`、`aws`、`gcp` | 一个本地容器组、ECI 容器组、Fargate 任务或 Cloud Run 工作负载 |
+| `process` | `local` | 由 Run 登记的父节点上的裸进程 |
 
 `type` 只允许这两个值。Client 无需判断主机是否虚拟化。`provider` 决定如何管理负载。本地容器组支持多个容器和初始化容器，云端目前每个节点支持一个应用容器。
 

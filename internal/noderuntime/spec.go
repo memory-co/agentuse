@@ -12,11 +12,17 @@ import (
 )
 
 const (
+	TypeProcess   = "process"
 	TypeMachine   = "machine"
 	TypeContainer = "container"
 )
 
 type Spec struct {
+	// Observed runtime fields can only be set through the authenticated report path.
+	PID            int32       `json:"pid,omitempty"`
+	Command        string      `json:"command,omitempty"`
+	Cwd            string      `json:"cwd,omitempty"`
+	ContainerID    string      `json:"containerID,omitempty"`
 	Type           string      `json:"type"`
 	Provider       string      `json:"provider"`
 	Management     string      `json:"management,omitempty"`
@@ -95,13 +101,14 @@ type Probe struct {
 }
 
 type Command struct {
-	NodeID    string `json:"nodeID"`
-	Action    string `json:"action"`
-	Revision  int64  `json:"revision"`
-	ExpiresAt int64  `json:"expiresAt,omitempty"`
-	Spec      Spec   `json:"spec"`
-	Container string `json:"container,omitempty"`
-	Previous  bool   `json:"previous,omitempty"`
+	InspectPort int    `json:"inspectPort,omitempty"`
+	NodeID      string `json:"nodeID"`
+	Action      string `json:"action"`
+	Revision    int64  `json:"revision"`
+	ExpiresAt   int64  `json:"expiresAt,omitempty"`
+	Spec        Spec   `json:"spec"`
+	Container   string `json:"container,omitempty"`
+	Previous    bool   `json:"previous,omitempty"`
 }
 
 type Member struct {
@@ -115,6 +122,9 @@ type Member struct {
 }
 
 type Report struct {
+	StartedAt  string         `json:"startedAt,omitempty"`
+	Command    string         `json:"command,omitempty"`
+	Cwd        string         `json:"cwd,omitempty"`
 	Phase      string         `json:"phase"`
 	Members    []Member       `json:"containers,omitempty"`
 	Ports      map[string]int `json:"bindings,omitempty"`
@@ -141,6 +151,9 @@ func (c Container) PortNumber(v any) int {
 }
 
 func (s *Spec) Validate() error {
+	if s.PID != 0 || s.ContainerID != "" || s.Command != "" || s.Cwd != "" || s.Type == TypeProcess {
+		return errors.New("use context node report for existing workloads")
+	}
 	if s.Management == "" {
 		s.Management = "observed"
 	}

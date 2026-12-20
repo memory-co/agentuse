@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -106,6 +107,9 @@ type SavePreview struct {
 }
 
 type previewEntry struct {
+	workload  bool
+	guarded   *http.Transport
+	target    *tunnelTarget
 	access    []agentuse.AccessGrant
 	expiresAt int64
 	key       forwardKey
@@ -284,6 +288,9 @@ func (s *Server) Remove(workspace, user, id string) error {
 
 func (s *Server) removeLocked(id string, p *previewEntry) {
 	delete(s.previews, id)
+	if p.guarded != nil {
+		p.guarded.CloseIdleConnections()
+	}
 	delete(s.byForward, p.key)
 	p.cancel()
 	for token, grant := range s.grants {

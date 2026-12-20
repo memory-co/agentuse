@@ -56,7 +56,7 @@ func (s *Server) nodeRows(r *http.Request, d kube.Resource, name string) ([]kube
 		spec["category"] = n.Category
 		managed := n.Owner == u.ID || u.IsAdmin()
 		if !managed {
-			for _, k := range []string{"containers", "initContainers", "providerRef", "volumes"} {
+			for _, k := range []string{"containers", "initContainers", "providerRef", "volumes", "cwd", "command", "pid", "containerID"} {
 				delete(spec, k)
 			}
 		}

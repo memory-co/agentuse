@@ -18,7 +18,8 @@ func (h *Hub) ExecuteNode(ctx context.Context, id string, cmd rt.Command) (rt.Re
 	h.mu.Lock()
 	c := h.conns[id]
 	h.mu.Unlock()
-	if c == nil || c.d.WorkspaceID != workspace.ID(ctx) || !slices.Contains(c.nodeDrivers, cmd.Spec.Provider) {
+	localProcess := cmd.Action == "inspect" && cmd.Spec.Type == rt.TypeProcess && cmd.Spec.Provider == "local"
+	if c == nil || c.d.WorkspaceID != workspace.ID(ctx) || (!localProcess && !slices.Contains(c.nodeDrivers, cmd.Spec.Provider)) {
 		return out, node.ErrOffline
 	}
 	payload, err := json.Marshal(cmd)

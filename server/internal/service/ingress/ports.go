@@ -32,7 +32,7 @@ func portView(row models.PortPreview, now int64) agentuse.DevicePort {
 		row.Enabled = false
 	}
 	return agentuse.DevicePort{
-		ID: row.ID, DeviceID: row.DeviceID, Name: row.Name, Port: row.Port, Enabled: row.Enabled,
+		ID: row.ID, NodeID: row.NodeID, DeviceID: row.DeviceID, Name: row.Name, Port: row.Port, Enabled: row.Enabled,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TTLMinutes: row.TTLMinutes, ExpiresAt: row.ExpiresAt, ConversationID: row.ConversationID,
 		ParentConversationID: row.ParentConversationID, AgentID: row.AgentID,
@@ -67,6 +67,15 @@ func (s *Service) ProxyPorts(ctx context.Context, deviceID string) ([]agentuse.D
 	ports, err := s.EnabledPorts(ctx, deviceID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(ports) > 0 {
+		var host string
+		if err := nodequery.Registered(s.DB.WithContext(ctx)).Select("id").Where("namespace=? AND client_id=?", workspace.ID(ctx), deviceID).Row().Scan(&host); err != nil {
+			return nil, nil, err
+		}
+		for i := range ports {
+			ports[i].Workload = ports[i].NodeID != host
+		}
 	}
 	ids := make([]string, len(ports))
 	for i := range ports {
@@ -125,10 +134,10 @@ func (s *Service) VisiblePorts(ctx context.Context, u agentuse.User, deviceID st
 // ChangePort creates (empty id), replaces or removes (nil request) one port.
 // Only the device owner may grant access to services on the machine.
 func (s *Service) ChangePort(ctx context.Context, u agentuse.User, deviceID, id string, req *agentuse.DevicePortRequest) (agentuse.DevicePort, error) {
-	return s.changePort(ctx, u, deviceID, id, req, "")
+	return s.changePort(ctx, u, deviceID, id, req, "", nil)
 }
 
-func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id string, req *agentuse.DevicePortRequest, conversation string) (agentuse.DevicePort, error) {
+func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id string, req *agentuse.DevicePortRequest, conversation string, reported *models.Node) (agentuse.DevicePort, error) {
 	var out agentuse.DevicePort
 	tx, err := database.Begin(ctx, s.DB)
 	if err != nil {
@@ -166,6 +175,9 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 		return out, database.ErrNotFound
 	}
 	row := models.PortPreview{NodeID: *record.NodeID, TTLMinutes: 60, Namespace: device.WorkspaceID, DeviceID: deviceID, CreatedAt: now, Enabled: true}
+	if reported != nil {
+		row.NodeID = reported.ID
+	}
 	q := portQuery(ctx, tx, deviceID)
 	if id != "" {
 		if err := q.Where("id=?", id).Take(&row).Error; err != nil {
@@ -180,8 +192,23 @@ func (s *Service) changePort(ctx context.Context, u agentuse.User, deviceID, id 
 			return out, err
 		}
 	}
+	if reported != nil && reported.ID != row.NodeID {
+		return out, database.ErrResourceConflict
+	}
 	if row.NodeID != *record.NodeID {
-		return out, database.ErrNotFound
+		var n models.Node
+		if err := tx.Where("namespace=? AND id=? AND parent_node_id=? AND owner=? AND phase='Running'", row.Namespace, row.NodeID, *record.NodeID, record.UserID).Take(&n).Error; err != nil {
+			return out, database.RecordError(err)
+		}
+		if n.Status.DeviceID != deviceID || n.Status.Report.StartedAt == "" {
+			return out, database.ErrNotFound
+		}
+		if reported != nil && n.Status.OperationID != reported.Status.OperationID {
+			return out, database.ErrResourceConflict
+		}
+		if reported == nil && req != nil && row.Port != req.Port {
+			return out, errors.New("cannot repoint a workload preview")
+		}
 	}
 	var previous []agentuse.AccessGrant
 	if row.ID != "" {
@@ -315,4 +342,19 @@ func configurePort(ctx context.Context, tx *gorm.DB, row *models.PortPreview, re
 	}
 	row.Name, row.Port, row.UpdatedAt = name, req.Port, now
 	return action, nil
+}
+
+func (s *Service) VerifyListener(ctx context.Context, device, id string) error {
+	var row models.PortPreview
+	if err := activePorts(portQuery(ctx, s.DB, device), s.Now().Unix()).Where("id=?", id).Take(&row).Error; err != nil {
+		return err
+	}
+	var n models.Node
+	if err := s.DB.WithContext(ctx).Where("namespace=? AND id=?", row.Namespace, row.NodeID).Take(&n).Error; err != nil {
+		return err
+	}
+	if n.Status.DeviceID != device {
+		return database.ErrNotFound
+	}
+	return s.Nodes.CheckWorkload(ctx, n, row.Port)
 }

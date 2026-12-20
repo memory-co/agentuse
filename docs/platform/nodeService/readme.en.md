@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-**A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
+**A Node is a runtime environment managed as one unit in a workspace.** A host, a cloud VM, a reported process or a group of containers sharing a network and lifecycle can each be one node. Capabilities, resources and permissions determine whether it can host other nodes.
 
 The [node service](../../../server/internal/service/node/service.go) manages placement, access, device links and [asynchronous actions](../../../server/internal/service/node/lifecycle.go). The [client service](../clientService/readme.en.md) handles public key verification and harnesses. The [ingress service](../ingressService/readme.en.md) manages proxy previews. The [operation service](../operationService/readme.en.md) records actor, Run, coordinator and executor conversation IDs against the resource UID.
 
@@ -24,15 +24,36 @@ Both connections share host execution capacity. Only enroll Servers trusted to e
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
-2. Select **Add client** on the Nodes page. Enroll a new machine directly. For an existing node, choose **Register client** in details. To reuse a pending registration, select it there or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
-3. Create a child and review its image and ports, or save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
+2. Select **New node → Connect directly** on the Nodes page. Enroll a new machine directly. For an existing node, choose **Register client** in details. To reuse a pending registration, select it there or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
+3. To create a managed child, save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
 4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
 
-Server denies execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` only if you trust running agents to create temporary workloads on their own linked execution device. Tickets can POST a managed child or start, stop, restart and renew a workload created by the executing conversation or its coordinator on that device. They cannot manage grants, profiles, device links or delete nodes.
+Managed lifecycle actions deny execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` only if you trust running agents to create temporary workloads on their own linked execution device. Tickets can POST a managed child or start, stop, restart and renew a workload created by the executing conversation or its coordinator on that device. They cannot manage grants, profiles, device links or delete nodes.
 
 ### Cloud inventory
 
-Register a [provider](../providerService/readme.en.md) in Settings → Workspace → Providers and click Refresh resources. In Nodes → Import from cloud, select machines or containers from the saved snapshot. Import makes no cloud requests. Snapshots never expire. Refresh before reimporting to obtain current state. Removing an observed node leaves the cloud resource intact.
+Register a [provider](../providerService/readme.en.md) in Settings → Workspace → Providers and click Refresh resources. In Nodes → New node → Use a provider → Import existing, select machines or containers from the saved snapshot. Import makes no cloud requests. Snapshots never expire. Refresh before reimporting to obtain current state. Removing an observed node leaves the cloud resource intact.
+
+Import alone registers inventory. Optionally generate one Client installation command per newly imported node. Run the command on the matching resource. Scheduling requires successful enrollment. A provider with management enabled also offers **Create resource** for cloud containers. Provisioning may incur charges.
+
+### Registering a running service from a Run
+
+Use native commands to launch the service on the execution host. Report it when it needs a preview or tracking. Skip one-off builds and tests. The UI has no local Docker creation form. Managed groups can still be declared through the API.
+
+```sh
+context node report --type process --pid "$PID"
+# Docker / Podman
+context node report --type container --provider docker --container-id "$CONTAINER_ID"
+```
+
+Choose one report command, then use the returned `node_id` with `context port open 7788 --node "$NODE_ID" --ttl 60`. The [report handler](../../../server/internal/service/node/reported.go) at `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report` resolves the parent from the current Run. Only the execution host owner may register. The same agent and conversation can repeat the report. The coordinator can list and close a direct child's previews.
+
+| Type | Node ID | Client check |
+| --- | --- | --- |
+| `process` | `<parentSN>-pid-<PID>` | Use the listening PID under the Client account. Only the program name, working directory and start time are collected alongside the PID. |
+| `container` | `<engine>-<full container ID>` | Enable the engine with `AGENTUSE_NODE_RUNTIMES`. Publish TCP to loopback and use the host port. |
+
+The Client checks listener ownership at preview creation and on each new proxy connection. Start time guards against PID reuse and stays out of the ID. Every 15 seconds Server initiates a check of reported children through their parent's Client. Confirmed exit or a changed start time retires the node and its previews, preserving the operation history. An offline Client alone cannot trigger removal. A restarted service requires a fresh report after retirement. Reported nodes are observed, have no Client of their own and cannot receive tasks. Closing a preview leaves the service running.
 
 ### Implementation scope
 
@@ -77,7 +98,7 @@ The [Go service queries](../../../server/internal/service/nodequery/queries.go) 
 
 ### Node field reference
 
-`owner`, `category` and `created_by` record ownership, grouping and origin (`human` or `ai`). Operations record actors and conversations. `parent_node_id` references the direct host. `type` is `machine` or `container`. `provider` and `provider_id` describe placement.
+`owner`, `category` and `created_by` record ownership, grouping and origin (`human` or `ai`). Operations record actors and conversations. `parent_node_id` references the direct host. `type` is `machine`, `container` or `process`. `provider` and `provider_id` describe placement.
 
 `controllable` and `schedulable` are independent. `client_id` routes work and `client_public_key_hash` verifies the active key. `client_status`, `client_version` and `client_last_seen_at` track connectivity. `capabilities` holds the latest Client capability list. Hostname, network addresses and metrics hold the latest observations.
 
@@ -93,6 +114,7 @@ Node actions target `node` and its UID. Preview actions target `node_port` and t
 | --- | --- | --- |
 | `machine` | `manual`, `aliyun`, `aws`, `gcp`, `kvm` | A physical host or a virtual machine, including ECS, EC2 and Compute Engine |
 | `container` | `docker`, `podman`, `aliyun`, `aws`, `gcp` | A local container group, ECI group, Fargate task or Cloud Run workload |
+| `process` | `local` | An existing process on its parent, reported by a Run |
 
 `type` accepts only these two values. A Client need not detect virtualization. The provider determines how to manage a workload. Local groups can have multiple containers and init containers. Cloud workloads currently have one application container per node.
 

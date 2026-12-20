@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/memory-co/agentuse/internal/protocol"
+	"github.com/memory-co/agentuse/internal/workspace"
 )
 
 const (
@@ -213,9 +215,13 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 	grant, ok := s.grants[key]
 	allowed := ok && grant.preview == id && time.Now().Before(grant.deadline) && p != nil && p.allows(grant.user)
 	var target *tunnelTarget
+	var transport *http.Transport
 	if allowed {
 		if tunnel := s.tunnels[p.key.deviceKey]; tunnel != nil && tunnel.owner == p.owner {
 			target = tunnel.targets[p.key.name]
+			if target != nil {
+				transport = s.previewTransportLocked(p, target)
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -236,7 +242,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 	go s.watchAccess(ctx, cancel, key, p, grant.user)
 
 	reverse := httputil.ReverseProxy{
-		Transport: target.transport,
+		Transport: transport,
 		Rewrite: func(req *httputil.ProxyRequest) {
 			req.Out.URL.Scheme = "http"
 			req.Out.URL.Host = "preview"
@@ -321,4 +327,31 @@ func (s *Server) watchAccess(ctx context.Context, cancel context.CancelFunc, key
 			}
 		}
 	}
+}
+
+func (s *Server) previewTransportLocked(p *previewEntry, target *tunnelTarget) *http.Transport {
+	if !p.workload {
+		return target.transport
+	}
+	// Keep each workload's pool isolated. Validate the actual listener after
+	// the Client has dialed loopback, before writing any HTTP request bytes.
+	if p.target != target {
+		if p.guarded != nil {
+			p.guarded.CloseIdleConnections()
+		}
+		p.target = target
+		p.guarded = target.transport.Clone()
+		p.guarded.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := target.transport.DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.service.IngressService.VerifyListener(workspace.WithID(ctx, p.key.workspace), p.key.id, p.info.ID); err != nil {
+				conn.Close()
+				return nil, err
+			}
+			return conn, nil
+		}
+	}
+	return p.guarded
 }

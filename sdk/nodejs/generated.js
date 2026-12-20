@@ -428,6 +428,9 @@ export class API {
   reopenItem(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/items/{item_id}/reopen", { path: {"item_id": required(options, "item_id")} });
   }
+  reportRunNode(options = {}) {
+    return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report", { path: {"id": required(options, "id")}, body: required(options, "body") });
+  }
   resetDeviceSetup(options = {}) {
     return this._call("POST", "/apis/agentuse.net/v1/namespaces/{namespace}/devices/{id}/reset", { path: {"id": required(options, "id")} });
   }

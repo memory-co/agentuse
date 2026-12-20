@@ -145,7 +145,7 @@ func (groups NodeFilterGroups) Valid() bool {
 		for _, c := range group {
 			switch c.Field {
 			case "type":
-				if c.Value != "machine" && c.Value != "container" {
+				if c.Value != "machine" && c.Value != "container" && c.Value != "process" {
 					return false
 				}
 			case "management":

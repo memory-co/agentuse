@@ -118,6 +118,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.ClientService.ConversationService = s.ConversationService
 	s.IngressService = &ingress.Service{DB: s.DB, Permissions: s.PermissionService, Now: now, Operations: s.OperationService, Nodes: s.NodeService, PublishChange: s.ClientService.PublishChange}
 	s.ClientService.Ingress = s.IngressService
+	s.NodeService.ReportedIngress = s.IngressService
 	s.ClientService.Nodes = s.NodeService
 	s.AgentService.ClientService, s.AgentService.ConversationService = s.ClientService, s.ConversationService
 	s.ConversationService.RunService = s.RunService

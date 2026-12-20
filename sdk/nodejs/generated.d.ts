@@ -468,6 +468,7 @@ export interface DevicePort {
   id: string;
   name: string;
   namespace_role?: "editor" | "user" | "viewer";
+  node_id?: string;
   online: boolean;
   parent_conversation_id?: string;
   port: number;
@@ -478,7 +479,7 @@ export interface DevicePort {
 }
 
 export interface DevicePortEvent {
-  action: "create" | "open" | "renew" | "update" | "close" | "delete" | "reset" | "device_deleted" | "expire" | "preview";
+  action: "create" | "open" | "renew" | "update" | "close" | "delete" | "reset" | "device_deleted" | "expire" | "preview" | "exit";
   actor_conversation_id?: string;
   actor_device_id?: string;
   actor_type: "human" | "ai" | "system";
@@ -489,6 +490,7 @@ export interface DevicePortEvent {
   expires_at: number;
   id: string;
   name: string;
+  node_id?: string;
   parent_conversation_id?: string;
   port: number;
   port_id: string;
@@ -813,6 +815,7 @@ export interface NodeViewConfig {
 
 export interface OpenRunPortRequest {
   name?: string;
+  node_id: string;
   port: number;
   ttl_minutes?: number;
 }
@@ -978,6 +981,20 @@ export interface Reply {
   round?: ConversationRound;
   run_inputs: Array<RunInput>;
   runs: Array<Run> | null;
+}
+
+export interface ReportRunNodeRequest {
+  container_id?: string;
+  name?: string;
+  pid?: number;
+  provider?: string;
+  type: "process" | "container";
+}
+
+export interface ReportedNode {
+  name: string;
+  node_id: string;
+  parent_node_id: string;
 }
 
 export interface ResourceAccess {
@@ -1529,6 +1546,8 @@ export declare class API {
   reopenConversation(options: { id: string }): Promise<Conversation>;
   /** 重开条目 */
   reopenItem(options: { item_id: string }): Promise<ItemDetail>;
+  /** 登记当前执行节点上的进程或容器 */
+  reportRunNode(options: { id: string; body: ReportRunNodeRequest }): Promise<ReportedNode>;
   /** 撤销旧设备凭据并返回新私钥 */
   resetDeviceSetup(options: { id: string }): Promise<Device>;
   /** 重置用户 API 令牌 */

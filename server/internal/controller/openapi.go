@@ -380,6 +380,7 @@ func (s *Server) registerAPI() *huma.OpenAPI {
 	bind("GET", "/api/devices/{id}/ports", "list-device-ports", "列出设备端口与隧道状态", "device", user, nil, agentuse.DevicePorts{}, 200, s.handleDevicePorts)
 	bind("GET", "/api/devices/{id}/ports/history", "device-port-history", "设备登记人查看最近 100 条端口操作", "device", user, nil, []agentuse.DevicePortEvent{}, 200, s.handleDevicePortHistory)
 	portRunAccess := apiAccess{wrap: s.conversationAuth, security: []map[string][]string{{"executionAccess": {}}}, description: "仅活动 Run 可操作，协调者可以查看和关闭直接子会话的临时端口。"}
+	bind("POST", "/api/conversations/{id}/nodes/report", "report-run-node", "登记当前执行节点上的进程或容器", "conversation", portRunAccess, agentuse.ReportRunNodeRequest{}, agentuse.ReportedNode{}, 200, s.handleReportRunNode)
 	bind("GET", "/api/conversations/{id}/ports", "list-run-ports", "列出执行会话可管理的临时端口", "conversation", portRunAccess, nil, []agentuse.DevicePort{}, 200, s.handleRunPorts)
 	bind("POST", "/api/conversations/{id}/ports", "open-run-port", "在当前执行设备开启或续期私有端口", "conversation", portRunAccess, agentuse.OpenRunPortRequest{}, agentuse.DevicePort{}, 200, s.handleRunPorts)
 	bind("POST", "/api/conversations/{id}/ports/{port_id}/close", "close-run-port", "关闭执行会话的临时端口", "conversation", portRunAccess, nil, agentuse.DevicePort{}, 200, s.handleRunPorts)

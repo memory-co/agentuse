@@ -12,6 +12,8 @@ type DevicePortRequest struct {
 }
 
 type DevicePort struct {
+	Workload             bool   `json:"-"`
+	NodeID               string `json:"node_id,omitempty"`
 	AccessInfo           `gorm:"-"`
 	TTLMinutes           int    `json:"ttl_minutes"`
 	ExpiresAt            int64  `json:"expires_at"`
@@ -58,13 +60,34 @@ func (c *Client) DeleteDevicePort(ctx context.Context, deviceID, id string) erro
 	return c.do(ctx, "", "DELETE", "/api/devices/"+esc(deviceID)+"/ports/"+esc(id), nil, nil)
 }
 
+type ReportRunNodeRequest struct {
+	Type        string `json:"type" enum:"process,container"`
+	Name        string `json:"name,omitempty" maxLength:"63"`
+	PID         int32  `json:"pid,omitempty"`
+	Provider    string `json:"provider,omitempty"`
+	ContainerID string `json:"container_id,omitempty"`
+}
+type ReportedNode struct {
+	NodeID       string `json:"node_id"`
+	Name         string `json:"name"`
+	ParentNodeID string `json:"parent_node_id"`
+}
+
+func (c *Client) ReportRunNode(ctx context.Context, conversation string, req ReportRunNodeRequest) (ReportedNode, error) {
+	var out ReportedNode
+	err := c.do(ctx, "", "POST", "/api/conversations/"+esc(conversation)+"/nodes/report", req, &out)
+	return out, err
+}
+
 type OpenRunPortRequest struct {
+	NodeID     string `json:"node_id"`
 	Port       int    `json:"port" minimum:"1" maximum:"65535"`
 	Name       string `json:"name,omitempty" maxLength:"128"`
 	TTLMinutes *int   `json:"ttl_minutes,omitempty" minimum:"1" maximum:"1440"`
 }
 
 type DevicePortEvent struct {
+	NodeID   string `json:"node_id,omitempty"`
 	ID       string `json:"id"`
 	DeviceID string `json:"device_id"`
 	PortID   string `json:"port_id"`
@@ -73,7 +96,7 @@ type DevicePortEvent struct {
 
 	TTLMinutes           int    `json:"ttl_minutes"`
 	ExpiresAt            int64  `json:"expires_at"`
-	Action               string `json:"action" enum:"create,open,renew,update,close,delete,reset,device_deleted,expire,preview"`
+	Action               string `json:"action" enum:"create,open,renew,update,close,delete,reset,device_deleted,expire,preview,exit"`
 	ActorType            string `json:"actor_type" enum:"human,ai,system"`
 	UserID               string `json:"user_id,omitempty"`
 	AgentID              string `json:"agent_id,omitempty"`

@@ -42,11 +42,11 @@ function SharedPortList({ names }: { names: Map<string, string> }) {
   </>;
 }
 
-export function DevicePorts({ device, owner, names }: { device: Device; owner: boolean; names: Map<string, string> }) {
+export function DevicePorts({ device, owner, names, nodeID }: { nodeID?: string; device: Device; owner: boolean; names: Map<string, string> }) {
   const t = useT();
   const query = useDevicePorts(device.id);
   const [editing, setEditing] = useState<DevicePort | 'new'>();
-  const ports = query.data?.ports ?? [];
+  const ports = (query.data?.ports ?? []).filter(p => !nodeID || p.node_id === nodeID);
   const available = query.data?.available;
   const supported = device.capabilities.includes('device-ports-v1');
   if (!owner && !ports.length) return null;
@@ -54,7 +54,7 @@ export function DevicePorts({ device, owner, names }: { device: Device; owner: b
   return <Card>
     <CardHeader className="flex flex-wrap items-center justify-between gap-2">
       <CardTitle className="flex items-center gap-2"><Network className="size-4" />{t('ports.title')}</CardTitle>
-      {owner && available && <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
+      {!nodeID && owner && available && <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
         <Plus />{t('ports.add')}
       </Button>}
     </CardHeader>
@@ -69,9 +69,9 @@ export function DevicePorts({ device, owner, names }: { device: Device; owner: b
         {ports.map(p => <PortRow key={p.id} p={p} device={device} names={names}
           available={!!available} onEdit={setEditing} />)}
       </ul>}
-      {owner && <PortHistory names={names} key={device.id} deviceID={device.id} />}
+      {owner && !nodeID && <PortHistory names={names} key={device.id} deviceID={device.id} />}
     </CardContent>
-    {editing && <PortEditor names={names} ownerID={device.user_id} deviceID={device.id} port={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)} />}
+    {editing && <PortEditor names={names} ownerID={device.user_id} deviceID={device.id} fixedPort={editing !== 'new' && !!editing.node_id && editing.node_id !== device.sn} port={editing === 'new' ? undefined : editing} close={() => setEditing(undefined)} />}
   </Card>;
 }
 
@@ -124,7 +124,7 @@ function PortRow({ p, device, available, names, onEdit }: {
   </li>;
 }
 
-function PortEditor({ deviceID, port, close, names, ownerID }: { names: Map<string, string>; ownerID?: string; deviceID: string; port?: DevicePort; close: () => void }) {
+function PortEditor({ deviceID, port, close, names, ownerID, fixedPort }: { fixedPort?: boolean; names: Map<string, string>; ownerID?: string; deviceID: string; port?: DevicePort; close: () => void }) {
   const t = useT();
   const change = useChangeDevicePort(deviceID);
   const [value, setValue] = useState(port ? String(port.port) : '');
@@ -147,7 +147,7 @@ function PortEditor({ deviceID, port, close, names, ownerID }: { names: Map<stri
       }}>
         <div className="grid gap-1.5">
           <label htmlFor={hint + '-port'}>{t('ports.local')}</label>
-          <Input autoFocus disabled={port?.access_role === 'editor'} id={hint + '-port'} aria-invalid={!!value && !valid} aria-describedby={value && !valid ? hint : undefined}
+          <Input autoFocus disabled={fixedPort || port?.access_role === 'editor'} id={hint + '-port'} aria-invalid={!!value && !valid} aria-describedby={value && !valid ? hint : undefined}
             inputMode="numeric" placeholder="3000" required value={value} onChange={e => setValue(e.target.value)} />
           {value && !valid && <span id={hint} className="text-destructive">{t('ports.range')}</span>}
         </div>

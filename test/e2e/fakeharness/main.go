@@ -150,7 +150,17 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 				fmt.Fprintln(os.Stderr, "missing preview instructions")
 				return 2
 			}
-			b, err := contextCommand("port", "open", port, "--name", "demo", "--ttl", "15")
+			port, pid, _ := strings.Cut(port, " ")
+			pid, mode, _ := strings.Cut(pid, " ")
+			b, err := contextCommand("node", "report", "--type", "process", "--pid", pid)
+			var n struct {
+				ID string `json:"node_id"`
+			}
+			if err != nil || json.Unmarshal(b, &n) != nil || n.ID == "" {
+				fmt.Fprintln(os.Stderr, "node report failed", string(b))
+				return 2
+			}
+			b, err = contextCommand("port", "open", port, "--node", n.ID, "--name", "demo", "--ttl", "15")
 			var preview struct {
 				ID string `json:"id"`
 			}
@@ -158,6 +168,8 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 				out = "open failed: " + string(b)
 			} else if b, err = contextCommand("port", "list"); err != nil || !strings.Contains(string(b), preview.ID) {
 				out = "list failed: " + string(b)
+			} else if mode == "keep" {
+				out = "preview ready"
 			} else if b, err = contextCommand("port", "close", preview.ID); err != nil {
 				out = "close failed: " + string(b)
 			} else {

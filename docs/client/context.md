@@ -211,10 +211,14 @@ create/send 有 Agent 輸入時會返回 round.seq；空對話、備註、上傳
 在活動 Run 中啓動並確認自己的服務可通過 `127.0.0.1:7788` 訪問後，使用下列命令。開啓前請確認用戶要求預覽該服務。
 
 ```sh
-context port open 7788 --name demo --ttl 60
+context node report --type process --pid "$PID"
+# 將返回的 node_id 填入 NODE_ID
+context port open 7788 --node "$NODE_ID" --name demo --ttl 60
 context port list
 context port close "$PORT_ID"
 ```
+
+`PID` 必須是實際監聽的進程。容器改用 `context node report --type container --provider docker --container-id "$CONTAINER_ID"`，也可指定 `podman`。請使用宿主機映射到回環地址的 TCP 端口。父節點 Client 確認退出後會清理子節點和預覽，詳見[節點服務](../platform/nodeService/readme.md)。
 
 `--ttl` 單位爲分鐘，默認 60，可設爲 1 至 1440。返回值的 `id` 用於關閉，`device_path` 是交給用戶的設備詳情頁路徑。`online` 爲真時，用戶可以點「打開預覽」取得瀏覽器授權。Run 結束後，預覽仍可用至到期或主動關閉。服務本身需要保持運行。
 

@@ -123,7 +123,9 @@ Async actions return `202` and an operation ID. Deduplicate with `Idempotency-Ke
 
 ## 6. Migration and acceptance
 
-The current [proxy implementation](../../../server/internal/service/ingress/service.go) keeps `/devices/{id}/ports`, `/deviceports` and `context port open`. The public preview ID is the ingress ID. The [Go query](../../../server/internal/service/nodequery/queries.go) joins `v2_ingresses` to `v2_node_ports` by namespace, node ID and port ID. Only `agentuse-proxy` routes with `preview_id = id` and a TCP target qualify. The ingress supplies the desired state and expiry, and the port supplies the number. Each preview requires a node. Its default lifetime is 60 minutes. A human can request zero for no deadline. An agent may request 1–1440 minutes. Expiry disables a human route and removes an agent route.
+First [report the process or container](../nodeService/readme.en.md) with `context node report`. Use the returned `node_id` as `NODE_ID`. The preview belongs to the child while the parent Client handles forwarding.
+
+The current [proxy implementation](../../../server/internal/service/ingress/service.go) keeps `/devices/{id}/ports`, `/deviceports` and `context port open PORT --node NODE_ID`. The public preview ID is the ingress ID. The [Go query](../../../server/internal/service/nodequery/queries.go) joins `v2_ingresses` to `v2_node_ports` by namespace, node ID and port ID. Only `agentuse-proxy` routes with `preview_id = id` and a TCP target qualify. The ingress supplies the desired state and expiry, and the port supplies the number. Each preview requires a node. Its default lifetime is 60 minutes. A human can request zero for no deadline. An agent may request 1–1440 minutes. Expiry disables a human route and removes an agent route.
 
 The general ingress API and additional drivers above are planned. The offline v1 import maps previews through verified Client bindings and moves event snapshots to operations. Remove unbound previews before import.
 
