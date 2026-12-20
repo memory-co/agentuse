@@ -24,7 +24,7 @@ infractl get machine|container ID
 infractl apply|start|restart|stop|delete -f container.yaml
 infractl run
 
-Cloud commands read a JSON profile on stdin. 'run' reads a full versioned request.
+Provider commands read a JSON profile on stdin. 'run' reads a full versioned request.
 Use a new revision for each rollout or restart. Direct calls have no Server TTL.`
 
 func main() {

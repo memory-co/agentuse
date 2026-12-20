@@ -82,7 +82,7 @@ export function ProviderInventory({ adapter, provider, category, importing = fal
         <h2 className="font-semibold">{zh ? '资源清单' : 'Resource inventory'} · {rows.length}</h2>
         <p className="mt-1 text-xs text-muted-foreground">{inventory?.fetchedAt
           ? (zh ? '最近盘点 ' : 'Last scan ') + fmtTime(inventory.fetchedAt)
-          : (zh ? '仅手动刷新时访问云端' : 'Cloud access only on manual refresh')}</p>
+          : (zh ? '仅手动刷新时访问供应商' : 'Provider access only on manual refresh')}</p>
       </div>
       {importing ? <a className="inline-flex items-center gap-1 text-muted-foreground hover:underline" href={workspaceHref('/settings/providers/' + name)}>
         {zh ? '前往供应商设置' : 'Provider settings'}<ExternalLink className="size-3.5" /></a> :
@@ -94,18 +94,18 @@ export function ProviderInventory({ adapter, provider, category, importing = fal
     {(query.error || refresh.error || save.error) && <ErrorState error={query.error || refresh.error || save.error} />}
     {inventory && <>
       <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-center gap-2">
-        {!importing && !provider.spec.regions?.length ? <>
+        {provider.spec.type !== 'local' && (!importing && !provider.spec.regions?.length ? <>
           <Input type="search" list={regionList} placeholder={allRegions} aria-label={zh ? '区域' : 'Region'} className="w-40 min-w-0 flex-auto"
             value={region} onChange={e => { reset(); setRegion(e.target.value); }} />
           <datalist id={regionList}>{regions.map(r => <option key={r} value={r} />)}</datalist>
         </> : <select aria-label={zh ? '区域' : 'Region'} className={selectClass} value={region} onChange={e => { reset(); setRegion(e.target.value); }}>
           <option value="">{allRegions}</option>{regions.map(r => <option key={r}>{r}</option>)}
-        </select>}
-        <select className={selectClass} aria-label={zh ? '类型' : 'Type'} value={kind} onChange={e => { reset(); setKind(e.target.value); }}>
+        </select>)}
+        {provider.spec.type !== 'local' && <select className={selectClass} aria-label={zh ? '类型' : 'Type'} value={kind} onChange={e => { reset(); setKind(e.target.value); }}>
           <option value="">{zh ? '全部类型' : 'All types'}</option>
           {(['machine', 'container'] as const).filter(type => adapter?.spec.resources[type]?.includes('list') || scopes.some(s => s.type === type))
             .map(type => <option key={type} value={type}>{label(type)}</option>)}
-        </select>
+        </select>}
         <Input type="search" className="w-52 min-w-0 flex-auto" placeholder={zh ? '搜索名称、资源 ID 或 IP' : 'Search name, ID or IP'} value={search}
           onChange={e => { reset(); setSearch(e.target.value); }} />
       </fieldset>
@@ -125,13 +125,13 @@ export function ProviderInventory({ adapter, provider, category, importing = fal
       </div>}
       {!!failedSetup.length && <p role="alert">{zh ? '请前往节点详情重新登记 Client' : 'Retry registration in node details'} · {failedSetup.join(', ')}</p>}
       {importing && !!rows.length && <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{zh ? '按清单导入为观察节点，移除节点不会删除云资源。' : 'Imports are read-only. Removing nodes keeps cloud resources.'}</span>
+        <span className="text-xs text-muted-foreground">{zh ? '按清单导入为观察节点，移除节点不会删除原资源。' : 'Imports are read-only. Removing nodes keeps the original resources.'}</span>
         <Button size="sm" disabled={busy || !ids.length} onClick={() => save.mutate(ids)}>{zh ? '导入所选' : 'Import selected'} · {ids.length}</Button>
       </div>}
       {!rows.length ? <p className="rounded-xl border px-4 py-10 text-center text-muted-foreground">
         {inventory.fetchedAt ? (zh ? '没有匹配的资源' : 'No matching resources') : importing
           ? (zh ? '暂未盘点，请在供应商设置中刷新资源。' : 'Refresh resources in provider settings first.')
-          : (zh ? '暂未盘点。点击「刷新资源」获取清单，也可以先指定区域和类型。' : 'Refresh to scan all resources, or choose a region and type first.')}
+          : (zh ? '暂未盘点。点击「刷新资源」获取清单。' : 'Select Refresh resources to scan the provider.')}
       </p> : <div className={'divide-y rounded-xl border ' + (importing ? 'max-h-[45dvh] overflow-y-auto' : '')}>
         {rows.slice(0, limit).map(r => {
           const open = expanded === r.sn;
@@ -157,7 +157,7 @@ export function ProviderInventory({ adapter, provider, category, importing = fal
             </div>
             {open && <div className="grid gap-3 bg-muted/30 p-4 sm:grid-cols-2">
               {[[zh ? '资源 ID' : 'Resource ID', r.id], [zh ? '区域 / 可用区' : 'Region / zone', r.zone || r.scope],
-                [zh ? '规格' : 'Model', r.model], [zh ? '内网 IP' : 'Private IP', r.privateIP], [zh ? '公网 IP' : 'Public IP', r.publicIP],
+                [provider.spec.type === 'local' ? (zh ? '镜像' : 'Image') : (zh ? '规格' : 'Model'), r.model], [zh ? '内网 IP' : 'Private IP', r.privateIP], [zh ? '公网 IP' : 'Public IP', r.publicIP],
                 ['SN', r.sn], [zh ? '采集时间' : 'Collected', scope?.fetchedAt && fmtTime(scope.fetchedAt)]].map(([key, value]) =>
                 value ? <div key={key} className="min-w-0 break-all"><p className="mb-1 text-xs text-muted-foreground">{key}</p>{value}</div> : null)}
               {r.nodeName && <a className="break-all underline" href={nodeHref({ id: r.nodeName, viewKey: '' })}>{zh ? '查看节点' : 'Open node'} · {r.nodeName}</a>}

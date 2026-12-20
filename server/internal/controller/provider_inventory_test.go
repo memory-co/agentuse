@@ -126,3 +126,85 @@ esac
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return driver
 }
+
+func TestLocalDockerProvider(t *testing.T) {
+	f := attachmentEnv(t, 1<<20, 2<<20)
+	_, admin := f.e.user("local-admin", sdk.RoleAdmin)
+	_, member := f.e.user("local-member", sdk.RoleUser)
+	root := kube.Prefix + "/namespaces/default/providers"
+	path := root + "/dev"
+	dir := t.TempDir()
+	driver := filepath.Join(dir, "docker")
+	const id = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+	if err := os.WriteFile(driver, []byte(`#!/bin/sh
+set -eu
+test "$1" = "--host=unix:///var/run/docker.sock"
+test -z "${DOCKER_HOST:-}"
+echo "$2" >> "$0.calls"
+case "$2" in
+ info) if test -e "$0.changed"; then echo '"other"'; else echo '"engine"'; fi;;
+ container) test "$3" = ls; echo '{"id":"`+id+`","state":"exited","name":"demo","image":"demo:1"}';;
+ *) exit 1;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("DOCKER_HOST", "tcp://invalid")
+	t.Setenv("AGENTUSE_PROVIDER_AMBIENT", "other/local/docker")
+	body := kube.Object{APIVersion: "agentuse.net/v1", Kind: "Provider", Meta: kube.Metadata{Name: "dev"},
+		Spec: kube.Map{"type": "local", "authType": "docker"}}
+	if code := f.e.code(admin, "POST", root, body); code < 400 {
+		t.Fatal("accepted wrong namespace", code)
+	}
+	t.Setenv("AGENTUSE_PROVIDER_AMBIENT", "default/local/docker")
+	if code := f.e.code(member, "POST", root, body); code != 403 {
+		t.Fatal(code)
+	}
+	for k, v := range (kube.Map{"options": kube.Map{"host": "tcp://invalid"}, "credentials": kube.Map{"key": "bad"}, "regions": []string{"other"}}) {
+		body.Spec[k] = v
+		if code := f.e.code(admin, "POST", root, body); code < 400 {
+			t.Fatal("accepted invalid field", k)
+		}
+		delete(body.Spec, k)
+	}
+	if _, err := os.Stat(driver + ".calls"); !os.IsNotExist(err) {
+		t.Fatal("Docker called without authorization")
+	}
+	var saved kube.Object
+	if code := f.e.req(admin, "POST", root, body, &saved).StatusCode; code != 201 || saved.Spec["account"] != "engine" {
+		t.Fatal(code, saved)
+	}
+	var row models.Provider
+	if err := f.e.st.Database.Connection().Take(&row).Error; err != nil || row.Inventory != nil || len(row.Credentials) != 0 {
+		t.Fatal("expected a credential-free provider without a snapshot", err)
+	}
+	if code := f.e.code(admin, "POST", path+"/discover", kube.Map{}); code != 200 {
+		t.Fatal(code)
+	}
+	if err := os.WriteFile(driver+".changed", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.e.code(admin, "POST", path+"/discover", kube.Map{}); code < 400 {
+		t.Fatal("accepted a different Docker engine")
+	}
+	t.Setenv("AGENTUSE_PROVIDER_AMBIENT", "")
+	if code := f.e.code(admin, "POST", path+"/verify", kube.Map{}); code < 400 {
+		t.Fatal("accepted revoked grant")
+	}
+	var inv node.Inventory
+	if code := f.e.req(admin, "GET", path+"/inventory", nil, &inv).StatusCode; code != 200 || len(inv.Items) != 1 {
+		t.Fatal(code, inv)
+	}
+	item := inv.Items[0]
+	if item.SN != "docker-"+id || item.Region != "local" || item.Type != "container" || item.Phase != "Stopped" || item.Model != "demo:1" {
+		t.Fatal(item)
+	}
+	if code := f.e.code(admin, "POST", path+"/import", kube.Map{"ids": []string{item.SN}}); code != 200 {
+		t.Fatal(code)
+	}
+	var n models.Node
+	if err := f.e.st.Database.Connection().Where("id=?", item.SN).Take(&n).Error; err != nil || n.Controllable || n.Provider != "local" || n.ProviderID == nil || *n.ProviderID != row.ID {
+		t.Fatal("expected an observed local container", err)
+	}
+}

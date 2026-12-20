@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Cloud, Plus, Trash2 } from 'lucide-react';
 import { SplitContent } from '@/components/Catalog';
-import { navigate, workspaceHref } from '@/lib/workspace';
+import { navigate, useWorkspaceID, workspaceHref } from '@/lib/workspace';
 import { ProviderInventory } from './ProviderInventory';
 import { writeResource } from '@/api/client';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
@@ -16,6 +16,11 @@ const labels: Record<string, string> = {
   access_key: 'Access Key', token: 'STS Token', assume_role: 'Assume Role', service_account: 'Service Account',
   accessKey: 'Access Key ID', secretKey: 'Secret Access Key', roleArn: 'Role ARN', serviceAccount: 'Service Account JSON',
 };
+function displayName(type: string, name: string, zh: boolean) {
+  if (zh && type === 'local') return '本地 Docker';
+  if (zh && type === 'aliyun') return '阿里云';
+  return name;
+}
 const select = 'h-9 w-full rounded-md border bg-background px-2 text-sm';
 const href = (name?: string) => workspaceHref('/settings/providers' + (name ? '/' + encodeURIComponent(name) : ''));
 
@@ -25,7 +30,7 @@ export function Providers({ selected }: { selected?: string }) {
   const list = useProviders();
   const catalog = useAdapters();
   const adapters = catalog.data ?? [];
-  const cloud = (type: string) => adapters.find(a => a.spec.name === type)?.spec.displayName ?? type;
+  const cloud = (type: string) => displayName(type, adapters.find(a => a.spec.name === type)?.spec.displayName ?? type, zh);
   const [editing, edit] = useState<Provider | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
@@ -106,6 +111,7 @@ function AdapterStatus({ adapter }: { adapter: Adapter }) {
 
 function ProviderForm({ adapters, provider, busy, run }: { adapters: Adapter[]; provider: Provider | null; busy: boolean; run: (action: () => Promise<void>, target?: string) => void }) {
   const zh = useLocale() === 'zh';
+  const ns = useWorkspaceID();
   const old = provider?.spec;
   const [type, setType] = useState(old?.type ?? (adapters.find(a => a.status.available) ?? adapters[0]).spec.name);
   const adapter = adapters.find(a => a.spec.name === type);
@@ -115,7 +121,9 @@ function ProviderForm({ adapters, provider, busy, run }: { adapters: Adapter[]; 
   if (!adapter) return <p role="alert">{zh ? '找不到对应的云适配器。' : 'Cloud adapter unavailable.'}</p>;
   const { options, authTypes, accountRequired, resources } = adapter.spec;
   const fields = authTypes.find(a => a.name === auth)?.fields ?? [];
-  const needSecret = auth !== 'ambient' && (rotate || auth !== old?.authType);
+  const local = type === 'local';
+  const needSecret = fields.length > 0 && (rotate || auth !== old?.authType);
+  const manageOption = resources.container?.includes('apply') && <label><input type="checkbox" checked={manage} onChange={e => setManage(e.target.checked)} /> {zh ? '允许创建和管理新容器（导入的资源仍为只读）' : 'Allow managed containers (imports stay read-only)'}</label>;
   // Keep secrets out of query keys, cached mutations and component state.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,32 +142,37 @@ function ProviderForm({ adapters, provider, busy, run }: { adapters: Adapter[]; 
     <fieldset disabled={busy} className="grid min-w-0 gap-3 text-sm [&_label]:space-y-1">
       <div className="grid grid-cols-2 gap-3">
         <label>{zh ? '授权名称' : 'Name'}<Input name="name" disabled={!!old} required defaultValue={provider?.metadata.name} placeholder="team-prod" maxLength={63} pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" /></label>
-        <label>{zh ? '云平台' : 'Cloud'}<select className={select} disabled={!!old} value={type} onChange={e => {
+        <label>{zh ? '平台' : 'Platform'}<select className={select} disabled={!!old} value={type} onChange={e => {
           const next = adapters.find(a => a.spec.name === e.target.value)!;
           setType(next.spec.name); setAuth(next.spec.authTypes[0].name); setManage(false);
-        }}>{adapters.map(({ spec }) => <option key={spec.name} value={spec.name}>{spec.name === 'aliyun' && zh ? '阿里云' : spec.displayName}</option>)}</select></label>
+        }}>{adapters.map(({ spec }) => <option key={spec.name} value={spec.name}>{displayName(spec.name, spec.displayName, zh)}</option>)}</select></label>
       </div>
       <AdapterStatus adapter={adapter} />
       {(accountRequired || auth === 'ambient') && <label>{accountRequired ? 'Project ID' : zh ? '目标账号 ID' : 'Target account ID'}<Input name="account" disabled={!!old} required defaultValue={old?.account} /></label>}
-      {old?.authType === auth && auth !== 'ambient' && <label><input type="checkbox" checked={rotate} onChange={e => setRotate(e.target.checked)} /> {zh ? '替换已保存的凭据' : 'Replace credentials'}</label>}
+      {local && <p className="break-words text-muted-foreground">
+        {zh ? '使用 Server 本机的 Docker，无需密钥。请确保 Server 可访问 Docker 套接字，并在 AGENTUSE_PROVIDER_AMBIENT 中授权 ' :
+          'Uses Docker on Server without keys. Grant Server access to the Docker socket and include this entry in AGENTUSE_PROVIDER_AMBIENT '}
+        <code>{ns}/local/docker</code>
+      </p>}
+      {old?.authType === auth && fields.length > 0 && <label><input type="checkbox" checked={rotate} onChange={e => setRotate(e.target.checked)} /> {zh ? '替换已保存的凭据' : 'Replace credentials'}</label>}
       {needSecret && <div key={type + auth} className="grid gap-2">
         {fields.map(field => <label key={field}>{field === 'token' ? 'Session Token' : labels[field] ?? field}
           {field === 'serviceAccount' ? <textarea required name={'credential.' + field} className="block h-28 w-full rounded-md border p-2 font-mono text-xs" spellCheck={false} /> :
             <Input name={'credential.' + field} type={['accessKey', 'roleArn'].includes(field) ? 'text' : 'password'} autoComplete="new-password" required />}
         </label>)}
       </div>}
-      <details className="space-y-3" open={!!old?.manage || auth !== authTypes[0].name}>
+      {local ? manageOption : <details className="space-y-3" open={!!old?.manage || auth !== authTypes[0].name}>
         <summary className="cursor-pointer text-muted-foreground">{zh ? '高级设置' : 'Advanced settings'}</summary>
-        <label>{zh ? '授权方式' : 'Authorization'}<select className={select} value={auth} onChange={e => setAuth(e.target.value)}>
+        {authTypes.length > 1 && <label>{zh ? '授权方式' : 'Authorization'}<select className={select} value={auth} onChange={e => setAuth(e.target.value)}>
           {authTypes.map(({ name }) => <option key={name} value={name}>{name === 'ambient' ?
             (zh ? 'Server 云身份（需预授权）' : 'Server identity (requires operator grant)') : labels[name] ?? name}</option>)}
-        </select></label>
-        {resources.container?.includes('apply') && <label><input type="checkbox" checked={manage} onChange={e => setManage(e.target.checked)} /> {zh ? '允许创建和管理新容器（导入的资源仍为只读）' : 'Allow managed containers (imports stay read-only)'}</label>}
+        </select></label>}
+        {manageOption}
         <div key={type} className="grid grid-cols-2 gap-2">
           {options.filter(o => manage || o.discovery).map(o =>
             <label key={o.name}>{o.name}<Input name={o.name} defaultValue={old?.options?.[o.name]} required={manage && o.required} /></label>)}
         </div>
-      </details>
+      </details>}
       <Button type="submit" disabled={!adapter.status.available}>{busy ? (zh ? '验证中…' : 'Verifying…') : (zh ? '验证并保存' : 'Verify and save')}</Button>
     </fieldset>
   </form>;

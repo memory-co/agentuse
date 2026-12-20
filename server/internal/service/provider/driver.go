@@ -18,10 +18,18 @@ import (
 )
 
 func (s *Service) openSecret(p models.Provider) (Secret, error) {
-	if p.AuthType == "ambient" {
+	if p.AuthType == "ambient" || p.AuthType == "docker" {
 		// Namespace admins cannot opt themselves into the host's cloud identity.
-		grant := strings.Join([]string{p.Namespace, p.Type, p.Account}, "/")
+		target := p.Account
+		if p.AuthType == "docker" {
+			// The engine ID is discovered only after the operator authorizes access.
+			target = "docker"
+		}
+		grant := strings.Join([]string{p.Namespace, p.Type, target}, "/")
 		if !slices.Contains(strings.Split(os.Getenv("AGENTUSE_PROVIDER_AMBIENT"), ","), grant) {
+			if p.AuthType == "docker" {
+				return nil, errors.New("local Docker requires Server authorization via AGENTUSE_PROVIDER_AMBIENT=" + grant)
+			}
 			return nil, errors.New("ambient identity not authorized by server operator")
 		}
 		return nil, nil

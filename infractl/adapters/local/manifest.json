@@ -1,0 +1,14 @@
+{
+  "name": "local",
+  "displayName": "Local Docker",
+  "version": "1.0.0",
+  "protocolVersion": "infra.agentuse.net/v1",
+  "executable": "docker",
+  "defaultRegion": "local",
+  "accountRequired": false,
+  "authTypes": [{"name": "docker", "fields": []}],
+  "options": [],
+  "resources": {
+    "container": ["list", "get", "apply", "start", "restart", "stop", "delete"]
+  }
+}

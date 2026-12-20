@@ -114,3 +114,33 @@ class Providers(unittest.TestCase):
                                   credentials={"serviceAccount": '{"type":"service_account","token_uri":"https://example.test"}'})
             with self.assertRaises(ValueError):
                 Driver(req).execute()
+
+    @patch("runtime.subprocess.run")
+    @patch("runtime.call")
+    def test_local_docker_ownership_and_retries(self, call, run):
+        req = request("local", "apply")
+        req["profile"] = dict(provider="local", account="engine", region="local", authType="docker")
+        req["externalID"] = "unrelated"
+        adapter = Driver(req)
+        call.return_value = "other"
+        with self.assertRaises(ValueError):
+            adapter.execute()
+        run.assert_not_called()
+
+        current = dict(id="a" * 64, name=adapter.name, state="running")
+        call.side_effect = ["engine", True]
+        run.return_value.stdout = json.dumps(current).encode()
+        self.assertEqual(Driver(req).execute()["externalID"], current["id"])
+        self.assertEqual(run.call_count, 1)
+        self.assertIn("label=net.agentuse.infractl.node=" + adapter.key, run.call_args.args[0])
+
+        req["command"]["action"] = "delete"
+        call.side_effect = ["engine"] * 3
+        for name in ["unrelated", adapter.key + "-3"]:
+            run.return_value.stdout = json.dumps(dict(current, name=name)).encode()
+            with self.assertRaises(ValueError):
+                Driver(req).execute()
+        self.assertEqual(run.call_count, 3)
+        run.return_value.stdout = json.dumps(current).encode()
+        self.assertEqual(Driver(req).execute()["phase"], "Stopped")
+        self.assertEqual(run.call_args.args[0][-1], current["id"])

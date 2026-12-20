@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Activity, Database, FileText, GitBranch, Sparkles } from 'lucide-react';
+import { TypeChoice } from '@/components/TypeChoice';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
@@ -276,13 +277,9 @@ function AssetForm({ kind, onKind, onSaved, names, owner }: NewAssetProps & { ki
     <fieldset disabled={pending} className="min-w-0">
       <legend className="mb-2">{t('v4.assetType')}</legend>
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
-        {kinds.map(k => {
-          const Icon = kindIcons[k];
-          return <button key={k} type="button" aria-pressed={kind === k} onClick={() => onKind(k)}
-            className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-3 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:text-foreground">
-            <Icon className="size-5" />{t(`asset.${k}`)}
-          </button>;
-        })}
+        {kinds.map(k => <TypeChoice key={k} icon={kindIcons[k]} selected={kind === k} onClick={() => onKind(k)}>
+          {t(`asset.${k}`)}
+        </TypeChoice>)}
       </div>
     </fieldset>
     {kind === 'file' && <div className="grid gap-2">

@@ -12,6 +12,23 @@
 4. [节点服务](../nodeService/readme.md)从已保存的清单计算 SN 和导入状态。用户按 SN 导入，导入的主机和容器均为观察节点。即使适配器暂时不可用，仍能查看和导入已有清单。
 5. 创建云容器须有管理授权。节点服务检查授权 UID、账号、区域、节点归属与规格，再由供应商服务读取凭据执行。节点服务保存运行代次、外部 ID 和到期时间，[操作服务](../operationService/readme.md)记录操作。适配器没有数据库连接、状态文件、调度器或单独的审计表。
 
+## 本地 Docker 供应商
+
+`local` 适配器让 Server 用本机 Docker 验证完整的供应商流程。先按[供应商服务](../providerService/readme.md)授权，再在设置中登记。独立调试可用以下命令，调用者需要能访问 `/var/run/docker.sock`。
+
+```sh
+bin/infractl capabilities local
+echo '{"provider":"local","authType":"docker"}' | bin/infractl verify
+# 将上一步返回的 account 填入下面的 profile
+profile='{"provider":"local","authType":"docker","region":"local","account":"<engine-id>"}'
+echo "$profile" | bin/infractl list container
+```
+
+- `verify` 读取 Docker Engine ID。后续操作核对该 ID，区域固定为 `local`。只列出容器，包括已经停止的容器。清单展示完整 ID、名称、镜像和状态。
+- 使用下文的单容器示例时把区域改为 `local`，无需云网络参数。镜像在本机缺失时由 Docker 拉取。端口仅声明在容器内，不自动发布到宿主机。
+- 创建时以节点 ID 派生 `net.agentuse.infractl.node` 标签，以代次生成容器名。同代重试复用已有容器。只按标签和名称核实后的完整 ID 操作，拒绝覆盖更新的代次。重启换代、停止、到期或删除会移除原受管容器及其匿名卷。请勿在其中存放需要保留的数据。
+- Server 负责 TTL 回收。独立 CLI 调用后请主动执行 `delete -f`。该适配器不接收远程地址、宿主目录挂载或 Docker 参数。
+
 ## 命令和边界
 
 | 命令 | 结果与约束 |

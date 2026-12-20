@@ -199,7 +199,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 		p, action = old, "update"
 	}
 	p.Type, p.Account, p.AuthType = input.Type, input.Account, input.AuthType
-	if input.AuthType == "ambient" {
+	if input.AuthType == "ambient" || input.AuthType == "docker" {
 		p.Credentials = nil
 	}
 	if input.Credentials == nil && len(p.Credentials) > 0 {
@@ -212,25 +212,38 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 	if err := validate(name, input.Spec, input.Credentials); err != nil {
 		return Provider{}, err
 	}
+	if p.AuthType == "docker" {
+		if len(input.Regions) > 0 && !slices.Equal(input.Regions, []string{"local"}) {
+			return Provider{}, errors.New("Docker supports only the local region")
+		}
+		input.Regions = []string{"local"}
+	}
 	config, _ := json.Marshal(input.Config)
 	p.Spec = models.JSON(config)
+	// Discover the account before sealing. The immutable account is part of the AAD.
+	if p.Account == "" {
+		credentials := input.Credentials
+		if p.AuthType == "docker" {
+			var err error
+			if credentials, err = s.openSecret(p); err != nil {
+				return Provider{}, err
+			}
+		}
+		var result struct {
+			Account string `json:"account"`
+		}
+		if err := runDriver(ctx, p, initialRegion(input.Spec), rt.Command{Action: "verify"}, "", &result, credentials); err != nil {
+			return Provider{}, err
+		}
+		if !identifier.MatchString(result.Account) {
+			return Provider{}, ErrVerification
+		}
+		p.Account = result.Account
+	}
 	if input.Credentials != nil {
 		a, err := s.encryption()
 		if err != nil {
 			return Provider{}, err
-		}
-		// Discover the account before sealing. The immutable account is part of the AAD.
-		if p.Account == "" {
-			var result struct {
-				Account string `json:"account"`
-			}
-			if err := runDriver(ctx, p, initialRegion(input.Spec), rt.Command{Action: "verify"}, "", &result, input.Credentials); err != nil {
-				return Provider{}, err
-			}
-			if !identifier.MatchString(result.Account) {
-				return Provider{}, ErrVerification
-			}
-			p.Account = result.Account
 		}
 		raw, _ := json.Marshal(input.Credentials)
 		p.Credentials = a.Seal(nil, nil, raw, aad(p))

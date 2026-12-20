@@ -139,6 +139,9 @@ func Run(ctx context.Context, r Request, out any) error {
 		return ctx.Err()
 	}
 	if err != nil || len(buf) > maxResponse || waitErr != nil || bytes.Equal(bytes.TrimSpace(buf), []byte("null")) || json.Unmarshal(buf, out) != nil {
+		if m.Name == "local" {
+			return errors.New("local Docker request failed; check Server socket access, engine identity and image")
+		}
 		return errors.New("cloud request failed; check identity, permissions, region and server tools")
 	}
 	return nil

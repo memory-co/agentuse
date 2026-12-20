@@ -12,6 +12,23 @@
 4. The [node service](../nodeService/readme.en.md) computes serials and import status from that snapshot. Import by serial creates observed nodes, even if tools are temporarily unavailable.
 5. A managed container requires an explicit management grant. Server checks the grant UID, account, region, ownership and workload. The provider service supplies credentials. Node service tracks revisions, external IDs and expiry. [Operation service](../operationService/readme.en.md) records actions. Adapters have no database connection, scheduler or state file.
 
+## Local Docker provider
+
+The `local` adapter runs on Server. Follow the [provider setup](../providerService/readme.en.md) to grant a namespace access. For direct testing, the CLI caller needs access to `/var/run/docker.sock`.
+
+```sh
+bin/infractl capabilities local
+echo '{"provider":"local","authType":"docker"}' | bin/infractl verify
+# Use the account returned by verify
+profile='{"provider":"local","authType":"docker","region":"local","account":"<engine-id>"}'
+echo "$profile" | bin/infractl list container
+```
+
+- The adapter pins the Docker Engine ID and uses the single region `local`. Inventory includes running and stopped containers with full IDs, names, images and phases.
+- Set the region in the single-container example below to `local`. Docker pulls missing images. Ports remain unpublished. No cloud network options, remote endpoints, host mounts or extra Docker flags are accepted.
+- The `net.agentuse.infractl.node` label identifies the owner. The name includes the deployment revision. Retries reuse the same generation. Mutations target full IDs after checking ownership and reject newer revisions. Restart, stop, expiry and deletion remove the previous managed container and its anonymous volumes. Keep durable data elsewhere.
+- Server enforces TTL. After direct CLI tests, run `delete -f` to clean up.
+
 ## Commands
 
 | Command | Contract |

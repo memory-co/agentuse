@@ -2,14 +2,21 @@
 
 [简体中文](readme.md)
 
-A Provider grants one namespace access to a cloud account or project. For example, `aws-inventory` and `aws-deploy` can address the same AWS account with different permissions and independently rotated credentials.
+A Provider grants one namespace access to a cloud account, project or local Docker engine. For example, `aws-inventory` and `aws-deploy` can address the same AWS account with different permissions and independently rotated credentials.
 
 ## Import an existing instance
 
 1. Open Settings → Workspace → Providers. For AWS and Alibaba Cloud, select the platform and enter a grant name and key pair. STS identifies the account. GCP requires a project ID. Ambient grants require an explicit account or project. Saving checks identity only.
 2. Select the grant and click Refresh resources. The default covers machines and containers in all allowed regions. To narrow the refresh, specify a region or type. Expand a resource for its ID, IPs, serial, collection time and a link to its node when available.
-3. In Nodes → Import from cloud, choose the provider and select entries from the saved inventory. Missing serials reject the batch. The Server creates observed nodes in the current category. To update their phase, refresh in Settings and import again. Ownership and category stay intact. Conflicting identities and managed workloads are skipped.
+3. In Nodes → New node → Use a provider → Import existing, choose the provider and select entries from the saved inventory. Missing serials reject the batch. The Server creates observed nodes in the current category. To update their phase, refresh in Settings and import again. Ownership and category stay intact. Conflicting identities and managed workloads are skipped.
 4. Removing an observed node leaves the cloud resource intact. Only newly created managed containers can use a deployment grant.
+
+## Connect Server’s local Docker engine
+
+1. Install Python 3 and Docker CLI on Server and allow its process to access `/var/run/docker.sock`. Docker socket access is highly privileged. Prefer a dedicated test engine.
+2. Include `default/local/docker` in the comma-separated Server variable `AGENTUSE_PROVIDER_AMBIENT` and restart Server. Replace `default` with the intended namespace. Grant only trusted namespaces access. Their administrators can list the entire engine and enable provisioning. Clean up managed workloads before revoking access.
+3. Under Settings → Providers → Add provider, choose Local Docker and enter a name. The spec is `{"type":"local","authType":"docker"}`. Server discovers the engine ID as the immutable account and uses region `local`. No keys are needed. Register a new grant if the engine changes.
+4. Refresh resources, then import from Nodes. Enable managed containers separately to test provisioning. The [local adapter](../infractl/readme.en.md) only controls containers it created. Imports remain read-only.
 
 ## Manual inventory
 
@@ -31,6 +38,7 @@ The default key derives from the installation’s persisted execution key using 
 | `token` | AWS, Alibaba | Key pair and `token`. Rotate manually before expiry |
 | `assume_role` | AWS IAM, Alibaba RAM | Key pair and `roleArn` for the target account |
 | `service_account` | GCP | `serviceAccount` containing the service account key as a JSON string |
+| `docker` | Server Docker engine | Omit credentials. Requires an operator grant |
 | `ambient` | Server CLI identity | Omit credentials. Requires operator opt-in via `AGENTUSE_PROVIDER_AMBIENT` such as `default/aws/123456789012,dev/gcp/my-project` |
 
 The driver receives secrets over stdin. Stored authorizations use a per-call temporary HOME, removed after use. AWS uses environment variables. Alibaba and GCP use private temporary files. Prefer a memory-backed temporary directory. Ambient grants explicitly use the host identity.
@@ -38,6 +46,7 @@ The driver receives secrets over stdin. Stored authorizations use a per-call tem
 | Type | Machines | Containers | Required management options |
 | --- | --- | --- | --- |
 | `aws` | EC2 | ECS tasks, optionally scoped to `cluster` | `cluster`, `subnet`, `securityGroup`, `executionRole` |
+| `local` | None | Server Docker | None |
 | `aliyun` | ECS | ECI groups | `vSwitch`, `securityGroup` |
 | `gcp` | Compute Engine by zone | Cloud Run services | `serviceAccount` runtime email, one TCP port |
 

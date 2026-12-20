@@ -93,11 +93,17 @@ func (s *Service) inventory(ctx context.Context, u sdk.User, name string, in Sel
 			continue
 		}
 		for _, r := range scope.Resources {
-			id := r.ID
-			if scope.Type == rt.TypeContainer {
-				id = "container\x00" + id
+			var sn string
+			if p.Spec.Type == "local" && scope.Type == rt.TypeContainer {
+				// Use the same full Docker identity as Client-reported containers.
+				sn = "docker-" + r.ID
+			} else {
+				id := r.ID
+				if scope.Type == rt.TypeContainer {
+					id = "container\x00" + id
+				}
+				sn = protocol.CloudSN(p.Spec.Type, p.Spec.Account, r.Scope, id)
 			}
-			sn := protocol.CloudSN(p.Spec.Type, p.Spec.Account, r.Scope, id)
 			if seen[sn] {
 				continue
 			}
@@ -130,7 +136,11 @@ func markImported(db *gorm.DB, p provider.Provider, rows []Candidate) error {
 		return nil
 	}
 	var existing []models.Node
-	if err := db.Select("id", "name", "status", "type", "provider", "controllable").Where("namespace=? AND (provider=? OR provider=?)", p.Namespace, p.Spec.Type, "local").Find(&existing).Error; err != nil {
+	sources := []string{p.Spec.Type, "local"}
+	if p.Spec.Type == "local" {
+		sources = []string{"local", "docker"}
+	}
+	if err := db.Select("id", "name", "status", "type", "provider", "controllable").Where("namespace=? AND provider IN ?", p.Namespace, sources).Find(&existing).Error; err != nil {
 		return err
 	}
 	ids, managed := map[string]string{}, map[[3]string]string{}

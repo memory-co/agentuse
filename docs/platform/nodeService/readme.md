@@ -24,19 +24,23 @@
 ### 先跑通一台主机
 
 1. 升级 Server 和 Client。在有权调用本机容器引擎的账号下启动 Client，按需设置 `AGENTUSE_NODE_RUNTIMES=docker`、`podman` 或 `docker,podman`。默认关闭。只在信任该 Server 和节点管理者的主机启用。设备账号可运行用户指定的镜像，建议使用隔离的非特权引擎。
-2. 在节点页点击「新建节点 → 自行接入」。新机器运行注册命令即可创建节点。对已存在的节点，直接在详情点击「注册 Client」。如已有待注册项，可选择它或提交 `POST /nodes/worker-01/connections` 和 `{"deviceID":"dev_…"}`。在目标机设置 `AGENTUSE_NODE_SN` 为节点 UID 后执行注册。
+2. 在节点页点击「新建节点 → 手工接入」。新机器运行注册命令即可创建节点。对已存在的节点，直接在详情点击「注册 Client」。如已有待注册项，可选择它或提交 `POST /nodes/worker-01/connections` 和 `{"deviceID":"dev_…"}`。在目标机设置 `AGENTUSE_NODE_SN` 为节点 UID 后执行注册。
 3. 要创建受管子节点，可将第 5 节示例保存成 `pr-17.yaml`，执行 `kubectl apply -n default -f pr-17.yaml`。用 `kubectl get nodes.agentuse.net -n default` 查看结果。节点页可查看操作、启停和续期。容器端口只映射到宿主回环地址的动态端口。
 4. 临时节点默认运行 120 分钟。`POST /nodes/pr-17/renew` 可带 `{"ttlMinutes":30}`，从受理时重新计时。零表示永久，AI 必须使用有限期限。到期后停止并保留规格。断线期间 Server 保留回收请求，Client 进程仍在时也执行本地计时。Client 进程退出后需重新连接才能确认清理。
 
 Server 默认拒绝 Run 票据控制受管节点的生命周期。确认允许运行中的智能体在本人绑定的执行设备上创建临时容器后，再设置 `AGENTUSE_NODE_AGENT_ACTIONS=1`。票据可用 POST 创建受管子节点，执行对话及其协调者在同一设备上可启停、重启或续期该节点。票据不能管理授权、云配置、设备绑定或删除节点。
 
-### 云资源导入
+### 供应商接入
 
-管理员在「设置 → 空间 → 供应商」登记[授权](../providerService/readme.md)，选中供应商并点击「刷新资源」。在「节点 → 新建节点 → 使用供应商 → 导入已有资源」勾选清单中的主机或容器。导入直接使用该授权持久保存的清单，不会再次访问云端。清单没有过期时间，若需最新状态，请先手动刷新再导入。移除观察节点不会删除云资源。
+「手工接入」和「供应商接入」在同一弹窗内切换，切换时保留已填写的内容。手工接入在目标机器上注册 Client。供应商接入由空间管理员操作，可选云平台或 [Server 本机 Docker](../providerService/readme.md)。
 
-默认只导入资源。勾选「为新导入的节点生成 Client 安装命令」后，在每台目标机器上分别执行对应命令，注册成功后才能调度。已开启管理权限的供应商还可以选择「创建云资源」，填写区域、镜像、端口和运行时长来创建云容器。创建可能产生费用。
+本地供应商使用 `provider=local`、`region=local` 和 `providerRef`，不填 `parentRef`。每个节点对应一个容器。导入时 SN 为 `docker-<完整容器 ID>`，与 Client 上报相同容器的规则一致。创建受管容器时由 Server 分配稳定节点 ID，重启后外部容器 ID 可变化。
 
-Server 通过 [infractl](../infractl/readme.md) 操作云端容器。供应商授权与适配器能力必须同时允许创建。启动或重启会提交新的运行代次，续期仅更新 Server 上的到期时间。Docker、Podman 和进程上报沿用现有 Client 链路。Client 侧如何接入 infractl 列为 TODO。
+管理员在「设置 → 空间 → 供应商」登记[授权](../providerService/readme.md)，选中供应商并点击「刷新资源」。在「节点 → 新建节点 → 供应商接入 → 导入已有资源」勾选清单中的主机或容器。导入直接使用该授权持久保存的清单，不会再次访问云端。清单没有过期时间，若需最新状态，请先手动刷新再导入。移除观察节点不会删除云资源。
+
+默认只导入资源。勾选「为新导入的节点生成 Client 安装命令」后，在每台目标机器上分别执行对应命令，注册成功后才能调度。已开启管理权限的供应商还可以选择「创建资源」，填写区域、镜像、端口和运行时长来创建云容器。创建可能产生费用。
+
+Server 通过 [infractl](../infractl/readme.md) 操作云端和本机供应商容器。供应商授权与适配器能力必须同时允许创建。启动或重启会提交新的运行代次，续期仅更新 Server 上的到期时间。通过父节点执行的 Docker、Podman 和进程上报沿用现有 Client 链路。Client 侧如何接入 infractl 列为 TODO。
 
 ### 从 Run 登记已启动的服务
 
@@ -124,10 +128,10 @@ context node report --type container --provider docker --container-id "$CONTAINE
 | `type` | `provider` 示例 | 一个节点代表什么 |
 | --- | --- | --- |
 | `machine` | `manual`、`aliyun`、`aws`、`gcp`、`kvm` | 一台物理机或虚拟机，包括 ECS、EC2 和 Compute Engine 实例 |
-| `container` | `docker`、`podman`、`aliyun`、`aws`、`gcp` | 一个本地容器组、ECI 容器组、Fargate 任务或 Cloud Run 工作负载 |
+| `container` | `local`、`docker`、`podman`、`aliyun`、`aws`、`gcp` | 一个本地容器组、ECI 容器组、Fargate 任务或 Cloud Run 工作负载 |
 | `process` | `local` | 由 Run 登记的父节点上的裸进程 |
 
-`type` 只允许这两个值。Client 无需判断主机是否虚拟化。`provider` 决定如何管理负载。本地容器组支持多个容器和初始化容器，云端目前每个节点支持一个应用容器。
+Client 无需判断主机是否虚拟化。`provider` 决定如何管理负载。Client 的容器组支持多个容器和初始化容器，供应商接入目前每个节点支持一个应用容器。
 
 云清单按提供商、账号、区域和资源 ID 生成稳定 SN。手工创建的机器和受管容器在创建时分配 SN。Docker 和 Podman 会将节点 ID 作为 `AGENTUSE_NODE_SN` 注入容器。普通主机的 SN 选择规则见[客户端服务](../clientService/readme.md)。
 

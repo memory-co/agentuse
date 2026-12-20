@@ -117,7 +117,7 @@ func (m Manifest) ValidateSettings(account, auth string, options, credentials ma
 		if a.Name != auth {
 			continue
 		}
-		if len(credentials) != len(a.Fields) || auth == "ambient" && credentials != nil {
+		if len(credentials) != len(a.Fields) || len(a.Fields) == 0 && credentials != nil {
 			return errors.New("invalid credential fields")
 		}
 		for _, field := range a.Fields {

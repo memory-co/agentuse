@@ -24,19 +24,23 @@ Both connections share host execution capacity. Only enroll Servers trusted to e
 ### Start with one host
 
 1. Upgrade Server and Client. Start Client with `AGENTUSE_NODE_RUNTIMES=docker`, `podman` or `docker,podman` under a user with engine access. Default is disabled. Only enable this on hosts that trust the Server and node administrators to run images. Prefer an isolated rootless engine.
-2. Select **New node → Connect directly** on the Nodes page. Enroll a new machine directly. For an existing node, choose **Register client** in details. To reuse a pending registration, select it there or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
+2. Select **New node → Connect manually** on the Nodes page. Enroll a new machine directly. For an existing node, choose **Register client** in details. To reuse a pending registration, select it there or send `{"deviceID":"dev_…"}` to `POST /nodes/worker-01/connections`. Set `AGENTUSE_NODE_SN` to the node UID on the target and enroll.
 3. To create a managed child, save the example in section 5 as `pr-17.yaml` and run `kubectl apply -n default -f pr-17.yaml`. Check `kubectl get nodes.agentuse.net -n default`. The panel supports history, start, stop and renewal. Container ports bind only to dynamic loopback ports on the host.
 4. Managed workloads default to 120 minutes. `POST /nodes/pr-17/renew` with `{"ttlMinutes":30}` resets the deadline from acceptance. Zero is permanent. Agents require a finite lifetime. Expiry stops the workload and retains the spec. Server queues offline cleanup. Client timers work while the process stays alive. Reconnect after process exit to confirm cleanup.
 
 Managed lifecycle actions deny execution tickets by default. Set `AGENTUSE_NODE_AGENT_ACTIONS=1` only if you trust running agents to create temporary workloads on their own linked execution device. Tickets can POST a managed child or start, stop, restart and renew a workload created by the executing conversation or its coordinator on that device. They cannot manage grants, profiles, device links or delete nodes.
 
-### Cloud inventory
+### Provider access
+
+Switch between **Connect manually** and **Use a provider** in the same New node dialog without losing input. Manual enrollment registers a Client. Administrators can import or provision through a cloud platform or [Server’s local Docker engine](../providerService/readme.en.md).
+
+Use `provider=local`, `region=local` and a `providerRef` without a parent for one Server Docker container. Imports use `docker-<full container ID>`, matching Client reports. A managed node keeps its assigned ID across container replacements.
 
 Register a [provider](../providerService/readme.en.md) in Settings → Workspace → Providers and click Refresh resources. In Nodes → New node → Use a provider → Import existing, select machines or containers from the saved snapshot. Import makes no cloud requests. Snapshots never expire. Refresh before reimporting to obtain current state. Removing an observed node leaves the cloud resource intact.
 
 Import alone registers inventory. Optionally generate one Client installation command per newly imported node. Run the command on the matching resource. Scheduling requires successful enrollment. A provider with management enabled also offers **Create resource** for cloud containers. Provisioning may incur charges.
 
-Cloud workloads use [infractl](../infractl/readme.en.md) on Server. The grant and adapter must both allow container provisioning. Starts and restarts apply a new runtime revision. Renewal changes Server expiry only. Local Docker and Podman keep their existing Client path. Client integration with infractl is a TODO.
+Cloud and local provider workloads use [infractl](../infractl/readme.en.md) on Server. The grant and adapter must both allow container provisioning. Starts and restarts apply a new runtime revision. Renewal changes Server expiry only. Parent-based Docker and Podman workloads keep their existing Client path. Client integration with infractl is a TODO.
 
 ### Registering a running service from a Run
 
@@ -115,10 +119,10 @@ Node actions target `node` and its UID. Preview actions target `node_port` and t
 | `type` | Example `provider` | One node represents |
 | --- | --- | --- |
 | `machine` | `manual`, `aliyun`, `aws`, `gcp`, `kvm` | A physical host or a virtual machine, including ECS, EC2 and Compute Engine |
-| `container` | `docker`, `podman`, `aliyun`, `aws`, `gcp` | A local container group, ECI group, Fargate task or Cloud Run workload |
+| `container` | `local`, `docker`, `podman`, `aliyun`, `aws`, `gcp` | A local container group, ECI group, Fargate task or Cloud Run workload |
 | `process` | `local` | An existing process on its parent, reported by a Run |
 
-`type` accepts only these two values. A Client need not detect virtualization. The provider determines how to manage a workload. Local groups can have multiple containers and init containers. Cloud workloads currently have one application container per node.
+A Client need not detect virtualization. The provider determines how to manage a workload. Client groups can have multiple containers and init containers. Provider workloads currently have one application container per node.
 
 Cloud serials derive from provider, account, scope and resource ID. Manual machines and managed containers receive serials at creation. Docker and Podman inject `AGENTUSE_NODE_SN`. See [Client enrollment](../clientService/readme.en.md) for local serial selection.
 
