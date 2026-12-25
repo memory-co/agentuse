@@ -69,6 +69,9 @@ database:
   driver: sqlite
   dsn: /data/agentuse.db
 security:
+  preview:
+    sandbox: false
+    no_referrer: false
   ws_encryption: true
   prepare_timeout: 30m
   run_timeout: 24h
@@ -81,6 +84,17 @@ Server 的通道 CA、通道身份、执行签名密钥和网页 JWT 签名密�
 修改后重启 Server 生效。公开地址按 `--public-url`、`AGENTUSE_PUBLIC_URL`、配置中的 `public_url`、本机监听地址的顺序选取。参数和环境变量对公开地址的覆盖仅在本次启动生效。YAML 格式错误或出现未知字段时，Server 会报告文件路径和错误。
 
 `addr`、`database.driver` 和 `database.dsn` 也可写在 `settings.yaml`。配置服务按命令行参数 → 对应环境变量 → 本地文件 → 默认值读取启动配置。 [配置服务](../platform/settingService/readme.md)
+
+### 路径预览安全设置
+
+`security.preview` 下的两项独立生效，默认均为 `false`。默认路径预览可使用访问者身份调用主站 API，仅适用于可信应用。要保留升级前的行为，请将两项均设为 `true`。修改后重启 Server。独立域名模式不受影响。
+
+| 配置项 | 命令行 | 环境变量 | 开启后的行为 |
+|---|---|---|---|
+| `sandbox` | `--security-preview-sandbox` | `AGENTUSE_SECURITY_PREVIEW_SANDBOX` | 添加 CSP 沙箱，隔离主站存储，限制同源 Fetch 和 WebSocket |
+| `no_referrer` | `--security-preview-no-referrer` | `AGENTUSE_SECURITY_PREVIEW_NO_REFERRER` | 将 Referrer-Policy 从 `same-origin` 改为 `no-referrer`，部分 POST 可能因来源校验失败 |
+
+### 其他启动参数
 
 | 参数 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|

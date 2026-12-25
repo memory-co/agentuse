@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -72,4 +73,40 @@ func TestManagedPreviewDeadlineCancelsStreamsWithoutSweep(t *testing.T) {
 			t.Fatal("expiry failed to cancel only the expired preview")
 		}
 	})
+}
+
+func TestPathSandboxPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		sandbox, noReferrer bool
+		referrer            string
+	}{
+		{"default", false, false, "same-origin"},
+		{"sandbox", true, false, "same-origin"},
+		{"no referrer", false, true, "no-referrer"},
+		{"both", true, true, "no-referrer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := New(t.Context(), Config{PathSandbox: tc.sandbox, PathNoReferrer: tc.noReferrer, WindowMiB: 4, MaxStreams: 16}, &service.Service{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest(http.MethodPost, "https://app.example.org/", nil)
+			h := make(http.Header)
+			h.Set("Referrer-Policy", "no-referrer")
+			h.Add("Content-Security-Policy", "default-src 'self'")
+			h.Add("Content-Security-Policy", "frame-ancestors 'none'")
+			s.scopeResponse(h, r, "test")
+			policies := h.Values("Content-Security-Policy")
+			if !slices.Contains(policies, "default-src 'self'") || !slices.Contains(policies, "frame-ancestors 'none'") || slices.Contains(policies, "sandbox allow-scripts allow-forms") != tc.sandbox || h.Get("Referrer-Policy") != tc.referrer {
+				t.Fatalf("unexpected preview headers: %v", h)
+			}
+			for _, origin := range []string{"null", "https://other.example.org", "https://app.example.org"} {
+				r.Header.Set("Origin", origin)
+				if s.allowedOrigin(r) != (origin == "https://app.example.org") {
+					t.Fatalf("unexpected origin policy for %q", origin)
+				}
+			}
+		})
+	}
 }

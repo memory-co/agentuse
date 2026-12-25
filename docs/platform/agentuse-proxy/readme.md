@@ -55,8 +55,23 @@ AI 先用 `context node report` [登记进程或容器](../nodeService/readme.md
 - Server 按 `(namespace, device_id, managed, name)` 定位转发。设备所有者可打开和关闭预览。可按预览为指定成员或整个空间单独授权，并在数据请求时校验当前成员身份。设备和智能体已有的共享设置继续管理各自的权限。
 - **主站路径模式（默认）**　留空 `proxy.preview_domain`，每个端口使用 `/proxy/<预览 ID>/`。反向代理应保留 Host 和路径，生产环境建议使用 HTTPS。Server 转发时去掉前缀，通过 `X-Forwarded-Prefix` 告知应用，并改写站内跳转和应用 Cookie。应用应使用相对资源路径或按前缀部署，代理不会改写 HTML 和 JavaScript 正文。
 - **独立域名模式**　配置 `proxy.preview_domain`、`--proxy-preview-domain` 或 `AGENTUSE_PROXY_PREVIEW_DOMAIN` 并重启 Server，每个端口获得独立地址，例如 `https://<预览 ID>.preview.example.net/`。主站需启用 HTTPS，预览域与主站使用不同的可注册域名，并配置通配 DNS 和 TLS。无效配置会导致启动失败。
-- 主站路径模式对预览页面启用浏览器沙箱，限制页面脚本访问 AgentUse 数据。应用依赖根路径资源、浏览器存储、同源 API 请求或浏览器 WebSocket 时，建议配置独立域名。两种模式均校验修改类请求和 WebSocket 升级的浏览器 Origin。
 - 打开预览时，主站签发绑定当前用户与单个预览的短期一次性票据，通过 POST 交给预览入口。兑换后设置仅限当前主机和预览路径的短期会话 Cookie，再重定向到预览首页。Server 在代理请求时校验预览和成员权限，并在转发前移除平台认证头和预览会话 Cookie。预览会话到期、预览关闭或权限撤销时结束对应的长连接。 [用户服务](../userService/readme.md) · [工作空间服务](../workspaceService/readme.md)
+
+### 路径预览安全设置
+
+**升级注意：路径预览的 CSP 沙箱默认关闭。** 所有路径预览与主站同源。脚本可以读取主站浏览器存储，并以访问者身份调用 AgentUse API。仅在信任所有预览应用及其依赖时使用默认设置。
+
+```yaml
+security:
+  preview:
+    sandbox: false
+    no_referrer: false
+```
+
+- `sandbox` 启用 CSP 沙箱，限制同源 Fetch、存储和 WebSocket。
+- `no_referrer` 将 Referrer-Policy 从 `same-origin` 改为 `no-referrer`。部分 POST 可能因来源校验失败。
+
+在 Server 的 `settings.yaml` 中分别设置，重启生效。要保留升级前的行为，请将两项都设为 `true`。独立域名模式不受影响。预览授权和 Origin 校验始终生效。[启动参数和环境变量](../../server/cli.md)
 
 ## 3. 库与连接管理
 

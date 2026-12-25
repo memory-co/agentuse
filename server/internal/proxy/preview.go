@@ -292,6 +292,9 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string) {
 				response.Header.Add("Set-Cookie", cookie.String())
 			}
 			response.Header.Set("Cache-Control", "no-store")
+			// ReverseProxy appends upstream headers to the error defaults from serveEntry.
+			// Send exactly one policy on a successful proxy response.
+			w.Header().Del("Referrer-Policy")
 			response.Header.Set("Referrer-Policy", "no-referrer")
 			response.Header.Set("Cross-Origin-Resource-Policy", "same-origin")
 			response.Header.Add("Content-Security-Policy", "frame-ancestors 'none'")

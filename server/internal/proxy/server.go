@@ -41,13 +41,17 @@ var (
 )
 
 type Config struct {
-	Domain     string
-	PublicURL  string
-	WindowMiB  int
-	MaxStreams int
+	PathSandbox    bool
+	PathNoReferrer bool
+	Domain         string
+	PublicURL      string
+	WindowMiB      int
+	MaxStreams     int
 }
 
 type Server struct {
+	pathSandbox              bool
+	pathNoReferrer           bool
 	service                  *service.Service
 	domain, origin, basePath string
 	window                   *yamux.Config
@@ -156,8 +160,13 @@ func New(ctx context.Context, cfg Config, st *service.Service, logger *log.Logge
 	if logger == nil {
 		logger = log.Default()
 	}
+	if domain == "" && !cfg.PathSandbox {
+		logger.Print("WARNING: Path previews share the AgentUse origin and can access data and APIs as the signed-in user. Enable --security-preview-sandbox for untrusted apps.")
+	}
 	return &Server{
-		service: st, domain: domain, origin: origin, basePath: basePath, window: window, maxStreams: cfg.MaxStreams,
+		pathSandbox:    cfg.PathSandbox,
+		pathNoReferrer: cfg.PathNoReferrer,
+		service:        st, domain: domain, origin: origin, basePath: basePath, window: window, maxStreams: cfg.MaxStreams,
 		logger: logger, ctx: ctx, authSlots: make(chan struct{}, 32),
 		tunnels: make(map[deviceKey]*deviceTunnel), previews: make(map[string]*previewEntry), byForward: make(map[forwardKey]string),
 		tickets: make(map[[sha256.Size]byte]authorization), grants: make(map[[sha256.Size]byte]authorization),
