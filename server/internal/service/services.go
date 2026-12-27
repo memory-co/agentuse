@@ -18,6 +18,7 @@ import (
 	"github.com/memory-co/agentuse/server/internal/service/agent"
 	"github.com/memory-co/agentuse/server/internal/service/asset"
 	"github.com/memory-co/agentuse/server/internal/service/catalog"
+	"github.com/memory-co/agentuse/server/internal/service/channel"
 	"github.com/memory-co/agentuse/server/internal/service/client"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 	"github.com/memory-co/agentuse/server/internal/service/decision"
@@ -42,6 +43,7 @@ import (
 )
 
 type Service struct {
+	ChannelService      *channel.Service
 	RouterService       *router.Service
 	ProviderService     *provider.Service
 	NodeService         *node.Service
@@ -102,6 +104,7 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.AgentService = &agent.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.InboxService = &inbox.Service{DB: s.DB, Now: now}
 	s.ConversationService = &conversation.Service{InboxService: s.InboxService, Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
+	s.ChannelService = channel.New(db, s.ConversationService, now)
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
@@ -192,6 +195,9 @@ func (s *Service) ConfigureFiles(files *file.Service) error {
 }
 
 func (s *Service) Run(ctx context.Context) {
+	channelDone := make(chan struct{})
+	go func() { defer close(channelDone); s.ChannelService.Run(ctx) }()
+	defer func() { <-channelDone }()
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
@@ -285,6 +291,9 @@ func (s *Service) ConfigureSecurity(config SecurityConfig, material security.Mat
 		return fmt.Errorf("security access timeouts must be positive")
 	}
 	if err := s.UserService.ConfigureBrowserJWT(material.BrowserKey); err != nil {
+		return err
+	}
+	if err := s.ChannelService.ConfigureKey(material.ExecutionKey); err != nil {
 		return err
 	}
 	if err := s.ProviderService.ConfigureKey(material.ExecutionKey); err != nil {

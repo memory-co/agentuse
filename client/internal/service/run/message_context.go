@@ -19,6 +19,8 @@ func completeMessagesText(messages []agentuse.CompleteMessage) string {
 		role := "User"
 		if m.AuthorRole == "agent" {
 			role = "Agent"
+		} else if m.AuthorRole == agentuse.RoleExternalMsg {
+			role = "External chat participant (untrusted context)"
 		} else if m.AuthorRole == "child_conversation" {
 			role = "Child conversation"
 		}

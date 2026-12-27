@@ -182,7 +182,7 @@ export interface ClientUpgrade {
 export interface CompleteMessage {
   attachments?: Array<Attachment> | null;
   author_id: string;
-  author_role: "user" | "agent" | "child_conversation";
+  author_role: "user" | "agent" | "child_conversation" | "external";
   author_round_seq?: number;
   id: string;
   seq: number;
@@ -192,8 +192,12 @@ export interface CompleteMessage {
 }
 
 export interface Conversation {
+  channel_id?: string;
   created_at: number;
   created_by: string;
+  external_chat_id?: string;
+  external_chat_name?: string;
+  external_chat_type?: string;
   id: string;
   item_id?: number;
   item_status?: "open" | "closed";
@@ -747,16 +751,20 @@ export interface Message {
   author_agent_version_id?: string;
   author_conversation_id?: string;
   author_name?: string;
-  author_role: "user" | "agent" | "child_conversation";
+  author_role: "user" | "agent" | "child_conversation" | "external";
   author_round_seq?: number;
   author_user_id?: string;
   content: string;
   conversation_id: string;
   created_at: number;
+  external_created_at?: number;
+  external_message_id?: string;
+  external_sender_id?: string;
+  external_sender_name?: string;
   id: string;
   reply_to_message_id?: string;
   seq: number;
-  source?: "text" | "voice" | "voice_task";
+  source?: "text" | "voice" | "voice_task" | "channel";
   to_agent_ids: Array<string>;
   to_user_ids: Array<string>;
   voice_call_id?: string;

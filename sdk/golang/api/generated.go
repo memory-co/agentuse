@@ -198,8 +198,12 @@ type CompleteMessage struct {
 }
 
 type Conversation struct {
+	ChannelID            *string `json:"channel_id,omitzero"`
 	CreatedAt            int64   `json:"created_at"`
 	CreatedBy            string  `json:"created_by"`
+	ExternalChatID       *string `json:"external_chat_id,omitzero"`
+	ExternalChatName     *string `json:"external_chat_name,omitzero"`
+	ExternalChatType     *string `json:"external_chat_type,omitzero"`
 	ID                   string  `json:"id"`
 	ItemID               *int64  `json:"item_id,omitzero"`
 	ItemStatus           *string `json:"item_status,omitzero"`
@@ -759,6 +763,10 @@ type Message struct {
 	Content              string                  `json:"content"`
 	ConversationID       string                  `json:"conversation_id"`
 	CreatedAt            int64                   `json:"created_at"`
+	ExternalCreatedAt    *int64                  `json:"external_created_at,omitzero"`
+	ExternalMessageID    *string                 `json:"external_message_id,omitzero"`
+	ExternalSenderID     *string                 `json:"external_sender_id,omitzero"`
+	ExternalSenderName   *string                 `json:"external_sender_name,omitzero"`
 	ID                   string                  `json:"id"`
 	ReplyToMessageID     *string                 `json:"reply_to_message_id,omitzero"`
 	Seq                  int64                   `json:"seq"`

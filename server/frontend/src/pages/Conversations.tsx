@@ -245,7 +245,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
   ) : 'max-w-none';
   const toolbar = <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1", (x.item_id || itemDetail) && "border-b",
     x.item_id ? "min-h-12 shrink-0 px-4 py-1 sm:px-6 xl:px-8" : "pb-1")}>
-    {!x.item_id && <p className="text-muted-foreground">{meta}</p>}
+    {!x.item_id && <p className="text-muted-foreground">{meta}{x.channel_id && <span className="ml-2 [overflow-wrap:anywhere]">· {t('channels.group')} · {x.external_chat_name || x.external_chat_id}</span>}</p>}
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
       {itemDetail && <Button variant="ghost" size="sm" className="gap-1.5 px-2" aria-label={t('attachment.files')} aria-haspopup="dialog" onClick={() => openFiles()}>
         <FolderOpen /><span className={x.item_id ? 'hidden sm:inline' : undefined}>{t('attachment.files')}</span>
@@ -318,6 +318,7 @@ export function ConversationView({ id, header, selectedRound, selectedMessage, i
           const resultRuns = runs.filter(run => message.author_role === 'agent' && run.result_message_id === message.id);
           const authorId = message.author_agent_id || message.author_user_id || '';
           const authorName =
+            (message.author_role === 'external' && (message.external_sender_name || message.external_sender_id)) ||
             (message.author_role === 'agent' && (message.author_name || agentNames.get(authorId))) ||
             (message.author_role === 'user' && (memberNames.get(authorId) || message.author_name)) ||
             authorId || t(message.author_role === 'agent' ? 'nav.rail.agents' : 'common.user');
@@ -489,11 +490,12 @@ function MessageView({ m, authorName, avatar, runDetails, isRunResult, onOpenFil
    </div>
   </details>;
  }
- if (m.author_role === 'user') {
+ if (m.author_role === 'user' || m.author_role === 'external') {
   return <div className={cn("grid min-w-0 max-w-[90%] grid-cols-1 gap-1", ownMessage ? "ml-auto justify-items-end" : "mr-auto justify-items-start",
-    spacious ? "sm:max-w-[78%]" : "sm:max-w-[85%]")} title={fmtTime(m.created_at)} data-message-id={m.id} data-voice-role={m.source === 'voice' ? m.author_role : undefined}>
+    spacious ? "sm:max-w-[78%]" : "sm:max-w-[85%]")} title={fmtTime(m.external_created_at || m.created_at)} data-message-id={m.id} data-voice-role={m.source === 'voice' ? m.author_role : undefined}>
     <span className="inline-flex max-w-full items-center gap-1.5 px-1">
       <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" data-message-author>{authorName}</span>
+      {m.author_role === 'external' && <span className="shrink-0 text-muted-foreground" title={m.external_sender_id}>· {t('channels.external')}</span>}
       {mic}
     </span>
     <div className={cn("grid w-fit min-w-0 max-w-full grid-cols-1 gap-1.5 bg-muted px-4 leading-6",

@@ -1,7 +1,11 @@
 package models
 
 type Conversation struct {
-	Namespace            string  `gorm:"size:128;not null;default:default;index"`
+	ChannelID            *string `gorm:"size:128;uniqueIndex:v2_conversations_chat,priority:2"`
+	ExternalChatID       *string `gorm:"size:256;uniqueIndex:v2_conversations_chat,priority:3"`
+	ExternalChatName     *Text
+	ExternalChatType     *string `gorm:"size:16"`
+	Namespace            string  `gorm:"size:128;not null;default:default;index;uniqueIndex:v2_conversations_chat,priority:1"`
 	ID                   string  `gorm:"size:128;primaryKey;index:v2_conversations_parent,priority:3"`
 	UserID               string  `gorm:"size:128;not null;index:v2_conversations_user,priority:1"`
 	CreatedBy            string  `gorm:"size:128;not null;index:v2_conversations_created_by,priority:1"`

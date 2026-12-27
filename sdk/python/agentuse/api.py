@@ -212,13 +212,17 @@ class _CompleteMessageOptional(TypedDict, total=False):
 
 class CompleteMessage(_CompleteMessageOptional):
     author_id: str
-    author_role: Literal["user", "agent", "child_conversation"]
+    author_role: Literal["user", "agent", "child_conversation", "external"]
     id: str
     seq: int
     text: str
 
 
 class _ConversationOptional(TypedDict, total=False):
+    channel_id: str
+    external_chat_id: str
+    external_chat_name: str
+    external_chat_type: str
     item_id: int
     item_status: Literal["open", "closed"]
     parent_agent_id: str
@@ -843,15 +847,19 @@ class _MessageOptional(TypedDict, total=False):
     author_name: str
     author_round_seq: int
     author_user_id: str
+    external_created_at: int
+    external_message_id: str
+    external_sender_id: str
+    external_sender_name: str
     reply_to_message_id: str
-    source: Literal["text", "voice", "voice_task"]
+    source: Literal["text", "voice", "voice_task", "channel"]
     voice_call_id: str
     voice_item_id: str
     workspace_id: str
 
 class Message(_MessageOptional):
     attachments: List[Attachment]
-    author_role: Literal["user", "agent", "child_conversation"]
+    author_role: Literal["user", "agent", "child_conversation", "external"]
     content: str
     conversation_id: str
     created_at: int

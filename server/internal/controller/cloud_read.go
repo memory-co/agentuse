@@ -85,6 +85,15 @@ func (s *Server) resourceRows(r *http.Request, d kube.Resource, name string) ([]
 			add(a.Name, 0, spec, kube.Map{"available": ok, "missing": a.Missing}, a.DisplayName, a.Version, ok)
 		}
 		return rows, nil
+	case "channels":
+		list, err := s.service.ChannelService.List(ctx, u, name)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range list {
+			rows = append(rows, channelResource(v))
+		}
+		return rows, nil
 	case "providers":
 		if name != "" {
 			v, e := s.service.ProviderService.Get(ctx, name)

@@ -41,6 +41,7 @@ type messageRow struct {
 func messageQuery(ctx context.Context, db *gorm.DB, conversation string) *gorm.DB {
 	return db.WithContext(ctx).Model(&models.Message{}).Where("conversation_id=?", conversation).
 		Select(`v2_messages.*,CASE WHEN author_role='agent' THEN (SELECT name FROM v2_agent_versions WHERE id=v2_messages.author_agent_version_id)
+ WHEN author_role='external' THEN v2_messages.external_sender_name
  WHEN author_role='child_conversation' THEN (SELECT title FROM v2_conversations WHERE id=v2_messages.author_conversation_id)
  ELSE (SELECT name FROM v2_users WHERE id=v2_messages.author_user_id) END AS author_name`)
 }
@@ -61,7 +62,10 @@ func valueOrZero[T any](p *T) T {
 }
 
 func (row messageRow) view() (sdk.Message, error) {
-	m := sdk.Message{Source: row.Source, VoiceCallID: valueOrZero(row.VoiceCallID), VoiceItemID: valueOrZero(row.VoiceItemID), WorkspaceID: row.Namespace, ID: row.ID, ConversationID: row.ConversationID, Seq: row.Seq, AuthorRole: row.AuthorRole,
+	m := sdk.Message{
+		ExternalMessageID: valueOrZero(row.ExternalMessageID), ExternalCreatedAt: valueOrZero(row.ExternalCreatedAt),
+		ExternalSenderID: valueOrZero(row.ExternalSenderID), ExternalSenderName: string(valueOrZero(row.ExternalSenderName)),
+		Source: row.Source, VoiceCallID: valueOrZero(row.VoiceCallID), VoiceItemID: valueOrZero(row.VoiceItemID), WorkspaceID: row.Namespace, ID: row.ID, ConversationID: row.ConversationID, Seq: row.Seq, AuthorRole: row.AuthorRole,
 		AuthorName: row.AuthorName, AuthorAgentID: valueOrZero(row.AuthorAgentID), AuthorUserID: valueOrZero(row.AuthorUserID),
 		AuthorAgentVersionID: valueOrZero(row.AuthorAgentVersionID), AuthorConversationID: valueOrZero(row.AuthorConversationID),
 		AuthorRoundSeq: valueOrZero(row.AuthorRoundSeq), ReplyToMessageID: valueOrZero(row.ReplyToMessageID),

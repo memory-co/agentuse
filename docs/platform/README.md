@@ -15,6 +15,7 @@ The service documents use logical names. Database v2 prefixes each physical tabl
 | `routerService` | [路由与分类](routerService/readme.md) | [Routes and categories](routerService/readme.en.md) |
 | `viewService` | [视图服务](viewService/readme.md) | [View service](viewService/readme.en.md) |
 | `conversationService` | [会话服务](conversationService/readme.md) | [Conversation service](conversationService/readme.en.md) |
+| `channelService` | [聊天渠道服务](channelService/readme.md) | [Chat channel service](channelService/readme.en.md) |
 | `decisionService` | [决策服务](decisionService/readme.md) | [Decision service](decisionService/readme.en.md) |
 | `inboxService` | [收件箱服务](inboxService/readme.md) | [Inbox service](inboxService/readme.en.md) |
 | `itemService` | [条目服务](itemService/readme.md) | [Item service](itemService/readme.en.md) |

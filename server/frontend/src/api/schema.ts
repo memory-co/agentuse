@@ -4894,7 +4894,7 @@ export interface components {
             attachments?: components["schemas"]["Attachment"][] | null;
             author_id: string;
             /** @enum {string} */
-            author_role: "user" | "agent" | "child_conversation";
+            author_role: "user" | "agent" | "child_conversation" | "external";
             /** Format: int64 */
             author_round_seq?: number;
             id: string;
@@ -4905,9 +4905,13 @@ export interface components {
             to_user_ids?: string[] | null;
         };
         Conversation: {
+            channel_id?: string;
             /** Format: int64 */
             created_at: number;
             created_by: string;
+            external_chat_id?: string;
+            external_chat_name?: string;
+            external_chat_type?: string;
             id: string;
             /** Format: int64 */
             item_id?: number;
@@ -5542,7 +5546,7 @@ export interface components {
             author_conversation_id?: string;
             author_name?: string;
             /** @enum {string} */
-            author_role: "user" | "agent" | "child_conversation";
+            author_role: "user" | "agent" | "child_conversation" | "external";
             /** Format: int64 */
             author_round_seq?: number;
             author_user_id?: string;
@@ -5550,12 +5554,17 @@ export interface components {
             conversation_id: string;
             /** Format: int64 */
             created_at: number;
+            /** Format: int64 */
+            external_created_at?: number;
+            external_message_id?: string;
+            external_sender_id?: string;
+            external_sender_name?: string;
             id: string;
             reply_to_message_id?: string;
             /** Format: int64 */
             seq: number;
             /** @enum {string} */
-            source?: "text" | "voice" | "voice_task";
+            source?: "text" | "voice" | "voice_task" | "channel";
             to_agent_ids: string[];
             to_user_ids: string[];
             voice_call_id?: string;

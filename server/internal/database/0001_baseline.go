@@ -62,7 +62,7 @@ func DataModels() []any {
 		&models.Harness{}, &models.HarnessVersion{},
 		&models.Agent{}, &models.AgentVersion{}, &models.AgentAsset{},
 
-		&models.Conversation{}, &models.ConversationVoiceCall{}, &models.ConversationMember{}, &models.ConversationAgentBinding{},
+		&models.Channel{}, &models.Conversation{}, &models.ConversationVoiceCall{}, &models.ConversationMember{}, &models.ConversationAgentBinding{},
 		&models.ConversationRound{}, &models.ConversationRunDelegation{}, &models.Message{},
 		&models.Inbox{}, &models.InboxNotification{},
 		&models.Run{}, &models.RunInput{}, &models.RunEvent{}, &models.Decision{}, &models.RunControl{},

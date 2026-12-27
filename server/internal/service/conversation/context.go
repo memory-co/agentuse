@@ -50,6 +50,8 @@ func (s *Service) CompleteMessages(ctx context.Context, device, conversation, me
 		authorRole, authorID := m.AuthorRole, m.AuthorUserID
 		if m.AuthorRole == agentuse.RoleAgentMsg {
 			authorID = m.AuthorAgentID
+		} else if m.AuthorRole == agentuse.RoleExternalMsg {
+			authorID = m.ExternalSenderID
 		} else if m.AuthorRole == agentuse.RoleChildConversationMsg {
 			authorID = m.AuthorConversationID
 		}

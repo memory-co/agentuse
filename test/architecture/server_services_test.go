@@ -43,7 +43,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 		}
 	}
 	owners := map[string]string{
-		"providers": "provider", "nodes": "node", "node_closure": "node",
+		"channels": "channel", "providers": "provider", "nodes": "node", "node_closure": "node",
 		"operations":           "operation",
 		"resource_permissions": "permission",
 		"pages":                "page", "page_assets": "page", "page_publications": "page", "metric_series": "metric", "metric_samples": "metric",
@@ -63,7 +63,7 @@ func TestServerServicesWriteTheirOwnTables(t *testing.T) {
 	}
 	writes := regexp.MustCompile(`(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+([a-z_]+)`)
 	models := map[string]string{
-		"Provider": "providers", "Node": "nodes", "NodeClosure": "node_closure",
+		"Channel": "channels", "Provider": "providers", "Node": "nodes", "NodeClosure": "node_closure",
 		"Operation":          "operations",
 		"ResourcePermission": "resource_permissions",
 		"Page":               "pages", "PageAsset": "page_assets", "PagePublication": "page_publications", "MetricSeries": "metric_series", "MetricSample": "metric_samples",
@@ -206,6 +206,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
 		"nodequery": {},
+		"channel":   {"conversation": true, "permission": true},
 		"provider":  {"operation": true, "permission": true},
 		"node":      {"nodequery": true, "router": true, "permission": true, "operation": true, "provider": true},
 		"ingress":   {"nodequery": true, "operation": true, "permission": true}, "operation": {}, "router": {},

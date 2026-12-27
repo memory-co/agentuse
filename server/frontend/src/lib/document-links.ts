@@ -7,6 +7,7 @@ const routes = new Map([
   ['platform/routerService/readme.md', '/settings/design/router'],
   ['platform/viewService/readme.md', '/settings/design/view'],
   ['platform/conversationService/readme.md', '/settings/design/conversation'],
+  ['platform/channelService/readme.md', '/settings/design/channel'],
   ['platform/decisionService/readme.md', '/settings/design/decision'],
   ['platform/inboxService/readme.md', '/settings/design/inbox'],
   ['platform/itemService/readme.md', '/settings/design/item'],

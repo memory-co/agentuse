@@ -12,6 +12,10 @@
 
 Server 保存会话、消息、轮次和已上报的执行记录，并按消息中固定的 Agent 版本、设备和 Harness 派发。Client 在设备上选择对应的原生 session、提交输入，并通过 WebSocket 上报 `accepted`、执行事件和 `result`。`session_id` 标识 Client 的原生执行会话，与共享的 `conversation_id` 是不同的标识。
 
+#### 外部群聊
+
+[聊天渠道服务](../channelService/readme.md)按群匹配新消息。每个渠道下的每个外部群对应一个顶层会话。外部发言以 `source=channel`、`author_role=external` 存入同一条时间线，参与收件箱未读统计，不创建轮次或智能体任务。
+
 #### 语音通话与任务同步
 
 浏览器通过现有通知 WebSocket 连接 Server，Server 复用设备 WebSocket 转发音频。只有设备上的 Codex 适配器通过 WebRTC 访问模型。浏览器在重连、相关设备状态变化或会话重新空闲时检查可用性。音频不入库。队列拥塞时可丢弃音频帧，始终为挂断或错误保留位置。

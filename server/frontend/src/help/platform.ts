@@ -1,4 +1,4 @@
-import { Route, History, Network, Server, MonitorSmartphone, FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, Settings2, Terminal, UserRound } from 'lucide-react';
+import { Radio, Route, History, Network, Server, MonitorSmartphone, FileArchive, CircleHelp, ShieldCheck, ChartLine, Cloud, Activity, Box, Building2, Files, Inbox, LayoutGrid, ListChecks, MessagesSquare, Settings2, Terminal, UserRound } from 'lucide-react';
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
@@ -10,6 +10,8 @@ import routerZh from '../../../../docs/platform/routerService/readme.md?raw';
 import routerEn from '../../../../docs/platform/routerService/readme.en.md?raw';
 import viewZh from '../../../../docs/platform/viewService/readme.md?raw';
 import viewEn from '../../../../docs/platform/viewService/readme.en.md?raw';
+import channelZh from '../../../../docs/platform/channelService/readme.md?raw';
+import channelEn from '../../../../docs/platform/channelService/readme.en.md?raw';
 import decisionZh from '../../../../docs/platform/decisionService/readme.md?raw';
 import decisionEn from '../../../../docs/platform/decisionService/readme.en.md?raw';
 import inboxZh from '../../../../docs/platform/inboxService/readme.md?raw';
@@ -81,6 +83,7 @@ export const platformDocs = {
     { id: 'view', icon: LayoutGrid, title: '视图服务', body: viewZh, source: 'platform/viewService/readme.md' },
     { id: 'conversation', icon: MessagesSquare, title: '会话服务', body: conversationZh, source: 'platform/conversationService/readme.md',
       images: new Map([['./topology.svg', topologyZh], ['./nesting.svg', nestingZh]]) },
+    { id: 'channel', icon: Radio, title: '聊天渠道服务', body: channelZh, source: 'platform/channelService/readme.md' },
     { id: 'decision', icon: CircleHelp, title: '决策服务', body: decisionZh, source: 'platform/decisionService/readme.md' },
     { id: 'inbox', icon: Inbox, title: '收件箱服务', body: inboxZh, source: 'platform/inboxService/readme.md' },
     { id: 'item', icon: ListChecks, title: '条目服务', body: itemZh, source: 'platform/itemService/readme.md' },
@@ -118,6 +121,7 @@ export const platformDocs = {
     { id: 'view', icon: LayoutGrid, title: 'View service', body: viewEn, source: 'platform/viewService/readme.en.md' },
     { id: 'conversation', icon: MessagesSquare, title: 'Conversation service', body: conversationEn, source: 'platform/conversationService/readme.en.md',
       images: new Map([['./topology.en.svg', topologyEn], ['./nesting.en.svg', nestingEn]]) },
+    { id: 'channel', icon: Radio, title: 'Chat channel service', body: channelEn, source: 'platform/channelService/readme.en.md' },
     { id: 'decision', icon: CircleHelp, title: 'Decision service', body: decisionEn, source: 'platform/decisionService/readme.en.md' },
     { id: 'inbox', icon: Inbox, title: 'Inbox service', body: inboxEn, source: 'platform/inboxService/readme.en.md' },
     { id: 'item', icon: ListChecks, title: 'Item service', body: itemEn, source: 'platform/itemService/readme.en.md' },

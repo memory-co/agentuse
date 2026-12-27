@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Channels } from './Channels';
 import { Providers } from './Providers';
-import { Cloud, FileArchive, RotateCcw, Plus, Trash2, Pencil, Pin, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
+import { Cloud, Radio, FileArchive, RotateCcw, Plus, Trash2, Pencil, Pin, ArrowLeft, ArrowUpCircle, BookOpen, ListOrdered, Route as RouteIcon, Settings2, Terminal, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ItemIconPicker } from '@/components/ItemIconPicker';
@@ -22,7 +23,7 @@ import { t as defaultLabel, locales, setLocale, useLocale, useT } from '@/lib/i1
 import { destinations } from '@/lib/navigation';
 import { navigationItemIcon } from '@/lib/item-icons';
 
-export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'providers' | 'harnesses' | 'server' | 'exports' | 'design';
+export type SettingsSection = 'profile' | 'navigation' | 'general' | 'members' | 'routes' | 'providers' | 'channels' | 'harnesses' | 'server' | 'exports' | 'design';
 
 type SettingsGroup = { title: string; pages: { id: SettingsSection; label: string; icon: LucideIcon }[] };
 
@@ -39,7 +40,10 @@ function useSettingsNavigation(section: string | undefined, workspaceAdmin: bool
       { id: 'routes', label: t('workspace.menuAliases'), icon: RouteIcon },
       ...(workspaceAdmin ? [{ id: 'providers' as const, label: t('providers.title'), icon: Cloud }] : []),
     ] },
-    { title: t('v4.connection'), pages: [{ id: 'harnesses', label: t('nav.harnesses'), icon: Terminal }] },
+    { title: t('v4.connection'), pages: [
+      { id: 'harnesses', label: t('nav.harnesses'), icon: Terminal },
+      ...(workspaceAdmin ? [{ id: 'channels' as const, label: t('channels.title'), icon: Radio }] : []),
+    ] },
     { title: t('v4.platform'), pages: [
       ...(instanceAdmin ? [
         { id: 'server' as const, label: t('nav.upgrades'), icon: ArrowUpCircle },
@@ -113,6 +117,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   if (active.id === 'design') return <PlatformDesignDocs topicID={designTopic} />;
   const isMembers = active.id === 'members';
   const content = active.id === 'harnesses' ? <Harnesses canManage={workspace.role === 'admin'} />
+    : active.id === 'channels' ? <Channels key={workspace.workspace_id} />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />

@@ -134,6 +134,10 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 	d, known := kube.Lookup(plural)
 	if ns != "" {
 		r = r.WithContext(workspace.WithID(r.Context(), ns))
+		if plural == "channels" && (r.Method != "GET" || action != "") {
+			s.auth(func(w http.ResponseWriter, r *http.Request) { s.channels(w, r, name, action) })(w, r)
+			return
+		}
 		if plural == "providers" && (r.Method != "GET" || action != "") {
 			s.auth(func(w http.ResponseWriter, r *http.Request) { s.providers(w, r, name, action) })(w, r)
 			return
@@ -160,7 +164,7 @@ func (s *Server) cloudEndpoint(w http.ResponseWriter, r *http.Request) {
 		s.auth(func(w http.ResponseWriter, r *http.Request) { s.nodeAction(w, r, name, action) })(w, r)
 		return
 	}
-	if plural == "nodes" || plural == "providers" || plural == "provideradapters" {
+	if plural == "nodes" || plural == "channels" || plural == "providers" || plural == "provideradapters" {
 		typed = false
 	}
 	if ns != "" && (plural == "runs" && action != "" || plural == "devices" && (action == "status" || action == "harnesses")) {

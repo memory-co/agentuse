@@ -12,6 +12,10 @@ When several people or Agents contribute, or when you bind a conversation starte
 
 The server keeps conversations, messages, rounds, and reported execution records. It dispatches each Agent target using the pinned version, device, and harness. The Client selects a native session, submits the input, and reports `accepted`, execution events, and `result` over WebSocket. The Client's `session_id` and the shared `conversation_id` identify different objects.
 
+#### External groups
+
+The [chat channel service](../channelService/readme.en.md) matches incoming messages by group. Each group in a channel has one top-level conversation. Messages with `source=channel` and `author_role=external` appear on the timeline and count toward inbox notifications without creating rounds or agent runs.
+
 #### Voice calls and task delivery
 
 The browser uses the notification WebSocket. The server relays audio over the existing device WebSocket. Only the adapter on the device connects to the model via WebRTC. The browser checks availability on reconnect, relevant device changes and transitions to idle. Audio stays out of storage. A congested queue can drop audio frames but reserves room for a terminal event.

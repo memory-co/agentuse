@@ -203,6 +203,10 @@ const (
 )
 
 type Conversation struct {
+	ChannelID            string `json:"channel_id,omitempty"`
+	ExternalChatID       string `json:"external_chat_id,omitempty"`
+	ExternalChatName     string `json:"external_chat_name,omitempty"`
+	ExternalChatType     string `json:"external_chat_type,omitempty"`
 	WorkspaceID          string `json:"workspace_id,omitempty"`
 	Mode                 string `json:"mode" enum:"single,collaborative"`
 	ID                   string `json:"id"`
@@ -219,7 +223,11 @@ type Conversation struct {
 }
 
 type Message struct {
-	Source               string                  `json:"source,omitempty" enum:"text,voice,voice_task"`
+	ExternalMessageID    string                  `json:"external_message_id,omitempty"`
+	ExternalSenderID     string                  `json:"external_sender_id,omitempty"`
+	ExternalSenderName   string                  `json:"external_sender_name,omitempty"`
+	ExternalCreatedAt    int64                   `json:"external_created_at,omitempty"`
+	Source               string                  `json:"source,omitempty" enum:"text,voice,voice_task,channel"`
 	VoiceCallID          string                  `json:"voice_call_id,omitempty"`
 	VoiceItemID          string                  `json:"voice_item_id,omitempty"`
 	WorkspaceID          string                  `json:"workspace_id,omitempty"`
@@ -228,7 +236,7 @@ type Message struct {
 	AuthorRoundSeq       int64                   `json:"author_round_seq,omitempty"`
 	AuthorAgentID        string                  `json:"author_agent_id,omitempty"`
 	AuthorName           string                  `json:"author_name,omitempty"`
-	AuthorRole           string                  `json:"author_role" enum:"user,agent,child_conversation"`
+	AuthorRole           string                  `json:"author_role" enum:"user,agent,child_conversation,external"`
 	Attachments          []Attachment            `json:"attachments" nullable:"false"`
 	AuthorUserID         string                  `json:"author_user_id,omitempty"`
 	ReplyToMessageID     string                  `json:"reply_to_message_id,omitempty"`
@@ -381,6 +389,7 @@ const (
 	RoleUser                 = "user"
 	RoleUserMsg              = "user"
 	RoleAgentMsg             = "agent"
+	RoleExternalMsg          = "external"
 	RoleChildConversationMsg = "child_conversation"
 	DevicePending            = "pending"
 	DeviceOnline             = "online"

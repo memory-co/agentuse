@@ -35,6 +35,7 @@ var Resources = []Resource{
 	{"namespaces", "Namespace", "ns", "get list create update patch", []string{"DisplayName", "Role"}},
 	{"agents", "Agent", "ag", "get list create update patch delete", []string{"DisplayName", "Access", "Version"}},
 	{"provideradapters", "ProviderAdapter", "aupa", "get list", []string{"DisplayName", "Version", "Available"}},
+	{"channels", "Channel", "auch", "get list create update delete", []string{"Platform", "Enabled", "State"}},
 	{"providers", "Provider", "aup", "get list create update delete", []string{"Type", "Account", "State"}},
 	{"nodes", "Node", "aun", "get list create update patch delete", []string{"Type", "Provider", "Phase"}},
 	{"devices", "Device", "dev", "get list create update patch delete", []string{"DisplayName", "Hostname", "Status", "Access", "SN"}},
