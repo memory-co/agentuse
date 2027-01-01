@@ -66,6 +66,8 @@ jobs:
       - name: Package and validate release chart
         run: |
           version="${RELEASE_TAG#v}"
+          # The source chart follows main. Published charts use their own appVersion.
+          sed -i 's/^  tag: "main"$/  tag: ""/' deploy/helm/agentuse/values.yaml
           helm lint deploy/helm/agentuse --strict
           helm package deploy/helm/agentuse --destination dist --version "$version" --app-version "$RELEASE_TAG"
           chart="dist/agentuse-$version.tgz"
