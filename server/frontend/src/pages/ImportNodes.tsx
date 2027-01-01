@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Cloud, MonitorSmartphone, Plus } from 'lucide-react';
-import { TypeChoice } from '@/components/TypeChoice';
+import { Plus, X } from 'lucide-react';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { ErrorState, Loading } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useLocale, useT } from '@/lib/i18n';
 import { navigate, nodeHref, workspaceHref } from '@/lib/workspace';
 import { useNodes } from '@/services/nodes';
@@ -19,27 +19,27 @@ export function ImportNodes({ category, admin, children, onSetup }: Props) {
   const zh = useLocale() === 'zh';
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'manual' | 'provider'>('manual');
-  const manual = zh ? '手工接入' : 'Connect manually';
-  const provider = t('providers.import');
+  const providerActive = admin && mode === 'provider';
   return <Dialog open={open} onOpenChange={value => {
     if (value) setMode('manual');
     setOpen(value);
   }}>
     <DialogTrigger render={<Button size="sm" />}><Plus />{t('nodes.add')}</DialogTrigger>
-    {open && <DialogContent className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>{t('nodes.add')}</DialogTitle></DialogHeader>
-      <fieldset className="min-w-0 text-sm">
-        <legend className="mb-2">{zh ? '接入方式' : 'Connection method'}</legend>
-        <div className="grid grid-cols-2 gap-1.5">
-          <TypeChoice icon={MonitorSmartphone} selected={mode === 'manual'} onClick={() => setMode('manual')}>{manual}</TypeChoice>
-          <TypeChoice icon={Cloud} selected={mode === 'provider'} disabled={!admin} onClick={() => setMode('provider')}>{provider}</TypeChoice>
+    {open && <DialogContent showCloseButton={false} className="max-h-[90dvh] grid-cols-1 overflow-y-auto sm:max-w-2xl">
+      <DialogHeader className="flex-row items-center justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <DialogTitle>{t('nodes.add')}</DialogTitle>
+          {admin && <SegmentedControl label={zh ? '接入方式' : 'Connection method'} value={mode} onChange={setMode} options={[
+            { value: 'manual', label: zh ? '手工接入' : 'Manual' },
+            { value: 'provider', label: t('providers.import') },
+          ]} />}
         </div>
-        {!admin && <p className="mt-2 text-xs text-muted-foreground">{zh ? '供应商接入需要管理员权限。' : 'Only administrators can use providers.'}</p>}
-      </fieldset>
+        <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label={t('common.close')} />}><X /></DialogClose>
+      </DialogHeader>
       {/* Preserve drafts and one-time installation commands when switching. */}
-      <div hidden={mode !== 'manual'} className="min-w-0">{children}</div>
-      {admin && <div hidden={mode !== 'provider'} className="min-w-0">
-        <ProviderAccess active={mode === 'provider'} category={category} onSetup={onSetup} close={() => setOpen(false)} />
+      <div hidden={providerActive} className="min-w-0">{children}</div>
+      {admin && <div hidden={!providerActive} className="min-w-0">
+        <ProviderAccess active={providerActive} category={category} onSetup={onSetup} close={() => setOpen(false)} />
       </div>}
     </DialogContent>}
   </Dialog>;

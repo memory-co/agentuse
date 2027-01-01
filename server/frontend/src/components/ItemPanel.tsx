@@ -18,7 +18,8 @@ import { ItemFollowers } from '@/components/ItemFollowers';
 import { Markdown } from '@/components/Markdown';
 import { ItemLabel, ItemLinks } from '@/pages/Items';
 import { itemStatuses, useCreateItemComment, useEditItemBody, useItemRelations, useChangeItemRelation, useItemUpdates, useItemUpdate, useItemVersion, useItemVersions, useItemFollowers, type Item, type ItemDetail, type ItemUpdate } from '@/services/items';
-import { cn, fmtTime } from '@/lib/utils';
+import { SegmentedControl } from '@/components/SegmentedControl';
+import { fmtTime } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 
 function UpdateItem({ item, itemId, conversation }: { item: ItemUpdate; itemId: number; conversation?: string }) {
@@ -45,14 +46,10 @@ export function ItemViewSwitch({ view, onChange }: {
   view: ItemConversationView; onChange: (view: ItemConversationView) => void;
 }) {
   const t = useT();
-  const labels = { item: t('item.detailsView'), conversation: t('item.conversationView') };
-  return <div role="group" aria-label={t('item.views')} className="inline-flex shrink-0 gap-0.5 rounded-lg bg-muted p-1">
-    {(['item', 'conversation'] as const).map(item => <button key={item} type="button" aria-pressed={item === view} onClick={() => onChange(item)} title={labels[item]}
-      className={cn('max-w-24 truncate rounded-md px-3 py-1.5 leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:max-w-40',
-        item === view ? 'bg-card text-foreground shadow-xs ring-1 ring-border' : 'text-muted-foreground hover:text-foreground')}>
-      {labels[item]}
-    </button>)}
-  </div>;
+  return <SegmentedControl label={t('item.views')} value={view} onChange={onChange} options={[
+    { value: 'item', label: t('item.detailsView') },
+    { value: 'conversation', label: t('item.conversationView') },
+  ]} />;
 }
 
 type ItemPropertiesProps = {

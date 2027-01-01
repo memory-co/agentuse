@@ -1177,7 +1177,7 @@ const en: Record<Key, string> = {
 
   'nodes.refresh': "Refresh",
   'providers.title': 'Providers',
-  'providers.import': 'Use a provider',
+  'providers.import': 'Provider',
   'nodes.add': "New node",
   'nodes.name': "Node name (lowercase letters, digits and hyphens)",
   'nodes.invalid': "Enter valid JSON.",
