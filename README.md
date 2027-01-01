@@ -1,6 +1,6 @@
 <h1 align="center">agentuse</h1>
 
-<p align="center"><b>让你网站的用户，用他们自己电脑上的 Claude Code / Codex 干活。</b></p>
+<p align="center"><b>开源智能体基础设施 · Open Source AI Agent Infrastructure</b></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
@@ -8,16 +8,16 @@
   <img alt="SDK" src="https://img.shields.io/badge/SDK-Python%20%7C%20Node.js%20%7C%20Go-6366f1">
 </p>
 
-agentuse 是一个可以自己部署的 agent 中间件。用户用**一行命令**把自己的电脑接进来，在上面建几个有名字的 agent(背后是 Claude Code、Codex 或自己写的程序),之后从网页、你的网站或 API 发出的消息，都会派到 agent 主人自己的电脑上执行，进度和回复实时传回来。
+AgentUse 是一套开源、可自托管的智能体基础设施。它以中间件的方式接入你的应用，让用户从原来的业务界面调用自己电脑或服务器上的 Claude Code、Codex 和自定义执行程序，跟踪进度并取回结果。
 
-它像 Redis 一样嵌进你的网站：网站后端调用它，网站用户不用知道 agentuse 的存在。
+[产品定位 · 从调用本地 CLI 到开源智能体基础设施](docs/platform/positioning.md)
 
 <p align="center"><img src="designs/images/architecture.svg" alt="agentuse 架构:网页 / 网站后端 / 脚本通过 HTTP 调用 agentuse-server,agentuse-server 通过 WebSocket 把活派给每个用户的 device,Client 在本地调用 claude、codex 或自定义 harness" width="860"></p>
 
 ## 特点
 
 - **设备一键接入**。复制注册命令到目标电脑运行，自动安装 Client、注册并启动后台服务，电脑在 NAT 后面也能用。
-- **活在自己电脑上跑**:代码、密钥、harness 的登录状态都不离开用户电脑;消息只派给 agent 主人自己的 device。
+- **在自己的环境里执行**。Client 可以复用本地 CLI 的登录状态，网站通过 Server 接收执行进度和结果。
 - **harness 可换**:内置 Claude Code、Codex,也能注册自己写的程序;agent 切换运行时(哪台电脑上的哪个 harness)不用改名字。
 - **共享会话**:一个 conversation 可 @ 多个 agent，按本地 session 补齐共享历史，支持执行中的补充输入；多线程会话可拆分子会话并汇总结果。
 - **部署简单**:一个 `agentuse-server` 二进制，内嵌网页，默认使用一个 SQLite 文件，也可选择 MySQL 或 PostgreSQL，构建无需 CGO。
