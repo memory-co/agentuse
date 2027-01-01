@@ -65,7 +65,7 @@ func (s *Service) managed(ctx context.Context, db *gorm.DB, u sdk.User, kind, id
 	}
 	switch kind {
 	case Node:
-		q = q.Model(&models.Node{}).Select("owner")
+		q = q.Model(&models.Node{}).Select("owner").Where("created_by<>?", "system")
 	case Agent:
 		q = q.Model(&models.Agent{}).Select("user_id").Where("deleted_at IS NULL")
 	case Device:

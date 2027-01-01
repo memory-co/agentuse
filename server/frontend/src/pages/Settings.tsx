@@ -117,7 +117,7 @@ export function Settings({ section, designTopic, me, instanceAdmin, workspace }:
   if (active.id === 'design') return <PlatformDesignDocs topicID={designTopic} />;
   const isMembers = active.id === 'members';
   const content = active.id === 'harnesses' ? <Harnesses canManage={workspace.role === 'admin'} />
-    : active.id === 'channels' ? <Channels key={workspace.workspace_id} />
+    : active.id === 'channels' ? <Channels key={workspace.workspace_id} selected={designTopic} />
     : active.id === 'members' ? <Users me={me} />
     : active.id === 'exports' ? <Exports />
     : active.id === 'server' ? <Upgrades />

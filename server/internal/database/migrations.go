@@ -58,6 +58,7 @@ func migrations() []*gormigrate.Migration {
 			return tx.Exec("DROP VIEW IF EXISTS v2_client_inventory").Error
 		}},
 		{ID: "0006_channels", Migrate: migrateChannels},
+		{ID: "0007_channel_nodes", Migrate: migrateChannelNodes},
 	}
 }
 

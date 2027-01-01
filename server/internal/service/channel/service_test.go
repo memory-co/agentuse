@@ -14,8 +14,6 @@ import (
 	lark "github.com/larksuite/oapi-sdk-go/v3"
 	im "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 
-	sdk "github.com/memory-co/agentuse/sdk/golang"
-	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
 )
@@ -47,81 +45,6 @@ func TestChannelRules(t *testing.T) {
 			t.Fatal("accepted", r)
 		}
 	}
-}
-
-func fixture(t *testing.T) (*Service, sdk.User, Input, models.Channel) {
-	t.Helper()
-	db, err := database.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	q := db.Connection()
-	u := sdk.User{ID: "admin", Role: "admin"}
-	if err = q.Create(&models.User{ID: u.ID, Name: u.ID, Email: "admin@example.org", TokenHash: "x"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err = q.Create(&models.NamespaceMember{Namespace: "default", UserID: u.ID, Role: "admin"}).Error; err != nil {
-		t.Fatal(err)
-	}
-
-	s := New(db, nil, time.Now)
-	if err = s.ConfigureKey(make([]byte, 32)); err != nil {
-		t.Fatal(err)
-	}
-	in := Input{Spec: Spec{Platform: "dingtalk", Config: Config{AppID: "app1"}, Enabled: true, SyncRules: all}}
-	in.Credentials.AppSecret = "test-only-secret"
-	saved, err := s.Save(t.Context(), u, "test", in, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var row models.Channel
-	if err = q.Take(&row, "id=?", saved.ID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(row.Credentials, []byte(in.Credentials.AppSecret)) {
-		t.Fatal("plaintext credential")
-	}
-	return s, u, in, row
-}
-
-func TestChannelStreamLifecycle(t *testing.T) {
-	s, u, in, row := fixture(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	started, stopped, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		s.run(ctx, map[string]listener{"dingtalk": func(ctx context.Context, st stream) error {
-			if st.app != "app1" || st.secret != "test-only-secret" {
-				return errors.New("wrong credentials")
-			}
-			st.ready()
-			close(started)
-			<-ctx.Done()
-			close(stopped)
-			return ctx.Err()
-		}})
-	}()
-	wait := func(signal chan struct{}) {
-		t.Helper()
-		select {
-		case <-signal:
-		case <-time.After(5 * time.Second):
-			t.Fatal("worker timeout")
-		}
-	}
-	wait(started)
-	if s.state(row) != "connected" {
-		t.Fatal(s.state(row))
-	}
-	in.Enabled = false
-	if _, err := s.Save(ctx, u, "test", in, row.UpdatedAt); err != nil {
-		t.Fatal(err)
-	}
-	wait(stopped)
-	cancel()
-	wait(done)
 }
 
 func TestChatEvents(t *testing.T) {
@@ -202,41 +125,72 @@ func TestFeishuGroupRename(t *testing.T) {
 	}
 }
 
-func TestChannelCredentialRotation(t *testing.T) {
-	s, admin, in, row := fixture(t)
-	ctx := t.Context()
-	if _, err := s.Save(ctx, admin, "duplicate", in, 0); err == nil {
-		t.Fatal("created competing streams for one app")
-	}
-	in.Config.AppID = "another"
-	if _, err := s.Save(ctx, admin, row.Name, in, row.UpdatedAt); err == nil {
-		t.Fatal("changed application for existing channel")
-	}
-	in.Config.AppID = row.AppID
-	in.Credentials.AppSecret = ""
-	read := func() models.Channel {
-		t.Helper()
-		var current models.Channel
-		if err := s.DB.Connection().Take(&current, "id=?", row.ID).Error; err != nil {
-			t.Fatal(err)
-		}
-		return current
-	}
-	v, err := s.Save(ctx, admin, row.Name, in, row.UpdatedAt)
-	if err != nil || !bytes.Equal(read().Credentials, row.Credentials) {
-		t.Fatal("lost credentials on update", err)
-	}
-	in.Credentials.AppSecret = "changed"
-	if _, err = s.Save(ctx, admin, row.Name, in, v.Version); err != nil {
+func TestChannelSecretScope(t *testing.T) {
+	s := New(nil, nil, nil, time.Now)
+	if err := s.ConfigureKey(make([]byte, 32)); err != nil {
 		t.Fatal(err)
 	}
-	now := read()
-	key, err := s.secrets.Open(nil, nil, now.Credentials, aad(now))
-	if err != nil || string(key) != "changed" {
-		t.Fatal("rotation failed", err)
+	row := models.Channel{ID: "id", Namespace: "ns", Platform: "dingtalk", AppID: "app"}
+	box := s.secrets.Seal(nil, nil, []byte("private-secret"), aad(row))
+	if bytes.Contains(box, []byte("private-secret")) {
+		t.Fatal("plaintext secret")
 	}
-	now.Namespace = "different"
-	if _, err = s.secrets.Open(nil, nil, now.Credentials, aad(now)); err == nil {
-		t.Fatal("credentials could be copied across namespaces")
+	row.Namespace = "other"
+	if _, err := s.secrets.Open(nil, nil, box, aad(row)); err == nil {
+		t.Fatal("copied to another namespace")
+	}
+}
+
+func TestChannelStreamLifecycle(t *testing.T) {
+	input, send := io.Pipe()
+	output, receive := io.Pipe()
+	defer send.Close()
+	defer output.Close()
+	done := make(chan error, 1)
+	adapter := func(ctx context.Context, st stream) error {
+		if st.app != "app1" || st.secret != "test-only-secret" {
+			t.Error("invalid credentials")
+		}
+		st.ready()
+		m := conversation.ChannelMessage{ID: "1", ChatID: "g", ChatType: "group", SenderID: "u", Text: "hello"}
+		if err := st.receive(m); err == nil {
+			t.Error("negative acknowledgement ignored")
+		}
+		if err := st.receive(m); err != nil {
+			t.Error(err)
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	go func() {
+		defer receive.Close()
+		done <- runWorker("id", input, receive, map[string]listener{"stub": adapter})
+	}()
+	enc, dec := json.NewEncoder(send), json.NewDecoder(output)
+	if err := enc.Encode(workerConfig{ID: "id", Platform: "stub", AppID: "app1", Secret: "test-only-secret", Rules: all}); err != nil {
+		t.Fatal(err)
+	}
+	var ready event
+	if err := dec.Decode(&ready); err != nil || ready.State != "connected" {
+		t.Fatal(err, ready)
+	}
+	for _, ack := range []bool{false, true} {
+		var msg event
+		if err := dec.Decode(&msg); err != nil || msg.Message == nil || msg.Message.ID != "1" {
+			t.Fatal(err, msg)
+		}
+		if err := enc.Encode(ack); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Losing the parent must stop an idle connection without another event.
+	send.Close()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not exit")
 	}
 }

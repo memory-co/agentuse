@@ -135,7 +135,7 @@ func (s *Service) ReportRunNode(ctx context.Context, u sdk.User, conversation st
 		if err = s.Operations.Start(ctx, tx, op.ID); err != nil {
 			return err
 		}
-		if err = insert(tx, &n); err != nil {
+		if err = database.InsertNode(tx, &n); err != nil {
 			return err
 		}
 		meta := database.ResourceWrite{Name: n.Name, Labels: "{}", Annotations: "{}"}

@@ -26,7 +26,7 @@ func (*Service) RegisterClient(tx *gorm.DB, pending models.NodePending, sn, host
 		if *pending.TargetNodeID != sn {
 			return database.ErrResourceConflict
 		}
-		result := tx.Model(&models.Node{}).Where("namespace=? AND id=? AND owner=? AND type=? AND phase<>? AND client_public_key_hash IS NULL AND client_id IS NULL", pending.Namespace, sn, pending.Owner, kind, "Deleting").Updates(map[string]any{"client_id": pending.ClientID, "client_public_key_hash": keyHash, "client_status": agentuse.DeviceOffline, "hostname": host, "schedulable": true})
+		result := tx.Model(&models.Node{}).Where("namespace=? AND id=? AND owner=? AND type=? AND created_by<>'system' AND phase<>? AND client_public_key_hash IS NULL AND client_id IS NULL", pending.Namespace, sn, pending.Owner, kind, "Deleting").Updates(map[string]any{"client_id": pending.ClientID, "client_public_key_hash": keyHash, "client_status": agentuse.DeviceOffline, "hostname": host, "schedulable": true})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -55,7 +55,7 @@ func (*Service) RegisterClient(tx *gorm.DB, pending models.NodePending, sn, host
 			name = sn
 		}
 		n := models.Node{ID: sn, Namespace: pending.Namespace, Name: name, Category: pending.Category, Owner: pending.Owner, Type: kind, Provider: "local", CreatedBy: "human", Hostname: host, ClientID: &pending.ClientID, ClientPublicKeyHash: &keyHash, ClientStatus: agentuse.DeviceOffline, Schedulable: true, Status: models.NodeStatus{Generation: 1, ObservedGeneration: 1}, CreatedAt: now, UpdatedAt: now}
-		return insert(tx, &n)
+		return database.InsertNode(tx, &n)
 	}
 	return nil
 }

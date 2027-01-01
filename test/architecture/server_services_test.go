@@ -206,7 +206,7 @@ func TestServerServicePackageDependencies(t *testing.T) {
 	const prefix = "github.com/memory-co/agentuse/server/internal/service"
 	allowed := map[string]map[string]bool{
 		"nodequery": {},
-		"channel":   {"conversation": true, "permission": true},
+		"channel":   {"conversation": true, "permission": true, "node": true},
 		"provider":  {"operation": true, "permission": true},
 		"node":      {"nodequery": true, "router": true, "permission": true, "operation": true, "provider": true},
 		"ingress":   {"nodequery": true, "operation": true, "permission": true}, "operation": {}, "router": {},

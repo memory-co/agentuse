@@ -104,12 +104,13 @@ func NewWithSecurity(db *database.DB, config SecurityConfig, material security.M
 	s.AgentService = &agent.Service{Permissions: s.PermissionService, DB: s.DB, Now: now}
 	s.InboxService = &inbox.Service{DB: s.DB, Now: now}
 	s.ConversationService = &conversation.Service{InboxService: s.InboxService, Permissions: s.PermissionService, DB: s.DB, Database: db, Now: now, Log: s.Log, Changes: s.BrowserChanges}
-	s.ChannelService = channel.New(db, s.ConversationService, now)
 	s.DecisionService = &decision.Service{Inbox: s.InboxService, Audience: s.ConversationService.DecisionAudience}
 	s.RunService = &run.Service{Decisions: s.DecisionService, ArchiveWake: make(chan struct{}, 1), DB: s.DB, Database: db, Now: now}
 	s.OperationService = &operation.Service{Runs: s.RunService, Now: now}
 	s.ProviderService = &provider.Service{DB: db, Operations: s.OperationService, Now: now}
 	s.NodeService = &node.Service{DB: db, Providers: s.ProviderService, Clients: s.ClientService, Permissions: s.PermissionService, Operations: s.OperationService, Now: now}
+	s.ChannelService = channel.New(db, s.ConversationService, s.NodeService, now)
+	s.NodeService.Programs = map[string]node.ProcessProgram{"channel": s.ChannelService.ServeProcess}
 	s.ItemService = &item.Service{DB: s.DB, Now: now, Conversations: s.ConversationService, Runs: s.RunService, Changes: s.BrowserChanges, Log: s.Log}
 	s.ConversationService.ItemLifecycle = s.ItemService
 	s.WorkspaceService.ItemFollowers = s.ItemService
@@ -195,9 +196,6 @@ func (s *Service) ConfigureFiles(files *file.Service) error {
 }
 
 func (s *Service) Run(ctx context.Context) {
-	channelDone := make(chan struct{})
-	go func() { defer close(channelDone); s.ChannelService.Run(ctx) }()
-	defer func() { <-channelDone }()
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()

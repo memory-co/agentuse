@@ -36,18 +36,21 @@ type Driver interface {
 }
 
 type Service struct {
-	ReportedIngress ReportedIngress
-	Providers       *provider.Service
-	DB              *database.DB
-	Permissions     *permission.Service
-	Operations      *operation.Service
-	Clients         Clients
-	Now             func() time.Time
-	Driver          Driver
-	cancel          context.CancelFunc
-	wg              sync.WaitGroup
-	wake            chan struct{}
-	slots           chan struct{}
+	ReportedIngress   ReportedIngress
+	Providers         *provider.Service
+	DB                *database.DB
+	Permissions       *permission.Service
+	Operations        *operation.Service
+	Clients           Clients
+	Now               func() time.Time
+	Driver            Driver
+	ProcessExecutable string
+	Programs          map[string]ProcessProgram
+	processes         processSet
+	cancel            context.CancelFunc
+	wg                sync.WaitGroup
+	wake              chan struct{}
+	slots             chan struct{}
 }
 
 func resource(n models.Node) permission.Resource {
@@ -55,7 +58,11 @@ func resource(n models.Node) permission.Resource {
 }
 
 func (s *Service) visible(ctx context.Context, tx *gorm.DB, u sdk.User) *gorm.DB {
-	return tx.WithContext(ctx).Model(&models.Node{}).Scopes(s.Permissions.Scope(ctx, u, permission.Node, "v2_nodes", "owner", permission.Viewer))
+	q := tx.WithContext(ctx).Model(&models.Node{}).Scopes(s.Permissions.Scope(ctx, u, permission.Node, "v2_nodes", "owner", permission.Viewer))
+	if !u.IsAdmin() || access.Credential(ctx) != "" {
+		q = q.Where("v2_nodes.created_by <> ?", "system")
+	}
+	return q
 }
 
 func (s *Service) get(ctx context.Context, tx *gorm.DB, u sdk.User, name string) (models.Node, error) {
@@ -81,10 +88,10 @@ func (s *Service) SetCategoryTx(ctx context.Context, tx *gorm.DB, u sdk.User, id
 		return err
 	}
 	var n models.Node
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("owner").Where("namespace=? AND id=?", ns, id).Take(&n).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("owner", "created_by").Where("namespace=? AND id=?", ns, id).Take(&n).Error; err != nil {
 		return database.RecordError(err)
 	}
-	if !resource(n).Manage(u) {
+	if !resource(n).Manage(u) || n.CreatedBy == "system" {
 		return permission.ErrForbidden
 	}
 	if err := tx.Model(&models.Node{}).Where("namespace=? AND id=?", ns, id).UpdateColumn("category", category).Error; err != nil {
@@ -198,27 +205,6 @@ func Spec(n models.Node) (sp rt.Spec) {
 	return
 }
 
-// Placement is immutable once created. Moving a workload requires a new UID.
-func insert(tx *gorm.DB, n *models.Node) error {
-	if err := tx.Create(n).Error; err != nil {
-		return err
-	}
-	paths := []models.NodeClosure{{Namespace: n.Namespace, AncestorID: n.ID, DescendantID: n.ID}}
-	if n.ParentNodeID != nil {
-		var parents []models.NodeClosure
-		if err := tx.Where("namespace=? AND descendant_id=?", n.Namespace, *n.ParentNodeID).Find(&parents).Error; err != nil {
-			return err
-		}
-		if len(parents) == 0 {
-			return errors.New("incomplete parent path")
-		}
-		for _, p := range parents {
-			paths = append(paths, models.NodeClosure{Namespace: n.Namespace, AncestorID: p.AncestorID, DescendantID: n.ID, Depth: p.Depth + 1})
-		}
-	}
-	return tx.CreateInBatches(paths, 100).Error
-}
-
 func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, meta *database.ResourceWrite, key string) error {
 	if err := sp.Validate(); err != nil {
 		return err
@@ -257,7 +243,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			if err != nil {
 				return err
 			}
-			if n.ID != id || !resource(n).Manage(u) || n.Status.Report.StartedAt != "" {
+			if n.CreatedBy == "system" || n.ID != id || !resource(n).Manage(u) || n.Status.Report.StartedAt != "" {
 				return permission.ErrForbidden
 			}
 			old := Spec(n)
@@ -286,7 +272,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			if err != nil {
 				return err
 			}
-			if !resource(parent).Manage(u) || parent.Phase == "Deleting" || parent.Status.Report.StartedAt != "" {
+			if parent.CreatedBy == "system" || !resource(parent).Manage(u) || parent.Phase == "Deleting" || parent.Status.Report.StartedAt != "" {
 				return permission.ErrForbidden
 			}
 			n.ParentNodeID = &parent.ID
@@ -329,7 +315,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, id string, sp rt.Spec, m
 			return err
 		}
 		if id == "" {
-			return insert(tx, &n)
+			return database.InsertNode(tx, &n)
 		}
 		return saveLifecycle(tx, &n)
 	})
@@ -341,7 +327,7 @@ func (s *Service) Link(ctx context.Context, u sdk.User, name, deviceID string, a
 		if err != nil {
 			return err
 		}
-		if u.ID != n.Owner || n.Phase == "Deleting" || n.Status.Report.StartedAt != "" {
+		if n.CreatedBy == "system" || u.ID != n.Owner || n.Phase == "Deleting" || n.Status.Report.StartedAt != "" {
 			return permission.ErrForbidden
 		}
 		if !attach {

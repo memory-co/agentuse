@@ -8,6 +8,12 @@ The [node service](../../../server/internal/service/node/service.go) manages pla
 
 Open `/{namespace}/node` for a single list and detail pane. A node has at most one Client. Its details include enrollment, metrics, harnesses and ports. Removing the Client keeps the node and its category.
 
+### Server-managed channel processes
+
+Creating the first [chat channel](../channelService/readme.en.md) registers a local Server host in that namespace. Each channel has a dedicated `process` child node. Namespace administrators control its lifecycle in Nodes, and change configuration or delete the channel in Settings. System nodes disallow Client enrollment, arbitrary commands, relocation and sharing.
+
+The [supervisor](../../../server/internal/service/node/process.go) runs `agentuse-server channel run --id <UID>` according to the desired state. It reaps each old process before replacement, backs off after crashes, and restores active channels on Server startup. Children handle connection retries. The node reports PID, CPU, resident memory, start time and restart count. In-memory logs retain the last 100 lifecycle and connection state changes. Operation history persists separately.
+
 ### One host, two registrations
 
 One Client reports to two Servers. The host selects both files with `profiles: [work, lab]` in `~/.agentuse/setting.yaml`. Each registration binds to a node within its own namespace.

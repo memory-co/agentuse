@@ -66,7 +66,7 @@ func (s *Service) CreateDeviceResource(ctx context.Context, userID string, req a
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("namespace=? AND id=? AND owner=? AND phase<>?", d.WorkspaceID, req.TargetNodeID, userID, "Deleting").Take(&n).Error; err != nil {
 			return agentuse.Device{}, database.RecordError(err)
 		}
-		if n.ClientID != nil || n.ClientPublicKeyHash != nil || n.Status.Report.StartedAt != "" {
+		if n.CreatedBy == "system" || n.ClientID != nil || n.ClientPublicKeyHash != nil || n.Status.Report.StartedAt != "" {
 			return agentuse.Device{}, database.ErrResourceConflict
 		}
 		pending.TargetNodeID = &n.ID

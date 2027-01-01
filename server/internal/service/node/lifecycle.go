@@ -101,7 +101,7 @@ func (s *Service) enqueue(ctx context.Context, tx *gorm.DB, n *models.Node, op m
 			return permission.ErrForbidden
 		}
 	}
-	if n.Controllable && n.ParentNodeID != nil && st.DeviceID == "" {
+	if n.Controllable && n.Status.Process == nil && n.ParentNodeID != nil && st.DeviceID == "" {
 		var host models.Node
 		q := tx.Model(&models.Node{}).Select("client_id, capabilities").
 			Where("v2_nodes.namespace=? AND v2_nodes.id=? AND v2_nodes.owner=? AND v2_nodes.schedulable=?", n.Namespace, *n.ParentNodeID, n.Owner, true)
@@ -174,6 +174,9 @@ func (s *Service) Action(ctx context.Context, u sdk.User, name, uid, action, key
 		}
 		if uid != "" && uid != n.ID {
 			return database.ErrResourceConflict
+		}
+		if n.CreatedBy == "system" && (n.Status.Process == nil || !u.IsAdmin() || access.Credential(ctx) != "" || (action != "start" && action != "restart" && action != "stop")) {
+			return permission.ErrForbidden
 		}
 		if !resource(n).Manage(u) || n.Controllable && n.ProviderID != nil && !u.IsAdmin() {
 			return permission.ErrForbidden
@@ -306,6 +309,12 @@ func (s *Service) Logs(ctx context.Context, u sdk.User, n models.Node, member st
 	if !resource(n).Manage(u) || !n.Controllable {
 		return "", permission.ErrForbidden
 	}
+	if n.Status.Process != nil {
+		if !u.IsAdmin() || access.Credential(ctx) != "" || member != "" || previous {
+			return "", permission.ErrForbidden
+		}
+		return s.processes.logs(n.ID), nil
+	}
 	members := Spec(n).Members()
 	if len(members) == 1 && member == "" {
 		member = members[0].Name
@@ -348,6 +357,7 @@ func (s *Service) Run() {
 		defer s.wg.Done()
 		tick := time.NewTicker(3 * time.Second)
 		defer tick.Stop()
+		defer s.processes.close()
 		s.reconcile(ctx)
 		for {
 			select {
@@ -377,8 +387,9 @@ func (s *Service) signal() {
 }
 
 func (s *Service) reconcile(ctx context.Context) {
+	s.syncProcesses(ctx)
 	var list []models.Node
-	if err := s.DB.Connection().WithContext(ctx).Where("phase = ? OR (phase = ? AND NOT EXISTS (SELECT 1 FROM v2_nodes AS child WHERE child.namespace=v2_nodes.namespace AND child.parent_node_id=v2_nodes.id)) OR expires_at<=?", "Pending", "Deleting", s.Now().Unix()).Order("updated_at, id").Find(&list).Error; err != nil {
+	if err := s.DB.Connection().WithContext(ctx).Where("created_by<>?", "system").Where("phase = ? OR (phase = ? AND NOT EXISTS (SELECT 1 FROM v2_nodes AS child WHERE child.namespace=v2_nodes.namespace AND child.parent_node_id=v2_nodes.id)) OR expires_at<=?", "Pending", "Deleting", s.Now().Unix()).Order("updated_at, id").Find(&list).Error; err != nil {
 		return
 	}
 	for _, n := range list {

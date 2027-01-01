@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Box, Terminal, MonitorSmartphone, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Box, Terminal, MonitorSmartphone, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ChannelStatus } from '@/components/ChannelStatus';
 import { Confirm, ErrorState, Loading, StatusBadge } from '@/components/Shared';
 import { Button } from '@/components/ui/button';
 import { SavedResourcePage } from '@/components/SavedResourcePage';
 import { useListView } from '@/components/SavedViewPage';
-import { deviceHref, navigate, nodeHref } from '@/lib/workspace';
-import { useT } from '@/lib/i18n';
+import { deviceHref, navigate, nodeHref, workspaceHref } from '@/lib/workspace';
+import { useLocale, useT } from '@/lib/i18n';
 import { fmtTime } from '@/lib/utils';
 import type { Device, User } from '@/lib/types';
 import { canUseInNamespace } from '@/services/permissions';
@@ -15,10 +16,17 @@ import { DeviceCard, RegisterClient } from './NodeClient';
 import { DevicePorts, SharedPorts } from './DevicePorts';
 import { DeviceUsageSummary } from './DeviceMetrics';
 import { useCreateDevice, useDevices } from '@/services/devices';
-import { type Node, useNodeEvents, useNodes } from '@/services/nodes';
+import { type Node, type NodeProcess, useNodeEvents, useNodes, useProcessLogs } from '@/services/nodes';
 
 type Props = { me: User; viewKey: string; selected: string; clientID: string };
 type Row = { id: string; node?: Node; device?: Device; category?: string };
+
+function lifecycleActions({ phase, process }: Node['status']): ('start' | 'stop' | 'restart' | 'renew')[] {
+  if (phase === 'Running') return process ? ['restart', 'stop'] : ['renew', 'restart', 'stop'];
+  if (phase === 'Pending') return ['stop'];
+  if (phase === 'Failed' && process) return ['start', 'stop'];
+  return ['start'];
+}
 
 export function Nodes(props: Props) {
   // Keep credentials in memory across changes to the active saved view.
@@ -72,7 +80,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
   const title = (r: Row) => r.node?.metadata.name || r.device?.name || t('devices.unnamed');
   const current = node?.metadata.name ?? '';
   const status = node?.status;
-  const events = useNodeEvents(status?.owner ? current : '', status?.phase ?? '');
+  const events = useNodeEvents(status?.owner ? current : '', status?.phase ?? '', status?.process?.pid);
   const path = '/api/nodes/' + encodeURIComponent(current);
   const busy = write.isPending || ['Pending', 'Deleting'].includes(status?.phase ?? '');
   const connection = status?.connections[0];
@@ -110,14 +118,14 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
             <strong>{t(`nodes.${node.spec.type}`)}</strong>
             <span className="text-muted-foreground">{node.spec.provider} · {t(`nodes.${node.spec.management}`)}</span>
             {phase(status.phase)}
-            {status.owner && <Confirm title={t('nodes.remove', { name: current })} action={t('common.delete')}
+            {status.owner && !status.system && <Confirm title={t('nodes.remove', { name: current })} action={t('common.delete')}
               description={node.spec.management === 'managed' ? t('nodes.destroy') : t('nodes.unregister')}
               onConfirm={() => write.mutate({ path, method: 'DELETE', body: { preconditions: { uid: node.metadata.uid } } }, { onSuccess: close })}>
               <Button size="sm" variant="ghost" className="ml-auto text-destructive" disabled={!!connection || !!device || write.isPending || status.phase === 'Deleting'} title={t('nodes.remove', { name: current })} aria-label={t('common.delete')}><Trash2 /></Button>
             </Confirm>}
           </div>
           <div className="space-y-1 break-words text-muted-foreground">
-            {node.spec.parentRef && <p>{t('nodes.parent')} · <a className="underline" href={href(node.spec.parentRef)}>{node.spec.parentRef}</a></p>}
+            {node.spec.parentRef && <p>{t('nodes.parent')} · <a className="rounded px-1 hover:bg-accent hover:text-foreground" href={href(node.spec.parentRef)}>{node.spec.parentRef}</a></p>}
             {node.spec.pid && <p className="break-all">PID · {node.spec.pid}　{node.spec.command}　{node.spec.cwd}</p>}
             {node.spec.containerID && <p className="break-all">ID · {node.spec.containerID}</p>}
             {status.sn && <p className="break-all">SN · {status.sn}</p>}
@@ -127,8 +135,9 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
             {status.conditions?.map(c => <p key={c}>{c}</p>)}
             {status.containers.map(c => <p key={c.name}>{c.name} · {c.state}</p>)}
           </div>
+          {status.process && <ProcessDetails key={node.metadata.uid} name={current} process={status.process} />}
           {status.owner && node.spec.management === 'managed' && <div className="flex flex-wrap gap-2">
-            {(status.phase === 'Running' ? ['renew', 'restart', 'stop'] as const : status.phase === 'Pending' ? ['stop'] as const : ['start'] as const).map(action =>
+            {lifecycleActions(status).map(action =>
               <Button key={action} disabled={action === 'stop' ? write.isPending : busy} size="sm" variant="outline"
                 onClick={() => write.mutate({ path: path + '/' + action })}>{t(`nodes.${action}`)}</Button>)}
           </div>}
@@ -139,7 +148,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
           </div>}
           {card}
           {parentDevice && <DevicePorts device={parentDevice} owner={parentDevice.user_id === user} names={people.names} nodeID={node.metadata.uid} />}
-          {status.owner && !reported && devices.isSuccess && !device && !connection && <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">
+          {status.owner && !status.system && !reported && devices.isSuccess && !device && !connection && <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">
             <span className="mr-auto text-muted-foreground">{t('nodes.noClients')}</span>
             {status.owner === user && <Button size="sm" variant="outline" disabled={busy || register.isPending}
               onClick={() => register.mutate({ name: current, access: [], targetNodeID: node.metadata.uid })}>
@@ -167,7 +176,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
       isPending: nodes.isPending || inventory.isPending || devices.isPending, isError: nodes.isError || inventory.isError, error: nodes.error || inventory.error }}
       selected={row?.id} href={href}
       pane={compact ? { detailLabel: row ? title(row) : selected || clientID, onClose: close, detail,
-        resource: row && { id: row.id, category: row.category, editable: !!status?.owner || (!node && (device?.user_id === user || me.role === 'admin')),
+        resource: row && { id: row.id, category: row.category, editable: !!status?.owner && !status.system || (!node && (device?.user_id === user || me.role === 'admin')),
           pendingClientID: node ? undefined : device?.id } } : undefined}
       name={title} actions={actions} empty={t('nodes.empty')}
       error={people.error || (!row ? write.error || devices.error : null)}
@@ -177,6 +186,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
             ? <Box className="size-4 shrink-0 text-muted-foreground" /> : node.spec.type === 'process' ? <Terminal className="size-4 shrink-0 text-muted-foreground" /> : <Server className="size-4 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
         </span>
+        {node?.status.process?.kind === 'channel' && node.status.process.state && <ChannelStatus state={node.status.process.state} />}
         {device && <DeviceUsageSummary device={device} />}
       </>}
       fields={[
@@ -205,4 +215,30 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
         { key: 'owner', label: t('v4.owner'), wide: true, value: ({ node, device }) => people.names.get(device?.user_id || node?.status.owner || '') || '—' },
       ]} />
   </>;
+}
+
+function ProcessDetails({ name, process }: { name: string; process: NodeProcess }) {
+  const zh = useLocale() === 'zh';
+  const [open, setOpen] = useState(false);
+  const logs = useProcessLogs(name, open);
+  return <div className="grid min-w-0 gap-3">
+    {process.kind === 'channel' && <div className="flex flex-wrap items-center gap-2">
+      <a className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-accent" href={workspaceHref('/settings/channels/' + encodeURIComponent(process.name))}>
+        {zh ? '聊天渠道' : 'Chat channel'} · {process.name}<ArrowUpRight className="size-4" />
+      </a>
+      {process.state && <ChannelStatus state={process.state} />}
+    </div>}
+    <div className="flex flex-wrap gap-x-5 gap-y-2">
+      <span>PID · {process.pid ?? '—'}</span>
+      <span>CPU · {process.cpuPercent == null ? '—' : process.cpuPercent.toFixed(1) + '%'}</span>
+      <span>RSS · {process.rssBytes == null ? '—' : (process.rssBytes / 1048576).toFixed(1) + ' MiB'}</span>
+      <span>{zh ? '重启次数' : 'Restarts'} · {process.restarts}</span>
+      {process.startedAt && <span>{zh ? '启动于' : 'Started'} · {fmtTime(process.startedAt)}</span>}
+    </div>
+    <details onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer">{zh ? '进程日志' : 'Process logs'}</summary>
+      {open && (logs.isPending ? <Loading /> : logs.error ? <ErrorState error={logs.error} />
+        : <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-muted p-3">{logs.data || (zh ? '暂无日志' : 'No logs yet')}</pre>)}
+    </details>
+  </div>;
 }

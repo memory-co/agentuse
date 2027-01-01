@@ -18,6 +18,12 @@ func (s *Service) Statuses(ctx context.Context, u sdk.User, nodes []models.Node)
 	var ids []string
 	for _, n := range nodes {
 		v := map[string]any{"phase": n.Phase, "generation": n.Status.Generation, "observedGeneration": n.Status.ObservedGeneration, "runtimeRevision": n.Status.RuntimeRevision, "ports": []models.NodePort{}, "expiresAt": n.ExpiresAt, "containers": []any{}, "connections": []any{}, "components": []any{}, "harnesses": []any{}, "capabilities": map[string]bool{}}
+		if n.CreatedBy == "system" {
+			v["system"] = true
+			if n.Status.Process != nil {
+				v["process"] = s.processes.info(n, true)
+			}
+		}
 		if resource(n).Manage(u) {
 			ids = append(ids, n.ID)
 			var caps []string

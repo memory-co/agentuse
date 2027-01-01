@@ -1,12 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getResource, writeResource, type Resource } from '@/api/client';
+import { fetchFile, getResource, writeResource, type Resource } from '@/api/client';
 import { useWorkspaceID } from '@/lib/workspace';
 
 import type { ViewFilters } from '@/services/views';
 
+export type NodeProcess = {
+  kind: string; name: string; state?: string; pid?: number; startedAt?: number;
+  restarts: number; cpuPercent?: number; rssBytes?: number;
+};
 export type Node = Resource<{
   category?: string; providerRef?: string; region?: string; type: 'machine' | 'container' | 'process'; pid?: number; command?: string; cwd?: string; containerID?: string; provider: string; management: 'managed' | 'observed'; parentRef?: string;
 }, {
+  system?: boolean; process?: NodeProcess;
   phase: string; owner?: string; sn?: string; expiresAt?: number; conditions?: string[];
   capabilities: Record<string, boolean>; connections: { deviceID: string; pending: boolean; targetLocked: boolean; connected: boolean }[];
   containers: { name: string; state: string }[]; externalIdentity?: string[]; externalID?: string;
@@ -27,7 +32,8 @@ function useNodeList(filters: ViewFilters, enabled: boolean, category?: string) 
       return list.items.map(node => ({ ...node, id: node.metadata.name }));
     },
     enabled,
-    refetchInterval: query => query.state.data?.some(n => ['Pending', 'Deleting'].includes(n.status.phase)) ? 2500 : false,
+    refetchInterval: query => query.state.data?.some(n => ['Pending', 'Deleting'].includes(n.status.phase)) ? 2500
+      : query.state.data?.some(n => n.status.process && n.status.phase !== 'Stopped') ? 5000 : false,
   });
 }
 
@@ -43,15 +49,23 @@ export function useNodes(filters: ViewFilters, enabled: boolean, category?: stri
     mutationFn: ({ path, method = 'POST', body }: Write) => writeResource(path, method, body),
     onSuccess: (_, { path }) => Promise.all([
       client.invalidateQueries({ queryKey: key }),
+      client.invalidateQueries({ queryKey: ['channels'] }),
       ...(path.includes('/connections') ? [client.invalidateQueries({ queryKey: ['devices'] })] : []),
     ]),
   });
   return { nodes, write, inventory: scoped ? inventory : nodes,
     refresh: () => client.invalidateQueries({ queryKey: key }) };
 }
-export function useNodeEvents(name: string, phase: string) {
+export function useProcessLogs(name: string, enabled: boolean) {
   return useQuery({
-    queryKey: ['nodes', useWorkspaceID(), 'events', name, phase],
+    queryKey: ['nodes', useWorkspaceID(), 'logs', name],
+    queryFn: async ({ signal }) => (await fetchFile('/api/nodes/' + encodeURIComponent(name) + '/logs', signal)).text(),
+    enabled, refetchInterval: 5000,
+  });
+}
+export function useNodeEvents(name: string, phase: string, pid?: number) {
+  return useQuery({
+    queryKey: ['nodes', useWorkspaceID(), 'events', name, phase, pid],
     queryFn: ({ signal }) => getResource<Operation[]>(`/api/nodes/${name}/events`, signal),
     enabled: !!name,
   });

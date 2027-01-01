@@ -4,39 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"sync"
 	"time"
 
 	"github.com/memory-co/agentuse/internal/workspace"
+	sdk "github.com/memory-co/agentuse/sdk/golang"
+	"github.com/memory-co/agentuse/server/internal/database"
 	"github.com/memory-co/agentuse/server/internal/database/models"
 	"github.com/memory-co/agentuse/server/internal/service/conversation"
+	"github.com/memory-co/agentuse/server/internal/service/node"
 )
-
-type connectionState struct {
-	version int64
-	phase   string
-	cancel  context.CancelFunc
-}
-
-func (s *Service) state(row models.Channel) string {
-	if !row.Enabled {
-		return "disabled"
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.states[row.ID]
-	if !ok || v.version != row.UpdatedAt {
-		return "connecting"
-	}
-	return v.phase
-}
-
-func (s *Service) refresh() {
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
 
 type stream struct {
 	app, secret string
@@ -46,96 +24,143 @@ type stream struct {
 }
 type listener func(context.Context, stream) error
 
-func (s *Service) Run(ctx context.Context) {
-	s.run(ctx, map[string]listener{"feishu": listenFeishu, "dingtalk": listenDingTalk})
+// The private pipe carries one configuration followed by acknowledgements.
+// The child cannot supply a target channel, namespace, user or generation.
+type workerConfig struct {
+	ID, Platform, AppID, Secret string
+	Rules                       Rules
+}
+type event struct {
+	State   string                       `json:"state,omitempty"`
+	Message *conversation.ChannelMessage `json:"message,omitempty"`
 }
 
-func (s *Service) run(ctx context.Context, adapters map[string]listener) {
-	var wg sync.WaitGroup
-	tick := time.NewTicker(30 * time.Second)
-	defer tick.Stop()
-	defer func() {
-		wg.Wait()
-		s.mu.Lock()
-		clear(s.states)
-		s.mu.Unlock()
-	}()
-	for ctx.Err() == nil {
-		var rows []models.Channel
-		err := s.DB.Connection().WithContext(ctx).Where("enabled=?", true).Find(&rows).Error
-		if err == nil {
-			s.mu.Lock()
-			live := make(map[string]bool, len(rows))
-			for _, row := range rows {
-				live[row.ID] = true
-				if prev, ok := s.states[row.ID]; ok {
-					if prev.version == row.UpdatedAt {
-						continue
-					}
-					prev.cancel()
-				}
-				child, cancel := context.WithCancel(ctx)
-				s.states[row.ID] = connectionState{row.UpdatedAt, "connecting", cancel}
-				wg.Go(func() { s.listen(child, row, adapters[row.Platform]) })
-			}
-			for id, old := range s.states {
-				if !live[id] {
-					old.cancel()
-					delete(s.states, id)
-				}
-			}
-			s.mu.Unlock()
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-s.wake:
-		case <-tick.C:
-		}
+func (s *Service) ServeProcess(ctx context.Context, n models.Node, events io.Reader, commands io.Writer, mark func(string)) error {
+	db := s.DB.Connection().WithContext(ctx)
+	ref := n.Status.Process
+	var row models.Channel
+	if err := db.Where("namespace=? AND node_id=? AND id=?", workspace.ID(ctx), n.ID, ref.ID).Take(&row).Error; err != nil {
+		return err
 	}
-}
-
-func (s *Service) listen(ctx context.Context, row models.Channel, connect listener) {
-	ctx = workspace.WithID(ctx, row.Namespace)
-	mark := func(phase string) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if v, ok := s.states[row.ID]; ok && v.version == row.UpdatedAt {
-			v.phase = phase
-			s.states[row.ID] = v
-		}
+	current, err := node.ProcessIn(ctx, db, n.ID, "channel", row.ID)
+	if err != nil || current.Status.Generation != n.Status.Generation || node.Spec(current).DesiredState != "Running" {
+		return database.ErrResourceConflict
+	}
+	var owner sdk.User
+	if err := database.WorkspaceUsers(ctx, db).Where("u.id=?", row.CreatedBy).Take(&owner).Error; err != nil || !owner.IsAdmin() {
+		return errors.New("channel owner unavailable")
 	}
 	secret, err := s.secrets.Open(nil, nil, row.Credentials, aad(row))
-	var rules Rules
-	if err != nil || connect == nil || json.Unmarshal([]byte(row.SyncRules), &rules) != nil {
-		mark("invalid")
-		return
+	if err != nil {
+		return node.ErrProcessConfiguration
 	}
-	receive := func(msg conversation.ChannelMessage) error {
-		// Unrelated groups should never take the metadata write lock.
-		switch rules.match(msg.ChatType, msg.ChatID, msg.ChatName) {
+	cfg := workerConfig{ID: row.ID, Platform: row.Platform, AppID: row.AppID, Secret: string(secret)}
+	if err := json.Unmarshal([]byte(row.SyncRules), &cfg.Rules); err != nil || cfg.Rules.validate() != nil {
+		return node.ErrProcessConfiguration
+	}
+	enc, dec := json.NewEncoder(commands), json.NewDecoder(events)
+	if err := enc.Encode(cfg); err != nil {
+		return err
+	}
+	version := resourceVersion(row, n)
+	mark("connecting")
+	for {
+		var e event
+		if err := dec.Decode(&e); err != nil {
+			return err
+		}
+		if e.Message != nil {
+			// Only acknowledge successful delivery after the transaction commits.
+			err := s.Receive(ctx, row.ID, version, *e.Message)
+			if err != nil {
+				mark("sync_error")
+			} else {
+				mark("connected")
+			}
+			if err := enc.Encode(err == nil); err != nil {
+				return err
+			}
+			continue
+		}
+		switch e.State {
+		case "connecting", "connected", "retrying", "name_unavailable":
+			mark(e.State)
+		default:
+			return errors.New("invalid channel event")
+		}
+	}
+}
+
+// RunWorker runs only in the child. Closing stdin terminates the worker even
+// if the parent died without sending a shutdown command.
+func RunWorker(id string, commands io.Reader, events io.Writer) error {
+	return runWorker(id, commands, events, map[string]listener{"feishu": listenFeishu, "dingtalk": listenDingTalk})
+}
+
+func runWorker(id string, commands io.Reader, events io.Writer, adapters map[string]listener) error {
+	var cfg workerConfig
+	dec := json.NewDecoder(commands)
+	if err := dec.Decode(&cfg); err != nil || cfg.ID != id || cfg.Secret == "" || cfg.AppID == "" || adapters[cfg.Platform] == nil || cfg.Rules.validate() != nil {
+		return errors.New("invalid channel configuration")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	acks := make(chan bool)
+	go func() {
+		defer cancel()
+		for {
+			var ok bool
+			if dec.Decode(&ok) != nil {
+				return
+			}
+			select {
+			case acks <- ok:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	// Feishu can deliver events concurrently. Keep each send and its reply
+	// together so one event never receives another event's acknowledgement.
+	var pipe sync.Mutex
+	enc := json.NewEncoder(events)
+	send := func(e event) error {
+		pipe.Lock()
+		defer pipe.Unlock()
+		if err := enc.Encode(e); err != nil {
+			cancel()
+			return err
+		}
+		if e.Message == nil {
+			return nil
+		}
+		select {
+		case ok := <-acks:
+			if !ok {
+				return errors.New("message rejected")
+			}
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	mark := func(state string) { _ = send(event{State: state}) }
+	active := stream{app: cfg.AppID, secret: cfg.Secret, rules: cfg.Rules, ready: func() { mark("connected") }, receive: func(m conversation.ChannelMessage) error {
+		switch cfg.Rules.match(m.ChatType, m.ChatID, m.ChatName) {
 		case excluded:
 			return nil
 		case needName:
 			mark("name_unavailable")
 			return errors.New("group name required by channel rules")
 		}
-		err := s.Receive(ctx, row.ID, row.UpdatedAt, msg)
-		if err != nil {
-			mark("sync_error")
-		} else {
-			mark("connected")
-		}
-		return err
-	}
-	active := stream{app: row.AppID, secret: string(secret), rules: rules, ready: func() { mark("connected") }, receive: receive}
+		return send(event{Message: &m})
+	}}
 	delay := time.Second
 	for ctx.Err() == nil {
-		// Never expose SDK error bodies, access tokens or connection URLs.
 		start := time.Now()
-		_ = connect(ctx, active)
+		_ = adapters[cfg.Platform](ctx, active)
 		if ctx.Err() != nil {
-			return
+			break
 		}
 		mark("retrying")
 		if time.Since(start) > time.Minute {
@@ -143,9 +168,10 @@ func (s *Service) listen(ctx context.Context, row models.Channel, connect listen
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-time.After(delay):
 		}
-		delay = min(2*delay, time.Minute)
+		delay = min(delay*2, time.Minute)
 	}
+	return nil
 }

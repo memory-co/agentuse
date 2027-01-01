@@ -51,6 +51,7 @@ func Main(args []string) int {
 	return command.Dispatch("agentuse-server", serverUsage, args, []command.Command{
 		{Name: "start", Run: runStart},
 		{Name: "database", Run: runDatabase},
+		{Name: "channel", Run: runChannel},
 		{Name: "login", Run: runLogin},
 		{Name: "user", Run: runUser},
 		{Name: "upgrade", Run: runUpgrade},
@@ -133,6 +134,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	}
 	defer func() { st.UpgradeService.Close() }()
 	defer st.MetricService.Close()
+	defer st.NodeService.Close()
 	defer st.AssetService.Engine.Close()
 	proxy, err := deviceproxy.New(ctx, deviceproxy.Config{
 		Domain: cfg.ProxyPreviewDomain, PublicURL: cfg.PublicURL, WindowMiB: cfg.ProxyStreamWindowMiB, MaxStreams: cfg.ProxyMaxStreams,
@@ -196,6 +198,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	if err = st.ConfigureFiles(files); err != nil {
 		return err
 	}
+	st.NodeService.ProcessExecutable = executable
 	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, Proxy: proxy, PublicURL: base, DistDir: cfg.DistDir, AttachmentMaxBytes: cfg.AttachmentMaxBytes, AttachmentConversationMaxBytes: cfg.AttachmentConversationMaxBytes})
 	go svc.Run(ctx)
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}

@@ -12,7 +12,7 @@ import (
 func channelResource(v channel.Channel) kube.Object {
 	d, _ := kube.Lookup("channels")
 	spec := kube.Map{"platform": v.Spec.Platform, "config": v.Spec.Config, "syncRules": v.Spec.SyncRules, "enabled": v.Spec.Enabled}
-	o := kube.New(d, v.Namespace, v.ID, v.CreatedAt, spec, kube.Map{"state": v.State}, v.Spec.Platform, v.Spec.Enabled, v.State)
+	o := kube.New(d, v.Namespace, v.ID, v.CreatedAt, spec, kube.Map{"state": v.State, "nodeRef": v.NodeName, "phase": v.Phase}, v.Spec.Platform, v.Spec.Enabled, v.State)
 	o.Meta.Name = v.Name
 	o.Meta.Version = strconv.FormatInt(v.Version, 10)
 	return o

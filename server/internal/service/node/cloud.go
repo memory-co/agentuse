@@ -235,7 +235,7 @@ func (s *Service) Import(ctx context.Context, u sdk.User, name string, in Select
 					Status:    models.NodeStatus{ObservedGeneration: 1, Generation: 1, CloudIdentity: external},
 					CreatedAt: now, UpdatedAt: now,
 				}
-				if err := insert(tx, &n); err != nil {
+				if err := database.InsertNode(tx, &n); err != nil {
 					return err
 				}
 				meta := database.ResourceWrite{Name: n.Name, Labels: "{}", Annotations: "{}"}

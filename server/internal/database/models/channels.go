@@ -10,7 +10,7 @@ type Channel struct {
 	AppID       string `gorm:"size:128;not null;uniqueIndex:v2_channels_app"`
 	Credentials []byte `json:"-"`
 	SyncRules   JSON   `gorm:"not null"`
-	Enabled     bool   `gorm:"not null"`
+	NodeID      string `gorm:"size:128;uniqueIndex:v2_channels_node"`
 	CreatedBy   string `gorm:"size:128;not null"`
 	CreatedAt   int64  `gorm:"autoCreateTime:false;not null"`
 	UpdatedAt   int64  `gorm:"autoUpdateTime:false;not null"`

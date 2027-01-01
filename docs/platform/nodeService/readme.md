@@ -8,6 +8,12 @@
 
 `/{namespace}/node` 统一展示节点。每个节点最多有一个 Client，直接在节点详情中注册、查看负载、设置执行框架和管理端口。移除 Client 会保留节点和节点分类。
 
+### Server 托管的渠道进程
+
+每个空间首次创建[聊天渠道](../channelService/readme.md)时，系统登记本地 Server 主机。每个渠道在该主机下独占一个 `process` 节点。空间管理员可以在节点详情启停或重启，在渠道设置中修改配置或删除渠道。系统节点不接受 Client 注册、任意命令、迁移或共享。
+
+[进程管理器](../../../server/internal/service/node/process.go)按节点期望状态运行 `agentuse-server channel run --id <UID>`。重启时先回收旧进程，异常退出后按退避间隔恢复，Server 重启时重新启动应运行的渠道。连接中断由渠道进程自行重试。监控数据包括 PID、CPU、常驻内存、启动时间和重启次数。最近 100 条进程日志仅在内存中保留生命周期和连接状态，操作历史单独持久化。
+
 ### 一台主机、两份登记
 
 假设同一台主机向两个 Server 上报。主机只运行一个 Client。`~/.agentuse/setting.yaml` 中的 `profiles: [work, lab]` 选中两份文件，各自的登记在所在 namespace 内绑定节点。
