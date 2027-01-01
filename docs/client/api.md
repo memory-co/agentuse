@@ -4,7 +4,7 @@ Client 本机服务用于查看 endpoint、conversation、session、run，并通
 
 ## 地址与在线文档
 
-先运行 `agentuse start`，再用 `agentuse ui --open` 输出并打开登录链接。默认地址为 `127.0.0.1:7801`；配置方法见 [Client CLI](cli.md#本机设置)。登录后访问 `/api/docs`，或读取 `/api/openapi.json`、`/api/openapi.yaml`。JSON Schema 位于 `/api/schemas/{schema}.json`。
+先运行 `agentuse start`，再用 `agentuse client ui --open` 输出并打开登录链接。默认地址为 `127.0.0.1:7801`；配置方法见 [Client CLI](cli.md#本机设置)。登录后访问 `/api/docs`，或读取 `/api/openapi.json`、`/api/openapi.yaml`。JSON Schema 位于 `/api/schemas/{schema}.json`。
 
 接口接受本机 Bearer token 或登录后的 HttpOnly cookie。本机令牌保存在 `~/.agentuse/ui.token`，无需使用 Server 用户令牌或设备密钥。
 

@@ -63,4 +63,4 @@ All operations require an instance administrator. Workspace administration alone
 
 ## Database major upgrades
 
-The redacted format `agentuse.export.v1` records `database_major: 2` separately. Only the offline command `agentuse-server database export-v1` creates a migration archive with credentials. Stop all replicas, back up the database and file store, then use the v2 binary to export and run `agentuse-server database import-v2` before first startup. The target must use the same engine. Keep the original security key and blob paths. The ZIP contains secrets in plaintext. See the [migration guide](../../server/database.md#结构版本).
+The redacted format `agentuse.export.v1` records `database_major: 2` separately. Only the offline command `agentuse server database export-v1` creates a migration archive with credentials. Stop all replicas, back up the database and file store, then use the v2 binary to export and run `agentuse server database import-v2` before first startup. The target must use the same engine. Keep the original security key and blob paths. The ZIP contains secrets in plaintext. See the [migration guide](../../server/database.md#结构版本).

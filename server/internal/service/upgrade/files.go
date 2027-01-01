@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 type Restart struct{ ID, Directory, Executable string }
@@ -87,12 +88,21 @@ func (r Restart) Prepare(dist string) (result error) {
 			}
 		}
 	}()
-	names := artifactNames()
-	for index, name := range names {
-		target := filepath.Join(dist, name)
-		if index == len(names)-1 {
-			target = r.Executable
-		}
+	// Install the same verified artifact in dist and as the running program.
+	type install struct{ name, target string }
+	var installs []install
+	for _, name := range artifactNames() {
+		installs = append(installs, install{name, filepath.Join(dist, name)})
+	}
+	proxy := filepath.Join(filepath.Dir(r.Executable), "agentuse-proxy")
+	if _, err := os.Lstat(proxy); err == nil {
+		installs = append(installs, install{"agentuse-proxy-" + runtime.GOOS + "-" + runtime.GOARCH, proxy})
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	installs = append(installs, install{nativeArtifact(), r.Executable})
+	for index, file := range installs {
+		name, target := file.name, file.target
 		entry := replacement{Target: target, Backup: filepath.Join(r.Directory, fmt.Sprintf("previous-%d", index)), Mode: 0o755}
 		info, err := os.Lstat(target)
 		if err == nil {

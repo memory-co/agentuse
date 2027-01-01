@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,9 +44,13 @@ type Profile struct {
 }
 
 const LocalID = "local"
+const Self = "self"
 
 func (p Profile) IsLocal() bool { return p.Mode == LocalID }
 func (p Profile) ID() string {
+	if p.Name == Self {
+		return p.DeviceID
+	}
 	if p.IsLocal() {
 		return LocalID
 	}
@@ -108,6 +113,12 @@ func Read(path string) (Profile, error) {
 		Auth: Material{Fingerprint: d.Fingerprint, PrivateKey: d.Key},
 	}
 	// A file containing just the target can be enrolled later.
+	if p.Name == Self {
+		u, err := url.Parse(server)
+		if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Path != "" || p.WorkspaceID != workspace.DefaultID || !strings.HasPrefix(p.DeviceID, "self-") {
+			return Profile{}, errors.New("invalid local Server profile")
+		}
+	}
 	if p.DeviceID == "" && p.Auth.PrivateKey == "" {
 		return p, nil
 	}

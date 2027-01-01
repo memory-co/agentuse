@@ -32,7 +32,7 @@ func TestAgentAssetVersionsThroughClientInit(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	c := agentuse.New(srv.URL, srv.AdminToken)
 	cli := e2eutil.Binary(t, "agentuse")
 	user := "version-user"
@@ -54,11 +54,11 @@ func TestAgentAssetVersionsThroughClientInit(t *testing.T) {
 	os.MkdirAll(filepath.Dir(cfg), 0700)
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"codex": map[string]any{"command": backend}, "claude": map[string]any{"disabled": true}}})
 	publishTestHarnesses(t, cfg, c)
-	cmd := exec.Command(cli, "register", "-server", srv.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
+	cmd := exec.Command(cli, "client", "register", "-server", srv.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
 	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.MustRun(t, cmd)
-	cmd = exec.Command(cli, "daemon", "-config", cfg)
+	cmd = exec.Command(cli, "start", "-config", cfg)
 	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, cmd)
 	waitOnline(t, c, user, d.ID, 1)
@@ -173,7 +173,7 @@ func TestAgentAssetVersionsThroughClientInit(t *testing.T) {
 			t.Fatal(roots, e)
 		}
 		data, e := os.ReadFile(filepath.Join(roots[0], "agents.md"))
-		if e != nil || !strings.HasPrefix(string(data), want+"\n") || !strings.Contains(string(data), "context attachment download PATH") {
+		if e != nil || !strings.HasPrefix(string(data), want+"\n") || !strings.Contains(string(data), "agentuse harness context attachment download PATH") {
 			t.Fatal(string(data), e)
 		}
 		data, e = os.ReadFile(filepath.Join(roots[0], "skills", "review", "SKILL.md"))

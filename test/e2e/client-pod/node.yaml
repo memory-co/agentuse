@@ -27,7 +27,7 @@ spec:
         periodSeconds: 1
         failureThreshold: 15
     - name: client
-      image: agentuse-client:pod-test
+      image: agentuse:pod-test
       volumeMounts:
         - {name: tools, mountPath: /opt/harness, readOnly: true}
         - {name: workspace, mountPath: /data/.agentuse/workspace}
@@ -35,4 +35,4 @@ spec:
       args:
         - |
           until [ -s /data/.agentuse/profiles/pod.yaml ]; do sleep 1; done
-          exec agentuse daemon
+          exec agentuse start

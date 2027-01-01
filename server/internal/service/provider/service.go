@@ -30,6 +30,7 @@ import (
 )
 
 type Service struct {
+	Disabled   bool
 	key        []byte
 	DB         *database.DB
 	Operations *operation.Service
@@ -232,7 +233,7 @@ func (s *Service) Save(ctx context.Context, u sdk.User, name string, input Input
 		var result struct {
 			Account string `json:"account"`
 		}
-		if err := runDriver(ctx, p, initialRegion(input.Spec), rt.Command{Action: "verify"}, "", &result, credentials); err != nil {
+		if err := s.runDriver(ctx, p, initialRegion(input.Spec), rt.Command{Action: "verify"}, "", &result, credentials); err != nil {
 			return Provider{}, err
 		}
 		if !identifier.MatchString(result.Account) {

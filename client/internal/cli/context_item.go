@@ -13,16 +13,16 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-const itemContextUsage = `context item — manage the item bound to the current conversation
+const itemContextUsage = `agentuse harness context item — manage the item bound to the current conversation
 
-  context item create --title TITLE -- BODY  (only on an explicit create-item request)
+  agentuse harness context item create --title TITLE -- BODY  (only on an explicit create-item request)
 
-  context item read [--version N]
-  context item versions [--before N]
-  context item messages
-  context item updates [--before N]
-  context item edit-body --base-version N [--messages ID,ID] BODY
-  context item publish --messages ID,ID [--update UPDATE_ID] SUMMARY
+  agentuse harness context item read [--version N]
+  agentuse harness context item versions [--before N]
+  agentuse harness context item messages
+  agentuse harness context item updates [--before N]
+  agentuse harness context item edit-body --base-version N [--messages ID,ID] BODY
+  agentuse harness context item publish --messages ID,ID [--update UPDATE_ID] SUMMARY
 
 Use confirmed goals, scope, constraints and acceptance criteria for the body.
 After reviewing completed work, publish a concise Update citing saved messages.
@@ -35,7 +35,7 @@ func runContextItem(ctx context.Context, path, run string, args []string) error 
 		return nil
 	}
 	op := args[0]
-	fs := command.NewFlags("context item " + op)
+	fs := command.NewFlags("agentuse harness context item " + op)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, itemContextUsage) }
 	var version, before, base int64
 	var ids, updateID, title string
@@ -54,7 +54,7 @@ func runContextItem(ctx context.Context, path, run string, args []string) error 
 		fs.StringVar(&updateID, "update", "", "修改已有 Update 的 ID")
 		fs.StringVar(&ids, "messages", "", "引用消息 ID，逗号分隔")
 	default:
-		return command.UsageErr("未知的 context item 子命令 %s", op)
+		return command.UsageErr("未知的 agentuse harness context item 子命令 %s", op)
 	}
 	if err := command.Parse(fs, args[1:]); err != nil {
 		return err

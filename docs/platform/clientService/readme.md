@@ -2,17 +2,17 @@
 
 [English](readme.en.md)
 
-> 按[统一部署设计](../agentuse/readme.md)，Client 是向上级建立连接的角色，管理 Profile、任务收发与 `agentuse client proxy`。同一实例可以同时开启 Server 接受下级连接。两种角色共用本机 Harness、Infra 和执行容量。本机 Server 直接登记自身节点，无需为自己创建 Profile。下文描述当前版本的镜像、配置和注册流程。
+> 按[统一部署设计](../agentuse/readme.md)，Client 是向上级建立连接的角色，管理 Profile、任务收发与 `agentuse client proxy`。同一实例可以同时开启 Server 接受下级连接。两种角色共用本机 Harness、Infra 和执行容量。Server 自动登记自身节点，维护保留的 `profiles/self.yaml`。默认通过 `127.0.0.1` 回连，无需手工注册。
 
 [节点服务](../nodeService/readme.md)管理节点身份与生命周期。Client 服务验证连接并维护执行框架。节点的主键是 `(namespace, id)`，其中 `id` 为规范化 SN。协议的 `deviceID` 使用节点上的 `client_id`，将不同 namespace 的任务投递到各自的连接。
 
-Run 中使用 `context node report` 在执行节点下登记[进程或容器](../nodeService/readme.md)。父节点 Client 核验监听端口并为子节点转发请求，子节点无需再安装 Client 或新增 Profile。
+Run 中使用 `agentuse harness context node report` 在执行节点下登记[进程或容器](../nodeService/readme.md)。父节点 Client 核验监听端口并为子节点转发请求，子节点无需再安装 Client 或新增 Profile。
 
 ## Client 容器镜像
 
-构建流水线从同版本 Server 的分发目录提取 Linux Client 和端口代理，发布 `ghcr.io/memory-co/agentuse-client` 的 amd64 和 arm64 镜像，使用与 Server 相同的标签。发布版本另附 `agentuse-client-image-linux-<arch>.tar.gz`。镜像内含 Python 和内置 harnessctl 适配器，原生模型 CLI 需另外提供。
+Server 与 Client 使用同一镜像 `ghcr.io/memory-co/agentuse`，默认运行 `agentuse start`。镜像同时安装独立的 `agentuse-proxy`。
 
-容器以 UID/GID 65532 运行，默认命令为 `agentuse daemon`。启动前需要已注册的 Profile。持久化时为每个 Client 单独挂载可写的 `/data`，保留 `/data/.agentuse/profiles` 的私密性。与其他容器协作时只共享工作目录，并将 CLI 入口只读挂到 `/opt/harness/bin`。同组容器可以通过回环地址通信，彼此的可执行文件不会自动共享。
+仅运行执行端时，在 `/data/.agentuse/setting.yaml` 中设置 `server.enabled: false`，把已注册的 Profile 放在 `/data/.agentuse/profiles`。每个实例使用独立的持久化目录，确保 UID 65532 可写。
 
 [双容器验证示例](../../../test/e2e/client-pod/README.md) 用 `kubectl apply` 创建子节点，在容器启动后通过标准输入注册 Client，再验证两轮会话。
 
@@ -20,7 +20,7 @@ Run 中使用 `context node report` 在执行节点下登记[进程或容器](..
 
 同一台主机只启动一次 `agentuse start` 或一个后台服务。每份 **Profile** 保存一个 Server、一个 namespace 和一套 Client 身份。一个进程可同时连接多个 Server，也可连接同一 Server 的不同 namespace。每条连接独立认证、重连和上报，共享本机执行容量。
 
-`start` 和 `daemon` 在建立连接前争用同一把系统锁，切换用户目录、配置目录或本机页面端口不会绕过锁。Linux 使用网络命名空间内的抽象 Unix 套接字，容器独享网络时可各自运行一个 Client，使用宿主网络时与宿主共用锁。macOS 使用 `/tmp` 下的共享文件锁，Windows 使用全局命名互斥量。进程退出后系统释放锁。
+`agentuse start` 在启动 Client 时获取系统锁，切换用户目录、配置目录或本机页面端口不会绕过锁。Linux 使用网络命名空间内的抽象 Unix 套接字，容器独享网络时可各自运行一个 Client，使用宿主网络时与宿主共用锁。macOS 使用 `/tmp` 下的共享文件锁，Windows 使用全局命名互斥量。进程退出后系统释放锁。
 
 ### Client 目录结构
 
@@ -34,6 +34,7 @@ Run 中使用 `context node report` 在执行节点下登记[进程或容器](..
 ├── setting.yaml
 ├── profiles/
 │   ├── .node-sn             # 同一安装的多个 Profile 共用
+│   ├── self.yaml                # 本机 Server 自动维护
 │   ├── work.yaml
 │   └── lab.yaml
 ├── harness/
@@ -52,13 +53,13 @@ Run 中使用 `context node report` 在执行节点下登记[进程或容器](..
 | `setting.yaml` | 本机配置。启动时选择连接，配置托管端口、本机页面和执行目录 |
 | `profiles/*.yaml` | 一份文件一条登记。注册时写入，Client 和代理读取。文件名去掉 `.yaml` 即为本机名称 |
 | `workspace/` | 执行根目录。`local/` 用于本地调试，远端会话按连接标识和对话 ID 分开。对话下的 `workspace/` 保存工作文件，`sessions/` 保存执行记录 |
-| `ui.addr`、`ui.token` | 本机页面地址和登录令牌，`agentuse ui` 读取。令牌仅供本机页面登录 |
+| `ui.addr`、`ui.token` | 本机页面地址和登录令牌，`agentuse client ui` 读取。令牌仅供本机页面登录 |
 
 `--config /opt/agentuse/profiles` 指向整个 Profile 目录。`setting.yaml` 和 `harness/` 随之移到它的上级目录。执行根目录由 `session.work_root` 单独指定。`ui.addr` 和 `ui.token` 仍在当前用户的 `~/.agentuse/` 下。
 
 ### 从登记到一份完整的 Profile
 
-在目标 Server 的「节点」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
+在目标 Server 的「节点」添加 Client。先写 `profiles/work.yaml`，再运行 `agentuse client register --profile work`，按提示输入这条登记的 Ed25519 私钥正文。若文件还不存在，可直接执行 `agentuse client register --profile work --server https://work.example.com`。首次通过 HTTP 登记且没有预置指纹 时，还要提供管理页给出的 `--server-pin`。
 
 ```yaml
 server: https://work.example.com
@@ -75,7 +76,7 @@ server-fingerprint: <sha256-hex>
 client-key-data: <base64-client-private-key-pem>
 ```
 
-注册命令中的 `TOKEN` 是 Server 创建或重置登记时生成的 Ed25519 私钥正文，采用 OpenSSH 格式。`agentuse register` [导入私钥](../../../internal/securews/device_key.go)并转换为 PKCS#8 PEM，Base64 编码后写入 `client-key-data`。整个过程只需执行一次注册命令。
+注册命令中的 `TOKEN` 是 Server 创建或重置登记时生成的 Ed25519 私钥正文，采用 OpenSSH 格式。`agentuse client register` [导入私钥](../../../internal/securews/device_key.go)并转换为 PKCS#8 PEM，Base64 编码后写入 `client-key-data`。整个过程只需执行一次注册命令。
 
 `server-fingerprint` 保存 AgentUse 通道 CA 的 SHA-256 十六进制指纹。首次信任来自注册命令的 `SERVER_PIN` 或已验证的 HTTPS 连接。[Profile](../../../internal/clientprofile/profile.go) 里只有私钥使用 Base64，指纹可以公开。仅有 Server 地址和 namespace 无法注册。
 
@@ -91,7 +92,7 @@ disable_device_ports: [lab]
 ```
 
 - **启动。** 省略 `profiles` 时连接所有已登记项，`profiles: [work]` 只连接 work，`profiles: []` 保留本地调试。Client 会校验目录中的全部 `*.yaml`，同一个规范化地址和 namespace 只能出现一次。只有地址、尚未完成登记的文件不会发起连接。
-- **查看与改名。** `agentuse profile list` 显示本机选择，`agentuse status --profile work` 检查凭据。`agentuse profile rename work office` 同步修改两个列表中的名称。执行目录的连接标识取决于 Server 地址和 namespace，改名保留原会话。手动更改文件或改名后重启 Client 生效。
+- **查看与改名。** `agentuse client profile list` 显示本机选择，`agentuse client status --profile work` 检查凭据。`agentuse client profile rename work office` 同步修改两个列表中的名称。执行目录的连接标识取决于 Server 地址和 namespace，改名保留原会话。手动更改文件或改名后重启 Client 生效。
 - **重连。** 每次重新核验 Server 指纹并签名。待注册密钥有效期 24 小时，成功注册后凭据持续有效，直到重置或删除。
 
 ## 1. 从登记到执行

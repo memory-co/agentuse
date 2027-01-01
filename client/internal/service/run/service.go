@@ -165,13 +165,19 @@ func (s *Service) Run(ctx context.Context) error {
 		return err
 	}
 	settings := s.Settings.Get()
+	if slices.ContainsFunc(endpoints, func(p endpoint.Profile) bool {
+		return !p.IsLocal() && p.Name != "self" && p.DeviceID != "" && settings.Selects(p.Name)
+	}) {
+		s.startDeviceNetwork(publicIPClient)
+	} else {
+		s.startDeviceNetwork(nil)
+	}
 	failures := make(chan error, len(endpoints))
 	s.mu.Lock()
 	for _, ep := range endpoints {
 		if ep.IsLocal() || ep.DeviceID == "" || !settings.Selects(ep.Name) {
 			continue
 		}
-		s.startDeviceNetwork(publicIPClient)
 		id := ep.ID()
 		wctx, cancel := context.WithCancel(ctx)
 		worker := &endpointWorker{cancel: cancel, done: make(chan struct{})}

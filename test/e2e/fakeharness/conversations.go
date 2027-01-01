@@ -12,7 +12,7 @@ import (
 
 // Execute the bare context command from the actual native run environment.
 func contextCommand(args ...string) ([]byte, error) {
-	b, err := exec.Command("context", args...).CombinedOutput()
+	b, err := exec.Command("agentuse", append([]string{"harness", "context"}, args...)...).CombinedOutput()
 	if err != nil {
 		return b, fmt.Errorf("context %v: %w: %s", args, err, b)
 	}
@@ -39,7 +39,7 @@ func contextConversationReviewNotification(instructions string) ([]byte, error) 
 	if json.Unmarshal(data, &plan) != nil || plan.Markdown == "" {
 		return data, fmt.Errorf("missing manager assignment on review")
 	}
-	match := regexp.MustCompile(`context conversation read ([a-z0-9-]+) --round ([0-9]+)`).FindStringSubmatch(instructions)
+	match := regexp.MustCompile(`agentuse harness context conversation read ([a-z0-9-]+) --round ([0-9]+)`).FindStringSubmatch(instructions)
 	if len(match) != 3 {
 		return nil, fmt.Errorf("missing child round reference")
 	}

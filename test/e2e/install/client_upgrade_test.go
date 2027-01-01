@@ -41,7 +41,7 @@ func TestClientUpgradeFromDevices(t *testing.T) {
 	}
 	serverHome, deviceHome := t.TempDir(), t.TempDir()
 	next := filepath.Join(serverHome, "next-client")
-	build("./client/cmd/agentuse", newVersion, next, "")
+	build("./cmd/agentuse", newVersion, next, "")
 	binary, err := os.ReadFile(next)
 	if err != nil {
 		t.Fatal(err)
@@ -70,9 +70,9 @@ func TestClientUpgradeFromDevices(t *testing.T) {
 		}
 	}))
 	defer releases.Close()
-	serverBin, installed := filepath.Join(serverHome, "agentuse-server"), filepath.Join(deviceHome, "agentuse")
-	build("./server/cmd/agentuse-server", oldVersion, serverBin, " -X "+mod+"server/internal/service/upgrade.githubAPIURL="+releases.URL+"/latest")
-	build("./client/cmd/agentuse", oldVersion, installed, " -X "+mod+"client/internal/cli.clientReleaseURL="+releases.URL+"/download")
+	serverBin, installed := filepath.Join(serverHome, "agentuse"), filepath.Join(deviceHome, "agentuse")
+	build("./cmd/agentuse", oldVersion, serverBin, " -X "+mod+"server/internal/service/upgrade.githubAPIURL="+releases.URL+"/latest")
+	build("./cmd/agentuse", oldVersion, installed, " -X "+mod+"client/internal/cli.clientReleaseURL="+releases.URL+"/download")
 	srv := e2eutil.StartServer(t, serverBin, serverHome)
 	api := agentuse.New(srv.URL, srv.AdminToken)
 	ctx := context.Background()
@@ -82,10 +82,10 @@ func TestClientUpgradeFromDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	register := exec.Command(installed, "register", "--server", srv.URL, "--server-pin", device.SetupServerPin)
+	register := exec.Command(installed, "client", "register", "--server", srv.URL, "--server-pin", device.SetupServerPin)
 	register.Stdin, register.Env = strings.NewReader(device.SetupToken), e2eutil.Env(deviceHome)
 	e2eutil.MustRun(t, register)
-	daemon := exec.Command(installed, "daemon")
+	daemon := exec.Command(installed, "start")
 	daemon.Env = e2eutil.Env(deviceHome)
 	p := e2eutil.Start(t, daemon)
 	devicesMatch := func(version, status string) bool {

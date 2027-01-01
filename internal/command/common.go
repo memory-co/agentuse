@@ -1,4 +1,4 @@
-// Package cli 是两个命令行的入口:agentuse(用户电脑)和 agentuse-server(服务端)。
+// Package command 提供 AgentUse 各子命令共用的参数解析和退出码。
 // 使用文档见 docs/server/cli.md 和 docs/client/cli.md。
 package command
 

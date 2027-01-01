@@ -1,6 +1,6 @@
 # Server
 
-`agentuse-server` 负责管理用户、设备、Agent、资产 和共享会话，并通过 WebSocket 向 Client 投递消息、保存 Client 上报的执行结果。
+`agentuse` 负责管理用户、设备、Agent、资产 和共享会话，并通过 WebSocket 向 Client 投递消息、保存 Client 上报的执行结果。
 
 使用 [Server CLI 手册](cli.md) 启动服务、设置存储、保存管理员登录信息、管理用户。`start` 在服务主机上运行；`login` 和 `user` 命令通过 HTTP 访问服务，可以在其他能连通 Server 的机器上运行。
 
@@ -26,7 +26,7 @@
 
 [对话协作](conversations.md#模式与嵌套) 说明单线程和多线程、子会话及结果回传。
 
-文件交互采用两个方向：用户在 Server 上传输入供 AI 读取，AI 通过 `context attachment upload` 上传输出供用户在 Server 查看和下载。
+文件交互采用两个方向：用户在 Server 上传输入供 AI 读取，AI 通过 `agentuse harness context attachment upload` 上传输出供用户在 Server 查看和下载。
 
 [Conversation 接口与命名](conversations.md) 说明统一的 `/apis/agentuse.net/v1/namespaces/{namespace}/conversations`、SDK 方法、响应字段以及 Client 唯一的 `session_id`。
 

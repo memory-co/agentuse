@@ -67,3 +67,37 @@ func TestProfileSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstStartProfiles(t *testing.T) {
+	for _, registered := range []bool{false, true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "setting.yaml")
+		profiles := filepath.Join(dir, "profiles")
+		if err := os.Mkdir(profiles, 0700); err != nil {
+			t.Fatal(err)
+		}
+		work := filepath.Join(profiles, "work.yaml")
+		if registered {
+			if err := os.WriteFile(work, []byte("server: https://example.com"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 2 {
+			service, err := New(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := service.Get()
+			if cfg.Server.Enabled == registered || cfg.Selects("self") != cfg.Server.Enabled || !cfg.Selects("work") {
+				t.Fatalf("unexpected default for registered=%t", registered)
+			}
+			if registered {
+				if err := os.Remove(work); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(work, []byte("server: https://example.com"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

@@ -188,7 +188,7 @@ func (s Service) save(v Profile) (Profile, error) {
 		if v.Name == "" {
 			v.Name = defaultName(v)
 		}
-		if !clientprofile.ValidName(v.Name) {
+		if v.Name == clientprofile.Self || !clientprofile.ValidName(v.Name) {
 			return fmt.Errorf("invalid profile name %q", v.Name)
 		}
 		for _, prev := range items {
@@ -215,7 +215,7 @@ func (s Service) GetProfile(name string) (Profile, error) {
 }
 
 func (s Service) RenameProfile(name, next string) error {
-	if !clientprofile.ValidName(next) {
+	if name == clientprofile.Self || next == clientprofile.Self || !clientprofile.ValidName(next) {
 		return fmt.Errorf("invalid profile name %q", next)
 	}
 	return s.update(func(items []Profile) error {
@@ -267,6 +267,9 @@ func (s Service) Remove(server string) error {
 	return s.update(func(items []Profile) error {
 		for _, v := range items {
 			if v.ID() == id {
+				if v.Name == clientprofile.Self {
+					return fmt.Errorf("self is managed by Server")
+				}
 				return os.Remove(s.path(v.Name))
 			}
 		}
@@ -275,7 +278,7 @@ func (s Service) Remove(server string) error {
 }
 
 func registrationID(server string) (string, error) {
-	if strings.HasPrefix(server, "ws-") && len(server) == 67 {
+	if strings.HasPrefix(server, "self-") || (strings.HasPrefix(server, "ws-") && len(server) == 67) {
 		return server, nil
 	}
 	if strings.HasPrefix(server, "http---") || strings.HasPrefix(server, "https---") {

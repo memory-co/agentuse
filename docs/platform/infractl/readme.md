@@ -17,11 +17,11 @@
 `local` 适配器让 Server 用本机 Docker 验证完整的供应商流程。先按[供应商服务](../providerService/readme.md)授权，再在设置中登记。独立调试可用以下命令，调用者需要能访问 `/var/run/docker.sock`。
 
 ```sh
-bin/infractl capabilities local
-echo '{"provider":"local","authType":"docker"}' | bin/infractl verify
+bin/agentuse infra capabilities local
+echo '{"provider":"local","authType":"docker"}' | bin/agentuse infra verify
 # 将上一步返回的 account 填入下面的 profile
 profile='{"provider":"local","authType":"docker","region":"local","account":"<engine-id>"}'
-echo "$profile" | bin/infractl list container
+echo "$profile" | bin/agentuse infra list container
 ```
 
 - `verify` 读取 Docker Engine ID。后续操作核对该 ID，区域固定为 `local`。只列出容器，包括已经停止的容器。清单展示完整 ID、名称、镜像和状态。
@@ -69,14 +69,14 @@ Server 将创建、更新、启动和重启映射为 `apply`。续期仅更新 S
 ## 独立调试
 
 ```sh
-go build -o bin/infractl ./infractl/cmd/infractl
-bin/infractl info
-bin/infractl capabilities aws
-bin/infractl verify < profile.json
-bin/infractl list machine < profile.json
+go build -o bin/agentuse ./cmd/agentuse
+bin/agentuse infra info
+bin/agentuse infra capabilities aws
+bin/agentuse infra verify < profile.json
+bin/agentuse infra list machine < profile.json
 ```
 
-`profile.json` 只含上例的 `profile` 对象。使用受保护的临时文件或密钥管理工具提供标准输入。调试命令直接使用调用者提供的云权限，不读取 Server 数据库，也不会自动获得平台的审计和到期回收。下例可供 `bin/infractl apply -f app.yaml < profile.json` 使用。需先在 profile 的 `options` 中设置对应云的网络与执行身份。可在 `spec.providerOptions` 补充选项，不能覆盖 profile 中不同的值。创建可能计费，调试后使用同一文件执行 `delete -f app.yaml`。
+`profile.json` 只含上例的 `profile` 对象。使用受保护的临时文件或密钥管理工具提供标准输入。调试命令直接使用调用者提供的云权限，不读取 Server 数据库，也不会自动获得平台的审计和到期回收。下例可供 `bin/agentuse infra apply -f app.yaml < profile.json` 使用。需先在 profile 的 `options` 中设置对应云的网络与执行身份。可在 `spec.providerOptions` 补充选项，不能覆盖 profile 中不同的值。创建可能计费，调试后使用同一文件执行 `delete -f app.yaml`。
 
 ```yaml
 apiVersion: infra.agentuse.net/v1

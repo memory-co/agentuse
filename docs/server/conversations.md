@@ -63,7 +63,7 @@ Server 对话接口统一使用 `/apis/agentuse.net/v1/namespaces/{namespace}/co
 
 ## 模式与嵌套
 
-创建时可指定 `mode: "single" | "collaborative"`，省略默认 single，创建后不可修改。单线程（`single`）在当前对话中完成任务。多线程（`collaborative`）下，Agent 通过本机的 `context conversation` 命令创建子对话，负责拆分任务、协调执行并汇总结果。两种模式都支持多个 Agent。
+创建时可指定 `mode: "single" | "collaborative"`，省略默认 single，创建后不可修改。单线程（`single`）在当前对话中完成任务。多线程（`collaborative`）下，Agent 通过本机的 `agentuse harness context conversation` 命令创建子对话，负责拆分任务、协调执行并汇总结果。两种模式都支持多个 Agent。
 
 协调者以独立目标划分子会话：新目标必须创建新子会话；原目标的澄清、补充、返工和重试才向原来的子会话发送消息。同一 Agent 可执行多个子会话，不能因 Agent、仓库、工具相同或旧会话已完成就复用其处理不同目标。Server 将这条规则随每次输入下发，并在子轮次完成通知中明确原目标续派与新目标新建的区别，因此已有协调者 session 的后续输入也会收到规则。Client 初始化时的工具说明和 CLI 帮助使用相同约定。
 
@@ -117,7 +117,7 @@ Server 对话接口统一使用 `/apis/agentuse.net/v1/namespaces/{namespace}/co
 
 例如：A 已收到 M1，B 随后回复 M2，再给 A 发 M3。Client 处理 M3 前查询此接口，把 A 尚未看过的 M2 排成可读背景，与本次 M3 一起送入模型。它直接使用既有 accepted 关联确定边界，查询本身不推进边界、不创建 run；无需 AI 轮询消息，也不增加历史游标或 WebSocket 消息类型。
 
-响应保留作者、正文、收件人和附件路径等结构化信息，Client 负责排版。`child_conversation` 历史通知保留来源与轮次，供协调者执行 `context conversation read CHILD_ID --round N`；这里不复制子会话的完整结果或文件内容。
+响应保留作者、正文、收件人和附件路径等结构化信息，Client 负责排版。`child_conversation` 历史通知保留来源与轮次，供协调者执行 `agentuse harness context conversation read CHILD_ID --round N`；这里不复制子会话的完整结果或文件内容。
 
 ## 字段
 

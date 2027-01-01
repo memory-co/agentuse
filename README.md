@@ -12,7 +12,7 @@ AgentUse 是一套开源、可自托管的智能体基础设施。它以中间�
 
 [产品定位 · 从调用本地 CLI 到开源智能体基础设施](docs/platform/positioning.md)
 
-<p align="center"><img src="designs/images/architecture.svg" alt="agentuse 架构:网页 / 网站后端 / 脚本通过 HTTP 调用 agentuse-server,agentuse-server 通过 WebSocket 把活派给每个用户的 device,Client 在本地调用 claude、codex 或自定义 harness" width="860"></p>
+<p align="center"><img src="designs/images/architecture.svg" alt="agentuse 架构:网页 / 网站后端 / 脚本通过 HTTP 调用 agentuse,agentuse 通过 WebSocket 把活派给每个用户的 device,Client 在本地调用 claude、codex 或自定义 harness" width="860"></p>
 
 ## 特点
 
@@ -20,7 +20,7 @@ AgentUse 是一套开源、可自托管的智能体基础设施。它以中间�
 - **在自己的环境里执行**。Client 可以复用本地 CLI 的登录状态，网站通过 Server 接收执行进度和结果。
 - **harness 可换**:内置 Claude Code、Codex,也能注册自己写的程序;agent 切换运行时(哪台电脑上的哪个 harness)不用改名字。
 - **共享会话**:一个 conversation 可 @ 多个 agent，按本地 session 补齐共享历史，支持执行中的补充输入；多线程会话可拆分子会话并汇总结果。
-- **部署简单**:一个 `agentuse-server` 二进制，内嵌网页，默认使用一个 SQLite 文件，也可选择 MySQL 或 PostgreSQL，构建无需 CGO。
+- **部署简单**:一个 `agentuse` 二进制，内嵌网页，默认使用一个 SQLite 文件，也可选择 MySQL 或 PostgreSQL，构建无需 CGO。
 - **方便嵌入**:Python / Node.js / Go 零依赖 SDK,带上网站自己的 user id 就能代表这个用户调用。
 
 <p align="center"><img src="designs/images/flow.svg" alt="使用流程：添加机器 → 一行命令安装 → 设置执行器使用范围 → 建 agent → 开会话" width="860"></p>
@@ -52,10 +52,10 @@ curl -fsSL https://agentuse.oss-cn-beijing.aliyuncs.com/install.sh | bash
 安装完成后，在 Server 主机上启动服务。
 
 ```bash
-agentuse-server start
+agentuse start
 ```
 
-首次启动时，打开日志中的一次性设置链接，在网页填写管理员邮箱和常用密码。也可通过 `--admin-email` 预先指定邮箱。CLI 和 SDK 使用日志中单独打印的 API 令牌。忘记网页密码时，可用 `agentuse-server start --reset-admin-password` 生成新链接。
+首次启动时，打开日志中的一次性设置链接，在网页填写管理员邮箱和常用密码。也可通过 `--admin-email` 预先指定邮箱。CLI 和 SDK 使用日志中单独打印的 API 令牌。忘记网页密码时，可用 `agentuse start --reset-admin-password` 生成新链接。
 
 放到公网 / 反向代理后面时，在 Server 主机的 `~/.agentuse/settings.yaml` 配置公开地址：
 
@@ -67,21 +67,18 @@ public_url: https://agentuse.example.com
 
 ## 容器与 Kubernetes 部署
 
-Server 镜像 `ghcr.io/memory-co/agentuse-server:v0.4.1` 包含管理网页和四个平台的 Client 安装包，支持 Linux amd64 和 arm64。公开 Release 同时提供可直接导入 Docker 的镜像归档。[版本下载](https://github.com/memory-co/agentuse/releases/tag/v0.4.1)
+Server 和 Client 共用 `ghcr.io/memory-co/agentuse`。下面从当前源码构建，镜像内同时提供独立的 `agentuse-proxy`。
 
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.4.1/agentuse-server-image-linux-amd64.tar.gz
-docker load -i agentuse-server-image-linux-amd64.tar.gz
-docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.4.1
+docker build -t agentuse:local .
+docker run -d --name agentuse -p 127.0.0.1:8080:8080 -v agentuse-data:/data agentuse:local
 docker logs agentuse
 ```
 
-arm64 环境下载 `agentuse-server-image-linux-arm64.tar.gz`。有 GHCR 拉取权限时，可以直接运行上面的 `docker run`。
+首次启动时，空目录会启动 Server，并自动建立指向 `127.0.0.1` 的 `self` Profile。要让这台机器同时连接上级，运行 `agentuse client register` 后重启。仅作为执行端时，先注册上级再执行 `agentuse start`。详见[启动配置](docs/platform/agentuse/readme.md)。
 
 ```bash
-helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.4.1/agentuse-0.4.1.tgz \
+helm upgrade --install agentuse ./deploy/helm/agentuse \
   --namespace agentuse --create-namespace
 ```
 
@@ -89,7 +86,7 @@ helm upgrade --install agentuse \
 
 ### 2. 接入一台电脑
 
-在左侧打开「设备」，点击「添加设备」并复制注册命令。在要接入的电脑上打开终端，粘贴并运行。命令会从 Server 下载并运行 `setup.sh`。脚本会复用或安装 Client，然后注册设备并启动后台服务。设备在线后，打开设备详情查看本机检测到的执行器。适配器和接入说明可在「设置 → 执行器」查看。
+在左侧打开「节点」，点击「新建节点」并复制注册命令。在要接入的电脑上打开终端，粘贴并运行。命令会从 Server 下载并运行 `setup.sh`。脚本会复用或安装 Client，然后注册设备并启动后台服务。设备在线后，打开设备详情查看本机检测到的执行器。适配器和接入说明可在「设置 → 执行器」查看。
 
 ### 3. 选择执行器的使用范围
 
@@ -109,26 +106,25 @@ helm upgrade --install agentuse \
 
 ```
 # 服务端
-agentuse-server start [--admin-email EMAIL] [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--reset-admin-password] [--reset-admin-token]
-agentuse-server login -server URL -token 管理员令牌     # 之后的管理命令都走 HTTP API
-agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
-agentuse-server user list [-json]
-agentuse-server user token 用户id                       # 重置 API 令牌
+agentuse start [--admin-email EMAIL] [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--reset-admin-password] [--reset-admin-token]
+agentuse server login -server URL -token 管理员令牌     # 之后的管理命令都走 HTTP API
+agentuse server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
+agentuse server user list [-json]
+agentuse server user token 用户id                       # 重置 API 令牌
 
 # 用户电脑
-agentuse register -server URL [-server-pin 指纹] [-workspace ID]       # 在提示符粘贴设备私钥
+agentuse client register -server URL [-server-pin 指纹] [-workspace ID]       # 在提示符粘贴设备私钥
 agentuse start                                          # 前台启动 Client，也支持本地调试
-agentuse ui --open                                      # 打开本机页面
-agentuse daemon                                         # setup.sh 安装的后台服务入口
-agentuse status                                         # 注册和连接状态
-agentuse harnesses                                      # 本机检测到的 harness
-agentuse conversation read CONVERSATION_ID              # 远端会话管理
-agentuse context --path /绝对路径/context.json --run RUN_UUID enter  # 进入本机执行上下文
+agentuse client ui --open                                      # 打开本机页面
+agentuse client status                                         # 注册和连接状态
+agentuse harness list                                      # 本机检测到的 harness
+agentuse client conversation read CONVERSATION_ID              # 远端会话管理
+agentuse harness context --path /绝对路径/context.json --run RUN_UUID enter  # 进入本机执行上下文
 ```
 
 Server 支持通过 CLI 或管理页面进行[异步自升级](docs/server/upgrades.md)，并保留升级历史。
 
-两个 CLI 的完整说明见 [Server CLI](docs/server/cli.md) 和 [Client CLI](docs/client/cli.md)。`start` 的参数也能用环境变量给:`AGENTUSE_ADDR`、`AGENTUSE_DB`、`AGENTUSE_PUBLIC_URL`、`AGENTUSE_DIST`。
+各命令的完整说明见 [Server CLI](docs/server/cli.md) 和 [Client CLI](docs/client/cli.md)。`start` 的参数也能用环境变量给:`AGENTUSE_ADDR`、`AGENTUSE_DB`、`AGENTUSE_PUBLIC_URL`、`AGENTUSE_DIST`。
 
 ## 文档
 
@@ -153,8 +149,8 @@ Server 支持通过 CLI 或管理页面进行[异步自升级](docs/server/upgra
 需要 Go 1.25+ 和 Node 18+:
 
 ```bash
-make build dist                          # bin/agentuse、bin/agentuse-server + dist/ 下各平台 agentuse
-bin/agentuse-server start --admin-email you@example.com -dist dist
+make build dist                          # bin/agentuse、bin/agentuse-proxy + dist/ 下各平台 agentuse
+bin/agentuse start --admin-email you@example.com -dist dist
 ```
 
 开发常用:
@@ -162,25 +158,25 @@ bin/agentuse-server start --admin-email you@example.com -dist dist
 ```bash
 make test     # 单元测试 go test -short ./...
 make e2e      # e2e 场景(编好二进制再跑):make e2e E2E=install / E2E=session 只跑一个，见 test/e2e/
-make build    # bin/agentuse、bin/agentuse-server(先构建两端 frontend/dist 再嵌进去，需要 Node 18+)
+make build    # bin/agentuse、bin/agentuse-proxy(先构建两端 frontend/dist 再嵌进去，需要 Node 18+)
 make dist     # dist/agentuse-{linux,darwin}-{amd64,arm64}(只有用户电脑上的 agentuse)
 ```
 
 ## 布局
 
 ```
+cmd/agentuse/         统一命令入口
+agentuse-proxy/       独立端口代理
 client/
-├── cmd/agentuse/      用户电脑上的 CLI
 ├── internal/         cli、五个 service、本机 controller、通用 fileutil
 └── frontend/         本机会话、执行记录和 token 统计网页
 server/
-├── cmd/agentuse-server/ 服务端 CLI
 ├── internal/         cli、HTTP controller、WebSocket hub、业务 service、notification、GORM database
 └── frontend/         管理网页
 internal/             protocol、skillbundle、attachment 校验、command、version
 sdk/                  HTTP API 类型及客户端：golang / nodejs / python
 deploy/               Kubernetes YAML 和 Helm Chart
-test/e2e/             两个二进制的端到端场景
+test/e2e/             统一程序与独立代理的端到端场景
 test/architecture/    分层依赖检查
 docs/                 当前使用文档：server / client
 designs/              设计方案、协议、历史资料及插图：v1 / v2 / v3

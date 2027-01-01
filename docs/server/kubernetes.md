@@ -4,17 +4,11 @@ AgentUse Server 镜像支持 Linux amd64 和 arm64，包含管理网页以及 Li
 
 每个 GitHub Release 包含同版本的 GHCR 镜像、镜像归档和 Helm chart，文件校验值见 Release 的 `SHA256SUMS`。开发镜像使用 `:main`。
 
-> **升级到 v0.4.1**。从 v0.4.0 升级时，先备份数据库和文件存储，停止旧版 Server 后再启动新版，启动时自动迁移。v0.3.x 及更早版本仍需使用空数据库和新的文件存储位置独立部署。[部署与备份说明](database.md#结构版本)
-
 ## Docker 启动
 
-下面的示例从公开 Release 导入 amd64 镜像。arm64 环境使用 `agentuse-server-image-linux-arm64.tar.gz`。
-
 ```bash
-curl -fLO https://github.com/memory-co/agentuse/releases/download/v0.4.1/agentuse-server-image-linux-amd64.tar.gz
-docker load -i agentuse-server-image-linux-amd64.tar.gz
-docker run -d --name agentuse -p 8080:8080 -v agentuse-data:/data \
-  ghcr.io/memory-co/agentuse-server:v0.4.1
+docker build -t agentuse:local .
+docker run -d --name agentuse -p 127.0.0.1:8080:8080 -v agentuse-data:/data agentuse:local
 docker logs agentuse
 ```
 
@@ -37,7 +31,7 @@ kubectl apply -n agentuse -f deploy/kubernetes.yaml
 
 ```bash
 helm upgrade --install agentuse \
-  https://github.com/memory-co/agentuse/releases/download/v0.4.1/agentuse-0.4.1.tgz \
+  ./deploy/helm/agentuse \
   --namespace agentuse --create-namespace
 ```
 
@@ -84,7 +78,7 @@ GHCR 初次发布时默认将镜像包设为私有。包管理员可以在 GitHu
 ## 自行构建
 
 ```bash
-docker build --build-arg VERSION="$(git describe --tags --always)" -t agentuse-server:local .
+docker build --build-arg VERSION="$(git describe --tags --always)" -t agentuse:local .
 ```
 
 使用自建仓库时，推送镜像后在原生 YAML 中替换 `image`，或设置 Helm 的 `image.repository` 和 `image.tag`。[镜像构建工作流](../../.github/workflows/container.yml)

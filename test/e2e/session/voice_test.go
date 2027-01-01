@@ -27,7 +27,7 @@ func TestRealVoiceRelay(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
-	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	cli := e2eutil.Binary(t, "agentuse")
 	c := sdk.New(server.URL, server.AdminToken)
 	user := "voice-test"
@@ -66,11 +66,11 @@ func TestRealVoiceRelay(t *testing.T) {
 		proxy.ServeHTTP(w, r)
 	}))
 	t.Cleanup(counted.Close)
-	cmd := exec.Command(cli, "register", "-server", counted.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
+	cmd := exec.Command(cli, "client", "register", "-server", counted.URL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
 	cmd.Env = env
 	e2eutil.MustRun(t, cmd)
-	cmd = exec.Command(cli, "daemon", "-config", cfg)
+	cmd = exec.Command(cli, "start", "-config", cfg)
 	cmd.Env = env
 	e2eutil.Start(t, cmd)
 	waitOnline(t, c, user, d.ID, 1)

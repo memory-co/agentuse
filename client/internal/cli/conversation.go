@@ -26,11 +26,11 @@ func splitAgents(s string) []string {
 }
 func runConversation(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		fmt.Println("agentuse conversation send <conversation> [--agents coder,reviewer] [--users user_ids] \"消息\" | read [conversation] | runs [conversation] | wait [conversation] | cancel <conversation> <run>")
+		fmt.Println("agentuse client conversation send <conversation> [--agents coder,reviewer] [--users user_ids] \"消息\" | read [conversation] | runs [conversation] | wait [conversation] | cancel <conversation> <run>")
 		return nil
 	}
 	action := args[0]
-	fs := command.NewFlags("agentuse conversation " + action)
+	fs := command.NewFlags("agentuse client conversation " + action)
 	profile := fs.String("profile", "", "已注册的 Profile 名称")
 	server := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "服务地址")
 	workspaceID := fs.String("workspace", "", "工作区 ID")
@@ -89,7 +89,7 @@ func runConversation(args []string) error {
 		}
 	}
 	if *server == "" || *token == "" {
-		return errors.New("缺少服务地址或用户 token；Agent 执行中请使用 context conversation")
+		return errors.New("缺少服务地址或用户 token；Agent 执行中请使用 agentuse harness context conversation")
 	}
 	c := &agentuse.Client{BaseURL: strings.TrimRight(*server, "/"), Token: *token, WorkspaceID: *workspaceID}
 

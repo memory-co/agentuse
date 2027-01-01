@@ -17,7 +17,7 @@ import (
 
 func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 	e2eutil.Skip(t)
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	cli := e2eutil.Binary(t, "agentuse")
 	home := t.TempDir()
 	cfg := filepath.Join(home, ".agentuse", "profiles")
@@ -52,20 +52,21 @@ func TestOneClientConnectsToTwoWorkspacesOnOneServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		scope.device = device.ID
-		cmd := exec.Command(cli, "register", "--server", srv.URL, "--server-pin", device.SetupServerPin, "--workspace", scope.id, "--config", cfg)
+		cmd := exec.Command(cli, "client", "register", "--server", srv.URL, "--server-pin", device.SetupServerPin, "--workspace", scope.id, "--config", cfg)
 		cmd.Stdin = strings.NewReader(device.SetupToken)
 		cmd.Env = e2eutil.Env(home)
 		e2eutil.MustRun(t, cmd)
 	}
-	cmd := exec.Command(cli, "daemon", "--config", cfg)
+	cmd := exec.Command(cli, "start", "--config", cfg)
 	cmd.Env = e2eutil.Env(home)
 	e2eutil.Start(t, cmd)
 	for i := range workspaces {
 		scope := &workspaces[i]
 		e2eutil.WaitFor(t, 15*time.Second, scope.id+" device online", func() bool {
 			devices, err := scope.client.ListDevices(ctx, "")
-			return err == nil && len(devices) == 1 && devices[0].ID == scope.device && devices[0].WorkspaceID == scope.id &&
-				devices[0].Status == "online" && slices.ContainsFunc(devices[0].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == scope.harness && h.Available })
+			idx := slices.IndexFunc(devices, func(d agentuse.Device) bool { return d.ID == scope.device })
+			return err == nil && idx >= 0 && devices[idx].WorkspaceID == scope.id &&
+				devices[idx].Status == "online" && slices.ContainsFunc(devices[idx].Harnesses, func(h agentuse.DeviceHarness) bool { return h.Harness == scope.harness && h.Available })
 		})
 		skill, err := scope.client.PublishAsset(ctx, "", "", 0, agentuse.AssetUpload{Kind: "skill", Filename: "skill.zip"}, bytes.NewReader(versionZIP(t, scope.id)))
 		if err != nil || skill.WorkspaceID != scope.id {

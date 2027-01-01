@@ -119,7 +119,7 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 					instructions, _ = os.ReadFile(args[i+1])
 				}
 			}
-			if !strings.Contains(string(instructions), "context page save") || !strings.Contains(string(instructions), "context page list") {
+			if !strings.Contains(string(instructions), "agentuse harness context page save") || !strings.Contains(string(instructions), "agentuse harness context page list") {
 				return 2
 			}
 			if err := os.WriteFile("report.jsx", []byte(`import {Stat} from "@agentuse/ui"; export default <Stat title="Score" value={42}/>`), 0600); err != nil {
@@ -146,7 +146,7 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 					instructions, _ = os.ReadFile(args[i+1])
 				}
 			}
-			if !strings.Contains(string(instructions), "context port open") {
+			if !strings.Contains(string(instructions), "agentuse harness context port open") {
 				fmt.Fprintln(os.Stderr, "missing preview instructions")
 				return 2
 			}
@@ -208,7 +208,7 @@ func claudeTurns(args []string, resume string, stdin *bufio.Reader) int {
 		}
 
 		if prompt == "item:create" {
-			if !strings.Contains(instructionText, "context item create") || !strings.Contains(instructionText, "Review mobile scrolling") {
+			if !strings.Contains(instructionText, "agentuse harness context item create") || !strings.Contains(instructionText, "Review mobile scrolling") {
 				fmt.Fprintln(os.Stderr, "missing item creation command or earlier discussion")
 				return 2
 			}
@@ -371,7 +371,7 @@ func custom() int {
 				time.Sleep(20 * time.Millisecond)
 			}
 		}
-		if b, err := contextCommand("conversation", "help"); err != nil || strings.Contains(string(b), "context conversation create") {
+		if b, err := contextCommand("conversation", "help"); err != nil || strings.Contains(string(b), "agentuse harness context conversation create") {
 			fmt.Fprintln(os.Stderr, "leaf help exposes create", err, string(b))
 			return 2
 		}
@@ -430,7 +430,7 @@ func custom() int {
 			fmt.Fprintln(os.Stderr, err)
 			return 2
 		}
-		cmd := exec.Command("context", "attachment", "upload", "report.txt")
+		cmd := exec.Command("agentuse", "harness", "context", "attachment", "upload", "report.txt")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, string(out), err)

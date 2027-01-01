@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"strings"
 
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 	"github.com/memory-co/agentuse/server/internal/database"
@@ -9,6 +10,9 @@ import (
 )
 
 func (s *Service) DeleteDevice(ctx context.Context, u agentuse.User, id string) error {
+	if strings.HasPrefix(id, "self-") {
+		return database.ErrResourceConflict
+	}
 	d := agentuse.Device{ID: id}
 	if err := s.deleteDevice(ctx, u, &d); err != nil {
 		return err
@@ -20,6 +24,9 @@ func (s *Service) DeleteDevice(ctx context.Context, u agentuse.User, id string) 
 }
 
 func (s *Service) ResetDeviceSetup(ctx context.Context, u agentuse.User, id string) (agentuse.Device, error) {
+	if strings.HasPrefix(id, "self-") {
+		return agentuse.Device{}, database.ErrResourceConflict
+	}
 	d, err := s.resetDeviceSetup(ctx, u, id)
 	if err == nil {
 		s.Notifier.Disconnect(d.ID)

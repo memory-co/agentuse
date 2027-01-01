@@ -9,9 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/memory-co/agentuse/internal/command"
 )
 
-// ServiceStatus 看 setup.sh 装的后台服务是否在跑。
+// ServiceStatus reports the service manager or a directly started instance.
 func ServiceStatus() string {
 	if runtime.GOOS == "darwin" {
 		if exec.Command("launchctl", "list", "dev.agentuse.daemon").Run() == nil {
@@ -29,6 +31,10 @@ func ServiceStatus() string {
 				return fmt.Sprintf("nohup: 运行中(pid %d)", pid)
 			}
 		}
+	}
+	var reply strings.Builder
+	if err := command.SendControl("agentuse", "status", &reply); err == nil && strings.HasPrefix(reply.String(), "pid=") {
+		return "运行中 (" + strings.Fields(reply.String())[0] + ")"
 	}
 	return "未检测到"
 }

@@ -38,7 +38,7 @@ Client 连接成功后，使用设备执行账号异步调用支持模型发现�
 
 Server 按 `(conversation_id, agent_id)` 固定智能体版本和运行时。新消息、重试和父对话收到的子轮次回报都沿用绑定。发布新版本后，首次调用该智能体的对话使用新版本。子对话需要更换执行者时，管理者创建新子对话并带上任务上下文和已完成的工作。
 
-管理者用 `context conversation executors` 查看可用执行者及当前主对话中的完成数、失败数和平均运行时长，按任务选择 `context conversation create --executor N MESSAGE`。Server 从已保存的运行记录计算这些指标，取消计入失败数。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
+管理者用 `agentuse harness context conversation executors` 查看可用执行者及当前主对话中的完成数、失败数和平均运行时长，按任务选择 `agentuse harness context conversation create --executor N MESSAGE`。Server 从已保存的运行记录计算这些指标，取消计入失败数。[会话服务](../conversationService/readme.md) · [执行服务](../runService/readme.md)
 
 ### 3. 与设备、资产和执行的关系
 

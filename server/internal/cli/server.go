@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/memory-co/agentuse/internal/clientprofile"
 	"github.com/memory-co/agentuse/internal/command"
 	"github.com/memory-co/agentuse/internal/securews"
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
@@ -27,18 +28,18 @@ import (
 	userservice "github.com/memory-co/agentuse/server/internal/service/user"
 )
 
-const serverUsage = `agentuse-server —— agentuse 服务端
+const serverUsage = `agentuse server —— agentuse 服务端
 
 用法:
-  agentuse-server start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--admin-email EMAIL] [--reset-admin-password] [--reset-admin-token] [-pid-file 路径]
-  agentuse-server database export-v1|import-v2 迁移包.zip [-db 路径]
-  agentuse-server login -server URL -token 管理员 API 令牌
-  agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
-  agentuse-server user list [-json]
-  agentuse-server user token 用户id
-  agentuse-server upgrade [--wait] [-json]
-  agentuse-server upgrade check|status|history [-json]
-  agentuse-server version
+  agentuse start [-addr :8080] [-db 路径] [-public-url URL] [-dist 目录] [--admin-email EMAIL] [--reset-admin-password] [--reset-admin-token] [-pid-file 路径]
+  agentuse server database export-v1|import-v2 迁移包.zip [-db 路径]
+  agentuse server login -server URL -token 管理员 API 令牌
+  agentuse server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]
+  agentuse server user list [-json]
+  agentuse server user token 用户id
+  agentuse server upgrade [--wait] [-json]
+  agentuse server upgrade check|status|history [-json]
+  agentuse server version
 
 start 是服务进程，database 仅限停服后离线迁移，迁移包含完整凭据。其余命令带用户令牌调 HTTP API，用户管理需要管理员权限,
 服务地址和令牌按 -server/-token 参数 → AGENTUSE_SERVER/AGENTUSE_TOKEN → login 存的配置 的顺序找。
@@ -46,10 +47,10 @@ start 从参数、环境变量和 ~/.agentuse/settings.yaml 读取启动配置�
 MySQL 和 PostgreSQL 需要通过 AGENTUSE_SECURITY_KEY 提供稳定的加密密钥。
 `
 
-// Main 是服务端的 agentuse-server。
+// Main 是服务端的 agentuse server。
 func Main(args []string) int {
-	return command.Dispatch("agentuse-server", serverUsage, args, []command.Command{
-		{Name: "start", Run: runStart},
+	return command.Dispatch("agentuse server", serverUsage, args, []command.Command{
+
 		{Name: "database", Run: runDatabase},
 		{Name: "channel", Run: runChannel},
 		{Name: "login", Run: runLogin},
@@ -58,10 +59,10 @@ func Main(args []string) int {
 	})
 }
 
-func runStart(args []string) error {
+func Start(parent context.Context, args []string, allowUpgrade bool, self securews.Enrollment, profiles string, ready chan<- struct{}, infra bool) error {
 	var pending *upgradeservice.Restart
 	var restartArgs []string
-	err := serveServer(args, func(plan upgradeservice.Restart, argv []string) { pending = &plan; restartArgs = argv })
+	err := serveServer(parent, args, allowUpgrade, self, profiles, ready, infra, func(plan upgradeservice.Restart, argv []string) { pending = &plan; restartArgs = argv })
 	if err != nil || pending == nil {
 		return err
 	}
@@ -78,7 +79,7 @@ func runStart(args []string) error {
 	return nil
 }
 
-func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)) error {
+func serveServer(parent context.Context, args []string, allowUpgrade bool, self securews.Enrollment, profiles string, ready chan<- struct{}, infra bool, onRestart func(upgradeservice.Restart, []string)) error {
 	cfg, err := setting.LoadStartup(args)
 	if err != nil {
 		return err
@@ -108,7 +109,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 		return err
 	}
 	defer db.Close()
-	ctx, stop := command.SignalContext()
+	ctx, stop := context.WithCancel(parent)
 	defer stop()
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -135,6 +136,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	defer func() { st.UpgradeService.Close() }()
 	defer st.MetricService.Close()
 	defer st.NodeService.Close()
+	st.ProviderService.Disabled = !infra
 	defer st.AssetService.Engine.Close()
 	proxy, err := deviceproxy.New(ctx, deviceproxy.Config{
 		Domain: cfg.ProxyPreviewDomain, PublicURL: cfg.PublicURL, WindowMiB: cfg.ProxyStreamWindowMiB, MaxStreams: cfg.ProxyMaxStreams,
@@ -171,6 +173,30 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	svc := st
 	transport := hub.New(svc, log.Default())
 	svc.SetNotifier(transport)
+	admin, err := st.UserService.FirstAdmin(ctx)
+	if err != nil {
+		return err
+	}
+	var local net.Listener
+	var url, keyHash string
+	var profile clientprofile.Profile
+	if ready != nil {
+		url, local, err = loopback(ln)
+		if err != nil {
+			return err
+		}
+		if local != nil {
+			defer local.Close()
+		}
+		profile, keyHash, err = clientprofile.SelfProfile(profiles, url, securews.ServerID(material.Identity.CA))
+		if err != nil {
+			return err
+		}
+	}
+	node, err := st.NodeService.EnsureSelf(ctx, self, admin.ID, keyHash, time.Now().Unix())
+	if err != nil {
+		return fmt.Errorf("register Server node: %w", err)
+	}
 	executable, exeErr := os.Executable()
 	if exeErr == nil {
 		executable, exeErr = filepath.EvalSymlinks(strings.TrimSuffix(executable, " (deleted)"))
@@ -181,7 +207,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	hostname, _ := os.Hostname()
 	restartRequests := make(chan upgradeservice.Restart)
 	upgradeConfig := upgradeservice.Config{Context: ctx, Root: filepath.Join(cfg.StateDir, "upgrades"), Executable: executable, DistDir: cfg.DistDir, Instance: hostname, Log: log.Default()}
-	if cfg.SelfUpgrade {
+	if cfg.SelfUpgrade && allowUpgrade {
 		upgradeConfig.Restart = func(callCtx context.Context, plan upgradeservice.Restart) error {
 			select {
 			case restartRequests <- plan:
@@ -200,8 +226,23 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 	}
 	st.NodeService.ProcessExecutable = executable
 	srv := server.New(st, server.Config{FileStore: files, ClientHandler: transport, Proxy: proxy, PublicURL: base, DistDir: cfg.DistDir, AttachmentMaxBytes: cfg.AttachmentMaxBytes, AttachmentConversationMaxBytes: cfg.AttachmentConversationMaxBytes})
-	go svc.Run(ctx)
 	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
+	if ready != nil {
+		profile.DeviceID = *node.ClientID
+		if err := profile.Write(filepath.Join(profiles, clientprofile.Self+".yaml")); err != nil {
+			return err
+		}
+		if local != nil {
+			go func() {
+				if err := hs.Serve(local); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					log.Printf("local Server listener: %v", err)
+					stop()
+				}
+			}()
+		}
+		close(ready)
+	}
+	go svc.Run(ctx)
 	shutdownDone := make(chan struct{})
 	go func() {
 		var plan *upgradeservice.Restart
@@ -217,7 +258,7 @@ func serveServer(args []string, onRestart func(upgradeservice.Restart, []string)
 			_ = hs.Close()
 		}
 		if plan != nil {
-			argv := cfg.RestartArgs
+			argv := append(cfg.RestartArgs, "--config="+profiles)
 			if _, port, _ := net.SplitHostPort(cfg.Addr); port == "0" {
 				argv = append(argv, "--addr="+ln.Addr().String())
 			}
@@ -291,7 +332,7 @@ func displayAddr(a net.Addr) string {
 }
 
 func runLogin(args []string) error {
-	fs := command.NewFlags("agentuse-server login")
+	fs := command.NewFlags("agentuse server login")
 	srvURL := fs.String("server", os.Getenv("AGENTUSE_SERVER"), "服务地址")
 	token := fs.String("token", os.Getenv("AGENTUSE_TOKEN"), "管理员 API 令牌")
 	path := fs.String("config", defaultClientConfig(), "保存到哪")
@@ -318,7 +359,7 @@ func runLogin(args []string) error {
 
 func runUser(args []string) error {
 	if len(args) == 0 {
-		return command.UsageErr("用法: agentuse-server user create|list|token")
+		return command.UsageErr("用法: agentuse server user create|list|token")
 	}
 	switch args[0] {
 	case "create":
@@ -345,10 +386,10 @@ func clientFlags(name string) (*clientFlagSet, *flagsHolder) {
 func runUserCreate(args []string) error {
 	// 用户名放在最前面，后面才是参数:user create alice -id u_1
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return command.UsageErr("用法: agentuse-server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]")
+		return command.UsageErr("用法: agentuse server user create 用户名 --email EMAIL [-id 用户id] [-role user|admin]")
 	}
 	name := args[0]
-	cf, h := clientFlags("agentuse-server user create")
+	cf, h := clientFlags("agentuse server user create")
 	id := cf.String("id", "", "用户 id,填接入方自己的 user id;不填生成 UUID")
 	email := cf.String("email", "", "用户的登录邮箱")
 	role := cf.String("role", agentuse.RoleUser, "角色: user / admin")
@@ -372,7 +413,7 @@ func runUserCreate(args []string) error {
 }
 
 func runUserList(args []string) error {
-	cf, h := clientFlags("agentuse-server user list")
+	cf, h := clientFlags("agentuse server user list")
 	asJSON := cf.Bool("json", false, "输出 JSON")
 	if err := command.Parse(cf.FlagSet, args); err != nil {
 		return err
@@ -398,10 +439,10 @@ func runUserList(args []string) error {
 
 func runUserToken(args []string) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return command.UsageErr("用法: agentuse-server user token 用户id")
+		return command.UsageErr("用法: agentuse server user token 用户id")
 	}
 	id := args[0]
-	cf, h := clientFlags("agentuse-server user token")
+	cf, h := clientFlags("agentuse server user token")
 	if err := command.Parse(cf.FlagSet, args[1:]); err != nil {
 		return err
 	}
@@ -415,4 +456,19 @@ func runUserToken(args []string) error {
 	}
 	fmt.Printf("%s(id %s)的新 API 令牌: %s(旧令牌已失效)\n", res.User.Name, res.User.ID, res.Token)
 	return nil
+}
+
+// Use the API port when it accepts IPv4 loopback. A listener bound to
+// another interface needs a private IPv4 listener, never the public URL.
+func loopback(api net.Listener) (string, net.Listener, error) {
+	addr := api.Addr().(*net.TCPAddr)
+	local := net.IPv4(127, 0, 0, 1)
+	if addr.IP.Equal(local) || addr.IP.Equal(net.IPv4zero) {
+		return "http://127.0.0.1:" + strconv.Itoa(addr.Port), nil, nil
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	return "http://" + ln.Addr().String(), ln, nil
 }

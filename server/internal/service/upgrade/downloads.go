@@ -32,7 +32,11 @@ func artifactNames() []string {
 	for _, p := range []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64"} {
 		names = append(names, "agentuse-"+p, "agentuse-proxy-"+p)
 	}
-	return append(names, "agentuse-server-"+runtime.GOOS+"-"+runtime.GOARCH)
+	return names
+}
+
+func nativeArtifact() string {
+	return "agentuse-" + runtime.GOOS + "-" + runtime.GOARCH
 }
 
 func assetURL(base, tag, name string) string {
@@ -153,7 +157,7 @@ func (s *Service) download(ctx context.Context, id string, r release) (Restart, 
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(probeCtx, filepath.Join(plan.Directory, names[len(names)-1]), "version").Output()
+	output, err := exec.CommandContext(probeCtx, filepath.Join(plan.Directory, nativeArtifact()), "version").Output()
 	if err != nil {
 		return plan, fmt.Errorf("新版 Server 无法运行: %w", err)
 	}

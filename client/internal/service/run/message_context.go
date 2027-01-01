@@ -26,7 +26,7 @@ func completeMessagesText(messages []agentuse.CompleteMessage) string {
 		}
 		fmt.Fprintf(&b, "\n## %s %s", role, m.AuthorID)
 		if m.AuthorRole == "child_conversation" {
-			fmt.Fprintf(&b, " (round %d finished; read with context conversation read %s --round %d)", m.AuthorRoundSeq, m.AuthorID, m.AuthorRoundSeq)
+			fmt.Fprintf(&b, " (round %d finished; read with agentuse harness context conversation read %s --round %d)", m.AuthorRoundSeq, m.AuthorID, m.AuthorRoundSeq)
 		}
 		for _, id := range m.ToAgentIDs {
 			fmt.Fprintf(&b, " @%s", id)
@@ -39,7 +39,7 @@ func completeMessagesText(messages []agentuse.CompleteMessage) string {
 			fmt.Fprintf(&b, "> %s\n", line)
 		}
 		if len(m.Attachments) > 0 {
-			b.WriteString("\nAttachments (use context attachment download --id ID for a pinned version, or context attachment download PATH for the current version):\n")
+			b.WriteString("\nAttachments (use agentuse harness context attachment download --id ID for a pinned version, or agentuse harness context attachment download PATH for the current version):\n")
 			for _, a := range m.Attachments {
 				fmt.Fprintf(&b, "- %s (version %d, ID %s)\n", a.RelativePath, a.Version, a.ID)
 			}

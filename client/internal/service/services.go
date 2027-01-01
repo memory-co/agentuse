@@ -23,7 +23,7 @@ func LoadConfigs(path string) ([]run.Config, error) {
 	if e != nil {
 		return nil, e
 	}
-	settings, e := setting.New(filepath.Join(filepath.Dir(path), "setting.yaml"))
+	settings, e := setting.NewWithProfiles(filepath.Join(filepath.Dir(path), "setting.yaml"), path)
 	if e != nil {
 		return nil, e
 	}
@@ -77,7 +77,7 @@ func Register(ctx context.Context, server, pin, token, path string, expectedWork
 }
 
 func New(path string, sessions *session.Service) (*run.Service, error) {
-	settings, e := setting.New(filepath.Join(filepath.Dir(path), "setting.yaml"))
+	settings, e := setting.NewWithProfiles(filepath.Join(filepath.Dir(path), "setting.yaml"), path)
 	if e != nil {
 		return nil, e
 	}

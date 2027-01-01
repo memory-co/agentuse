@@ -17,11 +17,11 @@
 The `local` adapter runs on Server. Follow the [provider setup](../providerService/readme.en.md) to grant a namespace access. For direct testing, the CLI caller needs access to `/var/run/docker.sock`.
 
 ```sh
-bin/infractl capabilities local
-echo '{"provider":"local","authType":"docker"}' | bin/infractl verify
+bin/agentuse infra capabilities local
+echo '{"provider":"local","authType":"docker"}' | bin/agentuse infra verify
 # Use the account returned by verify
 profile='{"provider":"local","authType":"docker","region":"local","account":"<engine-id>"}'
-echo "$profile" | bin/infractl list container
+echo "$profile" | bin/agentuse infra list container
 ```
 
 - The adapter pins the Docker Engine ID and uses the single region `local`. Inventory includes running and stopped containers with full IDs, names, images and phases.
@@ -69,14 +69,14 @@ Writes include `command.nodeID`, `command.revision`, the validated node spec and
 ## Operator diagnostics
 
 ```sh
-go build -o bin/infractl ./infractl/cmd/infractl
-bin/infractl info
-bin/infractl capabilities aws
-bin/infractl verify < profile.json
-bin/infractl list machine < profile.json
+go build -o bin/agentuse ./cmd/agentuse
+bin/agentuse infra info
+bin/agentuse infra capabilities aws
+bin/agentuse infra verify < profile.json
+bin/agentuse infra list machine < profile.json
 ```
 
-Supply just the profile object via protected stdin. Direct commands use caller credentials without Server persistence, audit or automatic expiry. For `bin/infractl apply -f app.yaml < profile.json`, set networking and execution identity in profile options. Optional `spec.providerOptions` can add nonconflicting values. Provisioning may incur charges. Run `delete -f app.yaml` with the same profile to release the resource.
+Supply just the profile object via protected stdin. Direct commands use caller credentials without Server persistence, audit or automatic expiry. For `bin/agentuse infra apply -f app.yaml < profile.json`, set networking and execution identity in profile options. Optional `spec.providerOptions` can add nonconflicting values. Provisioning may incur charges. Run `delete -f app.yaml` with the same profile to release the resource.
 
 ```yaml
 apiVersion: infra.agentuse.net/v1

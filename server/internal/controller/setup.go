@@ -77,9 +77,9 @@ install_client() {
     rm -f "$BIN.tmp"
     if command -v go >/dev/null; then
       say "服务上没有 $OS/$ARCH 的二进制，改用 go install 本地编译 ..."
-      GOBIN="$INSTALL_DIR" go install github.com/memory-co/agentuse/client/cmd/agentuse@latest
+      GOBIN="$INSTALL_DIR" go install github.com/memory-co/agentuse/cmd/agentuse@latest
     else
-      die "下载失败：服务上没有 $OS/$ARCH 的二进制(请管理员 make dist 后用 agentuse-server start -dist 指定目录)"
+      die "下载失败：服务上没有 $OS/$ARCH 的二进制(请管理员 make dist 后用 agentuse start -dist 指定目录)"
     fi
   else
     chmod +x "$BIN.tmp"
@@ -109,12 +109,12 @@ case "${1:-}" in
     if [ -n "${WORKSPACE_ID:-}" ]; then
       register_args+=(--workspace "$WORKSPACE_ID")
     fi
-    printf '%s\n' "$device_key" | "$BIN" register "${register_args[@]}"
+    printf '%s\n' "$device_key" | "$BIN" client register "${register_args[@]}"
     unset device_key
     ;;
   --service)
     [ -x "$BIN" ] || die "请先运行 bash setup.sh 安装 Client"
-    [ -d "$HOME/.agentuse/profiles" ] || die "请先完成 agentuse register"
+    [ -d "$HOME/.agentuse/profiles" ] || die "请先完成 agentuse client register"
     ;;
   *) die "用法: bash setup.sh [--register|--service]" ;;
 esac
@@ -128,7 +128,7 @@ if [ "$OS" = darwin ]; then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>dev.agentuse.daemon</string>
-  <key>ProgramArguments</key><array><string>$BIN</string><string>daemon</string></array>
+  <key>ProgramArguments</key><array><string>$BIN</string><string>start</string></array>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -148,7 +148,7 @@ Description=agentuse daemon
 After=network-online.target
 
 [Service]
-ExecStart=$BIN daemon
+ExecStart=$BIN start
 Environment=PATH=$PATH
 Restart=always
 RestartSec=5
@@ -165,19 +165,19 @@ else
   PIDFILE="$HOME/.agentuse/daemon.pid"
   if [ -f "$PIDFILE" ]; then
     pid="$(cat "$PIDFILE")"
-    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" -gt 1 ] && [ "$(ps -p "$pid" -o args= 2>/dev/null)" = "$BIN daemon" ]; then
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ "$pid" -gt 1 ] && [ "$(ps -p "$pid" -o args= 2>/dev/null)" = "$BIN start" ]; then
       kill -TERM "$pid" 2>/dev/null || true
       for ((attempt=0; attempt<50; attempt++)); do
-        [ "$(ps -p "$pid" -o args= 2>/dev/null)" = "$BIN daemon" ] || break
+        [ "$(ps -p "$pid" -o args= 2>/dev/null)" = "$BIN start" ] || break
         sleep 0.1
       done
       [ "$attempt" -lt 50 ] || die "Client 未能正常退出，请查看 $LOG"
     fi
   fi
-  nohup "$BIN" daemon </dev/null >>"$LOG" 2>&1 &
+  nohup "$BIN" start </dev/null >>"$LOG" 2>&1 &
   echo $! >"$PIDFILE"
   say "已在后台启动(pid $(cat "$PIDFILE")),日志: $LOG"
-  say "注意：没有 systemd/launchd,重启电脑后需要手动运行: $BIN daemon"
+  say "注意：没有 systemd/launchd,重启电脑后需要手动运行: $BIN start"
 fi
 
 say "完成！回到 agentuse 页面，选择这台电脑上要开启的 harness。"

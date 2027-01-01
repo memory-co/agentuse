@@ -3,27 +3,25 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/memory-co/agentuse/internal/version.Version=$(VERSION)
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
-SERVER_PLATFORMS := $(PLATFORMS)
 
-# 两个独立前端分别构建到各自 dist，嵌入 client 和 server 二进制
+
+# 两个独立前端分别构建到各自 dist，嵌入统一的 agentuse 二进制
 web:
 	cd client/frontend && npm ci && npm run build
 	cd server/frontend && npm ci && npm run build
 
-# 本机构建 Client、Server 和独立设备端口代理
+# 本机构建 AgentUse 和独立设备端口代理
 build: web
-	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/infractl ./infractl/cmd/infractl
-	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse ./client/cmd/agentuse
-	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse-server ./server/cmd/agentuse-server
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse ./cmd/agentuse
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o bin/agentuse-proxy ./agentuse-proxy
 
-# 交叉编译各平台 Client 和 Proxy，供 setup.sh 下载
-dist: proxy-dist
+# 交叉编译各平台 AgentUse 和 Proxy，供 setup.sh 下载
+dist: web proxy-dist
 	@mkdir -p dist
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; \
 		echo "build dist/agentuse-$$os-$$arch"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" -o dist/agentuse-$$os-$$arch ./client/cmd/agentuse || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" -o dist/agentuse-$$os-$$arch ./cmd/agentuse || exit 1; \
 	done
 
 proxy-dist:
@@ -35,16 +33,11 @@ proxy-dist:
 	done
 
 # 发布制品:dist/ 下各平台二进制 + SHA256SUMS
-release: dist web
-	@for p in $(SERVER_PLATFORMS); do \
-		os=$${p%/*}; arch=$${p#*/}; \
-		echo "build dist/agentuse-server-$$os-$$arch"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" -o dist/agentuse-server-$$os-$$arch ./server/cmd/agentuse-server || exit 1; \
-	done
+release: web dist
 	cd dist && sha256sum agentuse-* > SHA256SUMS
 
 run: build dist
-	bin/agentuse-server start -dist dist
+	bin/agentuse start -dist dist
 
 # 单元测试：跟着代码放在各个包里,-short 跳过 test/e2e
 test:

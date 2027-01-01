@@ -63,4 +63,4 @@ with ZipFile("export.zip") as archive:
 
 ## 跨数据库大版本迁移
 
-普通包的 `agentuse.export.v1` 表示格式，`database_major: 2` 表示源库版本。网页导出保留脱敏规则。跨版本升级单独使用停服后的 `agentuse-server database export-v1` 和 `database import-v2`，凭据仅进入受保护的离线包。导入按表核对列、行数和摘要，新表与旧表隔离，附件仍使用原对象路径。详见[备份、导入与回退步骤](../../server/database.md#结构版本)。
+普通包的 `agentuse.export.v1` 表示格式，`database_major: 2` 表示源库版本。网页导出保留脱敏规则。跨版本升级单独使用停服后的 `agentuse server database export-v1` 和 `database import-v2`，凭据仅进入受保护的离线包。导入按表核对列、行数和摘要，新表与旧表隔离，附件仍使用原对象路径。详见[备份、导入与回退步骤](../../server/database.md#结构版本)。

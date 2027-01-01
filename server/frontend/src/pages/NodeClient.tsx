@@ -88,7 +88,7 @@ export function DeviceCard({ d, me, names, setupCommand, onSetup, onDelete }: { 
         </div>
         <CardDescription className="break-words tabular-nums [overflow-wrap:anywhere]">{meta}</CardDescription>
       </div>
-      {canManage && <div className="flex flex-wrap gap-2">
+      {canManage && !d.id.startsWith('self-') && <div className="flex flex-wrap gap-2">
         {canUpgradeDevice(d) && hasNewerRelease(d.client_version, latest) &&
           <Button variant="outline" size="sm" disabled={upgrade.isPending || isDeviceUpgrading(d)} onClick={() => upgrade.mutate()}>
             <ArrowUpCircle />{t('devices.upgradeTo', { version: latest! })}

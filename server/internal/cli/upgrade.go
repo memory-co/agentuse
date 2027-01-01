@@ -23,7 +23,7 @@ func runUpgrade(args []string) error {
 		id = args[0]
 		args = args[1:]
 	}
-	cf, h := clientFlags("agentuse-server upgrade " + action)
+	cf, h := clientFlags("agentuse upgrade " + action)
 	fs := cf.FlagSet
 	jsonOut := fs.Bool("json", false, "输出 JSON")
 	wait := fs.Bool("wait", false, "等待升级和重启完成")

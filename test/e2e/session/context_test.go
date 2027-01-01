@@ -57,7 +57,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	cli, fake := e2eutil.Binary(t, "agentuse"), e2eutil.Binary(t, "fakeharness")
 	c := sdk.New(srv.URL, srv.AdminToken)
 	home := t.TempDir()
@@ -71,11 +71,11 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	publishTestHarnesses(t, config, c)
-	register := exec.Command(cli, "register", "--server", srv.URL, "--server-pin", device.SetupServerPin, "--config", config)
+	register := exec.Command(cli, "client", "register", "--server", srv.URL, "--server-pin", device.SetupServerPin, "--config", config)
 	register.Stdin = strings.NewReader(device.SetupToken)
 	register.Env = e2eutil.Env(home)
 	e2eutil.MustRun(t, register)
-	daemon := exec.Command(cli, "daemon", "--config", config)
+	daemon := exec.Command(cli, "start", "--config", config)
 	daemon.Env = nativeHarnessEnv(home, config, "AGENTUSE_UI_ADDR=")
 	e2eutil.Start(t, daemon)
 	waitOnline(t, c, user, device.ID, 3)
@@ -189,7 +189,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 			}
 
 			path := filepath.Join(home, ".agentuse", "workspace", ep, conversation, "sessions", proof.Context.SessionID, "context.json")
-			inspect := exec.Command(cli, "context", "--path", path, "--run", run.ID, "status")
+			inspect := exec.Command(cli, "harness", "context", "--path", path, "--run", run.ID, "status")
 			inspect.Env = e2eutil.Env(home)
 			var selected struct {
 				RunID string `json:"run_id"`
@@ -201,7 +201,7 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 			if err = os.Remove(proof.File.LocalPath); err != nil {
 				t.Fatal(err)
 			}
-			fetch := exec.Command(cli, "context", "--path", path, "--run", run.ID, "attachment", "download", attachment.RelativePath)
+			fetch := exec.Command(cli, "harness", "context", "--path", path, "--run", run.ID, "attachment", "download", attachment.RelativePath)
 			fetch.Env = e2eutil.Env(home)
 			fetch.Dir = t.TempDir()
 			if output, e := fetch.CombinedOutput(); e == nil || !strings.Contains(string(output), "403") {
@@ -209,10 +209,10 @@ func TestRunContextImagesAndHumanEntry(t *testing.T) {
 			}
 
 			shell := filepath.Join(t.TempDir(), "shell")
-			if err = os.WriteFile(shell, []byte("#!/bin/sh\ncontext status\n"), 0700); err != nil {
+			if err = os.WriteFile(shell, []byte("#!/bin/sh\nagentuse harness context status\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			enter := exec.Command(cli, "context", "enter", "--path", path, "--run", run.ID)
+			enter := exec.Command(cli, "harness", "context", "enter", "--path", path, "--run", run.ID)
 			enter.Env = e2eutil.Env(home, "SHELL="+shell, "AGENTUSE_CONTEXT=/other/context.json", "AGENTUSE_CONTEXT_RUN=other", "AGENTUSE_RUN=other")
 			if err = json.Unmarshal([]byte(e2eutil.MustRun(t, enter)), &selected); err != nil || selected.RunID != run.ID {
 				t.Fatal("entered shell lost run binding", selected, err)
@@ -230,7 +230,7 @@ func TestRunContextPage(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	c := sdk.New(srv.URL, srv.AdminToken)
 	user := "page-author"
 	e2eutil.MustCreateUser(t, ctx, c, user)
@@ -250,7 +250,7 @@ func TestRunContextPage(t *testing.T) {
 	}
 	run := result.Runs[0]
 	if !strings.Contains(run.Output, "/default/page/report") {
-		t.Fatalf("context page failed: %s %s", run.Status, run.Output)
+		t.Fatalf("agentuse harness context page failed: %s %s", run.Status, run.Output)
 	}
 	pages, err := c.ListPages(ctx)
 	if err != nil || len(pages) != 1 || pages[0].ConversationID != created.Conversation.ID || pages[0].RunID != run.ID || pages[0].Published != 2 || pages[0].Shared || pages[0].Owner != user || pages[0].AccessRole == "owner" {

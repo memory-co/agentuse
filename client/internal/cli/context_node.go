@@ -11,11 +11,11 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-const nodeUsage = `context node —— 登记本次执行启动的服务
-  context node report --type process --pid PID [--name NAME]
-  context node report --type container --container-id ID [--provider docker|podman] [--name NAME]
+const nodeUsage = `agentuse harness context node —— 登记本次执行启动的服务
+  agentuse harness context node report --type process --pid PID [--name NAME]
+  agentuse harness context node report --type container --container-id ID [--provider docker|podman] [--name NAME]
 
-使用实际监听的进程 PID 或容器 ID。返回的 node_id 用于 context port open PORT --node NODE_ID。
+使用实际监听的进程 PID 或容器 ID。返回的 node_id 用于 agentuse harness context port open PORT --node NODE_ID。
 `
 
 func runContextNode(ctx context.Context, path, run string, args []string) error {
@@ -27,7 +27,7 @@ func runContextNode(ctx context.Context, path, run string, args []string) error 
 		return command.UsageErr("%s", nodeUsage)
 	}
 	var req sdk.ReportRunNodeRequest
-	fs := command.NewFlags("context node report")
+	fs := command.NewFlags("agentuse harness context node report")
 	fs.StringVar(&req.Type, "type", "", "process 或 container")
 	fs.StringVar(&req.Name, "name", "", "节点名")
 	fs.StringVar(&req.Provider, "provider", "", "容器引擎")

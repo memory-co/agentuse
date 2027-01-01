@@ -59,7 +59,7 @@ func LoadStartup(args []string) (Startup, error) {
 func loadStartup(args []string, directory string) (Startup, error) {
 	cfg := Startup{StateDir: directory}
 
-	fs := command.NewFlags("agentuse-server start")
+	fs := command.NewFlags("agentuse start")
 	fs.StringVar(&cfg.Metric.Driver, "metric-driver", command.EnvOr("AGENTUSE_METRIC_DRIVER", "database"), "指标存储：database、prometheus 或 remote")
 	fs.StringVar(&cfg.Metric.Retention, "metric-retention", command.EnvOr("AGENTUSE_METRIC_RETENTION", "7d"), "本地指标保留时间")
 	fs.StringVar(&cfg.Metric.WriteURL, "metric-remote-write-url", command.EnvOr("AGENTUSE_METRIC_REMOTE_WRITE_URL", ""), "Prometheus Remote Write 地址")

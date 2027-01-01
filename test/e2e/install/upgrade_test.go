@@ -29,7 +29,7 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	const nextVersion = "v9.1.0"
 	files := map[string][]byte{}
 	ready := make(chan struct{})
-	serverAsset := "agentuse-server-" + runtime.GOOS + "-" + runtime.GOARCH
+	serverAsset := "agentuse-" + runtime.GOOS + "-" + runtime.GOARCH
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-ready
 		if r.URL.Path == "/latest" {
@@ -56,14 +56,18 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	build := func(version, path string) {
 		t.Helper()
 		flags := "-X github.com/memory-co/agentuse/internal/version.Version=" + version + " -X github.com/memory-co/agentuse/server/internal/service/upgrade.githubAPIURL=" + github.URL + "/latest -X github.com/memory-co/agentuse/server/internal/service/upgrade.githubDownloadURL=" + github.URL + "/download"
-		cmd := exec.Command("go", "build", "-ldflags", flags, "-o", path, "./server/cmd/agentuse-server")
+		cmd := exec.Command("go", "build", "-ldflags", flags, "-o", path, "./cmd/agentuse")
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		e2eutil.MustRun(t, cmd)
 	}
 	home := t.TempDir()
-	installed := filepath.Join(home, "agentuse-server")
+	installed := filepath.Join(home, "agentuse")
 	build("v9.0.0", installed)
+	proxy := filepath.Join(home, "agentuse-proxy")
+	if err := os.WriteFile(proxy, []byte("old-proxy"), 0755); err != nil {
+		t.Fatal(err)
+	}
 	next := filepath.Join(home, "next-server")
 	build(nextVersion, next)
 	files[serverAsset], err = os.ReadFile(next)
@@ -71,7 +75,9 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, platform := range []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64"} {
-		files["agentuse-"+platform] = []byte("new-client:" + platform)
+		if "agentuse-"+platform != serverAsset {
+			files["agentuse-"+platform] = []byte("new-client:" + platform)
+		}
 		files["agentuse-proxy-"+platform] = []byte("new-proxy:" + platform)
 	}
 	var checks strings.Builder
@@ -137,6 +143,9 @@ func TestServerSelfUpgradeKeepsPIDCredentialsAndHistory(t *testing.T) {
 	}
 	if code := submitPassword(t, address, "admin@example.test", password, "").StatusCode; code != http.StatusOK {
 		t.Fatalf("browser password was lost: HTTP %d", code)
+	}
+	if body, err := os.ReadFile(proxy); err != nil || !bytes.Equal(body, files["agentuse-proxy-"+runtime.GOOS+"-"+runtime.GOARCH]) {
+		t.Fatal("installed proxy did not upgrade", err)
 	}
 	version := exec.Command(installed, "version")
 	if out := e2eutil.MustRun(t, version); strings.TrimSpace(out) != nextVersion {

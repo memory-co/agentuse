@@ -50,7 +50,13 @@ func TestAgentuseCommands(t *testing.T) {
 	t.Setenv("PATH", t.TempDir()) // 本机没有 claude / codex
 	run := func(args ...string) (int, string, string) {
 		var code int
-		out, errOut := capture(t, func() { code = Main(append(args, "-config", cfg)) })
+		out, errOut := capture(t, func() {
+			if args[0] == "list" {
+				code = Harness(append(args, "-config", cfg))
+			} else {
+				code = Main(append(args, "-config", cfg))
+			}
+		})
 		return code, out, errOut
 	}
 
@@ -58,9 +64,7 @@ func TestAgentuseCommands(t *testing.T) {
 	if code, _, errOut := run("status"); code != 1 || !strings.Contains(errOut, "还没注册") {
 		t.Fatalf("status before register: %d %q", code, errOut)
 	}
-	if code, _, errOut := run("daemon"); code != 1 || !strings.Contains(errOut, "还没注册") {
-		t.Fatalf("daemon before register: %d %q", code, errOut)
-	}
+
 	if code, _, _ := run("register", "-server", peer.URL); code != 2 {
 		t.Fatalf("register without token: %d", code)
 	}
@@ -76,12 +80,12 @@ func TestAgentuseCommands(t *testing.T) {
 
 	// A clean Client has no embedded adapter packages.
 	var hs []harnessservice.HarnessInfo
-	code, out, _ := run("harnesses", "-json")
+	code, out, _ := run("list", "-json")
 	if err := json.Unmarshal([]byte(out), &hs); code != 0 || err != nil || len(hs) != 4 {
 		t.Fatalf("harnesses -json: %d %q", code, out)
 	}
 
-	if code, out, _ := run("harnesses"); code != 0 || !strings.Contains(out, "名字") {
+	if code, out, _ := run("list"); code != 0 || !strings.Contains(out, "名字") {
 		t.Fatalf("harnesses: %d %q", code, out)
 	}
 
@@ -90,7 +94,5 @@ func TestAgentuseCommands(t *testing.T) {
 	if code, out, _ := run("status"); code != 0 || !strings.Contains(out, "失败") {
 		t.Fatalf("status after delete: %d %q", code, out)
 	}
-	if code, _, errOut := run("daemon"); code != 1 || !strings.Contains(errOut, "凭据") && !strings.Contains(errOut, "authentication") {
-		t.Fatalf("daemon with deleted key: %d %q", code, errOut)
-	}
+
 }

@@ -30,11 +30,11 @@
 
 新會話和後續消息使用相同流程。上傳或發送失敗時保留草稿和已成功上傳的文件，重試會複用這些文件。已經被消息引用的附件會保留到對話刪除時一起清理；未關聯消息的文件可以從文件管理器刪除。點擊“添加到消息”會關閉彈層並返回輸入框；關閉或按 Escape 則回到原先打開文件的按鈕，已有草稿不會丟失。
 
-消息仍記錄本次選定的附件，Client 不提前下載。`context attachment list` 直接查詢整個 conversation 的 Server 附件，`context attachment download PATH` 按 conversation 相對路徑選擇文件，保存到 workspace/<relative_path>；先前或其他 run 的文件同樣可下載。從消息取回當時發送的版本時，使用 `context attachment download --id ID`。
+消息仍記錄本次選定的附件，Client 不提前下載。`agentuse harness context attachment list` 直接查詢整個 conversation 的 Server 附件，`agentuse harness context attachment download PATH` 按 conversation 相對路徑選擇文件，保存到 workspace/<relative_path>；先前或其他 run 的文件同樣可下載。從消息取回當時發送的版本時，使用 `agentuse harness context attachment download --id ID`。
 
 ## AI 輸出
 
-AI 使用 `context attachment upload` 上傳產物。在 workspace 內上傳 `reports/result.txt` 時，會保留這個相對路徑；只接受 workspace 內的文件。Server 因重名而分配新路徑時，Client 也保存到相同路徑。`user_input/` 專用於用戶輸入，AI 無法寫入該目錄。
+AI 使用 `agentuse harness context attachment upload` 上傳產物。在 workspace 內上傳 `reports/result.txt` 時，會保留這個相對路徑；只接受 workspace 內的文件。Server 因重名而分配新路徑時，Client 也保存到相同路徑。`user_input/` 專用於用戶輸入，AI 無法寫入該目錄。
 
 上傳後文件出現在對應 conversation 的文件樹中；run 的最終回覆會附上本次產物的文件卡片。上下文工具說明見 [Client context](../client/context.md)。
 

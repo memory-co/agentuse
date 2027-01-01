@@ -117,13 +117,16 @@ func (s *Service) invoke(ctx context.Context, p models.Provider, region string, 
 	if err != nil {
 		return err
 	}
-	return runDriver(ctx, p, region, cmd, previous, out, c)
+	return s.runDriver(ctx, p, region, cmd, previous, out, c)
 }
 
-func runDriver(ctx context.Context, p models.Provider, region string, cmd rt.Command, previous string, out any, c Secret) error {
+func (s *Service) runDriver(ctx context.Context, p models.Provider, region string, cmd rt.Command, previous string, out any, c Secret) error {
 	var cfg Config
 	if json.Unmarshal([]byte(p.Spec), &cfg) != nil {
 		return errors.New("invalid provider settings")
+	}
+	if s.Disabled {
+		return errors.New("infra.enabled is false")
 	}
 	req := infractl.Request{APIVersion: infractl.Version, Profile: infractl.Profile{
 		Provider: p.Type, Account: p.Account, Region: region, AuthType: p.AuthType, Options: cfg.Options, Credentials: c,

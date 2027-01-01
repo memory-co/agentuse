@@ -72,6 +72,11 @@ func (s *Service) Start(ctx context.Context, id, conversation string, request Re
 	return s.startSession(ctx, id, conversation, request, "")
 }
 func (s *Service) startSession(ctx context.Context, id, conversation string, request Request, target string) (Run, error) {
+	if s.Settings != nil {
+		if h := s.Settings.Get().Harness; h != nil && !h.Enabled {
+			return Run{}, fmt.Errorf("harness.enabled is false")
+		}
+	}
 	if !s.upgradeGate.TryRLock() {
 		return Run{}, fmt.Errorf("Client is restarting for an upgrade")
 	}

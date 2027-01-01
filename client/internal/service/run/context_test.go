@@ -209,7 +209,7 @@ func TestContextDoesNotExposeCredentialsOrServerBusinessPolicy(t *testing.T) {
 	if !strings.Contains(strings.Join(f.adapter.Env, "\n"), "AGENTUSE_SESSION="+f.metadata.ID) {
 		t.Fatal("session id was not injected")
 	}
-	if info, err := os.Lstat(filepath.Join(view.BinPath(), "context")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+	if info, err := os.Lstat(filepath.Join(view.BinPath(), "agentuse")); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatal("missing context entrypoint", err)
 	}
 }

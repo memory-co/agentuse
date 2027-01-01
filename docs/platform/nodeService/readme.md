@@ -8,22 +8,22 @@
 
 `/{namespace}/node` 统一展示节点。每个节点最多有一个 Client，直接在节点详情中注册、查看负载、设置执行框架和管理端口。移除 Client 会保留节点和节点分类。
 
-### Server 自身节点（目标设计）
+### Server 自身节点
 
 在[统一程序与级联部署](../agentuse/readme.md)中，**每个 Server 启动后都能在节点页看到自己**。这条 Node 代表 AgentUse 所在的运行环境，Server、Client 是运行角色。第一次启动、尚未接入上级或没有创建过渠道时，这条记录也应存在。
 
 1. 业务库、实例身份和默认空间就绪后，复用 [Client 的 SN 规则](../clientService/readme.md)。本机原生安装用 `machine`，容器内安装用 `container`。即使容器能访问宿主 Docker，也只代表当前容器。用独占数据卷保存本机 SN。
 2. 默认在 `default` 按 `(namespace, id = SN)` 原子查找或创建。新增时同步写入闭包自身行。已有记录须核验本机身份与绑定，确认一致才刷新角色、版本、心跳、负载和可用能力。保留名称、分类、父子关系与授权。身份冲突时拒绝接管并报告原因。重启、开启 Client 或增加 Profile 均不新增本机行。
-3. 本机走进程内派发，复用同一套授权、并发限制和操作审计。无需待注册记录、自连接或虚构的 Client 密钥。上级按自己的 namespace 单独登记该机器。其他本地空间由管理员显式接入，各自维护本空间的节点和子进程，禁止跨空间挂接。
+3. Server 为本机自动生成 `profiles/self.yaml`，Client 通过 `127.0.0.1` 上的 WebSocket 接入，复用心跳、调度和任务授权。所有 Profile 共享同一份并发额度。
 4. 本机存在不意味着可调度或可控制。调度检查 Harness、容量及使用权限。管理子容器检查 Infra、引擎和授权。禁止经普通节点操作删除、停止或重置承载当前 Server 的自身节点。服务重启和升级走实例管理入口。
 
 恢复[聊天渠道](../channelService/readme.md)前先确定本空间的自身节点，渠道仍各占一个 `process` 子节点。已有的 `server-*` 占位记录需要显式核实归属后再迁移子节点和闭包路径，不能仅凭名称自动合并。
 
 ### Server 托管的渠道进程（当前实现）
 
-每个空间首次创建[聊天渠道](../channelService/readme.md)时，系统登记本地 Server 主机。每个渠道在该主机下独占一个 `process` 节点。空间管理员可以在节点详情启停或重启，在渠道设置中修改配置或删除渠道。系统节点不接受 Client 注册、任意命令、迁移或共享。
+默认空间复用启动时登记的 Server 节点。其他空间首次创建[聊天渠道](../channelService/readme.md)时登记所在主机。每个渠道在该主机下独占一个 `process` 节点。空间管理员可以在节点详情启停或重启，在渠道设置中修改配置或删除渠道。系统节点不接受 Client 注册、任意命令、迁移或共享。
 
-[进程管理器](../../../server/internal/service/node/process.go)按节点期望状态运行 `agentuse-server channel run --id <UID>`。重启时先回收旧进程，异常退出后按退避间隔恢复，Server 重启时重新启动应运行的渠道。连接中断由渠道进程自行重试。监控数据包括 PID、CPU、常驻内存、启动时间和重启次数。最近 100 条进程日志仅在内存中保留生命周期和连接状态，操作历史单独持久化。
+[进程管理器](../../../server/internal/service/node/process.go)按节点期望状态运行 `agentuse server channel run --id <UID>`。重启时先回收旧进程，异常退出后按退避间隔恢复，Server 重启时重新启动应运行的渠道。连接中断由渠道进程自行重试。监控数据包括 PID、CPU、常驻内存、启动时间和重启次数。最近 100 条进程日志仅在内存中保留生命周期和连接状态，操作历史单独持久化。
 
 ### 一台主机、两份登记
 
@@ -64,12 +64,12 @@ Server 通过 [infractl](../infractl/readme.md) 操作云端和本机供应商�
 AI 在执行机器上用原生命令启动服务。需要预览或跟踪时才登记，构建、测试等一次性命令无需登记。节点页不要求用户填写 Docker 启动参数。需要声明式管理容器组时仍可使用 API。
 
 ```sh
-context node report --type process --pid "$PID"
+agentuse harness context node report --type process --pid "$PID"
 # Docker / Podman
-context node report --type container --provider docker --container-id "$CONTAINER_ID"
+agentuse harness context node report --type container --provider docker --container-id "$CONTAINER_ID"
 ```
 
-上面两条命令按服务类型二选一。拿到 `node_id` 后执行 `context port open 7788 --node "$NODE_ID" --ttl 60`。[登记接口](../../../server/internal/service/node/reported.go) `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report` 根据当前 Run 确定父节点。会话所有者必须拥有执行机器。同一智能体在同一会话重复登记同一实例会拿到相同的节点。协调者可跨机器查看和关闭直属执行会话的预览。
+上面两条命令按服务类型二选一。拿到 `node_id` 后执行 `agentuse harness context port open 7788 --node "$NODE_ID" --ttl 60`。[登记接口](../../../server/internal/service/node/reported.go) `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report` 根据当前 Run 确定父节点。会话所有者必须拥有执行机器。同一智能体在同一会话重复登记同一实例会拿到相同的节点。协调者可跨机器查看和关闭直属执行会话的预览。
 
 | 类型 | 节点 ID | Client 的核验方式 |
 | --- | --- | --- |

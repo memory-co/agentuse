@@ -67,7 +67,7 @@ func activateAdmin(t *testing.T, address string, activation url.Values, password
 
 func TestResetAdminPasswordRequiresNewSignIn(t *testing.T) {
 	e2eutil.Skip(t)
-	bin := e2eutil.Binary(t, "agentuse-server")
+	bin := e2eutil.Binary(t, "agentuse")
 	home := t.TempDir()
 	server := e2eutil.StartServer(t, bin, home)
 	first := adminActivation(t, server.Proc.Output())
@@ -129,7 +129,7 @@ func TestResetAdminPasswordRequiresNewSignIn(t *testing.T) {
 
 func TestBootstrapAdminSetsEmailFromOneTimeLink(t *testing.T) {
 	e2eutil.Skip(t)
-	bin := e2eutil.Binary(t, "agentuse-server")
+	bin := e2eutil.Binary(t, "agentuse")
 	home := t.TempDir()
 	cmd := exec.Command(bin, "start", "--addr", "127.0.0.1:0", "--db", filepath.Join(home, "server.db"))
 	cmd.Env = e2eutil.Env(home)

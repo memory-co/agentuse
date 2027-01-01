@@ -1,6 +1,6 @@
 # agentuse 网页
 
-React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/ui base-nova、Base UI、Lucide 和 Sonner。构建产物 `dist/` 由 `embed.go` 嵌进 agentuse-server，在 `/` 托管。
+React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/ui base-nova、Base UI、Lucide 和 Sonner。构建产物 `dist/` 由 `embed.go` 嵌进 agentuse，在 `/` 托管。
 
 ## 界面排版
 
@@ -41,7 +41,7 @@ React、TypeScript、Vite、Tailwind CSS 4、TanStack Query，UI 使用 shadcn/u
 先在仓库根启动服务，再起前端开发服务器:
 
 ```bash
-make build && bin/agentuse-server start
+make build && bin/agentuse start
 cd server/frontend
 npm ci
 npm run dev
@@ -49,12 +49,12 @@ npm run dev
 
 Vite 把 `/api`、`/login`、`/setup.sh`、`/download` 代理到 `http://127.0.0.1:8080`,别的地址用 `AGENTUSE_API=http://127.0.0.1:8123 npm run dev`。
 
-生产构建 `npm run build`(仓库根 `make web` / `make build` 会自动跑):先 TypeScript 检查，再生成 `dist/`,然后要重新编译 agentuse-server 才会嵌进去。`dist/` 只提交了 `.gitkeep`;没构建网页时服务照常跑 API,`/` 返回一句提示。
+生产构建 `npm run build`(仓库根 `make web` / `make build` 会自动跑):先 TypeScript 检查，再生成 `dist/`,然后要重新编译 agentuse 才会嵌进去。`dist/` 只提交了 `.gitkeep`;没构建网页时服务照常跑 API,`/` 返回一句提示。
 
 ## 代码结构
 
 ```text
-embed.go            # Go 包 frontend:把 dist/ 嵌进 agentuse-server
+embed.go            # Go 包 frontend:把 dist/ 嵌进 agentuse
 src/
 ├── main.tsx        # 入口：主题、QueryClient、Toaster
 ├── App.tsx         # 登录门 + 壳(侧栏 + 主区域)

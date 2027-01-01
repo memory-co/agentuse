@@ -35,7 +35,7 @@ func TestManagedDevicePorts(t *testing.T) {
 func testManagedPorts(t *testing.T, domain bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	bin := e2eutil.Binary(t, "agentuse-server")
+	bin := e2eutil.Binary(t, "agentuse")
 	var address, token, origin string
 	if domain {
 		address, token = startPreviewServer(t, bin)
@@ -66,7 +66,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 	if err := os.Symlink(e2eutil.Binary(t, "fakeharness"), filepath.Join(home, "claude")); err != nil {
 		t.Fatal(err)
 	}
-	register := exec.Command(client, "register", "--server", address, "--server-pin", device.SetupServerPin)
+	register := exec.Command(client, "client", "register", "--server", address, "--server-pin", device.SetupServerPin)
 	register.Env = e2eutil.Env(home)
 	register.Stdin = strings.NewReader(device.SetupToken)
 	e2eutil.MustRun(t, register)
@@ -107,7 +107,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 	}
 
 	start := func() *e2eutil.Proc {
-		daemon := exec.Command(client, "daemon")
+		daemon := exec.Command(client, "start")
 		daemon.Env = e2eutil.Env(home, "PATH="+home+string(os.PathListSeparator)+os.Getenv("PATH"))
 		return e2eutil.Start(t, daemon)
 	}
@@ -138,7 +138,8 @@ func testManagedPorts(t *testing.T, domain bool) {
 	assertControl := func() {
 		t.Helper()
 		ds, err := api.ListDevices(ctx, "")
-		if err != nil || len(ds) != 1 || ds[0].Status != sdk.DeviceOnline || !slices.Contains(ds[0].Capabilities, protocol.CapabilityDevicePorts) {
+		i := slices.IndexFunc(ds, func(d sdk.Device) bool { return d.ID == id })
+		if err != nil || i < 0 || ds[i].Status != sdk.DeviceOnline || !slices.Contains(ds[i].Capabilities, protocol.CapabilityDevicePorts) {
 			t.Fatal("execution channel lost", err)
 		}
 	}
@@ -310,7 +311,7 @@ func testManagedPorts(t *testing.T, domain bool) {
 			port, wantURL, host = originalPort, originalURL, originalHost
 		} else {
 			if !strings.Contains(result.Runs[0].Output, "preview closed") {
-				t.Fatalf("context port command failed: %v", result.Runs[0].Output)
+				t.Fatalf("agentuse harness context port command failed: %v", result.Runs[0].Output)
 			}
 			events, err := api.DevicePortHistory(ctx, id)
 			if err != nil || len(events) < 2 || events[0].Action != "close" || events[1].Action != "open" || events[1].RunID != result.Runs[0].ID || events[1].ActorType != "ai" || events[1].TTLMinutes != 15 || events[1].ConversationID != c.Conversation.ID {
@@ -364,7 +365,8 @@ func testManagedPorts(t *testing.T, domain bool) {
 	daemon = start()
 	e2eutil.WaitFor(t, 10*time.Second, "local opt-out", func() bool {
 		ds, err := api.ListDevices(ctx, "")
-		return err == nil && len(ds) == 1 && ds[0].Status == sdk.DeviceOnline && !slices.Contains(ds[0].Capabilities, protocol.CapabilityDevicePorts)
+		i := slices.IndexFunc(ds, func(d sdk.Device) bool { return d.ID == id })
+		return err == nil && i >= 0 && ds[i].Status == sdk.DeviceOnline && !slices.Contains(ds[i].Capabilities, protocol.CapabilityDevicePorts)
 	})
 	if pid() != 0 {
 		t.Fatal("local opt-out ignored")

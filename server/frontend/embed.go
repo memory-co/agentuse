@@ -1,4 +1,4 @@
-// Package frontend 把网页的构建产物(dist/,`npm run build` 生成)嵌进 agentuse-server。
+// Package frontend 把网页的构建产物(dist/,`npm run build` 生成)嵌进 agentuse。
 package frontend
 
 import (

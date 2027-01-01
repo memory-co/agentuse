@@ -190,7 +190,7 @@ func (c *ExecutionContext) UploadAttachment(ctx context.Context, path string) (C
 	}
 	uploaded, err := client.UploadAttachmentAt(ctx, "", c.ConversationID, filepath.ToSlash(relative), file)
 	if err != nil {
-		return ContextAttachment{}, fmt.Errorf("上传失败；连接中断时可能已保存，请先用 context attachment list 核对: %w", err)
+		return ContextAttachment{}, fmt.Errorf("上传失败；连接中断时可能已保存，请先用 agentuse harness context attachment list 核对: %w", err)
 	}
 	if uploaded.ConversationID != c.ConversationID || uploaded.CreatedByRunID != c.RunID || !attachment.ValidID(uploaded.ID, "at_") {
 		return ContextAttachment{}, fmt.Errorf("Server 返回的上传归属不匹配")

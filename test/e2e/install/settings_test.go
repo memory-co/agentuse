@@ -14,7 +14,7 @@ import (
 
 func TestServerPublicURLSettings(t *testing.T) {
 	e2eutil.Skip(t)
-	bin := e2eutil.Binary(t, "agentuse-server")
+	bin := e2eutil.Binary(t, "agentuse")
 	home := t.TempDir()
 	path := filepath.Join(home, ".agentuse", "settings.yaml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

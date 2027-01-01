@@ -35,11 +35,11 @@ func runDaemonForMulti(t *testing.T, c *agentuse.Client, user, home, cli, fake s
 	}
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": hs})
 	publishTestHarnesses(t, cfg, c)
-	cmd := exec.Command(cli, "register", "-server", c.BaseURL, "-server-pin", d.SetupServerPin, "-config", cfg)
+	cmd := exec.Command(cli, "client", "register", "-server", c.BaseURL, "-server-pin", d.SetupServerPin, "-config", cfg)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
 	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.MustRun(t, cmd)
-	cmd = exec.Command(cli, "daemon", "-config", cfg)
+	cmd = exec.Command(cli, "start", "-config", cfg)
 	cmd.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, cmd)
 	e2eutil.WaitFor(t, 10*time.Second, "run daemon online", func() bool {
@@ -64,7 +64,7 @@ func TestMultiAgentSession(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	cli := e2eutil.Binary(t, "agentuse")
 	fake := e2eutil.Binary(t, "fakeharness")
 	c := agentuse.New(srv.URL, srv.AdminToken)
@@ -215,7 +215,7 @@ func TestMultiNativeSteerQuestionAndNestedConversation(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	c := agentuse.New(srv.URL, srv.AdminToken)
 	user := "alice"
 	e2eutil.MustCreateUser(t, ctx, c, user)

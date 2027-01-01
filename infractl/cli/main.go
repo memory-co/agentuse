@@ -1,6 +1,6 @@
 // infractl is an operator tool for exercising the same adapters as Server.
 // It has no access to Server's database, inventory or credentials.
-package main
+package cli
 
 import (
 	"bytes"
@@ -17,31 +17,32 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const usage = `infractl info | capabilities [provider]
-infractl verify | regions
-infractl list machine|container
-infractl get machine|container ID
-infractl apply|start|restart|stop|delete -f container.yaml
-infractl run
+const usage = `agentuse infra info | capabilities [provider]
+agentuse infra verify | regions
+agentuse infra list machine|container
+agentuse infra get machine|container ID
+agentuse infra apply|start|restart|stop|delete -f container.yaml
+agentuse infra run
 
 Provider commands read a JSON profile on stdin. 'run' reads a full versioned request.
 Use a new revision for each rollout or restart. Direct calls have no Server TTL.`
 
-func main() {
-	if len(os.Args) == 2 && (os.Args[1] == "--help" || os.Args[1] == "-h") {
+func Main(args []string) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		fmt.Println(usage)
-		return
+		return 0
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	result, err := execute(ctx, os.Args[1:], os.Stdin)
+	result, err := execute(ctx, args, os.Stdin)
 	if err != nil {
 		_ = json.NewEncoder(os.Stderr).Encode(map[string]string{"error": err.Error()})
-		os.Exit(1)
+		return 1
 	}
 	if json.NewEncoder(os.Stdout).Encode(result) != nil {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func decode(r io.Reader, yamlFile bool, out any) error {

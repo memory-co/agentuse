@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,7 +26,7 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	admin := agentuse.New(server.URL, server.AdminToken)
 	home := t.TempDir()
 	cfg := filepath.Join(home, ".agentuse", "profiles")
@@ -105,24 +106,25 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 		proxy.ServeHTTP(w, r)
 	}))
 	defer meter.Close()
-	register := exec.Command(cli, "register", "--server", meter.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
+	register := exec.Command(cli, "client", "register", "--server", meter.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
 	register.Env, register.Stdin = e2eutil.Env(home), strings.NewReader(device.SetupToken)
 	e2eutil.MustRun(t, register)
 	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "harness")); !os.IsNotExist(err) {
 		t.Fatalf("register populated a cache: %v", err)
 	}
 	sockets.Store(0)
-	daemon := exec.Command(cli, "daemon", "--config", cfg)
+	daemon := exec.Command(cli, "start", "--config", cfg)
 	daemon.Env = e2eutil.Env(home)
 	e2eutil.Start(t, daemon)
 	waitForRelease := func(v agentuse.HarnessPackageVersion) {
 		t.Helper()
 		e2eutil.WaitFor(t, 20*time.Second, "device reports "+v.Version, func() bool {
 			devices, err := admin.ListDevices(ctx, "")
-			if err != nil || len(devices) != 1 || devices[0].Status != "online" {
+			idx := slices.IndexFunc(devices, func(d agentuse.Device) bool { return d.ID == device.ID })
+			if err != nil || idx < 0 || devices[idx].Status != "online" {
 				return false
 			}
-			for _, h := range devices[0].Harnesses {
+			for _, h := range devices[idx].Harnesses {
 				if h.Harness == "fake" && h.Available && h.Version == v.Version && h.HarnessRevision == v.Revision {
 					return true
 				}
@@ -132,10 +134,11 @@ func TestManagedHarnessInstallSelectionRollbackAndPinnedSession(t *testing.T) {
 	}
 	e2eutil.WaitFor(t, 10*time.Second, "device online without unpublished adapters", func() bool {
 		devices, err := admin.ListDevices(ctx, "")
-		if err != nil || len(devices) != 1 || devices[0].Status != "online" {
+		idx := slices.IndexFunc(devices, func(d agentuse.Device) bool { return d.ID == device.ID })
+		if err != nil || idx < 0 || devices[idx].Status != "online" {
 			return false
 		}
-		for _, h := range devices[0].Harnesses {
+		for _, h := range devices[idx].Harnesses {
 			if h.Harness == "fake" {
 				t.Fatal("upload installed an unselected adapter")
 			}

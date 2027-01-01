@@ -17,8 +17,8 @@ Server 使用 GORM 访问元数据数据库，用 gormigrate 管理有版本的�
 SQLite 不需要外部服务：
 
 ```bash
-agentuse-server start --admin-email you@example.com
-agentuse-server start --admin-email you@example.com --db /data/agentuse/server.db
+agentuse start --admin-email you@example.com
+agentuse start --admin-email you@example.com --db /data/agentuse/server.db
 ```
 
 `:memory:` 创建临时 SQLite 数据库，进程退出后不保留数据。切换数据库驱动时，必须同时设置对应的 DSN；Server 不会创建 MySQL 或 PostgreSQL 数据库。
@@ -30,7 +30,7 @@ MySQL 示例（先创建 `agentuse` 数据库，并注入该密钥）：
 ```bash
 export AGENTUSE_DB_DRIVER=mysql
 export AGENTUSE_DB='agentuse:password@tcp(127.0.0.1:3306)/agentuse?charset=utf8mb4'
-agentuse-server start --admin-email you@example.com
+agentuse start --admin-email you@example.com
 ```
 
 PostgreSQL 示例：
@@ -38,7 +38,7 @@ PostgreSQL 示例：
 ```bash
 export AGENTUSE_DB_DRIVER=postgres
 export AGENTUSE_DB='postgres://agentuse:password@127.0.0.1:5432/agentuse?sslmode=disable'
-agentuse-server start --admin-email you@example.com
+agentuse start --admin-email you@example.com
 ```
 
 上例是本地连接；远端连接的 TLS 参数由 DSN 指定。当前回归使用 MySQL 8.4 和 PostgreSQL 17。数据库账号需要在目标库中执行建表、索引及结构变更。
@@ -67,11 +67,11 @@ SQLite 使用纯 Go 的 `github.com/ncruces/go-sqlite3/gormlite`；MySQL 和 Pos
 
 1. 确认旧 Server 的 `schema_migrations` 已完整执行到 `0013_operations`。更早的部署先用最后一个 v1 版本完成同代升级。等待任务结束，停止所有 Server 副本及自动重启机制，保留旧程序和配置。
 2. 备份整个数据库、加密密钥、文件目录或对象存储、历史导出文件。迁移包只包含数据库，附件、资产、页面、运行框架和 [Run 事件归档](../platform/runService/readme.md#run-事件归档) 的内容继续由文件服务读取。保留原存储配置和对象路径。预留一套 v2 表、事务日志及 ZIP 所需空间。
-3. 使用 **v2 的 agentuse-server** 执行以下两条离线命令。默认读取与 `start` 相同的数据库配置。指定其他路径时两条命令都要指定。**请在首次启动目标库之前导入。** 目标可为同一库或同类型空库。不要预先启动 Server 建表。
+3. 使用 **v2 的 agentuse** 执行以下两条离线命令。默认读取与 `start` 相同的数据库配置。指定其他路径时两条命令都要指定。**请在首次启动目标库之前导入。** 目标可为同一库或同类型空库。不要预先启动 Server 建表。
 
 ```bash
-agentuse-server database export-v1 /backup/agentuse-v1.zip --db /data/agentuse/server.db
-agentuse-server database import-v2 /backup/agentuse-v1.zip --db /data/agentuse/server.db
+agentuse server database export-v1 /backup/agentuse-v1.zip --db /data/agentuse/server.db
+agentuse server database import-v2 /backup/agentuse-v1.zip --db /data/agentuse/server.db
 ```
 
 MySQL 和 PostgreSQL 可沿用部署环境中的 `AGENTUSE_DB_DRIVER`、`AGENTUSE_DB` 及原 `AGENTUSE_SECURITY_KEY`，执行时省略 `--db`。SQLite 原来使用密钥时也要沿用。更换目标库只需在导入前切换 `AGENTUSE_DB`。不支持同时切换数据库引擎。

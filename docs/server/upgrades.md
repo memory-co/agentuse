@@ -4,7 +4,7 @@
 
 升级记录、升级状态及发布信息 DTO 见 [sdk/golang/upgrades.go](../../sdk/golang/upgrades.go)。路由绑定和前端类型见 [DTO 源码索引](api.md#dto-源码索引)。
 
-管理员可从管理页面的「系统升级」操作，也可使用 `agentuse-server upgrade`。两种入口调用同一个异步服务，升级记录保存在数据库中，Server 重启后仍可查看。
+管理员可从管理页面的「系统升级」操作，也可使用 `agentuse upgrade`。两种入口调用同一个异步服务，升级记录保存在数据库中，Server 重启后仍可查看。
 
 ## 页面与 CLI
 
@@ -13,12 +13,12 @@
 CLI 使用 `login` 保存的管理员凭据，或通过 `--server`、`--token` 指定运行中的 Server：
 
 ```bash
-agentuse-server upgrade check
-agentuse-server upgrade
-agentuse-server upgrade --wait
-agentuse-server upgrade status
-agentuse-server upgrade status 升级ID
-agentuse-server upgrade history --json
+agentuse upgrade check
+agentuse upgrade
+agentuse upgrade --wait
+agentuse upgrade status
+agentuse upgrade status 升级ID
+agentuse upgrade history --json
 ```
 
 默认立即返回升级 ID；`--wait` 等待最终结果，默认最长 20 分钟，可用 `--timeout 30m` 调整。停止 CLI 等待不会取消服务端任务。`--json` 输出结构化结果，适合脚本调用。

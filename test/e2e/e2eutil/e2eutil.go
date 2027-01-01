@@ -1,4 +1,4 @@
-// Package e2eutil 是 test/e2e 各场景共用的工具：编译被测二进制、起 agentuse-server、跑子进程、等条件成立。
+// Package e2eutil 是 test/e2e 各场景共用的工具：编译被测二进制、起 agentuse、跑子进程、等条件成立。
 //
 // e2e 测的是编好的二进制(和发布出去的一样),不是测试进程里的对象。每个场景是 test/e2e 下的一个包，
 // 在 TestMain 里调用 Main;go test -short 时整个跳过。
@@ -26,11 +26,11 @@ const module = "github.com/memory-co/agentuse"
 
 // 被测的包，key 是编出来的文件名。
 var packages = map[string]string{
-	"agentuse":        module + "/client/cmd/agentuse",
-	"agentuse-second": module + "/client/cmd/agentuse",
-	"agentuse-server": module + "/server/cmd/agentuse-server",
-	"agentuse-proxy":  module + "/agentuse-proxy",
-	"fakeharness":     module + "/test/e2e/fakeharness",
+	"agentuse":        module + "/cmd/agentuse",
+	"agentuse-second": module + "/cmd/agentuse",
+
+	"agentuse-proxy": module + "/agentuse-proxy",
+	"fakeharness":    module + "/test/e2e/fakeharness",
 }
 
 var (
@@ -69,7 +69,7 @@ func Skip(t *testing.T) {
 	}
 }
 
-// Binary 编译(每个进程只编一次)并返回二进制路径。name 是 agentuse、agentuse-server 或 fakeharness。
+// Binary 编译(每个进程只编一次)并返回二进制路径。name 是 agentuse 或 fakeharness。
 func Binary(t *testing.T, name string) string {
 	t.Helper()
 	pkg, ok := packages[name]
@@ -147,7 +147,7 @@ func (p *Proc) Stop() {
 	}
 }
 
-// Server 是一个跑起来的 agentuse-server。
+// Server 是一个跑起来的 agentuse。
 type Server struct {
 	URL        string
 	AdminToken string
@@ -159,9 +159,26 @@ var (
 	tokenRe   = regexp.MustCompile(`管理员 API 令牌\(只显示这一次\): (ut_[0-9a-f]+)`)
 )
 
-// StartServer 用 bin(agentuse-server)在随机端口起服务，数据放在 home 下，等到打印出地址和管理员令牌。
+// StartServer 用 bin(agentuse)在随机端口起服务，数据放在 home 下，等到打印出地址和管理员令牌。
 // extra 追加到 start 后面，比如 -dist。
+// Keep the host execution slot available for a separately enrolled test
+// worker unless a scenario explicitly supplies its own profile selection.
+func ControlPlaneOnly(t *testing.T, home string) {
+	t.Helper()
+	dir := filepath.Join(home, ".agentuse")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "setting.yaml")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		if err := os.WriteFile(path, []byte("server: {enabled: true}\nprofiles: []\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func StartServer(t *testing.T, bin, home string, extra ...string) *Server {
+	ControlPlaneOnly(t, home)
 	t.Helper()
 	args := append([]string{"start", "-addr", "127.0.0.1:0", "--admin-email", "admin@example.test", "-db", filepath.Join(home, "server.db")}, extra...)
 	cmd := exec.Command(bin, args...)

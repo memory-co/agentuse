@@ -12,7 +12,7 @@ import (
 	agentuse "github.com/memory-co/agentuse/sdk/golang"
 )
 
-// clientConfig 是 agentuse-server login 存的 ~/.agentuse/server-cli.json。
+// clientConfig 是 agentuse server login 存的 ~/.agentuse/server-cli.json。
 type clientConfig struct {
 	Server string `json:"server"`
 	Token  string `json:"token"`
@@ -57,7 +57,7 @@ func (h *flagsHolder) client() (*agentuse.Client, error) {
 		Token:   pick(*h.token, "AGENTUSE_TOKEN", file.Token),
 	}
 	if c.BaseURL == "" || c.Token == "" {
-		return nil, errors.New("不知道连哪个服务：先运行 agentuse-server login -server URL -token 管理员令牌,或加 -server / -token")
+		return nil, errors.New("不知道连哪个服务：先运行 agentuse server login -server URL -token 管理员令牌,或加 -server / -token")
 	}
 	return c, nil
 }

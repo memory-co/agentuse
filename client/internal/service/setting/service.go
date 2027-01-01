@@ -15,7 +15,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type Capability struct {
+	Enabled bool `yaml:"enabled" json:"enabled"`
+}
 type Settings struct {
+	Server struct {
+		Enabled bool   `yaml:"enabled" json:"enabled"`
+		Listen  string `yaml:"listen,omitempty" json:"listen,omitempty"`
+	} `yaml:"server" json:"server"`
+	Harness *Capability `yaml:"harness,omitempty" json:"harness,omitempty"`
+	Infra   Capability  `yaml:"infra" json:"infra"`
 	// Omitted selects all enrollments. An explicit empty list selects none.
 	Profiles           *[]string `yaml:"profiles,omitempty" json:"profiles,omitempty"`
 	DisableDevicePorts []string  `yaml:"disable_device_ports,omitempty" json:"disable_device_ports,omitempty"`
@@ -39,6 +48,8 @@ type Service struct {
 
 func Defaults() Settings {
 	var s Settings
+	s.Server.Enabled = true
+	s.Infra.Enabled = true
 	s.LocalHTTP.Enabled = true
 	s.LocalHTTP.Host = "127.0.0.1"
 	s.LocalHTTP.Port = 7801
@@ -47,6 +58,9 @@ func Defaults() Settings {
 	return s
 }
 func (s Settings) Selects(name string) bool {
+	if name == "self" && !s.Server.Enabled {
+		return false
+	}
 	return s.Profiles == nil || slices.Contains(*s.Profiles, name)
 }
 func (s Settings) Validate() error {
@@ -97,24 +111,38 @@ func (s Settings) Validate() error {
 	return e
 }
 func New(path string) (*Service, error) {
+	return NewWithProfiles(path, filepath.Join(filepath.Dir(path), "profiles"))
+}
+func NewWithProfiles(path, profiles string) (*Service, error) {
 	s := &Service{Path: path}
+	entries, err := os.ReadDir(profiles)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	defaults := Defaults()
+	// First start after enrollment must not expose a new HTTP server. Once
+	// persisted, adding or removing profiles cannot change the Server switch.
+	for _, entry := range entries {
+		if entry.Name() != "self.yaml" && strings.HasSuffix(entry.Name(), ".yaml") {
+			defaults.Server.Enabled = false
+			break
+		}
+	}
 	if _, e := os.Stat(path); os.IsNotExist(e) {
-		v := Defaults()
-		if e = fileutil.WriteYAML(path, v); e != nil {
+		if e = fileutil.WriteYAML(path, defaults); e != nil {
 			return nil, e
 		}
 	}
-	if e := s.load(); e != nil {
+	if e := s.load(defaults); e != nil {
 		return nil, e
 	}
 	return s, nil
 }
-func (s *Service) load() error {
+func (s *Service) load(v Settings) error {
 	b, e := os.ReadFile(s.Path)
 	if e != nil {
 		return e
 	}
-	v := Defaults()
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if e = dec.Decode(&v); e != nil {
@@ -129,6 +157,10 @@ func (s *Service) load() error {
 }
 func (s *Service) Get() Settings {
 	v := s.value
+	if v.Harness != nil {
+		c := *v.Harness
+		v.Harness = &c
+	}
 	if v.Profiles != nil {
 		profiles := slices.Clone(*v.Profiles)
 		v.Profiles = &profiles

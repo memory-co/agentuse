@@ -11,7 +11,7 @@ The proxy strips the preview prefix, sets `X-Forwarded-Prefix`, scopes app cooki
 Set `--proxy-preview-domain` to switch all previews to independent HTTPS hosts. This mode requires an HTTPS public URL and a different registrable domain. Point wildcard DNS for the preview domain at the Server's HTTPS ingress and configure its wildcard TLS certificate. Route the main host and preview hosts to the same Server instance. Preserve the preview Host header, forward WebSocket upgrades for `/data` and preview paths, and allow streaming response bodies.
 
 ```sh
-agentuse-server start \
+agentuse start \
   --public-url https://agentuse.example.com \
   --proxy-preview-domain preview.example.net
 ```

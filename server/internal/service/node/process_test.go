@@ -14,11 +14,11 @@ import (
 // Re-exec this test binary as the managed child. It reports readiness on its
 // own pipe and exits when instructed by the test, without contacting a vendor.
 func TestMain(m *testing.M) {
-	if len(os.Args) == 5 && os.Args[1] == "test-worker" && os.Args[2] == "run" && os.Args[3] == "--id" {
+	if len(os.Args) == 6 && os.Args[1] == "server" && os.Args[2] == "test-worker" && os.Args[3] == "run" && os.Args[4] == "--id" {
 		if os.Getenv("AGENTUSE_SECURITY_KEY") != "" {
 			os.Exit(2)
 		}
-		_, _ = io.WriteString(os.Stdout, os.Args[4])
+		_, _ = io.WriteString(os.Stdout, os.Args[5])
 		_, _ = io.ReadFull(os.Stdin, make([]byte, 1))
 		os.Exit(1)
 	}

@@ -8,13 +8,13 @@ The [node service](../../../server/internal/service/node/service.go) manages pla
 
 Open `/{namespace}/node` for a single list and detail pane. A node has at most one Client. Its details include enrollment, metrics, harnesses and ports. Removing the Client keeps the node and its category.
 
-### The Server’s own node (target design)
+### The Server’s own node
 
 Under [unified deployment](../agentuse/readme.en.md), **every Server sees itself in Nodes on startup**, even on first boot with no upstream or channels. The Node represents the environment running AgentUse. Server and Client describe its roles.
 
 1. After the business database, instance identity and default namespace are ready, use the [Client serial rules](../clientService/readme.en.md). A native install represents a `machine`. A container represents that `container` even when it can access the host Docker engine. Persist its serial on a dedicated volume.
 2. Atomically find or create the row in `default` by `(namespace, id = SN)`. Insert the closure self-edge on creation. Verify existing identity and binding before refreshing roles, version, heartbeat, metrics and capabilities. Preserve name, category, parentage and grants. Report conflicts and reject takeover. Restarts, enabling Client and adding Profiles never duplicate this row.
-3. Local dispatch uses in-process calls with the same authorization, capacity limits and audit trail. It needs no pending registration, loopback connection or synthetic Client key. An upstream records this machine in its own namespace. Other local namespaces require explicit administrator enrollment and keep their own nodes and processes. Parent links cannot cross namespaces.
+3. The generated `self` profile uses the normal authenticated WebSocket on `127.0.0.1`. All enabled profiles share execution capacity.
 4. Check Harness, capacity and grants for task dispatch. Check Infra, engine access and grants for child containers. Ordinary node operations cannot delete, stop or reset the node hosting the current Server. Use instance lifecycle commands for restarts and upgrades.
 
 Resolve the local node for each namespace before restoring [chat channels](../channelService/readme.en.md). Each channel remains a separate `process` child. Verify ownership before moving children and closure paths from legacy `server-*` placeholders. Never merge by display name alone.
@@ -23,7 +23,7 @@ Resolve the local node for each namespace before restoring [chat channels](../ch
 
 Creating the first [chat channel](../channelService/readme.en.md) registers a local Server host in that namespace. Each channel has a dedicated `process` child node. Namespace administrators control its lifecycle in Nodes, and change configuration or delete the channel in Settings. System nodes disallow Client enrollment, arbitrary commands, relocation and sharing.
 
-The [supervisor](../../../server/internal/service/node/process.go) runs `agentuse-server channel run --id <UID>` according to the desired state. It reaps each old process before replacement, backs off after crashes, and restores active channels on Server startup. Children handle connection retries. The node reports PID, CPU, resident memory, start time and restart count. In-memory logs retain the last 100 lifecycle and connection state changes. Operation history persists separately.
+The [supervisor](../../../server/internal/service/node/process.go) runs `agentuse server channel run --id <UID>` according to the desired state. It reaps each old process before replacement, backs off after crashes, and restores active channels on Server startup. Children handle connection retries. The node reports PID, CPU, resident memory, start time and restart count. In-memory logs retain the last 100 lifecycle and connection state changes. Operation history persists separately.
 
 ### One host, two registrations
 
@@ -64,12 +64,12 @@ Cloud and local provider workloads use [infractl](../infractl/readme.en.md) on S
 Use native commands to launch the service on the execution host. Report it when it needs a preview or tracking. Skip one-off builds and tests. The UI has no local Docker creation form. Managed groups can still be declared through the API.
 
 ```sh
-context node report --type process --pid "$PID"
+agentuse harness context node report --type process --pid "$PID"
 # Docker / Podman
-context node report --type container --provider docker --container-id "$CONTAINER_ID"
+agentuse harness context node report --type container --provider docker --container-id "$CONTAINER_ID"
 ```
 
-Choose one report command, then use the returned `node_id` with `context port open 7788 --node "$NODE_ID" --ttl 60`. The [report handler](../../../server/internal/service/node/reported.go) at `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report` resolves the parent from the current Run. Only the execution host owner may register. The same agent and conversation can repeat the report. The coordinator can list and close a direct child's previews.
+Choose one report command, then use the returned `node_id` with `agentuse harness context port open 7788 --node "$NODE_ID" --ttl 60`. The [report handler](../../../server/internal/service/node/reported.go) at `POST /apis/agentuse.net/v1/namespaces/{namespace}/conversations/{id}/nodes/report` resolves the parent from the current Run. Only the execution host owner may register. The same agent and conversation can repeat the report. The coordinator can list and close a direct child's previews.
 
 | Type | Node ID | Client check |
 | --- | --- | --- |

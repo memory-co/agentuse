@@ -29,7 +29,7 @@ function InstalledHarnesses({ load }: { load: (signal: AbortSignal) => Promise<L
   const list = useQuery({ queryKey: ['installed-harnesses'], queryFn: ({ signal }) => load(signal) });
   if (list.isPending) return <p className="text-sm text-muted-foreground">正在读取…</p>;
   if (list.isError) return <p className="text-sm">读取失败。{list.error.message}</p>;
-  if (!list.data.length) return <p className="text-sm text-muted-foreground">本机还没有运行框架。连接 Server 同步，或用 <code>agentuse harnesses --install</code> 导入 ZIP。</p>;
+  if (!list.data.length) return <p className="text-sm text-muted-foreground">本机还没有运行框架。连接 Server 同步，或用 <code>agentuse harness list --install</code> 导入 ZIP。</p>;
   return <ul className="divide-y rounded-lg border px-2">
     {list.data.map(adapter => <li key={JSON.stringify([adapter.name, adapter.server, adapter.workspace_id])} className="flex flex-wrap justify-between gap-2 px-2 py-2.5 text-sm">
       <div className="min-w-0">

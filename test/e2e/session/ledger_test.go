@@ -35,7 +35,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	}
 	platforms := []platform{}
 	for i := 0; i < 2; i++ {
-		server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+		server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 		c := agentuse.New(server.URL, server.AdminToken)
 		publishTestHarnesses(t, cfg, c)
 		e2eutil.MustCreateUser(t, ctx, c, "client-user")
@@ -50,14 +50,14 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(cfg, name+".yaml"), []byte("server: "+server.URL+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command(cli, "register", "--profile", name, "--server-pin", d.SetupServerPin, "--config", cfg)
+		cmd := exec.Command(cli, "client", "register", "--profile", name, "--server-pin", d.SetupServerPin, "--config", cfg)
 		cmd.Stdin = strings.NewReader(d.SetupToken)
 		cmd.Env = e2eutil.Env(home)
 		e2eutil.MustRun(t, cmd)
 		u, _ := url.Parse(server.URL)
 		platforms = append(platforms, platform{c, d, "http---" + strings.ReplaceAll(u.Host, ":", "%3A")})
 	}
-	list := exec.Command(cli, "profile", "list", "--config", cfg)
+	list := exec.Command(cli, "client", "profile", "list", "--config", cfg)
 	list.Env = e2eutil.Env(home)
 	out := string(e2eutil.MustRun(t, list))
 	if !strings.Contains(out, "work") || !strings.Contains(out, "personal") || strings.Contains(out, "device.json") {
@@ -72,7 +72,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 			t.Fatal("derived ID persisted in YAML", e)
 		}
 	}
-	cmd := exec.Command(cli, "daemon", "-config", cfg)
+	cmd := exec.Command(cli, "start", "-config", cfg)
 	cmd.Env = e2eutil.Env(home, "AGENTUSE_UI_ADDR=127.0.0.1:0")
 	process := e2eutil.Start(t, cmd)
 	var base, token string
@@ -95,15 +95,21 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	})
 	// A second data directory and a free UI port must not start another
 	// worker on this machine. Both remote connections must remain usable.
-	for _, mode := range []string{"start", "daemon"} {
+	{
 		other := t.TempDir()
 		timeout, done := context.WithTimeout(ctx, 5*time.Second)
-		dup := exec.CommandContext(timeout, cli, mode, "--config", filepath.Join(other, "profiles"))
+		if err := os.MkdirAll(filepath.Join(other, ".agentuse"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(other, ".agentuse", "setting.yaml"), []byte("server: {enabled: false}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		dup := exec.CommandContext(timeout, cli, "start", "--config", filepath.Join(other, ".agentuse", "profiles"))
 		dup.Env = e2eutil.Env(other, "AGENTUSE_UI_ADDR=127.0.0.1:0")
 		out, err := dup.CombinedOutput()
 		done()
 		if err == nil || !strings.Contains(string(out), "已启动 AgentUse Client") {
-			t.Fatalf("duplicate %s: %v %s", mode, err, out)
+			t.Fatalf("duplicate Client: %v %s", err, out)
 		}
 	}
 	get := func(path string, out any) int {
@@ -218,7 +224,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(string(body), "id=\"root\"") {
 		t.Fatal("frontend missing", resp.StatusCode)
 	}
-	cmd = exec.Command(cli, "ui", "-config", cfg)
+	cmd = exec.Command(cli, "client", "ui", "-config", cfg)
 	cmd.Env = e2eutil.Env(home)
 	if link := e2eutil.MustRun(t, cmd); !strings.Contains(link, "#token=") {
 		t.Fatal("token is not a fragment", link)
@@ -232,7 +238,7 @@ func TestClientMultiEndpointFilesAndUI(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(cfg), "setting.yaml"), []byte("profiles: [work]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	selected := exec.Command(cli, "daemon", "--config", cfg)
+	selected := exec.Command(cli, "start", "--config", cfg)
 	selected.Env = e2eutil.Env(home, "AGENTUSE_UI_ADDR=127.0.0.1:0")
 	one := e2eutil.Start(t, selected)
 	e2eutil.WaitFor(t, 10*time.Second, "selected profile connected", func() bool { return statusIs(0, "online") })
@@ -249,7 +255,7 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	cli := e2eutil.Binary(t, "agentuse")
 	fake := e2eutil.Binary(t, "fakeharness")
 	home := t.TempDir()
@@ -263,7 +269,7 @@ func TestClientNativeSessionsShareWorkspaceAndRunConcurrently(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	cmd := exec.Command(cli, "register", "-server", server.URL, "-server-pin", d.SetupServerPin)
+	cmd := exec.Command(cli, "client", "register", "-server", server.URL, "-server-pin", d.SetupServerPin)
 	cmd.Stdin = strings.NewReader(d.SetupToken)
 	cmd.Env = e2eutil.Env(home)
 	e2eutil.MustRun(t, cmd)
@@ -328,6 +334,9 @@ func TestClientLocalHarnessWithoutRegistration(t *testing.T) {
 	home := t.TempDir()
 	cfg := filepath.Join(home, ".agentuse", "profiles")
 	os.MkdirAll(filepath.Dir(cfg), 0700)
+	if err := os.WriteFile(filepath.Join(home, ".agentuse", "setting.yaml"), []byte("server: {enabled: false}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	fake := e2eutil.Binary(t, "fakeharness")
 	cli := e2eutil.Binary(t, "agentuse")
 	writeAdapterConfig(t, cfg, map[string]any{"harnesses": map[string]any{"fake": map[string]any{"command": fake}, "claude": map[string]any{"disabled": true}, "codex": map[string]any{"disabled": true}}})

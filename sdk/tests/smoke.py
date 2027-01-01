@@ -126,8 +126,8 @@ if __name__ == "__main__":
         if len(sys.argv) > 1:
             server = Path(sys.argv[1]).resolve()
         else:
-            server = tmp / "agentuse-server"
+            server = tmp / "agentuse"
             subprocess.run(
-                ["go", "build", "-o", server, "./server/cmd/agentuse-server"], cwd=ROOT, check=True
+                ["go", "build", "-o", server, "./cmd/agentuse"], cwd=ROOT, check=True
             )
         run_server(server, tmp)

@@ -8,7 +8,7 @@
 
 ```bash
 make web && make dist
-docker build -f client/Dockerfile -t agentuse-client:pod-test dist
+docker build -t agentuse:pod-test .
 
 export CODEX_BIN="$(command -v codex)"
 file -L "$CODEX_BIN"
@@ -23,7 +23,7 @@ file -L "$CODEX_BIN"
 docker pull registry.k8s.io/pause:3.10
 ```
 
-已发布的 Client 镜像也可直接拉取，再打上 `agentuse-client:pod-test` 标签。harness 镜像仅供本测试本机构建，不发布，也无需复制 `~/.codex`。
+已发布的 Client 镜像也可直接拉取，再打上 `agentuse:pod-test` 标签。harness 镜像仅供本测试本机构建，不发布，也无需复制 `~/.codex`。
 
 ## 运行
 

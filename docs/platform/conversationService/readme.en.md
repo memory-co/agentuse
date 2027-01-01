@@ -44,7 +44,7 @@ A **Round** is a consecutive message range within one conversation. It can span 
 
 ### Runtime assignment
 
-A single conversation uses a randomly selected executor from each Agent's pool, prioritizing online devices. A collaborative root uses the Agent's manager. The manager selects an executor for each child through `context conversation executors` and `context conversation create --executor N MESSAGE`. The `conversation_agent_bindings` table pins the Agent version and runtime throughout the conversation. Follow-ups stay on that runtime. Child results return to the pinned manager. [Agent Service](../agentService/readme.en.md)
+A single conversation uses a randomly selected executor from each Agent's pool, prioritizing online devices. A collaborative root uses the Agent's manager. The manager selects an executor for each child through `agentuse harness context conversation executors` and `agentuse harness context conversation create --executor N MESSAGE`. The `conversation_agent_bindings` table pins the Agent version and runtime throughout the conversation. Follow-ups stay on that runtime. Child results return to the pinned manager. [Agent Service](../agentService/readme.en.md)
 
 ### 3. Child conversations and notifications
 
@@ -58,9 +58,9 @@ An Issue and a Conversation can start independently and be linked later. The con
 
 #### Coordination plans
 
-Each manager in a collaborative root keeps a shared Markdown plan across runs. Before assigning or reviewing work, the manager reads its plan with `context conversation plan get`. It records objectives, child IDs, assignments, brief selection criteria, acceptance checks, results and next steps. Omit credentials and private reasoning.
+Each manager in a collaborative root keeps a shared Markdown plan across runs. Before assigning or reviewing work, the manager reads its plan with `agentuse harness context conversation plan get`. It records objectives, child IDs, assignments, brief selection criteria, acceptance checks, results and next steps. Omit credentials and private reasoning.
 
-[The service](../../../server/internal/service/conversation/plans.go) identifies the binding from the active manager run. Only that manager can replace its plan with `context conversation plan set --file plan.md`. The workspace-relative file must contain at most 64 KiB of UTF-8 text. Plans start empty. An empty file clears the plan. Only the latest version is stored.
+[The service](../../../server/internal/service/conversation/plans.go) identifies the binding from the active manager run. Only that manager can replace its plan with `agentuse harness context conversation plan set --file plan.md`. The workspace-relative file must contain at most 64 KiB of UTF-8 text. Plans start empty. An empty file clears the plan. Only the latest version is stored.
 
 Workspace members can read nonempty plans in the root conversation’s resources panel. Changes refresh the panel without adding chat messages or unread notifications. The server tracks actual assignments and reports separately, so editing the plan leaves delegation and item comment replies unchanged.
 
@@ -113,7 +113,7 @@ For the business API in this table, send `Accept: application/vnd.agentuse.dto+j
 | Rename, resolve, reopen, or delete | `PATCH /conversations/{id}`, `POST /conversations/{id}/resolve` or `/reopen`, and `DELETE /conversations/{id}`. Deleting a tree with children requires `recursive=true` |
 | Read or write conversation files | `GET / POST /conversations/{id}/attachments`, `GET / PUT / DELETE /conversations/{id}/files/{path...}` |
 
-The coordinator uses `context conversation executors`, `create --executor N MESSAGE`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/apis/agentuse.net/v1/namespaces/{namespace}/browser/ws`.
+The coordinator uses `agentuse harness context conversation executors`, `create --executor N MESSAGE`, `read CHILD_ID --round N`, `send`, and `resolve CHILD_ID --round N` against the same conversation API. Client dispatch and reporting use `/api/client/ws`. Browsers receive workspace change hints through `/apis/agentuse.net/v1/namespaces/{namespace}/browser/ws`.
 
 ### Related docs
 

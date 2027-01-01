@@ -16,25 +16,25 @@
 
 ## 从会话自动创建条目
 
-在条目页签选择智能体，点击 **自动创建**。页面切回对话并发送指令，由该智能体总结对话、生成标题和正文并执行 `context item create --title '标题' -- '正文'`。服务端同时创建条目并关联当前会话。创建失败时不会留下空条目。
+在条目页签选择智能体，点击 **自动创建**。页面切回对话并发送指令，由该智能体总结对话、生成标题和正文并执行 `agentuse harness context item create --title '标题' -- '正文'`。服务端同时创建条目并关联当前会话。创建失败时不会留下空条目。
 
-命令固定为 `context item`。空间自定义的条目名称和代码只影响界面与业务路径。自动创建需要同时升级 Server 和 Client。
+命令固定为 `agentuse harness context item`。空间自定义的条目名称和代码只影响界面与业务路径。自动创建需要同时升级 Server 和 Client。
 
 ## 协调 Agent
 
 升级 Server 和执行协调任务的 Client 后，活动的根协作 run 中可执行以下命令。相关问题由当前会话的绑定确定。
 
 ```sh
-context item read
-context item versions
-context item read --version 2
-context item messages
-context item updates
-context item publish --messages MESSAGE_ID -- "验收通过"
-context item publish --messages MESSAGE_ID,REVIEW_MESSAGE_ID --update UPDATE_ID -- "补充复查结果"
+agentuse harness context item read
+agentuse harness context item versions
+agentuse harness context item read --version 2
+agentuse harness context item messages
+agentuse harness context item updates
+agentuse harness context item publish --messages MESSAGE_ID -- "验收通过"
+agentuse harness context item publish --messages MESSAGE_ID,REVIEW_MESSAGE_ID --update UPDATE_ID -- "补充复查结果"
 ```
 
-正文修改使用 `context item edit-body --base-version N -- "新的正文"`。如果读到的版本已过期，重新读取后再决定是否提交。发布或修改 Update 时可以引用当前协作会话里已经保存的消息。
+正文修改使用 `agentuse harness context item edit-body --base-version N -- "新的正文"`。如果读到的版本已过期，重新读取后再决定是否提交。发布或修改 Update 时可以引用当前协作会话里已经保存的消息。
 
 从 v1 升级时，按[离线迁移说明](database.md#结构版本)保留问题、会话和关联。
 

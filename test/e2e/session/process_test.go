@@ -17,7 +17,7 @@ import (
 
 func TestRunProcessFromHarness(t *testing.T) {
 	e2eutil.Skip(t)
-	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	server := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	client := agentuse.New(server.URL, server.AdminToken)
 	cli := e2eutil.Binary(t, "agentuse")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -43,10 +43,10 @@ func TestRunProcessFromHarness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg := exec.Command(cli, "register", "--server", server.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
+	reg := exec.Command(cli, "client", "register", "--server", server.URL, "--server-pin", device.SetupServerPin, "--config", cfg)
 	reg.Env, reg.Stdin = e2eutil.Env(home), strings.NewReader(device.SetupToken)
 	e2eutil.MustRun(t, reg)
-	daemon := exec.Command(cli, "daemon", "--config", cfg)
+	daemon := exec.Command(cli, "start", "--config", cfg)
 	daemon.Env = nativeHarnessEnv(home, cfg)
 	e2eutil.Start(t, daemon)
 	var id string

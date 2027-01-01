@@ -18,7 +18,7 @@ import (
 
 func TestServerSecuritySurvivesFreshLocalDirectory(t *testing.T) {
 	e2eutil.Skip(t)
-	bin := e2eutil.Binary(t, "agentuse-server")
+	bin := e2eutil.Binary(t, "agentuse")
 	firstDir := t.TempDir()
 	dbPath := filepath.Join(firstDir, "server.db")
 	first := e2eutil.StartServer(t, bin, firstDir)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"github.com/memory-co/agentuse/internal/securews"
 	"io"
 	"log"
 	"net"
@@ -197,7 +198,7 @@ func TestBindFailureLeavesRunningServerDeviceStateUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if err = runStart([]string{"--addr", listener.Addr().String(), "--db", path, "--files-dir", filepath.Join(root, "files")}); err == nil {
+	if err = Start(context.Background(), []string{"--addr", listener.Addr().String(), "--db", path, "--files-dir", filepath.Join(root, "files")}, true, securews.Enrollment{}, "", nil, true); err == nil {
 		t.Fatal("second Server acquired occupied port")
 	}
 	var status string
@@ -229,7 +230,7 @@ func TestStartUsesSelectedBackendAndMigratesBeforeListening(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	err = runStart([]string{"--addr", listener.Addr().String(), "--db-driver", driver, "--db", dsn, "--files-dir", t.TempDir()})
+	err = Start(context.Background(), []string{"--addr", listener.Addr().String(), "--db-driver", driver, "--db", dsn, "--files-dir", t.TempDir()}, true, securews.Enrollment{}, "", nil, true)
 	if err == nil || !strings.Contains(err.Error(), "address already in use") {
 		t.Fatal("expected listener failure after database initialization", err)
 	}

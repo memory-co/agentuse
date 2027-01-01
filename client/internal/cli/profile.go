@@ -14,10 +14,10 @@ import (
 
 func runProfile(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
-		fmt.Println("agentuse profile list | rename NAME NEW_NAME  (子命令可在名称前加 --config DIR)")
+		fmt.Println("agentuse client profile list | rename NAME NEW_NAME  (子命令可在名称前加 --config DIR)")
 		return nil
 	}
-	fs := command.NewFlags("agentuse profile " + args[0])
+	fs := command.NewFlags("agentuse client profile " + args[0])
 	path := fs.String("config", endpoint.DefaultPath(), "Profile 目录")
 	if err := command.Parse(fs, args[1:]); err != nil {
 		return err
@@ -67,7 +67,7 @@ func runProfile(args []string) error {
 			}
 		}
 	default:
-		return command.UsageErr("请使用 agentuse profile list 或 rename NAME NEW_NAME")
+		return command.UsageErr("请使用 agentuse client profile list 或 rename NAME NEW_NAME")
 	}
 	fmt.Println("Profile 已更新，重启 Client 后生效。")
 	return nil

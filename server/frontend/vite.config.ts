@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// 开发时把接口代理到本机的 agentuse-server(默认 :8080,AGENTUSE_API 可改)。
+// 开发时把接口代理到本机的 agentuse(默认 :8080,AGENTUSE_API 可改)。
 const target = process.env.AGENTUSE_API || "http://127.0.0.1:8080";
 const harnesses = fileURLToPath(new URL("../../harnessctl/harness/", import.meta.url));
 const platformDocs = fileURLToPath(new URL("../../docs/platform/", import.meta.url));

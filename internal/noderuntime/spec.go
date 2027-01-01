@@ -152,7 +152,7 @@ func (c Container) PortNumber(v any) int {
 
 func (s *Spec) Validate() error {
 	if s.PID != 0 || s.ContainerID != "" || s.Command != "" || s.Cwd != "" || s.Type == TypeProcess {
-		return errors.New("use context node report for existing workloads")
+		return errors.New("use agentuse harness context node report for existing workloads")
 	}
 	if s.Management == "" {
 		s.Management = "observed"

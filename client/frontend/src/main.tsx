@@ -186,7 +186,7 @@ function ErrorNotice({ error }: { error: unknown }) {
     >
       {error instanceof Error ? error.message : String(error)}
       {error instanceof ApiError && error.status === 401 && (
-        <p className="mt-2">请运行 agentuse ui 获取新的本机页面链接。</p>
+        <p className="mt-2">请运行 agentuse client ui 获取新的本机页面链接。</p>
       )}
     </div>
   ) : null;
@@ -485,7 +485,7 @@ function App() {
           {!current ? (
             <Empty
               title="连接你的平台"
-              text="运行 agentuse register -server URL -token 安装令牌，注册后启动 client。"
+              text="运行 agentuse client register -server URL -token 安装令牌，注册后启动 client。"
             />
           ) : !conversation ? (
             <Empty

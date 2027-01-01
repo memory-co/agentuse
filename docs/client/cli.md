@@ -1,6 +1,6 @@
 # Client CLI：agentuse
 
-`agentuse` 在执行设备上运行 Client，连接 Server 并调用本机 harness。它还提供远端 conversation 管理和 run 内直接可用的 `context` 工具。
+`agentuse` 在执行设备上运行 Client，连接 Server 并调用本机 harness。它还提供远端 conversation 管理和 run 内直接可用的 `agentuse harness context` 工具。
 
 ## 快速开始
 
@@ -15,9 +15,9 @@
 另开终端可检查配置和凭据、查看可用 harness、打开本机页面。若 `agentuse` 不在 PATH，使用 `~/.agentuse/bin/agentuse`。
 
 ```bash
-agentuse status
-agentuse harnesses
-agentuse ui --open
+agentuse client status
+agentuse harness list
+agentuse client ui --open
 ```
 
 回到 Server 管理页面，在 Client 详情确认已检测到所需执行器，再创建 Agent、发送消息。执行器默认仅自己可用。
@@ -37,7 +37,7 @@ agentuse start
 另开终端：
 
 ```bash
-agentuse ui --open
+agentuse client ui --open
 ```
 
 在页面中选择“本地调试”、创建 conversation、选择可用 harness 并执行。默认监听 `127.0.0.1:7801`。本节后面的 `conversation` 命令访问远端 Server；本地执行通过本机页面或 Client 的 `/api/docs` 操作。
@@ -46,15 +46,14 @@ agentuse ui --open
 
 | 命令 | 作用 |
 |---|---|
-| `agentuse profile` | 列出或重命名 Profile |
-| `agentuse register` | 导入设备私钥并注册 Server |
+| `agentuse client profile` | 列出或重命名 Profile |
+| `agentuse client register` | 导入设备私钥并注册 Server |
 | `agentuse start` | 启动 Client，连接本机设置选定的 Server，同时支持本地调试 |
-| `agentuse daemon` | 自动安装的后台服务入口，需要已有平台注册信息 |
-| `agentuse ui` | 输出本机页面登录链接，`--open` 同时打开浏览器 |
-| `agentuse status` | 检查所选 Server 的设备凭据，显示本机服务和页面信息 |
-| `agentuse harnesses` | 查看本机框架，支持 `--json` 和 `--install ZIP` |
-| `agentuse context …` | 查询本机 run 的身份与状态、读写附件，或进入其 shell |
-| `agentuse conversation …` | 发送消息、读取会话、查看 run、等待或取消执行 |
+| `agentuse client ui` | 输出本机页面登录链接，`--open` 同时打开浏览器 |
+| `agentuse client status` | 检查所选 Server 的设备凭据，显示本机服务和页面信息 |
+| `agentuse harness list` | 查看本机框架，支持 `--json` 和 `--install ZIP` |
+| `agentuse harness context …` | 查询本机 run 的身份与状态、读写附件，或进入其 shell |
+| `agentuse client conversation …` | 发送消息、读取会话、查看 run、等待或取消执行 |
 | `agentuse help` | 查看命令一览 |
 | `agentuse version` | 显示版本 |
 
@@ -73,15 +72,15 @@ agentuse ui --open
 | `~/.agentuse/ui.addr` | 运行中的本机页面地址 |
 | `~/.agentuse/ui.token` | 本机页面登录令牌 |
 
-`register`、`start`、`daemon`、`status` 和 `harnesses` 用 `--config DIR` 指定 Profile 目录，默认 `~/.agentuse/profiles`。`setting.yaml` 和 `harness/` 从 Profile 目录的上级目录读取。
+`register`、`start`、`status` 和 `harness list` 用 `--config DIR` 指定 Profile 目录，默认 `~/.agentuse/profiles`。`setting.yaml` 和 `harness/` 从 Profile 目录的上级目录读取。
 
 例如：
 
 ```bash
-agentuse register --config /opt/agentuse/profiles \
+agentuse client register --config /opt/agentuse/profiles \
   --server https://agentuse.example.com
 agentuse start --config /opt/agentuse/profiles
-agentuse harnesses --config /opt/agentuse/profiles
+agentuse harness list --config /opt/agentuse/profiles
 ```
 
 此时本机设置文件为 `/opt/agentuse/setting.yaml`，适配器目录为 `/opt/agentuse/harness/`。执行目录由设置中的 `session.work_root` 决定；`ui.addr` 和 `ui.token` 仍位于当前用户的 `~/.agentuse/`。
@@ -124,15 +123,15 @@ server: https://work.example.com
 namespace: default
 ```
 
-然后执行 `agentuse register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后将 Client ID、Server 指纹和转换为 PKCS#8 的私钥写回同一个文件。使用管理页复制的安装命令时，脚本自动传入 `TOKEN` 中的私钥正文，无需手填凭据。完整格式见[客户端服务](../platform/clientService/readme.md)。
+然后执行 `agentuse client register --profile work`，按提示粘贴私钥正文。Client 从文件读取地址，注册成功后将 Client ID、Server 指纹和转换为 PKCS#8 的私钥写回同一个文件。使用管理页复制的安装命令时，脚本自动传入 `TOKEN` 中的私钥正文，无需手填凭据。完整格式见[客户端服务](../platform/clientService/readme.md)。
 
 **从空目录开始时**，可以在首次注册时提供地址，一次生成文件。以下示例接入两个 Server。
 
 ```bash
-agentuse register --profile work --server https://work.example.com
-agentuse register --profile lab --server https://lab.example.com
-agentuse profile list
-agentuse status --profile work
+agentuse client register --profile work --server https://work.example.com
+agentuse client register --profile lab --server https://lab.example.com
+agentuse client profile list
+agentuse client status --profile work
 ```
 
 **选择启动时的连接。** 在 `~/.agentuse/setting.yaml` 中加入以下两行，保留已有的其他配置。示例同时连接两个 Server，只禁止 `lab` 启动托管端口代理。
@@ -144,15 +143,15 @@ disable_device_ports: [lab]
 
 省略 `profiles` 时连接全部已注册项。`profiles: [work]` 只连 work，`profiles: []` 只保留本地调试。运行一次 `agentuse start` 即可。已经安装后台服务时重启该服务。修改文件后重启生效，所有连接共享本机并发额度。
 
-`agentuse profile rename lab staging` 同步更新上述两个列表中的引用，保留原凭据和会话。管理命令使用自定义目录时写成 `agentuse profile rename --config /opt/agentuse/profiles lab staging`。`agentuse conversation` 可用 `--profile work` 选定目标，仍需用户 API 令牌。该选项不能与 `--server`、`AGENTUSE_SERVER` 或 `--workspace` 同用。
+`agentuse client profile rename lab staging` 同步更新上述两个列表中的引用，保留原凭据和会话。管理命令使用自定义目录时写成 `agentuse client profile rename --config /opt/agentuse/profiles lab staging`。`agentuse client conversation` 可用 `--profile work` 选定目标，仍需用户 API 令牌。该选项不能与 `--server`、`AGENTUSE_SERVER` 或 `--workspace` 同用。
 
 **升级提醒。** Server、Client 和代理需一起升级。请将旧证书格式的 YAML 安全移出 `profiles/`，再用有效的原注册命令重新登记。若原私钥已丢失，请在管理页面重置。
 
 ## register
 
 ```bash
-agentuse register --profile NAME [--server URL] [--server-pin FINGERPRINT] [--config DIR]
-agentuse register --server URL [--workspace NAMESPACE] [--server-pin FINGERPRINT] [--config DIR]
+agentuse client register --profile NAME [--server URL] [--server-pin FINGERPRINT] [--config DIR]
+agentuse client register --server URL [--workspace NAMESPACE] [--server-pin FINGERPRINT] [--config DIR]
 ```
 
 | 参数 | 默认值或来源 | 说明 |
@@ -165,22 +164,19 @@ agentuse register --server URL [--workspace NAMESPACE] [--server-pin FINGERPRINT
 
 粘贴 `BEGIN OPENSSH PRIVATE KEY` 与 `END OPENSSH PRIVATE KEY` 之间的 Ed25519 私钥正文。终端输入不回显，自动化可通过标准输入提供。一个目录中每个 Server 与 namespace 组合只能登记一次。再次注册同一组合时使用原名称。**完整 Profile 含有私钥**，不要提交到版本库、上传到工单或粘贴到日志。
 
-## start 和 daemon
+## start
 
 ```bash
 agentuse start [--config DIR]
-agentuse daemon [--config DIR]
 ```
 
-两者都在前台持续运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。`start` 允许尚未注册时进行本地调试；`daemon` 是安装脚本使用的后台服务入口，需要已有平台注册信息。
-
-使用可信的 `setup.sh` 安装 Client 后，完成注册再执行 `bash setup.sh --service`。脚本通过 systemd、launchd 或后台进程运行 `daemon`。可用 `agentuse status` 查看状态。
+`--config` 指定 Profile 目录。AgentUse 读取同级 `setting.yaml`。本机是否提供服务取决于 `server.enabled`，选中的已注册 Profile 会自动连接。安装脚本和容器使用相同的启动命令。用 `agentuse status` 查看进程，用 `agentuse client status --profile work` 查看单个连接。详见[统一部署](../platform/agentuse/readme.md)。
 
 ## ui
 
 ```bash
-agentuse ui
-agentuse ui --open
+agentuse client ui
+agentuse client ui --open
 ```
 
 输出运行中的本机页面登录链接。`--open` 在 Linux 调用 `xdg-open`，在 macOS 调用 `open` 打开浏览器。请先启动 Client，并启用本机页面。
@@ -192,7 +188,7 @@ agentuse ui --open
 ## status
 
 ```bash
-agentuse status [--profile NAME] [--config DIR]
+agentuse client status [--profile NAME] [--config DIR]
 ```
 
 显示所选 Server、设备 ID、配置路径、设备密钥检查结果、安装的后台服务状态和本机页面地址。
@@ -202,25 +198,25 @@ agentuse status [--profile NAME] [--config DIR]
 ## harnesses
 
 ```bash
-agentuse harnesses [--config DIR] [--json] [--install ZIP]
+agentuse harness list [--config DIR] [--json] [--install ZIP]
 ```
 
 默认显示 harness 名称、命令路径和版本；未安装或禁用时显示对应状态。`--json` 输出探测结果数组。
 
 内置适配器随 Client 发布，安装或升级 Client 后即可探测。自定义适配器由已认证的 Server 按工作区分发，Client 会同步并上报实际版本。框架探测成功后，登记人即可使用，也可在 Client 详情逐项设置为「空间内公开」。续接会话时沿用原适配器。 [执行框架服务](../platform/harnessService/readme.md)
 
-联网设备的自定义适配器由工作区管理员在 **设置 → 运行框架** 上传。离线调试可用 `agentuse harnesses --install ./adapter.zip` 导入，或在配置目录下的 `harness/<name>/local/` 放置适配器。包需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
+联网设备的自定义适配器由工作区管理员在 **设置 → 运行框架** 上传。离线调试可用 `agentuse harness list --install ./adapter.zip` 导入，或在配置目录下的 `harness/<name>/local/` 放置适配器。包需提供 `manifest.json` 与可执行的 `harnessctl` 入口，遵循 init/send/reply/cancel/status 和五类公共事件协议。支持模型查询时，在 manifest 的 `commands` 中声明 `models`。`local/disabled` 文件可禁用该适配器；修改后重启 Client。格式见 [独立 harnessctl](../../harnessctl/README.md)。
 
 ## context：执行身份、状态与文件
 
 AI 在 Client 启动的执行环境中直接使用 `context`，不需要提供 Server、conversation、session 或 run ID：
 
 ```bash
-context status
-context attachment list
-context attachment download user_input/截图.png
-context attachment upload ./report.pdf
-context --help
+agentuse harness context status
+agentuse harness context attachment list
+agentuse harness context attachment download user_input/截图.png
+agentuse harness context attachment upload ./report.pdf
+agentuse harness context --help
 ```
 
 `context` 由 Client 提供给原生程序及其工具子进程使用，业务绑定随执行环境继承。harnessctl 负责原生执行和实际 run，context 在需要时通过它的公共 status 确认当前执行。职责、调用链及各命令的作用范围见 [与 harnessctl 的关系](context.md#與-harnessctl-的關係)。
@@ -234,12 +230,12 @@ context --help
 人类可以直接查看，或进入绑定某个 run 的 shell：
 
 ```bash
-agentuse context --path /绝对路径/context.json --run RUN_ID status
-agentuse context --path /绝对路径/context.json attachment list
-agentuse context --path /绝对路径/context.json attachment download user_input/截图.png
-agentuse context enter --path /绝对路径/context.json --run RUN_ID
+agentuse harness context --path /绝对路径/context.json --run RUN_ID status
+agentuse harness context --path /绝对路径/context.json attachment list
+agentuse harness context --path /绝对路径/context.json attachment download user_input/截图.png
+agentuse harness context enter --path /绝对路径/context.json --run RUN_ID
 # 进入后：
-context status
+agentuse harness context status
 ```
 
 | 参数 | 默认值 | 说明 |
@@ -249,13 +245,13 @@ context status
 
 文件位于 `<session.work_root>/<endpoint_id>/<conversation_id>/sessions/<session_id>/context.json`。`enter` 将工作目录切换到该 conversation 的 workspace，并为 shell 固定所选 run；退出 shell 即退出上下文。记录尚未回收且文件完整时，停止 Client 后也可以显式读取本机历史 run 的 status；远端文件和协作操作需要守护进程及当前活动 run 的有效授权。
 
-裸 `context` 使用已经绑定的上下文，不接受 `--path`、`--run`、`--server`、`--token` 或管理命令。对话拆分与回传使用下文的 [context conversation](#对话协作)，能力由 Server 保存的 mode 和父子关系决定。
+裸 `context` 使用已经绑定的上下文，不接受 `--path`、`--run`、`--server`、`--token` 或管理命令。对话拆分与回传使用下文的 [agentuse harness context conversation](#对话协作)，能力由 Server 保存的 mode 和父子关系决定。
 
-本地调试同样支持执行状态查询。完整的输出字段和图片读取示例见 [执行上下文手册](context.md)。旧 `agentuse session` 命令已移除；远端管理使用下面的 `agentuse conversation`。
+本地调试同样支持执行状态查询。完整的输出字段和图片读取示例见 [执行上下文手册](context.md)。旧 `agentuse session` 命令已移除；远端管理使用下面的 `agentuse client conversation`。
 
 ## 远端命令的地址、会话与凭据
 
-`agentuse conversation` 使用以下选择规则：
+`agentuse client conversation` 使用以下选择规则：
 
 | 值 | 来源，按优先级排列 |
 |---|---|
@@ -285,7 +281,7 @@ export AGENTUSE_TOKEN="ut_替换为用户令牌"
 ### 发送消息
 
 ```bash
-agentuse conversation send CONVERSATION_ID [参数] "消息"
+agentuse client conversation send CONVERSATION_ID [参数] "消息"
 ```
 
 | 参数 | 默认值 | 说明 |
@@ -296,10 +292,10 @@ agentuse conversation send CONVERSATION_ID [参数] "消息"
 | `--server`、`--token`、`--config` | 见上节 | 远端地址和凭据 |
 
 ```bash
-agentuse conversation send CONVERSATION_ID --agents coder,reviewer "检查实现与风险"
-agentuse conversation send CONVERSATION_ID --users alice "请查看结果"
-agentuse conversation send CONVERSATION_ID --agents coder --users alice "请修复并记录结果"
-agentuse conversation send CONVERSATION_ID "保存一条备注"
+agentuse client conversation send CONVERSATION_ID --agents coder,reviewer "检查实现与风险"
+agentuse client conversation send CONVERSATION_ID --users alice "请查看结果"
+agentuse client conversation send CONVERSATION_ID --agents coder --users alice "请修复并记录结果"
+agentuse client conversation send CONVERSATION_ID "保存一条备注"
 ```
 
 只有 `--agents` 中的收件人触发执行。用户收件人必须已经拥有会话读取权限；两组都为空时保存备注。正文里的 `@名称` 不会自动指定收件人。
@@ -309,12 +305,12 @@ agentuse conversation send CONVERSATION_ID "保存一条备注"
 ### 读取、列 run 和等待
 
 ```bash
-agentuse conversation read CONVERSATION_ID [--json]
-agentuse conversation runs CONVERSATION_ID [--json]
-agentuse conversation wait CONVERSATION_ID [--timeout 10m]
+agentuse client conversation read CONVERSATION_ID [--json]
+agentuse client conversation runs CONVERSATION_ID [--json]
+agentuse client conversation wait CONVERSATION_ID [--timeout 10m]
 ```
 
-`read` 默认按顺序显示共享消息。`runs` 默认每行显示 run ID、Agent ID 和状态。`read/runs --json` 以及 `wait` 输出包含 `conversation`、`messages`、`runs` 的 JSON 对象。这个管理命令只输出上述三部分；执行环境中的 `context conversation read` 返回完整详情，包含 `rounds`。
+`read` 默认按顺序显示共享消息。`runs` 默认每行显示 run ID、Agent ID 和状态。`read/runs --json` 以及 `wait` 输出包含 `conversation`、`messages`、`runs` 的 JSON 对象。这个管理命令只输出上述三部分；执行环境中的 `agentuse harness context conversation read` 返回完整详情，包含 `rounds`。
 
 `wait` 等待会话进入 `idle` 或 `resolved`，默认超时 30 分钟。超时只结束等待，执行可以继续。命令成功结束等待后，仍需查看 `runs[].status` 判断执行成功、失败或取消；会话空闲本身不表示全部 run 成功。
 
@@ -322,15 +318,15 @@ agentuse conversation wait CONVERSATION_ID [--timeout 10m]
 
 ```bash
 export AGENTUSE_CONVERSATION="替换为conversation的UUID"
-agentuse conversation read
-agentuse conversation send --agents coder "补充一个测试"
-agentuse conversation wait --timeout 5m
+agentuse client conversation read
+agentuse client conversation send --agents coder "补充一个测试"
+agentuse client conversation wait --timeout 5m
 ```
 
 ### 取消执行
 
 ```bash
-agentuse conversation cancel CONVERSATION_ID RUN_ID
+agentuse client conversation cancel CONVERSATION_ID RUN_ID
 ```
 
 向指定 run 发送取消请求并输出 Server 当前记录的 run JSON。最终状态由 Client 的 result 事件确认，可以继续用 `runs`、`wait` 或页面查看。
@@ -344,13 +340,13 @@ agentuse conversation cancel CONVERSATION_ID RUN_ID
 Server 创建 conversation 时指定 `mode=single`（默认）或 `collaborative`。选择单线程时，智能体在当前会话中直接执行任务。选择多线程时，智能体负责拆分子会话、协调执行并汇总结果；子会话固定 single，最多两层。Agent 无需 Server 地址、令牌或父会话 ID，直接使用执行环境中的 `context`：
 
 ```bash
-context conversation plan get
-context conversation executors
-context conversation create --title "搜索接口" --executor 1 "实现并测试接口"
-context conversation list
-context conversation read CHILD_ID
-context conversation send CHILD_ID "使用游标分页"
-context conversation plan set --file plan.md
+agentuse harness context conversation plan get
+agentuse harness context conversation executors
+agentuse harness context conversation create --title "搜索接口" --executor 1 "实现并测试接口"
+agentuse harness context conversation list
+agentuse harness context conversation read CHILD_ID
+agentuse harness context conversation send CHILD_ID "使用游标分页"
+agentuse harness context conversation plan set --file plan.md
 ```
 
 管理者用 `plan get` 读取自己在当前父会话的协调计划。`plan set` 用工作目录内的 UTF-8 文件替换整份计划，最多 64 KiB，空文件可清空。派发后记录子会话 ID、目标、分工和验收条件，收到回报后更新结果和下一步。工作区成员可见，请勿写入密钥。
@@ -358,10 +354,10 @@ context conversation plan set --file plan.md
 上述能力仅 collaborative 顶层可用。创建/发送含 Agent 收件人的输入时，JSON 返回 `round.seq`。收到 Server 的子会话通知后，按通知的来源和轮次读取：
 
 ```bash
-context conversation read CHILD_ID --round 1
+agentuse harness context conversation read CHILD_ID --round 1
 ```
 
-创建该子会话的协调者确认原目标已达成后，可执行 `context conversation resolve CHILD_ID --round 1`，其中轮次号取自通知。Server 校验这仍是子会话最新且已结束、已回报的一轮，成功时返回状态为 `resolved` 的子会话。
+创建该子会话的协调者确认原目标已达成后，可执行 `agentuse harness context conversation resolve CHILD_ID --round 1`，其中轮次号取自通知。Server 校验这仍是子会话最新且已结束、已回报的一轮，成功时返回状态为 `resolved` 的子会话。
 
 每个子会话承载一个原始独立目标及其产物。新目标必须用 `create` 创建新子会话，即使复用同一个 Agent、仓库或工具，或已有子会话已空闲、完成。`send` 仅用于原目标的澄清、补充要求、修正、验收反馈和重试。记录子会话 ID 时同时记录原目标；无法确定范围时，优先新建并在首条消息中携带相关事实和产物引用。例如，不同文章使用不同子会话，同一篇文章的返工继续使用原来的子会话。
 
@@ -374,15 +370,15 @@ context conversation read CHILD_ID --round 1
 各 conversation 拥有独立文件树，附件不隐式复制。协调 Agent 读取子产物或子 Agent 读取父输入时显式指定来源：
 
 ```bash
-context attachment list --conversation CHILD_ID
-context attachment download reports/result.txt --conversation CHILD_ID
-context attachment list --conversation parent
-context attachment download user_input/design.png --conversation parent
+agentuse harness context attachment list --conversation CHILD_ID
+agentuse harness context attachment download reports/result.txt --conversation CHILD_ID
+agentuse harness context attachment list --conversation parent
+agentuse harness context attachment download user_input/design.png --conversation parent
 ```
 
 跨对话下载保存到当前 `workspace/.context/conversations/ID/`；只能访问直接相关的父/子文件树，不能跨分支，也不能跨对话上传。未指定 `--conversation` 时仍按原规则使用本对话路径。
 
-人类可通过 `agentuse context --path CONTEXT_JSON [--run RUN_UUID] conversation …` 进入同一命令组；它与执行环境共用来源约束。`context conversation help` 按当前模式显示可用能力。本地 local 调试没有 Server 协作功能。
+人类可通过 `agentuse harness context --path CONTEXT_JSON [--run RUN_UUID] conversation …` 进入同一命令组；它与执行环境共用来源约束。`agentuse harness context conversation help` 按当前模式显示可用能力。本地 local 调试没有 Server 协作功能。
 
 ## 执行环境变量
 
@@ -396,7 +392,7 @@ Client 为远端 Agent 的命令准备相应上下文，便于在执行中调用
 | `AGENTUSE_CONVERSATION` | Server conversation ID；远端管理命令的默认目标 |
 | `AGENTUSE_SESSION` | Client 本机 session ID，与 conversation ID 不同 |
 | `AGENTUSE_CONTEXT` | 当前 session 的 `context.json` 路径 |
-| `AGENTUSE_CONTEXT_RUN` | `agentuse context enter` 为 shell 固定的 run UUID |
+| `AGENTUSE_CONTEXT_RUN` | `agentuse harness context enter` 为 shell 固定的 run UUID |
 | `AGENTUSE_AGENT` | 当前 Agent ID |
 | `AGENTUSE_RUN` | 适配器可设置的实际 run ID，用于附件来源标记 |
 | `AGENTUSE_MESSAGE_ID` | 原生进程启动时的来源消息，不代表后续 run 或补充输入 |
@@ -410,9 +406,9 @@ Client 为远端 Agent 的命令准备相应上下文，便于在执行中调用
 ```bash
 agentuse help
 agentuse start --help
-agentuse register --help
-agentuse context --help
-agentuse conversation help
+agentuse client register --help
+agentuse harness context --help
+agentuse client conversation help
 agentuse version
 ```
 
@@ -437,12 +433,12 @@ import { Page, Stat } from "@agentuse/ui"
 export default () => <Page title="交付进度"><Stat title="已完成" value={42} /></Page>
 ```
 
-在活动 Run 中使用 `context page`。绑定到同一执行上下文的 `agentuse page` 使用相同身份。
+在活动 Run 中使用 `agentuse harness context page`。绑定到同一执行上下文的 `agentuse client page` 使用相同身份。
 
 ```sh
-context page list
-context page save report.jsx --name report --title "交付进度"
-context page save report.jsx --name report --title "交付进度" --base-version 1 --publish
+agentuse harness context page list
+agentuse harness context page save report.jsx --name report --title "交付进度"
+agentuse harness context page save report.jsx --name report --title "交付进度" --base-version 1 --publish
 ```
 
 第一次保存创建私有草稿。第二次保存基于版本 1 创建并发布版本 2。把返回的 `page_path` 作为链接发给用户。更新前从 `list` 确认最新的 `version`，若遇到 409 冲突，先核对变更。创建时传 `--access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'` 可让空间成员查看已发布版本。Run 仅可在创建时授予 `viewer`。更新时省略 `--access`，保留原授权。
@@ -450,16 +446,16 @@ context page save report.jsx --name report --title "交付进度" --base-version
 仅交付图片时，以下命令不会创建页面。输出文件必须不存在。
 
 ```sh
-context page render report.jsx --output report.png
-context attachment upload report.png
+agentuse harness context page render report.jsx --output report.png
+agentuse harness context attachment upload report.png
 ```
 
 独立使用 CLI 时，设置 `AGENTUSE_SERVER`、`AGENTUSE_TOKEN`，可用 `--workspace` 选择工作区。`list` 列出账号可读的页面，`render` 可直接指定已发布页面标识。提交 JSX 时可重复传入 `--asset 资产ID@1` 绑定外部数据源。渲染支持 PNG、SVG、PDF、JSON，页面参数可重复传入 `--param region=cn`。
 
 ```sh
-agentuse page list --workspace default
-agentuse page save report.jsx --name overview --title "交付进度" --workspace default --publish
-agentuse page render overview --workspace default --from now-7d --to now --width 1200 --output overview.pdf
+agentuse client page list --workspace default
+agentuse client page save report.jsx --name overview --title "交付进度" --workspace default --publish
+agentuse client page render overview --workspace default --from now-7d --to now --width 1200 --output overview.pdf
 ```
 
 详见[页面服务](../platform/pageService/readme.md)。

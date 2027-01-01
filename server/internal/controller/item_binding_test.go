@@ -90,7 +90,7 @@ func TestItemCreationFromRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			p, err := f.e.st.RunService.DispatchMessage(ctx, f.d)
-			if err != nil || p.MessageID != reply.Message.ID || strings.Contains(p.Context, "context item create") != tc.request || strings.Contains(p.Context, "context conversation create") {
+			if err != nil || p.MessageID != reply.Message.ID || strings.Contains(p.Context, "agentuse harness context item create") != tc.request || strings.Contains(p.Context, "agentuse harness context conversation create") {
 				t.Fatal("unexpected delivery", p.Context, err)
 			}
 			agent := sdk.New(f.e.ts.URL, p.Access.Token)

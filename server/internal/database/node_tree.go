@@ -15,7 +15,7 @@ import (
 // owner's metadata transaction. There is one local host per namespace.
 func CreateProcessNode(tx *gorm.DB, ns, owner string, ref models.ProcessRef, enabled bool, now int64) (models.Node, error) {
 	var host models.Node
-	err := tx.Where("namespace=? AND created_by=? AND type=?", ns, "system", rt.TypeMachine).Take(&host).Error
+	err := tx.Where("namespace=? AND created_by=? AND type IN ? AND parent_node_id IS NULL", ns, "system", []string{rt.TypeMachine, rt.TypeContainer}).Take(&host).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		host = models.Node{Namespace: ns, ID: identity.NewID("server-"), Name: "agentuse-server", Owner: owner, CreatedBy: "system", Type: rt.TypeMachine, Provider: "local", Phase: "Running", CreatedAt: now, UpdatedAt: now, Status: models.NodeStatus{Generation: 1, ObservedGeneration: 1}}
 		var count int64

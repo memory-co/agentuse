@@ -27,7 +27,7 @@ func contextProof(hold bool) (string, error) {
 		}
 	}
 	call := func(args ...string) ([]byte, error) {
-		out, err := exec.Command("context", args...).CombinedOutput()
+		out, err := exec.Command("agentuse", append([]string{"harness", "context"}, args...)...).CombinedOutput()
 		if err != nil {
 			return nil, fmt.Errorf("context %s: %w: %s", strings.Join(args, " "), err, out)
 		}
@@ -99,7 +99,7 @@ func contextProof(hold bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, foreign := range []string{"agentuse register", "agentuse-server", "--server", "--token", "--path"} {
+	for _, foreign := range []string{"agentuse client register", "agentuse server", "--server", "--token", "--path"} {
 		if strings.Contains(string(help), foreign) {
 			return "", fmt.Errorf("management command exposed in context help")
 		}

@@ -73,8 +73,8 @@ Prefix requests with `/apis/agentuse.net/v1/namespaces/{namespace}`. The UI and 
 The default interval is one hour and the maximum is 31 days. Formats are json, svg, png and pdf. Set `AGENTUSE_SERVER` and `AGENTUSE_TOKEN`. Use a new output file. For temporary JSX repeat `--asset ID@VERSION` to bind external sources.
 
 ```sh
-agentuse page render overview --workspace default --from now-7d --output report.pdf
-agentuse page render report.jsx --workspace default --param region=cn --output preview.png
+agentuse client page render overview --workspace default --from now-7d --output report.pdf
+agentuse client page render report.jsx --workspace default --param region=cn --output preview.png
 ```
 
 ### Agent delivery and provenance
@@ -82,12 +82,12 @@ agentuse page render report.jsx --workspace default --param region=cn --output p
 When the Client initializes a native session it supplies page commands, a JSX example and assigned data source codes in the instructions. The daemon forwards local context requests over IPC. The Server verifies the active Run credential, workspace membership and execution identifiers. JSX never receives credentials.
 
 ```sh
-context page list
-context page save report.jsx --name report --title "Report" --publish
-context page save report.jsx --name report --title "Report" --base-version 1 --publish
+agentuse harness context page list
+agentuse harness context page save report.jsx --name report --title "Report" --publish
+agentuse harness context page save report.jsx --name report --title "Report" --base-version 1 --publish
 ```
 
 - Saves default to private drafts. Use `--publish` to publish the new version. A Run may grant view-only access when creating a page. For example, `--access '[{"subject":{"kind":"NamespaceMembers"},"role":"viewer"}]'` lets all namespace members view published versions. Omit `--access` on updates to retain the current grants. Use the latest `version` from the list as `--base-version`. Conflicts return 409.
 - Runs act as the conversation owner with ordinary member privileges. Lists and updates are scoped to pages created by the same conversation and owner in the current workspace. The Server renders the JSX with default parameters before saving and pins the queried sources. Each query requires an assigned asset version, including the built-in source. Runs cannot read saved source or preview other pages via `PageEmbed`.
 - The Server records the creating conversation and Run in `pages.conversation_id` and `pages.run_id`. A child retains its own conversation ID. Edits, publication and rollbacks preserve this origin. Existing pages and direct browser, user CLI or kubectl creations have no conversation origin. Open the source conversation in a new tab from the list or detail header.
-- Share the `page_path` returned by save or list, for example `/default/page/report`. For a one-off file, use `context page render report.jsx --output report.png` and `context attachment upload report.png`. Rendering alone creates no page.
+- Share the `page_path` returned by save or list, for example `/default/page/report`. For a one-off file, use `agentuse harness context page render report.jsx --output report.png` and `agentuse harness context attachment upload report.png`. Rendering alone creates no page.

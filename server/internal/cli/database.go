@@ -12,7 +12,7 @@ import (
 
 func runDatabase(args []string) error {
 	if len(args) < 2 || (args[0] != "export-v1" && args[0] != "import-v2") || args[1] == "" {
-		return errors.New("用法 agentuse-server database export-v1|import-v2 迁移包.zip [-db 路径]（请先停服）")
+		return errors.New("用法 agentuse server database export-v1|import-v2 迁移包.zip [-db 路径]（请先停服）")
 	}
 	cfg, err := setting.LoadStartup(args[2:])
 	if err != nil {

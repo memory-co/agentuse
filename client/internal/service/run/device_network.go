@@ -36,6 +36,9 @@ func (s *Service) startDeviceNetwork(client *http.Client) {
 		}
 		s.network.localIP = localAddresses()
 		s.network.containerized = machine.RunningInContainer()
+		if client == nil {
+			return
+		}
 		lookup := func(dst *string, family func(netip.Addr) bool, urls ...string) {
 			s.localWG.Go(func() {
 				ip := firstPublicIP(s.localCtx, client, family, urls...)

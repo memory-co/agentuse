@@ -13,7 +13,7 @@ func TestCoordinatorCreatesItemAndRevisesUpdate(t *testing.T) {
 	e2eutil.Skip(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse-server"), t.TempDir())
+	srv := e2eutil.StartServer(t, e2eutil.Binary(t, "agentuse"), t.TempDir())
 	c := sdk.New(srv.URL, srv.AdminToken)
 	// Changing the workspace label and code must not change the context CLI.
 	if _, err := c.UpdateItemDefinition(ctx, "default", sdk.UpdateItemDefinitionRequest{ItemName: "需求", ItemCode: "requirement"}); err != nil {

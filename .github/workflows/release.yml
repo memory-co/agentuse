@@ -70,7 +70,7 @@ jobs:
           helm package deploy/helm/agentuse --destination dist --version "$version" --app-version "$RELEASE_TAG"
           chart="dist/agentuse-$version.tgz"
           helm lint "$chart" --strict
-          helm template agentuse "$chart" | grep -F "image: \"ghcr.io/$GITHUB_REPOSITORY-server:$RELEASE_TAG\""
+          helm template agentuse "$chart" | grep -F "image: \"ghcr.io/$GITHUB_REPOSITORY:$RELEASE_TAG\""
 
       - uses: actions/upload-artifact@v4
         with:
@@ -103,13 +103,11 @@ jobs:
         run: |
           for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
             test -s "agentuse-$platform"
-            test -s "agentuse-server-$platform"
             test -s "agentuse-proxy-$platform"
           done
           test -s "agentuse-${RELEASE_TAG#v}.tgz"
           for arch in amd64 arm64; do
-            gzip -t "agentuse-client-image-linux-$arch.tar.gz"
-            gzip -t "agentuse-server-image-linux-$arch.tar.gz"
+            gzip -t "agentuse-image-linux-$arch.tar.gz"
           done
           sha256sum agentuse-* > SHA256SUMS
 
@@ -155,7 +153,6 @@ jobs:
           cd dist
           for platform in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
             test -s "agentuse-$platform"
-            test -s "agentuse-server-$platform"
           done
           sha256sum -c SHA256SUMS
           printf 'RELEASE_TAG=%s\n' "$RELEASE_TAG" >> "$GITHUB_ENV"

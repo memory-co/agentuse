@@ -117,6 +117,7 @@ function NodeList({ me, viewKey, selected, clientID, commands: [commands, setCom
           <div className="flex flex-wrap items-center gap-2">
             <strong>{t(`nodes.${node.spec.type}`)}</strong>
             <span className="text-muted-foreground">{node.spec.provider} · {t(`nodes.${node.spec.management}`)}</span>
+            {status.system && node.spec.type !== 'process' && <span>{t('nodes.self')}</span>}
             {phase(status.phase)}
             {status.owner && !status.system && <Confirm title={t('nodes.remove', { name: current })} action={t('common.delete')}
               description={node.spec.management === 'managed' ? t('nodes.destroy') : t('nodes.unregister')}

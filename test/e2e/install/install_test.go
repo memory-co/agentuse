@@ -1,4 +1,4 @@
-// 安装场景：照 README 的一行命令 curl … install.sh | bash 从「GitHub Release」装 agentuse-server,
+// 安装场景：照 README 的一行命令 curl … install.sh | bash 从「GitHub Release」装 agentuse,
 // 起服务，再在另一台「用户电脑」(另一个 HOME)上跑页面给的安装命令接入设备。
 // GitHub 由 testdata/curl(假 curl)在本地扮演：Release 里放的是这次编出来的二进制。
 package install
@@ -59,13 +59,12 @@ func newFakeGitHub(t *testing.T, latest string) *fakeGitHub {
 	return g
 }
 
-// publish 像 release.yml 那样发一个版本:各平台 agentuse、本机平台的 agentuse-server、SHA256SUMS。
+// publish 像 release.yml 那样发一个版本:各平台 agentuse、本机平台的 agentuse、SHA256SUMS。
 // 只编本机平台，其它平台的 agentuse 用同一个文件代替(install.sh 只下载、校验、摆放，不执行它们)。
 func (g *fakeGitHub) publish(t *testing.T, tag string) string {
 	t.Helper()
 	dir := filepath.Join(g.releases, tag)
-	host := runtime.GOOS + "-" + runtime.GOARCH
-	files := map[string]string{"agentuse-server-" + host: e2eutil.Binary(t, "agentuse-server")}
+	files := map[string]string{}
 	for _, p := range platforms {
 		files["agentuse-"+p] = e2eutil.Binary(t, "agentuse")
 		files["agentuse-proxy-"+p] = e2eutil.Binary(t, "agentuse-proxy")
@@ -107,14 +106,14 @@ func TestInstall(t *testing.T) {
 	cmd := exec.Command("bash", "-c", line)
 	cmd.Env = e2eutil.Env(home, append(gh.env, "INSTALL_DIR="+installDir)...)
 	out := e2eutil.MustRun(t, cmd)
-	for _, want := range []string{"安装 agentuse v9.9.9", "装好了", "不在 PATH 里", "agentuse-server start"} {
+	for _, want := range []string{"安装 agentuse v9.9.9", "装好了", "不在 PATH 里", "agentuse start"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("install.sh 输出缺 %q:\n%s", want, out)
 		}
 	}
-	server := filepath.Join(installDir, "agentuse-server")
+	server := filepath.Join(installDir, "agentuse")
 	if v := strings.TrimSpace(e2eutil.MustRun(t, exec.Command(server, "version"))); v != "e2e" {
-		t.Fatalf("装上的 agentuse-server version: %q", v)
+		t.Fatalf("装上的 agentuse version: %q", v)
 	}
 	dist := filepath.Join(home, ".agentuse", "dist")
 	for _, p := range platforms {
@@ -207,10 +206,10 @@ func testSetup(t *testing.T, gh *fakeGitHub, srv *e2eutil.Server) {
 	}
 	runSetup(reset, false)
 
-	status := exec.Command(filepath.Join(device, ".agentuse", "bin", "agentuse"), "status")
+	status := exec.Command(filepath.Join(device, ".agentuse", "bin", "agentuse"), "client", "status")
 	status.Env = e2eutil.Env(device)
 	if out := e2eutil.MustRun(t, status); !strings.Contains(out, "正常") || !strings.Contains(out, "nohup: 运行中") {
-		t.Fatalf("agentuse status:\n%s", out)
+		t.Fatalf("agentuse client status:\n%s", out)
 	}
 }
 
@@ -234,7 +233,7 @@ func TestInstallChecksumMismatch(t *testing.T) {
 	if err == nil || !strings.Contains(string(out), "校验失败") {
 		t.Fatalf("应该校验失败: %v\n%s", err, out)
 	}
-	if _, err := os.Stat(filepath.Join(installDir, "agentuse-server")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(installDir, "agentuse")); !os.IsNotExist(err) {
 		t.Fatalf("校验失败时不该装上: %v", err)
 	}
 	if log, _ := os.ReadFile(gh.log); strings.Contains(string(log), "/releases/latest") {
@@ -260,7 +259,7 @@ func TestInstallMirrorSelection(t *testing.T) {
 	const tag = "v9.9.9"
 	const github = "https://github.com/memory-co/agentuse/releases/download/" + tag + "/"
 	const oss = "https://agentuse.oss-cn-beijing.aliyuncs.com/releases/" + tag + "/"
-	server := "agentuse-server-" + runtime.GOOS + "-" + runtime.GOARCH
+	server := "agentuse-" + runtime.GOOS + "-" + runtime.GOARCH
 
 	for _, tc := range []struct {
 		name      string
@@ -271,8 +270,8 @@ func TestInstallMirrorSelection(t *testing.T) {
 		{name: "faster GitHub", primary: github, env: []string{"FAKE_OSS_LATENCY=0.400"}},
 		{name: "faster OSS", primary: oss},
 		{name: "failed and corrupted downloads fall back", primary: oss,
-			env:       []string{"FAKE_OSS_MISSING_FILE=" + server, "FAKE_OSS_BAD_FILE=agentuse-linux-amd64"},
-			fallbacks: []string{server, "agentuse-linux-amd64"}},
+			env:       []string{"FAKE_OSS_MISSING_FILE=" + server, "FAKE_OSS_BAD_FILE=agentuse-proxy-linux-amd64"},
+			fallbacks: []string{server, "agentuse-proxy-linux-amd64"}},
 		{name: "GitHub unreachable", primary: oss, env: []string{"FAKE_GITHUB_DOWN=1", "FAKE_OSS_LATEST=" + tag}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,7 +302,7 @@ func TestInstallMirrorSelection(t *testing.T) {
 			if len(tc.fallbacks) == 0 && tc.primary == oss && strings.Contains(requests, "\n"+github+server+"\n") {
 				t.Fatal("unexpected GitHub binary download", requests)
 			}
-			if got, want := sha256File(t, filepath.Join(installDir, "agentuse-server")), sha256File(t, filepath.Join(gh.releases, tag, server)); got != want {
+			if got, want := sha256File(t, filepath.Join(installDir, "agentuse")), sha256File(t, filepath.Join(gh.releases, tag, server)); got != want {
 				t.Fatalf("server digest %s, want %s", got, want)
 			}
 		})

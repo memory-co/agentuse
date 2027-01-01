@@ -124,3 +124,16 @@ func VerifyEnrollment(policy Policy, auth Authentication) (string, error) {
 func VerifyProof(policy Policy, auth Authentication) (string, error) {
 	return verify(policy, auth, "authenticate")
 }
+
+// PublicKeyHash returns the enrollment fingerprint of an installed credential.
+func (c *Credentials) PublicKeyHash() (string, error) {
+	key, err := privateKey(c.PrivateKey)
+	if err != nil {
+		return "", err
+	}
+	pub, ok := key.Public().(ed25519.PublicKey)
+	if !ok {
+		return "", ErrCredential
+	}
+	return publicKeyHash(pub)
+}

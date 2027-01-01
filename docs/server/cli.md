@@ -1,13 +1,13 @@
-# Server CLI：agentuse-server
+# Server CLI：agentuse
 
-`agentuse-server start` 启动中心服务，提供管理页面、HTTP API 和 Client WebSocket 入口。`login`、`user` 命令通过 HTTP 管理运行中的服务，可以在能访问 Server 的其他机器上执行。
+`agentuse start` 启动中心服务，提供管理页面、HTTP API 和 Client WebSocket 入口。`login`、`user` 命令通过 HTTP 管理运行中的服务，可以在能访问 Server 的其他机器上执行。
 
 ## 快速开始
 
 `install.sh` 安装完成后，在 Server 主机上运行：
 
 ```bash
-agentuse-server start
+agentuse start
 ```
 
 默认监听 `:8080`，数据库位于 `~/.agentuse/server.db`。首次启动时打开日志中的设置密码链接，在网页填写管理员邮箱并设置常用密码。CLI 使用日志中单独打印的 API 令牌。
@@ -17,9 +17,9 @@ agentuse-server start
 `start` 在前台持续运行。另开终端，保存管理命令使用的地址和管理员令牌：
 
 ```bash
-agentuse-server login --server http://localhost:8080 --token ut_替换为管理员令牌
-agentuse-server user create alice --email alice@example.com --id alice
-agentuse-server user list
+agentuse server login --server http://localhost:8080 --token ut_替换为管理员令牌
+agentuse server user create alice --email alice@example.com --id alice
+agentuse server user list
 ```
 
 创建用户会输出邮箱、设置密码链接和 API 令牌。执行设备的注册与启动见 [Client CLI](../client/cli.md)。
@@ -27,7 +27,7 @@ agentuse-server user list
 生产部署可显式指定持久化目录和用户访问的地址：
 
 ```bash
-agentuse-server start \
+agentuse start \
   --addr :8080 \
   --admin-email you@example.com \
   --public-url https://agentuse.example.com \
@@ -40,15 +40,15 @@ agentuse-server start \
 
 | 命令 | 作用 |
 |---|---|
-| `agentuse-server start` | 启动服务 |
-| `agentuse-server login` | 验证管理员身份并保存管理凭据 |
-| `agentuse-server user create USERNAME --email EMAIL` | 创建用户 |
-| `agentuse-server user list` | 列出用户 |
-| `agentuse-server user token USER_ID` | 重置用户 API 令牌 |
-| `agentuse-server help` | 查看命令一览 |
-| `agentuse-server version` | 显示版本 |
-| `agentuse-server upgrade` | 异步升级 Server 到 GitHub 最新正式版；`--wait` 等待结果 |
-| `agentuse-server upgrade check / status / history` | 查询最新版本、升级进度及历史记录 |
+| `agentuse start` | 启动服务 |
+| `agentuse server login` | 验证管理员身份并保存管理凭据 |
+| `agentuse server user create USERNAME --email EMAIL` | 创建用户 |
+| `agentuse server user list` | 列出用户 |
+| `agentuse server user token USER_ID` | 重置用户 API 令牌 |
+| `agentuse help` | 查看命令一览 |
+| `agentuse version` | 显示版本 |
+| `agentuse upgrade` | 异步升级 Server 到 GitHub 最新正式版；`--wait` 等待结果 |
+| `agentuse upgrade check / status / history` | 查询最新版本、升级进度及历史记录 |
 
 参数支持 `--flag value`、`-flag value` 和 `--flag=value`。布尔参数直接写 `--json`、`--reset-admin-token` 即可。`user create` 和 `user token` 的主对象放在参数之前，其他命令按下文示例使用。
 
@@ -57,7 +57,7 @@ agentuse-server start \
 Server 升级操作见[自升级文档](upgrades.md)，复用 `login` 保存的管理员凭据。
 
 ```bash
-agentuse-server start [参数]
+agentuse start [参数]
 ```
 
 Server 启动时自动读取 `~/.agentuse/settings.yaml`。可以预先写入用户和 Client 实际访问的地址，以及设备通信设置。
@@ -120,7 +120,7 @@ Server 的通道 CA、通道身份、执行签名密钥和网页 JWT 签名密�
 管理员忘记网页密码时，停止 Server，保留原数据库和其他启动参数，再加入这个选项启动。
 
 ```bash
-agentuse-server start --reset-admin-password
+agentuse start --reset-admin-password
 ```
 
 打开日志中新生成的链接设置常用密码。旧密码、旧设置链接和网页会话会失效，API 令牌有自己的重置命令。
@@ -136,7 +136,7 @@ agentuse-darwin-amd64
 agentuse-darwin-arm64
 ```
 
-仓库根目录的 `install.sh` 默认把这些文件安装到 `~/.agentuse/dist`。从源码部署时，运行 `make dist`，再用 `agentuse-server start --dist dist` 指定构建产物。缺少平台文件会在启动日志中显示，该平台的自动安装下载会失败。
+仓库根目录的 `install.sh` 默认把这些文件安装到 `~/.agentuse/dist`。从源码部署时，运行 `make dist`，再用 `agentuse start --dist dist` 指定构建产物。缺少平台文件会在启动日志中显示，该平台的自动安装下载会失败。
 
 ### S3 存储
 
@@ -146,7 +146,7 @@ S3 后端读取 `AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。这两个环�
 export AWS_ACCESS_KEY_ID="替换为访问密钥 ID"
 export AWS_SECRET_ACCESS_KEY="替换为访问密钥"
 
-agentuse-server start \
+agentuse start \
   --files-backend s3 \
   --s3-endpoint https://s3.example.com \
   --s3-bucket agentuse \
@@ -160,7 +160,7 @@ agentuse-server start \
 
 `start` 在前台运行，通过 `Ctrl+C` 或 `SIGTERM` 停止。长期部署可由 systemd、容器或其他进程管理器托管。
 
-Server 支持 SQLite、MySQL 和 PostgreSQL。v1 升级到 v2 时，先停服，再使用新版命令 `agentuse-server database export-v1 迁移包.zip` 和 `agentuse-server database import-v2 迁移包.zip`。请按[数据库配置与升级](database.md#结构版本)备份附件和密钥。
+Server 支持 SQLite、MySQL 和 PostgreSQL。v1 升级到 v2 时，先停服，再使用新版命令 `agentuse server database export-v1 迁移包.zip` 和 `agentuse server database import-v2 迁移包.zip`。请按[数据库配置与升级](database.md#结构版本)备份附件和密钥。
 
 数据库与会话文件、Skill 包需一起规划备份；文件后端位于 `--files-dir` 或配置的 OSS、S3 空间。仅备份 SQLite 不包含文件字节。
 
@@ -185,13 +185,13 @@ Server 支持 SQLite、MySQL 和 PostgreSQL。v1 升级到 v2 时，先停服，
 ```bash
 export AGENTUSE_SERVER="https://agentuse.example.com"
 export AGENTUSE_TOKEN="ut_替换为管理员令牌"
-agentuse-server user list --json
+agentuse server user list --json
 ```
 
 ## login
 
 ```bash
-agentuse-server login \
+agentuse server login \
   --server https://agentuse.example.com \
   --token ut_替换为管理员令牌
 ```
@@ -207,18 +207,18 @@ agentuse-server login \
 使用独立配置文件：
 
 ```bash
-agentuse-server login --server https://agentuse.example.com \
+agentuse server login --server https://agentuse.example.com \
   --token ut_替换为管理员令牌 --config ./admin.json
-agentuse-server user list --config ./admin.json
+agentuse server user list --config ./admin.json
 ```
 
 ## user create
 
 ```bash
-agentuse-server user create USERNAME --email EMAIL [参数]
+agentuse server user create USERNAME --email EMAIL [参数]
 
-agentuse-server user create alice --email alice@example.com --id alice --role user
-agentuse-server user create operator --email operator@example.com --role admin
+agentuse server user create alice --email alice@example.com --id alice --role user
+agentuse server user create operator --email operator@example.com --role admin
 ```
 
 `USERNAME` 放在 `--email`、`--id`、`--role` 和管理公共参数之前。
@@ -234,8 +234,8 @@ agentuse-server user create operator --email operator@example.com --role admin
 ## user list
 
 ```bash
-agentuse-server user list
-agentuse-server user list --json
+agentuse server user list
+agentuse server user list --json
 ```
 
 默认输出包含 ID、用户名、角色和创建时间的表格。`--json` 输出用户对象数组，便于脚本处理。
@@ -243,9 +243,9 @@ agentuse-server user list --json
 ## user token
 
 ```bash
-agentuse-server user token USER_ID [管理公共参数]
+agentuse server user token USER_ID [管理公共参数]
 
-agentuse-server user token alice
+agentuse server user token alice
 ```
 
 重置指定用户的 API 令牌。旧令牌立即失效。`USER_ID` 放在管理公共参数之前。
@@ -253,7 +253,7 @@ agentuse-server user token alice
 若管理员令牌丢失，可停止服务后运行：
 
 ```bash
-agentuse-server start --reset-admin-token
+agentuse start --reset-admin-token
 ```
 
 如果原来使用自定义数据库等启动参数，重启时继续传入相同参数，确保操作的是原数据库。
@@ -261,12 +261,12 @@ agentuse-server start --reset-admin-token
 ## 帮助、输出与退出码
 
 ```bash
-agentuse-server help
-agentuse-server start --help
-agentuse-server version
+agentuse help
+agentuse start --help
+agentuse version
 ```
 
-`help` 也可写为 `-h` 或 `--help`；`version` 也可写为 `-v` 或 `--version`。这些是程序后的第一个参数，例如 `agentuse-server --version`。
+`help` 也可写为 `-h` 或 `--help`；`version` 也可写为 `-v` 或 `--version`。这些是程序后的第一个参数，例如 `agentuse --version`。
 
 | 退出码 | 含义 |
 |---|---|
@@ -291,6 +291,6 @@ agentuse-server version
 
 ## 对话协作
 
-在页面创建 conversation，选择单线程或多线程。协作 Agent 通过执行环境中的 `context conversation` 拆分任务，子会话整轮执行结束后，Server 自动通知创建者，协调者按来源会话与轮次读取结果；无需额外的 Server 管理命令。
+在页面创建 conversation，选择单线程或多线程。协作 Agent 通过执行环境中的 `agentuse harness context conversation` 拆分任务，子会话整轮执行结束后，Server 自动通知创建者，协调者按来源会话与轮次读取结果；无需额外的 Server 管理命令。
 
 接口、来源权限和 SDK 用法见 [Conversation](conversations.md)，AI 命令见 [Client CLI](../client/cli.md#对话协作)。

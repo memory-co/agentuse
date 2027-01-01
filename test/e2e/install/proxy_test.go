@@ -42,7 +42,7 @@ func TestDeviceProxy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	bin := e2eutil.Binary(t, "agentuse-server")
+	bin := e2eutil.Binary(t, "agentuse")
 	proxyBin := e2eutil.Binary(t, "agentuse-proxy")
 	address, token := startPreviewServer(t, bin)
 	api := sdk.New(address, token)
@@ -457,6 +457,7 @@ func startPortServer(t *testing.T, bin string, flags ...string) (string, string)
 	address := local.Addr().String()
 	local.Close()
 	home := t.TempDir()
+	e2eutil.ControlPlaneOnly(t, home)
 	cmd := exec.Command(bin, append([]string{"start", "--addr", address, "--admin-email", "admin@example.test", "--db", filepath.Join(home, "proxy.db")}, flags...)...)
 	cmd.Env = e2eutil.Env(home)
 	p := e2eutil.Start(t, cmd)
@@ -477,7 +478,7 @@ func registerPreviewDevice(t *testing.T, ctx context.Context, address string, de
 	t.Helper()
 	home := t.TempDir()
 	config := filepath.Join(home, "profiles")
-	cmd := exec.CommandContext(ctx, e2eutil.Binary(t, "agentuse"), "register", "--config", config,
+	cmd := exec.CommandContext(ctx, e2eutil.Binary(t, "agentuse"), "client", "register", "--config", config,
 		"--server", address, "--server-pin", device.SetupServerPin)
 	cmd.Env = e2eutil.Env(home)
 	cmd.Stdin = strings.NewReader(device.SetupToken + "\n")

@@ -16,16 +16,16 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-const pageUsage = `agentuse page list                                      列出可见页面
-agentuse page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--access JSON]
-agentuse page render FILE.jsx|NAME --output report.png [--from now-7d --to now --width 1200]
+const pageUsage = `agentuse client page list                                      列出可见页面
+agentuse client page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--access JSON]
+agentuse client page render FILE.jsx|NAME --output report.png [--from now-7d --to now --width 1200]
 普通用户设置 AGENTUSE_SERVER、AGENTUSE_TOKEN，可指定 --workspace。提交 JSX 时可重复传入 --asset ID@版本。
 `
 
-const contextPageUsage = `context page list                                       列出当前会话创建的页面
-context page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--access JSON]
-context page render FILE.jsx --output report.png [--from now-7d --to now --width 1200]
-使用工作目录内的 JSX 和智能体已绑定的数据源。保存时自动记录当前会话，返回 page_path。渲染结果可用 context attachment upload report.png 交付。
+const contextPageUsage = `agentuse harness context page list                                       列出当前会话创建的页面
+agentuse harness context page save FILE.jsx --name NAME --title TITLE [--publish] [--base-version N] [--access JSON]
+agentuse harness context page render FILE.jsx --output report.png [--from now-7d --to now --width 1200]
+使用工作目录内的 JSX 和智能体已绑定的数据源。保存时自动记录当前会话，返回 page_path。渲染结果可用 agentuse harness context attachment upload report.png 交付。
 `
 
 const pageOptions = `save 默认创建私有草稿，--publish 同时发布。修改时指定最新 version 作为 --base-version，省略 --access 保留原授权。

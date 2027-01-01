@@ -2,17 +2,17 @@
 
 [简体中文](readme.md)
 
-> In the [unified design](../agentuse/readme.en.md), Client manages upstream Profiles, task delivery and `agentuse client proxy`. The same instance can enable Server for downstream connections. Both roles share local Harness, Infra and capacity. Server registers its own node without a loopback Profile. The image, settings and enrollment steps below describe current releases.
+> In the [unified design](../agentuse/readme.en.md), Client manages upstream Profiles, task delivery and `agentuse client proxy`. The same instance can enable Server for downstream connections. Both roles share local Harness, Infra and capacity. Server registers its own node and manages the reserved `profiles/self.yaml` automatically. It connects through `127.0.0.1` without manual enrollment.
 
 [Node service](../nodeService/readme.en.md) owns node identity and lifecycle. Client service authenticates connections and tracks harnesses. The key is `(namespace, id)` where `id` is the canonical serial. The wire field `deviceID` uses `client_id` to route work to the right connection across namespaces.
 
-During a Run, `context node report` registers a [process or container](../nodeService/readme.en.md) under the current node. Client inspects the listener before preview and continues forwarding for the child. No additional profile or Client is needed.
+During a Run, `agentuse harness context node report` registers a [process or container](../nodeService/readme.en.md) under the current node. Client inspects the listener before preview and continues forwarding for the child. No additional profile or Client is needed.
 
 ## Client container image
 
-The build workflow takes the Linux Client and port proxy from the matching Server distribution. It publishes `ghcr.io/memory-co/agentuse-client` for amd64 and arm64 with the Server tags and exports `agentuse-client-image-linux-<arch>.tar.gz` on release. Python and the built-in harnessctl adapters are included. Supply the native CLI separately.
+Server and Client use one image, `ghcr.io/memory-co/agentuse`. Its default command is `agentuse start`. The independent `agentuse-proxy` binary is installed beside it.
 
-The image runs as UID/GID 65532 and defaults to `agentuse daemon`, which needs a registered profile. For persistence, give each Client its own writable `/data`. Keep `/data/.agentuse/profiles` private. Share only the workspace and mount CLI entry points read-only at `/opt/harness/bin`. Containers in the same group share loopback networking and have separate filesystems.
+For a worker, mount its registered profiles under `/data/.agentuse/profiles` and set `server.enabled: false` in `/data/.agentuse/setting.yaml`. Each instance needs its own persistent directory writable by UID 65532.
 
 The [two-container smoke test](../../../test/e2e/client-pod/README.md) applies a child Node with kubectl, registers the running Client via stdin and checks two conversation turns.
 
@@ -20,7 +20,7 @@ The [two-container smoke test](../../../test/e2e/client-pod/README.md) applies a
 
 Start `agentuse start` or the background service once per host. Each **profile** holds one Server, one namespace and one Client identity. The same process can connect to several Servers or several namespaces on one Server. Each connection authenticates, reconnects and reports independently. All share local execution capacity.
 
-Both `start` and `daemon` acquire a system lock before opening any connections. Linux uses an abstract Unix socket per network namespace, macOS uses a shared file lock under `/tmp`, and Windows uses a global named mutex. Linux containers with isolated networks can run their own Client. Containers sharing the host network share its lock. Process exit releases the lock.
+`agentuse start` acquires a system lock when starting Client. Linux uses an abstract Unix socket per network namespace, macOS uses a shared file lock under `/tmp`, and Windows uses a global named mutex. Linux containers with isolated networks can run their own Client. Containers sharing the host network share its lock. Process exit releases the lock.
 
 ### Client directories
 
@@ -34,6 +34,7 @@ These are the main paths for a default installation. Registration, the local UI 
 ├── setting.yaml
 ├── profiles/
 │   ├── .node-sn             # shared by local profiles
+│   ├── self.yaml                # managed by the local Server
 │   ├── work.yaml
 │   └── lab.yaml
 ├── harness/
@@ -52,13 +53,13 @@ These are the main paths for a default installation. Registration, the local UI 
 | `setting.yaml` | Local connection selection, managed ports, UI and execution settings |
 | `profiles/*.yaml` | One registration per file. Registration writes it. Client and Proxy read it. The filename stem is the local name |
 | `workspace/` | Execution root. Local debugging uses `local/`. Remote conversations use separate endpoint and conversation directories. Each conversation stores work files under `workspace/` and execution records under `sessions/` |
-| `ui.addr` and `ui.token` | Local UI address and login token read by `agentuse ui` |
+| `ui.addr` and `ui.token` | Local UI address and login token read by `agentuse client ui` |
 
 `--config /opt/agentuse/profiles` selects a directory. Its parent holds `setting.yaml` and `harness/`. Set `session.work_root` separately to relocate the execution root. UI files stay under the current user's `~/.agentuse/`.
 
 ### Enrolling a profile
 
-Create a Client under **Nodes** on the target Server. Write `profiles/work.yaml` as shown below and run `agentuse register --profile work`. Enter the registration's Ed25519 private key when prompted. To create the file during enrollment, run `agentuse register --profile work --server https://work.example.com`. Initial HTTP enrollment requires the trusted `--server-pin` from the Server UI if the profile has no fingerprint.
+Create a Client under **Nodes** on the target Server. Write `profiles/work.yaml` as shown below and run `agentuse client register --profile work`. Enter the registration's Ed25519 private key when prompted. To create the file during enrollment, run `agentuse client register --profile work --server https://work.example.com`. Initial HTTP enrollment requires the trusted `--server-pin` from the Server UI if the profile has no fingerprint.
 
 ```yaml
 server: https://work.example.com
@@ -91,7 +92,7 @@ disable_device_ports: [lab]
 ```
 
 - **Startup.** Omit `profiles` to connect all registered profiles, use `profiles: [work]` for work alone, or `profiles: []` for local debugging only. The Client validates every `*.yaml` in the directory. Each normalized URL and namespace pair must be unique. Unenrolled files do not connect.
-- **Inspection and renaming.** `agentuse profile list` shows configured selections. `agentuse status --profile work` checks credentials. `agentuse profile rename work office` updates references in both lists. Session paths depend on the Server URL and namespace, so renaming preserves sessions. Restart after manual changes or renaming.
+- **Inspection and renaming.** `agentuse client profile list` shows configured selections. `agentuse client status --profile work` checks credentials. `agentuse client profile rename work office` updates references in both lists. Session paths depend on the Server URL and namespace, so renaming preserves sessions. Restart after manual changes or renaming.
 - **Reconnect.** Verify the Server fingerprint and sign a new challenge. Pending enrollment expires after 24 hours. An enrolled key remains valid until reset or removal.
 
 ## 1. From registration to execution

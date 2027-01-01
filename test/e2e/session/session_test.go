@@ -1,4 +1,4 @@
-// 普通会话场景：编好的 agentuse-server + agentuse daemon + 自研的 fakeharness,
+// 普通会话场景：编好的 agentuse + agentuse start + 自研的 fakeharness,
 // 走一遍 添加设备 → 注册 → 上报 harness → 建 agent → 开会话 → 回复 → 失败 → 断线重连。
 // fakeharness 分别扮演自定义 harness 和 harness.yaml 描述的 claude / codex。
 package session

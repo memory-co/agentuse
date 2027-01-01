@@ -14,17 +14,17 @@ func TestContextHelpOnlyAdvertisesExecutionTools(t *testing.T) {
 		t.Fatal(code, stderr)
 	}
 	help := out + stderr
-	for _, expected := range []string{"context status", "context page help", "context port help", "context attachment list", "context attachment download PATH", "context attachment upload FILE"} {
+	for _, expected := range []string{"agentuse harness context status", "agentuse harness context page help", "agentuse harness context port help", "agentuse harness context attachment list", "agentuse harness context attachment download PATH", "agentuse harness context attachment upload FILE"} {
 		if !strings.Contains(help, expected) {
 			t.Fatal("missing execution tool", expected)
 		}
 	}
-	for _, management := range []string{"context input", "register", "daemon", "user create", "--path", "--run", "--server", "--token", "attachment read", "FILE_ID"} {
+	for _, management := range []string{"agentuse harness context input", "register", "daemon", "user create", "--path", "--run", "--server", "--token", "attachment read", "FILE_ID"} {
 		if strings.Contains(help, management) {
 			t.Fatal("management option exposed", management)
 		}
 	}
-	out, stderr = capture(t, func() { code = Main([]string{"context", "--help"}) })
+	out, stderr = capture(t, func() { code = Harness([]string{"context", "--help"}) })
 	if code != 0 || !strings.Contains(out+stderr, "--path") || !strings.Contains(out+stderr, "enter") {
 		t.Fatal(code, out, stderr)
 	}
@@ -61,7 +61,7 @@ func TestContextRequiresBindingAndRejectsScopeOverride(t *testing.T) {
 		}
 	}
 	out, stderr := capture(t, func() { code = Main([]string{"conversation", "help"}) })
-	if code != 0 || !strings.Contains(out, "agentuse conversation") {
+	if code != 0 || !strings.Contains(out, "agentuse client conversation") {
 		t.Fatal(code, out, stderr)
 	}
 }
@@ -78,7 +78,7 @@ func TestContextConversationRejectsRemovedWaitCommand(t *testing.T) {
 		if code != 2 || !strings.Contains(stderr, "未知 conversation 命令 wait") {
 			t.Fatal("removed bound command accepted", code, stderr)
 		}
-		_, stderr = capture(t, func() { code = Main(append([]string{"context"}, args...)) })
+		_, stderr = capture(t, func() { code = Harness(append([]string{"context"}, args...)) })
 		if code != 2 || !strings.Contains(stderr, "未知 conversation 命令 wait") {
 			t.Fatal("removed human context command accepted", code, stderr)
 		}
@@ -107,7 +107,7 @@ func TestContextPageHelpAndScope(t *testing.T) {
 	t.Setenv("AGENTUSE_CONTEXT", "")
 	var code int
 	out, stderr := capture(t, func() { code = ContextMain([]string{"page", "help"}) })
-	if code != 0 || !strings.Contains(out, "context page save") || !strings.Contains(out, "context page list") || strings.Contains(out, "AGENTUSE_TOKEN") {
+	if code != 0 || !strings.Contains(out, "agentuse harness context page save") || !strings.Contains(out, "agentuse harness context page list") || strings.Contains(out, "AGENTUSE_TOKEN") {
 		t.Fatal(code, out, stderr)
 	}
 	t.Setenv("AGENTUSE_CONTEXT", "context.json")
@@ -128,7 +128,7 @@ func TestContextItemCreateStaysInCurrentConversation(t *testing.T) {
 	t.Setenv("AGENTUSE_CONTEXT", "")
 	var code int
 	out, stderr := capture(t, func() { code = ContextMain([]string{"item", "help"}) })
-	if code != 0 || !strings.Contains(out, "context item create --title") {
+	if code != 0 || !strings.Contains(out, "agentuse harness context item create --title") {
 		t.Fatal(code, out, stderr)
 	}
 	for _, args := range [][]string{

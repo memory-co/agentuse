@@ -15,17 +15,17 @@ import (
 	sdk "github.com/memory-co/agentuse/sdk/golang"
 )
 
-const conversationContextUsage = `context conversation — coordinate direct child conversations
+const conversationContextUsage = `agentuse harness context conversation — coordinate direct child conversations
 
 Available in a collaborative root conversation:
-  context conversation plan get
-  context conversation plan set --file plan.md
-  context conversation executors
-  context conversation create [--title TITLE] --executor N [--users IDS] MESSAGE
-  context conversation list
-  context conversation read CHILD_ID [--round N]
-  context conversation send CHILD_ID MESSAGE
-  context conversation resolve CHILD_ID --round N
+  agentuse harness context conversation plan get
+  agentuse harness context conversation plan set --file plan.md
+  agentuse harness context conversation executors
+  agentuse harness context conversation create [--title TITLE] --executor N [--users IDS] MESSAGE
+  agentuse harness context conversation list
+  agentuse harness context conversation read CHILD_ID [--round N]
+  agentuse harness context conversation send CHILD_ID MESSAGE
+  agentuse harness context conversation resolve CHILD_ID --round N
 
 Your plan is shared with workspace readers. Keep a short Markdown summary of
 objectives, assignments, acceptance criteria, progress and next steps. Use a
@@ -78,7 +78,7 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 		return nil
 	}
 	op := args[0]
-	fs := command.NewFlags("context conversation " + op)
+	fs := command.NewFlags("agentuse harness context conversation " + op)
 	title, users, planFile := "", "", ""
 	var executor int
 	var round int64
@@ -123,7 +123,7 @@ func runContextConversation(ctx context.Context, path, run string, args []string
 		return err
 	}
 	if op == "plan" && (len(values) != 1 || !(values[0] == "get" && fs.NFlag() == 0 || values[0] == "set" && planFile != "")) {
-		return command.UsageErr("context conversation plan get | plan set --file plan.md")
+		return command.UsageErr("agentuse harness context conversation plan get | plan set --file plan.md")
 	}
 	if (op == "executors" || op == "list") && len(values) != 0 {
 		return command.UsageErr("%s 不接受位置参数", op)

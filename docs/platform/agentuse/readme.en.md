@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-> **Target design, not yet released.** Current releases build separate Server, Client and proxy programs. For deployment today, see the [Server CLI](../../server/cli.md) and [Client CLI](../../client/cli.md). The commands, image and behavior below describe the proposed design.
+> Server and Client use a single binary and image. The [proxy](../agentuse-proxy/readme.en.md) stays independent. Multi-hop dispatch and relay below are future work.
 
 ## What runs on one machine
 
@@ -15,7 +15,11 @@ Install AgentUse once and run `agentuse start`. **Server and Client are roles th
 | `harness` | Discover CLIs and models, manage native sessions, execute and resume work | Run Claude Code with access to the current Context |
 | `infra` | Discover adapters, verify grants, inventory and operate resources | Create a container group on the chosen node’s Docker Engine |
 
-Both roles use in-process calls and share one local concurrency budget. A Client-only installation needs no business database or scheduler. A Server-only installation can accept downstream connections and use local execution capabilities.
+All profiles use the same WebSocket protocol and share one local execution budget. A Client-only installation needs no business database or scheduler. Use `profiles: []` to serve downstreams without running a local worker.
+
+## Starting an instance
+
+Run `agentuse start` everywhere. A fresh installation with no profiles initializes Server. Registering an upstream first initializes a worker. `server.enabled` is persisted. `agentuse server enable` and `disable` change that setting for the next start. Omit `profiles` for all registrations including `self`, or use `profiles: []` for none. No Client switch is required. Reload with `agentuse restart`.
 
 ## One command
 
@@ -26,23 +30,22 @@ agentuse
 ├── start / stop / restart / status / config / upgrade / version
 ├── server
 │   ├── enable / disable / status
-│   ├── user / namespace / database
-│   └── downstream / ingress
+│   └── login / user / database
 ├── client
-│   ├── enable / disable / status / register
-│   ├── profile / upstream
+│   ├── status / register
+│   ├── profile / ui / conversation / page
 │   └── proxy
-│       └── start / stop / status / list
+│       └── start / stop / status
 ├── harness
-│   ├── list / models / install / session
-│   ├── init / send / status / cancel
+│   ├── list / models / install / usage
+│   ├── init / send / status / cancel / reply
 │   └── context
 │       ├── status / enter
 │       ├── conversation / attachment / item / page
 │       └── node / port
 └── infra
-    ├── capabilities / verify / regions
-    └── list / get / apply / delete
+    ├── info / capabilities / verify / regions
+    └── list / get / apply / start / restart / stop / delete
 ```
 
 | Task | Proposed command |
@@ -60,13 +63,13 @@ The [harness protocol](../harnessctl/readme.en.md) and [infrastructure adapters]
 
 The official image uses `agentuse` as its entrypoint and `start` as the default command. A hub, worker and relay on the same release use the same image. Enable both roles inside one container or run separate containers on different machines. Give each instance its own persistent directory to prevent identity and credential reuse.
 
-| Deployment | Server | Client | Harness | Infra |
+| Deployment | Server | Profiles | Harness | Infra |
 | --- | --- | --- | --- | --- |
-| Central management | On | Off | Off | Off |
-| Standalone development | On | Off | On | Optional |
-| Worker receiving upstream tasks | Off | On | On | Optional |
-| Infrastructure worker | Off | On | Off | On |
-| Relay managing downstreams | On | On | Optional | Optional |
+| Central management | On | [] | Off | Off |
+| Standalone development | On | [self] | On | Optional |
+| Worker receiving upstream tasks | Off | [work] | On | Optional |
+| Infrastructure worker | Off | [work] | Off | On |
+| Relay managing downstreams | On | [self, work] | Optional | Optional |
 
 This proposed `~/.agentuse/setting.yaml` connects to `work` while accepting downstream connections. Configure a trusted HTTPS endpoint before exposing it externally.
 
@@ -74,9 +77,7 @@ This proposed `~/.agentuse/setting.yaml` connects to `work` while accepting down
 server:
   enabled: true
   listen: 0.0.0.0:8080
-client:
-  enabled: true
-  profiles: [work]
+profiles: [self, work]
 harness:
   enabled: true
 infra:
@@ -89,7 +90,7 @@ docker run -d --name agentuse -p 127.0.0.1:8080:8080 \
   -v "$PWD/agentuse-data:/data/.agentuse" "$AGENTUSE_IMAGE"
 ```
 
-- `profiles/work.yaml` holds the upstream address, namespace, identity and trust material. Enrollment requires proof of identity. `client.profiles` selects connections. Each Profile authenticates and reconnects independently. See [Client service](../clientService/readme.en.md).
+- `profiles/work.yaml` holds the upstream address, namespace, identity and trust material. Enrollment requires proof of identity. `profiles` selects connections. Each Profile authenticates and reconnects independently. See [Client service](../clientService/readme.en.md).
 - `harness.enabled` and `infra.enabled` allow local capabilities, subject to dependency and permission checks. Supply model CLIs, cloud SDKs and engines as needed. Containers sharing a network still need an explicit way to access each other’s executables.
 - Persist identity, business data and execution state. Give workloads only the files they need. Isolate management credentials, database files and engine sockets.
 
@@ -97,7 +98,7 @@ docker run -d --name agentuse -p 127.0.0.1:8080:8080 \
 
 After the database and default namespace are ready, [Node service](../nodeService/readme.en.md) registers or recovers the local node by canonical serial before restoring channels or accepting work. The Nodes page marks it as **Local · Server**. A native install represents a `machine`. A Docker install represents its own `container` and never assumes the host’s identity.
 
-Local execution uses in-process calls. Enabling Client adds upstream connections without creating a second local Node or a loopback Profile. Node presence, task execution and infrastructure management are separate decisions. Operators can inspect the node even with only Server enabled. Other namespaces require explicit enrollment.
+The reserved profile `profiles/self.yaml` uses an authenticated WebSocket at `127.0.0.1`. The Server maintains its key, pinned identity and actual port. A listener on another interface gets a private IPv4 loopback listener. There is no manual enrollment. A local-only connection skips public IP discovery.
 
 ## A task and preview across three instances
 

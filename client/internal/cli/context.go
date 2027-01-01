@@ -13,39 +13,39 @@ import (
 	"github.com/memory-co/agentuse/internal/command"
 )
 
-const contextUsage = `context —— 执行身份、状态、文件与对话协作
+const contextUsage = `agentuse harness context —— 执行身份、状态、文件与对话协作
 
 用法:
-  context status                    查询执行身份和状态
-  context attachment list [--conversation ID|parent] 列出附件
-  context attachment download PATH  下载到 workspace 内的对应相对路径
-  context attachment download --id ID 下载消息引用的固定版本
-  context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
-  context page help                 列出、保存、发布页面和渲染图表
-  context node help                 登记当前运行的进程或容器
-  context port help                 查看临时预览端口命令
-  context item help                 查看创建条目、正文版本和更新操作
-  context conversation help         查看当前对话可用的协作命令
-  context --help                    查看可用能力
+  agentuse harness context status                    查询执行身份和状态
+  agentuse harness context attachment list [--conversation ID|parent] 列出附件
+  agentuse harness context attachment download PATH  下载到 workspace 内的对应相对路径
+  agentuse harness context attachment download --id ID 下载消息引用的固定版本
+  agentuse harness context attachment upload FILE    上传输出文件，自动关联当前 conversation/run
+  agentuse harness context page help                 列出、保存、发布页面和渲染图表
+  agentuse harness context node help                 登记当前运行的进程或容器
+  agentuse harness context port help                 查看临时预览端口命令
+  agentuse harness context item help                 查看创建条目、正文版本和更新操作
+  agentuse harness context conversation help         查看当前对话可用的协作命令
+  agentuse harness context --help                    查看可用能力
 `
-const humanContextUsage = `agentuse context —— 访问或进入本机执行上下文
+const humanContextUsage = `agentuse agentuse harness context —— 访问或进入本机执行上下文
 
 用法:
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] status
-  agentuse context [--path CONTEXT_JSON] attachment list
-  agentuse context [--path CONTEXT_JSON] attachment download PATH
-  agentuse context [--path CONTEXT_JSON] attachment download --id ID
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] attachment upload FILE
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] page COMMAND
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] node report ...
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] port COMMAND
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] item COMMAND
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] conversation COMMAND
-  agentuse context [--path CONTEXT_JSON] [--run RUN_UUID] enter
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] status
+  agentuse harness context [--path CONTEXT_JSON] attachment list
+  agentuse harness context [--path CONTEXT_JSON] attachment download PATH
+  agentuse harness context [--path CONTEXT_JSON] attachment download --id ID
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] attachment upload FILE
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] page COMMAND
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] node report ...
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] port COMMAND
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] item COMMAND
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] conversation COMMAND
+  agentuse harness context [--path CONTEXT_JSON] [--run RUN_UUID] enter
 
 --path 默认读取 AGENTUSE_CONTEXT。远端 attachment/conversation/item/node/port/page 操作由 Client 守护进程使用当前活动 run 的授权；历史 status 可离线查看。
 status/upload/enter 未指定 run 时由原生适配器的 status 确认当前执行；历史 run 需要显式 --run。
-enter 打开已绑定该 run 的 shell，里面可直接使用 context。
+enter 打开已绑定该 run 的 shell，里面可直接使用 agentuse harness context。
 `
 
 func ContextMain(args []string) int  { return command.ExitCode(contextCommand(args, true)) }
@@ -55,7 +55,7 @@ func contextCommand(args []string, bound bool) error {
 	if bound {
 		usage = contextUsage
 	}
-	fs := command.NewFlags("agentuse context")
+	fs := command.NewFlags("agentuse harness context")
 	path := os.Getenv("AGENTUSE_CONTEXT")
 	run := ""
 	var selectedPath, selectedRun *string
@@ -164,33 +164,33 @@ func contextCommand(args []string, bound bool) error {
 	switch rest[0] {
 	case "status":
 		if len(rest) != 1 {
-			return command.UsageErr("context status 不接受额外参数")
+			return command.UsageErr("agentuse harness context status 不接受额外参数")
 		}
 	case "attachment":
 		if len(rest) < 2 {
-			return command.UsageErr("context attachment list | download PATH | upload FILE")
+			return command.UsageErr("agentuse harness context attachment list | download PATH | upload FILE")
 		}
 		if attachmentID != "" && (rest[1] != "download" || len(rest) != 2) {
-			return command.UsageErr("使用 context attachment download --id ID 下载固定版本")
+			return command.UsageErr("使用 agentuse harness context attachment download --id ID 下载固定版本")
 		}
 		switch rest[1] {
 		case "list":
 			if len(rest) != 2 {
-				return command.UsageErr("context attachment list 不接受额外参数")
+				return command.UsageErr("agentuse harness context attachment list 不接受额外参数")
 			}
 		case "download", "upload":
 			if rest[1] == "upload" && attachmentConversation != "" {
 				return command.UsageErr("只能上传到当前 conversation")
 			}
 			if len(rest) != 3 && attachmentID == "" {
-				return command.UsageErr("context attachment %s 需要一个文件路径", rest[1])
+				return command.UsageErr("agentuse harness context attachment %s 需要一个文件路径", rest[1])
 			}
 		default:
 			return command.UsageErr("未知 attachment 命令 %s", rest[1])
 		}
 	case "enter":
 		if bound {
-			return command.UsageErr("使用 agentuse context enter 进入上下文")
+			return command.UsageErr("使用 agentuse harness context enter 进入上下文")
 		}
 	default:
 		return command.UsageErr("未知 context 命令 %s", rest[0])
@@ -247,7 +247,7 @@ func contextCommand(args []string, bound bool) error {
 
 	case "enter":
 		if bound || len(rest) != 1 {
-			return command.UsageErr("使用 agentuse context enter 进入上下文")
+			return command.UsageErr("使用 agentuse harness context enter 进入上下文")
 		}
 		return enterContext(ctx, selected)
 	default:

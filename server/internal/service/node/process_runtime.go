@@ -184,7 +184,7 @@ func childEnvironment() []string {
 func (p *localProcess) launch(parent context.Context, n models.Node, exe string, program ProcessProgram, wake func()) error {
 	ctx, cancel := context.WithCancel(parent)
 	ref := n.Status.Process
-	cmd := exec.CommandContext(ctx, exe, ref.Kind, "run", "--id", ref.ID)
+	cmd := exec.CommandContext(ctx, exe, "server", ref.Kind, "run", "--id", ref.ID)
 	cmd.Env = childEnvironment()
 	in, err := cmd.StdinPipe()
 	if err != nil {

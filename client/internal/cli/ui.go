@@ -107,11 +107,11 @@ func startLocalUI(cfg runservice.Config, sessions controller.SessionQueries, run
 			log.Printf("本机页面: %v", e)
 		}
 	}()
-	log.Printf("本机页面: %s（agentuse ui 获取登录链接）", base)
+	log.Printf("本机页面: %s（agentuse client ui 获取登录链接）", base)
 	return func() { _ = server.Close(); _ = os.Remove(localPath("ui.addr")) }, nil
 }
 func runUI(args []string) error {
-	fs := command.NewFlags("agentuse ui")
+	fs := command.NewFlags("agentuse client ui")
 	fs.String("config", endpointservice.DefaultPath(), "client 配置")
 	open := fs.Bool("open", false, "同时在浏览器打开")
 	if err := command.Parse(fs, args); err != nil {
