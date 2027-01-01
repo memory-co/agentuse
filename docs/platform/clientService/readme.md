@@ -6,6 +6,14 @@
 
 Run 中使用 `context node report` 在执行节点下登记[进程或容器](../nodeService/readme.md)。父节点 Client 核验监听端口并为子节点转发请求，子节点无需再安装 Client 或新增 Profile。
 
+## Client 容器镜像
+
+构建流水线从同版本 Server 的分发目录提取 Linux Client 和端口代理，发布 `ghcr.io/memory-co/agentuse-client` 的 amd64 和 arm64 镜像，使用与 Server 相同的标签。发布版本另附 `agentuse-client-image-linux-<arch>.tar.gz`。镜像内含 Python 和内置 harnessctl 适配器，原生模型 CLI 需另外提供。
+
+容器以 UID/GID 65532 运行，默认命令为 `agentuse daemon`。启动前需要已注册的 Profile。持久化时为每个 Client 单独挂载可写的 `/data`，保留 `/data/.agentuse/profiles` 的私密性。与其他容器协作时只共享工作目录，并将 CLI 入口只读挂到 `/opt/harness/bin`。同组容器可以通过回环地址通信，彼此的可执行文件不会自动共享。
+
+[双容器验证示例](../../../test/e2e/client-pod/README.md) 用 `kubectl apply` 创建子节点，在容器启动后通过标准输入注册 Client，再验证两轮会话。
+
 ## 一个进程，多个 Profile
 
 同一台主机只启动一次 `agentuse start` 或一个后台服务。每份 **Profile** 保存一个 Server、一个 namespace 和一套 Client 身份。一个进程可同时连接多个 Server，也可连接同一 Server 的不同 namespace。每条连接独立认证、重连和上报，共享本机执行容量。

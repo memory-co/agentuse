@@ -11,6 +11,8 @@ test/e2e/
 └── session/      普通会话场景
 ```
 
+[Client 和 Codex 双容器节点](client-pod/README.md) 是单独运行的 Docker 集成测试，会在指定的 AgentUse Server 上临时创建资源。
+
 ## 跑
 
 ```bash

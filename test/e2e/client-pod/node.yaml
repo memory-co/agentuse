@@ -1,0 +1,38 @@
+apiVersion: agentuse.net/v1
+kind: Node
+metadata:
+  name: client-pod-smoke
+  namespace: default
+spec:
+  type: container
+  provider: docker
+  parentRef: worker-01
+  management: managed
+  ttlMinutes: 30
+  terminationGracePeriodSeconds: 5
+  volumes:
+    - name: tools
+      emptyDir: {}
+    - name: workspace
+      emptyDir: {}
+  containers:
+    - name: harness
+      image: agentuse-codex:pod-test
+      volumeMounts:
+        - {name: tools, mountPath: /opt/harness}
+        - {name: workspace, mountPath: /data/.agentuse/workspace}
+      startupProbe:
+        exec:
+          command: ["python3", "-c", "from pathlib import Path; assert Path('/opt/harness/version').stat().st_size"]
+        periodSeconds: 1
+        failureThreshold: 15
+    - name: client
+      image: agentuse-client:pod-test
+      volumeMounts:
+        - {name: tools, mountPath: /opt/harness, readOnly: true}
+        - {name: workspace, mountPath: /data/.agentuse/workspace}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          until [ -s /data/.agentuse/profiles/pod.yaml ]; do sleep 1; done
+          exec agentuse daemon

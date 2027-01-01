@@ -6,6 +6,14 @@
 
 During a Run, `context node report` registers a [process or container](../nodeService/readme.en.md) under the current node. Client inspects the listener before preview and continues forwarding for the child. No additional profile or Client is needed.
 
+## Client container image
+
+The build workflow takes the Linux Client and port proxy from the matching Server distribution. It publishes `ghcr.io/memory-co/agentuse-client` for amd64 and arm64 with the Server tags and exports `agentuse-client-image-linux-<arch>.tar.gz` on release. Python and the built-in harnessctl adapters are included. Supply the native CLI separately.
+
+The image runs as UID/GID 65532 and defaults to `agentuse daemon`, which needs a registered profile. For persistence, give each Client its own writable `/data`. Keep `/data/.agentuse/profiles` private. Share only the workspace and mount CLI entry points read-only at `/opt/harness/bin`. Containers in the same group share loopback networking and have separate filesystems.
+
+The [two-container smoke test](../../../test/e2e/client-pod/README.md) applies a child Node with kubectl, registers the running Client via stdin and checks two conversation turns.
+
 ## One process, multiple profiles
 
 Start `agentuse start` or the background service once per host. Each **profile** holds one Server, one namespace and one Client identity. The same process can connect to several Servers or several namespaces on one Server. Each connection authenticates, reconnects and reports independently. All share local execution capacity.
