@@ -2,7 +2,7 @@
 
 [简体中文](readme.md)
 
-**Server only.** A new namespace starts with zero grants even when the Server supports AWS, Alibaba Cloud and Google Cloud. Two AWS grants share the same embedded adapter and have separate credentials, policies and snapshots.
+**Current implementation runs on Server only.** A new namespace starts with zero grants even when the Server supports AWS, Alibaba Cloud and Google Cloud. Two AWS grants share the same embedded adapter and have separate credentials, policies and snapshots.
 
 ## From a grant to a node
 
@@ -90,7 +90,12 @@ spec:
       ports: [{name: http, containerPort: 80}]
 ```
 
+## Infra in the unified design (proposal)
+
+[One binary](../agentuse/readme.en.md) exposes a shared adapter set under `agentuse infra`. Server may execute locally or delegate through an authorized Client route. The target checks engine identity, ownership, generation and local grants. Upstreams receive only approved capabilities and results. Provider credentials stay with the grant holder and never travel hop by hop with the task.
+
+Converging Docker and Podman must preserve [Node container group](../nodeService/readme.en.md) semantics for ordered init, persistent sidecars, shared networking and volumes, retries and cleanup. Single-container adapters reject unsupported specs before creating anything. They must never silently run only the first container.
+
 ## TODO
 
-- **Client integration remains undecided.** Keep existing Docker, Podman and process reporting paths. Client neither runs infractl nor receives provider credentials. Decide execution placement, authorization and distribution separately.
 - Define signing, isolation, distribution and updates for third-party extensions.

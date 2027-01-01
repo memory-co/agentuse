@@ -2,6 +2,8 @@
 
 [English](readme.en.md)
 
+> [统一部署设计](../agentuse/readme.md)中，`agentuse server ingress` 管理入口策略，`agentuse client proxy` 转发已授权的流量，`agentuse harness context port` 按 Run 身份申请或关闭预览。途经中继不会增加一份独立的入口授权，也不会延长有效期。
+
 > **实现范围**　[节点服务](../nodeService/readme.md)提供端口目标，入口服务已接管 [AgentUse 代理预览](../agentuse-proxy/readme.md)。下文的通用入口 API、节点直连和云入口仍在规划中。
 
 **用户为每个节点端口选择访问方式。** 一个 Ingress 只连接同一工作区内的一个具名节点端口。一个端口可绑定零到多个 Ingress。创建节点只运行应用，创建入口才提供选定的访问路径。用户可以只选节点直连、只选 AgentUse 代理、同时使用两者，或保持无入口。

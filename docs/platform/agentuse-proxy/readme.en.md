@@ -4,6 +4,8 @@
 
 [简体中文](readme.md)
 
+> The [unified design](../agentuse/readme.en.md) puts the local proxy under `agentuse client proxy`. Client can launch the same executable as a managed child with per-Profile tunnels, on-demand startup and independent reconnects. Server Ingress checks access and expiry. A Run requests previews through `agentuse harness context port`. Each relay validates the authorized mapping and rejects arbitrary upstream dial targets. The separate proxy below describes current releases.
+
 The root-level `agentuse-proxy/` directory sits alongside `harnessctl/`. Its Go binary runs independently on a registered device. It connects explicitly selected local web services to AgentUse Server. The device initiates the outbound connection, so previews can work behind NAT.
 
 ## 1. Processes and connections

@@ -12,6 +12,7 @@ The service documents use logical names. Database v2 prefixes each physical tabl
 
 | 主题 | 简体中文 | English |
 | --- | --- | --- |
+| `agentuse` | [统一程序与级联部署（设计草案）](agentuse/readme.md) | [Unified CLI and cascading deployments (proposal)](agentuse/readme.en.md) |
 | `cloudNativeControlPlane` | [云原生操作平面](cloudNativeControlPlane/readme.md) | [Cloud-native control plane](cloudNativeControlPlane/readme.en.md) |
 | `permissionService` | [资源权限](permissionService/readme.md) | [Resource permissions](permissionService/readme.en.md) |
 | `routerService` | [路由与分类](routerService/readme.md) | [Routes and categories](routerService/readme.en.md) |

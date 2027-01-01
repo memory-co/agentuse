@@ -2,6 +2,8 @@ import { Radio, Route, History, Network, Server, MonitorSmartphone, FileArchive,
 import type { DocumentTopic } from '@/components/DocumentTopics';
 import type { Locale } from '@/lib/i18n';
 import { AgentIcon } from '@/lib/navigation';
+import architectureZh from '../../../../docs/platform/agentuse/readme.md?raw';
+import architectureEn from '../../../../docs/platform/agentuse/readme.en.md?raw';
 import cloudZh from '../../../../docs/platform/cloudNativeControlPlane/readme.md?raw';
 import cloudEn from '../../../../docs/platform/cloudNativeControlPlane/readme.en.md?raw';
 import permissionZh from '../../../../docs/platform/permissionService/readme.md?raw';
@@ -78,6 +80,7 @@ import harnessDistributionEn from '../../../../docs/platform/harnessService/dist
 export const platformDocs = {
   zh: [
     { id: 'control-plane', icon: Cloud, title: '云原生操作平面', body: cloudZh, source: 'platform/cloudNativeControlPlane/readme.md' },
+    { id: 'architecture', icon: Network, title: '统一程序与级联部署（设计草案）', body: architectureZh, source: 'platform/agentuse/readme.md' },
     { id: 'permission', icon: ShieldCheck, title: '资源权限', body: permissionZh, source: 'platform/permissionService/readme.md' },
     { id: 'router', icon: Route, title: '路由与分类', body: routerZh, source: 'platform/routerService/readme.md' },
     { id: 'view', icon: LayoutGrid, title: '视图服务', body: viewZh, source: 'platform/viewService/readme.md' },
@@ -116,6 +119,7 @@ export const platformDocs = {
   ],
   en: [
     { id: 'control-plane', icon: Cloud, title: 'Cloud-native control plane', body: cloudEn, source: 'platform/cloudNativeControlPlane/readme.en.md' },
+    { id: 'architecture', icon: Network, title: 'Unified CLI and cascading deployments (proposal)', body: architectureEn, source: 'platform/agentuse/readme.en.md' },
     { id: 'permission', icon: ShieldCheck, title: 'Resource permissions', body: permissionEn, source: 'platform/permissionService/readme.en.md' },
     { id: 'router', icon: Route, title: 'Routes and categories', body: routerEn, source: 'platform/routerService/readme.en.md' },
     { id: 'view', icon: LayoutGrid, title: 'View service', body: viewEn, source: 'platform/viewService/readme.en.md' },

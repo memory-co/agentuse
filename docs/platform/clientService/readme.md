@@ -2,6 +2,8 @@
 
 [English](readme.en.md)
 
+> 按[统一部署设计](../agentuse/readme.md)，Client 是向上级建立连接的角色，管理 Profile、任务收发与 `agentuse client proxy`。同一实例可以同时开启 Server 接受下级连接。两种角色共用本机 Harness、Infra 和执行容量。本机 Server 直接登记自身节点，无需为自己创建 Profile。下文描述当前版本的镜像、配置和注册流程。
+
 [节点服务](../nodeService/readme.md)管理节点身份与生命周期。Client 服务验证连接并维护执行框架。节点的主键是 `(namespace, id)`，其中 `id` 为规范化 SN。协议的 `deviceID` 使用节点上的 `client_id`，将不同 namespace 的任务投递到各自的连接。
 
 Run 中使用 `context node report` 在执行节点下登记[进程或容器](../nodeService/readme.md)。父节点 Client 核验监听端口并为子节点转发请求，子节点无需再安装 Client 或新增 Profile。

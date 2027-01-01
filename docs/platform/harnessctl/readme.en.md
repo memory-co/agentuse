@@ -1,5 +1,7 @@
 ## harnessctl · Harness protocol
 
+> The [unified design](../agentuse/readme.en.md) groups execution under `agentuse harness`. Local Server dispatch and incoming Client tasks call the same adapters. The AgentUse runtime binds `agentuse harness context` to the active Run and authorized route. Native adapters only handle the execution protocol. They need no knowledge of Items, Pages or port permissions. Historical status remains readable, but a completed Run ID cannot authorize writes. The current protocol follows.
+
 **harnessctl gives the Client a common interface to local harnesses.** Codex, Claude Code, Antigravity CLI, and Pi each have an independently distributed adapter. The Client uses the same commands and events across adapters. Each adapter handles native startup, follow-up inputs, queuing, and context recovery. The Server dispatches work and receives results through the Client.
 
 The [Harness service design](../harnessService/readme.en.md) describes package management, distribution, and rollback through the Server.

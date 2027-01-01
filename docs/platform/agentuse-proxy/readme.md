@@ -4,6 +4,8 @@
 
 [English](readme.en.md)
 
+> [统一部署设计](../agentuse/readme.md)将本机代理放在 `agentuse client proxy` 下。Client 可用同一二进制启动受管子进程，继续按 Profile 隔离隧道、按需启停和独立重连。Server Ingress 校验访问权限和到期时间，`agentuse harness context port` 代表 Run 申请预览。级联时中继逐跳验证并转发已授权的端口映射，禁止上级直接指定任意拨号地址。下文描述当前独立代理。
+
 `agentuse-proxy/` 放在仓库根目录，与 `harnessctl/` 平级，以 Go 构建为同名二进制，由设备侧独立运行。它把设备上显式选定的本地 Web 服务接到 AgentUse Server。设备主动发起出站连接，因此位于 NAT 后面的设备也能提供预览。
 
 ## 1. 进程与通道

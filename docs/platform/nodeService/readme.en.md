@@ -8,7 +8,18 @@ The [node service](../../../server/internal/service/node/service.go) manages pla
 
 Open `/{namespace}/node` for a single list and detail pane. A node has at most one Client. Its details include enrollment, metrics, harnesses and ports. Removing the Client keeps the node and its category.
 
-### Server-managed channel processes
+### The Server’s own node (target design)
+
+Under [unified deployment](../agentuse/readme.en.md), **every Server sees itself in Nodes on startup**, even on first boot with no upstream or channels. The Node represents the environment running AgentUse. Server and Client describe its roles.
+
+1. After the business database, instance identity and default namespace are ready, use the [Client serial rules](../clientService/readme.en.md). A native install represents a `machine`. A container represents that `container` even when it can access the host Docker engine. Persist its serial on a dedicated volume.
+2. Atomically find or create the row in `default` by `(namespace, id = SN)`. Insert the closure self-edge on creation. Verify existing identity and binding before refreshing roles, version, heartbeat, metrics and capabilities. Preserve name, category, parentage and grants. Report conflicts and reject takeover. Restarts, enabling Client and adding Profiles never duplicate this row.
+3. Local dispatch uses in-process calls with the same authorization, capacity limits and audit trail. It needs no pending registration, loopback connection or synthetic Client key. An upstream records this machine in its own namespace. Other local namespaces require explicit administrator enrollment and keep their own nodes and processes. Parent links cannot cross namespaces.
+4. Check Harness, capacity and grants for task dispatch. Check Infra, engine access and grants for child containers. Ordinary node operations cannot delete, stop or reset the node hosting the current Server. Use instance lifecycle commands for restarts and upgrades.
+
+Resolve the local node for each namespace before restoring [chat channels](../channelService/readme.en.md). Each channel remains a separate `process` child. Verify ownership before moving children and closure paths from legacy `server-*` placeholders. Never merge by display name alone.
+
+### Server-managed channel processes (current implementation)
 
 Creating the first [chat channel](../channelService/readme.en.md) registers a local Server host in that namespace. Each channel has a dedicated `process` child node. Namespace administrators control its lifecycle in Nodes, and change configuration or delete the channel in Settings. System nodes disallow Client enrollment, arbitrary commands, relocation and sharing.
 
@@ -46,7 +57,7 @@ Register a [provider](../providerService/readme.en.md) in Settings → Workspace
 
 Import alone registers inventory. Optionally generate one Client installation command per newly imported node. Run the command on the matching resource. Scheduling requires successful enrollment. A provider with management enabled also offers **Create resource** for cloud containers. Provisioning may incur charges.
 
-Cloud and local provider workloads use [infractl](../infractl/readme.en.md) on Server. The grant and adapter must both allow container provisioning. Starts and restarts apply a new runtime revision. Renewal changes Server expiry only. Parent-based Docker and Podman workloads keep their existing Client path. Client integration with infractl is a TODO.
+Cloud and local provider workloads use [infractl](../infractl/readme.en.md) on Server. The grant and adapter must both allow container provisioning. Starts and restarts apply a new runtime revision. Renewal changes Server expiry only. Parent-based Docker and Podman workloads keep their existing Client path. The unified design shares Infra across both paths and preserves multi-container and init container semantics.
 
 ### Registering a running service from a Run
 

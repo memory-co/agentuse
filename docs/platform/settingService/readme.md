@@ -1,5 +1,7 @@
 ## settingService · 配置服务
 
+> [统一部署设计](../agentuse/readme.md)计划由 `setting.yaml` 选择 Server、Client 角色及 Harness、Infra 能力。下文说明当前独立 Server 读取的 `settings.yaml`，两种配置的文件名和结构不同。
+
 配置服务统一读取 Server 的部署配置和数据库中的实例配置。启动时先确定连接哪个数据库，再从该库加载要在重启、发布和 Pod 重建后继续使用的配置。
 
 ### 1. 连库前

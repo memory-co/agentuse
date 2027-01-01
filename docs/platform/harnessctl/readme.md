@@ -1,5 +1,7 @@
 ## harnessctl · 执行器协议
 
+> [统一部署设计](../agentuse/readme.md)把执行命令放在 `agentuse harness` 下。Server 本机派发和 Client 收到的任务调用相同适配器。AgentUse 运行时提供 `agentuse harness context`，绑定当前 Run 和授权路径。原生 CLI 适配器只处理执行协议，无需理解 Item、Page 和端口权限。结束的 Run 可查看历史状态，不能凭 Run ID 继续写入。下文描述当前协议。
+
 **harnessctl 是 Client 调用本机 Harness 的统一接口。** Codex、Claude Code、Antigravity CLI 和 Pi 各有独立分发的适配器。Client 使用同一套命令和事件，适配器负责各原生 CLI 的启动、补充输入、排队和上下文恢复。Server 通过 Client 派发任务并接收执行结果。
 
 Server 统一管理框架包、版本分发和回退的方案见[执行框架服务](../harnessService/readme.md)。

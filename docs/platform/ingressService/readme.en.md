@@ -2,6 +2,8 @@
 
 [简体中文](readme.md)
 
+> In the [unified design](../agentuse/readme.en.md), `agentuse server ingress` manages access policy, `agentuse client proxy` forwards authorized traffic, and `agentuse harness context port` requests or closes a preview as a Run. A relay cannot grant independent access or extend expiry.
+
 > **Implementation status**　The [node service](../nodeService/readme.en.md) owns port targets. The ingress service manages [AgentUse proxy previews](../agentuse-proxy/readme.en.md). The general ingress API, direct routes and cloud drivers below are planned.
 
 **Users choose the access paths for each node port.** Each Ingress targets one named port on one node in the same workspace. A port can have zero or more Ingress resources. Creating a node runs the application. Creating an Ingress offers the selected route. Users can choose direct node access, AgentUse proxy, both, or neither.

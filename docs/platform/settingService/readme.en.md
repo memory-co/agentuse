@@ -1,5 +1,7 @@
 ## settingService · Configuration service
 
+> The [unified design](../agentuse/readme.en.md) proposes `setting.yaml` to select the Server and Client roles and Harness and Infra capabilities. The current standalone Server reads `settings.yaml` as described below. The filenames and schemas differ.
+
 The configuration service loads deployment options and database-backed settings for the Server. It resolves the database connection first, then loads the instance settings that persist through restarts, releases, and Pod replacements.
 
 ### 1. Before connecting to the database

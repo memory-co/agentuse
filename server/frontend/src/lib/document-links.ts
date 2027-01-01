@@ -2,6 +2,9 @@ import { workspaceHref } from '@/lib/workspace';
 
 const docs = new URL('https://github.com/memory-co/agentuse/blob/main/docs/');
 const routes = new Map([
+  ['platform/agentuse/readme.md', '/settings/design/architecture'],
+  ['platform/infractl/readme.md', '/settings/design/infractl'],
+  ['platform/providerService/readme.md', '/settings/design/provider'],
   ['platform/cloudNativeControlPlane/readme.md', '/settings/design/control-plane'],
   ['platform/permissionService/readme.md', '/settings/design/permission'],
   ['platform/routerService/readme.md', '/settings/design/router'],

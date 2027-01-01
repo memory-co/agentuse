@@ -2,6 +2,8 @@
 
 [简体中文](readme.md)
 
+> In the [unified design](../agentuse/readme.en.md), Client manages upstream Profiles, task delivery and `agentuse client proxy`. The same instance can enable Server for downstream connections. Both roles share local Harness, Infra and capacity. Server registers its own node without a loopback Profile. The image, settings and enrollment steps below describe current releases.
+
 [Node service](../nodeService/readme.en.md) owns node identity and lifecycle. Client service authenticates connections and tracks harnesses. The key is `(namespace, id)` where `id` is the canonical serial. The wire field `deviceID` uses `client_id` to route work to the right connection across namespaces.
 
 During a Run, `context node report` registers a [process or container](../nodeService/readme.en.md) under the current node. Client inspects the listener before preview and continues forwarding for the child. No additional profile or Client is needed.

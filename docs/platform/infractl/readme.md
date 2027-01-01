@@ -2,7 +2,7 @@
 
 [English](readme.en.md)
 
-**本期仅用于 AgentUse Server。** 同一台 Server 可以支持 AWS、阿里云和 Google Cloud，同时在一个新空间里显示零个供应商。适配器随 Server 编译，授权由空间管理员在「设置 → 供应商」登记。添加两份 AWS 授权会得到两条独立的数据库记录，共用一个 AWS 适配器。
+**当前实现仅用于 AgentUse Server。** 同一台 Server 可以支持 AWS、阿里云和 Google Cloud，同时在一个新空间里显示零个供应商。适配器随 Server 编译，授权由空间管理员在「设置 → 供应商」登记。添加两份 AWS 授权会得到两条独立的数据库记录，共用一个 AWS 适配器。
 
 ## 一次资源盘点如何工作
 
@@ -94,7 +94,12 @@ spec:
           containerPort: 80
 ```
 
+## 统一部署下的 Infra（目标设计）
+
+[统一程序](../agentuse/readme.md)通过 `agentuse infra` 暴露一套适配器。Server 可在自身节点执行，也可经获准的 Client 路径把操作交给目标节点。目标端核验引擎身份、资源归属、代次和本地授权。上级只接收允许公开的能力和结果。供应商凭据留在持有授权的一侧，不随任务逐级转发。
+
+整合 Docker 和 Podman 时须保留 [Node 容器组](../nodeService/readme.md) 的有序初始化、常驻 Sidecar、共享网络与卷、重试和清理语义。仅支持单容器的适配器在创建前拒绝不支持的规格，禁止静默只运行第一个容器。
+
 ## TODO
 
-- **Client 侧接入待设计。** 保持现有 Docker、Podman 和进程上报链路。Client 不安装或执行 infractl，不接收供应商凭据。后续单独确定执行位置、授权边界和分发机制。
 - 第三方适配器的签名、隔离、分发及升级策略另行设计。
